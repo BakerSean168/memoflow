@@ -41,9 +41,18 @@ export const SelectProfileRequestSchema = z
     remember: z.boolean().optional(),
   })
   .strict();
-export const RemoveProfileRequestSchema = z.object({ profileId: ProfileIdSchema }).strict();
+export const RemoveProfileRequestSchema = z
+  .object({
+    profileId: ProfileIdSchema,
+    /** Set only after the user explicitly accepted losing unsynced edits. */
+    confirmPendingUploads: z.boolean().optional(),
+  })
+  .strict();
 export const CreateLocalAccountRequestSchema = z
-  .object({ displayName: ProfileDisplayNameSchema, password: ProfilePasswordSchema })
+  .object({
+    displayName: ProfileDisplayNameSchema,
+    password: ProfilePasswordSchema,
+  })
   .strict();
 export const RenameProfileRequestSchema = z
   .object({ profileId: ProfileIdSchema, displayName: ProfileDisplayNameSchema })

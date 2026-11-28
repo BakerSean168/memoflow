@@ -36,9 +36,12 @@ import {
   type CloudCredentialProvider,
   ensurePowerSyncSyncMode,
   disablePowerSyncSyncMode,
+  getPendingUploadCount,
   openPowerSyncLocalOnly,
   shutdownPowerSync,
 } from '../database/powersync';
+import { countPendingSyncableCrud } from '../database/powersync-crud';
+import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 
 const logger = createLogger('DesktopProfileRuntimeManager');
 
@@ -56,6 +59,11 @@ export interface ProfileCleanupRecoveryReport {
   attempted: number;
   completed: number;
   pending: number;
+}
+
+/** Explicit confirmation that unsynced local edits may be discarded. */
+export interface RemoveProfileOptions {
+  confirmPendingUploads?: boolean;
 }
 
 interface PrepareProfileOptions {
@@ -189,12 +197,20 @@ export class DesktopProfileRuntimeManager {
   }
 
   private async updateProfileDisplayNameNow(profileId: string, displayName: string): Promise<void> {
-    await this.profileRegistry.updateProfileMetadata(profileId, { displayName });
+    await this.profileRegistry.updateProfileMetadata(profileId, {
+      displayName,
+    });
     if (this.activeRuntime?.descriptor.profileId === profileId) {
-      this.activeRuntime.descriptor = { ...this.activeRuntime.descriptor, displayName };
+      this.activeRuntime.descriptor = {
+        ...this.activeRuntime.descriptor,
+        displayName,
+      };
     }
     if (this.preparedRuntime?.descriptor.profileId === profileId) {
-      this.preparedRuntime.descriptor = { ...this.preparedRuntime.descriptor, displayName };
+      this.preparedRuntime.descriptor = {
+        ...this.preparedRuntime.descriptor,
+        displayName,
+      };
     }
   }
 
@@ -499,7 +515,9 @@ export class DesktopProfileRuntimeManager {
       try {
         await this.beforeDeactivation?.();
       } catch (cleanupError) {
-        logger.warn('Failed to run profile activation cleanup hook', { error: cleanupError });
+        logger.warn('Failed to run profile activation cleanup hook', {
+          error: cleanupError,
+        });
       }
       await this.stopScheduleRuntime();
       await bootstrapper?.destroy().catch(() => undefined);
@@ -576,8 +594,55 @@ export class DesktopProfileRuntimeManager {
     logger.info('Local profile deactivated', { profileId });
   }
 
-  removeProfile(profileId: string): Promise<ProfileRemovalResult> {
-    return this.runExclusive(() => this.removeProfileNow(profileId));
+  removeProfile(
+    profileId: string,
+    options: RemoveProfileOptions = {},
+  ): Promise<ProfileRemovalResult> {
+    return this.runExclusive(async () => {
+      if (this.getActiveProfileId() === profileId) throw new Error('Cannot remove active profile');
+      if (this.preparedRuntime?.descriptor.profileId === profileId)
+        throw new Error('Cannot remove prepared profile');
+      if (!options.confirmPendingUploads) {
+        const pending = await this.pendingUploadCountFor(profileId);
+        if (pending > 0) throw this.pendingUploadBlock(pending);
+      }
+      return this.removeProfileNow(profileId);
+    });
+  }
+
+  /**
+   * Unsynced local rows for one Profile. The active Profile answers from the
+   * live PowerSync queue; an inactive Profile is read from its SQLite file
+   * without starting a runtime (a missing/unreadable database has no queue).
+   */
+  private async pendingUploadCountFor(profileId: string): Promise<number> {
+    if (this.activeRuntime?.descriptor.profileId === profileId) return getPendingUploadCount();
+    const { dbPath } = createProfilePathResolver(this.sharedResolver.roots, profileId);
+    try {
+      return await readProfileSqliteSnapshot(dbPath, async (db) => {
+        const queued = await db.getOptional<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ps_crud'",
+        );
+        return queued ? countPendingSyncableCrud(db) : 0;
+      });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === 'ENOENT') return 0;
+      logger.warn('Pending upload check failed; removal proceeds without a queue warning', {
+        profileId,
+        errorName: error instanceof Error ? error.name : typeof error,
+      });
+      return 0;
+    }
+  }
+
+  private pendingUploadBlock(pendingCount: number): ResultErrorException {
+    return new ResultErrorException(
+      `有 ${pendingCount} 条改动尚未同步，删除将永久丢失`,
+      'PROFILE_SYNC_PENDING',
+      undefined,
+      { pendingCount },
+    );
   }
 
   /**
@@ -594,10 +659,17 @@ export class DesktopProfileRuntimeManager {
    */
   signOutActiveProfile(
     invalidateCloudSession: (descriptor: ProfileDescriptor) => Promise<void>,
+    options: RemoveProfileOptions = {},
   ): Promise<void> {
     return this.runExclusive(async () => {
       const descriptor = this.activeRuntime?.descriptor;
       if (!descriptor) throw new ResultErrorException('当前没有已登录的账号', 'PROFILE_NOT_ACTIVE');
+      // The live queue is only readable while the Profile database is open;
+      // block before the cloud session and runtime teardown.
+      if (!options.confirmPendingUploads) {
+        const pending = await this.pendingUploadCountFor(descriptor.profileId);
+        if (pending > 0) throw this.pendingUploadBlock(pending);
+      }
       await invalidateCloudSession(descriptor);
       await this.deactivateProfileNow();
       try {

@@ -44,7 +44,12 @@ function setup(activeProfileId: string | null = null, options: { accessWindow?: 
         profile: activeProfileId ? profile(activeProfileId) : null,
         unlockState: 'UNLOCKED',
         cloudState: 'UNBOUND',
-        capabilities: { local: true, sync: false, cloudAi: false, repositoryConnection: false },
+        capabilities: {
+          local: true,
+          sync: false,
+          cloudAi: false,
+          repositoryConnection: false,
+        },
       });
     return ok(null);
   });
@@ -66,8 +71,11 @@ function setup(activeProfileId: string | null = null, options: { accessWindow?: 
       provide: { [DESKTOP_BRIDGE_KEY as symbol]: { invoke } },
     },
   });
-  const presenter = (wrapper.vm as unknown as { presenter: ReturnType<typeof useDesktopProfiles> })
-    .presenter;
+  const presenter = (
+    wrapper.vm as unknown as {
+      presenter: ReturnType<typeof useDesktopProfiles>;
+    }
+  ).presenter;
   return { wrapper, presenter, invoke };
 }
 
@@ -98,7 +106,12 @@ describe('useDesktopProfiles creation', () => {
           profile: null,
           unlockState: 'LOCKED',
           cloudState: 'UNBOUND',
-          capabilities: { local: false, sync: false, cloudAi: false, repositoryConnection: false },
+          capabilities: {
+            local: false,
+            sync: false,
+            cloudAi: false,
+            repositoryConnection: false,
+          },
         });
       return ok(null);
     });
@@ -135,7 +148,12 @@ describe('useDesktopProfiles sign-in and registration states', () => {
     profile: null,
     unlockState: 'LOCKED' as const,
     cloudState: 'UNBOUND' as const,
-    capabilities: { local: false, sync: false, cloudAi: false, repositoryConnection: false },
+    capabilities: {
+      local: false,
+      sync: false,
+      cloudAi: false,
+      repositoryConnection: false,
+    },
   };
 
   function accessWindow(invokeImpl: (channel: string, payload?: unknown) => unknown) {
@@ -182,7 +200,10 @@ describe('useDesktopProfiles sign-in and registration states', () => {
   it('does not enter when the cloud sign-in is rejected', async () => {
     const { presenter, invoke } = accessWindow((channel) =>
       channel === CloudAuthChannels.SIGN_IN
-        ? { ok: false, error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' } }
+        ? {
+            ok: false,
+            error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' },
+          }
         : ok(null),
     );
     presenter.enterLoginState();
@@ -306,6 +327,41 @@ describe('useDesktopProfiles removal', () => {
     expect(toast.success).toHaveBeenCalledWith(auth.profileAccess.removedPendingPartitionCleanup);
   });
 
+  it('asks again with the exact count before discarding unsynced changes', async () => {
+    const { wrapper, presenter, invoke } = setup();
+    cleanups.push(() => wrapper.unmount());
+    let removals = 0;
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === ProfileAccessChannels.REMOVE) {
+        removals += 1;
+        return removals === 1
+          ? ok({ state: 'blocked-sync-pending', pendingCount: 3 })
+          : ok({ state: 'removed' });
+      }
+      if (channel === ProfileAccessChannels.LIST) return ok([]);
+      return ok(null);
+    });
+
+    await presenter.removeProfile(profile('other'));
+    await flushPromises();
+
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+    expect(confirmMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: auth.profileAccess.removeUnsyncedTitle,
+        description: auth.profileAccess.removeUnsyncedConfirm
+          .replace('{name}', 'Profile other')
+          .replace('{count}', '3'),
+        variant: 'destructive',
+      }),
+    );
+    expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.REMOVE, {
+      profileId: 'other',
+      confirmPendingUploads: true,
+    });
+    expect(toast.success).toHaveBeenCalledWith(auth.profileAccess.removed);
+  });
+
   it('never offers to delete the active Profile', async () => {
     const { wrapper, presenter, invoke } = setup('current');
     cleanups.push(() => wrapper.unmount());
@@ -324,7 +380,12 @@ describe('useDesktopProfiles access routing', () => {
     profile: null,
     unlockState: 'LOCKED' as const,
     cloudState: 'UNBOUND' as const,
-    capabilities: { local: false, sync: false, cloudAi: false, repositoryConnection: false },
+    capabilities: {
+      local: false,
+      sync: false,
+      cloudAi: false,
+      repositoryConnection: false,
+    },
   };
 
   async function accessWindowWith(
@@ -344,7 +405,10 @@ describe('useDesktopProfiles access routing', () => {
   }
 
   it('opens a remembered local account directly without asking for its password', async () => {
-    const target = profile('remembered', { hasCredential: true, remembered: true });
+    const target = profile('remembered', {
+      hasCredential: true,
+      remembered: true,
+    });
     const { presenter, invoke } = await accessWindowWith([target]);
 
     await presenter.selectProfile(presenter.profiles.value[0]!);
@@ -371,7 +435,10 @@ describe('useDesktopProfiles access routing', () => {
     const target = profile('stale', { hasCredential: true, remembered: true });
     const { presenter, invoke } = await accessWindowWith([target], () => ({
       ok: false,
-      error: { code: 'PROFILE_PASSWORD_REQUIRED', message: '此本地账户需要密码解锁' },
+      error: {
+        code: 'PROFILE_PASSWORD_REQUIRED',
+        message: '此本地账户需要密码解锁',
+      },
     }));
 
     await presenter.selectProfile(presenter.profiles.value[0]!);
@@ -430,7 +497,12 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
     profile: null,
     unlockState: 'LOCKED' as const,
     cloudState: 'UNBOUND' as const,
-    capabilities: { local: false, sync: false, cloudAi: false, repositoryConnection: false },
+    capabilities: {
+      local: false,
+      sync: false,
+      cloudAi: false,
+      repositoryConnection: false,
+    },
   };
 
   async function autoEnterWindow(
@@ -461,29 +533,45 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
   }
 
   it('enters the stored account without a password while its material is remembered', async () => {
-    const target = profile('remembered', { hasCredential: true, remembered: true });
-    const { presenter, invoke } = await autoEnterWindow([target], { profileId: 'remembered' });
+    const target = profile('remembered', {
+      hasCredential: true,
+      remembered: true,
+    });
+    const { presenter, invoke } = await autoEnterWindow([target], {
+      profileId: 'remembered',
+    });
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('entered');
 
-    expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, { profileId: 'remembered' });
+    expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, {
+      profileId: 'remembered',
+    });
     expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.autoEnterFailed.value).toBe(false);
     expect(presenter.accessView.value).toBe('select');
   });
 
   it('enters a registered Profile without touching cloud state', async () => {
-    const target = profile('work', { profileKind: 'registered', remembered: false });
-    const { presenter, invoke } = await autoEnterWindow([target], { profileId: 'work' });
+    const target = profile('work', {
+      profileKind: 'registered',
+      remembered: false,
+    });
+    const { presenter, invoke } = await autoEnterWindow([target], {
+      profileId: 'work',
+    });
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('entered');
 
-    expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, { profileId: 'work' });
+    expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, {
+      profileId: 'work',
+    });
   });
 
   it('falls back to the gate with one hint when the remembered key is gone', async () => {
     const target = profile('plain', { hasCredential: true, remembered: false });
-    const { presenter, invoke } = await autoEnterWindow([target], { profileId: 'plain' });
+    const { presenter, invoke } = await autoEnterWindow([target], {
+      profileId: 'plain',
+    });
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('failed');
 
@@ -493,7 +581,9 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
   });
 
   it('falls back to the gate when the stored account no longer exists', async () => {
-    const { presenter, invoke } = await autoEnterWindow([], { profileId: 'gone' });
+    const { presenter, invoke } = await autoEnterWindow([], {
+      profileId: 'gone',
+    });
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('failed');
 
@@ -505,7 +595,10 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
     const target = profile('stale', { hasCredential: true, remembered: true });
     const { presenter, invoke } = await autoEnterWindow([target], { profileId: 'stale' }, () => ({
       ok: false,
-      error: { code: 'PROFILE_PASSWORD_REQUIRED', message: '此本地账户需要密码解锁' },
+      error: {
+        code: 'PROFILE_PASSWORD_REQUIRED',
+        message: '此本地账户需要密码解锁',
+      },
     }));
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('failed');
@@ -518,7 +611,10 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
   });
 
   it('does not enter after a sign-out in this launch', async () => {
-    const target = profile('remembered', { hasCredential: true, remembered: true });
+    const target = profile('remembered', {
+      hasCredential: true,
+      remembered: true,
+    });
     const { presenter, invoke } = await autoEnterWindow([target], {
       profileId: 'remembered',
       suppressed: true,
@@ -531,8 +627,13 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
   });
 
   it('does nothing when automatic entry is off', async () => {
-    const target = profile('remembered', { hasCredential: true, remembered: true });
-    const { presenter, invoke } = await autoEnterWindow([target], { profileId: null });
+    const target = profile('remembered', {
+      hasCredential: true,
+      remembered: true,
+    });
+    const { presenter, invoke } = await autoEnterWindow([target], {
+      profileId: null,
+    });
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('skipped');
 

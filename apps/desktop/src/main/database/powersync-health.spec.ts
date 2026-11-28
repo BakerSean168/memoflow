@@ -75,26 +75,46 @@ describe('PowerSync safe first-download diagnostics', () => {
     // Alphanumeric-only secret material must also not masquerade as an error class.
     expect(
       describePowerSyncStatus({
-        dataFlowStatus: { downloadError: { name: 'MySecretPlainTextTokenABC123' } },
+        dataFlowStatus: {
+          downloadError: { name: 'MySecretPlainTextTokenABC123' },
+        },
       }).errorType,
     ).toBe('UnknownError');
   });
 
   it('reports no connection for empty/idle SDK status without manufacturing a download', () => {
-    expect(describePowerSyncStatus(undefined)).toEqual({ phase: 'idle', hasSynced: false });
-    expect(describePowerSyncStatus({})).toEqual({ phase: 'idle', hasSynced: false });
+    expect(describePowerSyncStatus(undefined)).toEqual({
+      phase: 'idle',
+      hasSynced: false,
+    });
+    expect(describePowerSyncStatus({})).toEqual({
+      phase: 'idle',
+      hasSynced: false,
+    });
   });
 
   it('exposes only a finite last-sync timestamp from the SDK', () => {
     const at = new Date('2026-11-07T10:00:00.000Z');
-    expect(describePowerSyncStatus({ connected: true, hasSynced: true, lastSyncedAt: at })).toEqual(
-      { phase: 'synced', hasSynced: true, lastSyncedAt: at.getTime() },
-    );
     expect(
-      describePowerSyncStatus({ connected: true, hasSynced: true, lastSyncedAt: 'not-a-date' }),
+      describePowerSyncStatus({
+        connected: true,
+        hasSynced: true,
+        lastSyncedAt: at,
+      }),
+    ).toEqual({ phase: 'synced', hasSynced: true, lastSyncedAt: at.getTime() });
+    expect(
+      describePowerSyncStatus({
+        connected: true,
+        hasSynced: true,
+        lastSyncedAt: 'not-a-date',
+      }),
     ).toEqual({ phase: 'synced', hasSynced: true });
     expect(
-      describePowerSyncStatus({ connected: true, hasSynced: true, lastSyncedAt: Number.NaN }),
+      describePowerSyncStatus({
+        connected: true,
+        hasSynced: true,
+        lastSyncedAt: Number.NaN,
+      }),
     ).toEqual({ phase: 'synced', hasSynced: true });
   });
 
@@ -127,5 +147,61 @@ describe('PowerSync safe first-download diagnostics', () => {
     expect(safeSyncErrorCategory(health({ name: 'AuthorizationError' }))).toBe('authorization');
     expect(safeSyncErrorCategory(health({ name: 'OddSecret' }))).toBe('unknown');
     expect(safeSyncErrorCategory({ phase: 'synced', hasSynced: true })).toBeNull();
+  });
+
+  it('does not report synced while the upload queue still has rows', () => {
+    expect(
+      describePowerSyncStatus(
+        { connected: true, hasSynced: true, lastSyncedAt: 1_700_000_000_000 },
+        { pendingCount: 3, lastUploadedAt: 1_700_000_100_000 },
+      ),
+    ).toMatchObject({
+      phase: 'pending',
+      hasSynced: true,
+      upload: { pendingCount: 3, lastUploadedAt: 1_700_000_100_000 },
+    });
+  });
+
+  it('reports upload_error only while a failed upload still has queued rows', () => {
+    const failed = describePowerSyncStatus(
+      { connected: true, hasSynced: true },
+      {
+        pendingCount: 2,
+        lastUploadedAt: 1_700_000_000_000,
+        lastFailureAt: 1_700_000_200_000,
+        failureType: 'PowerSyncError',
+        failureCode: 'PSYNC_UPLOAD_HTTP',
+        failureHttpStatus: 503,
+        failureCategory: 'server',
+      },
+    );
+    expect(failed).toMatchObject({
+      phase: 'upload_error',
+      upload: { pendingCount: 2, failureCategory: 'server' },
+    });
+    expect(safeSyncErrorCategory(failed)).toBe('server');
+
+    // A later successful upload clears the "persistent failure" reading even if
+    // the queue still holds rows the SDK has not picked up yet.
+    expect(
+      describePowerSyncStatus(
+        { connected: true, hasSynced: true },
+        {
+          pendingCount: 2,
+          lastUploadedAt: 1_700_000_300_000,
+          lastFailureAt: 1_700_000_200_000,
+          failureCategory: 'server',
+        },
+      ).phase,
+    ).toBe('pending');
+  });
+
+  it('reports synced only when the download completed and the upload queue is empty', () => {
+    expect(
+      describePowerSyncStatus(
+        { connected: true, hasSynced: true },
+        { pendingCount: 0, lastUploadedAt: 1_700_000_000_000 },
+      ),
+    ).toMatchObject({ phase: 'synced' });
   });
 });

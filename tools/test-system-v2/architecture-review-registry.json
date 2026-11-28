@@ -2344,7 +2344,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "6d44550ada5907f7c1d0e6db67d7171acd0a432ea239144440c3375098018168"
+      "sourceSha256": "0d1646fcaf523968dc5b145fc1692f746110aa9e4ef275bf933b7943af4d4ad2"
     },
     {
       "path": "apps/desktop/src/main/database/powersync-http-transport.spec.ts",

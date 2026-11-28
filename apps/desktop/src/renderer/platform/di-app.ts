@@ -73,6 +73,7 @@ import {
 } from '@memoflow/app-vue/di';
 import { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
 import { useAccountStore, useAuthenticationStore } from '@memoflow/account-ui';
+import { useConfirm } from '@memoflow/ui-vue-shadcn';
 import { readDesktopAccessSnapshot } from '@memoflow/app-vue/desktop';
 // Residual 941: host bridge via requireElectronBridge sole helper.
 import { requireElectronBridge } from './electron-bridge';
@@ -90,6 +91,14 @@ import { fromIpcResult, isOk, type IpcResult } from '@memoflow/transport-contrac
 function getAppT(): (key: string) => string {
   try {
     return getI18nGlobal().t;
+  } catch {
+    return (key: string) => key;
+  }
+}
+
+function getAppTWithArgs(): (key: string, named?: Record<string, unknown>) => string {
+  try {
+    return getI18nGlobal().t as (key: string, named?: Record<string, unknown>) => string;
   } catch {
     return (key: string) => key;
   }
@@ -201,13 +210,38 @@ export function installDesktopAppServices(
     });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     snapshotGeneration++;
-    // 退出账号：先清空当前 identity 的 query cache（§3.1），再由主进程在同一
-    // 生命周期队列里完成云端会话失效 → deactivate → 统一移除。
-    clearDesktopServerStateIdentity(useAccountStore().getCurrentAccountId ?? '');
-    const result = fromIpcResult(
-      (await bridge.invoke(CloudAuthChannels.SIGN_OUT_ACCOUNT)) as IpcResult<null>,
-    );
+    // 退出账号：主进程在同一生命周期队列里完成云端会话失效 → deactivate → 统一移除。
+    // The guard for unsynced edits runs before any teardown, so a cancelled
+    // confirmation leaves this workspace and its query cache untouched.
+    const invokeSignOut = async (confirmPendingUploads: boolean) =>
+      fromIpcResult(
+        (await bridge.invoke(CloudAuthChannels.SIGN_OUT_ACCOUNT, {
+          confirmPendingUploads,
+        })) as IpcResult<null>,
+      );
+    let result = await invokeSignOut(false);
+    if (!isOk(result) && result.error.code === 'PROFILE_SYNC_PENDING') {
+      // Deleting a Profile with upload debt is irreversible; the main process
+      // blocks until the user confirms this exact count.
+      const t = getAppTWithArgs();
+      const pendingCount =
+        typeof result.error.context?.pendingCount === 'number'
+          ? result.error.context.pendingCount
+          : 0;
+      const confirmed = await useConfirm({
+        title: t('account.signOut.unsynced.title'),
+        description: t('account.signOut.unsynced.description', {
+          count: pendingCount,
+        }),
+        confirmText: t('account.signOut.unsynced.confirmText'),
+        cancelText: t('common.cancel'),
+        variant: 'destructive',
+      });
+      if (!confirmed) return;
+      result = await invokeSignOut(true);
+    }
     if (isOk(result)) {
+      clearDesktopServerStateIdentity(useAccountStore().getCurrentAccountId ?? '');
       useAuthenticationStore().reset();
       const transitionResult = fromIpcResult(
         (await bridge.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS)) as IpcResult<null>,
@@ -219,6 +253,7 @@ export function installDesktopAppServices(
     // strand the user, so hand them back to the account chooser where the tile
     // still exists for a retry.
     if (result.error.code === 'SIGN_OUT_PARTIAL') {
+      clearDesktopServerStateIdentity(useAccountStore().getCurrentAccountId ?? '');
       await bridge.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS);
     }
     throw new Error(getAppT()('common.operationFailed'));

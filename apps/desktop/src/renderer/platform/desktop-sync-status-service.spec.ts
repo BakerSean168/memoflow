@@ -12,6 +12,13 @@ function snapshot(): DesktopSyncSnapshotDTO {
       lastSyncedAt: 1_700_000_000_000,
       errorCategory: null,
       pending: false,
+      upload: {
+        pendingCount: 0,
+        lastUploadedAt: null,
+        lastFailureAt: null,
+        failureCategory: null,
+        failureCode: null,
+      },
     },
     profile: {
       pendingFields: [{ field: 'nickname', value: 'New Name' }],
@@ -67,7 +74,12 @@ describe('createDesktopSyncStatusService', () => {
   it('fails closed on a malformed snapshot without leaking it', async () => {
     const harness = createHarness();
     harness.invoke.mockResolvedValue(
-      ok({ business: {}, profile: {}, owner_id: 'cloud-1', error: 'secret-token' }),
+      ok({
+        business: {},
+        profile: {},
+        owner_id: 'cloud-1',
+        error: 'secret-token',
+      }),
     );
 
     const result = await harness.service.getSnapshot();

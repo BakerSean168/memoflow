@@ -19,7 +19,7 @@ export interface DesktopSyncStatusProfilePort {
 }
 
 export interface DesktopSyncStatusBusinessPort {
-  getHealth(): SafeSyncHealth;
+  getHealth(): SafeSyncHealth | Promise<SafeSyncHealth>;
   refresh(): void;
   subscribe(listener: (health: SafeSyncHealth) => void): () => void;
 }
@@ -87,6 +87,13 @@ export class DesktopSyncStatusService implements DesktopSyncStatusSnapshotPort {
         lastSyncedAt: health.lastSyncedAt ?? null,
         errorCategory: safeSyncErrorCategory(health),
         pending: health.phase !== 'synced' && health.phase !== 'download_error',
+        upload: {
+          pendingCount: health.upload?.pendingCount ?? 0,
+          lastUploadedAt: health.upload?.lastUploadedAt ?? null,
+          lastFailureAt: health.upload?.lastFailureAt ?? null,
+          failureCategory: health.upload?.failureCategory ?? null,
+          failureCode: health.upload?.failureCode ?? null,
+        },
       },
       profile: {
         pendingFields: profile.fields,

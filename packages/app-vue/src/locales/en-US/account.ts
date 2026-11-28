@@ -289,5 +289,11 @@ export default {
           'Data on this device, including local changes that have not synced yet, will be deleted permanently. The account stays in the cloud and syncs back when you sign in again.',
       },
     },
+    unsynced: {
+      title: 'Changes are still unsynced',
+      description:
+        '{count} changes have not synced yet. Signing out and deleting them loses them permanently. Sign out anyway?',
+      confirmText: 'Sign out anyway',
+    },
   },
 } as const;

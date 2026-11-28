@@ -22,6 +22,13 @@ function snapshot(
       lastSyncedAt,
       errorCategory: null,
       pending: false,
+      upload: {
+        pendingCount: 0,
+        lastUploadedAt: null,
+        lastFailureAt: null,
+        failureCategory: null,
+        failureCode: null,
+      },
       ...overrides.business,
     },
     profile: {
@@ -112,7 +119,12 @@ export const PendingDetails: Story = {
   render: () =>
     renderIndicator({
       snapshot: snapshot({
-        business: { phase: 'connecting', hasSynced: false, lastSyncedAt: null, pending: true },
+        business: {
+          phase: 'connecting',
+          hasSynced: false,
+          lastSyncedAt: null,
+          pending: true,
+        },
         profile: {
           pendingFields: [
             { field: 'nickname', value: 'Alex Rivera' },
@@ -144,7 +156,9 @@ export const OfflineDetails: Story = {
     renderIndicator({
       cloudState: 'OFFLINE',
       snapshot: snapshot({
-        profile: { pendingFields: [{ field: 'nickname', value: 'Alex Rivera' }] },
+        profile: {
+          pendingFields: [{ field: 'nickname', value: 'Alex Rivera' }],
+        },
       }),
     }),
   play: async ({ canvasElement }) => {

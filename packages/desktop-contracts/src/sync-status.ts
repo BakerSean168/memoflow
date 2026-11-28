@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
 /**
- * Renderer-safe business sync projection (Issue #874).
+ * Renderer-safe business sync projection (Issue #874, #1125).
  *
  * Mirrors the sanitized PowerSync health fields already used in main-process
- * diagnostics. It deliberately has no row counts: the main process does not
- * track pending upload/download counts, so the UI must not invent them.
+ * diagnostics. Upload debt is a first-class part of the snapshot: a completed
+ * download alone never reads as "synced" while CRUD rows still await upload.
  */
 export const DesktopSyncPhaseSchema = z.enum([
   'idle',
@@ -13,6 +13,8 @@ export const DesktopSyncPhaseSchema = z.enum([
   'download_error',
   'connected',
   'synced',
+  'pending',
+  'upload_error',
 ]);
 export type DesktopSyncPhaseDTO = z.infer<typeof DesktopSyncPhaseSchema>;
 
@@ -25,6 +27,21 @@ export const DesktopSyncErrorCategorySchema = z.enum([
 ]);
 export type DesktopSyncErrorCategoryDTO = z.infer<typeof DesktopSyncErrorCategorySchema>;
 
+export const DesktopSyncUploadStateSchema = z
+  .object({
+    /** Syncable CRUD rows still queued for upload. */
+    pendingCount: z.number().int().nonnegative(),
+    /** Epoch milliseconds of the last successful CRUD upload. */
+    lastUploadedAt: z.number().int().nonnegative().nullable(),
+    /** Epoch milliseconds of the last failed CRUD upload. */
+    lastFailureAt: z.number().int().nonnegative().nullable(),
+    failureCategory: DesktopSyncErrorCategorySchema.nullable(),
+    /** Allowlisted transport/PowerSync code; never an error message. */
+    failureCode: z.string().max(40).nullable(),
+  })
+  .strict();
+export type DesktopSyncUploadStateDTO = z.infer<typeof DesktopSyncUploadStateSchema>;
+
 export const DesktopBusinessSyncStateSchema = z
   .object({
     phase: DesktopSyncPhaseSchema,
@@ -34,6 +51,7 @@ export const DesktopBusinessSyncStateSchema = z
     errorCategory: DesktopSyncErrorCategorySchema.nullable(),
     /** True while the business dataset has not reached a completed sync. */
     pending: z.boolean(),
+    upload: DesktopSyncUploadStateSchema,
   })
   .strict();
 export type DesktopBusinessSyncStateDTO = z.infer<typeof DesktopBusinessSyncStateSchema>;

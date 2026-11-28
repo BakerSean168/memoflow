@@ -94,6 +94,13 @@ describe('DesktopSyncStatusService', () => {
         lastSyncedAt: 1_700_000_000_000,
         errorCategory: 'authorization',
         pending: false,
+        upload: {
+          pendingCount: 0,
+          lastUploadedAt: null,
+          lastFailureAt: null,
+          failureCategory: null,
+          failureCode: null,
+        },
       },
       profile: {
         pendingFields: [{ field: 'nickname', value: 'New Name' }],
@@ -118,6 +125,36 @@ describe('DesktopSyncStatusService', () => {
     harness.setHealth({ phase: 'synced', hasSynced: true, lastSyncedAt: 10 });
     await expect(harness.service.getSnapshot()).resolves.toMatchObject({
       business: { pending: false, lastSyncedAt: 10 },
+    });
+  });
+
+  it('projects upload debt and a categorical failure summary into the snapshot', async () => {
+    const harness = createHarness({
+      phase: 'upload_error',
+      hasSynced: true,
+      upload: {
+        pendingCount: 5,
+        lastUploadedAt: 1_700_000_000_000,
+        lastFailureAt: 1_700_000_200_000,
+        failureCategory: 'server',
+        failureCode: 'PSYNC_UPLOAD_HTTP',
+      },
+    });
+
+    await expect(harness.service.getSnapshot()).resolves.toMatchObject({
+      business: {
+        phase: 'upload_error',
+        hasSynced: true,
+        errorCategory: 'server',
+        pending: true,
+        upload: {
+          pendingCount: 5,
+          lastUploadedAt: 1_700_000_000_000,
+          lastFailureAt: 1_700_000_200_000,
+          failureCategory: 'server',
+          failureCode: 'PSYNC_UPLOAD_HTTP',
+        },
+      },
     });
   });
 
@@ -168,7 +205,11 @@ describe('registerDesktopSyncStatusIpc', () => {
       }),
     };
     const broadcast: DesktopSyncStatusIpcBroadcastPort = { send: vi.fn() };
-    const runtime = registerDesktopSyncStatusIpc({ snapshot: harness.service, ipc, broadcast });
+    const runtime = registerDesktopSyncStatusIpc({
+      snapshot: harness.service,
+      ipc,
+      broadcast,
+    });
 
     const result = (await handlers.get('sync-status:get-snapshot')!()) as {
       ok: boolean;

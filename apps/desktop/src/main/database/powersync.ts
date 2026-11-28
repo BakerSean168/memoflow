@@ -33,12 +33,21 @@ import { Worker } from 'node:worker_threads';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
-import { serializeCrudTransaction } from './powersync-crud';
+import {
+  countPendingSyncableCrud,
+  NON_SYNCABLE_LOCAL_CRUD_TABLES,
+  serializeCrudTransaction,
+} from './powersync-crud';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
 import { normalizePowerSyncTableName, POWER_SYNC_CHANGE_TABLES } from './powersync-table-changes';
 import { resolvePackagedWorkerPath } from './packaged-worker-path';
-import { describePowerSyncStatus, type SafeSyncHealth } from './powersync-health';
+import {
+  describePowerSyncStatus,
+  describeUploadFailure,
+  type SafeSyncHealth,
+  type SafeSyncUploadHealth,
+} from './powersync-health';
 import { closePowerSyncHttpTransport, powerSyncHttpFetch } from './powersync-http-transport';
 
 const syncLogger = createLogger('DesktopPowerSync');
@@ -46,18 +55,6 @@ const syncLogger = createLogger('DesktopPowerSync');
 export interface CloudCredentialProvider {
   getAccessToken(): Promise<string | null>;
 }
-
-const NON_SYNCABLE_LOCAL_TABLES = [
-  'accounts',
-  'ai_provider_configs',
-  'ai_provider_onboarding_sessions',
-  'ai_provider_secrets',
-  'ai_local_agent_connections',
-  'ai_local_conversations',
-  'ai_local_conversation_items',
-  'ai_local_mcp_clients',
-  'ai_local_gateway_audit',
-] as const;
 
 // ──────────────────────────────────────────────
 // Module state
@@ -77,6 +74,45 @@ interface ProfileDatabaseInstance {
 }
 
 let powerSyncInstance: ProfileDatabaseInstance | null = null;
+
+/**
+ * Upload-side observations the SDK status does not carry: when the last CRUD
+ * batch finished and the categorical reason for the last failure. Reset with
+ * the Profile database so one account never inherits another's timestamps.
+ */
+interface UploadTelemetry {
+  lastUploadedAt?: number;
+  lastFailureAt?: number;
+  failure?: Omit<SafeSyncUploadHealth, 'pendingCount'>;
+}
+
+let uploadTelemetry: UploadTelemetry = {};
+
+function resetUploadTelemetry(): void {
+  uploadTelemetry = {};
+}
+
+function recordUploadSuccess(): void {
+  uploadTelemetry.lastUploadedAt = Date.now();
+}
+
+function recordUploadFailure(error: unknown): void {
+  uploadTelemetry.lastFailureAt = Date.now();
+  uploadTelemetry.failure = describeUploadFailure(error);
+}
+
+function uploadHealthProjection(pendingCount: number): SafeSyncUploadHealth {
+  return {
+    pendingCount,
+    ...(uploadTelemetry.lastUploadedAt !== undefined
+      ? { lastUploadedAt: uploadTelemetry.lastUploadedAt }
+      : {}),
+    ...(uploadTelemetry.lastFailureAt !== undefined
+      ? { lastFailureAt: uploadTelemetry.lastFailureAt }
+      : {}),
+    ...uploadTelemetry.failure,
+  };
+}
 
 // ──────────────────────────────────────────────
 // Helpers
@@ -111,21 +147,21 @@ function createPowerSyncDatabase(dbPath: string): PowerSyncDatabase {
 async function purgeNonSyncableLocalCrud(
   db: Pick<PowerSyncDatabase, 'writeTransaction'>,
 ): Promise<void> {
-  const placeholders = NON_SYNCABLE_LOCAL_TABLES.map(() => '?').join(', ');
+  const placeholders = NON_SYNCABLE_LOCAL_CRUD_TABLES.map(() => '?').join(', ');
 
   await db.writeTransaction(async (tx) => {
     const queuedCrud = await tx.get<{ count: number }>(
       `SELECT COUNT(*) as count
        FROM ps_crud
        WHERE json_extract(data, '$.type') IN (${placeholders})`,
-      [...NON_SYNCABLE_LOCAL_TABLES],
+      [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
     );
 
     const queuedRows = await tx.get<{ count: number }>(
       `SELECT COUNT(*) as count
        FROM ps_updated_rows
        WHERE row_type IN (${placeholders})`,
-      [...NON_SYNCABLE_LOCAL_TABLES],
+      [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
     );
 
     if (queuedCrud.count === 0 && queuedRows.count === 0) {
@@ -135,19 +171,19 @@ async function purgeNonSyncableLocalCrud(
     console.log('[PowerSync] Purging non-syncable local CRUD rows', {
       queuedCrud: queuedCrud.count,
       queuedRows: queuedRows.count,
-      tables: NON_SYNCABLE_LOCAL_TABLES,
+      tables: NON_SYNCABLE_LOCAL_CRUD_TABLES,
     });
 
     await tx.execute(
       `DELETE FROM ps_crud
        WHERE json_extract(data, '$.type') IN (${placeholders})`,
-      [...NON_SYNCABLE_LOCAL_TABLES],
+      [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
     );
 
     await tx.execute(
       `DELETE FROM ps_updated_rows
        WHERE row_type IN (${placeholders})`,
-      [...NON_SYNCABLE_LOCAL_TABLES],
+      [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
     );
   });
 }
@@ -217,7 +253,9 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     }
 
     const expiresAt = new Date(Date.now() + payload.data.expiresIn * 1000);
-    syncLogger.info('Sync credentials received', { expiresInSeconds: payload.data.expiresIn });
+    syncLogger.info('Sync credentials received', {
+      expiresInSeconds: payload.data.expiresIn,
+    });
 
     return {
       endpoint: payload.data.endpoint,
@@ -236,7 +274,10 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     this.signal.throwIfAborted();
 
     if (!accessToken) {
-      throw new Error('[PowerSync] No cloud-eligible access token — cannot upload data');
+      const error = new Error('[PowerSync] No cloud-eligible access token — cannot upload data');
+      recordUploadFailure(error);
+      void refreshSyncHealth();
+      throw error;
     }
 
     let transaction: CrudTransaction | null;
@@ -296,11 +337,16 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             });
             continue;
           }
-          throw new Error('[PowerSync] CRUD conflict requires resolution; queued edits retained');
+          throw Object.assign(
+            new Error('[PowerSync] CRUD conflict requires resolution; queued edits retained'),
+            { name: 'PowerSyncError', status: 409 },
+          );
         }
         if (!response.ok) {
-          const body = await response.text().catch(() => '');
-          throw new Error(`[PowerSync] CRUD upload failed: ${response.status} ${body}`);
+          throw Object.assign(new Error(`[PowerSync] CRUD upload failed: ${response.status}`), {
+            name: 'PowerSyncError',
+            status: response.status,
+          });
         }
 
         console.log('[PowerSync] CRUD transaction uploaded successfully', {
@@ -309,8 +355,12 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
         });
 
         await transaction.complete();
+        recordUploadSuccess();
+        void refreshSyncHealth();
       } catch (error) {
         console.error('[PowerSync] CRUD upload error:', error);
+        recordUploadFailure(error);
+        void refreshSyncHealth();
         throw error;
       }
     }
@@ -345,6 +395,7 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
   }
   if (!instance) {
     const db = createPowerSyncDatabase(ensureDbDirectory(resolvedDbPath));
+    resetUploadTelemetry();
     instance = {
       db,
       path: resolvedDbPath,
@@ -429,7 +480,12 @@ function closeProfileDatabase(instance: ProfileDatabaseInstance): Promise<void> 
         }
       }
       if (powerSyncInstance === instance) powerSyncInstance = null;
-      notifySyncHealth({ phase: 'idle', hasSynced: false });
+      resetUploadTelemetry();
+      notifySyncHealth({
+        phase: 'idle',
+        hasSynced: false,
+        upload: { pendingCount: 0 },
+      });
       console.log('[PowerSync] Profile database closed (data preserved)');
     } catch (error) {
       // Keep ownership so a retry can close it; a new Profile must not hide it.
@@ -478,7 +534,7 @@ export async function ensurePowerSyncSyncMode(
     // SDK connect() may resolve after an initial download error. This only
     // records that the connector was attached, NOT that the cloud is hydrated.
     instance.syncConnected = true;
-    const health = describePowerSyncStatus(instance.db.currentStatus);
+    const health = await projectSyncHealth(instance.db);
     syncLogger.info('Sync connector attached; first-download status', health);
     notifySyncHealth(health);
     console.log('[PowerSync] Promoted to sync mode');
@@ -491,7 +547,7 @@ export async function disablePowerSyncSyncMode(): Promise<void> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') return;
   await stopSync(instance);
-  notifySyncHealth(getCurrentSyncHealth());
+  notifySyncHealth(await getCurrentSyncHealth());
   console.log('[PowerSync] Cloud sync disconnected; local Profile remains open');
 }
 
@@ -547,10 +603,46 @@ function notifySyncHealth(health: SafeSyncHealth): void {
   }
 }
 
+/**
+ * Project the SDK download status plus the upload queue and the last upload
+ * observations into one sanitized health record.
+ */
+async function projectSyncHealth(db: PowerSyncDatabase): Promise<SafeSyncHealth> {
+  let pendingCount = 0;
+  try {
+    pendingCount = await countPendingSyncableCrud(db);
+  } catch (error) {
+    syncLogger.warn('Upload queue count unavailable', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+  }
+  return describePowerSyncStatus(db.currentStatus, uploadHealthProjection(pendingCount));
+}
+
+/**
+ * Syncable CRUD rows still queued for upload on the active Profile. Returns 0
+ * when no Profile database is open; used by deletion guards before teardown.
+ */
+export async function getPendingUploadCount(): Promise<number> {
+  const instance = powerSyncInstance;
+  if (!instance || instance.phase !== 'open') return 0;
+  try {
+    return await countPendingSyncableCrud(instance.db);
+  } catch (error) {
+    syncLogger.warn('Pending upload count unavailable', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+    return 0;
+  }
+}
+
 /** Sanitized snapshot of the active Profile's business sync state. */
-export function getCurrentSyncHealth(): SafeSyncHealth {
-  const db = powerSyncInstance?.phase === 'open' ? powerSyncInstance.db : null;
-  return db ? describePowerSyncStatus(db.currentStatus) : { phase: 'idle', hasSynced: false };
+export async function getCurrentSyncHealth(): Promise<SafeSyncHealth> {
+  const instance = powerSyncInstance;
+  if (!instance || instance.phase !== 'open') {
+    return { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
+  }
+  return projectSyncHealth(instance.db);
 }
 
 /**
@@ -560,7 +652,13 @@ export function getCurrentSyncHealth(): SafeSyncHealth {
  */
 export function subscribeSyncHealth(listener: (health: SafeSyncHealth) => void): () => void {
   syncHealthListeners.add(listener);
-  listener(getCurrentSyncHealth());
+  void getCurrentSyncHealth()
+    .then(listener)
+    .catch((error) => {
+      syncLogger.warn('Initial sync health read failed', {
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+    });
   return () => {
     syncHealthListeners.delete(listener);
   };
@@ -571,8 +669,16 @@ export function subscribeSyncHealth(listener: (health: SafeSyncHealth) => void):
  * only gives "sync now" an immediate status projection without inventing a
  * second sync engine.
  */
-export function refreshSyncHealth(): SafeSyncHealth {
-  const health = getCurrentSyncHealth();
+export async function refreshSyncHealth(): Promise<SafeSyncHealth> {
+  let health: SafeSyncHealth;
+  try {
+    health = await getCurrentSyncHealth();
+  } catch (error) {
+    syncLogger.warn('Sync health refresh failed', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+    health = { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
+  }
   notifySyncHealth(health);
   return health;
 }
@@ -580,27 +686,38 @@ export function refreshSyncHealth(): SafeSyncHealth {
 function startSyncStatusLogging(db: PowerSyncDatabase): void {
   if (onSyncStatusDispose) return;
   let previous: string | null = null;
-  const inspect = (status: typeof db.currentStatus) => {
-    const health = describePowerSyncStatus(status);
-    const key = [
-      health.phase,
-      health.hasSynced,
-      health.lastSyncedAt,
-      health.errorType,
-      health.errorCode,
-      health.httpStatus,
-    ].join(':');
-    if (key === previous) return;
-    previous = key;
-    if (health.phase === 'download_error') {
-      syncLogger.warn('PowerSync download failed; SDK may retry', health);
-    } else {
-      syncLogger.info('PowerSync download state changed', health);
-    }
-    notifySyncHealth(health);
+  const inspect = () => {
+    void projectSyncHealth(db)
+      .then((health) => {
+        const key = [
+          health.phase,
+          health.hasSynced,
+          health.lastSyncedAt,
+          health.errorType,
+          health.errorCode,
+          health.httpStatus,
+          health.upload?.pendingCount,
+          health.upload?.lastUploadedAt,
+          health.upload?.lastFailureAt,
+          health.upload?.failureCode,
+        ].join(':');
+        if (key === previous) return;
+        previous = key;
+        if (health.phase === 'download_error' || health.phase === 'upload_error') {
+          syncLogger.warn('PowerSync sync failed; SDK may retry', health);
+        } else {
+          syncLogger.info('PowerSync sync state changed', health);
+        }
+        notifySyncHealth(health);
+      })
+      .catch((error) => {
+        syncLogger.warn('PowerSync sync status projection failed', {
+          errorType: error instanceof Error ? error.name : typeof error,
+        });
+      });
   };
   onSyncStatusDispose = db.registerListener({ statusChanged: inspect });
-  inspect(db.currentStatus);
+  inspect();
 }
 
 function stopSyncStatusLogging(): void {
@@ -637,6 +754,10 @@ function startChangeBroadcast(db: PowerSyncDatabase): void {
             win.webContents.send('db:changed', { tables });
           }
         }
+
+        // Local writes change the upload queue depth; keep the indicator honest
+        // without waiting for the next SDK status event.
+        void refreshSyncHealth();
       },
     },
     { tables: [...POWER_SYNC_CHANGE_TABLES] },

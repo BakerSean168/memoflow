@@ -15,6 +15,13 @@ function snapshot(
       lastSyncedAt: 1_700_000_000_000,
       errorCategory: null,
       pending: false,
+      upload: {
+        pendingCount: 0,
+        lastUploadedAt: null,
+        lastFailureAt: null,
+        failureCategory: null,
+        failureCode: null,
+      },
       ...overrides.business,
     },
     profile: {
@@ -70,7 +77,12 @@ describe('presentSyncStatusIndicator', () => {
       cloudAccountBound: true,
       cloudState: 'ONLINE',
       snapshot: snapshot({
-        business: { phase: 'connecting', hasSynced: false, lastSyncedAt: null, pending: true },
+        business: {
+          phase: 'connecting',
+          hasSynced: false,
+          lastSyncedAt: null,
+          pending: true,
+        },
         profile: {
           pendingFields: [
             { field: 'nickname', value: 'Next Name' },
@@ -84,7 +96,9 @@ describe('presentSyncStatusIndicator', () => {
     expect(result).toMatchObject({ state: 'pending', badgeCount: 4 });
     expect(result?.profileItems.map((item) => item.id)).toEqual(['nickname', 'bio', 'avatar']);
     expect(result?.profileItems[0]).toMatchObject({ value: 'Next Name' });
-    expect(result?.profileItems[1]).toMatchObject({ detailKey: 'shell.sync.profile.bioChanged' });
+    expect(result?.profileItems[1]).toMatchObject({
+      detailKey: 'shell.sync.profile.bioChanged',
+    });
   });
 
   it('shows the offline state and keeps the pending list visible', () => {
@@ -126,14 +140,55 @@ describe('presentSyncStatusIndicator', () => {
       }),
       avatarPending: false,
     });
-    expect(businessError).toMatchObject({ state: 'error', errorCategory: 'authorization' });
+    expect(businessError).toMatchObject({
+      state: 'error',
+      errorCategory: 'authorization',
+    });
+  });
+
+  it('uses the real upload queue depth for the badge and exposes the failure summary', () => {
+    const result = presentSyncStatusIndicator({
+      cloudAccountBound: true,
+      cloudState: 'ONLINE',
+      snapshot: snapshot({
+        business: {
+          phase: 'upload_error',
+          errorCategory: 'server',
+          pending: true,
+          upload: {
+            pendingCount: 7,
+            lastUploadedAt: 1_700_000_000_000,
+            lastFailureAt: 1_700_000_300_000,
+            failureCategory: 'server',
+            failureCode: 'PSYNC_UPLOAD_HTTP',
+          },
+        },
+      }),
+      avatarPending: false,
+    });
+
+    expect(result).toMatchObject({
+      state: 'error',
+      badgeCount: 7,
+      showAlertBadge: true,
+      business: {
+        phase: 'upload_error',
+        uploadPendingCount: 7,
+        lastUploadedAt: 1_700_000_000_000,
+        lastFailureAt: 1_700_000_300_000,
+        failureCategory: 'server',
+        failureCode: 'PSYNC_UPLOAD_HTTP',
+      },
+    });
   });
 
   it('treats network failures as offline before the connection badge refreshes', () => {
     const result = presentSyncStatusIndicator({
       cloudAccountBound: true,
       cloudState: 'ONLINE',
-      snapshot: snapshot({ business: { phase: 'download_error', errorCategory: 'network' } }),
+      snapshot: snapshot({
+        business: { phase: 'download_error', errorCategory: 'network' },
+      }),
       avatarPending: false,
     });
 

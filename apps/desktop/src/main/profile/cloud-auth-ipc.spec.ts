@@ -139,9 +139,15 @@ describe('registerCloudAuthIpc', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ code: 'INVALID_PASSWORD', message: 'Wrong password' }), {
-          status: 400,
-        }),
+        new Response(
+          JSON.stringify({
+            code: 'INVALID_PASSWORD',
+            message: 'Wrong password',
+          }),
+          {
+            status: 400,
+          },
+        ),
       ),
     );
     expect(
@@ -169,7 +175,10 @@ describe('registerCloudAuthIpc', () => {
       action: 'sessions',
     } as never)) as { ok: boolean; error: { code: string; message: string } };
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'ACCOUNT_SECURITY_FAILED' } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'ACCOUNT_SECURITY_FAILED' },
+    });
     expect(result.error.message).toMatch(/服务返回异常|账户安全操作失败/);
     expect(result.error.message).not.toMatch(/JSON|Unexpected|SyntaxError/i);
   });
@@ -193,7 +202,10 @@ describe('registerCloudAuthIpc', () => {
       'https://api.memo.test/api/auth/account-security/delete-account',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ password: 'current-password', confirmation: 'DELETE' }),
+        body: JSON.stringify({
+          password: 'current-password',
+          confirmation: 'DELETE',
+        }),
       }),
     );
     expect(sessions.remove).toHaveBeenCalledWith('profile-1');
@@ -216,13 +228,18 @@ describe('registerCloudAuthIpc', () => {
         ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ verificationToken: 'g'.repeat(43) }), { status: 200 }),
+        new Response(JSON.stringify({ verificationToken: 'g'.repeat(43) }), {
+          status: 200,
+        }),
       )
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: true }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const invoke = handlers.get(CloudAuthChannels.ACCOUNT_SECURITY)!;
 
-    await invoke({}, { action: 'request-verification', purpose: 'change-password' } as never);
+    await invoke({}, {
+      action: 'request-verification',
+      purpose: 'change-password',
+    } as never);
     await invoke({}, {
       action: 'verify-email-code',
       purpose: 'change-password',
@@ -239,7 +256,9 @@ describe('registerCloudAuthIpc', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       'https://api.memo.test/api/auth/account-security/request-verification',
-      expect.objectContaining({ body: JSON.stringify({ purpose: 'change-password' }) }),
+      expect.objectContaining({
+        body: JSON.stringify({ purpose: 'change-password' }),
+      }),
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
@@ -304,7 +323,9 @@ describe('registerCloudAuthIpc', () => {
   it('starts the GitHub attempt without an origin Profile and opens the recovery page', async () => {
     const { handlers, githubSignIn, signIn } = registerFixture();
 
-    await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_BEGIN)?.({}, { remember: false } as never);
+    await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_BEGIN)?.({}, {
+      remember: false,
+    } as never);
     expect(githubSignIn.begin).toHaveBeenCalledWith({ remember: false });
 
     await handlers.get(CloudAuthChannels.FORGOT_PASSWORD)?.({});
@@ -313,7 +334,9 @@ describe('registerCloudAuthIpc', () => {
 
   it('abandons browser login when its identity window closes, while allowing profile activation to close it', async () => {
     const { handlers, githubSignIn } = registerFixture();
-    const sender = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const sender = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+    });
     await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_BEGIN)?.({ sender }, {
       remember: true,
     } as never);
@@ -490,6 +513,37 @@ describe('registerCloudAuthIpc', () => {
     expect(await handlers.get(CloudAuthChannels.SIGN_OUT_ACCOUNT)?.({})).toMatchObject({
       ok: false,
       error: { code: 'PROFILE_NOT_ACTIVE' },
+    });
+  });
+
+  it('surfaces the pending upload count and forwards explicit confirmation', async () => {
+    const { handlers, runtime } = registerFixture();
+    runtime.signOutActiveProfile.mockRejectedValueOnce(
+      new ResultErrorException(
+        '有 3 条改动尚未同步，删除将永久丢失',
+        'PROFILE_SYNC_PENDING',
+        undefined,
+        { pendingCount: 3 },
+      ),
+    );
+
+    expect(await handlers.get(CloudAuthChannels.SIGN_OUT_ACCOUNT)?.({}, {} as never)).toMatchObject(
+      {
+        ok: false,
+        error: { code: 'PROFILE_SYNC_PENDING', context: { pendingCount: 3 } },
+      },
+    );
+    expect(runtime.signOutActiveProfile).toHaveBeenLastCalledWith(expect.any(Function), {
+      confirmPendingUploads: undefined,
+    });
+
+    expect(
+      await handlers.get(CloudAuthChannels.SIGN_OUT_ACCOUNT)?.({}, {
+        confirmPendingUploads: true,
+      } as never),
+    ).toEqual({ ok: true, data: null });
+    expect(runtime.signOutActiveProfile).toHaveBeenLastCalledWith(expect.any(Function), {
+      confirmPendingUploads: true,
     });
   });
 });
