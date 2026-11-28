@@ -94,13 +94,19 @@ export function registerCloudAuthIpc(
     }
     try {
       if (request.action === 'delete-account') {
-        await runtime.signOutActiveProfile(async (profile) => {
-          if (profile.profileId !== origin || profile.profileKind !== 'registered')
-            throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
-          await send(profile.profileId);
-          cloudConnection?.cancelForProfile(profile.profileId);
-          await cloudChecks.clearSession(profile.profileId);
-        });
+        // Permanent cloud-account deletion has its own verified confirmation;
+        // the local Profile must follow the remote deletion without a second
+        // unsynced-queue gate that would leave the account half-removed.
+        await runtime.signOutActiveProfile(
+          async (profile) => {
+            if (profile.profileId !== origin || profile.profileKind !== 'registered')
+              throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
+            await send(profile.profileId);
+            cloudConnection?.cancelForProfile(profile.profileId);
+            await cloudChecks.clearSession(profile.profileId);
+          },
+          { confirmPendingUploads: true },
+        );
         return ok(null);
       }
       return await runtime.runExclusive(async () => {
