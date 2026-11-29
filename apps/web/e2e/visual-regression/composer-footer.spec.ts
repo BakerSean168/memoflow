@@ -143,7 +143,7 @@ for (const host of ['web', 'desktop'] as const) {
       ['shell-split', 1280],
       ['shell-split', 440],
     ] as const) {
-      test(`#483 ${host} bordered composer ${scene} ${width}px ${theme}`, async ({
+      test(`#483 ${host} floating bordered composer ${scene} ${width}px ${theme}`, async ({
         page,
       }, testInfo) => {
         await openVisualCase(page, {
@@ -189,7 +189,12 @@ for (const host of ['web', 'desktop'] as const) {
         expect(box.bottom).toBeLessThanOrEqual(900);
         const idle = await paint();
         await page.screenshot({ path: testInfo.outputPath('composer-idle.png') });
-        expect(idle.shadow).toBe(theme === 'dark' ? 'none' : 'rgba(0, 0, 0, 0.05) 0px 1px 2px 0px');
+        // #1129 B4: both themes lift the composer above the chat timeline.
+        expect(idle.shadow).toBe(
+          theme === 'dark'
+            ? 'rgba(0, 0, 0, 0.9) 0px 18px 40px -28px'
+            : 'rgba(0, 0, 0, 0.06) 0px 1px 2px 0px, rgba(0, 0, 0, 0.55) 0px 18px 40px -28px',
+        );
         expect(idle.borders).toEqual(['1px', '1px', '1px', '1px']);
         expect(
           await page
