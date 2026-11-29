@@ -113,9 +113,9 @@ export const FailedThinkingAndCommand: Story = {
       toolActivities: [
         {
           toolCallId: 'goal',
-          toolName: 'goal_create',
+          toolName: 'routine_create',
           state: 'failed',
-          detail: { kind: 'command', command: 'goal_create', truncated: true },
+          detail: { kind: 'command', command: 'routine_create', truncated: true },
         },
       ],
     },

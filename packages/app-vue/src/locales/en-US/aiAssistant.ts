@@ -116,7 +116,7 @@ export default {
       run: {
         running: 'Running {tool}',
         completed: 'Ran {tool}',
-        failed: 'Failed to run {tool}',
+        failed: 'Failed {tool}',
         denied: 'Declined {tool}',
         interrupted: 'Stopped {tool}',
       },

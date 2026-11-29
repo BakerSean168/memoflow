@@ -55,9 +55,9 @@ describe('AIActivityTimeline', () => {
         },
         {
           toolCallId: 'create',
-          toolName: 'goal_create',
+          toolName: 'routine_create',
           state: 'completed',
-          detail: { kind: 'command', command: 'goal_create goalId=example', truncated: true },
+          detail: { kind: 'command', command: 'routine_create routineId=example', truncated: true },
         },
       ],
     };
@@ -69,7 +69,9 @@ describe('AIActivityTimeline', () => {
       terminalObserved: true,
     });
     const wrapper = render(settled);
-    expect(wrapper.text()).toContain('Worked for 3.2s');
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-label')).toBe(
+      'Worked for 3.2s',
+    );
     expect(wrapper.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
     expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(3);
@@ -77,7 +79,7 @@ describe('AIActivityTimeline', () => {
     for (const row of wrapper.findAll('[data-testid="ai-work-entry"]')) await row.trigger('click');
     expect(wrapper.get('[data-testid="ai-work-detail"] strong').text()).toBe('notes');
     expect(wrapper.text()).toContain('0 results');
-    expect(wrapper.text()).toContain('goal_create goalId=example');
+    expect(wrapper.text()).toContain('routine_create routineId=example');
     expect(wrapper.text()).toContain('Content truncated');
     expect(wrapper.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.2s');
     wrapper.unmount();
@@ -92,6 +94,46 @@ describe('AIActivityTimeline', () => {
     expect(historical.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
     expect(historical.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
     historical.unmount();
+  });
+
+  it('replays the B3a native-controller round as fold → Thought / search → reasoning / result count', async () => {
+    // Public projection captured in B3a's deterministic Mastra controller round (#1138).
+    const replay: ChatItem = {
+      id: 'da14e0c2-cbef-4f2b-843b-3adb870e9024',
+      role: 'assistant',
+      status: 'success',
+      content: 'No notes found.',
+      reasoning: 'Check the notes first.',
+      createdAt: 1795934764883,
+      toolActivities: [
+        {
+          toolCallId: 'native-search',
+          toolName: 'knowledge_search',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 0 },
+        },
+      ],
+    };
+    setItemRunTiming(replay, {
+      runId: 'cbeaad71-854a-4fca-823f-a95fc5008103',
+      startedAt: 1795934764851,
+      completedAt: 1795934764958,
+      pausedDurationMs: 0,
+      terminalObserved: true,
+    });
+    const wrapper = render(replay);
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-label')).toBe(
+      'Worked for 107ms',
+    );
+    expect(wrapper.find('[data-testid="ai-work-detail"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
+    expect(entries).toHaveLength(2);
+    expect(entries[0]!.text()).toContain('Thought');
+    for (const entry of entries) await entry.trigger('click');
+    expect(wrapper.text()).toContain('Check the notes first.');
+    expect(wrapper.text()).toContain('0 results');
+    wrapper.unmount();
   });
 
   it('uses a failure container and accessible failure indicator, with no empty detail button', () => {

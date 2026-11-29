@@ -224,11 +224,12 @@ describe('useAssistantStream ask_user lifecycle', () => {
           expect.objectContaining({ detail: { kind: 'result', resultCount: 0 } }),
         ]),
       );
-      handlers.onEvent?.({
-        ...assistantRunStarted(),
-        type: 'assistant.reasoning.delta',
-        data: { content: 'x'.repeat(16384) },
-      });
+      for (let index = 0; index < 5; index++)
+        handlers.onEvent?.({
+          ...assistantRunStarted(),
+          type: 'assistant.reasoning.delta',
+          data: { content: 'x'.repeat(4000) },
+        });
       expect(assistant.reasoning).toHaveLength(16384);
       expect(assistant.reasoningTruncated).toBe(true);
     });
@@ -281,6 +282,11 @@ describe('useAssistantStream ask_user lifecycle', () => {
     const { timeline, runtime, stream } = createHarness();
     runtime.streamMessage.mockImplementation(async (_command, handlers) => {
       handlers.onEvent?.(assistantRunStarted());
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.reasoning.delta',
+        data: { content: 'Keep the thought when tool history reaches its bound.' },
+      });
       for (let index = 0; index < 257; index++) {
         handlers.onEvent?.({
           ...assistantRunStarted(),
@@ -300,6 +306,10 @@ describe('useAssistantStream ask_user lifecycle', () => {
     const records = timeline.value.find((item) => item.role === 'assistant')!.toolActivities!;
     expect(records).toHaveLength(256);
     expect(records.at(-1)?.toolCallId).toBe('call-256');
+    expect(
+      projectAgentActivity(timeline.value.find((item) => item.role === 'assistant')!).records[0]
+        ?.reasoning,
+    ).toBe('Keep the thought when tool history reaches its bound.');
   });
 
   it('keeps cancellation terminal when late deltas and activity arrive', async () => {

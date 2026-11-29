@@ -23,9 +23,9 @@ const label = computed(() => {
   }
   const key = `aiAssistant.chatPage.tools.capabilities.${entry.name}`;
   const tool = entry.builtin && te(key) ? t(key) : entry.name || t('aiAssistant.activity.tool');
-  const action = /search/i.test(entry.name)
+  const action = /search|query|grep|find/i.test(entry.name)
     ? 'search'
-    : /read|list|overview|fetch|get/i.test(entry.name)
+    : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(entry.name)
       ? 'read'
       : /edit|write|create|update|delete|patch/i.test(entry.name)
         ? 'edit'

@@ -546,27 +546,27 @@ export function isAgentActive(item: ChatItem) {
 }
 
 function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
-  return [
-    ...(item.reasoning?.trim()
-      ? [
-          {
-            id: `reasoning:${item.id}`,
-            name: '',
-            builtin: false,
-            state:
-              item.status === 'generating'
-                ? 'running'
-                : item.status === 'error'
-                  ? 'failed'
-                  : item.status === 'aborted' || item.status === 'interrupted'
-                    ? 'interrupted'
-                    : 'completed',
-            reasoning: item.reasoning,
-            truncated: item.reasoningTruncated,
-            createdAt: item.createdAt,
-          },
-        ]
-      : []),
+  const reasoning: AgentActivityRecord[] = item.reasoning?.trim()
+    ? [
+        {
+          id: `reasoning:${item.id}`,
+          name: '',
+          builtin: false,
+          state:
+            item.status === 'generating'
+              ? 'running'
+              : item.status === 'error'
+                ? 'failed'
+                : item.status === 'aborted' || item.status === 'interrupted'
+                  ? 'interrupted'
+                  : 'completed',
+          reasoning: item.reasoning,
+          truncated: item.reasoningTruncated,
+          createdAt: item.createdAt,
+        },
+      ]
+    : [];
+  const tools = [
     ...(item.toolActivities ?? (item.toolActivity ? [item.toolActivity] : [])).map((call) => ({
       id: `tool:${call.toolCallId}`,
       name: call.toolName,
@@ -593,6 +593,7 @@ function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
       // A historical running snapshot is not evidence that a tool is still running.
       state: call.state === 'running' && item.status !== 'generating' ? 'interrupted' : call.state,
     }));
+  return [...reasoning, ...tools];
 }
 
 export function projectAgentActivity(item: ChatItem) {
@@ -735,7 +736,11 @@ function aggregateTurnRecords(
       byId.set(normalized.id, normalized);
     }
   }
-  return [...byId.values()].slice(-256);
+  const records = [...byId.values()];
+  return [
+    ...records.filter((record) => record.reasoning),
+    ...records.filter((record) => !record.reasoning).slice(-256),
+  ];
 }
 
 function pickTurnTiming(
