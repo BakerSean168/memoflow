@@ -273,3 +273,69 @@ it('#569 persists tool failure, approval receipt and terminal run state in Postg
     }
   }
 });
+
+it('stores bounded redacted tool detail and replays reasoning after a PostgreSQL restart', async () => {
+  const schemaName = `mf_detail_${randomUUID().replace(/-/g, '')}`;
+  const config = { kind: 'postgres' as const, connectionString: getTestDatabaseUrl(), schemaName };
+  const storage = createMastraStorage(config);
+  if (!(storage instanceof PostgresStore)) throw new Error('Postgres storage required');
+  await storage.init();
+  try {
+    const memory = new Memory({ storage });
+    await memory.createThread({ threadId: 'thread', resourceId: 'owner' });
+    await memory.saveMessages({
+      messages: [
+        {
+          id: 'answer',
+          threadId: 'thread',
+          resourceId: 'owner',
+          role: 'assistant',
+          createdAt: new Date(),
+          content: {
+            format: 2,
+            parts: [
+              { type: 'reasoning', reasoning: 'Finish the session.' },
+              { type: 'text', text: 'Done.' },
+              {
+                type: 'tool-invocation',
+                toolInvocation: {
+                  state: 'result',
+                  toolCallId: 'call',
+                  toolName: 'routine_end_protocol',
+                  args: { sessionId: `token=PRIVATE ${'x'.repeat(300)}` },
+                  result: {},
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await memory.settled();
+    const reopened = createMastraStorage(config);
+    await reopened.init();
+    try {
+      const restartedMemory = new Memory({ storage: reopened });
+      const persisted = await restartedMemory.recall({ threadId: 'thread', perPage: false });
+      const projection = persisted.messages[0].content.metadata?.memoFlowRuntime;
+      expect(projection).toMatchObject({
+        toolActivities: [{ detail: { kind: 'command', truncated: true } }],
+      });
+      expect(JSON.stringify(projection)).not.toContain('PRIVATE');
+      const history = await new AssistantHistoryService(restartedMemory, {
+        loadShell: vi.fn(),
+      }).listMessages({ identityId: 'owner', conversationId: 'thread' });
+      expect(history.messages[0]).toMatchObject({
+        reasoning: 'Finish the session.',
+        toolActivities: [{ detail: { kind: 'command', truncated: true } }],
+      });
+      const detail = history.messages[0].toolActivities![0].detail!;
+      expect(detail.kind === 'command' && detail.command.length).toBe(240);
+    } finally {
+      await closeStorage(reopened);
+    }
+  } finally {
+    await storage.db.none(`DROP SCHEMA "${schemaName}" CASCADE`);
+    await closeStorage(storage);
+  }
+});
