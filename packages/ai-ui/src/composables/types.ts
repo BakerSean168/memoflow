@@ -190,7 +190,7 @@ export type ChatAskUserRequest = {
   toolCallId: string;
   /** Mirror of `questions[0]`, kept for legacy payloads and single-question cards. */
   question: string;
-  options?: { label: string; description?: string }[];
+  options?: { label: string; description?: string; preview?: string }[];
   selectionMode?: 'single_select' | 'multi_select';
   /** Every question carried by the ask_user call, in order. */
   questions?: ChatAskUserQuestion[];
