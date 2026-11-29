@@ -238,6 +238,8 @@ export default {
     modelPending: '未选择模型',
     modelSelectorLabel: 'AI 模型',
     emptyModels: '当前没有可用模型，可以前往设置配置 AI 提供方和模型。',
+    scrollToEnd: '滚动到底部',
+    scrollToEndNew: '{count} 条新消息',
     workbench: {
       title: '工作台',
       show: '显示工作台',

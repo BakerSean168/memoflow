@@ -136,9 +136,9 @@
       <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
         {{ t('aiAssistant.local.incompleteHistory') }}
       </p>
-      <AIMessagePanel
-        v-show="!composerOnly"
-        ref="messagePanelRef"
+      <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
+        <AIMessagePanel
+          ref="messagePanelRef"
         :timeline="chatTimeline"
         :content-inset-end-adjustment="composerInsetEnd"
         :show-workflow-surface="
@@ -294,7 +294,34 @@
             @cancel-remaining="cancelRemainingKnowledgeCaptureExecution"
           />
         </template>
-      </AIMessagePanel>
+        </AIMessagePanel>
+
+        <!-- T3 Code ScrollToEnd: shows only after the reader leaves the live end. -->
+        <div
+          v-if="!timelineFollowing && chatTimeline.length"
+          class="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="pointer-events-auto rounded-full bg-[hsl(var(--surface-raised)/0.92)] shadow-md backdrop-blur"
+            data-testid="ai-scroll-to-end"
+            @click="scrollToEndFromButton"
+          >
+            <ChevronDown class="size-3.5" aria-hidden="true" />
+            {{ t('aiAssistant.chatPage.scrollToEnd') }}
+            <span
+              v-if="unseenTimelineCount > 0"
+              class="text-muted-foreground"
+              data-testid="ai-scroll-to-end-summary"
+            >
+              <span aria-hidden="true">· </span>
+              {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
+            </span>
+          </Button>
+        </div>
+      </div>
 
       <p
         v-if="localAssistant.executionFailureMessage.value"
@@ -374,7 +401,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Menu, Plus } from '@lucide/vue';
+import { ChevronDown, Menu, Plus } from '@lucide/vue';
 import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
 import AIConversationSidebar from '../components/AIConversationSidebar.vue';
 import AIMessagePanel from '../components/AIMessagePanel.vue';
@@ -567,6 +594,9 @@ const {
   handleSendChat: handleSendChatBase,
   stopGenerating: stopGeneratingBase,
   decideToolApproval,
+  timelineFollowing,
+  unseenTimelineCount,
+  scrollMessagesToBottom,
 } = session;
 
 const {
@@ -924,6 +954,9 @@ async function deleteConversations(ids: string[]) {
 }
 function openQuickTaskWithoutAI() {
   void router.push('/tasks?dialog=quick-task');
+}
+function scrollToEndFromButton() {
+  scrollMessagesToBottom({ force: true });
 }
 onMounted(() => {
   const viewport = messagePanelRef.value?.viewport;

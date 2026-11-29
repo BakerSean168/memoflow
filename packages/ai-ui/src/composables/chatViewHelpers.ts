@@ -142,9 +142,11 @@ export async function maybeRenameConversation(
 export interface ChatViewLifecycleContext {
   chatMessage: { value: string };
   chatTimeline: {
-    value: Array<{ id: string; content: string; status?: string }>;
+    value: Array<{ id: string; content: string; status?: string; role?: string }>;
   };
   scrollMessagesToBottom: (options?: { streaming?: boolean; force?: boolean }) => void;
+  /** Pins a just-sent user message near the top, as T3 does for a new turn. */
+  anchorMessagesToRow?: (rowId: string) => void;
   abortActiveStream: () => void;
   adjustComposerHeight: () => void;
 }
@@ -162,12 +164,26 @@ export function bindChatViewLifecycle(
     () => ctx.chatMessage.value,
     () => hooks.nextTick(() => ctx.adjustComposerHeight()),
   );
+  let previousLength = ctx.chatTimeline.value.length;
   hooks.watch(
     () =>
       ctx.chatTimeline.value
         .map((item) => `${item.id}:${item.content.length}:${item.status ?? ''}`)
         .join('|'),
-    () => ctx.scrollMessagesToBottom({ streaming: true }),
+    () => {
+      const timeline = ctx.chatTimeline.value;
+      const last = timeline[timeline.length - 1];
+      // A newly appended user message starts a turn: anchor it before the reply
+      // grows. History replacement (a switch) changes more than the last item.
+      if (
+        timeline.length === previousLength + 1 &&
+        last?.role === 'user' &&
+        ctx.anchorMessagesToRow
+      )
+        ctx.anchorMessagesToRow(last.id);
+      previousLength = timeline.length;
+      ctx.scrollMessagesToBottom({ streaming: true });
+    },
   );
   hooks.onBeforeUnmount(() => ctx.abortActiveStream());
 }

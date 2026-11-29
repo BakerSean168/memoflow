@@ -258,6 +258,8 @@ export default {
     modelSelectorLabel: 'AI model',
     emptyModels:
       'No model is available yet. Open Settings to configure an AI provider and sync models.',
+    scrollToEnd: 'Scroll to end',
+    scrollToEndNew: '{count} new',
     workbench: {
       title: 'Workbench',
       show: 'Show workbench',
