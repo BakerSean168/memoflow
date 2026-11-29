@@ -98,6 +98,10 @@ export default {
     removeConfirmTitle: 'Delete local account?',
     removeConfirm:
       'Remove {name} and its local data from this device? Unsynced data will be permanently lost. This does not close the cloud account.',
+    removeUnsyncedTitle: 'Changes are still unsynced',
+    removeUnsyncedConfirm:
+      '{name} has {count} unsynced changes. Deleting will lose them permanently. Delete anyway?',
+    removeUnsyncedAction: 'Delete anyway',
     removed: 'Local account deleted',
     removedPendingPartitionCleanup:
       'Account deleted. Leftover session files will be cleaned up automatically the next time MemoFlow starts.',

@@ -141,6 +141,8 @@ export default {
       downloadError: 'Download failed',
       connected: 'Connected, waiting for first sync',
       synced: 'Synced',
+      pending: 'Pending upload',
+      uploadError: 'Upload failed',
     },
     profile: {
       section: 'Account profile',
@@ -153,6 +155,9 @@ export default {
     business: {
       section: 'Business data',
       phase: 'PowerSync phase',
+      pendingQueue: 'Pending upload',
+      pendingCount: '{count} changes',
+      lastUploaded: 'Last upload',
     },
     error: {
       network: 'Network unavailable',

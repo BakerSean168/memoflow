@@ -1,4 +1,9 @@
-import { createSharedPathResolver, resolveDesktopStorageRoots } from '../paths';
+import Database from 'better-sqlite3';
+import {
+  createProfilePathResolver,
+  createSharedPathResolver,
+  resolveDesktopStorageRoots,
+} from '../paths';
 import fs from 'node:fs';
 import { session } from 'electron';
 import os from 'node:os';
@@ -18,6 +23,7 @@ vi.mock('../utils/api-config', () => ({
 
 const mocks = vi.hoisted(() => ({
   shutdownPowerSync: vi.fn(),
+  getPendingUploadCount: vi.fn(async () => 0),
   moduleRegistration: vi.fn(),
   bootstrapInit: vi.fn(),
   bootstrapDestroy: vi.fn(),
@@ -35,6 +41,7 @@ vi.mock('../database/powersync', () => ({
   })),
   ensurePowerSyncSyncMode: vi.fn(async () => undefined),
   disablePowerSyncSyncMode: vi.fn(async () => undefined),
+  getPendingUploadCount: mocks.getPendingUploadCount,
   shutdownPowerSync: mocks.shutdownPowerSync,
 }));
 
@@ -121,6 +128,8 @@ describe('DesktopProfileRuntimeManager', () => {
     );
     runtime.setModuleRegistration(mocks.moduleRegistration);
     vi.clearAllMocks();
+    mocks.getPendingUploadCount.mockReset();
+    mocks.getPendingUploadCount.mockResolvedValue(0);
     mocks.bootstrapInit.mockResolvedValue(undefined);
     mocks.bootstrapDestroy.mockResolvedValue(undefined);
     mocks.shutdownPowerSync.mockResolvedValue(undefined);
@@ -138,7 +147,9 @@ describe('DesktopProfileRuntimeManager', () => {
 
   it('requires the old password, invalidates it and disables remembered unlock after change', async () => {
     const profile = await createLocal('Change password');
-    await runtime.openProfile(profile.profileId, LOCAL_PASSWORD, { remember: true });
+    await runtime.openProfile(profile.profileId, LOCAL_PASSWORD, {
+      remember: true,
+    });
     await expect(
       runtime.setCurrentProfilePassword('replacement-password', 'incorrect-password'),
     ).rejects.toThrow();
@@ -173,7 +184,9 @@ describe('DesktopProfileRuntimeManager', () => {
     const remembered = await createLocal('Remembered');
     const notRemembered = await createLocal('Not remembered');
 
-    await runtime.openProfile(remembered.profileId, LOCAL_PASSWORD, { remember: true });
+    await runtime.openProfile(remembered.profileId, LOCAL_PASSWORD, {
+      remember: true,
+    });
     await runtime.deactivateProfile({ preserveSelection: true });
     await expect(runtime.openProfile(notRemembered.profileId)).rejects.toMatchObject({
       code: 'PROFILE_PASSWORD_REQUIRED',
@@ -190,7 +203,9 @@ describe('DesktopProfileRuntimeManager', () => {
 
   it('never stores the password in the remembered key copy', async () => {
     const account = await createLocal('Remembered');
-    await runtime.openProfile(account.profileId, LOCAL_PASSWORD, { remember: true });
+    await runtime.openProfile(account.profileId, LOCAL_PASSWORD, {
+      remember: true,
+    });
 
     const copyPath = path.join(
       runtime.getSharedResolver().roots.dataRoot,
@@ -207,7 +222,9 @@ describe('DesktopProfileRuntimeManager', () => {
 
   it('falls back to the password state when the remembered copy cannot be unsealed', async () => {
     const account = await createLocal('Broken remember');
-    await runtime.openProfile(account.profileId, LOCAL_PASSWORD, { remember: true });
+    await runtime.openProfile(account.profileId, LOCAL_PASSWORD, {
+      remember: true,
+    });
     await runtime.deactivateProfile({ preserveSelection: true });
     const copyPath = path.join(
       runtime.getSharedResolver().roots.dataRoot,
@@ -265,10 +282,15 @@ describe('DesktopProfileRuntimeManager', () => {
     }
     const cloud = new DesktopCloudConnectionManager(sessions, runtime, async (_url, init) => {
       const active = runtime.getActiveProfileDescriptorSync()!;
-      expect(init?.headers).toEqual({ authorization: 'Bearer token-' + active.profileId });
+      expect(init?.headers).toEqual({
+        authorization: 'Bearer token-' + active.profileId,
+      });
       return new Response(
         JSON.stringify({
-          session: { id: 'session-' + active.profileId, expiresAt: '2099-01-01T00:00:00.000Z' },
+          session: {
+            id: 'session-' + active.profileId,
+            expiresAt: '2099-01-01T00:00:00.000Z',
+          },
           user: {
             id: active.localOwnerId,
             email: active.identifier,
@@ -283,7 +305,9 @@ describe('DesktopProfileRuntimeManager', () => {
       await cloud.restore(profile);
     });
     const contexts = new Set<unknown>();
-    const retiredCredentials: Array<{ getAccessToken: () => Promise<string | null> }> = [];
+    const retiredCredentials: Array<{
+      getAccessToken: () => Promise<string | null>;
+    }> = [];
     const paths = new Set<string>();
     for (const [index, profile] of profiles.entries()) {
       const prepared = await runtime.openProfile(
@@ -556,7 +580,10 @@ describe('DesktopProfileRuntimeManager', () => {
     const nextStart = vi.fn(async () => {});
     const nextStop = vi.fn(async () => {});
     mocks.moduleRegistration.mockImplementationOnce(async () => {
-      runtime.setScheduleRuntimeController({ start: nextStart, stop: nextStop });
+      runtime.setScheduleRuntimeController({
+        start: nextStart,
+        stop: nextStop,
+      });
     });
     await openSeeded();
     expect(nextStart).toHaveBeenCalledOnce();
@@ -821,7 +848,10 @@ describe('DesktopProfileRuntimeManager', () => {
     const descriptor = await seedRegistered('cloud-sign-out');
     await runtime.openProfile(descriptor.profileId);
     const profileDir = path.join(rootDir, 'data', 'profiles', descriptor.profileId);
-    const observed: Array<{ activeId: string | null; stillRegistered: boolean }> = [];
+    const observed: Array<{
+      activeId: string | null;
+      stillRegistered: boolean;
+    }> = [];
 
     await runtime.signOutActiveProfile(async (active) => {
       observed.push({
@@ -849,4 +879,54 @@ describe('DesktopProfileRuntimeManager', () => {
     });
     expect(runtime.getActiveProfileId()).toBeNull();
   });
+
+  it('blocks sign-out while uploads are pending and proceeds only after explicit confirmation', async () => {
+    const descriptor = await seedRegistered('cloud-pending-sign-out');
+    await runtime.openProfile(descriptor.profileId);
+    const invalidate = vi.fn(async () => undefined);
+    mocks.getPendingUploadCount.mockResolvedValueOnce(4);
+
+    await expect(runtime.signOutActiveProfile(invalidate)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 4 },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+
+    await runtime.signOutActiveProfile(invalidate, {
+      confirmPendingUploads: true,
+    });
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(runtime.getActiveProfileId()).toBeNull();
+  }, 15_000);
+
+  it('blocks deleting an inactive Profile with syncable queued rows and proceeds after confirmation', async () => {
+    const doomed = await createLocal('Unsynced');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)');
+    queue
+      .prepare('INSERT INTO ps_crud (data) VALUES (?)')
+      .run(JSON.stringify({ type: 'goals', op: 'PUT', id: 'goal-1' }));
+    // Local-only rows never upload and must not count as sync debt.
+    queue
+      .prepare('INSERT INTO ps_crud (data) VALUES (?)')
+      .run(JSON.stringify({ type: 'accounts', op: 'PUT', id: 'account-1' }));
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+
+    await runtime.removeProfile(doomed.profileId, {
+      confirmPendingUploads: true,
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
 });

@@ -138,6 +138,8 @@ export default {
       downloadError: '下载失败',
       connected: '已连接，等待首次同步',
       synced: '已同步',
+      pending: '待同步',
+      uploadError: '上传失败',
     },
     profile: {
       section: '账户资料',
@@ -150,6 +152,9 @@ export default {
     business: {
       section: '业务数据',
       phase: 'PowerSync 阶段',
+      pendingQueue: '待上传',
+      pendingCount: '{count} 条改动',
+      lastUploaded: '最近上传',
     },
     error: {
       network: '网络不可用',

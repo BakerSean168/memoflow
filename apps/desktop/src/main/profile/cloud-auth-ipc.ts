@@ -1,5 +1,6 @@
 import type { GithubSignInCoordinator } from './github-sign-in-coordinator';
 import { ipcMain } from 'electron';
+import { z } from 'zod';
 import {
   AccountSecurityRequestSchema,
   DesktopCloudConnectionRequestSchema,
@@ -23,6 +24,11 @@ import { suppressProfileAutoEnterForLaunch } from './profile-auto-enter-suppress
 function authOrigin(): string {
   return new URL(getApiBaseUrl()).origin;
 }
+
+/** Sign-out may be retried after the user explicitly accepts losing unsynced edits. */
+const SignOutAccountRequestSchema = z
+  .object({ confirmPendingUploads: z.boolean().optional() })
+  .strict();
 
 /**
  * Read the cloud failure fields without assuming a JSON body exists.
@@ -88,19 +94,28 @@ export function registerCloudAuthIpc(
     }
     try {
       if (request.action === 'delete-account') {
-        await runtime.signOutActiveProfile(async (profile) => {
-          if (profile.profileId !== origin || profile.profileKind !== 'registered')
-            throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
-          await send(profile.profileId);
-          cloudConnection?.cancelForProfile(profile.profileId);
-          await cloudChecks.clearSession(profile.profileId);
-        });
+        // Permanent cloud-account deletion has its own verified confirmation;
+        // the local Profile must follow the remote deletion without a second
+        // unsynced-queue gate that would leave the account half-removed.
+        await runtime.signOutActiveProfile(
+          async (profile) => {
+            if (profile.profileId !== origin || profile.profileKind !== 'registered')
+              throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
+            await send(profile.profileId);
+            cloudConnection?.cancelForProfile(profile.profileId);
+            await cloudChecks.clearSession(profile.profileId);
+          },
+          { confirmPendingUploads: true },
+        );
         return ok(null);
       }
       return await runtime.runExclusive(async () => {
         const profile = runtime.getActiveProfileDescriptorSync();
         if (!profile || profile.profileId !== origin || profile.profileKind !== 'registered')
-          return fail({ code: 'PROFILE_CHANGED', message: '请在当前云账户重试' });
+          return fail({
+            code: 'PROFILE_CHANGED',
+            message: '请在当前云账户重试',
+          });
         return ok(await send(profile.profileId));
       });
     } catch (error) {
@@ -156,29 +171,44 @@ export function registerCloudAuthIpc(
     return runtime.runExclusive(async () => {
       const profile = runtime.getActiveProfileDescriptorSync();
       if (profile?.profileId !== origin)
-        return fail({ code: 'PROFILE_CHANGED', message: 'Profile 已切换，请在当前 Profile 重试' });
+        return fail({
+          code: 'PROFILE_CHANGED',
+          message: 'Profile 已切换，请在当前 Profile 重试',
+        });
       if (profile) await disconnectCloudSession(profile.profileId);
       return ok(undefined);
     });
   });
 
-  ipcMain.handle(CloudAuthChannels.SIGN_OUT_ACCOUNT, async () => {
-    // Issue #926: signing out returns to the identity gate, and this launch must
-    // not answer that return by entering an account again. The marker is memory
-    // only, so the next launch still honours the stored preference.
-    suppressProfileAutoEnterForLaunch();
+  ipcMain.handle(CloudAuthChannels.SIGN_OUT_ACCOUNT, async (_event, input: unknown) => {
+    const parsed = SignOutAccountRequestSchema.safeParse(input ?? {});
+    if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '退出账号请求无效' });
     try {
-      await runtime.signOutActiveProfile(async (descriptor) => {
-        // A pending device-code attempt belongs to the account being removed.
-        cloudConnection?.cancelForProfile(descriptor.profileId);
-        if (descriptor.profileKind === 'registered')
-          await disconnectCloudSession(descriptor.profileId);
-      });
+      await runtime.signOutActiveProfile(
+        async (descriptor) => {
+          // A pending device-code attempt belongs to the account being removed.
+          cloudConnection?.cancelForProfile(descriptor.profileId);
+          if (descriptor.profileKind === 'registered')
+            await disconnectCloudSession(descriptor.profileId);
+        },
+        { confirmPendingUploads: parsed.data.confirmPendingUploads },
+      );
+      // Issue #926: signing out returns to the identity gate, and this launch
+      // must not answer that return by entering an account again. The marker is
+      // memory only, so the next launch still honours the stored preference.
+      suppressProfileAutoEnterForLaunch();
       return ok(null);
     } catch (error) {
+      const code = error instanceof ResultErrorException ? error.code : 'SIGN_OUT_FAILED';
+      // A blocked sign-out leaves the Profile active and the user in place;
+      // suppressing auto-enter for that cancel would be a false side effect.
+      if (code !== 'PROFILE_SYNC_PENDING') suppressProfileAutoEnterForLaunch();
       return fail({
-        code: error instanceof ResultErrorException ? error.code : 'SIGN_OUT_FAILED',
+        code,
         message: error instanceof Error ? error.message : '退出账号失败',
+        ...(error instanceof ResultErrorException && error.context
+          ? { context: error.context }
+          : {}),
       });
     }
   });
@@ -210,7 +240,10 @@ export function registerCloudAuthIpc(
     const parsed = DesktopCloudGithubSignInSchema.safeParse(input);
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '登录信息无效' });
     if (!githubSignIn)
-      return fail({ code: 'CLOUD_CONNECTION_UNAVAILABLE', message: '云端登录尚未初始化' });
+      return fail({
+        code: 'CLOUD_CONNECTION_UNAVAILABLE',
+        message: '云端登录尚未初始化',
+      });
     const started = await githubSignIn.begin(parsed.data);
     if (started.ok && event.sender) {
       const id = started.data.attemptId;
@@ -237,7 +270,10 @@ export function registerCloudAuthIpc(
       const parsed = DesktopCloudAttemptRequestSchema.safeParse(input);
       if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '登录请求 ID 无效' });
       if (!githubSignIn)
-        return fail({ code: 'CLOUD_CONNECTION_UNAVAILABLE', message: '云端登录尚未初始化' });
+        return fail({
+          code: 'CLOUD_CONNECTION_UNAVAILABLE',
+          message: '云端登录尚未初始化',
+        });
       const id = parsed.data.attemptId;
       if (channel === CloudAuthChannels.GITHUB_SIGN_IN_STATUS) return githubSignIn.getStatus(id);
       if (channel === CloudAuthChannels.GITHUB_SIGN_IN_CANCEL) return githubSignIn.cancel(id);
@@ -251,12 +287,18 @@ export function registerCloudAuthIpc(
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '认证意图无效' });
     return cloudConnection
       ? cloudConnection.begin(parsed.data)
-      : fail({ code: 'CLOUD_CONNECTION_UNAVAILABLE', message: '云端连接尚未初始化' });
+      : fail({
+          code: 'CLOUD_CONNECTION_UNAVAILABLE',
+          message: '云端连接尚未初始化',
+        });
   });
   ipcMain.handle(CloudAuthChannels.CLOUD_CONNECTION_CURRENT, async () =>
     cloudConnection
       ? cloudConnection.getCurrent()
-      : fail({ code: 'CLOUD_CONNECTION_UNAVAILABLE', message: '云端连接尚未初始化' }),
+      : fail({
+          code: 'CLOUD_CONNECTION_UNAVAILABLE',
+          message: '云端连接尚未初始化',
+        }),
   );
   for (const channel of [
     CloudAuthChannels.CLOUD_CONNECTION_STATUS,
@@ -266,7 +308,10 @@ export function registerCloudAuthIpc(
       const parsed = DesktopCloudAttemptRequestSchema.safeParse(input);
       if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '认证请求 ID 无效' });
       if (!cloudConnection)
-        return fail({ code: 'CLOUD_CONNECTION_UNAVAILABLE', message: '云端连接尚未初始化' });
+        return fail({
+          code: 'CLOUD_CONNECTION_UNAVAILABLE',
+          message: '云端连接尚未初始化',
+        });
       return channel === CloudAuthChannels.CLOUD_CONNECTION_STATUS
         ? cloudConnection.getStatus(parsed.data.attemptId)
         : cloudConnection.cancel(parsed.data.attemptId);

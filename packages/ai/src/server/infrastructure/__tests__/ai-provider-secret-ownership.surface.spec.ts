@@ -40,6 +40,9 @@ describe('AI provider secret ownership surface', () => {
     const powersyncSchema = source('packages/powersync-schema/src/index.ts');
     const syncConfig = source('docker/powersync/sync-config.yaml');
     const desktopPowerSync = source('apps/desktop/src/main/database/powersync.ts');
+    // The non-syncable table allowlist (what the upload queue must exclude)
+    // lives in the local CRUD module that powersync.ts imports.
+    const desktopCrudQueue = source('apps/desktop/src/main/database/powersync-crud.ts');
     const prismaSchema = source('packages/database/prisma/schema/ai.prisma');
     const providerConfigBlock = prismaSchema.slice(
       prismaSchema.indexOf('model AiProviderConfig'),
@@ -58,8 +61,9 @@ describe('AI provider secret ownership surface', () => {
     expect(powersyncSchema).toMatch(/const ai_provider_configs[\s\S]*?\{ localOnly: true \}/);
     expect(powersyncSchema).toContain('const ai_provider_secrets = new Table(');
     expect(powersyncSchema).toMatch(/const ai_provider_secrets[\s\S]*?\{ localOnly: true \}/);
-    expect(desktopPowerSync).toContain("'ai_provider_configs'");
-    expect(desktopPowerSync).toContain("'ai_provider_secrets'");
+    expect(desktopPowerSync).toContain('NON_SYNCABLE_LOCAL_CRUD_TABLES');
+    expect(desktopCrudQueue).toContain("'ai_provider_configs'");
+    expect(desktopCrudQueue).toContain("'ai_provider_secrets'");
     expect(syncConfig).not.toContain('ai_provider_configs');
     expect(syncConfig).not.toContain('ai_provider_secrets');
     expect(syncConfig).not.toContain('api_key_encrypted');

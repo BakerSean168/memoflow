@@ -50,6 +50,13 @@ function snapshot(
       lastSyncedAt: 1_700_000_000_000,
       errorCategory: null,
       pending: false,
+      upload: {
+        pendingCount: 0,
+        lastUploadedAt: null,
+        lastFailureAt: null,
+        failureCategory: null,
+        failureCode: null,
+      },
       ...overrides.business,
     },
     profile: {
@@ -104,7 +111,9 @@ function mountIndicator(
         provide: {
           ...(options.service === null
             ? {}
-            : { [DESKTOP_SYNC_STATUS_SERVICE_KEY as symbol]: options.service ?? harness.service }),
+            : {
+                [DESKTOP_SYNC_STATUS_SERVICE_KEY as symbol]: options.service ?? harness.service,
+              }),
         },
         stubs: popoverStubs,
       },
@@ -139,7 +148,12 @@ describe('SyncStatusIndicator', () => {
   it('shows a numeric badge and both profile and business pending entries', async () => {
     const { wrapper } = mountIndicator({
       snapshot: snapshot({
-        business: { phase: 'connecting', hasSynced: false, lastSyncedAt: null, pending: true },
+        business: {
+          phase: 'connecting',
+          hasSynced: false,
+          lastSyncedAt: null,
+          pending: true,
+        },
         profile: {
           pendingFields: [
             { field: 'nickname', value: 'Next Name' },
@@ -201,6 +215,40 @@ describe('SyncStatusIndicator', () => {
 
     expect(harness.service.syncNow).toHaveBeenCalledOnce();
     expect(wrapper.emitted('request-avatar-refresh')).toHaveLength(1);
+  });
+
+  it('shows queued upload rows and the last upload failure instead of claiming synced', async () => {
+    const { wrapper } = mountIndicator({
+      snapshot: snapshot({
+        business: {
+          phase: 'upload_error',
+          hasSynced: true,
+          errorCategory: 'server',
+          pending: true,
+          upload: {
+            pendingCount: 3,
+            lastUploadedAt: 1_700_000_100_000,
+            lastFailureAt: 1_700_000_200_000,
+            failureCategory: 'server',
+            failureCode: 'PSYNC_UPLOAD_HTTP',
+          },
+        },
+      }),
+    });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="sync-status-indicator"]').attributes('data-state')).toBe(
+      'error',
+    );
+    expect(wrapper.get('[data-testid="sync-status-badge"]').text()).toBe('3');
+    expect(wrapper.get('[data-testid="sync-status-upload-pending"]').text()).toContain('3 changes');
+    expect(wrapper.get('[data-testid="sync-status-last-uploaded"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="sync-status-business-error"]').text()).toContain(
+      'Server temporarily unavailable',
+    );
+    expect(wrapper.get('[data-testid="sync-status-business-error"]').text()).toContain(
+      'PSYNC_UPLOAD_HTTP',
+    );
   });
 
   it('renders and dismisses the cloud-aligned record', async () => {

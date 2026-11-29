@@ -80,8 +80,22 @@ const errorCategoryText = computed(() => {
 });
 
 const businessErrorText = computed(() => {
-  const category = presentation.value?.business.errorCategory;
-  return category ? t(`shell.sync.error.${category}`) : null;
+  const current = presentation.value?.business;
+  const category = current?.errorCategory;
+  if (!category) return null;
+  const code =
+    current?.failureCategory === category && current.failureCode ? ` (${current.failureCode})` : '';
+  return `${t(`shell.sync.error.${category}`)}${code}`;
+});
+
+const uploadPendingText = computed(() => {
+  const count = presentation.value?.business.uploadPendingCount ?? 0;
+  return count > 0 ? t('shell.sync.business.pendingCount', { count }) : null;
+});
+
+const lastUploadedText = computed(() => {
+  const value = presentation.value?.business.lastUploadedAt;
+  return value == null ? null : formatProductDateTime(value);
 });
 
 const hasDetails = computed(() => {
@@ -254,11 +268,35 @@ onBeforeUnmount(() => {
                 {{ formatProductDateTime(presentation.business.lastSyncedAt) }}
               </span>
             </div>
-            <div v-if="businessErrorText" class="flex items-baseline justify-between gap-2">
+            <div
+              v-if="businessErrorText"
+              class="flex items-baseline justify-between gap-2"
+              data-testid="sync-status-business-error"
+            >
               <span class="shrink-0 text-muted-foreground">{{ t('shell.sync.errorLabel') }}</span>
               <span class="min-w-0 truncate text-right font-medium text-destructive">
                 {{ businessErrorText }}
               </span>
+            </div>
+            <div
+              v-if="uploadPendingText"
+              class="flex items-baseline justify-between gap-2"
+              data-testid="sync-status-upload-pending"
+            >
+              <span class="shrink-0 text-muted-foreground">{{
+                t('shell.sync.business.pendingQueue')
+              }}</span>
+              <span class="min-w-0 truncate text-right font-medium">{{ uploadPendingText }}</span>
+            </div>
+            <div
+              v-if="lastUploadedText"
+              class="flex items-baseline justify-between gap-2"
+              data-testid="sync-status-last-uploaded"
+            >
+              <span class="shrink-0 text-muted-foreground">{{
+                t('shell.sync.business.lastUploaded')
+              }}</span>
+              <span class="min-w-0 truncate text-right font-medium">{{ lastUploadedText }}</span>
             </div>
           </div>
         </template>

@@ -22,6 +22,12 @@ export interface SyncBusinessPresentation {
   readonly lastSyncedAt: number | null;
   readonly errorCategory: DesktopSyncErrorCategoryDTO | null;
   readonly pending: boolean;
+  /** Syncable rows still queued for upload; 0 when the queue is empty. */
+  readonly uploadPendingCount: number;
+  readonly lastUploadedAt: number | null;
+  readonly lastFailureAt: number | null;
+  readonly failureCategory: DesktopSyncErrorCategoryDTO | null;
+  readonly failureCode: string | null;
 }
 
 export interface SyncStatusIndicatorPresentation {
@@ -49,6 +55,8 @@ const PHASE_KEYS: Readonly<Record<DesktopSyncPhaseDTO, string>> = {
   download_error: 'shell.sync.phase.downloadError',
   connected: 'shell.sync.phase.connected',
   synced: 'shell.sync.phase.synced',
+  pending: 'shell.sync.phase.pending',
+  upload_error: 'shell.sync.phase.uploadError',
 };
 
 function latest(...values: Array<number | null>): number | null {
@@ -62,8 +70,8 @@ function latest(...values: Array<number | null>): number | null {
 
 /**
  * Project the sanitized main-process snapshot into the tiny shell indicator
- * surface. No counts are invented: the business dataset contributes one
- * pending row when it has not completed a sync.
+ * surface. The upload queue contributes its real depth when known; a dataset
+ * that has not completed a sync still contributes one pending row.
  */
 export function presentSyncStatusIndicator(
   input: SyncIndicatorInput,
@@ -95,7 +103,11 @@ export function presentSyncStatusIndicator(
   }
 
   const businessPending = snapshot.business.pending;
-  const totalPending = profileItems.length + (businessPending ? 1 : 0);
+  // Exact upload debt when known; the boolean still contributes one item for a
+  // dataset that has not completed its first sync (no row counts yet).
+  const uploadPendingCount = snapshot.business.upload.pendingCount;
+  const businessItems = uploadPendingCount > 0 ? uploadPendingCount : businessPending ? 1 : 0;
+  const totalPending = profileItems.length + businessItems;
   const errorCategory = snapshot.profile.failureCategory ?? snapshot.business.errorCategory;
   // The cloud connection badge is the primary reachability signal; a network
   // failure reported by either delivery path keeps the indicator honest when
@@ -122,6 +134,11 @@ export function presentSyncStatusIndicator(
       lastSyncedAt: snapshot.business.lastSyncedAt,
       errorCategory: snapshot.business.errorCategory,
       pending: businessPending,
+      uploadPendingCount,
+      lastUploadedAt: snapshot.business.upload.lastUploadedAt,
+      lastFailureAt: snapshot.business.upload.lastFailureAt,
+      failureCategory: snapshot.business.upload.failureCategory,
+      failureCode: snapshot.business.upload.failureCode,
     },
     lastSyncedAt: latest(snapshot.profile.lastSyncedAt, snapshot.business.lastSyncedAt),
     errorCategory,

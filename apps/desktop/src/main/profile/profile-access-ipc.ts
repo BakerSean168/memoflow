@@ -178,11 +178,18 @@ export function registerProfileAccessIpc(
         message: 'Automatic entry preference is unavailable',
       });
     const parsed = ProfileAutoEnterUpdateSchema.safeParse(input);
-    if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '自动进入设置格式无效' });
+    if (!parsed.success)
+      return fail({
+        code: 'INVALID_REQUEST',
+        message: '自动进入设置格式无效',
+      });
     if (parsed.data.profileId !== null) {
       const candidates = await autoEnterCandidates();
       if (!candidates.some((candidate) => candidate.profileId === parsed.data.profileId))
-        return fail({ code: 'AUTO_ENTER_INELIGIBLE', message: '该账号没有可用的记住凭据' });
+        return fail({
+          code: 'AUTO_ENTER_INELIGIBLE',
+          message: '该账号没有可用的记住凭据',
+        });
     }
     autoEnterPreference.set(parsed.data.profileId);
     return ok(await readAutoEnter());
@@ -191,7 +198,10 @@ export function registerProfileAccessIpc(
   ipcMain.handle(ProfileAccessChannels.CREATE_LOCAL_ACCOUNT, async (_event, input: unknown) => {
     const parsed = CreateLocalAccountRequestSchema.safeParse(input);
     if (!parsed.success)
-      return fail({ code: 'INVALID_REQUEST', message: '请输入 1–80 字的昵称和至少 8 位密码' });
+      return fail({
+        code: 'INVALID_REQUEST',
+        message: '请输入 1–80 字的昵称和至少 8 位密码',
+      });
     const profile = await runtime.createLocalAccount(
       parsed.data.displayName.trim(),
       parsed.data.password,
@@ -202,7 +212,10 @@ export function registerProfileAccessIpc(
   ipcMain.handle(ProfileAccessChannels.RENAME, async (_event, input: unknown) => {
     const parsed = RenameProfileRequestSchema.safeParse(input);
     if (!parsed.success)
-      return fail({ code: 'INVALID_REQUEST', message: '请输入 1–80 字的 Profile 名称' });
+      return fail({
+        code: 'INVALID_REQUEST',
+        message: '请输入 1–80 字的 Profile 名称',
+      });
     await runtime.updateProfileDisplayName(parsed.data.profileId, parsed.data.displayName);
     return ok(null);
   });
@@ -210,7 +223,10 @@ export function registerProfileAccessIpc(
   ipcMain.handle(ProfileAccessChannels.SELECT, async (_event, input: unknown) => {
     const parsed = SelectProfileRequestSchema.safeParse(input);
     if (!parsed.success)
-      return fail({ code: 'INVALID_REQUEST', message: 'Profile 或密码格式无效' });
+      return fail({
+        code: 'INVALID_REQUEST',
+        message: 'Profile 或密码格式无效',
+      });
     const activeProfileId = runtime.getActiveProfileId();
     if (activeProfileId) deviceAuth?.cancelForProfile(activeProfileId);
     try {
@@ -247,19 +263,35 @@ export function registerProfileAccessIpc(
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: 'Profile 格式无效' });
     const profileId = parsed.data.profileId;
     if (runtime.getActiveProfileId() === profileId) {
-      return fail({ code: 'PROFILE_ACTIVE', message: '请先锁定或切换当前 Profile' });
+      return fail({
+        code: 'PROFILE_ACTIVE',
+        message: '请先锁定或切换当前 Profile',
+      });
     }
     deviceAuth?.cancelForProfile(profileId);
     try {
-      const outcome = await runtime.removeProfile(profileId);
+      const outcome = await runtime.removeProfile(profileId, {
+        confirmPendingUploads: parsed.data.confirmPendingUploads,
+      });
       // Deferred partition removal is normal, not a failure: the account is gone
       // from the registry and the leftover directory is reclaimed at cold start.
       logger.info('Profile removal finished', {
         profileId,
         partitionCleanupPending: !outcome.partitionRemoved,
       });
-      return ok({ state: outcome.partitionRemoved ? 'removed' : 'removed-partition-pending' });
+      return ok({
+        state: outcome.partitionRemoved ? 'removed' : 'removed-partition-pending',
+      });
     } catch (error) {
+      // Unsynced local edits are a policy gate, not a deletion failure: report
+      // the exact count so the chooser can ask for an explicit confirmation.
+      if (error instanceof ResultErrorException && error.code === 'PROFILE_SYNC_PENDING') {
+        const pendingCount = error.context?.pendingCount;
+        return ok({
+          state: 'blocked-sync-pending' as const,
+          pendingCount: typeof pendingCount === 'number' ? pendingCount : 0,
+        });
+      }
       const failure = describeProfileCleanupFailure(error);
       logger.error('Profile removal failed', {
         profileId,
@@ -283,10 +315,17 @@ export function registerProfileAccessIpc(
 
   ipcMain.handle(ProfileAccessChannels.PASSWORD_SET, async (_event, password: unknown) => {
     const parsed = z
-      .object({ currentPassword: ProfilePasswordSchema, newPassword: ProfilePasswordSchema })
+      .object({
+        currentPassword: ProfilePasswordSchema,
+        newPassword: ProfilePasswordSchema,
+      })
       .strict()
       .safeParse(password);
-    if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '密码长度需为 8–100 位' });
+    if (!parsed.success)
+      return fail({
+        code: 'INVALID_REQUEST',
+        message: '密码长度需为 8–100 位',
+      });
     try {
       await runtime.setCurrentProfilePassword(parsed.data.newPassword, parsed.data.currentPassword);
       return ok(null);

@@ -375,7 +375,11 @@ describe('registerProfileAccessIpc', () => {
       ok: true,
       data: { state: 'removed-partition-pending' },
     });
-    expect(runtime.removeProfile).toHaveBeenCalledWith('profile-2');
+    // No unsynced rows were reported, so the guard forwards an empty
+    // confirmation and the deferred-partition wording is unchanged.
+    expect(runtime.removeProfile).toHaveBeenCalledWith('profile-2', {
+      confirmPendingUploads: undefined,
+    });
   });
 
   it('reports a completed removal without pretending the partition is still owed', async () => {

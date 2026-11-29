@@ -24,7 +24,10 @@ export const profileSchema = z.object({
   remembered: z.boolean(),
 });
 const removeProfileResultSchema = z
-  .object({ state: z.enum(['removed', 'removed-partition-pending']) })
+  .object({
+    state: z.enum(['removed', 'removed-partition-pending', 'blocked-sync-pending']),
+    pendingCount: z.number().int().nonnegative().optional(),
+  })
   .nullish();
 const snapshotSchema = z.object({
   profile: profileSchema.nullable(),
@@ -285,7 +288,9 @@ export function useDesktopProfileCatalog(
     if (busyProfileId.value || snapshot.value?.profile?.profileId === profile.profileId) return;
     const confirmed = await useConfirm({
       title: t('auth.profileAccess.removeConfirmTitle'),
-      description: t('auth.profileAccess.removeConfirm', { name: profile.displayName }),
+      description: t('auth.profileAccess.removeConfirm', {
+        name: profile.displayName,
+      }),
       confirmText: t('common.delete'),
       cancelText: t('common.cancel'),
       variant: 'destructive',
@@ -296,21 +301,50 @@ export function useDesktopProfileCatalog(
       const result = await invoke(ProfileAccessChannels.REMOVE, removeProfileResultSchema, {
         profileId: profile.profileId,
       });
-      if (result) {
-        // The deferred Chromium partition cleanup is reported honestly instead
-        // of claiming every last byte is gone.
-        toast.success(
-          t(
-            result.data?.state === 'removed-partition-pending'
-              ? 'auth.profileAccess.removedPendingPartitionCleanup'
-              : 'auth.profileAccess.removed',
-          ),
+      if (!result) return;
+
+      if (result.data?.state === 'blocked-sync-pending') {
+        const pendingCount = result.data.pendingCount ?? 0;
+        const overwrite = await useConfirm({
+          title: t('auth.profileAccess.removeUnsyncedTitle'),
+          description: t('auth.profileAccess.removeUnsyncedConfirm', {
+            name: profile.displayName,
+            count: pendingCount,
+          }),
+          confirmText: t('auth.profileAccess.removeUnsyncedAction'),
+          cancelText: t('common.cancel'),
+          variant: 'destructive',
+        });
+        if (!overwrite) return;
+        const confirmedRemoval = await invoke(
+          ProfileAccessChannels.REMOVE,
+          removeProfileResultSchema,
+          { profileId: profile.profileId, confirmPendingUploads: true },
         );
+        if (!confirmedRemoval?.data || confirmedRemoval.data.state === 'blocked-sync-pending')
+          return;
+        showRemoved(confirmedRemoval.data.state);
         await refreshProfiles();
+        return;
       }
+
+      // The deferred Chromium partition cleanup is reported honestly instead
+      // of claiming every last byte is gone.
+      showRemoved(result.data?.state);
+      await refreshProfiles();
     } finally {
       busyProfileId.value = null;
     }
+  }
+
+  function showRemoved(state: string | undefined): void {
+    toast.success(
+      t(
+        state === 'removed-partition-pending'
+          ? 'auth.profileAccess.removedPendingPartitionCleanup'
+          : 'auth.profileAccess.removed',
+      ),
+    );
   }
 
   return {
