@@ -31,6 +31,7 @@ import { createAIProviderSecretVaultStub } from '../../../testing/ai-test-suppor
 import type { GoalPlanMutationPort } from '../workflows';
 import type { AIExecutionRecordInput } from '../../application/ports';
 import { MastraAIRuntime } from './mastra-ai.runtime';
+import { createMastraStorage } from './storage';
 import type { AgentInstanceRegistry } from '../../application/agent-instance/agent-instance.registry';
 
 const TEST_USER_TIME_CONTEXT_PORT = {
@@ -151,8 +152,11 @@ async function createRuntime(
   file = join(tmpdir(), `memoflow-mastra-runtime-${randomUUID()}.db`),
   agentRegistry?: Pick<AgentInstanceRegistry, 'assertTurnSelection'>,
   knowledgeWritesEnabled = true,
+  orderedStorage = false,
 ) {
-  const storage = new LibSQLStore({ id: randomUUID(), url: `file:${file}` });
+  const storage = orderedStorage
+    ? createMastraStorage({ kind: 'libsql', url: `file:${file}` })
+    : new LibSQLStore({ id: randomUUID(), url: `file:${file}` });
   const mutations = mutationPort();
   const createTaskPlan = taskMutationPort();
   const createConfirmedKnowledgeNote = vi.fn(async (request) =>
@@ -1943,7 +1947,7 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
   });
 
   it('persists a native reasoning and tool turn and replays it after reopening storage', async () => {
-    const { runtime, modelResolver, file } = await createRuntime();
+    const { runtime, modelResolver, file } = await createRuntime(undefined, undefined, true, true);
     let calls = 0;
     vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
       providerId: 'fixture',
@@ -2021,7 +2025,7 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
     );
     for (const event of events) AssistantRuntimeEventSchema.parse(event);
     await runtime.dispose();
-    const reopened = await createRuntime(file);
+    const reopened = await createRuntime(file, undefined, true, true);
     const history = await reopened.runtime.listMessages({
       identityId: 'identity-a',
       conversationId: 'native-detail',

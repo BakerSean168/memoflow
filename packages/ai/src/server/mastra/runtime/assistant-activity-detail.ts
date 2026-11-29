@@ -1,6 +1,9 @@
+import type { MastraDBMessage } from '@mastra/core/agent';
 import {
   ASSISTANT_TOOL_DETAIL_MAX_TEXT,
   AssistantToolNameSchema,
+  AssistantToolActivityViewSchema,
+  type AssistantToolActivityView,
   type AssistantToolDetail,
   type AssistantToolName,
 } from '@memoflow/ai-contracts';
@@ -49,7 +52,7 @@ function scalar(value: unknown): string | undefined {
 function resultCount(value: unknown): number | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const notes = (value as Record<string, unknown>).notes;
-  return Array.isArray(notes) && notes.length <= 1_000 ? notes.length : undefined;
+  return Array.isArray(notes) ? notes.length : undefined;
 }
 
 /**
@@ -67,7 +70,13 @@ export function projectAssistantToolDetail(input: {
 
   if (COUNTED_RESULT_TOOLS.has(name.data)) {
     const count = resultCount(input.result);
-    return count === undefined ? undefined : { kind: 'result', resultCount: count };
+    return count === undefined
+      ? undefined
+      : {
+          kind: 'result',
+          resultCount: Math.min(count, 1_000),
+          ...(count > 1_000 ? { truncated: true } : {}),
+        };
   }
 
   const fields = COMMAND_FIELDS[name.data];
@@ -84,4 +93,37 @@ export function projectAssistantToolDetail(input: {
     command: command.text,
     ...(command.truncated ? { truncated: true } : {}),
   };
+}
+
+export function projectAssistantToolActivities(
+  content: MastraDBMessage['content'],
+): AssistantToolActivityView[] {
+  const calls = new Map<string, AssistantToolActivityView>();
+  for (const part of content.parts) {
+    if (part.type !== 'tool-invocation') continue;
+    const call = part.toolInvocation;
+    // Only persisted results prove a terminal outcome. Never infer success
+    // from a call that has no result (it may have been interrupted).
+    if (call.state !== 'result' && call.state !== 'output-error' && call.state !== 'output-denied')
+      continue;
+    const result: unknown = 'result' in call ? call.result : undefined;
+    const failed =
+      call.state === 'output-error' ||
+      ('isError' in call && call.isError === true) ||
+      (result !== null && typeof result === 'object' && 'error' in result);
+    const denied = call.state === 'output-denied' || call.approval?.approved === false;
+    const detail = projectAssistantToolDetail({
+      toolName: call.toolName,
+      args: call.args,
+      result,
+    });
+    const activity = AssistantToolActivityViewSchema.safeParse({
+      toolCallId: call.toolCallId,
+      toolName: call.toolName,
+      state: denied ? 'denied' : failed ? 'failed' : 'completed',
+      ...(detail ? { detail } : {}),
+    });
+    if (activity.success) calls.set(activity.data.toolCallId, activity.data);
+  }
+  return [...calls.values()].slice(-256);
 }

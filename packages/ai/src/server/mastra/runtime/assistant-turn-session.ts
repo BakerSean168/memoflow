@@ -549,7 +549,11 @@ export class AssistantTurnSession {
         if (reasoning) emitReasoning(reasoning);
         return;
       }
-      if (event.type === 'message_update' && event.event.type === 'reasoning-delta') {
+      if (
+        event.type === 'message_update' &&
+        event.id === assistantMessageId &&
+        event.event.type === 'reasoning-delta'
+      ) {
         emitReasoning(event.event.delta);
         return;
       }

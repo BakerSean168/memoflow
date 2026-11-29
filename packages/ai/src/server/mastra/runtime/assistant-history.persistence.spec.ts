@@ -146,7 +146,15 @@ describe('AssistantHistoryService persistent restart authority', () => {
     const reopened = createMastraStorage({ kind: 'libsql', url });
     await reopened.init();
     try {
-      const restarted = new AssistantHistoryService(new Memory({ storage: reopened }), {
+      const restartedMemory = new Memory({ storage: reopened });
+      const persisted = await restartedMemory.recall({
+        threadId: 'conversation-1',
+        perPage: false,
+      });
+      expect(persisted.messages[0].content.metadata?.memoFlowRuntime).toMatchObject({
+        toolActivities: [{ detail: { kind: 'result', resultCount: 1 } }],
+      });
+      const restarted = new AssistantHistoryService(restartedMemory, {
         loadShell: vi.fn(async () => {
           throw new Error('the persisted thread is authoritative');
         }),
@@ -240,7 +248,15 @@ describe('Assistant history persisted logical clock', () => {
       const reopened = createMastraStorage({ kind: 'libsql', url });
       try {
         await reopened.init();
-        const restarted = new AssistantHistoryService(new Memory({ storage: reopened }), {
+        const restartedMemory = new Memory({ storage: reopened });
+        const persisted = await restartedMemory.recall({
+          threadId: 'conversation-1',
+          perPage: false,
+        });
+        expect(persisted.messages[0].content.metadata?.memoFlowRuntime).toMatchObject({
+          toolActivities: [{ detail: { kind: 'result', resultCount: 1 } }],
+        });
+        const restarted = new AssistantHistoryService(restartedMemory, {
           async loadShell() {
             throw new Error('Persisted thread must be authoritative');
           },

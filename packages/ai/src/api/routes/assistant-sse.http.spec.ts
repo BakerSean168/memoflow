@@ -97,6 +97,28 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
         type: 'assistant.message.delta',
         data: { content: 'Hello from model' },
       } satisfies AssistantRuntimeEvent;
+      yield {
+        ...base,
+        eventId: 'event-3',
+        sequence: 3,
+        type: 'assistant.reasoning.delta',
+        data: { content: 'Check the notes.' },
+      } satisfies AssistantRuntimeEvent;
+      yield {
+        ...base,
+        eventId: 'event-4',
+        sequence: 4,
+        type: 'assistant.activity',
+        data: {
+          activityType: 'tool',
+          toolName: 'knowledge_search',
+          toolCallId: 'call',
+          category: 'read',
+          risk: 'low',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 2 },
+        },
+      } satisfies AssistantRuntimeEvent;
     });
     const result = await request(fixture(runtime(dispatch)))
       .post('/ai/runtime/assistant/sse')
@@ -109,6 +131,9 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
       result.text.indexOf('assistant.message.delta'),
     );
     expect(result.text).toContain('Hello from model');
+    expect(result.text).toContain('assistant.reasoning.delta');
+    expect(result.text).toContain('Check the notes.');
+    expect(result.text).toContain('"detail":{"kind":"result","resultCount":2}');
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
         identityId: 'owner',

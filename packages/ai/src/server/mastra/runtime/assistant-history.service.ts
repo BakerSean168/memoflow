@@ -7,11 +7,10 @@ import {
   AssistantRunOutcomeSchema,
   type AssistantApprovalReceipt,
   type AssistantRunOutcome,
-  type AssistantToolActivityView,
   type AssistantRuntimeHistoryView,
 } from '@memoflow/ai-contracts';
 import { compareHistoryTimestamps } from '../../../shared/history-order';
-import { projectAssistantToolDetail } from './assistant-activity-detail';
+import { projectAssistantToolActivities } from './assistant-activity-detail';
 import type { AssistantConversationShellSource } from './assistant-conversation-shell.port';
 
 type ThreadView = {
@@ -97,37 +96,6 @@ function messageReasoning(
   return joined.length <= ASSISTANT_REASONING_MAX_CHARS
     ? { text: joined, truncated: false }
     : { text: joined.slice(0, ASSISTANT_REASONING_MAX_CHARS), truncated: true };
-}
-
-function messageToolActivities(message: MastraDBMessage): AssistantToolActivityView[] {
-  const calls = new Map<string, AssistantToolActivityView>();
-  for (const part of message.content.parts) {
-    if (part.type !== 'tool-invocation') continue;
-    const call = part.toolInvocation;
-    // Only persisted results prove a terminal outcome. Never infer success
-    // from a call that has no result (it may have been interrupted).
-    if (call.state !== 'result' && call.state !== 'output-error' && call.state !== 'output-denied')
-      continue;
-    const result: unknown = 'result' in call ? call.result : undefined;
-    const failed =
-      call.state === 'output-error' ||
-      ('isError' in call && call.isError === true) ||
-      (result !== null && typeof result === 'object' && 'error' in result);
-    const denied = call.state === 'output-denied' || call.approval?.approved === false;
-    const detail = projectAssistantToolDetail({
-      toolName: call.toolName,
-      args: call.args,
-      result,
-    });
-    const activity = AssistantToolActivityViewSchema.safeParse({
-      toolCallId: call.toolCallId,
-      toolName: call.toolName,
-      state: denied ? 'denied' : failed ? 'failed' : 'completed',
-      ...(detail ? { detail } : {}),
-    });
-    if (activity.success) calls.set(activity.data.toolCallId, activity.data);
-  }
-  return [...calls.values()].slice(-256);
 }
 
 function messageAttachments(message: MastraDBMessage) {
@@ -277,7 +245,7 @@ export class AssistantHistoryService {
         const recordedTools = AssistantToolActivityViewSchema.array()
           .max(256)
           .safeParse('toolActivities' in metadata ? metadata.toolActivities : undefined).data;
-        const toolActivities = recordedTools ?? messageToolActivities(message);
+        const toolActivities = recordedTools ?? projectAssistantToolActivities(message.content);
         const reasoning = messageReasoning(message);
         return [
           {

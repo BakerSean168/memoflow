@@ -417,7 +417,7 @@ export const AssistantToolDetailSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('result'),
-      resultCount: z.number().int().nonnegative().max(1_000).optional(),
+      resultCount: z.number().int().nonnegative().max(1_000),
       truncated: z.boolean().optional(),
     })
     .strict(),
