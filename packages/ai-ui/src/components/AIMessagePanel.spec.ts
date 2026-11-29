@@ -696,7 +696,7 @@ describe('Assistant inline tool decisions', () => {
     wrapper.unmount();
   });
 
-  it('aggregates same-run receipts and replies without a settled Worked for log, keeping user hover copy', async () => {
+  it('folds a settled same-run turn behind Worked for and restores its work on click', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -752,9 +752,25 @@ describe('Assistant inline tool decisions', () => {
     // 2 grouped user messages + 1 aggregated assistant turn = 3 articles
     expect(wrapper.findAll('article')).toHaveLength(3);
     expect(wrapper.get('[data-testid="ai-tool-approval"]').text()).toContain('Create a routine');
-    // A clean completion drops the working row and its duration fold entirely.
-    expect(wrapper.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
+    // The settled turn folds its tool work behind "Worked for" with the duration at
+    // the row's right; the approval card and the reply stay visible.
+    const fold = wrapper.get('[data-testid="ai-agent-phase"]');
+    expect(fold.text()).toBe('Worked for');
+    expect(fold.attributes('aria-label')).toBe('Worked for 3.5s');
+    expect(wrapper.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.5s');
     expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('All set.');
+
+    // Clicking the fold restores the turn's original row order in place.
+    await fold.trigger('click');
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.findAll('[data-testid="ai-tool-history"]').map((row) => row.text())).toEqual([
+      'Searching knowledge · Completed',
+      'Create a routine · Completed',
+    ]);
+    // Expanding is stable across re-renders: a props refresh keeps it open.
+    await wrapper.setProps({ timeline: [...wrapper.props('timeline')] });
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
 
     // User message hover/focus copy action works. The grouped message renders a
     // side-floating copy beside its bubble plus the inline fallback.

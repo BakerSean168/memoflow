@@ -396,12 +396,9 @@
                     :generating="row.item.status === 'generating'"
                   />
                   <p
-                    v-if="row.item.status === 'aborted' || row.item.status === 'error'"
-                    class="mt-2 break-words text-xs"
-                    :class="
-                      row.item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
-                    "
-                    :role="row.item.status === 'error' ? 'alert' : 'status'"
+                    v-if="row.item.status === 'error'"
+                    class="mt-2 break-words text-xs text-destructive"
+                    role="alert"
                   >
                     {{ getMessageStatusLabel(row.item) }}
                   </p>
@@ -1047,6 +1044,7 @@ function onToolDecision(approval: ChatToolApproval, decision: 'approve' | 'decli
 function activityRowSpacing(row: ChatTimelineRow): string {
   switch (row.kind) {
     case 'turn-fold':
+    case 'turn-status':
     case 'approval':
       return 'mt-3 first:mt-0';
     case 'assistant-meta':

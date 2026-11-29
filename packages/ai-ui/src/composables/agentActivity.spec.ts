@@ -335,20 +335,28 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
       getRunTiming: (entry) => timingByItem.get(entry) ?? null,
     });
 
-    // User bubble, the approval's own row, then the reply's message row.
-    expect(rows.map((row) => row.kind)).toEqual(['user-message', 'approval', 'assistant-message']);
-    const approvalRow = rows[1]!;
+    // User bubble, the turn's "Worked for" fold, the approval's own row, then the
+    // reply's message row. The fold never swallows approval cards.
+    expect(rows.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'approval',
+      'assistant-message',
+    ]);
+    const fold = rows[1]!;
+    expect(fold.kind === 'turn-fold' ? fold.elapsedMs : null).toBe(4_200);
+    expect(fold.kind === 'turn-fold' ? fold.expanded : null).toBe(false);
+    expect(fold.kind === 'turn-fold' ? [...fold.hiddenMessageIds] : null).toEqual([]);
+    const approvalRow = rows[2]!;
     expect(approvalRow.kind === 'approval' ? approvalRow.approval.toolCallId : null).toBe(
       'call-write',
     );
-    const messageRow = rows[2];
+    const messageRow = rows[3];
     const turn = messageRow!.kind === 'assistant-message' ? messageRow!.turn : null;
     expect(turn).not.toBeNull();
     expect(turn!.approvals).toHaveLength(1);
     expect(turn!.records.map((r) => r.id)).toEqual(['tool:call-read', 'tool:call-write']);
-    // A clean completion keeps no working row and no "Worked for" fold; the reply's
-    // own timestamp is the only remaining time signal.
-    expect(turn!.foldRow).toBeNull();
+    expect(turn!.foldRow).not.toBeNull();
     expect(turn!.workRows).toEqual([]);
     expect(turn!.elapsedMs).toBe(4_200);
     expect(turn!.messages.map((m) => m.item.content)).toEqual(['Routine created.']);
@@ -364,12 +372,14 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
     });
     expect(expandedRows.map((row) => row.kind)).toEqual([
       'user-message',
+      'turn-fold',
+      'work',
       'approval',
+      'work',
       'assistant-message',
     ]);
-    const expandedTurn = expandedRows[2]!.turn;
-    expect(expandedTurn.foldRow).toBeNull();
-    expect(expandedTurn.workRows).toEqual([]);
+    const expandedTurn = expandedRows[1]!.turn;
+    expect(expandedTurn.foldRow?.expanded).toBe(true);
   });
 
   it('keeps failed turns and failed tool groups unfolded by default and allows collapsing them', () => {
@@ -400,6 +410,113 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
     expect(collapsed.map((row) => row.kind)).toEqual(['turn-fold', 'assistant-message']);
     const collapsedFold = collapsed[0]!;
     expect(collapsedFold.kind === 'turn-fold' ? collapsedFold.expanded : null).toBe(false);
+  });
+
+  it('folds a successful turn’s commentary and tool work behind Worked for, keeping the reply', () => {
+    const commentary: ChatItem = {
+      id: 'commentary-1',
+      role: 'assistant',
+      content: 'Let me check the schedule first.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'run-fold' },
+      toolActivities: [{ toolCallId: 'call-a', toolName: 'schedule_overview', state: 'completed' }],
+    };
+    const reply: ChatItem = {
+      id: 'reply-1',
+      role: 'assistant',
+      content: 'Your morning is free.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'run-fold' },
+      toolActivities: [{ toolCallId: 'call-b', toolName: 'schedule_read', state: 'completed' }],
+    };
+    const timeline: ChatItem[] = [
+      { id: 'u1', role: 'user', content: 'What is on today?', status: 'success' },
+      commentary,
+      reply,
+    ];
+
+    const collapsed = deriveChatTimelineRows({ timeline });
+    expect(collapsed.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'assistant-message',
+    ]);
+    const fold = collapsed[1]!;
+    expect(fold.kind === 'turn-fold' ? fold.status : null).toBe('completed');
+    expect(fold.kind === 'turn-fold' ? [...fold.hiddenMessageIds] : null).toEqual(['commentary-1']);
+    const visible = collapsed[2]!;
+    expect(visible.kind === 'assistant-message' ? visible.item.id : null).toBe('reply-1');
+
+    const expanded = deriveChatTimelineRows({
+      timeline,
+      expandedTurnKeys: new Set([fold.turnKey]),
+    });
+    // B1's original row order comes back untouched: work and text per item.
+    expect(expanded.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'work',
+      'assistant-message',
+      'work',
+      'assistant-message',
+    ]);
+    expect(
+      expanded.filter((row) => row.kind === 'assistant-message').map((row) => row.item.id),
+    ).toEqual(['commentary-1', 'reply-1']);
+  });
+
+  it('does not fold a completed turn whose only content is the final reply', () => {
+    const rows = deriveChatTimelineRows({
+      timeline: [
+        { id: 'u1', role: 'user', content: 'Hi', status: 'success' },
+        { id: 'reply-1', role: 'assistant', content: 'Hello.', status: 'success' },
+      ],
+    });
+    expect(rows.map((row) => row.kind)).toEqual(['user-message', 'assistant-message']);
+    expect(rows[1]!.turn.foldRow).toBeNull();
+  });
+
+  it('keeps an explicitly stopped turn unfolded behind a status badge', () => {
+    const stopped: ChatItem = {
+      id: 'stopped-1',
+      role: 'assistant',
+      content: 'Partial answer',
+      status: 'aborted',
+      toolActivities: [{ toolCallId: 'c1', toolName: 'knowledge_search', state: 'completed' }],
+    };
+    const rows = deriveChatTimelineRows({ timeline: [stopped] });
+    expect(rows.map((row) => row.kind)).toEqual(['turn-status', 'work', 'assistant-message']);
+    const badge = rows[0]!;
+    expect(badge.kind === 'turn-status' ? badge.status : null).toBe('cancelled');
+    expect(badge.turn.foldRow).toBeNull();
+    // The interrupted item keeps its partial text visible rather than folding it away.
+    expect(rows[2]!.kind === 'assistant-message' ? rows[2]!.item.content : null).toBe(
+      'Partial answer',
+    );
+
+    const collapsed = deriveChatTimelineRows({
+      timeline: [stopped],
+      collapsedTurnKeys: new Set([badge.turnKey]),
+    });
+    expect(collapsed.map((row) => row.kind)).toEqual(['turn-status', 'work', 'assistant-message']);
+  });
+
+  it('never folds business interruption copy', () => {
+    const interruption: ChatItem = {
+      id: 'goal-runtime:1',
+      role: 'assistant',
+      content: 'The goal workflow stopped. Your draft is preserved.',
+      status: 'interrupted',
+      toolActivities: [{ toolCallId: 'c1', toolName: 'goal_create', state: 'interrupted' }],
+      workflowInterruption: { draftPreserved: true, confirmation: 'stopped' },
+    };
+    const rows = deriveChatTimelineRows({ timeline: [interruption] });
+    expect(rows.map((row) => row.kind)).toEqual(['turn-status', 'work', 'assistant-message']);
+    const text = rows.find((row) => row.kind === 'assistant-message');
+    expect(text?.kind === 'assistant-message' ? text.item.content : null).toContain(
+      'draft is preserved',
+    );
+    expect(rows[0]!.turn.foldRow).toBeNull();
   });
 
   it('groups consecutive user messages and omits empty internal assistant bubbles', () => {

@@ -5,35 +5,31 @@
     data-testid="ai-agent-activity"
   >
     <template v-for="row in activityRows" :key="row.id">
-      <!-- Settled turn fold (Worked for / You stopped after / Failed after / Interrupted) -->
+      <!-- Settled turn fold (Worked for / You stopped this response / Failed / Interrupted) -->
       <div v-if="row.kind === 'turn-fold'" class="border-b border-border/60 pb-2 pt-0.5">
-        <Button
-          v-if="row.collapsible"
-          type="button"
-          variant="ghost"
-          size="sm"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          :aria-expanded="row.expanded"
-          data-testid="ai-agent-phase"
-          class="flex h-auto cursor-pointer select-none items-center gap-1 px-1 py-0.5 text-sm font-normal leading-relaxed text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&_svg]:size-3.5"
-          @click="emitToggleTurn(row.turnKey, row.expanded)"
-        >
-          <span>{{ foldLabel(row) }}</span>
-          <ChevronDown v-if="row.expanded" class="size-3.5 shrink-0" aria-hidden="true" />
-          <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
-        </Button>
-        <p
-          v-else
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          data-testid="ai-agent-phase"
-          class="px-1 py-0.5 text-sm leading-relaxed text-muted-foreground tabular-nums"
-        >
-          {{ foldLabel(row) }}
-        </p>
+        <div class="flex min-w-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            :aria-expanded="row.expanded"
+            :aria-label="foldAriaLabel(row)"
+            data-testid="ai-agent-phase"
+            class="flex h-auto min-w-0 cursor-pointer select-none items-center gap-1 px-1 py-0.5 text-sm font-normal leading-relaxed text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&_svg]:size-3.5"
+            @click="emitToggleTurn(row.turnKey, row.expanded)"
+          >
+            <span class="min-w-0 truncate">{{ foldLabel(row) }}</span>
+            <ChevronDown v-if="row.expanded" class="size-3.5 shrink-0" aria-hidden="true" />
+            <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
+          </Button>
+          <span
+            v-if="row.elapsedMs !== null"
+            class="ms-auto shrink-0 pe-0.5 text-xs tabular-nums text-muted-foreground/80"
+            data-testid="ai-turn-elapsed"
+          >
+            {{ formatDuration(row.elapsedMs, locale) }}
+          </span>
+        </div>
         <p
           v-if="recoveryVisible(row.turn)"
           class="px-1 pt-0.5 text-xs text-muted-foreground"
@@ -41,6 +37,27 @@
         >
           {{ t('aiAssistant.activity.recovery') }}
         </p>
+      </div>
+
+      <!-- Settled turn that stays unfolded: a stop or business interruption is a status badge -->
+      <div
+        v-else-if="row.kind === 'turn-status'"
+        class="flex min-w-0 items-center gap-2 px-1 py-0.5"
+        data-testid="ai-turn-status"
+      >
+        <span
+          class="inline-flex items-center rounded-full border border-border/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-muted-foreground"
+          data-testid="ai-turn-status-badge"
+        >
+          {{ turnStatusLabel(row) }}
+        </span>
+        <span
+          v-if="row.elapsedMs !== null"
+          class="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground/80"
+          data-testid="ai-turn-elapsed"
+        >
+          {{ formatDuration(row.elapsedMs, locale) }}
+        </span>
       </div>
 
       <!-- Live working indicator -->
@@ -271,6 +288,7 @@ import {
   type AssistantTurnTimelineRow,
   type ChatTimelineRow,
   type ChatTurnFoldTimelineRow,
+  type ChatTurnStatusTimelineRow,
   type ChatWorkRow,
   type ChatWorkingTimelineRow,
 } from '../composables/agentActivity';
@@ -446,48 +464,36 @@ function workingLabel(row: ChatWorkingTimelineRow): string {
 }
 
 function foldLabel(row: ChatTurnFoldTimelineRow): string {
-  const duration = row.elapsedMs !== null ? formatDuration(row.elapsedMs, locale.value) : null;
   if (row.status === 'cancelled') {
-    return duration
-      ? translateOrFallback(
-          'aiAssistant.activity.stoppedAfter',
-          { duration },
-          `You stopped after ${duration}`,
-          `你在 ${duration} 后停止`,
-        )
-      : translateOrFallback(
-          'aiAssistant.activity.stopped',
-          {},
-          'You stopped this response',
-          '你停止了本次回复',
-        );
+    return translateOrFallback(
+      'aiAssistant.activity.stopped',
+      {},
+      'You stopped this response',
+      '你停止了本次回复',
+    );
   }
   if (row.status === 'failed') {
-    return duration
-      ? translateOrFallback(
-          'aiAssistant.activity.failedAfter',
-          { duration },
-          `Failed after ${duration}`,
-          `在 ${duration} 后失败`,
-        )
-      : t('aiAssistant.activity.error');
+    return t('aiAssistant.activity.error');
   }
   if (row.status === 'interrupted') {
     return t('aiAssistant.activity.interrupted');
   }
-  return duration
-    ? translateOrFallback(
-        'aiAssistant.activity.workedFor',
-        { duration },
-        `Worked for ${duration}`,
-        `工作了 ${duration}`,
-      )
-    : translateOrFallback(
-        'aiAssistant.activity.worked',
-        {},
-        'Worked',
-        te('aiAssistant.activity.completed') ? t('aiAssistant.activity.completed') : '已完成',
-      );
+  return translateOrFallback('aiAssistant.activity.workedFor', {}, 'Worked for', '工作了');
+}
+
+/** The duration sits on the row's right; assistive tech gets the whole sentence. */
+function foldAriaLabel(row: ChatTurnFoldTimelineRow): string {
+  const label = foldLabel(row);
+  if (row.elapsedMs === null) return label;
+  return `${label} ${formatDuration(row.elapsedMs, locale.value)}`;
+}
+
+function turnStatusLabel(row: ChatTurnStatusTimelineRow): string {
+  return t(
+    row.status === 'cancelled'
+      ? 'aiAssistant.activity.cancelled'
+      : 'aiAssistant.activity.interrupted',
+  );
 }
 
 function recoveryVisible(turn: AssistantTurnTimelineRow): boolean {
