@@ -188,7 +188,7 @@
                           askUserQuestions(request).length === 1 &&
                           askUserAnswerText(request, askUserQuestions(request)[0]!)
                         "
-                        class="min-w-0 max-w-[50%] truncate text-sm text-foreground"
+                        class="min-w-0 max-w-1/2 truncate text-sm text-foreground"
                         data-testid="ai-ask-user-answer"
                       >
                         {{ askUserAnswerText(request, askUserQuestions(request)[0]!) }}
@@ -338,7 +338,7 @@
                               class="bg-primary"
                               :class="
                                 activeAskUserQuestion(request)?.selectionMode === 'multi_select'
-                                  ? 'size-2.5 rounded-[2px]'
+                                  ? 'size-2.5 rounded-sm'
                                   : 'size-2 rounded-full'
                               "
                             />
