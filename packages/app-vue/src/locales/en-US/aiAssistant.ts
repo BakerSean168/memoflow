@@ -268,7 +268,9 @@ export default {
     message: {
       copy: 'Copy',
       copied: 'Copied',
-      edit: 'Edit message',
+      copyPromptLink: 'Copy prompt link',
+      showFullMessage: 'Show full message',
+      showLess: 'Show less',
       yesterdayAt: 'yesterday at {time}',
     },
     context: {

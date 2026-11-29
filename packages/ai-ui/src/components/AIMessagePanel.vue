@@ -18,11 +18,8 @@
               v-if="row.kind === 'user-message'"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
-              class="mt-6 flex w-full min-w-0 first:mt-0"
-              :class="[
-                'group/message flex-col items-end gap-1',
-                row.groupedWithNext ? '-mb-3' : '',
-              ]"
+              class="@container group/message mt-6 flex w-full min-w-0 flex-col items-end gap-1 first:mt-0"
+              :class="row.groupedWithNext ? '-mb-3' : ''"
             >
               <!-- T3 Code renders user media above the bubble as its own shape. -->
               <div
@@ -61,7 +58,7 @@
               </div>
               <div
                 v-if="row.item.content.trim() || rowFileAttachments(row).length"
-                class="max-w-4/5 min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
+                class="relative max-w-4/5 min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
                 :class="[
                   aiUiHost.semanticElevationClass('raised'),
                   row.groupedWithPrevious ? 'rounded-tr-md' : '',
@@ -86,62 +83,30 @@
                     }}</span>
                   </span>
                 </div>
-                <p v-if="row.item.content.trim()" class="whitespace-pre-wrap break-words">
-                  {{ row.item.content }}
-                </p>
+                <AIUserMessageContent v-if="row.item.content.trim()" :content="row.item.content" />
+                <!-- T3 Code floats user actions beside grouped bubbles on wide, fine-pointer lanes. -->
+                <div
+                  v-if="row.groupedWithNext"
+                  class="absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 items-center opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100 @min-[37rem]:pointer-fine:flex"
+                  data-testid="ai-user-message-meta-float"
+                >
+                  <AIUserMessageActions
+                    :content="row.item.content"
+                    :created-at="row.item.createdAt"
+                  />
+                </div>
               </div>
-              <!-- T3 Code: timestamp, edit and copy share one hover-revealed row. -->
+              <!-- T3 Code: timestamp, copy and copy prompt link share one hover-revealed row. -->
               <div
                 v-if="row.item.createdAt !== undefined || row.item.content.trim()"
-                class="flex max-w-4/5 flex-wrap items-center justify-end gap-x-2 pe-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100"
-                :class="copiedMessageId === row.id ? 'opacity-100' : 'opacity-0'"
+                class="flex max-w-4/5 flex-wrap items-center justify-end pe-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100"
+                :class="row.groupedWithNext ? '@min-[37rem]:pointer-fine:hidden' : ''"
                 data-testid="ai-user-message-meta"
               >
-                <span
-                  v-if="row.item.createdAt !== undefined"
-                  class="whitespace-nowrap text-muted-foreground"
-                  :title="formatMessageTimestampTooltip(row.item.createdAt)"
-                  data-testid="ai-user-message-time"
-                >
-                  {{ formatMessageTimestamp(row.item.createdAt) }}
-                </span>
-                <div class="flex items-center gap-0.5">
-                  <Button
-                    v-if="row.item.content.trim()"
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    :title="t('aiAssistant.chatPage.message.edit')"
-                    :aria-label="t('aiAssistant.chatPage.message.edit')"
-                    data-testid="ai-user-message-edit"
-                    @click="$emit('edit-message', row.item.content)"
-                  >
-                    <Pencil class="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    v-if="row.item.content.trim()"
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    :title="
-                      copiedMessageId === row.id
-                        ? t('aiAssistant.chatPage.message.copied')
-                        : t('aiAssistant.chatPage.message.copy')
-                    "
-                    :aria-label="
-                      copiedMessageId === row.id
-                        ? t('aiAssistant.chatPage.message.copied')
-                        : t('aiAssistant.chatPage.message.copy')
-                    "
-                    data-testid="ai-user-message-copy"
-                    @click="copyMessage(row.id, row.item.content)"
-                  >
-                    <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
-                    <Copy v-else class="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                <AIUserMessageActions
+                  :content="row.item.content"
+                  :created-at="row.item.createdAt"
+                />
               </div>
             </article>
 
@@ -441,12 +406,31 @@
                     {{ getMessageStatusLabel(row.item) }}
                   </p>
                   <div
-                    v-if="row.item.content.trim() && row.item.status !== 'generating'"
+                    v-if="
+                      row.item.status !== 'generating' &&
+                      (row.item.content.trim() || assistantStatus(row))
+                    "
                     class="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
-                    :class="copiedMessageId === row.id ? 'opacity-100' : 'opacity-0'"
+                    :class="
+                      copiedMessageId === row.id || assistantStatus(row)
+                        ? 'opacity-100'
+                        : 'opacity-0'
+                    "
                     data-testid="ai-message-actions"
                   >
+                    <span
+                      v-if="assistantStatus(row)"
+                      class="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-4"
+                      :class="
+                        aiUiHost.semanticToneStatusClass(assistantStatus(row)?.tone ?? 'muted')
+                      "
+                      :data-status="row.item.status"
+                      data-testid="ai-assistant-status-badge"
+                    >
+                      {{ assistantStatus(row)?.label }}
+                    </span>
                     <Button
+                      v-if="row.item.content.trim()"
                       type="button"
                       variant="ghost"
                       size="icon-xs"
@@ -653,7 +637,6 @@ import {
   NotebookPen,
   ImageIcon,
   Paperclip,
-  Pencil,
   Plus,
   Search,
   Settings2,
@@ -667,6 +650,8 @@ import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
 import AILocalRequestCard from './AILocalRequestCard.vue';
 import AIMessageContent from './AIMessageContent.vue';
+import AIUserMessageActions from './AIUserMessageActions.vue';
+import AIUserMessageContent from './AIUserMessageContent.vue';
 import AIActivityTimeline from './AIActivityTimeline.vue';
 import {
   deriveChatTimelineRows,
@@ -712,7 +697,6 @@ const emit = defineEmits<{
   'create-goal': [];
   'quick-task': [];
   'native-response': [request: ChatNativeRequest, response: LocalAgentRequestResponse['response']];
-  'edit-message': [content: string];
   'tool-decision': [approval: ChatToolApproval, decision: 'approve' | 'decline'];
   'ask-user-answer': [request: ChatAskUserRequest, answer: ChatAskUserAnswer];
   'ask-user-cancel': [request: ChatAskUserRequest];
@@ -978,6 +962,26 @@ function submitAskUser(request: ChatAskUserRequest) {
 
 const { getMessageStatusLabel, formatMessageTimestamp, formatMessageTimestampTooltip } =
   useAIFormatters();
+
+/**
+ * T3 Code's assistant meta row suppresses the completed badge and surfaces the
+ * terminal status otherwise. MemoFlow maps those states onto its semantic tones
+ * and reuses the B2 interrupted wording.
+ */
+function assistantStatus(row: {
+  item: ChatItem;
+}): { tone: 'destructive' | 'muted'; label: string } | null {
+  switch (row.item.status) {
+    case 'error':
+      return { tone: 'destructive', label: t('aiAssistant.activity.error') };
+    case 'aborted':
+      return { tone: 'muted', label: t('aiAssistant.activity.cancelled') };
+    case 'interrupted':
+      return { tone: 'muted', label: t('aiAssistant.activity.interrupted') };
+    default:
+      return null;
+  }
+}
 
 /**
  * T3 Code renders image attachments as media, not as file chips. Only the live
