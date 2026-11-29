@@ -13,6 +13,30 @@ if (!['sync', 'shell', 'capture'].includes(mode))
 if (mode === 'sync') configurePowerSyncTestEnv();
 const inventory = process.env.TEST_INVENTORY_LIST === '1';
 
+/**
+ * The Electron main process signs in with its own app origin as the Origin
+ * header (#860), and the global CORS gate rejects any Origin outside the
+ * allowlist before Better Auth sees the request. Deployments that host the
+ * desktop enable that origin explicitly (.env.staging lists it); this lane must
+ * mirror that shape or every desktop credential sign-in dies as a bare 403.
+ */
+function createSyncApiServer() {
+  const server = createApiServer();
+  const apiOrigin = new URL(server.url).origin;
+  const corsOrigins = new Set(
+    (server.env?.CORS_ORIGIN ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+  corsOrigins.add(apiOrigin);
+
+  return {
+    ...server,
+    env: { ...server.env, CORS_ORIGIN: [...corsOrigins].join(',') },
+  };
+}
+
 export default defineConfig({
   tsconfig: '../../tsconfig.workspace-src.json',
   testDir: './e2e',
@@ -82,9 +106,7 @@ export default defineConfig({
             {
               ...createPowerSyncTestServer(),
             },
-            {
-              ...createApiServer(),
-            },
+            createSyncApiServer(),
             {
               ...createWebServer(),
             },
