@@ -179,7 +179,10 @@ export function bindChatViewLifecycle(
         timeline === previousTimeline &&
         previousIds.every((id, index) => timeline[index]?.id === id)
       ) {
-        const prompt = timeline.slice(previousIds.length).findLast((item) => item.role === 'user');
+        const prompt = timeline
+          .slice(previousIds.length)
+          .reverse()
+          .find((item) => item.role === 'user');
         if (prompt) ctx.anchorMessagesToRow?.(prompt.id);
       }
       previousTimeline = timeline;
