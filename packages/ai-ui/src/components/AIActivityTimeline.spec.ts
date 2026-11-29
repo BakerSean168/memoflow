@@ -148,7 +148,7 @@ describe('AIActivityTimeline', () => {
     wrapper.unmount();
   });
 
-  it('renders localized stopped labels and hides legacy completed-work history without fabricated numbers', async () => {
+  it('shows localized stop badges for an interrupted turn and folds legacy completed work', async () => {
     const stoppedItem: ChatItem = {
       id: 'stopped-1',
       role: 'assistant',
@@ -163,7 +163,10 @@ describe('AIActivityTimeline', () => {
       terminalObserved: true,
     });
     const stopped = render(stoppedItem, 'en-US');
-    expect(stopped.get('[data-testid="ai-agent-phase"]').text()).toBe('You stopped after 3.1s');
+    // T3 marks a stopped turn instead of folding its work away.
+    expect(stopped.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
+    expect(stopped.get('[data-testid="ai-turn-status-badge"]').text()).toBe('Cancelled');
+    expect(stopped.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.1s');
     stopped.unmount();
 
     const legacyItem: ChatItem = {
@@ -174,8 +177,10 @@ describe('AIActivityTimeline', () => {
       toolActivities: [{ toolCallId: 't1', toolName: 'knowledge_search', state: 'completed' }],
     };
     const legacy = render(legacyItem, 'en-US');
-    // Legacy completed turns carry no working row either; nothing is fabricated.
-    expect(legacy.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
+    // Legacy completed turns fold their tool work without a fabricated duration.
+    expect(legacy.get('[data-testid="ai-agent-phase"]').text()).toBe('Worked for');
+    expect(legacy.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
+    expect(legacy.find('[data-testid="ai-agent-history"]').exists()).toBe(false);
     expect(legacy.text()).not.toMatch(/\d+(ms|s|m|h)/);
     legacy.unmount();
   });

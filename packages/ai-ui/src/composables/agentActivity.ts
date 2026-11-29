@@ -37,7 +37,8 @@ export interface ChatTurnFoldRow {
   readonly status: 'completed' | 'cancelled' | 'failed' | 'interrupted';
   readonly elapsedMs: number | null;
   readonly expanded: boolean;
-  readonly collapsible: boolean;
+  /** Message rows the collapsed fold hides; the final reply is never listed. */
+  readonly hiddenMessageIds: ReadonlySet<string>;
 }
 
 export type ChatWorkRow =
@@ -121,6 +122,21 @@ export interface ChatThinkingTimelineRow {
 export type ChatTurnFoldTimelineRow = ChatTurnFoldRow & {
   readonly turn: AssistantTurnTimelineRow;
 };
+
+/**
+ * Settled turn that keeps every row visible: an explicit stop or a business
+ * interruption gets a status badge instead of a fold, matching T3's interrupted
+ * presentation.
+ */
+export interface ChatTurnStatusTimelineRow {
+  readonly kind: 'turn-status';
+  readonly id: string;
+  readonly turnKey: string;
+  readonly runId: string | null;
+  readonly status: 'cancelled' | 'interrupted';
+  readonly elapsedMs: number | null;
+  readonly turn: AssistantTurnTimelineRow;
+}
 
 /** A pending/settled tool approval is its own addressable row. */
 export interface ChatApprovalTimelineRow {
@@ -206,6 +222,7 @@ export type ChatTimelineRow =
   | ChatWorkTimelineRow
   | ChatThinkingTimelineRow
   | ChatTurnFoldTimelineRow
+  | ChatTurnStatusTimelineRow
   | ChatApprovalTimelineRow
   | ChatAssistantMessageTimelineRow
   | ChatAssistantMetaTimelineRow
@@ -727,6 +744,15 @@ function projectItemRecords(item: ChatItem): AgentActivityRecord[] {
   return projectRawItemRecords(item);
 }
 
+/** T3's terminal assistant message: the turn's last reply, which a fold never hides. */
+function lastReplyItemId(items: ReadonlyArray<ChatItem>): string | null {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!;
+    if (item.content.trim()) return item.id;
+  }
+  return null;
+}
+
 function itemHasTimelineMessage(item: ChatItem): boolean {
   return Boolean(
     item.content.trim() ||
@@ -805,6 +831,8 @@ export function deriveTimelineRowsFromTurn(
 ): ChatTimelineRow[] {
   const rows: ChatTimelineRow[] = [];
   const active = turn.status === 'working' || turn.status === 'waiting';
+  const hideFoldedRows = !active && turn.foldRow !== null && !turn.foldRow.expanded;
+  const hiddenMessageIds = hideFoldedRows ? turn.foldRow!.hiddenMessageIds : null;
   const seenApprovals = new Set<string>();
 
   if (active) {
@@ -812,10 +840,22 @@ export function deriveTimelineRowsFromTurn(
     if (workingRow) rows.push({ ...workingRow, turn });
   } else if (turn.foldRow) {
     rows.push({ ...turn.foldRow, turn });
+  } else if (turn.status === 'cancelled' || turn.status === 'interrupted') {
+    // T3 keeps an explicitly stopped or interrupted turn unfolded and marks the
+    // item instead of folding its work away.
+    rows.push({
+      kind: 'turn-status',
+      id: `turn-status:${turn.turnKey}`,
+      turnKey: turn.turnKey,
+      runId: turn.runId,
+      status: turn.status,
+      elapsedMs: turn.elapsedMs,
+      turn,
+    });
   }
 
   for (const item of turn.items) {
-    if (!active && turn.foldRow?.expanded) {
+    if (!active && !hideFoldedRows) {
       for (const workRow of settledWorkRowsForItem(item, turn, input)) {
         rows.push({ ...workRow, turn });
       }
@@ -833,6 +873,7 @@ export function deriveTimelineRowsFromTurn(
         turn,
       });
     }
+    if (hiddenMessageIds?.has(item.id)) continue;
     if (itemHasTimelineMessage(item)) {
       rows.push({
         kind: 'assistant-message',
@@ -958,12 +999,23 @@ function buildAssistantTurn(
     }
   } else {
     const elapsedMs = computeRunElapsedMs(timing);
-    // A clean completion leaves only the reply's own timestamp: the live working
-    // row and the settled "Worked for" fold both disappear. Stopped/failed turns
-    // keep their status fold; a completed turn with a failed tool keeps it too so
-    // the failure stays reachable.
-    const cleanSuccess = status === 'completed' && !hasFailedTool;
-    const showFold = !cleanSuccess;
+    // T3 folds a settled turn's intermediate work behind "Worked for", keeping
+    // the final reply and the cards a fold never hides. Three settled turns stay
+    // unfolded: an explicit stop, a business interruption, and a turn whose only
+    // content is the reply itself (nothing to fold).
+    const businessInterruption = items.some(
+      (item) => item.workflowInterruption !== undefined || item.status === 'interrupted',
+    );
+    const terminalItemId = businessInterruption ? null : lastReplyItemId(items);
+    const hiddenMessageIds = new Set<string>();
+    for (const item of items) {
+      if (item.id === terminalItemId || !item.content.trim()) continue;
+      if (item.workflowInterruption !== undefined || item.status === 'interrupted') continue;
+      hiddenMessageIds.add(item.id);
+    }
+    const userStopped = status === 'cancelled';
+    const showFold =
+      !businessInterruption && !userStopped && (records.length > 0 || hiddenMessageIds.size > 0);
     const unfoldByFailure = status === 'failed' || hasFailedTool;
     const turnExpanded =
       (unfoldByFailure && !input.collapsedTurnKeys?.has(turnKey)) ||
@@ -977,7 +1029,7 @@ function buildAssistantTurn(
         status,
         elapsedMs,
         expanded: turnExpanded,
-        collapsible: records.length > 0,
+        hiddenMessageIds,
       };
     }
   }
