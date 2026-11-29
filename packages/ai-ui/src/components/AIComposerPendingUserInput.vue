@@ -15,9 +15,11 @@
     >
       <!-- T3 Code collapses answered questions into question + chosen answer rows. -->
       <template v-if="request.status === 'answered'">
-        <button
+        <Button
+          :variant="null"
+          :size="null"
           type="button"
-          class="flex w-full min-w-0 items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[hsl(var(--surface-raised)/0.5)]"
+          class="flex w-full min-w-0 justify-start whitespace-normal rounded-none font-normal items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[hsl(var(--surface-raised)/0.5)] [&_svg]:size-3.5"
           :aria-expanded="isAnsweredExpanded(request.toolCallId)"
           data-testid="ai-ask-user-summary-toggle"
           @click="toggleAnsweredExpanded(request.toolCallId)"
@@ -51,7 +53,7 @@
             class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
             aria-hidden="true"
           />
-        </button>
+        </Button>
         <div
           v-if="isAnsweredExpanded(request.toolCallId)"
           class="space-y-1.5 border-t border-[hsl(var(--border-subtle))] px-3 py-2"
@@ -76,9 +78,11 @@
       </template>
 
       <div v-else class="flex items-center">
-        <button
+        <Button
+          :variant="null"
+          :size="null"
           type="button"
-          class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-muted-foreground"
+          class="flex w-full items-center justify-start gap-2 whitespace-normal rounded-none px-3 py-2 text-left text-xs font-normal text-muted-foreground [&_svg]:size-3.5"
           :aria-expanded="!collapsed"
           data-testid="ai-ask-user-toggle"
           @click="toggleCollapsed"
@@ -88,11 +92,13 @@
             >{{ activeAskUserQuestion(request)?.header }} ·
             {{ activeAskUserQuestion(request)?.question }}</span
           >
-        </button>
-        <button
+        </Button>
+        <Button
+          :variant="null"
+          :size="null"
           v-if="request.status === 'pending' || request.status === 'sending'"
           type="button"
-          class="-me-1 -mt-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 disabled:pointer-events-none disabled:opacity-50"
+          class="-me-1 -mt-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5"
           :disabled="request.status !== 'pending'"
           :aria-label="t('aiAssistant.local.cancel')"
           :title="t('aiAssistant.local.cancel')"
@@ -100,7 +106,7 @@
           @click="$emit('ask-user-cancel', request)"
         >
           <X class="size-3.5" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
       <form
         v-if="request.status !== 'answered'"
@@ -161,7 +167,9 @@
             v-for="(option, optionIndex) in activeAskUserQuestion(request)?.options"
             :key="option.label"
           >
-            <button
+            <Button
+              :variant="null"
+              :size="null"
               type="button"
               :role="
                 activeAskUserQuestion(request)?.selectionMode === 'multi_select'
@@ -171,7 +179,7 @@
               :aria-checked="isAskUserOptionSelected(request, option.label)"
               :disabled="request.status !== 'pending'"
               data-testid="ai-ask-user-option"
-              class="group flex w-full items-start gap-2.5 rounded-md py-1.5 ps-2 pe-2 text-left outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:pointer-events-none disabled:opacity-50"
+              class="group flex w-full justify-start whitespace-normal font-normal items-start gap-2.5 rounded-md py-1.5 ps-2 pe-2 text-left outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:pointer-events-none disabled:opacity-50"
               :class="
                 isAskUserOptionSelected(request, option.label)
                   ? 'bg-[hsl(var(--selected)/0.6)] text-foreground'
@@ -214,7 +222,7 @@
               <kbd v-if="optionIndex < 9" class="text-xs text-muted-foreground">{{
                 optionIndex + 1
               }}</kbd>
-            </button>
+            </Button>
             <AIMessageContent
               v-if="option.preview"
               :content="option.preview"
