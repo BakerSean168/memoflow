@@ -364,11 +364,12 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
     clearLastActiveConversation();
   }
 
-  const { scrollToEnd: scrollMessagesToBottom } = useTimelineScrollAnchoring(
-    messagesViewport,
-    chatConversationId,
-    chatTimeline,
-  );
+  const {
+    scrollToEnd: scrollMessagesToBottom,
+    anchorRow: anchorMessagesToRow,
+    isFollowing: timelineFollowing,
+    unseenCount: unseenTimelineCount,
+  } = useTimelineScrollAnchoring(messagesViewport, chatConversationId, chatTimeline);
 
   return {
     runtimeChoice,
@@ -423,6 +424,9 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
     startNewConversation,
     handleSendChat,
     scrollMessagesToBottom,
+    anchorMessagesToRow,
+    timelineFollowing,
+    unseenTimelineCount,
     normalizeChatItem,
     addComposerFiles,
     removeComposerAttachment,

@@ -136,165 +136,197 @@
       <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
         {{ t('aiAssistant.local.incompleteHistory') }}
       </p>
-      <AIMessagePanel
-        v-show="!composerOnly"
-        ref="messagePanelRef"
-        :timeline="chatTimeline"
-        :content-inset-end-adjustment="composerInsetEnd"
-        :show-workflow-surface="
-          toolMode === 'goal-create' &&
-          (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
-        "
-        :tool-mode="toolMode"
-        :has-models="modelGroups.length > 0 || runtimeChoice.runtimeKind === 'local_agent'"
-        :can-capture-knowledge="localAssistant.canSaveNote"
-        @select-shortcut="handleWelcomeShortcut"
-        @configure-ai="openAISettings"
-        @create-goal="openGoalWithoutAI"
-        @quick-task="openQuickTaskWithoutAI"
-        @tool-decision="decideToolApproval"
-        @native-response="respondNativeRequest"
-        @ask-user-answer="answerAskUser"
-        @ask-user-cancel="cancelAskUser"
-      >
-        <template #workflow-surface>
-          <section
-            v-if="goalPlanningInterrupted && !goalSurfaceConflict"
-            class="flex flex-wrap gap-2"
-            data-testid="ai-goal-interruption-actions"
-          >
-            <Button variant="outline" :disabled="!canRunGoalAgent" @click="startGoalAgentRun()">{{
-              t('aiAssistant.businessSurface.retryPlanning')
-            }}</Button>
-            <Button
-              variant="ghost"
-              :disabled="goalRestartPending"
-              @click="composerControlsRef?.openModelPicker()"
-              >{{ t('aiAssistant.businessSurface.switchModel') }}</Button
+      <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
+        <AIMessagePanel
+          ref="messagePanelRef"
+          :timeline="chatTimeline"
+          :conversation-id="chatConversationId"
+          :content-inset-end-adjustment="composerInsetEnd"
+          :show-workflow-surface="
+            toolMode === 'goal-create' &&
+            (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
+          "
+          :tool-mode="toolMode"
+          :has-models="modelGroups.length > 0 || runtimeChoice.runtimeKind === 'local_agent'"
+          :can-capture-knowledge="localAssistant.canSaveNote"
+          @select-shortcut="handleWelcomeShortcut"
+          @configure-ai="openAISettings"
+          @create-goal="openGoalWithoutAI"
+          @quick-task="openQuickTaskWithoutAI"
+          @tool-decision="decideToolApproval"
+          @native-response="respondNativeRequest"
+          @ask-user-answer="answerAskUser"
+          @ask-user-cancel="cancelAskUser"
+        >
+          <template #workflow-surface>
+            <section
+              v-if="goalPlanningInterrupted && !goalSurfaceConflict"
+              class="flex flex-wrap gap-2"
+              data-testid="ai-goal-interruption-actions"
             >
-            <Button
-              v-if="goalDraftPreserved"
-              variant="ghost"
-              :disabled="goalRestartPending"
-              @click="focusPreservedGoal"
-              >{{ t('aiAssistant.businessSurface.continueEditing') }}</Button
-            >
-          </section>
-          <section
-            v-if="goalSurfaceConflict"
-            class="space-y-3 rounded-lg border p-3"
-            data-testid="ai-goal-surface-conflict"
-          >
-            <p>
-              {{
-                t(
-                  goalSurfaceControlLost
-                    ? 'aiAssistant.businessSurface.controlLost'
-                    : 'aiAssistant.businessSurface.conflict',
-                )
-              }}
-            </p>
-            <div class="flex flex-wrap gap-2">
+              <Button variant="outline" :disabled="!canRunGoalAgent" @click="startGoalAgentRun()">{{
+                t('aiAssistant.businessSurface.retryPlanning')
+              }}</Button>
               <Button
-                :disabled="goalAgentResuming || goalSurfaceRecovering"
-                @click="continueGoalSurfaceControl"
-                >{{
+                variant="ghost"
+                :disabled="goalRestartPending"
+                @click="composerControlsRef?.openModelPicker()"
+                >{{ t('aiAssistant.businessSurface.switchModel') }}</Button
+              >
+              <Button
+                v-if="goalDraftPreserved"
+                variant="ghost"
+                :disabled="goalRestartPending"
+                @click="focusPreservedGoal"
+                >{{ t('aiAssistant.businessSurface.continueEditing') }}</Button
+              >
+            </section>
+            <section
+              v-if="goalSurfaceConflict"
+              class="space-y-3 rounded-lg border p-3"
+              data-testid="ai-goal-surface-conflict"
+            >
+              <p>
+                {{
                   t(
                     goalSurfaceControlLost
-                      ? 'aiAssistant.businessSurface.controlRetry'
-                      : 'aiAssistant.businessSurface.continue',
+                      ? 'aiAssistant.businessSurface.controlLost'
+                      : 'aiAssistant.businessSurface.conflict',
                   )
-                }}</Button
-              >
-              <Button variant="outline" :disabled="goalAgentResuming" @click="cancelGoalAgentRun">{{
-                t('aiAssistant.businessSurface.pause')
-              }}</Button>
-            </div>
-          </section>
-          <section
-            v-else-if="goalSurfaceReady && goalAgentWaitingForApproval && !goalOwnerSubmitted"
-            class="space-y-3 rounded-lg border p-3"
-            data-testid="ai-goal-save-question"
+                }}
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  :disabled="goalAgentResuming || goalSurfaceRecovering"
+                  @click="continueGoalSurfaceControl"
+                  >{{
+                    t(
+                      goalSurfaceControlLost
+                        ? 'aiAssistant.businessSurface.controlRetry'
+                        : 'aiAssistant.businessSurface.continue',
+                    )
+                  }}</Button
+                >
+                <Button
+                  variant="outline"
+                  :disabled="goalAgentResuming"
+                  @click="cancelGoalAgentRun"
+                  >{{ t('aiAssistant.businessSurface.pause') }}</Button
+                >
+              </div>
+            </section>
+            <section
+              v-else-if="goalSurfaceReady && goalAgentWaitingForApproval && !goalOwnerSubmitted"
+              class="space-y-3 rounded-lg border p-3"
+              data-testid="ai-goal-save-question"
+            >
+              <p>
+                {{
+                  t(
+                    goalManualHandoff
+                      ? 'aiAssistant.businessSurface.handedOff'
+                      : 'aiAssistant.businessSurface.saveQuestion',
+                  )
+                }}
+              </p>
+              <div v-if="!goalManualHandoff" class="flex flex-wrap gap-2">
+                <Button
+                  :disabled="goalAgentResuming"
+                  data-testid="ai-goal-save"
+                  @click="confirmGoalAgentRun()"
+                  >{{ t('aiAssistant.businessSurface.save') }}</Button
+                >
+                <Button
+                  variant="outline"
+                  :disabled="goalAgentResuming"
+                  data-testid="ai-goal-handoff"
+                  @click="handoffGoalNativeReview"
+                  >{{ t('aiAssistant.businessSurface.handoff') }}</Button
+                >
+                <Button variant="ghost" :disabled="goalAgentResuming" @click="cancelGoalAgentRun">{{
+                  t('common.cancel')
+                }}</Button>
+              </div>
+            </section>
+          </template>
+          <template #workflow-context>
+            <AIGoalWorkflowPanel
+              :tool-mode="toolMode"
+              :goal-clarification="goalClarification"
+              :goal-workflow-run="goalWorkflowRun"
+              :editable-goal="editableGoal"
+              :editable-key-results="editableKeyResults"
+              :editable-tasks="editableTasks"
+              :editable-knowledge="editableKnowledge"
+              :goal-owner-submitted="goalOwnerSubmitted"
+              :busy="goalAgentResuming"
+              :can-retry-execution="canRetryGoalAgentExecution"
+              :can-accept-partial-execution="canAcceptGoalPartialExecution"
+              :can-cancel-remaining-execution="canCancelRemainingGoalExecution"
+              :knowledge-answer="knowledgeAnswer"
+              :format-execution-outcome="formatExecutionOutcome"
+              @open-native-review="openGoalNativeReview"
+              @open-knowledge-citation="openKnowledgeCitation"
+              @retry="retryGoalAgentExecution"
+              @accept-partial="acceptPartialGoalExecution"
+              @cancel-remaining="cancelRemainingGoalExecution"
+            />
+            <AITaskWorkflowPanel
+              :tool-mode="toolMode"
+              :task-workflow-run="taskWorkflowRun"
+              :busy="taskAgentResuming"
+              :owner-attempt-pending="taskOwnerAttemptPending"
+              :owner-submitted="taskOwnerSubmitted"
+              :can-retry-execution="canRetryTaskAgentExecution"
+              :can-accept-partial-execution="canAcceptTaskPartialExecution"
+              :can-cancel-remaining-execution="canCancelRemainingTaskExecution"
+              @confirm="confirmTaskAgentRun"
+              @cancel="cancelTaskAgentRun"
+              @retry="retryTaskAgentExecution"
+              @accept-partial="acceptPartialTaskExecution"
+              @cancel-remaining="cancelRemainingTaskExecution"
+              @open-native-review="openTaskNativeReview"
+            />
+            <AIKnowledgeCapturePanel
+              :tool-mode="toolMode"
+              :knowledge-capture-run="knowledgeCaptureRun"
+              :busy="knowledgeCaptureResuming"
+              :can-retry-execution="canRetryKnowledgeCaptureExecution"
+              :can-cancel-remaining-execution="canCancelRemainingKnowledgeCaptureExecution"
+              @cancel="cancelKnowledgeCaptureRun"
+              @retry="retryKnowledgeCaptureExecution"
+              @cancel-remaining="cancelRemainingKnowledgeCaptureExecution"
+            />
+          </template>
+        </AIMessagePanel>
+
+        <!-- T3 Code ScrollToEnd: shows only after the reader leaves the live end. -->
+        <div
+          v-if="!timelineFollowing && chatTimeline.length"
+          :style="{ bottom: `${composerInsetEnd + 12}px` }"
+          class="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="pointer-events-auto rounded-full bg-[hsl(var(--surface-raised)/0.92)] shadow-md backdrop-blur"
+            data-testid="ai-scroll-to-end"
+            @click="scrollToEndFromButton"
           >
-            <p>
-              {{
-                t(
-                  goalManualHandoff
-                    ? 'aiAssistant.businessSurface.handedOff'
-                    : 'aiAssistant.businessSurface.saveQuestion',
-                )
-              }}
-            </p>
-            <div v-if="!goalManualHandoff" class="flex flex-wrap gap-2">
-              <Button
-                :disabled="goalAgentResuming"
-                data-testid="ai-goal-save"
-                @click="confirmGoalAgentRun()"
-                >{{ t('aiAssistant.businessSurface.save') }}</Button
-              >
-              <Button
-                variant="outline"
-                :disabled="goalAgentResuming"
-                data-testid="ai-goal-handoff"
-                @click="handoffGoalNativeReview"
-                >{{ t('aiAssistant.businessSurface.handoff') }}</Button
-              >
-              <Button variant="ghost" :disabled="goalAgentResuming" @click="cancelGoalAgentRun">{{
-                t('common.cancel')
-              }}</Button>
-            </div>
-          </section>
-        </template>
-        <template #workflow-context>
-          <AIGoalWorkflowPanel
-            :tool-mode="toolMode"
-            :goal-clarification="goalClarification"
-            :goal-workflow-run="goalWorkflowRun"
-            :editable-goal="editableGoal"
-            :editable-key-results="editableKeyResults"
-            :editable-tasks="editableTasks"
-            :editable-knowledge="editableKnowledge"
-            :goal-owner-submitted="goalOwnerSubmitted"
-            :busy="goalAgentResuming"
-            :can-retry-execution="canRetryGoalAgentExecution"
-            :can-accept-partial-execution="canAcceptGoalPartialExecution"
-            :can-cancel-remaining-execution="canCancelRemainingGoalExecution"
-            :knowledge-answer="knowledgeAnswer"
-            :format-execution-outcome="formatExecutionOutcome"
-            @open-native-review="openGoalNativeReview"
-            @open-knowledge-citation="openKnowledgeCitation"
-            @retry="retryGoalAgentExecution"
-            @accept-partial="acceptPartialGoalExecution"
-            @cancel-remaining="cancelRemainingGoalExecution"
-          />
-          <AITaskWorkflowPanel
-            :tool-mode="toolMode"
-            :task-workflow-run="taskWorkflowRun"
-            :busy="taskAgentResuming"
-            :owner-attempt-pending="taskOwnerAttemptPending"
-            :owner-submitted="taskOwnerSubmitted"
-            :can-retry-execution="canRetryTaskAgentExecution"
-            :can-accept-partial-execution="canAcceptTaskPartialExecution"
-            :can-cancel-remaining-execution="canCancelRemainingTaskExecution"
-            @confirm="confirmTaskAgentRun"
-            @cancel="cancelTaskAgentRun"
-            @retry="retryTaskAgentExecution"
-            @accept-partial="acceptPartialTaskExecution"
-            @cancel-remaining="cancelRemainingTaskExecution"
-            @open-native-review="openTaskNativeReview"
-          />
-          <AIKnowledgeCapturePanel
-            :tool-mode="toolMode"
-            :knowledge-capture-run="knowledgeCaptureRun"
-            :busy="knowledgeCaptureResuming"
-            :can-retry-execution="canRetryKnowledgeCaptureExecution"
-            :can-cancel-remaining-execution="canCancelRemainingKnowledgeCaptureExecution"
-            @cancel="cancelKnowledgeCaptureRun"
-            @retry="retryKnowledgeCaptureExecution"
-            @cancel-remaining="cancelRemainingKnowledgeCaptureExecution"
-          />
-        </template>
-      </AIMessagePanel>
+            <ChevronDown class="size-3.5" aria-hidden="true" />
+            {{ t('aiAssistant.chatPage.scrollToEnd') }}
+            <span
+              v-if="unseenTimelineCount > 0"
+              class="text-muted-foreground"
+              data-testid="ai-scroll-to-end-summary"
+            >
+              <span aria-hidden="true">· </span>
+              {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
+            </span>
+          </Button>
+        </div>
+      </div>
 
       <p
         v-if="localAssistant.executionFailureMessage.value"
@@ -374,7 +406,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Menu, Plus } from '@lucide/vue';
+import { ChevronDown, Menu, Plus } from '@lucide/vue';
 import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
 import AIConversationSidebar from '../components/AIConversationSidebar.vue';
 import AIMessagePanel from '../components/AIMessagePanel.vue';
@@ -567,6 +599,9 @@ const {
   handleSendChat: handleSendChatBase,
   stopGenerating: stopGeneratingBase,
   decideToolApproval,
+  timelineFollowing,
+  unseenTimelineCount,
+  scrollMessagesToBottom,
 } = session;
 
 const {
@@ -924,6 +959,9 @@ async function deleteConversations(ids: string[]) {
 }
 function openQuickTaskWithoutAI() {
   void router.push('/tasks?dialog=quick-task');
+}
+function scrollToEndFromButton() {
+  scrollMessagesToBottom({ force: true });
 }
 onMounted(() => {
   const viewport = messagePanelRef.value?.viewport;

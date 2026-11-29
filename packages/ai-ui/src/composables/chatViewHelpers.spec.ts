@@ -6,7 +6,11 @@ import { canLeaveBusinessSurface } from '@ai-ui-test-host/layouts/shell/surface-
 import { describe, expect, it, vi } from 'vitest';
 import type { AIWorkflowRunView } from '@memoflow/ai-contracts';
 import type { IWorkflowRuntimeService } from '@ai-ui-test-host/di/types';
-import { AIWorkflowRestoreError, loadAuthoritativeWorkflowRun } from './chatViewHelpers';
+import {
+  bindChatViewLifecycle,
+  AIWorkflowRestoreError,
+  loadAuthoritativeWorkflowRun,
+} from './chatViewHelpers';
 import { canLeaveAIWorkflowReview } from './chatViewHelpers';
 import { initializeChatView } from './chatViewHelpers';
 import { maybeRenameConversation } from './chatViewHelpers';
@@ -248,4 +252,35 @@ describe('conversation archive startup', () => {
       }
     },
   );
+});
+
+describe('new-turn scroll anchor lifecycle', () => {
+  it('anchors a prompt appended with its assistant placeholder and skips history replacement', () => {
+    const callbacks: Array<() => void> = [];
+    const anchorMessagesToRow = vi.fn();
+    const ctx = {
+      chatMessage: { value: '' },
+      chatTimeline: { value: [] as Array<{ id: string; role: string; content: string }> },
+      anchorMessagesToRow,
+      scrollMessagesToBottom: vi.fn(),
+      abortActiveStream: vi.fn(),
+      adjustComposerHeight: vi.fn(),
+    };
+    bindChatViewLifecycle(ctx, {
+      watch: (_source, callback) => {
+        callbacks.push(callback);
+      },
+      nextTick: (callback) => callback(),
+      onBeforeUnmount: () => {},
+    });
+    ctx.chatTimeline.value.push(
+      { id: 'prompt', role: 'user', content: 'Hello' },
+      { id: 'reply', role: 'assistant', content: '' },
+    );
+    callbacks[1]!();
+    expect(anchorMessagesToRow).toHaveBeenCalledExactlyOnceWith('prompt');
+    ctx.chatTimeline.value = [{ id: 'history', role: 'user', content: 'Old prompt' }];
+    callbacks[1]!();
+    expect(anchorMessagesToRow).toHaveBeenCalledTimes(1);
+  });
 });
