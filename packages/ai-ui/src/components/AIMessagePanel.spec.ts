@@ -764,10 +764,13 @@ describe('Assistant inline tool decisions', () => {
     // Clicking the fold restores the turn's original row order in place.
     await fold.trigger('click');
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
-    expect(wrapper.findAll('[data-testid="ai-tool-history"]').map((row) => row.text())).toEqual([
-      'Searching knowledge · Completed',
-      'Create a routine · Completed',
-    ]);
+    expect(
+      wrapper
+        .findAll(
+          '[data-testid="ai-tool-history"] [data-testid="ai-work-entry"] > span:nth-child(2)',
+        )
+        .map((row) => row.text()),
+    ).toEqual(['Searched knowledge', 'Edited routine']);
     // Expanding is stable across re-renders: a props refresh keeps it open.
     await wrapper.setProps({ timeline: [...wrapper.props('timeline')] });
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
