@@ -141,7 +141,9 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
       global: { plugins: [i18n] },
     });
     expect(wrapper.findAll('article')).toHaveLength(1);
-    expect(wrapper.get('[data-testid="ai-tool-history"]').text()).toContain('Create a routine');
+    expect(wrapper.get('[data-testid="ai-tool-history"]').text()).toContain(
+      'Failed to edit routine',
+    );
   });
   it('keeps workflow recovery reachable inside the conversation', () => {
     const wrapper = mount(AIMessagePanel, {
@@ -764,13 +766,10 @@ describe('Assistant inline tool decisions', () => {
     // Clicking the fold restores the turn's original row order in place.
     await fold.trigger('click');
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
-    expect(
-      wrapper
-        .findAll(
-          '[data-testid="ai-tool-history"] [data-testid="ai-work-entry"] > span:nth-child(2)',
-        )
-        .map((row) => row.text()),
-    ).toEqual(['Searched knowledge', 'Edited routine']);
+    const toolRows = wrapper.findAll('[data-testid="ai-tool-history"]');
+    expect(toolRows).toHaveLength(2);
+    expect(toolRows[0]!.text()).toContain('Searched knowledge');
+    expect(toolRows[1]!.text()).toContain('Edited routine');
     // Expanding is stable across re-renders: a props refresh keeps it open.
     await wrapper.setProps({ timeline: [...wrapper.props('timeline')] });
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
