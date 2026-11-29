@@ -107,6 +107,7 @@ export default {
     'Started a new conversation for the selected Agent. Your previous conversation keeps its original Agent.',
   activity: {
     preparing: 'Preparing',
+    thinking: 'Thinking',
     processing: 'Processing',
     waiting: 'Waiting for you',
     completed: 'Completed',

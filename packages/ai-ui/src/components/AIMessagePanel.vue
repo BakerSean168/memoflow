@@ -10,530 +10,497 @@
       aria-live="polite"
       aria-relevant="additions text"
     >
-      <!-- Message timeline -->
+      <!-- Message timeline: one addressable row per timeline event -->
       <template v-if="timeline.length">
-        <article
-          v-for="row in timelineRows"
-          :key="row.id"
-          :data-scroll-row="row.id"
-          :data-streaming="row.kind === 'assistant-turn' && row.isActive"
-          class="flex w-full min-w-0"
-          :class="[
-            row.kind === 'user-message'
-              ? 'group/message flex-col items-end gap-1'
-              : 'justify-start',
-            row.kind === 'user-message' && row.groupedWithNext ? '-mb-3' : '',
-          ]"
-        >
-          <template v-if="row.kind === 'user-message'">
-            <!-- T3 Code renders user media above the bubble as its own shape. -->
-            <div
-              v-if="rowImageAttachments(row).length"
-              class="flex max-w-[80%] min-w-0 justify-end"
-              data-testid="ai-message-images"
-            >
-              <div
-                class="grid gap-1"
-                :class="
-                  rowImageAttachments(row).length === 1
-                    ? 'w-fit max-w-full grid-cols-1'
-                    : 'w-80 max-w-full grid-cols-2'
-                "
-              >
-                <div
-                  v-for="(attachment, attachmentIndex) in rowImageAttachments(row)"
-                  :key="`${row.id}:image:${attachmentIndex}`"
-                  class="overflow-hidden rounded-2xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised))]"
-                >
-                  <img
-                    :src="attachment.previewDataUrl"
-                    :alt="attachment.filename || ''"
-                    class="block transform-gpu object-contain"
-                    :class="
-                      rowImageAttachments(row).length === 1
-                        ? 'h-48 w-auto max-w-full min-w-24'
-                        : 'aspect-[4/3] size-full object-cover'
-                    "
-                    loading="lazy"
-                    decoding="async"
-                    data-testid="ai-message-image"
-                  />
-                </div>
-              </div>
-            </div>
-            <div
-              v-if="row.item.content.trim() || rowFileAttachments(row).length"
-              class="max-w-[80%] min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
+        <div class="flex w-full min-w-0 flex-col">
+          <template v-for="row in timelineRows" :key="row.id">
+            <article
+              v-if="row.kind === 'user-message'"
+              :data-scroll-row="row.id"
+              :data-row-kind="row.kind"
+              class="mt-6 flex w-full min-w-0 first:mt-0"
               :class="[
-                aiUiHost.semanticElevationClass('raised'),
-                row.groupedWithPrevious ? 'rounded-tr-md' : '',
-                row.groupedWithNext ? 'rounded-br-md' : '',
+                'group/message flex-col items-end gap-1',
+                row.groupedWithNext ? '-mb-3' : '',
               ]"
             >
-              <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.you') }}</h3>
-              <div v-if="rowFileAttachments(row).length" class="mb-2 flex flex-wrap gap-1.5">
-                <span
-                  v-for="(attachment, attachmentIndex) in rowFileAttachments(row)"
-                  :key="`${row.id}:attachment:${attachmentIndex}`"
-                  class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-[hsl(var(--surface-overlay)/0.72)] px-2 py-1 text-[11px] leading-5 text-[hsl(var(--foreground-muted))] sm:max-w-[15rem]"
-                  data-testid="ai-message-attachment"
-                >
-                  <ImageIcon
-                    v-if="attachment.mediaType.startsWith('image/')"
-                    class="h-3.5 w-3.5 shrink-0"
-                  />
-                  <Paperclip v-else class="h-3.5 w-3.5 shrink-0" />
-                  <span class="min-w-0 truncate">{{
-                    attachment.filename || attachment.mediaType
-                  }}</span>
-                </span>
-              </div>
-              <p v-if="row.item.content.trim()" class="whitespace-pre-wrap break-words">
-                {{ row.item.content }}
-              </p>
-            </div>
-            <!-- T3 Code: timestamp, edit and copy share one hover-revealed row. -->
-            <div
-              v-if="row.item.createdAt !== undefined || row.item.content.trim()"
-              class="flex max-w-[80%] flex-wrap items-center justify-end gap-x-2 pe-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100"
-              :class="copiedMessageId === row.id ? 'opacity-100' : 'opacity-0'"
-              data-testid="ai-user-message-meta"
-            >
-              <span
-                v-if="row.item.createdAt !== undefined"
-                class="whitespace-nowrap text-muted-foreground"
-                :title="formatMessageTimestampTooltip(row.item.createdAt)"
-                data-testid="ai-user-message-time"
+              <!-- T3 Code renders user media above the bubble as its own shape. -->
+              <div
+                v-if="rowImageAttachments(row).length"
+                class="flex max-w-4/5 min-w-0 justify-end"
+                data-testid="ai-message-images"
               >
-                {{ formatMessageTimestamp(row.item.createdAt) }}
-              </span>
-              <div class="flex items-center gap-0.5">
-                <Button
-                  v-if="row.item.content.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  :title="t('aiAssistant.chatPage.message.edit')"
-                  :aria-label="t('aiAssistant.chatPage.message.edit')"
-                  data-testid="ai-user-message-edit"
-                  @click="$emit('edit-message', row.item.content)"
-                >
-                  <Pencil class="h-3.5 w-3.5" />
-                </Button>
-                <Button
-                  v-if="row.item.content.trim()"
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  :title="
-                    copiedMessageId === row.id
-                      ? t('aiAssistant.chatPage.message.copied')
-                      : t('aiAssistant.chatPage.message.copy')
-                  "
-                  :aria-label="
-                    copiedMessageId === row.id
-                      ? t('aiAssistant.chatPage.message.copied')
-                      : t('aiAssistant.chatPage.message.copy')
-                  "
-                  data-testid="ai-user-message-copy"
-                  @click="copyMessage(row.id, row.item.content)"
-                >
-                  <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
-                  <Copy v-else class="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          </template>
-
-          <div v-else class="flex w-full min-w-0 items-start">
-            <div class="group/message group/assistant min-w-0 flex-1 pt-0.5">
-              <!-- T3 Code names the author for screen readers only; no avatar block. -->
-              <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.assistant') }}</h3>
-              <AIActivityTimeline
-                v-if="turnHasActivity(row)"
-                :turn="row"
-                @toggle-turn="toggleTurn"
-                @toggle-work-group="toggleWorkGroup"
-              />
-              <section
-                v-for="approval in row.approvals"
-                :key="`${approval.runId}:${approval.toolCallId}`"
-                class="mb-3 min-w-0 rounded-xl border border-border p-3"
-                data-testid="ai-tool-approval"
-                :aria-label="t('aiAssistant.chatPage.tools.approvalTitle')"
-              >
-                <p class="break-words text-sm font-medium">
-                  {{ t(`aiAssistant.chatPage.tools.capabilities.${approval.toolName}`) }}
-                </p>
-                <p class="mt-1 text-xs text-muted-foreground" role="status">
-                  {{ t(`aiAssistant.chatPage.tools.${approval.status}`) }}
-                </p>
-                <p v-if="approval.status === 'pending'" class="mt-1 text-xs text-muted-foreground">
-                  {{ t('aiAssistant.chatPage.tools.impact') }}
-                </p>
-                <p
-                  v-if="approval.errorMessage"
-                  role="alert"
-                  class="mt-2 break-words text-xs text-destructive"
-                >
-                  {{ approval.errorMessage }}
-                </p>
                 <div
-                  v-if="approval.status === 'pending' || approval.status === 'sending'"
-                  class="mt-3 flex flex-wrap gap-2"
-                >
-                  <Button
-                    type="button"
-                    size="lg"
-                    class="px-3"
-                    :disabled="approval.status !== 'pending'"
-                    data-testid="ai-tool-approve"
-                    @click="$emit('tool-decision', approval, 'approve')"
-                  >
-                    {{ t('aiAssistant.chatPage.tools.approve') }}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    class="px-3"
-                    :disabled="approval.status !== 'pending'"
-                    data-testid="ai-tool-decline"
-                    @click="$emit('tool-decision', approval, 'decline')"
-                  >
-                    {{ t('aiAssistant.chatPage.tools.decline') }}
-                  </Button>
-                </div>
-              </section>
-              <AILocalRequestCard
-                v-for="request in row.nativeRequests"
-                :key="request.request.requestId"
-                :request="request"
-                @respond="$emit('native-response', request, $event)"
-              />
-              <section
-                v-for="request in row.askUserRequests"
-                :key="`${request.runId}:${request.toolCallId}`"
-                class="mb-3 min-w-0 overflow-hidden rounded-xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.35)]"
-                :data-ask-user-status="request.status"
-                data-testid="ai-ask-user-request"
-              >
-                <!-- T3 Code collapses answered questions into question + chosen answer rows. -->
-                <template v-if="request.status === 'answered'">
-                  <button
-                    type="button"
-                    class="flex w-full min-w-0 items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[hsl(var(--surface-raised)/0.5)]"
-                    :aria-expanded="isAnsweredExpanded(request.toolCallId)"
-                    data-testid="ai-ask-user-summary-toggle"
-                    @click="toggleAnsweredExpanded(request.toolCallId)"
-                  >
-                    <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                      {{
-                        askUserQuestions(request).length > 1
-                          ? t('aiAssistant.local.answeredQuestions', {
-                              count: askUserQuestions(request).length,
-                            })
-                          : request.question
-                      }}
-                    </span>
-                    <span
-                      v-if="
-                        askUserQuestions(request).length === 1 &&
-                        askUserAnswerText(request, askUserQuestions(request)[0]!)
-                      "
-                      class="min-w-0 max-w-[50%] truncate text-sm text-foreground"
-                      data-testid="ai-ask-user-answer"
-                    >
-                      {{ askUserAnswerText(request, askUserQuestions(request)[0]!) }}
-                    </span>
-                    <ChevronDown
-                      v-if="isAnsweredExpanded(request.toolCallId)"
-                      class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <ChevronRight
-                      v-else
-                      class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div
-                    v-if="isAnsweredExpanded(request.toolCallId)"
-                    class="space-y-1.5 border-t border-[hsl(var(--border-subtle))] px-3 py-2"
-                    data-testid="ai-ask-user-history"
-                  >
-                    <div
-                      v-for="question in askUserQuestions(request)"
-                      :key="question.question"
-                      class="space-y-0.5"
-                    >
-                      <p class="whitespace-pre-wrap text-sm text-muted-foreground">
-                        {{ question.header }} · {{ question.question }}
-                      </p>
-                      <p
-                        v-if="askUserAnswerText(request, question)"
-                        class="ps-3 whitespace-pre-wrap text-sm text-foreground"
-                      >
-                        {{ askUserAnswerText(request, question) }}
-                      </p>
-                    </div>
-                  </div>
-                </template>
-
-                <form
-                  v-else
-                  class="min-w-0 px-3 pt-2.5 pb-3"
-                  @submit.prevent="nextAskUser(request)"
-                >
-                  <div class="flex items-start gap-2">
-                    <span
-                      v-if="activeAskUserQuestion(request)?.header"
-                      class="shrink-0 rounded-md bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-muted-foreground"
-                      data-testid="ai-ask-user-header"
-                    >
-                      {{ activeAskUserQuestion(request)?.header }}
-                    </span>
-                    <p class="min-w-0 flex-1 text-xs text-muted-foreground">
-                      {{ t('aiAssistant.local.question') }}
-                    </p>
-                    <span
-                      v-if="askUserQuestions(request).length > 1"
-                      class="shrink-0 text-xs tabular-nums text-muted-foreground"
-                      data-testid="ai-ask-user-progress"
-                    >
-                      {{ askUserQuestionIndex(request) + 1 }}/{{ askUserQuestions(request).length }}
-                    </span>
-                    <span
-                      v-if="request.status !== 'pending'"
-                      class="shrink-0 text-xs text-muted-foreground"
-                      role="status"
-                    >
-                      {{ t(`aiAssistant.local.${request.status}`) }}
-                    </span>
-                    <button
-                      v-if="request.status === 'pending' || request.status === 'sending'"
-                      type="button"
-                      class="-me-1 -mt-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 disabled:pointer-events-none disabled:opacity-50"
-                      :disabled="request.status !== 'pending'"
-                      :aria-label="t('aiAssistant.local.cancel')"
-                      :title="t('aiAssistant.local.cancel')"
-                      data-testid="ai-ask-user-cancel"
-                      @click="$emit('ask-user-cancel', request)"
-                    >
-                      <X class="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <p
-                    class="mt-1 whitespace-pre-wrap break-words text-sm font-medium text-foreground"
-                  >
-                    {{ activeAskUserQuestion(request)?.question }}
-                  </p>
-                  <p
-                    v-if="request.errorMessage"
-                    role="alert"
-                    class="mt-1.5 text-xs text-destructive"
-                  >
-                    {{ request.errorMessage }}
-                  </p>
-                  <p
-                    v-if="askUserErrors[request.toolCallId]"
-                    role="alert"
-                    class="mt-1.5 text-xs text-destructive"
-                  >
-                    {{ askUserErrors[request.toolCallId] }}
-                  </p>
-                  <div
-                    v-if="activeAskUserQuestion(request)?.options?.length"
-                    class="mt-2 space-y-0.5"
-                    :role="
-                      activeAskUserQuestion(request)?.selectionMode === 'multi_select'
-                        ? 'group'
-                        : 'radiogroup'
-                    "
-                    :aria-label="activeAskUserQuestion(request)?.question"
-                  >
-                    <button
-                      v-for="option in activeAskUserQuestion(request)?.options"
-                      :key="option.label"
-                      type="button"
-                      :role="
-                        activeAskUserQuestion(request)?.selectionMode === 'multi_select'
-                          ? 'checkbox'
-                          : 'radio'
-                      "
-                      :aria-checked="isAskUserOptionSelected(request, option.label)"
-                      :disabled="request.status !== 'pending'"
-                      data-testid="ai-ask-user-option"
-                      class="group flex w-full items-start gap-2.5 rounded-md py-1.5 ps-2 pe-2 text-left outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:pointer-events-none disabled:opacity-50"
-                      :class="
-                        isAskUserOptionSelected(request, option.label)
-                          ? 'bg-[hsl(var(--selected)/0.6)] text-foreground'
-                          : 'text-foreground/70 hover:bg-muted/30'
-                      "
-                      @click="selectAskUserOption(request, option.label)"
-                    >
-                      <span
-                        class="pointer-events-none mt-0.5 flex size-4 shrink-0 items-center justify-center"
-                        aria-hidden="true"
-                      >
-                        <span
-                          class="flex size-4 items-center justify-center border border-foreground/55"
-                          :class="
-                            activeAskUserQuestion(request)?.selectionMode === 'multi_select'
-                              ? 'rounded-sm'
-                              : 'rounded-full'
-                          "
-                        >
-                          <span
-                            v-if="isAskUserOptionSelected(request, option.label)"
-                            class="bg-primary"
-                            :class="
-                              activeAskUserQuestion(request)?.selectionMode === 'multi_select'
-                                ? 'size-2.5 rounded-[2px]'
-                                : 'size-2 rounded-full'
-                            "
-                          />
-                        </span>
-                      </span>
-                      <span class="min-w-0 flex-1">
-                        <span class="block text-sm font-medium">{{ option.label }}</span>
-                        <span
-                          v-if="option.description && option.description !== option.label"
-                          class="mt-0.5 block text-xs leading-5 text-muted-foreground"
-                        >
-                          {{ option.description }}
-                        </span>
-                      </span>
-                    </button>
-                  </div>
-                  <p
-                    v-if="activeAskUserQuestion(request)?.selectionMode === 'multi_select'"
-                    class="mt-1 ps-2 text-xs text-muted-foreground"
-                  >
-                    {{ t('aiAssistant.local.selectAllThatApply') }}
-                  </p>
-                  <label class="mt-2 block space-y-1">
-                    <span class="block text-xs text-muted-foreground">
-                      {{ t('aiAssistant.local.otherAnswer') }}
-                    </span>
-                    <Input
-                      :model-value="askUserFreeText(request) ?? ''"
-                      class="h-8 w-full rounded-md border bg-background px-2 text-sm"
-                      :maxlength="4000"
-                      :disabled="request.status !== 'pending'"
-                      data-testid="ai-ask-user-free-text"
-                      @update:model-value="setAskUserFreeText(request, $event)"
-                    />
-                  </label>
-                  <div class="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      v-if="
-                        askUserQuestionIndex(request) > 0 &&
-                        (request.status === 'pending' || request.status === 'sending')
-                      "
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      :disabled="request.status !== 'pending'"
-                      data-testid="ai-ask-user-previous"
-                      @click="previousAskUserQuestion(request)"
-                    >
-                      {{ t('aiAssistant.local.previousQuestion') }}
-                    </Button>
-                    <Button
-                      v-if="
-                        askUserNeedsAdvance(request) &&
-                        (request.status === 'pending' || request.status === 'sending')
-                      "
-                      type="submit"
-                      size="sm"
-                      :disabled="request.status !== 'pending'"
-                      data-testid="ai-ask-user-submit"
-                    >
-                      {{
-                        askUserQuestionIndex(request) < askUserQuestions(request).length - 1
-                          ? t('aiAssistant.local.nextQuestion')
-                          : t('aiAssistant.local.answer')
-                      }}
-                    </Button>
-                  </div>
-                </form>
-              </section>
-              <template v-for="part in row.messages" :key="part.id">
-                <AIMessageContent
-                  v-if="part.item.content.trim()"
-                  :content="
-                    part.item.workflowInterruption
-                      ? getGoalWorkflowInterruptionMessage(part.item.workflowInterruption, t)
-                      : part.item.content
-                  "
-                  :muted="part.item.status === 'interrupted'"
-                  v-bind="
-                    part.item.status === 'interrupted'
-                      ? {
-                          role: 'status',
-                          'data-testid': 'ai-workflow-interruption',
-                        }
-                      : {}
-                  "
-                  :generating="part.item.status === 'generating'"
-                />
-                <p
-                  v-if="part.item.status === 'aborted' || part.item.status === 'error'"
-                  class="mt-2 break-words text-xs"
+                  class="grid gap-1"
                   :class="
-                    part.item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
+                    rowImageAttachments(row).length === 1
+                      ? 'w-fit max-w-full grid-cols-1'
+                      : 'w-80 max-w-full grid-cols-2'
                   "
-                  :role="part.item.status === 'error' ? 'alert' : 'status'"
                 >
-                  {{ getMessageStatusLabel(part.item) }}
+                  <div
+                    v-for="(attachment, attachmentIndex) in rowImageAttachments(row)"
+                    :key="`${row.id}:image:${attachmentIndex}`"
+                    class="overflow-hidden rounded-2xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised))]"
+                  >
+                    <img
+                      :src="attachment.previewDataUrl"
+                      :alt="attachment.filename || ''"
+                      class="block transform-gpu object-contain"
+                      :class="
+                        rowImageAttachments(row).length === 1
+                          ? 'h-48 w-auto max-w-full min-w-24'
+                          : 'aspect-[4/3] size-full object-cover'
+                      "
+                      loading="lazy"
+                      decoding="async"
+                      data-testid="ai-message-image"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div
+                v-if="row.item.content.trim() || rowFileAttachments(row).length"
+                class="max-w-4/5 min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
+                :class="[
+                  aiUiHost.semanticElevationClass('raised'),
+                  row.groupedWithPrevious ? 'rounded-tr-md' : '',
+                  row.groupedWithNext ? 'rounded-br-md' : '',
+                ]"
+              >
+                <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.you') }}</h3>
+                <div v-if="rowFileAttachments(row).length" class="mb-2 flex flex-wrap gap-1.5">
+                  <span
+                    v-for="(attachment, attachmentIndex) in rowFileAttachments(row)"
+                    :key="`${row.id}:attachment:${attachmentIndex}`"
+                    class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-[hsl(var(--surface-overlay)/0.72)] px-2 py-1 text-[11px] leading-5 text-[hsl(var(--foreground-muted))] sm:max-w-[15rem]"
+                    data-testid="ai-message-attachment"
+                  >
+                    <ImageIcon
+                      v-if="attachment.mediaType.startsWith('image/')"
+                      class="h-3.5 w-3.5 shrink-0"
+                    />
+                    <Paperclip v-else class="h-3.5 w-3.5 shrink-0" />
+                    <span class="min-w-0 truncate">{{
+                      attachment.filename || attachment.mediaType
+                    }}</span>
+                  </span>
+                </div>
+                <p v-if="row.item.content.trim()" class="whitespace-pre-wrap break-words">
+                  {{ row.item.content }}
                 </p>
-                <div
-                  v-if="part.item.content.trim() && part.item.status !== 'generating'"
-                  class="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
-                  :class="copiedMessageId === part.id ? 'opacity-100' : 'opacity-0'"
-                  data-testid="ai-message-actions"
+              </div>
+              <!-- T3 Code: timestamp, edit and copy share one hover-revealed row. -->
+              <div
+                v-if="row.item.createdAt !== undefined || row.item.content.trim()"
+                class="flex max-w-4/5 flex-wrap items-center justify-end gap-x-2 pe-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100"
+                :class="copiedMessageId === row.id ? 'opacity-100' : 'opacity-0'"
+                data-testid="ai-user-message-meta"
+              >
+                <span
+                  v-if="row.item.createdAt !== undefined"
+                  class="whitespace-nowrap text-muted-foreground"
+                  :title="formatMessageTimestampTooltip(row.item.createdAt)"
+                  data-testid="ai-user-message-time"
                 >
+                  {{ formatMessageTimestamp(row.item.createdAt) }}
+                </span>
+                <div class="flex items-center gap-0.5">
                   <Button
+                    v-if="row.item.content.trim()"
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    :title="t('aiAssistant.chatPage.message.edit')"
+                    :aria-label="t('aiAssistant.chatPage.message.edit')"
+                    data-testid="ai-user-message-edit"
+                    @click="$emit('edit-message', row.item.content)"
+                  >
+                    <Pencil class="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    v-if="row.item.content.trim()"
                     type="button"
                     variant="ghost"
                     size="icon-xs"
                     class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                     :title="
-                      copiedMessageId === part.id
+                      copiedMessageId === row.id
                         ? t('aiAssistant.chatPage.message.copied')
                         : t('aiAssistant.chatPage.message.copy')
                     "
                     :aria-label="
-                      copiedMessageId === part.id
+                      copiedMessageId === row.id
                         ? t('aiAssistant.chatPage.message.copied')
                         : t('aiAssistant.chatPage.message.copy')
                     "
-                    data-testid="ai-message-copy"
-                    @click="copyMessage(part.id, part.item.content)"
+                    data-testid="ai-user-message-copy"
+                    @click="copyMessage(row.id, row.item.content)"
                   >
-                    <Check v-if="copiedMessageId === part.id" class="h-3.5 w-3.5" />
+                    <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
                     <Copy v-else class="h-3.5 w-3.5" />
                   </Button>
-                  <span
-                    v-if="part.item.createdAt !== undefined"
-                    class="whitespace-nowrap text-muted-foreground"
-                    :title="formatMessageTimestampTooltip(part.item.createdAt)"
-                    data-testid="ai-message-time"
-                  >
-                    {{ formatMessageTimestamp(part.item.createdAt) }}
-                  </span>
                 </div>
-              </template>
-            </div>
-          </div>
-        </article>
+              </div>
+            </article>
 
-        <!-- Workflow decision surface: sits with the conversation (V2 §6.0) -->
-        <div v-if="showWorkflowSurface" class="space-y-3" data-testid="ai-workflow-message-surface">
-          <slot name="workflow-surface" />
+            <article
+              v-else-if="row.kind === 'assistant-message'"
+              :data-scroll-row="row.id"
+              :data-row-kind="row.kind"
+              :data-streaming="row.item.status === 'generating'"
+              class="mt-3 flex w-full min-w-0 first:mt-0"
+            >
+              <div class="flex w-full min-w-0 items-start">
+                <div class="group/message group/assistant min-w-0 flex-1 pt-0.5">
+                  <!-- T3 Code names the author for screen readers only; no avatar block. -->
+                  <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.assistant') }}</h3>
+                  <AILocalRequestCard
+                    v-for="request in row.item.nativeRequests ?? []"
+                    :key="request.request.requestId"
+                    :request="request"
+                    @respond="$emit('native-response', request, $event)"
+                  />
+                  <section
+                    v-for="request in row.item.askUserRequests ?? []"
+                    :key="`${request.runId}:${request.toolCallId}`"
+                    class="mb-3 min-w-0 overflow-hidden rounded-xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.35)]"
+                    :data-ask-user-status="request.status"
+                    data-testid="ai-ask-user-request"
+                  >
+                    <!-- T3 Code collapses answered questions into question + chosen answer rows. -->
+                    <template v-if="request.status === 'answered'">
+                      <button
+                        type="button"
+                        class="flex w-full min-w-0 items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-[hsl(var(--surface-raised)/0.5)]"
+                        :aria-expanded="isAnsweredExpanded(request.toolCallId)"
+                        data-testid="ai-ask-user-summary-toggle"
+                        @click="toggleAnsweredExpanded(request.toolCallId)"
+                      >
+                        <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                          {{
+                            askUserQuestions(request).length > 1
+                              ? t('aiAssistant.local.answeredQuestions', {
+                                  count: askUserQuestions(request).length,
+                                })
+                              : request.question
+                          }}
+                        </span>
+                        <span
+                          v-if="
+                            askUserQuestions(request).length === 1 &&
+                            askUserAnswerText(request, askUserQuestions(request)[0]!)
+                          "
+                          class="min-w-0 max-w-1/2 truncate text-sm text-foreground"
+                          data-testid="ai-ask-user-answer"
+                        >
+                          {{ askUserAnswerText(request, askUserQuestions(request)[0]!) }}
+                        </span>
+                        <ChevronDown
+                          v-if="isAnsweredExpanded(request.toolCallId)"
+                          class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <ChevronRight
+                          v-else
+                          class="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <div
+                        v-if="isAnsweredExpanded(request.toolCallId)"
+                        class="space-y-1.5 border-t border-[hsl(var(--border-subtle))] px-3 py-2"
+                        data-testid="ai-ask-user-history"
+                      >
+                        <div
+                          v-for="question in askUserQuestions(request)"
+                          :key="question.question"
+                          class="space-y-0.5"
+                        >
+                          <p class="whitespace-pre-wrap text-sm text-muted-foreground">
+                            {{ question.header }} · {{ question.question }}
+                          </p>
+                          <p
+                            v-if="askUserAnswerText(request, question)"
+                            class="ps-3 whitespace-pre-wrap text-sm text-foreground"
+                          >
+                            {{ askUserAnswerText(request, question) }}
+                          </p>
+                        </div>
+                      </div>
+                    </template>
+
+                    <form
+                      v-else
+                      class="min-w-0 px-3 pt-2.5 pb-3"
+                      @submit.prevent="nextAskUser(request)"
+                    >
+                      <div class="flex items-start gap-2">
+                        <span
+                          v-if="activeAskUserQuestion(request)?.header"
+                          class="shrink-0 rounded-md bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-muted-foreground"
+                          data-testid="ai-ask-user-header"
+                        >
+                          {{ activeAskUserQuestion(request)?.header }}
+                        </span>
+                        <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+                          {{ t('aiAssistant.local.question') }}
+                        </p>
+                        <span
+                          v-if="askUserQuestions(request).length > 1"
+                          class="shrink-0 text-xs tabular-nums text-muted-foreground"
+                          data-testid="ai-ask-user-progress"
+                        >
+                          {{ askUserQuestionIndex(request) + 1 }}/{{
+                            askUserQuestions(request).length
+                          }}
+                        </span>
+                        <span
+                          v-if="request.status !== 'pending'"
+                          class="shrink-0 text-xs text-muted-foreground"
+                          role="status"
+                        >
+                          {{ t(`aiAssistant.local.${request.status}`) }}
+                        </span>
+                        <button
+                          v-if="request.status === 'pending' || request.status === 'sending'"
+                          type="button"
+                          class="-me-1 -mt-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 disabled:pointer-events-none disabled:opacity-50"
+                          :disabled="request.status !== 'pending'"
+                          :aria-label="t('aiAssistant.local.cancel')"
+                          :title="t('aiAssistant.local.cancel')"
+                          data-testid="ai-ask-user-cancel"
+                          @click="$emit('ask-user-cancel', request)"
+                        >
+                          <X class="size-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <p
+                        class="mt-1 whitespace-pre-wrap break-words text-sm font-medium text-foreground"
+                      >
+                        {{ activeAskUserQuestion(request)?.question }}
+                      </p>
+                      <p
+                        v-if="request.errorMessage"
+                        role="alert"
+                        class="mt-1.5 text-xs text-destructive"
+                      >
+                        {{ request.errorMessage }}
+                      </p>
+                      <p
+                        v-if="askUserErrors[request.toolCallId]"
+                        role="alert"
+                        class="mt-1.5 text-xs text-destructive"
+                      >
+                        {{ askUserErrors[request.toolCallId] }}
+                      </p>
+                      <div
+                        v-if="activeAskUserQuestion(request)?.options?.length"
+                        class="mt-2 space-y-0.5"
+                        :role="
+                          activeAskUserQuestion(request)?.selectionMode === 'multi_select'
+                            ? 'group'
+                            : 'radiogroup'
+                        "
+                        :aria-label="activeAskUserQuestion(request)?.question"
+                      >
+                        <button
+                          v-for="option in activeAskUserQuestion(request)?.options"
+                          :key="option.label"
+                          type="button"
+                          :role="
+                            activeAskUserQuestion(request)?.selectionMode === 'multi_select'
+                              ? 'checkbox'
+                              : 'radio'
+                          "
+                          :aria-checked="isAskUserOptionSelected(request, option.label)"
+                          :disabled="request.status !== 'pending'"
+                          data-testid="ai-ask-user-option"
+                          class="group flex w-full items-start gap-2.5 rounded-md py-1.5 ps-2 pe-2 text-left outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:pointer-events-none disabled:opacity-50"
+                          :class="
+                            isAskUserOptionSelected(request, option.label)
+                              ? 'bg-[hsl(var(--selected)/0.6)] text-foreground'
+                              : 'text-foreground/70 hover:bg-muted/30'
+                          "
+                          @click="selectAskUserOption(request, option.label)"
+                        >
+                          <span
+                            class="pointer-events-none mt-0.5 flex size-4 shrink-0 items-center justify-center"
+                            aria-hidden="true"
+                          >
+                            <span
+                              class="flex size-4 items-center justify-center border border-foreground/55"
+                              :class="
+                                activeAskUserQuestion(request)?.selectionMode === 'multi_select'
+                                  ? 'rounded-sm'
+                                  : 'rounded-full'
+                              "
+                            >
+                              <span
+                                v-if="isAskUserOptionSelected(request, option.label)"
+                                class="bg-primary"
+                                :class="
+                                  activeAskUserQuestion(request)?.selectionMode === 'multi_select'
+                                    ? 'size-2.5 rounded-sm'
+                                    : 'size-2 rounded-full'
+                                "
+                              />
+                            </span>
+                          </span>
+                          <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium">{{ option.label }}</span>
+                            <span
+                              v-if="option.description && option.description !== option.label"
+                              class="mt-0.5 block text-xs leading-5 text-muted-foreground"
+                            >
+                              {{ option.description }}
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                      <p
+                        v-if="activeAskUserQuestion(request)?.selectionMode === 'multi_select'"
+                        class="mt-1 ps-2 text-xs text-muted-foreground"
+                      >
+                        {{ t('aiAssistant.local.selectAllThatApply') }}
+                      </p>
+                      <label class="mt-2 block space-y-1">
+                        <span class="block text-xs text-muted-foreground">
+                          {{ t('aiAssistant.local.otherAnswer') }}
+                        </span>
+                        <Input
+                          :model-value="askUserFreeText(request) ?? ''"
+                          class="h-8 w-full rounded-md border bg-background px-2 text-sm"
+                          :maxlength="4000"
+                          :disabled="request.status !== 'pending'"
+                          data-testid="ai-ask-user-free-text"
+                          @update:model-value="setAskUserFreeText(request, $event)"
+                        />
+                      </label>
+                      <div class="mt-2 flex flex-wrap items-center gap-2">
+                        <Button
+                          v-if="
+                            askUserQuestionIndex(request) > 0 &&
+                            (request.status === 'pending' || request.status === 'sending')
+                          "
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="request.status !== 'pending'"
+                          data-testid="ai-ask-user-previous"
+                          @click="previousAskUserQuestion(request)"
+                        >
+                          {{ t('aiAssistant.local.previousQuestion') }}
+                        </Button>
+                        <Button
+                          v-if="
+                            askUserNeedsAdvance(request) &&
+                            (request.status === 'pending' || request.status === 'sending')
+                          "
+                          type="submit"
+                          size="sm"
+                          :disabled="request.status !== 'pending'"
+                          data-testid="ai-ask-user-submit"
+                        >
+                          {{
+                            askUserQuestionIndex(request) < askUserQuestions(request).length - 1
+                              ? t('aiAssistant.local.nextQuestion')
+                              : t('aiAssistant.local.answer')
+                          }}
+                        </Button>
+                      </div>
+                    </form>
+                  </section>
+                  <AIMessageContent
+                    v-if="row.item.content.trim()"
+                    :content="
+                      row.item.workflowInterruption
+                        ? getGoalWorkflowInterruptionMessage(row.item.workflowInterruption, t)
+                        : row.item.content
+                    "
+                    :muted="row.item.status === 'interrupted'"
+                    v-bind="
+                      row.item.status === 'interrupted'
+                        ? {
+                            role: 'status',
+                            'data-testid': 'ai-workflow-interruption',
+                          }
+                        : {}
+                    "
+                    :generating="row.item.status === 'generating'"
+                  />
+                  <p
+                    v-if="row.item.status === 'aborted' || row.item.status === 'error'"
+                    class="mt-2 break-words text-xs"
+                    :class="
+                      row.item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
+                    "
+                    :role="row.item.status === 'error' ? 'alert' : 'status'"
+                  >
+                    {{ getMessageStatusLabel(row.item) }}
+                  </p>
+                  <div
+                    v-if="row.item.content.trim() && row.item.status !== 'generating'"
+                    class="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
+                    :class="copiedMessageId === row.id ? 'opacity-100' : 'opacity-0'"
+                    data-testid="ai-message-actions"
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      class="text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                      :title="
+                        copiedMessageId === row.id
+                          ? t('aiAssistant.chatPage.message.copied')
+                          : t('aiAssistant.chatPage.message.copy')
+                      "
+                      :aria-label="
+                        copiedMessageId === row.id
+                          ? t('aiAssistant.chatPage.message.copied')
+                          : t('aiAssistant.chatPage.message.copy')
+                      "
+                      data-testid="ai-message-copy"
+                      @click="copyMessage(row.id, row.item.content)"
+                    >
+                      <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
+                      <Copy v-else class="h-3.5 w-3.5" />
+                    </Button>
+                    <span
+                      v-if="row.item.createdAt !== undefined"
+                      class="whitespace-nowrap text-muted-foreground"
+                      :title="formatMessageTimestampTooltip(row.item.createdAt)"
+                      data-testid="ai-message-time"
+                    >
+                      {{ formatMessageTimestamp(row.item.createdAt) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <AIActivityTimeline
+              v-else
+              :rows="[row]"
+              :data-scroll-row="row.id"
+              :data-row-kind="row.kind"
+              :data-streaming="row.kind === 'working' ? row.turn.isActive : undefined"
+              :class="activityRowSpacing(row)"
+              @toggle-turn="toggleTurn"
+              @toggle-work-group="toggleWorkGroup"
+              @tool-decision="onToolDecision"
+            />
+          </template>
+
+          <!-- Workflow decision surface: sits with the conversation (V2 §6.0) -->
+          <div
+            v-if="showWorkflowSurface"
+            class="mt-6 space-y-3"
+            data-testid="ai-workflow-message-surface"
+          >
+            <slot name="workflow-surface" />
+          </div>
         </div>
       </template>
 
@@ -704,7 +671,7 @@ import AIActivityTimeline from './AIActivityTimeline.vue';
 import {
   deriveChatTimelineRows,
   runTimingProjectionRevision,
-  type AssistantTurnTimelineRow,
+  type ChatTimelineRow,
   type UserMessageTimelineRow,
 } from '../composables/agentActivity';
 import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
@@ -1064,15 +1031,27 @@ function toggleWorkGroup(groupId: string, currentlyExpanded: boolean) {
   });
 }
 
-function turnHasActivity(row: AssistantTurnTimelineRow): boolean {
-  return Boolean(
-    row.foldRow ||
-    row.workRows.length > 0 ||
-    row.isWaiting ||
-    row.status === 'failed' ||
-    row.status === 'interrupted' ||
-    row.hasFailedTool,
-  );
+function onToolDecision(approval: ChatToolApproval, decision: 'approve' | 'decline') {
+  emit('tool-decision', approval, decision);
+}
+
+/**
+ * Row rhythm follows T3's timeline: assistant prose and cards keep their own
+ * block spacing while work/fold rows sit tight against the message they belong
+ * to. Expressed on MemoFlow's Tailwind scale, not T3's raw values.
+ */
+function activityRowSpacing(row: ChatTimelineRow): string {
+  switch (row.kind) {
+    case 'turn-fold':
+    case 'approval':
+      return 'mt-3 first:mt-0';
+    case 'assistant-meta':
+      return 'mt-1 first:mt-0';
+    case 'system-divider':
+      return 'my-4 first:mt-0';
+    default:
+      return 'mt-1.5 first:mt-0';
+  }
 }
 
 const timelineRows = computed(() => {

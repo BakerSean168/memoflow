@@ -96,6 +96,7 @@ export default {
   agentSwitchNewConversation: '已为所选 Agent 新建会话。原会话仍保留原 Agent。',
   activity: {
     preparing: '准备中',
+    thinking: '思考中',
     processing: '正在处理',
     waiting: '等待你的操作',
     completed: '已完成',
