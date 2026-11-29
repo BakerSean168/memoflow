@@ -292,6 +292,7 @@ describe('accent-driven theme tokens', () => {
       '--surface:',
       '--surface-raised:',
       '--surface-overlay:',
+      '--surface-composer:',
       '--hover:',
       '--selected:',
       '--border-subtle:',

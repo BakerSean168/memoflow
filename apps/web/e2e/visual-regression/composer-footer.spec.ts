@@ -189,6 +189,9 @@ for (const host of ['web', 'desktop'] as const) {
         expect(box.bottom).toBeLessThanOrEqual(900);
         const idle = await paint();
         await page.screenshot({ path: testInfo.outputPath('composer-idle.png') });
+        if (width === 1280 && host === 'web') {
+          await page.screenshot({ path: `/tmp/composer-contrast-${theme}.png` });
+        }
         // #1129 B4: both themes lift the composer above the chat timeline.
         expect(idle.shadow).toBe(
           theme === 'dark'
@@ -196,6 +199,13 @@ for (const host of ['web', 'desktop'] as const) {
             : 'rgba(0, 0, 0, 0.06) 0px 1px 2px 0px, rgba(0, 0, 0, 0.55) 0px 18px 40px -28px',
         );
         expect(idle.borders).toEqual(['1px', '1px', '1px', '1px']);
+        const surfaceBg = await surface.evaluate((el) => getComputedStyle(el).backgroundColor);
+        const chatBg = await page
+          .getByTestId('ai-message-panel')
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(surfaceBg).toBe(theme === 'dark' ? 'rgb(41, 41, 41)' : 'rgb(255, 255, 255)');
+        expect(chatBg).toBe(theme === 'dark' ? 'rgb(11, 11, 11)' : 'rgb(237, 237, 237)');
+        expect(surfaceBg).not.toBe(chatBg);
         expect(
           await page
             .getByTestId('ai-footer-composer')

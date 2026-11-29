@@ -32,25 +32,30 @@ defineProps<{ density: ComposerDensity; dragging: boolean }>();
   z-index: -1;
   border-radius: 1rem;
   pointer-events: none;
-  background: hsl(var(--surface-overlay));
+  background-color: hsl(var(--surface-composer));
 }
 @supports (backdrop-filter: blur(1px)) {
   .composer-shell::before {
-    background: hsl(var(--surface-overlay) / 0.94);
     backdrop-filter: blur(24px);
   }
 }
 .composer-host {
+  background-color: hsl(var(--surface-composer));
   box-shadow:
     0 1px 2px hsl(var(--workspace-shadow) / 0.06),
     0 18px 40px -28px hsl(var(--workspace-shadow) / 0.55);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .composer-host {
+    backdrop-filter: blur(24px);
+  }
 }
 .composer-host::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 1;
-  border: 1px solid hsl(var(--border-strong) / 0.45);
+  border: 1px solid hsl(var(--border-strong));
   border-radius: inherit;
   pointer-events: none;
 }

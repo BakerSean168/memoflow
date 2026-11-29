@@ -55,6 +55,9 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
+  --color-surface-composer: hsl(var(--surface-composer));
+  --color-surface-sunken: hsl(var(--surface-sunken));
+
   --color-sidebar: hsl(var(--sidebar));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
   --color-sidebar-primary: hsl(var(--sidebar-primary));
@@ -174,7 +177,8 @@
     --surface-raised: 0 0% 100%;
     --surface-overlay: 0 0% 100%;
     /* Canvas below the page background; hosts raised cards (e.g. the AI composer) on it. */
-    --surface-sunken: 0 0% 97%;
+    --surface-sunken: 0 0% 93%;
+    --surface-composer: 0 0% 100%;
 
     /* Hybrid workspace: shell/sidebar frame one rounded content well. */
     --workspace-shell: 240 6% 96%;
@@ -270,6 +274,7 @@
     --surface-raised: 0 0% 10%;
     --surface-overlay: 0 0% 13%;
     --surface-sunken: 0 0% 4.5%;
+    --surface-composer: 0 0% 16%;
 
     /* Hybrid workspace: shell/sidebar frame one rounded content well. */
     --workspace-shell: 0 0% 4%;
