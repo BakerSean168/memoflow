@@ -10,7 +10,7 @@
       role="search"
       @submit.prevent="stepFind(1)"
     >
-      <input
+      <Input
         ref="findInput"
         v-model="findQuery"
         :aria-label="t('aiAssistant.chatPage.find.placeholder')"
@@ -668,7 +668,8 @@
         </div>
       </div>
       <slot name="workflow-context" />
-      <div data-timeline-anchor-space aria-hidden="true" class="shrink-0" />
+      <!-- Cancel the lane gap so an inactive anchor adds no scroll space. -->
+      <div data-timeline-anchor-space aria-hidden="true" class="-mt-6 shrink-0" />
       <!--
         T3 Code timeline footer inset: the floating composer covers the bottom of
         this scroll viewport, so the list reserves its measured height. The spacer
@@ -1137,7 +1138,7 @@ function activityRowSpacing(row: ChatTimelineRow): string {
 const findOpen = ref(false);
 const findQuery = ref('');
 const findIndex = ref(0);
-const findInput = ref<HTMLInputElement | null>(null);
+const findInput = ref<InstanceType<typeof Input> | null>(null);
 const findExpandedTurns = ref(new Set<string>());
 const findExpandedGroups = ref(new Set<string>());
 const findEntries = computed<ThreadFindEntry[]>(() => {
@@ -1220,8 +1221,9 @@ function stepFind(delta: number) {
 function openFind() {
   findOpen.value = true;
   void nextTick(() => {
-    findInput.value?.focus();
-    findInput.value?.select();
+    const input = findInput.value?.$el as HTMLInputElement | undefined;
+    input?.focus();
+    input?.select();
   });
 }
 function closeFind() {

@@ -1008,7 +1008,13 @@ describe('conversation find', () => {
     window.dispatchEvent(event);
     await nextTick();
     expect(event.defaultPrevented).toBe(true);
+    const input = wrapper.get('[data-testid="ai-thread-find-input"]').element as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
     await wrapper.get('[data-testid="ai-thread-find-input"]').setValue('needle');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+    await nextTick();
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe('needle'.length);
     await nextTick();
     await nextTick();
     expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/3');
