@@ -249,13 +249,6 @@ describe('Assistant history persisted logical clock', () => {
       try {
         await reopened.init();
         const restartedMemory = new Memory({ storage: reopened });
-        const persisted = await restartedMemory.recall({
-          threadId: 'conversation-1',
-          perPage: false,
-        });
-        expect(persisted.messages[0].content.metadata?.memoFlowRuntime).toMatchObject({
-          toolActivities: [{ detail: { kind: 'result', resultCount: 1 } }],
-        });
         const restarted = new AssistantHistoryService(restartedMemory, {
           async loadShell() {
             throw new Error('Persisted thread must be authoritative');

@@ -145,6 +145,54 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
     );
   });
 
+  it('returns reasoning and tool details through history while accepting legacy messages', async () => {
+    const port = runtime(async function* () {});
+    port.listMessages = vi.fn(async () => ({
+      conversationId: 'thread',
+      messages: [
+        {
+          id: 'old',
+          conversationId: 'thread',
+          role: 'assistant' as const,
+          content: 'Old answer',
+          createdAt: 1,
+        },
+        {
+          id: 'new',
+          conversationId: 'thread',
+          role: 'assistant' as const,
+          content: 'Answer',
+          createdAt: 2,
+          reasoning: 'Check the notes.',
+          toolActivities: [
+            {
+              toolCallId: 'call',
+              toolName: 'knowledge_search' as const,
+              state: 'completed' as const,
+              detail: { kind: 'result' as const, resultCount: 2 },
+            },
+          ],
+        },
+      ],
+    }));
+    const result = await request(fixture(port))
+      .post('/ai/runtime/assistant/history')
+      .set('authorization', 'Bearer owner')
+      .send({ conversationId: 'thread' });
+    expect(result.status).toBe(200);
+    const messages = result.body.data.messages;
+    expect(messages[0]).not.toHaveProperty('reasoning');
+    expect(messages[0]).not.toHaveProperty('toolActivities');
+    expect(messages[1]).toMatchObject({
+      reasoning: 'Check the notes.',
+      toolActivities: [{ detail: { kind: 'result', resultCount: 2 } }],
+    });
+    expect(port.listMessages).toHaveBeenCalledWith({
+      identityId: 'owner',
+      conversationId: 'thread',
+    });
+  });
+
   it('sanitizes runtime failures and rejects malformed runtime events without leaking private details', async () => {
     for (const dispatch of [
       async function* () {

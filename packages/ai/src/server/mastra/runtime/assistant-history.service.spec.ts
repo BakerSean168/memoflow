@@ -273,6 +273,40 @@ describe('AssistantHistoryService', () => {
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
   });
 
+  it('bounds long reasoning and omits whitespace-only historical reasoning', async () => {
+    const harness = createMemoryHarness();
+    for (const [id, reasoning] of [
+      ['long', 'x'.repeat(16_385)],
+      ['empty', '   '],
+    ])
+      harness.messages.set(id, {
+        id,
+        role: 'assistant',
+        createdAt: new Date(10),
+        threadId: 'c',
+        resourceId: 'u',
+        type: 'text',
+        content: {
+          format: 2,
+          parts: [
+            { type: 'reasoning', reasoning },
+            { type: 'text', text: 'Answer' },
+          ],
+        },
+      });
+    const result = await new AssistantHistoryService(harness.memory, shellSource()).listMessages({
+      identityId: 'u',
+      conversationId: 'c',
+    });
+    expect(result.messages.find((message) => message.id === 'long')).toMatchObject({
+      reasoning: 'x'.repeat(16_384),
+      reasoningTruncated: true,
+    });
+    expect(result.messages.find((message) => message.id === 'empty')).not.toHaveProperty(
+      'reasoning',
+    );
+  });
+
   it('creates an empty Mastra thread only after validating the product shell', async () => {
     const harness = createMemoryHarness();
     const source = shellSource();
