@@ -1,7 +1,7 @@
 <template>
   <div
     ref="viewport"
-    class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable px-4 py-5 @md/ai:px-6 @xl/ai:px-10"
+    class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--surface-sunken))] px-4 py-5 @md/ai:px-6 @xl/ai:px-10"
     data-testid="ai-message-panel"
   >
     <form
