@@ -6,7 +6,7 @@
  * T3 Tools Inc., https://github.com/pingdotgg/t3code).
  */
 
-import type { AssistantRuntimeEvent } from '@memoflow/ai-contracts';
+import type { AssistantRuntimeEvent, AssistantToolDetail } from '@memoflow/ai-contracts';
 import { ref, toRaw } from 'vue';
 import type { ChatAskUserRequest, ChatItem, ChatNativeRequest, ChatToolApproval } from './types';
 
@@ -24,6 +24,10 @@ export interface AgentActivityRecord {
   readonly id: string;
   readonly name: string;
   readonly builtin: boolean;
+  readonly detail?: AssistantToolDetail;
+  readonly reasoning?: string;
+  readonly truncated?: boolean;
+  readonly createdAt?: number;
   readonly state: string;
 }
 
@@ -543,10 +547,32 @@ export function isAgentActive(item: ChatItem) {
 
 function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
   return [
+    ...(item.reasoning?.trim()
+      ? [
+          {
+            id: `reasoning:${item.id}`,
+            name: '',
+            builtin: false,
+            state:
+              item.status === 'generating'
+                ? 'running'
+                : item.status === 'error'
+                  ? 'failed'
+                  : item.status === 'aborted' || item.status === 'interrupted'
+                    ? 'interrupted'
+                    : 'completed',
+            reasoning: item.reasoning,
+            truncated: item.reasoningTruncated,
+            createdAt: item.createdAt,
+          },
+        ]
+      : []),
     ...(item.toolActivities ?? (item.toolActivity ? [item.toolActivity] : [])).map((call) => ({
       id: `tool:${call.toolCallId}`,
       name: call.toolName,
       builtin: true,
+      detail: call.detail,
+      createdAt: item.createdAt,
       state: call.state as string,
     })),
     ...(
@@ -557,6 +583,7 @@ function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
       // Old ACP titles may contain commands/arguments. Only project tool identifiers.
       name: /^[a-zA-Z_][a-zA-Z0-9_.:-]{0,79}$/u.test(call.label) ? call.label : '',
       builtin: false,
+      createdAt: item.createdAt,
       state: call.state as string,
     })),
   ]
@@ -603,6 +630,7 @@ function itemHasVisibleContent(item: ChatItem, timing: ChatRunTiming | null): bo
   return Boolean(
     item.role === 'user' ||
     item.content.trim() ||
+    item.reasoning?.trim() ||
     item.status !== 'success' ||
     item.attachments?.length ||
     item.toolActivity ||
@@ -625,6 +653,7 @@ function isReceiptOrActivityOnlyItem(item: ChatItem): boolean {
     !item.workflowInterruption &&
     !item.errorMessage &&
     Boolean(
+      item.reasoning?.trim() ||
       item.approvals?.length ||
       item.askUserRequests?.length ||
       item.nativeRequests?.length ||
@@ -768,10 +797,23 @@ function settledWorkRowsForItem(
   item: ChatItem,
   turn: AssistantTurnTimelineRow,
   input: ChatTimelineDisclosureInput,
+  records = projectItemRecords(item),
 ): ChatWorkRow[] {
-  const records = projectItemRecords(item);
+  if (records.length > 1 && records.some((record) => record.reasoning)) {
+    return [
+      ...records
+        .filter((record) => record.reasoning)
+        .flatMap((record) => settledWorkRowsForItem(item, turn, input, [record])),
+      ...settledWorkRowsForItem(
+        item,
+        turn,
+        input,
+        records.filter((record) => !record.reasoning),
+      ),
+    ];
+  }
   if (records.length === 0) return [];
-  const groupId = `work-group:${turn.turnKey}:${item.id}`;
+  const groupId = `work-group:${turn.turnKey}:${item.id}${records[0]?.reasoning ? ':reasoning' : ''}`;
   if (records.length === 1) {
     return [
       {
@@ -785,6 +827,7 @@ function settledWorkRowsForItem(
   }
   const hasFailure = records.some((record) => record.state === 'failed');
   const expanded =
+    (turn.foldRow?.expanded && !input.collapsedWorkGroupIds?.has(groupId)) ||
     (hasFailure && !input.collapsedWorkGroupIds?.has(groupId)) ||
     (input.expandedWorkGroupIds?.has(groupId) ?? false);
   const rows: ChatWorkRow[] = [
@@ -816,6 +859,7 @@ function shouldShowThinkingRow(turn: AssistantTurnTimelineRow): boolean {
   return (
     turn.status === 'working' &&
     !turn.isWaiting &&
+    !turn.records.some((record) => record.reasoning) &&
     !turn.workRows.some((row) => row.kind === 'work-live') &&
     turn.messages.every((part) => part.item.content.trim().length === 0)
   );

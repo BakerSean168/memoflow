@@ -264,6 +264,8 @@ export function useConversationProjection(input: {
       id?: unknown;
       role?: unknown;
       content?: unknown;
+      reasoning?: unknown;
+      reasoningTruncated?: unknown;
       createdAt?: unknown;
       attachments?: unknown;
       nativeActivities?: unknown;
@@ -316,11 +318,17 @@ export function useConversationProjection(input: {
     const localAgentSource = AssistantRuntimeMessageViewSchema.shape.localAgentSource.safeParse(
       item.localAgentSource,
     ).data;
+    const reasoning = AssistantRuntimeMessageViewSchema.shape.reasoning.safeParse(
+      item.reasoning,
+    ).data;
     const activities = [...(toolActivities ?? []), ...(nativeActivities ?? [])];
     const normalized: ChatItem = {
       id: item.id ? String(item.id) : `message-${index}`,
       role: normalizeChatRole(item.role),
       content: typeof item.content === 'string' ? item.content : '',
+      ...(reasoning?.trim()
+        ? { reasoning, reasoningTruncated: item.reasoningTruncated === true }
+        : {}),
       ...(typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
         ? { createdAt: item.createdAt }
         : {}),

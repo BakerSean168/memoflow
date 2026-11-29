@@ -144,6 +144,8 @@ export type ChatItem = {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  reasoning?: string;
+  reasoningTruncated?: boolean;
   status: MessageStatus;
   /** Message creation time (epoch ms); absent for items the runtime did not timestamp. */
   createdAt?: number;

@@ -37,6 +37,81 @@ function render(timelineItem = item, locale = 'en-US') {
 afterEach(() => vi.useRealTimers());
 
 describe('AIActivityTimeline', () => {
+  it('restores reasoning and safe tool details behind Worked for without empty historical disclosures', async () => {
+    const settled: ChatItem = {
+      id: 'detail-turn',
+      role: 'assistant',
+      status: 'success',
+      content: 'No notes found.',
+      createdAt: 1000,
+      reasoning: 'Check **notes** first.',
+      reasoningTruncated: true,
+      toolActivities: [
+        {
+          toolCallId: 'search',
+          toolName: 'knowledge_search',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 0 },
+        },
+        {
+          toolCallId: 'create',
+          toolName: 'goal_create',
+          state: 'completed',
+          detail: { kind: 'command', command: 'goal_create goalId=example', truncated: true },
+        },
+      ],
+    };
+    setItemRunTiming(settled, {
+      runId: 'details',
+      startedAt: 1000,
+      completedAt: 4200,
+      pausedDurationMs: 0,
+      terminalObserved: true,
+    });
+    const wrapper = render(settled);
+    expect(wrapper.text()).toContain('Worked for 3.2s');
+    expect(wrapper.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-testid="ai-work-timestamp"]')).toHaveLength(3);
+    for (const row of wrapper.findAll('[data-testid="ai-work-entry"]')) await row.trigger('click');
+    expect(wrapper.get('[data-testid="ai-work-detail"] strong').text()).toBe('notes');
+    expect(wrapper.text()).toContain('0 results');
+    expect(wrapper.text()).toContain('goal_create goalId=example');
+    expect(wrapper.text()).toContain('Content truncated');
+    expect(wrapper.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.2s');
+    wrapper.unmount();
+
+    const historical = render({
+      id: 'old',
+      role: 'assistant',
+      content: 'Reply only',
+      status: 'success',
+      reasoning: '  ',
+    });
+    expect(historical.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
+    expect(historical.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
+    historical.unmount();
+  });
+
+  it('uses a failure container and accessible failure indicator, with no empty detail button', () => {
+    const wrapper = render({
+      id: 'failed-detail',
+      role: 'assistant',
+      content: '',
+      status: 'error',
+      toolActivities: [{ toolCallId: 'f', toolName: 'knowledge_search', state: 'failed' }],
+    });
+    const failed = wrapper.get('[data-failed="true"]');
+    expect(failed.classes()).toContain('border-destructive/30');
+    expect(failed.get('[data-testid="ai-work-entry"]').attributes('aria-label')).toContain(
+      'tool call failed',
+    );
+    expect(failed.get('[data-testid="ai-work-entry"]').element.tagName).toBe('DIV');
+    expect(failed.find('[aria-expanded]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('shows honest processing, silence thresholds and stops its clock after interruption', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
@@ -128,13 +203,13 @@ describe('AIActivityTimeline', () => {
       ],
     });
     expect(wrapper.get('[data-testid="ai-tool-activity"]').text()).toContain(
-      'commandExecution · Running',
+      'Running commandExecution',
     );
-    const toggle = wrapper.get('[data-testid="ai-tool-activity"]');
+    const toggle = wrapper.get('[data-testid="ai-tool-activity"] button');
     expect(toggle.attributes('aria-expanded')).toBe('true');
     expect(toggle.classes().join(' ')).toContain('focus-visible:');
     const history = wrapper.get('[data-testid="ai-agent-history"]');
-    expect(history.text()).toContain('search · Failed');
+    expect(history.text()).toContain('Failed to search search');
     expect(wrapper.get('[data-testid="ai-agent-recovery"]').text()).toContain('send a new message');
 
     await wrapper.setProps({
@@ -142,9 +217,11 @@ describe('AIActivityTimeline', () => {
     });
     expect(wrapper.find('[data-testid="ai-tool-activity"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="ai-agent-history"]').text()).toContain(
-      'commandExecution · Interrupted',
+      'Stopped commandExecution',
     );
-    expect(wrapper.get('[data-testid="ai-agent-history"]').text()).toContain('search · Failed');
+    expect(wrapper.get('[data-testid="ai-agent-history"]').text()).toContain(
+      'Failed to search search',
+    );
     wrapper.unmount();
   });
 

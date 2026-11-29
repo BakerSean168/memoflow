@@ -106,6 +106,42 @@ export default {
   agentSwitchNewConversation:
     'Started a new conversation for the selected Agent. Your previous conversation keeps its original Agent.',
   activity: {
+    thought: 'Thought',
+    thoughtFailed: 'Thinking failed',
+    thoughtStopped: 'Stopped thinking',
+    toolFailed: '{label}, tool call failed',
+    resultCount: '{count} results',
+    truncated: 'Content truncated',
+    verbs: {
+      run: {
+        running: 'Running {tool}',
+        completed: 'Ran {tool}',
+        failed: 'Failed to run {tool}',
+        denied: 'Declined {tool}',
+        interrupted: 'Stopped {tool}',
+      },
+      read: {
+        running: 'Reading {tool}',
+        completed: 'Read {tool}',
+        failed: 'Failed to read {tool}',
+        denied: 'Declined to read {tool}',
+        interrupted: 'Stopped reading {tool}',
+      },
+      search: {
+        running: 'Searching {tool}',
+        completed: 'Searched {tool}',
+        failed: 'Failed to search {tool}',
+        denied: 'Declined to search {tool}',
+        interrupted: 'Stopped searching {tool}',
+      },
+      edit: {
+        running: 'Editing {tool}',
+        completed: 'Edited {tool}',
+        failed: 'Failed to edit {tool}',
+        denied: 'Declined to edit {tool}',
+        interrupted: 'Stopped editing {tool}',
+      },
+    },
     preparing: 'Preparing',
     thinking: 'Thinking',
     processing: 'Processing',

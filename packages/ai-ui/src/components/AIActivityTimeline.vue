@@ -103,40 +103,21 @@
         {{ t('aiAssistant.activity.thinking') }}
       </p>
 
-      <!-- Live active tool row -->
-      <Button
-        v-else-if="row.kind === 'work-live'"
-        type="button"
-        variant="ghost"
-        size="sm"
-        :aria-expanded="row.expanded"
-        data-testid="ai-tool-activity"
-        class="flex h-auto min-h-6 w-full min-w-0 cursor-pointer justify-start gap-1.5 px-1 py-0.5 text-left text-sm font-normal leading-relaxed hover:bg-muted/35 hover:text-current focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&_svg]:size-3.5"
-        @click="emitToggleWorkGroup(row.groupId, row.expanded)"
-      >
-        <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-          <Loader2
-            v-if="row.entry.state === 'running' && row.active"
-            class="size-3.5 animate-spin text-primary"
-          />
-          <X v-else-if="row.entry.state === 'failed'" class="size-3.5 text-destructive" />
-          <Check v-else class="size-3.5 text-muted-foreground" />
-        </span>
-        <span
-          class="min-w-0 flex-1 truncate"
-          :class="row.entry.state === 'failed' ? 'text-destructive' : 'text-foreground/85'"
+      <!-- Live active work entry and group disclosure -->
+      <div v-else-if="row.kind === 'work-live'" data-testid="ai-tool-activity" class="min-w-0">
+        <AIWorkEntryRow :entry="row.entry" :created-at="row.turn.timing?.startedAt ?? undefined" />
+        <Button
+          v-if="row.groupedEntries.length > 1"
+          variant="ghost"
+          size="sm"
+          :aria-expanded="row.expanded"
+          @click="emitToggleWorkGroup(row.groupId, row.expanded)"
         >
-          {{ toolLabel(row.entry) }} · {{ stateLabel(row.entry.state) }}
-        </span>
-        <ChevronRight
-          v-if="row.groupedEntries.length > 0"
-          aria-hidden="true"
-          class="size-3 shrink-0 text-muted-foreground/75 transition-transform duration-200"
-          :class="{ 'rotate-90': row.expanded }"
-        />
-      </Button>
+          {{ t('aiAssistant.activity.history') }}
+          <ChevronDown v-if="row.expanded" class="size-3" /><ChevronRight v-else class="size-3" />
+        </Button>
+      </div>
 
-      <!-- Settled tool group toggle -->
       <Button
         v-else-if="row.kind === 'work-toggle'"
         type="button"
@@ -170,28 +151,8 @@
         :class="row.isExpandedToolGroup ? 'max-h-56 overflow-y-auto pl-2 pt-0.5' : 'pl-1'"
       >
         <ol class="space-y-0.5" :aria-label="t('aiAssistant.activity.history')">
-          <li
-            v-for="call in row.groupedEntries"
-            :key="call.id"
-            data-testid="ai-tool-history"
-            class="flex min-h-5 min-w-0 items-start gap-1.5 py-0.5 text-xs leading-relaxed"
-            :class="call.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'"
-          >
-            <span
-              class="mt-0.5 flex size-3.5 shrink-0 items-center justify-center"
-              aria-hidden="true"
-            >
-              <Loader2 v-if="call.state === 'running'" class="size-3 animate-spin text-primary" />
-              <X v-else-if="call.state === 'failed'" class="size-3 text-destructive" />
-              <Ban
-                v-else-if="call.state === 'denied' || call.state === 'interrupted'"
-                class="size-3 text-amber-600 dark:text-amber-400"
-              />
-              <Check v-else class="size-3 text-muted-foreground/80" />
-            </span>
-            <span class="min-w-0 flex-1 break-words">
-              {{ toolLabel(call) }} · {{ stateLabel(call.state) }}
-            </span>
+          <li v-for="call in row.groupedEntries" :key="call.id" data-testid="ai-tool-history">
+            <AIWorkEntryRow :entry="call" :created-at="row.turn.timing?.startedAt ?? undefined" />
           </li>
         </ol>
       </div>
@@ -263,19 +224,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import AIWorkEntryRow from './AIWorkEntryRow.vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import {
-  Ban,
-  Check,
   ChevronDown,
   ChevronRight,
   CircleAlert,
   Eye,
-  Loader2,
   Search,
   SquarePen,
   Wrench,
-  X,
 } from '@lucide/vue';
 import {
   computeRunElapsedMs,
@@ -284,7 +242,6 @@ import {
   formatDuration,
   formatWorkingTimer,
   subscribeVisibleSecondTick,
-  type AgentActivityRecord,
   type AssistantTurnTimelineRow,
   type ChatTimelineRow,
   type ChatTurnFoldTimelineRow,
@@ -512,16 +469,6 @@ function workToggleSummary(row: Extract<ChatWorkRow, { kind: 'work-toggle' }>): 
     return zh ? `${base} · ${failedCount} 项失败` : `${base} · ${failedCount} failed`;
   }
   return base;
-}
-
-function toolLabel(call: AgentActivityRecord): string {
-  const key = `aiAssistant.chatPage.tools.capabilities.${call.name}`;
-  return call.builtin && te(key) ? t(key) : call.name || t('aiAssistant.activity.tool');
-}
-
-function stateLabel(state: string): string {
-  const key = `aiAssistant.activity.${state}`;
-  return te(key) ? t(key) : state;
 }
 
 defineExpose({ emitToggleTurn, emitToggleWorkGroup });
