@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 
 interface GalleryImage {
   src: string;
@@ -48,8 +49,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         <span v-if="hasMultiple" class="ai-chat-gallery-counter">
           {{ index + 1 }} / {{ images.length }}
         </span>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="icon"
           class="ai-chat-gallery-button"
           :aria-label="t('aiAssistant.chatPage.message.closeImage')"
           :title="t('aiAssistant.chatPage.message.closeImage')"
@@ -67,12 +70,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <path d="M18 6 6 18" />
             <path d="m6 6 12 12" />
           </svg>
-        </button>
+        </Button>
       </div>
       <div class="ai-chat-gallery-stage">
-        <button
+        <Button
           v-if="hasMultiple"
           type="button"
+          variant="secondary"
+          size="icon"
           class="ai-chat-gallery-button ai-chat-gallery-previous"
           :aria-label="t('aiAssistant.chatPage.message.previousImage')"
           :title="t('aiAssistant.chatPage.message.previousImage')"
@@ -89,11 +94,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           >
             <path d="m15 18-6-6 6-6" />
           </svg>
-        </button>
+        </Button>
         <img v-if="current" :src="current.src" :alt="current.alt" />
-        <button
+        <Button
           v-if="hasMultiple"
           type="button"
+          variant="secondary"
+          size="icon"
           class="ai-chat-gallery-button ai-chat-gallery-next"
           :aria-label="t('aiAssistant.chatPage.message.nextImage')"
           :title="t('aiAssistant.chatPage.message.nextImage')"
@@ -110,7 +117,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           >
             <path d="m9 18 6-6-6-6" />
           </svg>
-        </button>
+        </Button>
       </div>
     </div>
   </Teleport>

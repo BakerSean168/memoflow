@@ -15,7 +15,11 @@ let diagramSequence = 0;
 function hslToken(name: string, fallback: string): string {
   if (typeof window === 'undefined') return fallback;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value ? `hsl(${value})` : fallback;
+  if (!value) return fallback;
+  // Theme tokens store an HSL triple; Mermaid's color parser expects commas.
+  const [hue, saturation, lightness] = value.split(/\s+/);
+  if (!hue || !saturation || !lightness) return fallback;
+  return `hsl(${hue}, ${saturation}, ${lightness})`;
 }
 
 function fontFamilyToken(): string {
