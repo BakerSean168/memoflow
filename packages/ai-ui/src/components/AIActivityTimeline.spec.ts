@@ -69,10 +69,15 @@ describe('AIActivityTimeline', () => {
       pausedDurationMs: 0,
     });
     const wrapper = render(timedItem);
+    const updated = vi.fn();
+    const stopUpdate = wrapper.vm.$options.updated;
+    wrapper.vm.$options.updated = updated;
     expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Working for 0s');
     await vi.advanceTimersByTimeAsync(3_000);
     expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Working for 3s');
     expect(vi.getTimerCount()).toBe(1);
+    expect(updated).not.toHaveBeenCalled();
+    wrapper.vm.$options.updated = stopUpdate;
 
     const settled: ChatItem = { ...timedItem, status: 'success' };
     setItemRunTiming(settled, {
