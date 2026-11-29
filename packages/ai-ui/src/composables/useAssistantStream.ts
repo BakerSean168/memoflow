@@ -1,6 +1,7 @@
 import { extractStructuredResultError } from '@memoflow/transport-contracts/result';
 import {
   AssistantRuntimeClientCommandSchema,
+  ASSISTANT_REASONING_MAX_CHARS,
   assistantRuntimeAskUserQuestions,
   inspectGoalIntent,
 } from '@memoflow/ai-contracts';
@@ -493,6 +494,13 @@ export function useAssistantStream(input: {
       captureEventRunTiming(event, item);
       return;
     }
+    if (event.type === 'assistant.reasoning.delta') {
+      const reasoning = (item.reasoning ?? '') + event.data.content;
+      item.reasoning = reasoning.slice(0, ASSISTANT_REASONING_MAX_CHARS);
+      if (reasoning.length > ASSISTANT_REASONING_MAX_CHARS) item.reasoningTruncated = true;
+      captureEventRunTiming(event, item);
+      return;
+    }
     if (event.type === 'assistant.activity') {
       if (event.data.activityType === 'native_tool') {
         const activity = event.data;
@@ -510,10 +518,10 @@ export function useAssistantStream(input: {
           delete item.nativeActivity;
       }
       if (event.data.activityType === 'tool') {
-        const { toolCallId, toolName, state } = event.data;
+        const { toolCallId, toolName, state, detail } = event.data;
         item.toolActivities ??= [];
         const existing = item.toolActivities.findIndex((call) => call.toolCallId === toolCallId);
-        const activity = { toolCallId, toolName, state };
+        const activity = { toolCallId, toolName, state, ...(detail ? { detail } : {}) };
         if (existing >= 0) item.toolActivities[existing] = activity;
         else {
           if (item.toolActivities.length >= 256) item.toolActivities.shift();

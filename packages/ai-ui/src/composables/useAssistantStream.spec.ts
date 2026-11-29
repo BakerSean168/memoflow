@@ -136,6 +136,7 @@ function createHarness() {
     runtime,
     stream,
     conversation,
+    options,
   };
 }
 
@@ -192,10 +193,100 @@ describe('useAssistantStream ask_user lifecycle', () => {
     ]);
   });
 
+  it('consumes B3a reasoning and safe detail separately from reply text, including history replay', async () => {
+    const { timeline, runtime, stream, options } = createHarness();
+    runtime.streamMessage.mockImplementation(async (_command, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.reasoning.delta',
+        data: { content: 'Check **notes** first.' },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.activity',
+        data: {
+          activityType: 'tool',
+          toolCallId: 'search-1',
+          toolName: 'knowledge_search',
+          state: 'completed',
+          category: 'read',
+          risk: 'low',
+          detail: { kind: 'result', resultCount: 0 },
+        },
+      });
+      const assistant = timeline.value.find((item) => item.role === 'assistant')!;
+      expect(assistant.content).toBe('');
+      expect(assistant.reasoning).toBe('Check **notes** first.');
+      expect(projectAgentActivity(assistant).records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ reasoning: 'Check **notes** first.' }),
+          expect.objectContaining({ detail: { kind: 'result', resultCount: 0 } }),
+        ]),
+      );
+      for (let index = 0; index < 5; index++)
+        handlers.onEvent?.({
+          ...assistantRunStarted(),
+          type: 'assistant.reasoning.delta',
+          data: { content: 'x'.repeat(4000) },
+        });
+      expect(assistant.reasoning).toHaveLength(16384);
+      expect(assistant.reasoningTruncated).toBe(true);
+    });
+    await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
+    let projection!: ReturnType<typeof useConversationProjection>;
+    const host = mount(
+      defineComponent({
+        setup() {
+          projection = useConversationProjection({
+            options,
+            abortActiveStream: () => undefined,
+            clearComposerContext: () => undefined,
+            startNewConversation: () => undefined,
+          });
+          return () => h('div');
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    );
+    const replay = projection.normalizeChatItem(
+      {
+        id: 'replayed',
+        role: 'assistant',
+        content: 'No notes found.',
+        reasoning: 'Check **notes** first.',
+        reasoningTruncated: true,
+        toolActivities: [
+          {
+            toolCallId: 'search-1',
+            toolName: 'knowledge_search',
+            state: 'completed',
+            detail: { kind: 'result', resultCount: 0 },
+          },
+        ],
+      },
+      0,
+    );
+    expect(replay.reasoning).toBe('Check **notes** first.');
+    expect(replay.reasoningTruncated).toBe(true);
+    expect(projectAgentActivity(replay).records.at(-1)?.detail).toEqual({
+      kind: 'result',
+      resultCount: 0,
+    });
+    expect(projection.normalizeChatItem({ content: 'Old reply' }, 1).reasoning).toBeUndefined();
+    expect(projection.normalizeChatItem({ reasoning: '  ' }, 2).reasoning).toBeUndefined();
+    host.unmount();
+  });
+
   it('retains the latest tools when a long run reaches the bounded history limit', async () => {
     const { timeline, runtime, stream } = createHarness();
     runtime.streamMessage.mockImplementation(async (_command, handlers) => {
       handlers.onEvent?.(assistantRunStarted());
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.reasoning.delta',
+        data: { content: 'Keep the thought when tool history reaches its bound.' },
+      });
       for (let index = 0; index < 257; index++) {
         handlers.onEvent?.({
           ...assistantRunStarted(),
@@ -215,6 +306,10 @@ describe('useAssistantStream ask_user lifecycle', () => {
     const records = timeline.value.find((item) => item.role === 'assistant')!.toolActivities!;
     expect(records).toHaveLength(256);
     expect(records.at(-1)?.toolCallId).toBe('call-256');
+    expect(
+      projectAgentActivity(timeline.value.find((item) => item.role === 'assistant')!).records[0]
+        ?.reasoning,
+    ).toBe('Keep the thought when tool history reaches its bound.');
   });
 
   it('keeps cancellation terminal when late deltas and activity arrive', async () => {

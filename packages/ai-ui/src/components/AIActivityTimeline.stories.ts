@@ -81,3 +81,43 @@ export const Interrupted: Story = {
     item: { ...base, status: 'interrupted', content: 'Run stopped by the user.' },
   },
 };
+
+/** B3a's real native-controller round: fold → Thought + search → reasoning / 0 results. */
+export const ThinkingAndDetails: Story = {
+  args: {
+    item: {
+      ...base,
+      id: 'b3a-replay',
+      status: 'success',
+      content: 'No notes found.',
+      createdAt: Date.now(),
+      reasoning: 'Check the notes first.',
+      toolActivities: [
+        {
+          toolCallId: 'native-search',
+          toolName: 'knowledge_search',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 0 },
+        },
+      ],
+    },
+  },
+};
+
+export const FailedThinkingAndCommand: Story = {
+  args: {
+    item: {
+      ...base,
+      status: 'error',
+      reasoning: 'Check **permissions** before creating the goal.',
+      toolActivities: [
+        {
+          toolCallId: 'goal',
+          toolName: 'routine_create',
+          state: 'failed',
+          detail: { kind: 'command', command: 'routine_create', truncated: true },
+        },
+      ],
+    },
+  },
+};
