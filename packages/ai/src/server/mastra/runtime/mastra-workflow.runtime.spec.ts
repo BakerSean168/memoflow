@@ -1867,6 +1867,11 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
         event: { type: 'reasoning-delta', index: 0, delta: ' Then answer.' },
       });
       session.emit({
+        type: 'message_update',
+        id: 'foreign-message',
+        event: { type: 'reasoning-delta', index: 0, delta: 'FOREIGN_REASONING' },
+      });
+      session.emit({
         type: 'tool_start',
         threadId: conversationId,
         toolCallId: 'call-1',
@@ -1935,6 +1940,107 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
     expect(JSON.stringify(events)).not.toContain('release notes');
     // The transport contract accepts every emitted frame as-is.
     for (const event of events) expect(AssistantRuntimeEventSchema.parse(event)).toEqual(event);
+  });
+
+  it('persists a native reasoning and tool turn and replays it after reopening storage', async () => {
+    const { runtime, modelResolver, file } = await createRuntime();
+    let calls = 0;
+    vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
+      providerId: 'fixture',
+      providerName: 'Fixture',
+      modelId: 'reasoning',
+      capabilities: {},
+      model: {
+        specificationVersion: 'v2',
+        provider: 'fixture',
+        modelId: 'reasoning',
+        supportedUrls: {},
+        doStream: async () => ({
+          stream: new ReadableStream({
+            start(controller) {
+              const chunks =
+                calls++ === 0
+                  ? [
+                      { type: 'stream-start', warnings: [] },
+                      { type: 'reasoning-start', id: 'thinking' },
+                      { type: 'reasoning-delta', id: 'thinking', delta: 'Check the notes first.' },
+                      { type: 'reasoning-end', id: 'thinking' },
+                      {
+                        type: 'tool-call',
+                        toolCallId: 'native-search',
+                        toolName: 'knowledge_search',
+                        input: '{"query":"notes"}',
+                      },
+                      {
+                        type: 'finish',
+                        finishReason: 'tool-calls',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                      },
+                    ]
+                  : [
+                      { type: 'stream-start', warnings: [] },
+                      { type: 'text-start', id: 'answer' },
+                      { type: 'text-delta', id: 'answer', delta: 'No notes found.' },
+                      { type: 'text-end', id: 'answer' },
+                      {
+                        type: 'finish',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                      },
+                    ];
+              for (const chunk of chunks) controller.enqueue(chunk);
+              controller.close();
+            },
+          }),
+        }),
+      },
+    } as never);
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'identity-a',
+      conversationId: 'native-detail',
+      content: 'Find notes',
+      context: context('identity-a', 'native-detail'),
+    }))
+      events.push(event);
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(
+      events
+        .filter((event) => event.type === 'assistant.reasoning.delta')
+        .map((event) => event.data.content)
+        .join(''),
+    ).toBe('Check the notes first.');
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'assistant.activity',
+        data: expect.objectContaining({
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 0 },
+        }),
+      }),
+    );
+    for (const event of events) AssistantRuntimeEventSchema.parse(event);
+    await runtime.dispose();
+    const reopened = await createRuntime(file);
+    const history = await reopened.runtime.listMessages({
+      identityId: 'identity-a',
+      conversationId: 'native-detail',
+    });
+    expect(history.messages.some((message) => message.reasoning === 'Check the notes first.')).toBe(
+      true,
+    );
+    expect(history.messages.flatMap((message) => message.toolActivities ?? [])).toContainEqual(
+      expect.objectContaining({
+        toolCallId: 'native-search',
+        detail: { kind: 'result', resultCount: 0 },
+      }),
+    );
+    // This optional artifact records actual native controller frames and reopened history.
+    if (process.env['MEMOFLOW_B3A_TRACE'])
+      await writeFile(
+        process.env['MEMOFLOW_B3A_TRACE'],
+        JSON.stringify({ events, history }, null, 2),
+      );
   });
 
   it('emits no reasoning frame for a turn whose model produced none', async () => {
