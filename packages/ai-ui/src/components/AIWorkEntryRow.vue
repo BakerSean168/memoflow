@@ -70,9 +70,12 @@ const label = computed(() => {
         <Brain v-else-if="entry.reasoning" class="size-3.5" />
         <Wrench v-else class="size-3.5" />
       </span>
-      <span class="min-w-0 flex-1 truncate" :class="failed ? 'font-medium text-destructive' : ''">{{
-        label
-      }}</span>
+      <span
+        data-thread-find-text
+        class="min-w-0 flex-1 truncate"
+        :class="failed ? 'font-medium text-destructive' : ''"
+        >{{ label }}</span
+      >
       <time
         v-if="timestamp !== undefined"
         :datetime="new Date(timestamp).toISOString()"

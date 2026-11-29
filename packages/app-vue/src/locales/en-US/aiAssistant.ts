@@ -312,6 +312,14 @@ export default {
     modelSelectorLabel: 'AI model',
     emptyModels:
       'No model is available yet. Open Settings to configure an AI provider and sync models.',
+    find: {
+      placeholder: 'Find in conversation',
+      previous: 'Previous match',
+      next: 'Next match',
+      close: 'Close find',
+    },
+    scrollToEnd: 'Scroll to end',
+    scrollToEndNew: '{count} new',
     workbench: {
       title: 'Workbench',
       show: 'Show workbench',

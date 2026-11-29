@@ -142,9 +142,11 @@ export async function maybeRenameConversation(
 export interface ChatViewLifecycleContext {
   chatMessage: { value: string };
   chatTimeline: {
-    value: Array<{ id: string; content: string; status?: string }>;
+    value: Array<{ id: string; content: string; status?: string; role?: string }>;
   };
   scrollMessagesToBottom: (options?: { streaming?: boolean; force?: boolean }) => void;
+  /** Pins a just-sent user message near the top, as T3 does for a new turn. */
+  anchorMessagesToRow?: (rowId: string) => void;
   abortActiveStream: () => void;
   adjustComposerHeight: () => void;
 }
@@ -162,12 +164,31 @@ export function bindChatViewLifecycle(
     () => ctx.chatMessage.value,
     () => hooks.nextTick(() => ctx.adjustComposerHeight()),
   );
+  let previousTimeline = ctx.chatTimeline.value;
+  let previousIds = previousTimeline.map((item) => item.id);
   hooks.watch(
     () =>
       ctx.chatTimeline.value
         .map((item) => `${item.id}:${item.content.length}:${item.status ?? ''}`)
         .join('|'),
-    () => ctx.scrollMessagesToBottom({ streaming: true }),
+    () => {
+      const timeline = ctx.chatTimeline.value;
+      // Sending appends the prompt and assistant placeholder in one mutation.
+      // History hydration replaces the array and must not arm a new-turn anchor.
+      if (
+        timeline === previousTimeline &&
+        previousIds.every((id, index) => timeline[index]?.id === id)
+      ) {
+        const prompt = timeline
+          .slice(previousIds.length)
+          .reverse()
+          .find((item) => item.role === 'user');
+        if (prompt) ctx.anchorMessagesToRow?.(prompt.id);
+      }
+      previousTimeline = timeline;
+      previousIds = timeline.map((item) => item.id);
+      ctx.scrollMessagesToBottom({ streaming: true });
+    },
   );
   hooks.onBeforeUnmount(() => ctx.abortActiveStream());
 }

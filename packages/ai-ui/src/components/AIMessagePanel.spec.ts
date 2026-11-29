@@ -1,6 +1,13 @@
 import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import {
+  collectThreadFindMatches,
+  collectRowFindRanges,
+  paintThreadFindHighlights,
+  clearThreadFindHighlights,
+} from '../composables/threadFind';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import AIMessagePanel from './AIMessagePanel.vue';
@@ -963,5 +970,104 @@ describe('floating composer end inset', () => {
     });
     expect(wrapper.find('[data-testid="ai-timeline-composer-inset"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+});
+
+describe('conversation find', () => {
+  it('finds folded prose and tools, navigates all occurrences and restores disclosures on Escape', async () => {
+    const timeline: ChatItem[] = [
+      { id: 'u', role: 'user', status: 'success', content: 'Start' },
+      {
+        id: 'hidden',
+        role: 'assistant',
+        status: 'success',
+        content: 'Needle **needle**',
+        toolActivities: [{ toolCallId: 't', toolName: 'needle', state: 'completed' }],
+      },
+      {
+        id: 'reply',
+        role: 'assistant',
+        status: 'success',
+        content: 'Final answer',
+        toolActivities: [{ toolCallId: 't2', toolName: 'other', state: 'completed' }],
+      },
+    ];
+    for (const item of timeline.slice(1))
+      setItemRunTiming(item, {
+        runId: 'find-run',
+        startedAt: 1000,
+        completedAt: 4000,
+        pausedDurationMs: 0,
+        terminalObserved: true,
+      });
+    const wrapper = mount(AIMessagePanel, {
+      attachTo: document.body,
+      props: { timeline, toolMode: 'chat' },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.text()).not.toContain('Needle');
+    const event = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true });
+    window.dispatchEvent(event);
+    await nextTick();
+    expect(event.defaultPrevented).toBe(true);
+    const input = wrapper.get('[data-testid="ai-thread-find-input"]').element as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    await wrapper.get('[data-testid="ai-thread-find-input"]').setValue('needle');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }));
+    await nextTick();
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe('needle'.length);
+    await nextTick();
+    await nextTick();
+    expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/3');
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.text()).toContain('Needle needle');
+    await wrapper.get('form[role="search"]').trigger('submit');
+    expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('2/3');
+    await wrapper.get('form[role="search"]').trigger('submit');
+    await nextTick();
+    expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('3/3');
+    expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(true);
+    await wrapper.get('form[role="search"]').trigger('submit');
+    expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/3');
+    await wrapper.get('[data-testid="ai-thread-find-input"]').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.find('form[role="search"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Needle');
+    wrapper.unmount();
+  });
+
+  it('paints cross-node matches once and clears both highlight sets', () => {
+    const row = document.createElement('article');
+    row.dataset.scrollRow = 'a';
+    row.innerHTML =
+      '<div data-thread-find-text>nee<strong>dle</strong> needle<button data-thread-find-ignore>needle</button></div>';
+    expect(collectRowFindRanges(row, 'needle', document).map((range) => range.toString())).toEqual([
+      'needle',
+      'needle',
+    ]);
+    const container = document.createElement('div');
+    container.append(row);
+    const highlights = new Map<string, unknown>();
+    vi.stubGlobal('CSS', { highlights });
+    vi.stubGlobal(
+      'Highlight',
+      class {
+        constructor(...ranges: Range[]) {
+          Object.assign(this, { ranges });
+        }
+      },
+    );
+    paintThreadFindHighlights(container, 'needle', 'a', 1);
+    expect(highlights.size).toBe(2);
+    expect((highlights.get('memoflow-thread-find') as { ranges: Range[] }).ranges).toHaveLength(1);
+    clearThreadFindHighlights();
+    expect(highlights.size).toBe(0);
+    vi.unstubAllGlobals();
+    expect(
+      collectThreadFindMatches(
+        [{ rowId: 'a', turnKey: 't', groupId: null, texts: ['Needle needle'] }],
+        'NEEDLE',
+      ),
+    ).toHaveLength(2);
   });
 });
