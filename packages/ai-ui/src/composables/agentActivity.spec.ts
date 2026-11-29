@@ -422,4 +422,43 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
       groupedWithNext: false,
     });
   });
+
+  it('interleaves assistant text and tool rows in occurrence order with stable row ids', () => {
+    const first: ChatItem = {
+      id: 'reply-a',
+      role: 'assistant',
+      content: 'First finding.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'run-interleaved' },
+      toolActivities: [{ toolCallId: 'call-a', toolName: 'knowledge_search', state: 'completed' }],
+    };
+    const second: ChatItem = {
+      id: 'reply-b',
+      role: 'assistant',
+      content: 'Second finding.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'run-interleaved' },
+      toolActivities: [{ toolCallId: 'call-b', toolName: 'routine_create', state: 'failed' }],
+    };
+    const rows = deriveChatTimelineRows({
+      timeline: [
+        { id: 'u1', role: 'user', content: 'Investigate', status: 'success' },
+        first,
+        second,
+      ],
+    });
+
+    expect(rows.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'work',
+      'assistant-message',
+      'work',
+      'assistant-message',
+    ]);
+    expect(
+      rows.filter((row) => row.kind === 'assistant-message').map((row) => row.item.id),
+    ).toEqual(['reply-a', 'reply-b']);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+  });
 });
