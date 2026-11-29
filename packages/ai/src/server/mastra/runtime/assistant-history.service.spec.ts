@@ -139,6 +139,140 @@ describe('AssistantHistoryService', () => {
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
   });
 
+  it('replays reasoning and bounded tool detail from the persisted assistant message', async () => {
+    const harness = createMemoryHarness();
+    harness.messages.set('answer', {
+      id: 'answer',
+      role: 'assistant',
+      createdAt: new Date(20),
+      threadId: 'c',
+      resourceId: 'u',
+      type: 'text',
+      content: {
+        format: 2,
+        parts: [
+          { type: 'reasoning', reasoning: 'Search the notes first.' },
+          { type: 'text', text: 'Here is the answer.' },
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              state: 'result',
+              toolCallId: 'search-1',
+              toolName: 'knowledge_search',
+              args: { query: 'release notes', limit: 5 },
+              result: { query: 'release notes', notes: [{ title: 'a' }, { title: 'b' }] },
+            },
+          },
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              state: 'result',
+              toolCallId: 'protocol-1',
+              toolName: 'routine_end_protocol',
+              args: { sessionId: 'session-1' },
+              result: {},
+            },
+          },
+        ],
+      },
+    });
+    const result = await new AssistantHistoryService(harness.memory, shellSource()).listMessages({
+      identityId: 'u',
+      conversationId: 'c',
+    });
+    expect(result.messages[0].reasoning).toBe('Search the notes first.');
+    expect(result.messages[0].reasoningTruncated).toBeUndefined();
+    expect(result.messages[0].toolActivities).toEqual([
+      {
+        toolCallId: 'search-1',
+        toolName: 'knowledge_search',
+        state: 'completed',
+        detail: { kind: 'result', resultCount: 2 },
+      },
+      {
+        toolCallId: 'protocol-1',
+        toolName: 'routine_end_protocol',
+        state: 'completed',
+        detail: { kind: 'command', command: 'routine_end_protocol session-1' },
+      },
+    ]);
+    // The retrieved query text stays in the runtime; only the count is projected.
+    expect(JSON.stringify(result)).not.toContain('release notes');
+  });
+
+  it('redacts and truncates detail, and replays pre-B3 turns without reasoning or detail', async () => {
+    const harness = createMemoryHarness();
+    harness.messages.set('legacy', {
+      id: 'legacy',
+      role: 'assistant',
+      createdAt: new Date(10),
+      threadId: 'c',
+      resourceId: 'u',
+      type: 'text',
+      content: {
+        format: 2,
+        parts: [
+          { type: 'text', text: 'answer' },
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              state: 'result',
+              toolCallId: 'old-call',
+              toolName: 'routine_create',
+              args: { name: 'PRIVATE', routineId: 'routine-1' },
+              result: { routineId: 'routine-1' },
+            },
+          },
+        ],
+      },
+    });
+    harness.messages.set('masked', {
+      id: 'masked',
+      role: 'assistant',
+      createdAt: new Date(20),
+      threadId: 'c',
+      resourceId: 'u',
+      type: 'text',
+      content: {
+        format: 2,
+        parts: [
+          {
+            type: 'tool-invocation',
+            toolInvocation: {
+              state: 'result',
+              toolCallId: 'masked-call',
+              toolName: 'routine_end_protocol',
+              args: { sessionId: `token=hunter2 ${'x'.repeat(300)}` },
+              result: {},
+            },
+          },
+        ],
+      },
+    });
+    const result = await new AssistantHistoryService(harness.memory, shellSource()).listMessages({
+      identityId: 'u',
+      conversationId: 'c',
+    });
+    const legacy = result.messages.find((message) => message.id === 'legacy')!;
+    expect(legacy.reasoning).toBeUndefined();
+    expect(legacy.reasoningTruncated).toBeUndefined();
+    // A pre-B3 turn keeps parsing; only projected fields, never the raw name, are shown.
+    expect(legacy.toolActivities).toEqual([
+      {
+        toolCallId: 'old-call',
+        toolName: 'routine_create',
+        state: 'completed',
+        detail: { kind: 'command', command: 'routine_create routine-1' },
+      },
+    ]);
+    const masked = result.messages.find((message) => message.id === 'masked')!;
+    const detail = masked.toolActivities![0].detail!;
+    expect(detail).toMatchObject({ kind: 'command', truncated: true });
+    expect(detail.kind === 'command' ? detail.command.length : 0).toBe(240);
+    expect(JSON.stringify(result)).not.toContain('hunter2');
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  });
+
   it('creates an empty Mastra thread only after validating the product shell', async () => {
     const harness = createMemoryHarness();
     const source = shellSource();

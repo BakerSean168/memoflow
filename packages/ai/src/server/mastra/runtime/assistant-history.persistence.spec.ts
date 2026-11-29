@@ -95,6 +95,84 @@ describe('AssistantHistoryService persistent restart authority', () => {
     await restartedMemory.settled();
     await closeStorage(restartedStorage);
   });
+
+  it('keeps reasoning and tool detail replayable across a storage restart', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'memoflow-mastra-reasoning-'));
+    cleanupDirs.push(directory);
+    const url = `file:${join(directory, 'mastra.db')}`;
+
+    const storage = createMastraStorage({ kind: 'libsql', url });
+    await storage.init();
+    const memory = new Memory({ storage });
+    const service = new AssistantHistoryService(memory, {
+      loadShell: vi.fn().mockResolvedValue({ title: 'Reasoning conversation' }),
+    });
+    await service.ensureConversation({
+      identityId: 'identity-1',
+      conversationId: 'conversation-1',
+    });
+    await memory.saveMessages({
+      messages: [
+        {
+          id: 'reasoned-answer',
+          role: 'assistant',
+          createdAt: new Date(30),
+          threadId: 'conversation-1',
+          resourceId: 'identity-1',
+          type: 'text',
+          content: {
+            format: 2,
+            parts: [
+              { type: 'reasoning', reasoning: 'Check the notes before answering.' },
+              { type: 'text', text: 'answer from memory' },
+              {
+                type: 'tool-invocation',
+                toolInvocation: {
+                  state: 'result',
+                  toolCallId: 'search-1',
+                  toolName: 'knowledge_search',
+                  args: { query: 'notes', limit: 2 },
+                  result: { notes: [{ title: 'a' }] },
+                },
+              },
+            ],
+          },
+        } satisfies MastraDBMessage,
+      ],
+    });
+    await memory.settled();
+    await closeStorage(storage);
+
+    const reopened = createMastraStorage({ kind: 'libsql', url });
+    await reopened.init();
+    try {
+      const restarted = new AssistantHistoryService(new Memory({ storage: reopened }), {
+        loadShell: vi.fn(async () => {
+          throw new Error('the persisted thread is authoritative');
+        }),
+      });
+      const history = await restarted.listMessages({
+        identityId: 'identity-1',
+        conversationId: 'conversation-1',
+      });
+      expect(history.messages).toMatchObject([
+        {
+          id: 'reasoned-answer',
+          content: 'answer from memory',
+          reasoning: 'Check the notes before answering.',
+          toolActivities: [
+            {
+              toolCallId: 'search-1',
+              state: 'completed',
+              detail: { kind: 'result', resultCount: 1 },
+            },
+          ],
+        },
+      ]);
+    } finally {
+      await closeStorage(reopened);
+    }
+  });
 });
 
 describe('Assistant history persisted logical clock', () => {
