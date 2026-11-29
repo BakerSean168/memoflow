@@ -61,7 +61,7 @@ export const test = base.extend<SyncFixtures>({
     { scope: 'worker' },
   ],
 
-  desktop: async ({ credentials, request, webPage }, use, testInfo) => {
+  desktop: async ({ credentials, request }, use, testInfo) => {
     await ensureE2EAccount(request, credentials);
 
     const userDataDir = testInfo.outputPath('desktop-user-data');
@@ -70,7 +70,7 @@ export const test = base.extend<SyncFixtures>({
     await desktop.launch();
     // A fresh Desktop starts as a guest Profile, which never syncs. Connect the
     // real cloud account before the specs assert propagation.
-    await desktop.connectCloudProfile(webPage);
+    await desktop.connectCloudProfile(credentials);
     await use(desktop);
     await desktop.close();
     if (testInfo.status === testInfo.expectedStatus) {
