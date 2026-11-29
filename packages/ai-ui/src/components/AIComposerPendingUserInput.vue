@@ -105,7 +105,7 @@
       <form
         v-if="request.status !== 'answered'"
         v-show="!collapsed"
-        class="max-h-[45vh] overflow-y-auto min-w-0 px-3 pt-2.5 pb-3"
+        class="max-h-80 overflow-y-auto min-w-0 px-3 pt-2.5 pb-3"
         @submit.prevent="nextAskUser(request)"
       >
         <div class="flex items-start gap-2">
