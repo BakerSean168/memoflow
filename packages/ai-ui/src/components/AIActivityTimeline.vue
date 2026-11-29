@@ -196,7 +196,8 @@
               <Check v-else class="size-3 text-muted-foreground/80" />
             </span>
             <span class="min-w-0 flex-1 break-words">
-              {{ toolLabel(call) }} · {{ stateLabel(call.state) }}
+              <span data-thread-find-text>{{ toolLabel(call) }}</span> ·
+              {{ stateLabel(call.state) }}
             </span>
           </li>
         </ol>

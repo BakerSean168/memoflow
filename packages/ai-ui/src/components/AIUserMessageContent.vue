@@ -8,7 +8,9 @@
       :data-collapsed="collapsed ? 'true' : 'false'"
       :data-collapsible="tallEnough ? 'true' : 'false'"
     >
-      <p ref="contentRef" class="whitespace-pre-wrap break-words">{{ content }}</p>
+      <p data-thread-find-text ref="contentRef" class="whitespace-pre-wrap break-words">
+        {{ content }}
+      </p>
     </div>
     <div v-if="tallEnough" class="mt-1.5 flex justify-end">
       <Button
@@ -39,12 +41,12 @@ import {
   useTallEnoughToFold,
 } from '../composables/useUserMessageFold';
 
-const props = defineProps<{ content: string }>();
+const props = defineProps<{ content: string; findActive?: boolean }>();
 const { t } = useI18n();
 
 const expanded = ref(false);
 const { contentRef, tallEnough } = useTallEnoughToFold(() => props.content.trim().length > 0);
-const collapsed = computed(() => tallEnough.value && !expanded.value);
+const collapsed = computed(() => tallEnough.value && !expanded.value && !props.findActive);
 
 const clipStyle = computed(() => {
   if (!collapsed.value) return undefined;

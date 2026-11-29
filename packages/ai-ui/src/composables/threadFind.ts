@@ -76,7 +76,10 @@ export function collectThreadFindMatches(
   return matches;
 }
 
-type HighlightRegistry = { set(name: string, highlight: unknown): void; delete(name: string): void };
+type HighlightRegistry = {
+  set(name: string, highlight: unknown): void;
+  delete(name: string): void;
+};
 
 function highlightRegistry(): HighlightRegistry | undefined {
   const css = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS;
@@ -93,11 +96,7 @@ function activeHighlight(): unknown | undefined {
  * order. Only text marked `data-thread-find-text` is searched, so chrome like
  * fold labels or action buttons never inflates the count.
  */
-export function collectRowFindRanges(
-  row: Element,
-  query: string,
-  documentRef: Document,
-): Range[] {
+export function collectRowFindRanges(row: Element, query: string, documentRef: Document): Range[] {
   const needle = query.trim();
   if (!needle) return [];
   const ranges: Range[] = [];
@@ -157,19 +156,17 @@ export function paintThreadFindHighlights(
   clearThreadFindHighlights();
   if (!registry || !activeHighlight() || !query.trim()) return;
   const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-scroll-row]'));
-  const active: Range | null = (() => {
-    if (!activeRowId) return null;
-    const row = rows.find((candidate) => candidate.dataset.scrollRow === activeRowId);
-    if (!row) return null;
-    return collectRowFindRanges(row, query, container.ownerDocument)[activeOccurrence] ?? null;
-  })();
+  let active: Range | null = null;
   const inactive: Range[] = [];
   for (const row of rows) {
-    for (const range of collectRowFindRanges(row, query, container.ownerDocument)) {
-      if (range !== active) inactive.push(range);
-    }
+    const ranges = collectRowFindRanges(row, query, container.ownerDocument);
+    ranges.forEach((range, index) => {
+      if (row.dataset.scrollRow === activeRowId && index === activeOccurrence) active = range;
+      else inactive.push(range);
+    });
   }
-  const HighlightCtor = (globalThis as { Highlight: new (...ranges: Range[]) => unknown }).Highlight;
+  const HighlightCtor = (globalThis as { Highlight: new (...ranges: Range[]) => unknown })
+    .Highlight;
   if (inactive.length) registry.set(HIGHLIGHT_NAME, new HighlightCtor(...inactive));
   if (active) registry.set(ACTIVE_HIGHLIGHT_NAME, new HighlightCtor(active));
 }

@@ -6,7 +6,7 @@
 import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 
 /** A newly started turn keeps its user message this far below the viewport top. */
-export const TIMELINE_ANCHOR_OFFSET = 16;
+export const TIMELINE_ANCHOR_OFFSET = 24;
 
 /** Reveal only what fits below a disclosure without losing its header. */
 export function resolveDisclosureRevealScrollDelta(
@@ -64,17 +64,30 @@ export function useTimelineScrollAnchoring(
   }
 
   function anchorElement(el: HTMLElement): HTMLElement | undefined {
-    return anchorRowId
-      ? rows(el).find((row) => row.dataset.scrollRow === anchorRowId)
-      : undefined;
+    return anchorRowId ? rows(el).find((row) => row.dataset.scrollRow === anchorRowId) : undefined;
   }
 
   /** Pins the anchored turn's user message just below the viewport top. */
+  function clearAnchor() {
+    anchorRowId = null;
+    const spacer = viewport.value?.querySelector<HTMLElement>('[data-timeline-anchor-space]');
+    if (spacer) spacer.style.height = '0px';
+  }
+
   function positionAnchor(el: HTMLElement): boolean {
     const row = anchorElement(el);
     if (!row) return false;
     const delta =
       row.getBoundingClientRect().top - el.getBoundingClientRect().top - TIMELINE_ANCHOR_OFFSET;
+    const spacer = el.querySelector<HTMLElement>('[data-timeline-anchor-space]');
+    if (spacer) {
+      const oldHeight = parseFloat(spacer.style.height) || 0;
+      const required = Math.max(
+        0,
+        el.scrollTop + delta + el.clientHeight - (el.scrollHeight - oldHeight),
+      );
+      if (Math.abs(required - oldHeight) > 0.5) spacer.style.height = `${required}px`;
+    }
     if (Math.abs(delta) > 0.5) el.scrollTop += delta;
     return true;
   }
@@ -82,22 +95,27 @@ export function useTimelineScrollAnchoring(
   /** T3 releases a new-turn anchor once the run shows tool work. */
   function contentStartedWork(value: unknown): boolean {
     if (!Array.isArray(value)) return false;
-    return value.some((item) => {
+    const anchorIndex = value.findIndex(
+      (item) => item && typeof item === 'object' && item.id === anchorRowId,
+    );
+    return value.slice(anchorIndex + 1).some((item) => {
       if (!item || typeof item !== 'object') return false;
       const candidate = item as {
         status?: string;
         toolActivity?: unknown;
         toolActivities?: unknown[];
+        nativeRequests?: unknown[];
         nativeActivity?: unknown;
         nativeActivities?: unknown[];
         approvals?: unknown[];
         askUserRequests?: unknown[];
       };
       return (
-        candidate.status === 'generating' &&
+        (candidate.status !== undefined && candidate.status !== 'generating') ||
         Boolean(
           candidate.toolActivity ||
           candidate.toolActivities?.length ||
+          candidate.nativeRequests?.length ||
           candidate.nativeActivity ||
           candidate.nativeActivities?.length ||
           candidate.approvals?.length ||
@@ -165,7 +183,7 @@ export function useTimelineScrollAnchoring(
     if (!el || restoring || (awaitingContent !== undefined && content.value === awaitingContent))
       return;
     awaitingContent = undefined;
-    if (anchorRowId !== null && contentStartedWork(content.value)) anchorRowId = null;
+    if (anchorRowId !== null && contentStartedWork(content.value)) clearAnchor();
     if (!following && position?.rowId && !rows(el).length) return;
     if (following) {
       // A new turn pins its user message near the top until tool work begins.
@@ -209,7 +227,6 @@ export function useTimelineScrollAnchoring(
         // A new-turn anchor owns the position until the reader takes over or the
         // end is reached; its own corrective scroll must not release follow.
         if (anchorRowId !== null && following) {
-          if (nearEnd(el)) anchorRowId = null;
           capture();
           remember();
           return;
@@ -225,7 +242,7 @@ export function useTimelineScrollAnchoring(
         const upward = event instanceof WheelEvent ? event.deltaY < 0 : true;
         if (upward) {
           setFollowing(false);
-          anchorRowId = null;
+          clearAnchor();
         }
         textAnchor = undefined;
         if (frame !== undefined) cancelAnimationFrame(frame);
@@ -242,7 +259,8 @@ export function useTimelineScrollAnchoring(
       const resize =
         typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(correct);
       resize?.observe(el);
-      if (el.firstElementChild) resize?.observe(el.firstElementChild);
+      const lane = el.querySelector('[role="log"]') ?? el.firstElementChild;
+      if (lane) resize?.observe(lane);
       let disclosure: HTMLElement | null = null;
       const click = (event: Event) => {
         disclosure =
@@ -263,7 +281,7 @@ export function useTimelineScrollAnchoring(
           const live = el.querySelector('[data-streaming="true"]');
           if (!live) {
             setFollowing(false);
-            anchorRowId = null;
+            clearAnchor();
           }
           change();
           const current = generation;
@@ -284,7 +302,10 @@ export function useTimelineScrollAnchoring(
                     trigger.getBoundingClientRect().top,
                     bounds.bottom,
                     box.top,
-                    box.bottom,
+                    box.bottom -
+                      (el
+                        .querySelector<HTMLElement>('[data-testid="ai-timeline-composer-inset"]')
+                        ?.getBoundingClientRect().height ?? 0),
                   );
               }
               capture();
@@ -320,7 +341,7 @@ export function useTimelineScrollAnchoring(
           ? content.value
           : undefined;
       textAnchor = undefined;
-      anchorRowId = null;
+      clearAnchor();
       unseenCount.value = 0;
       contentLength = Array.isArray(content.value) ? content.value.length : 0;
       const saved = positions.get(conversationId.value);
@@ -339,8 +360,7 @@ export function useTimelineScrollAnchoring(
     content,
     (value) => {
       const nextLength = Array.isArray(value) ? value.length : 0;
-      if (nextLength > contentLength && !following)
-        unseenCount.value += nextLength - contentLength;
+      if (nextLength > contentLength && !following) unseenCount.value += nextLength - contentLength;
       contentLength = nextLength;
       correct();
     },
@@ -349,6 +369,7 @@ export function useTimelineScrollAnchoring(
 
   /** Pins a just-sent user message near the top, as T3 does for a new turn. */
   function anchorRow(rowId: string) {
+    if (!following) return;
     anchorRowId = rowId;
     setFollowing(true);
     const current = generation;
@@ -373,7 +394,11 @@ export function useTimelineScrollAnchoring(
         return;
       const el = viewport.value;
       if (!el || (!following && !options?.force)) return;
-      anchorRowId = null;
+      if (anchorRowId && !options?.force) {
+        correct();
+        return;
+      }
+      clearAnchor();
       setFollowing(true);
       // Immediate writes avoid smooth-scroll events fighting a streaming resize.
       el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
