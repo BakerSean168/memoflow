@@ -2857,6 +2857,27 @@ describe('timeline reading position lifecycle', () => {
     expect(f.anchor.unseenCount.value).toBe(0);
   });
 
+  it('does not count restored history as unseen messages', async () => {
+    const f = fixture();
+    await nextTick();
+    f.content.value = [{ id: 'a' }, { id: 'a-tail' }];
+    await nextTick();
+    f.el.scrollTop = 450;
+    f.el.dispatchEvent(new Event('scroll'));
+    f.conversation.value = 'b';
+    await nextTick();
+    f.row.dataset.scrollRow = 'b';
+    f.content.value = [{ id: 'b' }];
+    await nextTick();
+    f.conversation.value = 'a';
+    await nextTick();
+    f.row.dataset.scrollRow = 'a';
+    f.content.value = [{ id: 'a' }, { id: 'a-tail' }];
+    await nextTick();
+    expect(f.anchor.isFollowing.value).toBe(false);
+    expect(f.anchor.unseenCount.value).toBe(0);
+  });
+
   it('keeps a new-turn anchor across lifecycle scrolling until the reader interrupts', async () => {
     const f = fixture();
     await nextTick();

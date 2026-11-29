@@ -360,7 +360,8 @@ export function useTimelineScrollAnchoring(
     content,
     (value) => {
       const nextLength = Array.isArray(value) ? value.length : 0;
-      if (nextLength > contentLength && !following) unseenCount.value += nextLength - contentLength;
+      if (!restoring && awaitingContent === undefined && nextLength > contentLength && !following)
+        unseenCount.value += nextLength - contentLength;
       contentLength = nextLength;
       correct();
     },
