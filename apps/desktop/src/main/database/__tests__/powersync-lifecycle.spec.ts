@@ -33,6 +33,8 @@ function database() {
   };
   return {
     transaction,
+    // Health projection reads the syncable upload queue straight from the db.
+    get: vi.fn(async () => ({ count: 0 })),
     waitForReady: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
     disconnect: vi.fn(async () => undefined),
@@ -214,9 +216,12 @@ describe('PowerSync Profile database lifecycle', () => {
       });
     });
     await api.ensurePowerSyncSyncMode({ getAccessToken: async () => 'test-token' });
-    expect(safeLogs.warn).toHaveBeenCalledWith(
-      'PowerSync download failed; SDK may retry',
-      expect.objectContaining({ phase: 'download_error', httpStatus: 503, hasSynced: false }),
+    // Health projection now also reads the upload queue, so the log lands a tick later.
+    await vi.waitFor(() =>
+      expect(safeLogs.warn).toHaveBeenCalledWith(
+        'PowerSync download failed; SDK may retry',
+        expect.objectContaining({ phase: 'download_error', httpStatus: 503, hasSynced: false }),
+      ),
     );
     expect(JSON.stringify(safeLogs.warn.mock.calls)).not.toContain('should-not-leak');
     expect(db.connect).toHaveBeenCalledOnce();
@@ -235,18 +240,22 @@ describe('PowerSync Profile database lifecycle', () => {
       connecting: false,
       hasSynced: false,
     });
-    expect(safeLogs.info).toHaveBeenCalledWith(
-      'PowerSync download state changed',
-      expect.objectContaining({ phase: 'connected', hasSynced: false }),
+    await vi.waitFor(() =>
+      expect(safeLogs.info).toHaveBeenCalledWith(
+        'PowerSync download state changed',
+        expect.objectContaining({ phase: 'connected', hasSynced: false }),
+      ),
     );
     onStatusChanged({
       connected: true,
       connecting: false,
       hasSynced: true,
     });
-    expect(safeLogs.info).toHaveBeenCalledWith(
-      'PowerSync download state changed',
-      expect.objectContaining({ phase: 'synced', hasSynced: true }),
+    await vi.waitFor(() =>
+      expect(safeLogs.info).toHaveBeenCalledWith(
+        'PowerSync download state changed',
+        expect.objectContaining({ phase: 'synced', hasSynced: true }),
+      ),
     );
   });
 

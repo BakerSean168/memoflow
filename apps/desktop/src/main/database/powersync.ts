@@ -45,6 +45,7 @@ import { resolvePackagedWorkerPath } from './packaged-worker-path';
 import {
   describePowerSyncStatus,
   describeUploadFailure,
+  type PowerSyncStatusLike,
   type SafeSyncHealth,
   type SafeSyncUploadHealth,
 } from './powersync-health';
@@ -605,9 +606,14 @@ function notifySyncHealth(health: SafeSyncHealth): void {
 
 /**
  * Project the SDK download status plus the upload queue and the last upload
- * observations into one sanitized health record.
+ * observations into one sanitized health record. Callers that observe a status
+ * event pass it through so each transition reports the status it carried, not
+ * whatever `currentStatus` happens to be once the queue read resolves.
  */
-async function projectSyncHealth(db: PowerSyncDatabase): Promise<SafeSyncHealth> {
+async function projectSyncHealth(
+  db: PowerSyncDatabase,
+  status: PowerSyncStatusLike = db.currentStatus,
+): Promise<SafeSyncHealth> {
   let pendingCount = 0;
   try {
     pendingCount = await countPendingSyncableCrud(db);
@@ -616,7 +622,7 @@ async function projectSyncHealth(db: PowerSyncDatabase): Promise<SafeSyncHealth>
       errorType: error instanceof Error ? error.name : typeof error,
     });
   }
-  return describePowerSyncStatus(db.currentStatus, uploadHealthProjection(pendingCount));
+  return describePowerSyncStatus(status, uploadHealthProjection(pendingCount));
 }
 
 /**
@@ -686,8 +692,8 @@ export async function refreshSyncHealth(): Promise<SafeSyncHealth> {
 function startSyncStatusLogging(db: PowerSyncDatabase): void {
   if (onSyncStatusDispose) return;
   let previous: string | null = null;
-  const inspect = () => {
-    void projectSyncHealth(db)
+  const inspect = (status: PowerSyncStatusLike) => {
+    void projectSyncHealth(db, status)
       .then((health) => {
         const key = [
           health.phase,
@@ -703,10 +709,12 @@ function startSyncStatusLogging(db: PowerSyncDatabase): void {
         ].join(':');
         if (key === previous) return;
         previous = key;
-        if (health.phase === 'download_error' || health.phase === 'upload_error') {
-          syncLogger.warn('PowerSync sync failed; SDK may retry', health);
+        if (health.phase === 'download_error') {
+          syncLogger.warn('PowerSync download failed; SDK may retry', health);
+        } else if (health.phase === 'upload_error') {
+          syncLogger.warn('PowerSync upload failed; SDK may retry', health);
         } else {
-          syncLogger.info('PowerSync sync state changed', health);
+          syncLogger.info('PowerSync download state changed', health);
         }
         notifySyncHealth(health);
       })
@@ -717,7 +725,7 @@ function startSyncStatusLogging(db: PowerSyncDatabase): void {
       });
   };
   onSyncStatusDispose = db.registerListener({ statusChanged: inspect });
-  inspect();
+  inspect(db.currentStatus);
 }
 
 function stopSyncStatusLogging(): void {
