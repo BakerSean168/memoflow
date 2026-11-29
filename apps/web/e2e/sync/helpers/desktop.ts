@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 // The identity window is the only way into a workspace (#785/#788). This local
 // helper mirrors the desktop suite's gate traversal; see profile-access.ts.
@@ -16,9 +16,6 @@ const desktopMainEntrypoint = path.join(
   'dist-electron',
   'main.cjs',
 );
-// better-auth renders the device user code as two groups of four characters.
-const DEVICE_USER_CODE_PATTERN = /[A-Z0-9]{4}-?[A-Z0-9]{4}/;
-
 interface ProfileRegistrySnapshot {
   activeProfileId: string | null;
   profiles: Array<{
@@ -26,18 +23,6 @@ interface ProfileRegistrySnapshot {
     profileKind: 'local' | 'registered';
     cloudBinding: { cloudAccountId: string } | null;
   }>;
-}
-
-async function readDeviceUserCode(pending: Locator): Promise<string> {
-  const text = await pending.innerText();
-  const match = text.match(DEVICE_USER_CODE_PATTERN);
-  if (!match) {
-    throw new Error(
-      `Desktop device authorization dialog did not expose a user code: ${JSON.stringify(text)}`,
-    );
-  }
-
-  return match[0];
 }
 
 export class DesktopAppController {
@@ -154,28 +139,23 @@ export class DesktopAppController {
   }
 
   /**
-   * Connects the desktop to the E2E cloud account through the product's own
-   * device-authorization flow.
+   * Connects the desktop to the E2E cloud account through the identity
+   * window's email/password sign-in.
+   *
+   * The GitHub entry now runs the browser authorization (#1121), which needs a
+   * real GitHub consent the headless lane cannot perform. Both entries end in
+   * the same registered, cloud-bound Profile, so the lane uses the credential
+   * path with the account it already prepared for the Web session.
    *
    * The desktop enters a local Profile after passing the identity window, and
-   * local Profiles never attach a PowerSync connector, so the lane has to create
-   * a registered Profile the same way a user does: ask the desktop for a device
-   * code and approve it in the already signed-in Web session.
+   * local Profiles never attach a PowerSync connector, so the lane has to
+   * create a registered Profile the same way a user does.
    */
-  async connectCloudProfile(approvalPage: Page): Promise<Page> {
+  async connectCloudProfile(credentials: { email: string; password: string }): Promise<Page> {
     const app = this.electronApp;
     if (!app) {
       throw new Error('Electron app has not been launched.');
     }
-
-    // The verification URL would otherwise be handed to the system browser,
-    // which has no session and no display in the headless lane.
-    await app.evaluate(({ shell }) => {
-      Object.defineProperty(shell, 'openExternal', {
-        configurable: true,
-        value: async () => undefined,
-      });
-    });
 
     const guestWindow = await this.waitForMainWindow();
     // #855 removed the legacy Manage accounts dialog. Adding an account is the
@@ -191,29 +171,12 @@ export class DesktopAppController {
     const gate = await gatePromise;
     await expect(gate.getByTestId('desktop-profile-login-state')).toBeVisible();
 
-    await gate.getByTestId('desktop-profile-github-signin').click();
+    await gate.getByTestId('desktop-profile-login-email').fill(credentials.email);
+    await gate.getByTestId('desktop-profile-login-password').fill(credentials.password);
 
-    const pending = gate.getByTestId('desktop-profile-github-waiting');
-    await expect(pending).toBeVisible({ timeout: 30_000 });
-    const userCode = await readDeviceUserCode(pending);
-
-    const approval = await approvalPage.context().newPage();
-    try {
-      const approvalOrigin = new URL(approvalPage.url()).origin;
-      await approval.goto(
-        `${approvalOrigin}/auth/device?user_code=${encodeURIComponent(userCode)}`,
-        { waitUntil: 'domcontentloaded' },
-      );
-      await expect(approval.getByTestId('device-auth-approval')).toBeVisible({ timeout: 30_000 });
-      await approval.getByTestId('device-auth-approve').click();
-      await expect(approval.getByTestId('device-auth-approved')).toBeVisible({ timeout: 30_000 });
-    } finally {
-      await approval.close();
-    }
-
-    // Approving creates a separate registered Profile, so the Shell swaps the
+    // Signing in creates a separate registered Profile, so the Shell swaps the
     // guest window for a fresh one bound to the cloud account.
-    const cloudWindow = await app.waitForEvent('window', {
+    const cloudWindowPromise = app.waitForEvent('window', {
       predicate: async (page) => {
         try {
           await page.getByTestId('app-shell').waitFor({ state: 'visible', timeout: 45_000 });
@@ -224,13 +187,15 @@ export class DesktopAppController {
       },
       timeout: 60_000,
     });
+    await gate.getByTestId('desktop-profile-login-submit').click();
+    const cloudWindow = await cloudWindowPromise;
     await cloudWindow.waitForLoadState('domcontentloaded');
     this.currentWindow = cloudWindow;
 
     await expect
       .poll(() => this.activeProfileIsCloudBound(), {
         timeout: 30_000,
-        message: 'Desktop never activated a cloud-bound Profile after device authorization.',
+        message: 'Desktop never activated a cloud-bound Profile after sign-in.',
       })
       .toBe(true);
 
