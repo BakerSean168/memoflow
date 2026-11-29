@@ -79,6 +79,11 @@
     },
     {
       "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
+      "token": "max-w-[calc(20cqw-0.5rem)]",
+      "reason": "浮动动作带按容器宽度计算，无刻度等价值"
+    },
+    {
+      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
       "token": "min-h-[27rem]",
       "reason": "组件几何高度（画布/列表/控件）"
     },
