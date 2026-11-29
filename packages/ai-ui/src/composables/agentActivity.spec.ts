@@ -257,23 +257,22 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
         timeline: [assistant],
         expandedWorkGroupIds: new Set(expanded ? [groupId] : []),
       });
-      expect(rows).toHaveLength(1);
-      const turn = rows[0]!;
-      expect(turn.kind).toBe('assistant-turn');
-      if (turn.kind !== 'assistant-turn') return;
-
-      const live = turn.workRows.find((row) => row.kind === 'work-live');
+      expect(rows.map((row) => row.kind)).toEqual(
+        expanded ? ['working', 'work-live', 'work'] : ['working', 'work-live'],
+      );
+      const live = rows.find((row) => row.kind === 'work-live');
       expect(live).toMatchObject({
         kind: 'work-live',
         active: true,
         groupId,
         entry: { id: 'native:tool-299', name: 'tool_299', state: 'running' },
       });
+      const turn = live!.turn;
       expect(turn.records).toHaveLength(256);
       expect(turn.records[0]?.id).toBe('native:tool-44');
       expect(turn.records.at(-1)?.id).toBe('native:tool-299');
 
-      const details = turn.workRows.filter((row) => row.kind === 'work');
+      const details = rows.filter((row) => row.kind === 'work');
       expect(details).toHaveLength(expanded ? 1 : 0);
       if (expanded && live?.kind === 'work-live') {
         expect(details[0]).toMatchObject({
@@ -336,18 +335,23 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
       getRunTiming: (entry) => timingByItem.get(entry) ?? null,
     });
 
-    expect(rows).toHaveLength(2);
-    const turn = rows[1]!;
-    expect(turn.kind).toBe('assistant-turn');
-    if (turn.kind !== 'assistant-turn') return;
-    expect(turn.approvals).toHaveLength(1);
-    expect(turn.records.map((r) => r.id)).toEqual(['tool:call-read', 'tool:call-write']);
+    // User bubble, the approval's own row, then the reply's message row.
+    expect(rows.map((row) => row.kind)).toEqual(['user-message', 'approval', 'assistant-message']);
+    const approvalRow = rows[1]!;
+    expect(approvalRow.kind === 'approval' ? approvalRow.approval.toolCallId : null).toBe(
+      'call-write',
+    );
+    const messageRow = rows[2];
+    const turn = messageRow!.kind === 'assistant-message' ? messageRow!.turn : null;
+    expect(turn).not.toBeNull();
+    expect(turn!.approvals).toHaveLength(1);
+    expect(turn!.records.map((r) => r.id)).toEqual(['tool:call-read', 'tool:call-write']);
     // A clean completion keeps no working row and no "Worked for" fold; the reply's
     // own timestamp is the only remaining time signal.
-    expect(turn.foldRow).toBeNull();
-    expect(turn.workRows).toEqual([]);
-    expect(turn.elapsedMs).toBe(4_200);
-    expect(turn.messages.map((m) => m.item.content)).toEqual(['Routine created.']);
+    expect(turn!.foldRow).toBeNull();
+    expect(turn!.workRows).toEqual([]);
+    expect(turn!.elapsedMs).toBe(4_200);
+    expect(turn!.messages.map((m) => m.item.content)).toEqual(['Routine created.']);
 
     const expandedRows = deriveChatTimelineRows({
       timeline: [
@@ -355,11 +359,15 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
         approvalReceiptItem,
         replyItem,
       ],
-      expandedTurnKeys: new Set([turn.turnKey]),
+      expandedTurnKeys: new Set([turn!.turnKey]),
       getRunTiming: (entry) => timingByItem.get(entry) ?? null,
     });
-    const expandedTurn = expandedRows[1]!;
-    if (expandedTurn.kind !== 'assistant-turn') return;
+    expect(expandedRows.map((row) => row.kind)).toEqual([
+      'user-message',
+      'approval',
+      'assistant-message',
+    ]);
+    const expandedTurn = expandedRows[2]!.turn;
     expect(expandedTurn.foldRow).toBeNull();
     expect(expandedTurn.workRows).toEqual([]);
   });
@@ -376,20 +384,22 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
       ],
     };
     const rows = deriveChatTimelineRows({ timeline: [failedItem] });
-    const turn = rows[0]!;
-    expect(turn.kind).toBe('assistant-turn');
-    if (turn.kind !== 'assistant-turn') return;
-    expect(turn.foldRow?.expanded).toBe(true);
-    expect(turn.workRows.map((r) => r.kind)).toEqual(['work-toggle', 'work']);
+    expect(rows.map((row) => row.kind)).toEqual([
+      'turn-fold',
+      'work-toggle',
+      'work',
+      'assistant-message',
+    ]);
+    const fold = rows[0]!;
+    expect(fold.kind === 'turn-fold' ? fold.expanded : null).toBe(true);
 
     const collapsed = deriveChatTimelineRows({
       timeline: [failedItem],
-      collapsedTurnKeys: new Set([turn.turnKey]),
+      collapsedTurnKeys: new Set([rows[0]!.kind === 'turn-fold' ? rows[0]!.turnKey : '']),
     });
-    const collapsedTurn = collapsed[0]!;
-    if (collapsedTurn.kind !== 'assistant-turn') return;
-    expect(collapsedTurn.foldRow?.expanded).toBe(false);
-    expect(collapsedTurn.workRows).toEqual([]);
+    expect(collapsed.map((row) => row.kind)).toEqual(['turn-fold', 'assistant-message']);
+    const collapsedFold = collapsed[0]!;
+    expect(collapsedFold.kind === 'turn-fold' ? collapsedFold.expanded : null).toBe(false);
   });
 
   it('groups consecutive user messages and omits empty internal assistant bubbles', () => {

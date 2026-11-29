@@ -92,6 +92,76 @@ export interface UserMessageTimelineRow {
   readonly groupedWithNext: boolean;
 }
 
+/**
+ * Live working indicator, ported from T3 Code's `working` row. It is the turn's
+ * own timer slot; tool/thinking rows below it describe what the turn is doing.
+ */
+export type ChatWorkingTimelineRow = Extract<ChatWorkRow, { kind: 'working' }> & {
+  readonly turn: AssistantTurnTimelineRow;
+};
+
+/**
+ * One row per work state (live tool, collapsed group toggle, expanded details).
+ * The owning turn is carried along as the adapter layer for timing/status copy.
+ */
+export type ChatWorkTimelineRow = ChatWorkRow & {
+  readonly turn: AssistantTurnTimelineRow;
+};
+
+/** Indeterminate tail activity, ported from T3 Code's `thinking` row. */
+export interface ChatThinkingTimelineRow {
+  readonly kind: 'thinking';
+  readonly id: string;
+  readonly turnKey: string;
+  readonly runId: string | null;
+  readonly createdAt?: number;
+  readonly turn: AssistantTurnTimelineRow;
+}
+
+export type ChatTurnFoldTimelineRow = ChatTurnFoldRow & {
+  readonly turn: AssistantTurnTimelineRow;
+};
+
+/** A pending/settled tool approval is its own addressable row. */
+export interface ChatApprovalTimelineRow {
+  readonly kind: 'approval';
+  readonly id: string;
+  readonly turnKey: string;
+  readonly runId: string;
+  readonly approval: ChatToolApproval;
+  readonly turn: AssistantTurnTimelineRow;
+}
+
+/** One assistant text part. Content rendered here; requests ride on its item. */
+export interface ChatAssistantMessageTimelineRow {
+  readonly kind: 'assistant-message';
+  readonly id: string;
+  readonly turnKey: string;
+  readonly runId: string | null;
+  readonly item: ChatItem;
+  readonly turn: AssistantTurnTimelineRow;
+}
+
+/** Trailing reply metadata (timestamp/copy), ported from T3's `assistant-meta`. */
+export interface ChatAssistantMetaTimelineRow {
+  readonly kind: 'assistant-meta';
+  readonly id: string;
+  readonly turnKey: string;
+  readonly runId: string | null;
+  readonly item: ChatItem;
+  readonly createdAt?: number;
+  readonly turn: AssistantTurnTimelineRow;
+}
+
+/** Non-conversational divider (system notices / run boundaries). */
+export interface ChatSystemDividerTimelineRow {
+  readonly kind: 'system-divider';
+  readonly id: string;
+  readonly turnKey: string | null;
+  readonly runId: string | null;
+  readonly label: string;
+}
+
 export interface AssistantTurnTimelineRow {
   readonly kind: 'assistant-turn';
   readonly id: string;
@@ -125,7 +195,21 @@ export interface AssistantTurnTimelineRow {
   readonly hasFailedTool: boolean;
 }
 
-export type ChatTimelineRow = UserMessageTimelineRow | AssistantTurnTimelineRow;
+/**
+ * Ordered timeline rows, aligned with T3 Code's `MessagesTimelineRow` stream:
+ * each message, tool group, fold and indicator occupies its own addressable row
+ * instead of one aggregated per-run block. Turn aggregation survives only as the
+ * `turn` payload used for timing, status and disclosure semantics.
+ */
+export type ChatTimelineRow =
+  | UserMessageTimelineRow
+  | ChatWorkTimelineRow
+  | ChatThinkingTimelineRow
+  | ChatTurnFoldTimelineRow
+  | ChatApprovalTimelineRow
+  | ChatAssistantMessageTimelineRow
+  | ChatAssistantMetaTimelineRow
+  | ChatSystemDividerTimelineRow;
 
 /**
  * Shared store-shaped clock ported from T3 Code `packages/client-runtime/src/clock.ts`.
@@ -627,19 +711,354 @@ function pickTurnTiming(
   return candidate;
 }
 
-export interface DeriveChatTimelineRowsInput {
-  readonly timeline: ReadonlyArray<ChatItem>;
+export interface ChatTimelineDisclosureInput {
   readonly expandedTurnKeys?: ReadonlySet<string>;
   readonly collapsedTurnKeys?: ReadonlySet<string>;
   readonly expandedWorkGroupIds?: ReadonlySet<string>;
   readonly collapsedWorkGroupIds?: ReadonlySet<string>;
+}
+
+export interface DeriveChatTimelineRowsInput extends ChatTimelineDisclosureInput {
+  readonly timeline: ReadonlyArray<ChatItem>;
   readonly getRunTiming?: (item: ChatItem) => ChatRunTiming | null;
 }
 
+function projectItemRecords(item: ChatItem): AgentActivityRecord[] {
+  return projectRawItemRecords(item);
+}
+
+function itemHasTimelineMessage(item: ChatItem): boolean {
+  return Boolean(
+    item.content.trim() ||
+    item.workflowInterruption ||
+    item.status === 'aborted' ||
+    item.status === 'error' ||
+    item.askUserRequests?.length ||
+    item.nativeRequests?.length,
+  );
+}
+
+function settledWorkRowsForItem(
+  item: ChatItem,
+  turn: AssistantTurnTimelineRow,
+  input: ChatTimelineDisclosureInput,
+): ChatWorkRow[] {
+  const records = projectItemRecords(item);
+  if (records.length === 0) return [];
+  const groupId = `work-group:${turn.turnKey}:${item.id}`;
+  if (records.length === 1) {
+    return [
+      {
+        kind: 'work',
+        id: `work:${groupId}`,
+        groupId,
+        groupedEntries: records,
+        isExpandedToolGroup: false,
+      },
+    ];
+  }
+  const hasFailure = records.some((record) => record.state === 'failed');
+  const expanded =
+    (hasFailure && !input.collapsedWorkGroupIds?.has(groupId)) ||
+    (input.expandedWorkGroupIds?.has(groupId) ?? false);
+  const rows: ChatWorkRow[] = [
+    {
+      kind: 'work-toggle',
+      id: `work-toggle:${groupId}`,
+      groupId,
+      hiddenCount: records.length,
+      expanded,
+      hasFailure,
+      summaryKind: classifyToolSummaryKind(records),
+      groupedEntries: records,
+    },
+  ];
+  if (expanded) {
+    rows.push({
+      kind: 'work',
+      id: `work:${groupId}`,
+      groupId,
+      groupedEntries: records,
+      isExpandedToolGroup: true,
+    });
+  }
+  return rows;
+}
+
+/** T3's tail `thinking` row: live turn with nothing to show yet and no streamed text. */
+function shouldShowThinkingRow(turn: AssistantTurnTimelineRow): boolean {
+  return (
+    turn.status === 'working' &&
+    !turn.isWaiting &&
+    !turn.workRows.some((row) => row.kind === 'work-live') &&
+    turn.messages.every((part) => part.item.content.trim().length === 0)
+  );
+}
+
 /**
- * Derive T3-aligned timeline rows (grouped user bubbles, run-aggregated working/turn-fold/work-group rows)
- * from MemoFlow's `ChatItem[]` while preserving all approvals, errors, native requests, business receipts,
- * and workflow interruptions.
+ * Flatten one aggregated turn into T3's ordered row stream. Run aggregation is
+ * not rendered: it only supplies timing, status and disclosure decisions.
+ */
+export function deriveTimelineRowsFromTurn(
+  turn: AssistantTurnTimelineRow,
+  input: ChatTimelineDisclosureInput = {},
+): ChatTimelineRow[] {
+  const rows: ChatTimelineRow[] = [];
+  const active = turn.status === 'working' || turn.status === 'waiting';
+  const seenApprovals = new Set<string>();
+
+  if (active) {
+    const workingRow = turn.workRows.find((row) => row.kind === 'working');
+    if (workingRow) rows.push({ ...workingRow, turn });
+  } else if (turn.foldRow) {
+    rows.push({ ...turn.foldRow, turn });
+  }
+
+  for (const item of turn.items) {
+    if (!active && turn.foldRow?.expanded) {
+      for (const workRow of settledWorkRowsForItem(item, turn, input)) {
+        rows.push({ ...workRow, turn });
+      }
+    }
+    for (const approval of item.approvals ?? []) {
+      const key = `${approval.runId}:${approval.toolCallId}`;
+      if (seenApprovals.has(key)) continue;
+      seenApprovals.add(key);
+      rows.push({
+        kind: 'approval',
+        id: `approval:${key}`,
+        turnKey: turn.turnKey,
+        runId: approval.runId,
+        approval,
+        turn,
+      });
+    }
+    if (itemHasTimelineMessage(item)) {
+      rows.push({
+        kind: 'assistant-message',
+        id: `assistant-message:${item.id}`,
+        turnKey: turn.turnKey,
+        runId: turn.runId,
+        item,
+        turn,
+      });
+    }
+  }
+
+  if (active) {
+    for (const workRow of turn.workRows) {
+      if (workRow.kind === 'working') continue;
+      rows.push({ ...workRow, turn });
+    }
+    if (shouldShowThinkingRow(turn)) {
+      rows.push({
+        kind: 'thinking',
+        id: `thinking:${turn.turnKey}`,
+        turnKey: turn.turnKey,
+        runId: turn.runId,
+        ...(turn.timing?.startedAt != null ? { createdAt: turn.timing.startedAt } : {}),
+        turn,
+      });
+    }
+  }
+
+  return rows;
+}
+
+function buildAssistantTurn(
+  items: ChatItem[],
+  runId: string | null,
+  input: DeriveChatTimelineRowsInput,
+  resolveTiming: (item: ChatItem) => ChatRunTiming | null,
+): AssistantTurnTimelineRow {
+  const primaryItem = items[items.length - 1]!;
+  const turnKey = runId ? `run:${runId}` : `item:${primaryItem.id}`;
+  const timing = pickTurnTiming(items, resolveTiming);
+  const isWaiting = items.some(isAgentWaiting);
+  const turnGenerating = items.some((item) => item.status === 'generating');
+  const isActive = turnGenerating && !isWaiting;
+
+  const status: AssistantTurnTimelineRow['status'] = isWaiting
+    ? 'waiting'
+    : turnGenerating
+      ? 'working'
+      : items.some((item) => item.status === 'error')
+        ? 'failed'
+        : items.some((item) => item.status === 'aborted')
+          ? 'cancelled'
+          : items.some((item) => item.status === 'interrupted')
+            ? 'interrupted'
+            : 'completed';
+
+  const records = aggregateTurnRecords(items, turnGenerating);
+  const runningRecords = records.filter((record) => record.state === 'running');
+  const activityUpdatedAt = items.reduce<number | undefined>(
+    (latest, item) =>
+      item.activityUpdatedAt !== undefined &&
+      (latest === undefined || item.activityUpdatedAt > latest)
+        ? item.activityUpdatedAt
+        : latest,
+    undefined,
+  );
+
+  const phase: AssistantTurnTimelineRow['phase'] = isWaiting
+    ? 'waiting'
+    : turnGenerating
+      ? runningRecords.length > 0 || activityUpdatedAt !== undefined || timing?.startedAt != null
+        ? 'processing'
+        : 'preparing'
+      : status === 'completed'
+        ? 'completed'
+        : status === 'cancelled'
+          ? 'cancelled'
+          : status === 'failed'
+            ? 'error'
+            : 'interrupted';
+
+  const hasFailedTool = records.some((record) => record.state === 'failed');
+  const workRows: ChatWorkRow[] = [];
+  let foldRow: ChatTurnFoldRow | null = null;
+
+  if (status === 'working' || status === 'waiting') {
+    workRows.push({
+      kind: 'working',
+      id: `working:${turnKey}`,
+      turnKey,
+      startedAt: timing?.startedAt ?? null,
+      pausedDurationMs: timing?.pausedDurationMs ?? 0,
+      pausedAt: timing?.pausedAt ?? null,
+      clockOffsetMs: timing?.clockOffsetMs ?? 0,
+      isWaiting,
+      phase: phase === 'waiting' ? 'waiting' : phase === 'preparing' ? 'preparing' : 'processing',
+    });
+    if (records.length > 0) {
+      const groupId = `work-group:${turnKey}`;
+      const expanded =
+        (hasFailedTool && !input.collapsedWorkGroupIds?.has(groupId)) ||
+        (input.expandedWorkGroupIds?.has(groupId) ?? false);
+      const latestEntry = runningRecords[runningRecords.length - 1] ?? records[records.length - 1]!;
+      workRows.push({
+        kind: 'work-live',
+        id: `work-live:${turnKey}`,
+        groupId,
+        entry: latestEntry,
+        groupedEntries: records,
+        expanded,
+        active: isActive && latestEntry.state === 'running',
+      });
+      if (expanded) {
+        workRows.push({
+          kind: 'work',
+          id: `work:${groupId}`,
+          groupId,
+          groupedEntries: records,
+          isExpandedToolGroup: true,
+        });
+      }
+    }
+  } else {
+    const elapsedMs = computeRunElapsedMs(timing);
+    // A clean completion leaves only the reply's own timestamp: the live working
+    // row and the settled "Worked for" fold both disappear. Stopped/failed turns
+    // keep their status fold; a completed turn with a failed tool keeps it too so
+    // the failure stays reachable.
+    const cleanSuccess = status === 'completed' && !hasFailedTool;
+    const showFold = !cleanSuccess;
+    const unfoldByFailure = status === 'failed' || hasFailedTool;
+    const turnExpanded =
+      (unfoldByFailure && !input.collapsedTurnKeys?.has(turnKey)) ||
+      (input.expandedTurnKeys?.has(turnKey) ?? false);
+    if (showFold) {
+      foldRow = {
+        kind: 'turn-fold',
+        id: `turn-fold:${turnKey}`,
+        turnKey,
+        runId,
+        status,
+        elapsedMs,
+        expanded: turnExpanded,
+        collapsible: records.length > 0,
+      };
+    }
+  }
+
+  const approvals: ChatToolApproval[] = [];
+  const seenApprovals = new Set<string>();
+  const askUserRequests: ChatAskUserRequest[] = [];
+  const seenAskUser = new Set<string>();
+  const nativeRequests: ChatNativeRequest[] = [];
+  const seenNative = new Set<string>();
+  const messages: AssistantTurnMessagePart[] = [];
+  let localAgentSource: ChatItem['localAgentSource'];
+
+  for (const item of items) {
+    if (item.localAgentSource) localAgentSource = item.localAgentSource;
+    for (const approval of item.approvals ?? []) {
+      const key = `${approval.runId}:${approval.toolCallId}`;
+      if (!seenApprovals.has(key)) {
+        seenApprovals.add(key);
+        approvals.push(approval);
+      }
+    }
+    for (const request of item.askUserRequests ?? []) {
+      const key = `${request.runId}:${request.toolCallId}`;
+      if (!seenAskUser.has(key)) {
+        seenAskUser.add(key);
+        askUserRequests.push(request);
+      }
+    }
+    for (const request of item.nativeRequests ?? []) {
+      const key = request.request.requestId;
+      if (!seenNative.has(key)) {
+        seenNative.add(key);
+        nativeRequests.push(request);
+      }
+    }
+    if (
+      item.content.trim() ||
+      item.workflowInterruption ||
+      item.status === 'aborted' ||
+      item.status === 'error'
+    ) {
+      messages.push({ id: item.id, item });
+    }
+  }
+
+  return {
+    kind: 'assistant-turn',
+    id: `turn:${turnKey}`,
+    turnKey,
+    runId,
+    items,
+    primaryItem,
+    status,
+    phase,
+    isActive,
+    isWaiting,
+    timing,
+    elapsedMs: computeRunElapsedMs(timing),
+    ...(activityUpdatedAt !== undefined ? { activityUpdatedAt } : {}),
+    records,
+    runningRecords,
+    workRows,
+    foldRow,
+    approvals,
+    askUserRequests,
+    nativeRequests,
+    ...(localAgentSource ? { localAgentSource } : {}),
+    messages,
+    hasFailedTool,
+  };
+}
+
+/**
+ * Derive T3-aligned ordered timeline rows from MemoFlow's `ChatItem[]`.
+ *
+ * User messages stay one row each; every assistant run is flattened into
+ * addressable `assistant-message`, `work`, `work-live`, `work-toggle`,
+ * `working`, `thinking`, `turn-fold` and `approval` rows in conversation order.
+ * Run aggregation remains only inside each row's `turn` payload for timing,
+ * status and disclosure semantics.
  */
 export function deriveChatTimelineRows(input: DeriveChatTimelineRowsInput): ChatTimelineRow[] {
   const resolveTiming = input.getRunTiming ?? getItemRunTiming;
@@ -692,221 +1111,8 @@ export function deriveChatTimelineRows(input: DeriveChatTimelineRowsInput): Chat
       continue;
     }
 
-    const { items, runId } = segment;
-    const primaryItem = items[items.length - 1]!;
-    const turnKey = runId ? `run:${runId}` : `item:${primaryItem.id}`;
-    const timing = pickTurnTiming(items, resolveTiming);
-    const isWaiting = items.some(isAgentWaiting);
-    const turnGenerating = items.some((item) => item.status === 'generating');
-    const isActive = turnGenerating && !isWaiting;
-
-    const status: AssistantTurnTimelineRow['status'] = isWaiting
-      ? 'waiting'
-      : turnGenerating
-        ? 'working'
-        : items.some((item) => item.status === 'error')
-          ? 'failed'
-          : items.some((item) => item.status === 'aborted')
-            ? 'cancelled'
-            : items.some((item) => item.status === 'interrupted')
-              ? 'interrupted'
-              : 'completed';
-
-    const records = aggregateTurnRecords(items, turnGenerating);
-    const runningRecords = records.filter((record) => record.state === 'running');
-    const activityUpdatedAt = items.reduce<number | undefined>(
-      (latest, item) =>
-        item.activityUpdatedAt !== undefined &&
-        (latest === undefined || item.activityUpdatedAt > latest)
-          ? item.activityUpdatedAt
-          : latest,
-      undefined,
-    );
-
-    const phase: AssistantTurnTimelineRow['phase'] = isWaiting
-      ? 'waiting'
-      : turnGenerating
-        ? runningRecords.length > 0 || activityUpdatedAt !== undefined || timing?.startedAt != null
-          ? 'processing'
-          : 'preparing'
-        : status === 'completed'
-          ? 'completed'
-          : status === 'cancelled'
-            ? 'cancelled'
-            : status === 'failed'
-              ? 'error'
-              : 'interrupted';
-
-    const hasFailedTool = records.some((record) => record.state === 'failed');
-    const workRows: ChatWorkRow[] = [];
-    let foldRow: ChatTurnFoldRow | null = null;
-
-    if (status === 'working' || status === 'waiting') {
-      workRows.push({
-        kind: 'working',
-        id: `working:${turnKey}`,
-        turnKey,
-        startedAt: timing?.startedAt ?? null,
-        pausedDurationMs: timing?.pausedDurationMs ?? 0,
-        pausedAt: timing?.pausedAt ?? null,
-        clockOffsetMs: timing?.clockOffsetMs ?? 0,
-        isWaiting,
-        phase: phase === 'waiting' ? 'waiting' : phase === 'preparing' ? 'preparing' : 'processing',
-      });
-      if (records.length > 0) {
-        const groupId = `work-group:${turnKey}`;
-        const expanded =
-          (hasFailedTool && !input.collapsedWorkGroupIds?.has(groupId)) ||
-          (input.expandedWorkGroupIds?.has(groupId) ?? false);
-        const latestEntry =
-          runningRecords[runningRecords.length - 1] ?? records[records.length - 1]!;
-        workRows.push({
-          kind: 'work-live',
-          id: `work-live:${turnKey}`,
-          groupId,
-          entry: latestEntry,
-          groupedEntries: records,
-          expanded,
-          active: isActive && latestEntry.state === 'running',
-        });
-        if (expanded) {
-          workRows.push({
-            kind: 'work',
-            id: `work:${groupId}`,
-            groupId,
-            groupedEntries: records,
-            isExpandedToolGroup: true,
-          });
-        }
-      }
-    } else {
-      const elapsedMs = computeRunElapsedMs(timing);
-      // A clean completion leaves only the reply's own timestamp: the live working
-      // row and the settled "Worked for" fold both disappear. Stopped/failed turns
-      // keep their status fold; a completed turn with a failed tool keeps it too so
-      // the failure stays reachable.
-      const cleanSuccess = status === 'completed' && !hasFailedTool;
-      const showFold = !cleanSuccess;
-      const unfoldByFailure = status === 'failed' || hasFailedTool;
-      const turnExpanded =
-        (unfoldByFailure && !input.collapsedTurnKeys?.has(turnKey)) ||
-        (input.expandedTurnKeys?.has(turnKey) ?? false);
-      if (showFold) {
-        foldRow = {
-          kind: 'turn-fold',
-          id: `turn-fold:${turnKey}`,
-          turnKey,
-          runId,
-          status,
-          elapsedMs,
-          expanded: turnExpanded,
-          collapsible: records.length > 0,
-        };
-      }
-      if (!cleanSuccess && records.length > 0 && turnExpanded) {
-        const groupId = `work-group:${turnKey}`;
-        if (records.length === 1) {
-          workRows.push({
-            kind: 'work',
-            id: `work:${groupId}`,
-            groupId,
-            groupedEntries: records,
-            isExpandedToolGroup: false,
-          });
-        } else {
-          const groupExpanded =
-            (hasFailedTool && !input.collapsedWorkGroupIds?.has(groupId)) ||
-            (input.expandedWorkGroupIds?.has(groupId) ?? false);
-          workRows.push({
-            kind: 'work-toggle',
-            id: `work-toggle:${turnKey}`,
-            groupId,
-            hiddenCount: records.length,
-            expanded: groupExpanded,
-            hasFailure: hasFailedTool,
-            summaryKind: classifyToolSummaryKind(records),
-            groupedEntries: records,
-          });
-          if (groupExpanded) {
-            workRows.push({
-              kind: 'work',
-              id: `work:${groupId}`,
-              groupId,
-              groupedEntries: records,
-              isExpandedToolGroup: true,
-            });
-          }
-        }
-      }
-    }
-
-    const approvals: ChatToolApproval[] = [];
-    const seenApprovals = new Set<string>();
-    const askUserRequests: ChatAskUserRequest[] = [];
-    const seenAskUser = new Set<string>();
-    const nativeRequests: ChatNativeRequest[] = [];
-    const seenNative = new Set<string>();
-    const messages: AssistantTurnMessagePart[] = [];
-    let localAgentSource: ChatItem['localAgentSource'];
-
-    for (const item of items) {
-      if (item.localAgentSource) localAgentSource = item.localAgentSource;
-      for (const approval of item.approvals ?? []) {
-        const key = `${approval.runId}:${approval.toolCallId}`;
-        if (!seenApprovals.has(key)) {
-          seenApprovals.add(key);
-          approvals.push(approval);
-        }
-      }
-      for (const request of item.askUserRequests ?? []) {
-        const key = `${request.runId}:${request.toolCallId}`;
-        if (!seenAskUser.has(key)) {
-          seenAskUser.add(key);
-          askUserRequests.push(request);
-        }
-      }
-      for (const request of item.nativeRequests ?? []) {
-        const key = request.request.requestId;
-        if (!seenNative.has(key)) {
-          seenNative.add(key);
-          nativeRequests.push(request);
-        }
-      }
-      if (
-        item.content.trim() ||
-        item.workflowInterruption ||
-        item.status === 'aborted' ||
-        item.status === 'error'
-      ) {
-        messages.push({ id: item.id, item });
-      }
-    }
-
-    rows.push({
-      kind: 'assistant-turn',
-      id: `turn:${turnKey}`,
-      turnKey,
-      runId,
-      items,
-      primaryItem,
-      status,
-      phase,
-      isActive,
-      isWaiting,
-      timing,
-      elapsedMs: computeRunElapsedMs(timing),
-      ...(activityUpdatedAt !== undefined ? { activityUpdatedAt } : {}),
-      records,
-      runningRecords,
-      workRows,
-      foldRow,
-      approvals,
-      askUserRequests,
-      nativeRequests,
-      ...(localAgentSource ? { localAgentSource } : {}),
-      messages,
-      hasFailedTool,
-    });
+    const turn = buildAssistantTurn(segment.items, segment.runId, input, resolveTiming);
+    rows.push(...deriveTimelineRowsFromTurn(turn, input));
   }
 
   return rows;
