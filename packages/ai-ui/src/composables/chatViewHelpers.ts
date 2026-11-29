@@ -164,7 +164,8 @@ export function bindChatViewLifecycle(
     () => ctx.chatMessage.value,
     () => hooks.nextTick(() => ctx.adjustComposerHeight()),
   );
-  let previousLength = ctx.chatTimeline.value.length;
+  let previousTimeline = ctx.chatTimeline.value;
+  let previousIds = previousTimeline.map((item) => item.id);
   hooks.watch(
     () =>
       ctx.chatTimeline.value
@@ -172,16 +173,17 @@ export function bindChatViewLifecycle(
         .join('|'),
     () => {
       const timeline = ctx.chatTimeline.value;
-      const last = timeline[timeline.length - 1];
-      // A newly appended user message starts a turn: anchor it before the reply
-      // grows. History replacement (a switch) changes more than the last item.
+      // Sending appends the prompt and assistant placeholder in one mutation.
+      // History hydration replaces the array and must not arm a new-turn anchor.
       if (
-        timeline.length === previousLength + 1 &&
-        last?.role === 'user' &&
-        ctx.anchorMessagesToRow
-      )
-        ctx.anchorMessagesToRow(last.id);
-      previousLength = timeline.length;
+        timeline === previousTimeline &&
+        previousIds.every((id, index) => timeline[index]?.id === id)
+      ) {
+        const prompt = timeline.slice(previousIds.length).findLast((item) => item.role === 'user');
+        if (prompt) ctx.anchorMessagesToRow?.(prompt.id);
+      }
+      previousTimeline = timeline;
+      previousIds = timeline.map((item) => item.id);
       ctx.scrollMessagesToBottom({ streaming: true });
     },
   );

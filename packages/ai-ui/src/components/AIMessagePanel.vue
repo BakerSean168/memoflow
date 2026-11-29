@@ -1194,8 +1194,8 @@ let findGeneration = 0;
 async function revealFind() {
   const generation = ++findGeneration;
   const match = findMatches.value[findIndex.value];
-  if (match?.turnKey) findExpandedTurns.value = new Set([match.turnKey]);
-  if (match?.groupId) findExpandedGroups.value = new Set([match.groupId]);
+  findExpandedTurns.value = new Set(match?.turnKey ? [match.turnKey] : []);
+  findExpandedGroups.value = new Set(match?.groupId ? [match.groupId] : []);
   await nextTick();
   if (generation !== findGeneration || !viewport.value || !findOpen.value) return;
   const el = viewport.value;
@@ -1207,10 +1207,10 @@ async function revealFind() {
     // Enter free reading before jumping, so streaming/resizes retain this hit.
     el.dispatchEvent(new Event('touchmove'));
     const range = collectRowFindRanges(row, findQuery.value, el.ownerDocument)[match.occurrence];
+    for (const details of row.querySelectorAll('details')) details.open = true;
     const target = range?.getBoundingClientRect?.() ?? row.getBoundingClientRect();
     el.scrollTop += target.top - el.getBoundingClientRect().top - 64;
     el.dispatchEvent(new Event('scroll'));
-    for (const details of row.querySelectorAll('details')) details.open = true;
   }
 }
 function stepFind(delta: number) {
@@ -1243,8 +1243,24 @@ function findKeydown(event: KeyboardEvent) {
     closeFind();
   }
 }
-onMounted(() => window.addEventListener('keydown', findKeydown));
+let findObserver: MutationObserver | undefined;
+onMounted(() => {
+  window.addEventListener('keydown', findKeydown);
+  findObserver = new MutationObserver(() => {
+    if (!findOpen.value || !viewport.value) return;
+    const match = findMatches.value[findIndex.value];
+    paintThreadFindHighlights(
+      viewport.value,
+      findQuery.value,
+      match?.rowId ?? null,
+      match?.occurrence ?? 0,
+    );
+  });
+  if (viewport.value)
+    findObserver.observe(viewport.value, { childList: true, characterData: true, subtree: true });
+});
 onBeforeUnmount(() => {
+  findObserver?.disconnect();
   window.removeEventListener('keydown', findKeydown);
   closeFind();
 });
