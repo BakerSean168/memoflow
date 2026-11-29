@@ -39,6 +39,11 @@ export const ASK_USER_TOOL_DESCRIPTION = [
 ].join('\n');
 
 const askUserOptionSchema = z.object({
+  preview: z
+    .string()
+    .max(8000)
+    .optional()
+    .describe('Optional Markdown preview shown below the option.'),
   label: z.string().trim().min(1).max(MAX_LABEL_CHARS).describe('Concise display text, 1-5 words.'),
   description: z
     .string()
@@ -86,7 +91,7 @@ const askUserResumeSchema = z.record(
   ]),
 );
 
-type AskUserOption = { label: string; description?: string };
+type AskUserOption = { label: string; description?: string; preview?: string };
 
 function readOptions(value: unknown): AskUserOption[] | null {
   if (value === undefined) return [];
@@ -103,7 +108,13 @@ function readOptions(value: unknown): AskUserOption[] | null {
       (typeof option.description !== 'string' || option.description.length > MAX_DESCRIPTION_CHARS)
     )
       return null;
+    if (
+      option.preview !== undefined &&
+      (typeof option.preview !== 'string' || option.preview.length > 8000)
+    )
+      return null;
     options.push({
+      ...(typeof option.preview === 'string' ? { preview: option.preview } : {}),
       label,
       ...(typeof option.description === 'string' && option.description
         ? { description: option.description }

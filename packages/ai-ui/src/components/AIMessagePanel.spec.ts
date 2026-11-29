@@ -11,6 +11,7 @@ import {
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import AIMessagePanel from './AIMessagePanel.vue';
+import AIComposerPendingUserInput from './AIComposerPendingUserInput.vue';
 import { semanticElevationClass } from '@ai-ui-test-host/shared/constants/semantic-elevation';
 import enAI from '@ai-ui-test-host/locales/en-US/aiAssistant';
 import zhAI from '@ai-ui-test-host/locales/zh-CN/aiAssistant';
@@ -271,7 +272,7 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
     wrapper.unmount();
   });
 
-  it('renders a T3-style Ask User option card where single-select clicks answer immediately', async () => {
+  it('renders a T3-style Ask User option card where single-select clicks answer after 200ms', async () => {
     const wrapper = mount(AIMessagePanel, {
       props: {
         timeline: [
@@ -302,6 +303,7 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
     expect(options).toHaveLength(2);
     expect(options[0]?.attributes('role')).toBe('radio');
     await options[1]!.trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 220));
     expect(wrapper.emitted('ask-user-answer')?.[0]).toMatchObject([
       { toolCallId: 'ask-1' },
       'Long term',
@@ -968,6 +970,53 @@ describe('floating composer end inset', () => {
     });
     expect(wrapper.find('[data-testid="ai-timeline-composer-inset"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+});
+
+describe('composer question banner', () => {
+  it('teleports to the composer, supports collapse, safe digit shortcuts and markdown previews', async () => {
+    vi.useFakeTimers();
+    const target = document.createElement('div');
+    document.body.append(target);
+    const request = {
+      toolCallId: 'banner',
+      runId: 'historical-run',
+      conversationId: 'conversation',
+      question: 'Choose',
+      status: 'pending' as const,
+      options: [{ label: 'First', preview: '**Details**' }],
+    };
+    const wrapper = mount(AIComposerPendingUserInput, {
+      props: { request, target },
+      global: { plugins: [i18n] },
+    });
+    try {
+      expect(target.querySelector('[data-testid="ai-ask-user-request"]')).not.toBeNull();
+      expect(target.querySelector('strong')?.textContent).toBe('Details');
+      (target.querySelector('[data-testid="ai-ask-user-toggle"]') as HTMLButtonElement).click();
+      await wrapper.vm.$nextTick();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wrapper.emitted('ask-user-answer')).toBeUndefined();
+      (target.querySelector('[data-testid="ai-ask-user-toggle"]') as HTMLButtonElement).click();
+      await wrapper.vm.$nextTick();
+      const input = target.querySelector('input')!;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wrapper.emitted('ask-user-answer')).toBeUndefined();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+      await vi.advanceTimersByTimeAsync(199);
+      expect(wrapper.emitted('ask-user-answer')).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(wrapper.emitted('ask-user-answer')?.[0]).toEqual([request, 'First']);
+      (target.querySelector('[data-testid="ai-ask-user-cancel"]') as HTMLButtonElement).click();
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('ask-user-cancel')?.[0]).toEqual([request]);
+    } finally {
+      wrapper.unmount();
+      target.remove();
+      vi.useRealTimers();
+    }
   });
 });
 

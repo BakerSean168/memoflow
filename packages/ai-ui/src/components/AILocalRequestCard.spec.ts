@@ -7,10 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@ai-ui-test-host/locales/production-messages';
 import { Select } from '@memoflow/ui-vue-shadcn';
 import AILocalRequestCard from './AILocalRequestCard.vue';
+import AINativeUserInput from './AINativeUserInput.vue';
 import type { ChatNativeRequest } from '../composables/types';
 
 function mountCard(request: ChatNativeRequest['request']) {
-  return mount(AILocalRequestCard, {
+  return mount(request.type === 'user_input' ? AINativeUserInput : AILocalRequestCard, {
     props: {
       request: { request, conversationId: 'c', runId: 'r', status: 'pending' },
     },

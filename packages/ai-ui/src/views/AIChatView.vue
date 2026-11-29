@@ -142,6 +142,7 @@
           :timeline="chatTimeline"
           :conversation-id="chatConversationId"
           :content-inset-end-adjustment="composerInsetEnd"
+          :pending-user-input-target="pendingUserInputTarget"
           :show-workflow-surface="
             toolMode === 'goal-create' &&
             (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
@@ -350,6 +351,11 @@
         class="pointer-events-none z-20"
         :class="composerOnly ? 'relative w-full' : 'absolute inset-x-0 bottom-0 pt-1.5 sm:pt-2'"
       >
+        <div
+          ref="pendingUserInputTarget"
+          data-testid="ai-composer-banner-stack"
+          class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
+        />
         <AIFooterComposer
           ref="composerRef"
           class="pointer-events-auto"
@@ -456,6 +462,7 @@ const composerRef = ref<{
   composerTextarea?: HTMLElement | null;
 } | null>(null);
 const composerControlsRef = ref<{ openModelPicker: () => void } | null>(null);
+const pendingUserInputTarget = ref<HTMLElement | null>(null);
 const composerDockRef = ref<HTMLElement | null>(null);
 
 /**

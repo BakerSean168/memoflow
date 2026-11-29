@@ -139,6 +139,7 @@ export const AssistantRuntimeAskUserOptionSchema = z
   .object({
     label: z.string().min(1).max(500),
     description: z.string().max(1000).optional(),
+    preview: z.string().max(8000).optional(),
   })
   .strict();
 export type AssistantRuntimeAskUserOption = z.infer<typeof AssistantRuntimeAskUserOptionSchema>;
