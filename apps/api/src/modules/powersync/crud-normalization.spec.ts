@@ -74,6 +74,98 @@ describe('normalizeCrudData', () => {
   });
 });
 
+describe('integer boolean upload normalization (#1142)', () => {
+  it('coerces a client INTEGER scheduled_invocations.retry_enabled upload to a Prisma boolean', () => {
+    expect(normalizeCrudData('scheduled_invocations', { retry_enabled: 1 })).toEqual({
+      retryEnabled: true,
+    });
+    expect(normalizeCrudData('scheduled_invocations', { retry_enabled: 0 })).toEqual({
+      retryEnabled: false,
+    });
+  });
+
+  it('coerces a client INTEGER invocation_attempts.failure_retryable upload to a Prisma boolean', () => {
+    expect(normalizeCrudData('invocation_attempts', { failure_retryable: 1 })).toEqual({
+      failureRetryable: true,
+    });
+    expect(normalizeCrudData('invocation_attempts', { failure_retryable: '0' })).toEqual({
+      failureRetryable: false,
+    });
+  });
+
+  it('lands the whole upload batch when a scheduled_invocations row carries INTEGER booleans', async () => {
+    const scheduledInvocation = {
+      findFirst: vi.fn(async () => null),
+      // Prisma rejects a non-boolean for a Boolean column with a validation
+      // error that carries no P-code, so it is not isolated as poison: the
+      // entire batch is rejected (the production #1142 failure mode).
+      upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
+        if (typeof create.retryEnabled !== 'boolean') {
+          throw new Error('PrismaClientValidationError: retryEnabled must be Boolean, got Int');
+        }
+      }),
+      update: vi.fn(),
+      deleteMany: vi.fn(),
+    };
+    const schedule = {
+      upsert: vi.fn(async () => undefined),
+      update: vi.fn(),
+      deleteMany: vi.fn(),
+    };
+    const db = {
+      $transaction: async <T>(
+        work: (tx: {
+          scheduledInvocation: typeof scheduledInvocation;
+          schedule: typeof schedule;
+        }) => Promise<T>,
+      ) => work({ scheduledInvocation, schedule }),
+    };
+
+    await expect(
+      executeCrudBatch(db, 'identity-1', [
+        {
+          ops: [
+            {
+              op: 'PUT',
+              type: 'scheduled_invocations',
+              id: 'invocation-1',
+              data: {
+                owner_type: 'plan',
+                owner_id: 'plan-1',
+                scheduling_key: 'plan-1:start',
+                handler_key: 'task.start',
+                payload_version: 1,
+                payload: '{}',
+                run_at: '2026-11-29T00:00:00.000Z',
+                retry_enabled: 1,
+                max_retries: 3,
+                initial_delay_ms: 1000,
+                max_delay_ms: 60000,
+                backoff_multiplier: 2,
+                priority: 'normal',
+                status: 'pending',
+                tags: '[]',
+              },
+            },
+            { op: 'PUT', type: 'schedules', id: 'schedule-1', data: { title: 'sibling' } },
+          ],
+        },
+      ]),
+    ).resolves.toMatchObject({ operationCount: 2 });
+
+    expect(scheduledInvocation.upsert).toHaveBeenCalledWith({
+      where: { id: 'invocation-1' },
+      create: expect.objectContaining({ retryEnabled: true }),
+      update: expect.objectContaining({ retryEnabled: true }),
+    });
+    expect(schedule.upsert).toHaveBeenCalledWith({
+      where: { id: 'schedule-1' },
+      create: expect.objectContaining({ title: 'sibling' }),
+      update: expect.objectContaining({ title: 'sibling' }),
+    });
+  });
+});
+
 describe('account profile upload normalization', () => {
   it('replaces a null nickname before an accounts row is persisted', () => {
     expect(
