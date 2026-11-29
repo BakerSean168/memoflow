@@ -1,6 +1,7 @@
 import { createSignal, type MastraDBMessage } from '@mastra/core/agent';
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  ASSISTANT_REASONING_MAX_CHARS,
   AssistantToolActivityViewSchema,
   AssistantApprovalReceiptSchema,
   AssistantRunOutcomeSchema,
@@ -10,6 +11,7 @@ import {
   type AssistantRuntimeHistoryView,
 } from '@memoflow/ai-contracts';
 import { compareHistoryTimestamps } from '../../../shared/history-order';
+import { projectAssistantToolActivities } from './assistant-activity-detail';
 import type { AssistantConversationShellSource } from './assistant-conversation-shell.port';
 
 type ThreadView = {
@@ -71,29 +73,30 @@ function messageText(message: MastraDBMessage): string {
     .join('');
 }
 
-function messageToolActivities(message: MastraDBMessage): AssistantToolActivityView[] {
-  const calls = new Map<string, AssistantToolActivityView>();
-  for (const part of message.content.parts) {
-    if (part.type !== 'tool-invocation') continue;
-    const call = part.toolInvocation;
-    // Only persisted results prove a terminal outcome. Never infer success
-    // from a call that has no result (it may have been interrupted).
-    if (call.state !== 'result' && call.state !== 'output-error' && call.state !== 'output-denied')
-      continue;
-    const result: unknown = 'result' in call ? call.result : undefined;
-    const failed =
-      call.state === 'output-error' ||
-      ('isError' in call && call.isError === true) ||
-      (result !== null && typeof result === 'object' && 'error' in result);
-    const denied = call.state === 'output-denied' || call.approval?.approved === false;
-    const activity = AssistantToolActivityViewSchema.safeParse({
-      toolCallId: call.toolCallId,
-      toolName: call.toolName,
-      state: denied ? 'denied' : failed ? 'failed' : 'completed',
-    });
-    if (activity.success) calls.set(activity.data.toolCallId, activity.data);
-  }
-  return [...calls.values()].slice(-256);
+/**
+ * Reasoning the provider stored alongside the reply. Mastra keeps it as a
+ * message part (`reasoning` in the v4 dialect, `text` in v5); older transcripts
+ * simply have none, which is the degraded case, not an error.
+ */
+function messageReasoning(
+  message: MastraDBMessage,
+): { text: string; truncated: boolean } | undefined {
+  const blocks = message.content.parts.flatMap((part) => {
+    if (part.type !== 'reasoning') return [];
+    const record = part as { reasoning?: unknown; text?: unknown };
+    const text =
+      typeof record.reasoning === 'string'
+        ? record.reasoning
+        : typeof record.text === 'string'
+          ? record.text
+          : undefined;
+    return text?.trim() ? [text] : [];
+  });
+  const joined = blocks.join('\n\n');
+  if (!joined) return undefined;
+  return joined.length <= ASSISTANT_REASONING_MAX_CHARS
+    ? { text: joined, truncated: false }
+    : { text: joined.slice(0, ASSISTANT_REASONING_MAX_CHARS), truncated: true };
 }
 
 function messageAttachments(message: MastraDBMessage) {
@@ -243,12 +246,15 @@ export class AssistantHistoryService {
         const recordedTools = AssistantToolActivityViewSchema.array()
           .max(256)
           .safeParse('toolActivities' in metadata ? metadata.toolActivities : undefined).data;
-        const toolActivities = recordedTools ?? messageToolActivities(message);
+        const toolActivities = recordedTools ?? projectAssistantToolActivities(message.content);
+        const reasoning = messageReasoning(message);
         return [
           {
             ...(approvalReceipt ? { approvalReceipt } : {}),
             ...(runOutcome ? { runOutcome } : {}),
             ...(toolActivities.length ? { toolActivities } : {}),
+            ...(reasoning ? { reasoning: reasoning.text } : {}),
+            ...(reasoning?.truncated ? { reasoningTruncated: true } : {}),
             id: message.id,
             conversationId: input.conversationId,
             role,

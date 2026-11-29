@@ -5,6 +5,7 @@ import {
   AssistantRuntimeAskUserQuestionSchema,
   AssistantRuntimeAskUserSelectionModeSchema,
   AssistantToolNameSchema,
+  AssistantToolDetailSchema,
 } from './assistant-runtime.dto';
 import { RuntimeEventBaseShape } from './runtime-event-base';
 import { AIRuntimeUsageSchema } from './runtime-usage.dto';
@@ -30,6 +31,16 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('assistant.message.delta'),
     data: z.object({ content: z.string() }),
   }),
+  /**
+   * Provider reasoning, streamed separately from the reply so a turn never mixes
+   * thinking into the answer. Each frame is a chunk of the same accumulated text;
+   * a turn whose model produced no reasoning emits none of these.
+   */
+  z.object({
+    ...RuntimeEventBaseShape,
+    type: z.literal('assistant.reasoning.delta'),
+    data: z.object({ content: z.string().min(1).max(4_000) }),
+  }),
   z.object({
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.activity'),
@@ -39,6 +50,7 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
           activityType: z.literal('tool'),
           ...AssistantToolShape,
           state: z.enum(['running', 'completed', 'failed', 'denied']),
+          detail: AssistantToolDetailSchema.optional(),
         })
         .strict(),
       LocalAgentActivitySchema.extend({

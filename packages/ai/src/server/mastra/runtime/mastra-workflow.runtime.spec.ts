@@ -7,6 +7,7 @@ import {
 } from '../tools/product-tool-policy';
 import { RequestContext } from '@mastra/core/request-context';
 import type { AIWorkflowStartClientRequest, AssistantRuntimeEvent } from '@memoflow/ai-contracts';
+import { AssistantRuntimeEventSchema } from '@memoflow/ai-contracts';
 import { randomUUID } from 'node:crypto';
 import { rm, readFile, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
@@ -30,6 +31,7 @@ import { createAIProviderSecretVaultStub } from '../../../testing/ai-test-suppor
 import type { GoalPlanMutationPort } from '../workflows';
 import type { AIExecutionRecordInput } from '../../application/ports';
 import { MastraAIRuntime } from './mastra-ai.runtime';
+import { createMastraStorage } from './storage';
 import type { AgentInstanceRegistry } from '../../application/agent-instance/agent-instance.registry';
 
 const TEST_USER_TIME_CONTEXT_PORT = {
@@ -150,8 +152,11 @@ async function createRuntime(
   file = join(tmpdir(), `memoflow-mastra-runtime-${randomUUID()}.db`),
   agentRegistry?: Pick<AgentInstanceRegistry, 'assertTurnSelection'>,
   knowledgeWritesEnabled = true,
+  orderedStorage = false,
 ) {
-  const storage = new LibSQLStore({ id: randomUUID(), url: `file:${file}` });
+  const storage = orderedStorage
+    ? createMastraStorage({ kind: 'libsql', url: `file:${file}` })
+    : new LibSQLStore({ id: randomUUID(), url: `file:${file}` });
   const mutations = mutationPort();
   const createTaskPlan = taskMutationPort();
   const createConfirmedKnowledgeNote = vi.fn(async (request) =>
@@ -1819,6 +1824,276 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
         data: { toolCallId: 'call-1', resolution: 'cancelled' },
       }),
     );
+  });
+
+  it('streams reasoning frames and bounded tool detail into the turn event stream', async () => {
+    const { runtime, modelResolver } = await createRuntime();
+    vi.spyOn(runtime.history, 'ensureConversation').mockResolvedValue();
+    vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
+      providerId: 'p',
+      providerName: 'p',
+      modelId: 'test',
+      model: 'openai/test',
+      capabilities: {},
+    } as never);
+    await runtime.init();
+    const conversationId = 'reasoning-chat';
+    const session = await runtime.controller.createSession({
+      id: `conversation:${conversationId}`,
+      ownerId: 'identity-a',
+      resourceId: 'identity-a',
+      threadId: conversationId,
+    });
+    vi.spyOn(session, 'sendMessage').mockImplementation(async () => {
+      session.run.setRunId({ runId: 'native-reasoning' });
+      session.emit({ type: 'agent_start' });
+      session.emit({
+        type: 'message_start',
+        message: {
+          id: 'assistant-1',
+          role: 'assistant',
+          createdAt: new Date(),
+          threadId: conversationId,
+          resourceId: 'identity-a',
+          type: 'text',
+          content: {
+            format: 2,
+            parts: [
+              { type: 'reasoning', reasoning: 'Read the notes first.' },
+              { type: 'text', text: '' },
+            ],
+          },
+        },
+      });
+      session.emit({
+        type: 'message_update',
+        id: 'assistant-1',
+        event: { type: 'reasoning-delta', index: 0, delta: ' Then answer.' },
+      });
+      session.emit({
+        type: 'message_update',
+        id: 'foreign-message',
+        event: { type: 'reasoning-delta', index: 0, delta: 'FOREIGN_REASONING' },
+      });
+      session.emit({
+        type: 'tool_start',
+        threadId: conversationId,
+        toolCallId: 'call-1',
+        toolName: 'knowledge_search',
+        args: { query: 'release notes', limit: 5 },
+      });
+      session.emit({
+        type: 'tool_end',
+        threadId: conversationId,
+        toolCallId: 'call-1',
+        result: { query: 'release notes', notes: [] },
+        isError: false,
+      });
+      session.emit({
+        type: 'message_update',
+        id: 'assistant-1',
+        event: { type: 'text-delta', delta: 'The answer.' },
+      });
+      session.emit({ type: 'agent_end', reason: 'complete' });
+    });
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'identity-a',
+      conversationId,
+      content: 'look it up',
+      providerId: 'p',
+      modelId: 'test',
+      context: context('identity-a', 'turn'),
+    }))
+      events.push(event);
+
+    // Reasoning streams as its own frames and never mixes into the reply.
+    expect(
+      events
+        .filter((event) => event.type === 'assistant.reasoning.delta')
+        .map(
+          (event) =>
+            (event as Extract<AssistantRuntimeEvent, { type: 'assistant.reasoning.delta' }>).data
+              .content,
+        ),
+    ).toEqual(['Read the notes first.', ' Then answer.']);
+    expect(
+      events
+        .filter((event) => event.type === 'assistant.message.delta')
+        .map(
+          (event) =>
+            (event as Extract<AssistantRuntimeEvent, { type: 'assistant.message.delta' }>).data
+              .content,
+        )
+        .join(''),
+    ).toBe('The answer.');
+    const activity = events.filter((event) => event.type === 'assistant.activity');
+    expect(activity.map((event) => (event as never as { data: unknown }).data)).toEqual([
+      // A running retrieval carries no detail yet; nothing is invented for it.
+      expect.objectContaining({
+        toolName: 'knowledge_search',
+        state: 'running',
+      }),
+      expect.objectContaining({
+        toolName: 'knowledge_search',
+        state: 'completed',
+        detail: { kind: 'result', resultCount: 0 },
+      }),
+    ]);
+    // The model's query text never crosses the boundary; only the bounded count does.
+    expect(JSON.stringify(events)).not.toContain('release notes');
+    // The transport contract accepts every emitted frame as-is.
+    for (const event of events) expect(AssistantRuntimeEventSchema.parse(event)).toEqual(event);
+  });
+
+  it('persists a native reasoning and tool turn and replays it after reopening storage', async () => {
+    const { runtime, modelResolver, file } = await createRuntime(undefined, undefined, true, true);
+    let calls = 0;
+    vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
+      providerId: 'fixture',
+      providerName: 'Fixture',
+      modelId: 'reasoning',
+      capabilities: {},
+      model: {
+        specificationVersion: 'v2',
+        provider: 'fixture',
+        modelId: 'reasoning',
+        supportedUrls: {},
+        doStream: async () => ({
+          stream: new ReadableStream({
+            start(controller) {
+              const chunks =
+                calls++ === 0
+                  ? [
+                      { type: 'stream-start', warnings: [] },
+                      { type: 'reasoning-start', id: 'thinking' },
+                      { type: 'reasoning-delta', id: 'thinking', delta: 'Check the notes first.' },
+                      { type: 'reasoning-end', id: 'thinking' },
+                      {
+                        type: 'tool-call',
+                        toolCallId: 'native-search',
+                        toolName: 'knowledge_search',
+                        input: '{"query":"notes"}',
+                      },
+                      {
+                        type: 'finish',
+                        finishReason: 'tool-calls',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                      },
+                    ]
+                  : [
+                      { type: 'stream-start', warnings: [] },
+                      { type: 'text-start', id: 'answer' },
+                      { type: 'text-delta', id: 'answer', delta: 'No notes found.' },
+                      { type: 'text-end', id: 'answer' },
+                      {
+                        type: 'finish',
+                        finishReason: 'stop',
+                        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+                      },
+                    ];
+              for (const chunk of chunks) controller.enqueue(chunk);
+              controller.close();
+            },
+          }),
+        }),
+      },
+    } as never);
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'identity-a',
+      conversationId: 'native-detail',
+      content: 'Find notes',
+      context: context('identity-a', 'native-detail'),
+    }))
+      events.push(event);
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(
+      events
+        .filter((event) => event.type === 'assistant.reasoning.delta')
+        .map((event) => event.data.content)
+        .join(''),
+    ).toBe('Check the notes first.');
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'assistant.activity',
+        data: expect.objectContaining({
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 0 },
+        }),
+      }),
+    );
+    for (const event of events) AssistantRuntimeEventSchema.parse(event);
+    await runtime.dispose();
+    const reopened = await createRuntime(file, undefined, true, true);
+    const history = await reopened.runtime.listMessages({
+      identityId: 'identity-a',
+      conversationId: 'native-detail',
+    });
+    expect(history.messages.some((message) => message.reasoning === 'Check the notes first.')).toBe(
+      true,
+    );
+    expect(history.messages.flatMap((message) => message.toolActivities ?? [])).toContainEqual(
+      expect.objectContaining({
+        toolCallId: 'native-search',
+        detail: { kind: 'result', resultCount: 0 },
+      }),
+    );
+    // This optional artifact records actual native controller frames and reopened history.
+    if (process.env['MEMOFLOW_B3A_TRACE'])
+      await writeFile(
+        process.env['MEMOFLOW_B3A_TRACE'],
+        JSON.stringify({ events, history }, null, 2),
+      );
+  });
+
+  it('emits no reasoning frame for a turn whose model produced none', async () => {
+    const { runtime, modelResolver } = await createRuntime();
+    vi.spyOn(runtime.history, 'ensureConversation').mockResolvedValue();
+    vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
+      providerId: 'p',
+      providerName: 'p',
+      modelId: 'test',
+      model: 'openai/test',
+      capabilities: {},
+    } as never);
+    await runtime.init();
+    const conversationId = 'silent-chat';
+    const session = await runtime.controller.createSession({
+      id: `conversation:${conversationId}`,
+      ownerId: 'identity-a',
+      resourceId: 'identity-a',
+      threadId: conversationId,
+    });
+    vi.spyOn(session, 'sendMessage').mockImplementation(async () => {
+      session.run.setRunId({ runId: 'native-silent' });
+      session.emit({ type: 'agent_start' });
+      session.emit({
+        type: 'message_start',
+        message: {
+          id: 'assistant-2',
+          role: 'assistant',
+          createdAt: new Date(),
+          threadId: conversationId,
+          resourceId: 'identity-a',
+          type: 'text',
+          content: { format: 2, parts: [{ type: 'text', text: 'Done.' }] },
+        },
+      });
+      session.emit({ type: 'agent_end', reason: 'complete' });
+    });
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'identity-a',
+      conversationId,
+      content: 'plain',
+      providerId: 'p',
+      modelId: 'test',
+      context: context('identity-a', 'turn'),
+    }))
+      events.push(event);
+    expect(events.some((event) => event.type === 'assistant.reasoning.delta')).toBe(false);
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
   });
 });
 

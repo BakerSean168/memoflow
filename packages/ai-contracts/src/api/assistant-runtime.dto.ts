@@ -396,12 +396,41 @@ export type AssistantRuntimeMessageAttachmentView = z.infer<
   typeof AssistantRuntimeMessageAttachmentViewSchema
 >;
 
+export const ASSISTANT_TOOL_DETAIL_MAX_TEXT = 240;
+export const ASSISTANT_REASONING_MAX_CHARS = 16_384;
+
+/**
+ * Bounded, per-tool-kind detail projection. Only the fields a tool kind actually
+ * produces are carried; provider arguments, results and model-authored text never
+ * cross this boundary, so a detail is always a finite shape rather than JSON.
+ */
+export const AssistantToolDetailSchema = z.discriminatedUnion('kind', [
+  /** A deterministic product action: the verb and the identifiers it targeted. */
+  z
+    .object({
+      kind: z.literal('command'),
+      command: z.string().min(1).max(ASSISTANT_TOOL_DETAIL_MAX_TEXT),
+      truncated: z.boolean().optional(),
+    })
+    .strict(),
+  /** A retrieval's bounded output summary; counts only, never the returned bodies. */
+  z
+    .object({
+      kind: z.literal('result'),
+      resultCount: z.number().int().nonnegative().max(1_000),
+      truncated: z.boolean().optional(),
+    })
+    .strict(),
+]);
+export type AssistantToolDetail = z.infer<typeof AssistantToolDetailSchema>;
+
 /** Safe tool lifecycle projection; provider arguments/results stay in the runtime. */
 export const AssistantToolActivityViewSchema = z
   .object({
     toolCallId: z.string().min(1).max(512),
     toolName: AssistantToolNameSchema,
     state: z.enum(['running', 'completed', 'failed', 'denied']),
+    detail: AssistantToolDetailSchema.optional(),
   })
   .strict();
 export type AssistantToolActivityView = z.infer<typeof AssistantToolActivityViewSchema>;
@@ -442,6 +471,10 @@ export const AssistantRuntimeMessageViewSchema = z
     conversationId: z.string().min(1),
     role: z.enum(['user', 'assistant', 'system']),
     content: z.string(),
+    /** Provider reasoning replayed from the persisted assistant message, when it had any. */
+    reasoning: z.string().max(ASSISTANT_REASONING_MAX_CHARS).optional(),
+    /** Set when the stored reasoning exceeded the replay bound and was cut. */
+    reasoningTruncated: z.boolean().optional(),
     attachments: z.array(AssistantRuntimeMessageAttachmentViewSchema).max(4).default([]),
     approvalReceipt: AssistantApprovalReceiptSchema.optional(),
     runOutcome: AssistantRunOutcomeSchema.optional(),

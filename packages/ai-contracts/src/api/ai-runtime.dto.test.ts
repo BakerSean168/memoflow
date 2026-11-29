@@ -404,6 +404,105 @@ describe('AI vNext runtime contracts', () => {
     expect(JSON.stringify(credentialAttempt)).not.toContain('apiKey');
   });
 
+  it('carries reasoning frames and only a finite, per-kind tool detail', () => {
+    const base = {
+      eventId: 'run-1:1',
+      runId: 'run-1',
+      conversationId: 'conversation-1',
+      sequence: 1,
+      createdAt: 1,
+    };
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.reasoning.delta',
+        data: { content: 'weighing the options' },
+      }).success,
+    ).toBe(true);
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.reasoning.delta',
+        data: { content: '' },
+      }).success,
+    ).toBe(false);
+
+    const tool = {
+      activityType: 'tool',
+      toolCallId: 'call-1',
+      toolName: 'knowledge_search',
+      category: 'read',
+      risk: 'low',
+      state: 'completed',
+    };
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.activity',
+        data: { ...tool, detail: { kind: 'result', resultCount: 2 } },
+      }).success,
+    ).toBe(true);
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.activity',
+        data: { ...tool, detail: { kind: 'command', command: 'routine_end_protocol s-1' } },
+      }).success,
+    ).toBe(true);
+    // A detail is a projection, never the provider's argument or result object.
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.activity',
+        data: { ...tool, detail: { kind: 'search', query: 'release notes', resultCount: 2 } },
+      }).success,
+    ).toBe(false);
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.activity',
+        data: { ...tool, detail: { kind: 'result', notes: [{ excerpt: 'x' }] } },
+      }).success,
+    ).toBe(false);
+    expect(
+      AssistantRuntimeEventSchema.safeParse({
+        ...base,
+        type: 'assistant.activity',
+        data: { ...tool, detail: { kind: 'command', command: 'x'.repeat(241) } },
+      }).success,
+    ).toBe(false);
+
+    const message = {
+      id: 'message-1',
+      conversationId: 'conversation-1',
+      role: 'assistant',
+      content: 'answer',
+      createdAt: 1,
+      reasoning: 'because',
+      reasoningTruncated: false,
+      toolActivities: [
+        {
+          toolCallId: 'call-1',
+          toolName: 'knowledge_search',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 1 },
+        },
+      ],
+    };
+    expect(
+      AssistantRuntimeHistoryViewSchema.safeParse({
+        conversationId: 'conversation-1',
+        messages: [message],
+      }).success,
+    ).toBe(true);
+    expect(
+      AssistantRuntimeHistoryViewSchema.safeParse({
+        conversationId: 'conversation-1',
+        messages: [{ ...message, reasoning: 'x'.repeat(16_385) }],
+      }).success,
+    ).toBe(false);
+  });
+
   it('validates Mastra-native Ask User answer commands and suspension projections', () => {
     expect(
       AssistantRuntimeClientCommandSchema.safeParse({

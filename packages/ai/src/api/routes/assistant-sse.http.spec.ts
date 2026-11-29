@@ -97,6 +97,28 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
         type: 'assistant.message.delta',
         data: { content: 'Hello from model' },
       } satisfies AssistantRuntimeEvent;
+      yield {
+        ...base,
+        eventId: 'event-3',
+        sequence: 3,
+        type: 'assistant.reasoning.delta',
+        data: { content: 'Check the notes.' },
+      } satisfies AssistantRuntimeEvent;
+      yield {
+        ...base,
+        eventId: 'event-4',
+        sequence: 4,
+        type: 'assistant.activity',
+        data: {
+          activityType: 'tool',
+          toolName: 'knowledge_search',
+          toolCallId: 'call',
+          category: 'read',
+          risk: 'low',
+          state: 'completed',
+          detail: { kind: 'result', resultCount: 2 },
+        },
+      } satisfies AssistantRuntimeEvent;
     });
     const result = await request(fixture(runtime(dispatch)))
       .post('/ai/runtime/assistant/sse')
@@ -109,6 +131,9 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
       result.text.indexOf('assistant.message.delta'),
     );
     expect(result.text).toContain('Hello from model');
+    expect(result.text).toContain('assistant.reasoning.delta');
+    expect(result.text).toContain('Check the notes.');
+    expect(result.text).toContain('"detail":{"kind":"result","resultCount":2}');
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
         identityId: 'owner',
@@ -118,6 +143,54 @@ describe('Assistant SSE HTTP acceptance boundary', () => {
         signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it('returns reasoning and tool details through history while accepting legacy messages', async () => {
+    const port = runtime(async function* () {});
+    port.listMessages = vi.fn(async () => ({
+      conversationId: 'thread',
+      messages: [
+        {
+          id: 'old',
+          conversationId: 'thread',
+          role: 'assistant' as const,
+          content: 'Old answer',
+          createdAt: 1,
+        },
+        {
+          id: 'new',
+          conversationId: 'thread',
+          role: 'assistant' as const,
+          content: 'Answer',
+          createdAt: 2,
+          reasoning: 'Check the notes.',
+          toolActivities: [
+            {
+              toolCallId: 'call',
+              toolName: 'knowledge_search' as const,
+              state: 'completed' as const,
+              detail: { kind: 'result' as const, resultCount: 2 },
+            },
+          ],
+        },
+      ],
+    }));
+    const result = await request(fixture(port))
+      .post('/ai/runtime/assistant/history')
+      .set('authorization', 'Bearer owner')
+      .send({ conversationId: 'thread' });
+    expect(result.status).toBe(200);
+    const messages = result.body.data.messages;
+    expect(messages[0]).not.toHaveProperty('reasoning');
+    expect(messages[0]).not.toHaveProperty('toolActivities');
+    expect(messages[1]).toMatchObject({
+      reasoning: 'Check the notes.',
+      toolActivities: [{ detail: { kind: 'result', resultCount: 2 } }],
+    });
+    expect(port.listMessages).toHaveBeenCalledWith({
+      identityId: 'owner',
+      conversationId: 'thread',
+    });
   });
 
   it('sanitizes runtime failures and rejects malformed runtime events without leaking private details', async () => {
