@@ -16,10 +16,17 @@ const item: ChatItem = {
   activityUpdatedAt: 1000,
 };
 
-function render(timelineItem = item, locale = 'en-US') {
+function render(timelineItem = item, locale = 'en-US', onTimelineUpdate = () => {}) {
   return mount(AIActivityTimeline, {
     props: { item: timelineItem },
     global: {
+      mixins: [
+        {
+          updated() {
+            if (this.$options.__name === 'AIActivityTimeline') onTimelineUpdate();
+          },
+        },
+      ],
       plugins: [
         createI18n({
           legacy: false,
@@ -68,11 +75,13 @@ describe('AIActivityTimeline', () => {
       completedAt: null,
       pausedDurationMs: 0,
     });
-    const wrapper = render(timedItem);
+    const updated = vi.fn();
+    const wrapper = render(timedItem, 'en-US', updated);
     expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Working for 0s');
     await vi.advanceTimersByTimeAsync(3_000);
     expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Working for 3s');
     expect(vi.getTimerCount()).toBe(1);
+    expect(updated).not.toHaveBeenCalled();
 
     const settled: ChatItem = { ...timedItem, status: 'success' };
     setItemRunTiming(settled, {

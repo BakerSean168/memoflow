@@ -22,6 +22,7 @@ import type { IAIExecutionRecordPort } from '../../application/ports';
 import type { PermissionRepository } from '../../permissions';
 import { memoFlowToolPolicy, recordMemoFlowToolDecision } from '../tools/product-tool-policy';
 import { buildAskUserAnswers, readAskUserQuestions } from '../tools/ask-user-tool';
+import { projectAssistantToolDetail } from './assistant-activity-detail';
 import type { AssistantHistoryService } from './assistant-history.service';
 import { AsyncEventQueue } from './async-event-queue';
 import { projectAssistantUsage, type AssistantUsageSnapshot } from './assistant-observability';
@@ -54,6 +55,22 @@ function publicRuntimeError(error?: unknown): {
     fallbackMessage: 'AI runtime request failed',
   });
   return { code: failure.code, message: failure.message };
+}
+
+function reasoningText(event: Extract<AgentControllerEvent, { type: 'message_start' }>): string {
+  return event.message.content.parts
+    .flatMap((part) => {
+      if (part.type !== 'reasoning') return [];
+      const record = part as { reasoning?: unknown; text?: unknown };
+      const text =
+        typeof record.reasoning === 'string'
+          ? record.reasoning
+          : typeof record.text === 'string'
+            ? record.text
+            : undefined;
+      return text ? [text] : [];
+    })
+    .join('');
 }
 
 export type ActiveAssistantTurn = {
@@ -135,6 +152,8 @@ export class AssistantTurnSession {
     const pending = new Set<string>();
     const suspensions = new Set<string>();
     const questions = new Map<string, readonly AssistantRuntimeAskUserQuestion[]>();
+    /** Provider arguments for the running call, kept only to project its detail on end. */
+    const toolArgs = new Map<string, unknown>();
     const ownsTurn = () =>
       !settled &&
       session.run.bindingGeneration() === bindingGeneration &&
@@ -173,6 +192,14 @@ export class AssistantTurnSession {
         type,
         data,
       } as Extract<AssistantRuntimeEvent, { type: T }>);
+    };
+
+    /** Reasoning frames are chunks of one text; split long provider deltas on the contract bound. */
+    const emitReasoning = (delta: string): void => {
+      for (let offset = 0; offset < delta.length; offset += 4_000) {
+        const chunk = delta.slice(offset, offset + 4_000);
+        if (chunk) emit('assistant.reasoning.delta', { content: chunk });
+      }
     };
 
     const settle = (
@@ -465,6 +492,7 @@ export class AssistantTurnSession {
           risk: policy.requireApproval ? ('high' as const) : ('low' as const),
         };
         tools.set(event.toolCallId, tool);
+        toolArgs.set(event.toolCallId, event.args);
         if (event.type === 'tool_approval_required') {
           if (stopping) {
             abort();
@@ -475,10 +503,15 @@ export class AssistantTurnSession {
           emit('assistant.approval.required', tool);
         } else {
           telemetry.toolStarted(event.toolCallId, now);
+          const detail = projectAssistantToolDetail({
+            toolName: tool.toolName,
+            args: event.args,
+          });
           emit('assistant.activity', {
             activityType: 'tool',
             ...tool,
             state: 'running',
+            ...(detail ? { detail } : {}),
           });
         }
         return;
@@ -487,13 +520,21 @@ export class AssistantTurnSession {
         const now = Date.now();
         telemetry.toolEnded(event.toolCallId, event.isError, event.denied, now);
         const tool = tools.get(event.toolCallId);
-        if (tool)
+        if (tool) {
+          const detail = projectAssistantToolDetail({
+            toolName: tool.toolName,
+            args: toolArgs.get(event.toolCallId),
+            result: event.result,
+          });
           emit('assistant.activity', {
             activityType: 'tool',
             ...tool,
             state: event.denied ? 'denied' : event.isError ? 'failed' : 'completed',
+            ...(detail ? { detail } : {}),
           });
+        }
         tools.delete(event.toolCallId);
+        toolArgs.delete(event.toolCallId);
         return;
       }
       if (event.type === 'message_start' && event.message.role === 'assistant') {
@@ -503,6 +544,17 @@ export class AssistantTurnSession {
           telemetry.firstToken();
           emit('assistant.message.delta', { content: lastText });
         }
+        // A non-streaming provider delivers reasoning whole with the message.
+        const reasoning = reasoningText(event);
+        if (reasoning) emitReasoning(reasoning);
+        return;
+      }
+      if (
+        event.type === 'message_update' &&
+        event.id === assistantMessageId &&
+        event.event.type === 'reasoning-delta'
+      ) {
+        emitReasoning(event.event.delta);
         return;
       }
       if (event.type === 'message_update' && event.id === assistantMessageId) {

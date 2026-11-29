@@ -4,6 +4,51 @@
     class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable px-4 py-5 @md/ai:px-6 @xl/ai:px-10"
     data-testid="ai-message-panel"
   >
+    <form
+      v-if="findOpen"
+      class="sticky top-0 z-30 mb-3 flex items-center gap-2 rounded-lg border bg-background p-2 shadow-sm"
+      role="search"
+      @submit.prevent="stepFind(1)"
+    >
+      <Input
+        ref="findInput"
+        v-model="findQuery"
+        :aria-label="t('aiAssistant.chatPage.find.placeholder')"
+        :placeholder="t('aiAssistant.chatPage.find.placeholder')"
+        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        data-testid="ai-thread-find-input"
+        @keydown.esc.stop.prevent="closeFind"
+        @keydown.enter.shift.prevent="stepFind(-1)"
+      />
+      <span role="status" class="text-xs tabular-nums" data-testid="ai-thread-find-count">{{
+        formatThreadFindCount(findIndex, findMatches.length)
+      }}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        :aria-label="t('aiAssistant.chatPage.find.previous')"
+        :disabled="!findMatches.length"
+        @click="stepFind(-1)"
+        >↑</Button
+      >
+      <Button
+        type="submit"
+        variant="ghost"
+        size="sm"
+        :aria-label="t('aiAssistant.chatPage.find.next')"
+        :disabled="!findMatches.length"
+        >↓</Button
+      >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        :aria-label="t('aiAssistant.chatPage.find.close')"
+        @click="closeFind"
+        >×</Button
+      >
+    </form>
     <div
       class="mx-auto flex w-full max-w-[52rem] flex-col gap-6"
       role="log"
@@ -83,7 +128,11 @@
                     }}</span>
                   </span>
                 </div>
-                <AIUserMessageContent v-if="row.item.content.trim()" :content="row.item.content" />
+                <AIUserMessageContent
+                  v-if="row.item.content.trim()"
+                  :content="row.item.content"
+                  :find-active="findOpen && !!findQuery.trim()"
+                />
                 <!-- T3 Code floats user actions beside grouped bubbles on wide, fine-pointer lanes. -->
                 <div
                   v-if="row.groupedWithNext"
@@ -152,6 +201,7 @@
                     @ask-user-cancel="emit('ask-user-cancel', $event)"
                   />
                   <AIMessageContent
+                    data-thread-find-text
                     v-if="row.item.content.trim()"
                     :content="
                       row.item.workflowInterruption
@@ -392,6 +442,8 @@
         </div>
       </div>
       <slot name="workflow-context" />
+      <!-- Cancel the lane gap so an inactive anchor adds no scroll space. -->
+      <div data-timeline-anchor-space aria-hidden="true" class="-mt-6 shrink-0" />
       <!--
         T3 Code timeline footer inset: the floating composer covers the bottom of
         this scroll viewport, so the list reserves its measured height. The spacer
@@ -409,7 +461,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import {
+  collectThreadFindMatches,
+  collectRowFindRanges,
+  paintThreadFindHighlights,
+  clearThreadFindHighlights,
+  stepThreadFindIndex,
+  formatThreadFindCount,
+  type ThreadFindEntry,
+} from '../composables/threadFind';
+import { renderChatMarkdown } from '../markdown/chat-markdown';
 import { preserveTimelineDisclosure } from '../composables/useTimelineScrollAnchoring';
 import {
   Check,
@@ -426,6 +488,7 @@ import {
 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
+import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
 import AIComposerPendingUserInput from './AIComposerPendingUserInput.vue';
 import AINativeUserInput from './AINativeUserInput.vue';
@@ -459,6 +522,7 @@ const props = withDefaults(
   defineProps<{
     timeline: ChatItem[];
     pendingUserInputTarget?: HTMLElement | null;
+    conversationId?: string;
     toolMode: WorkflowMode;
     /** Whether AI shortcuts can proceed without redirecting to configuration. */
     hasModels?: boolean;
@@ -526,9 +590,9 @@ onBeforeUnmount(() => {
   if (copyResetTimer) clearTimeout(copyResetTimer);
 });
 
-defineExpose({ viewport });
+defineExpose({ viewport, openFind, closeFind });
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const firstPendingQuestion = computed(() =>
   props.timeline
@@ -635,17 +699,174 @@ function activityRowSpacing(row: ChatTimelineRow): string {
   }
 }
 
+// Search the expanded projection, independently of the reader's disclosure state.
+const findOpen = ref(false);
+const findQuery = ref('');
+const findIndex = ref(0);
+const findInput = ref<InstanceType<typeof Input> | null>(null);
+const findExpandedTurns = ref(new Set<string>());
+const findExpandedGroups = ref(new Set<string>());
+const findEntries = computed<ThreadFindEntry[]>(() => {
+  const base = deriveChatTimelineRows({ timeline: props.timeline });
+  const turns = new Set(
+    base.flatMap((row) => ('turnKey' in row && row.turnKey ? [row.turnKey] : [])),
+  );
+  const expanded = deriveChatTimelineRows({ timeline: props.timeline, expandedTurnKeys: turns });
+  const groups = new Set(expanded.flatMap((row) => ('groupId' in row ? [row.groupId] : [])));
+  const all = deriveChatTimelineRows({
+    timeline: props.timeline,
+    expandedTurnKeys: turns,
+    expandedWorkGroupIds: groups,
+  });
+  return all.flatMap((row) => {
+    let texts: string[] = [];
+    if (row.kind === 'user-message') texts = [row.item.content];
+    if (row.kind === 'assistant-message') {
+      const scope = document.createElement('div');
+      scope.setAttribute('data-thread-find-text', '');
+      scope.innerHTML = renderChatMarkdown(row.item.content, {
+        copyCode: '',
+        copyTable: '',
+        copied: '',
+        details: '',
+        showCode: '',
+        showDiagram: '',
+        mermaidError: '',
+      });
+      scope.querySelectorAll('button, svg, script, style').forEach((node) => node.remove());
+      texts = [scope.textContent ?? ''];
+    }
+    if (row.kind === 'work')
+      texts = row.groupedEntries.map((call) => {
+        const key = `aiAssistant.chatPage.tools.capabilities.${call.name}`;
+        return call.builtin && te(key) ? t(key) : call.name;
+      });
+    return texts.length
+      ? [
+          {
+            rowId: row.id,
+            turnKey: 'turnKey' in row ? row.turnKey : 'turn' in row ? row.turn.turnKey : null,
+            groupId: 'groupId' in row ? row.groupId : null,
+            texts,
+          },
+        ]
+      : [];
+  });
+});
+const findMatches = computed(() =>
+  findOpen.value ? collectThreadFindMatches(findEntries.value, findQuery.value) : [],
+);
+let findGeneration = 0;
+async function revealFind() {
+  const generation = ++findGeneration;
+  const match = findMatches.value[findIndex.value];
+  findExpandedTurns.value = new Set(match?.turnKey ? [match.turnKey] : []);
+  findExpandedGroups.value = new Set(match?.groupId ? [match.groupId] : []);
+  await nextTick();
+  if (generation !== findGeneration || !viewport.value || !findOpen.value) return;
+  const el = viewport.value;
+  paintThreadFindHighlights(el, findQuery.value, match?.rowId ?? null, match?.occurrence ?? 0);
+  const row = Array.from(el.querySelectorAll<HTMLElement>('[data-scroll-row]')).find(
+    (row) => row.dataset.scrollRow === match?.rowId,
+  );
+  if (row && match) {
+    // Enter free reading before jumping, so streaming/resizes retain this hit.
+    el.dispatchEvent(new Event('touchmove'));
+    const range = collectRowFindRanges(row, findQuery.value, el.ownerDocument)[match.occurrence];
+    for (const details of row.querySelectorAll('details')) details.open = true;
+    const target = range?.getBoundingClientRect?.() ?? row.getBoundingClientRect();
+    el.scrollTop += target.top - el.getBoundingClientRect().top - 64;
+    el.dispatchEvent(new Event('scroll'));
+  }
+}
+function stepFind(delta: number) {
+  findIndex.value = stepThreadFindIndex(findIndex.value, findMatches.value.length, delta);
+  void revealFind();
+}
+function openFind() {
+  findOpen.value = true;
+  void nextTick(() => {
+    const input = findInput.value?.$el as HTMLInputElement | undefined;
+    input?.focus();
+    input?.select();
+  });
+}
+function closeFind() {
+  findGeneration++;
+  findOpen.value = false;
+  findQuery.value = '';
+  findExpandedTurns.value = new Set();
+  findExpandedGroups.value = new Set();
+  clearThreadFindHighlights();
+}
+function findKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    // Only the mounted, visible conversation owns the shortcut.
+    if (viewport.value?.closest('[style*="display: none"]')) return;
+    event.preventDefault();
+    openFind();
+  } else if (event.key === 'Escape' && findOpen.value) {
+    event.preventDefault();
+    closeFind();
+  }
+}
+let findObserver: MutationObserver | undefined;
+onMounted(() => {
+  window.addEventListener('keydown', findKeydown);
+  findObserver = new MutationObserver(() => {
+    if (!findOpen.value || !viewport.value) return;
+    const match = findMatches.value[findIndex.value];
+    paintThreadFindHighlights(
+      viewport.value,
+      findQuery.value,
+      match?.rowId ?? null,
+      match?.occurrence ?? 0,
+    );
+  });
+  if (viewport.value)
+    findObserver.observe(viewport.value, { childList: true, characterData: true, subtree: true });
+});
+onBeforeUnmount(() => {
+  findObserver?.disconnect();
+  window.removeEventListener('keydown', findKeydown);
+  closeFind();
+});
+watch(() => props.conversationId, closeFind);
+watch(
+  [findQuery, findEntries],
+  () => {
+    findIndex.value = 0;
+    void revealFind();
+  },
+  { flush: 'post' },
+);
+
 const timelineRows = computed(() => {
   void runTimingProjectionRevision.value;
   return deriveChatTimelineRows({
     timeline: props.timeline,
-    expandedTurnKeys: expandedTurnKeys.value,
-    collapsedTurnKeys: collapsedTurnKeys.value,
-    expandedWorkGroupIds: expandedWorkGroupIds.value,
-    collapsedWorkGroupIds: collapsedWorkGroupIds.value,
+    expandedTurnKeys: new Set([...expandedTurnKeys.value, ...findExpandedTurns.value]),
+    collapsedTurnKeys: new Set(
+      [...collapsedTurnKeys.value].filter((key) => !findExpandedTurns.value.has(key)),
+    ),
+    expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
+    collapsedWorkGroupIds: new Set(
+      [...collapsedWorkGroupIds.value].filter((key) => !findExpandedGroups.value.has(key)),
+    ),
   });
 });
 </script>
+
+<style>
+::highlight(memoflow-thread-find) {
+  background: #fde68a;
+  color: #171717;
+}
+::highlight(memoflow-thread-find-active) {
+  background: #fb923c;
+  color: #171717;
+}
+</style>
 
 <style scoped>
 [data-testid='ai-message-panel'] {

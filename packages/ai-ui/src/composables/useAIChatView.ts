@@ -591,6 +591,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       chatMessage: chatSession.chatMessage,
       chatTimeline: chatSession.chatTimeline,
       scrollMessagesToBottom: chatSession.scrollMessagesToBottom,
+      anchorMessagesToRow: chatSession.anchorMessagesToRow,
       abortActiveStream: chatSession.abortActiveStream,
       adjustComposerHeight,
     },
@@ -739,6 +740,9 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         ),
       stopGenerating: () => chatSession.stopGenerating(),
       decideToolApproval: chatSession.decideToolApproval,
+      timelineFollowing: chatSession.timelineFollowing,
+      unseenTimelineCount: chatSession.unseenTimelineCount,
+      scrollMessagesToBottom: chatSession.scrollMessagesToBottom,
     },
     localAssistant: {
       ...localChoices,

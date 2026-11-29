@@ -1277,7 +1277,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "e6eab8b3a3af013f8ff10a5adbb713953692d33f366f57197c91ea2d07e759ad"
+      "sourceSha256": "aeb55f13b621560744baa9ed838e4ae310f94c9d98fb740d1825d216b05d2136"
     },
     {
       "path": "packages/database/src/schema/ai-agent-registry.integration.test.ts",

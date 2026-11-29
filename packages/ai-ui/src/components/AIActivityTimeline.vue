@@ -73,10 +73,16 @@
             class="shrink-0"
             :class="{ 'animate-pulse': row.phase !== 'waiting' && row.startedAt !== null }"
           >
-            {{ workingLabel(row) }}
+            <AITickText
+              :live="workingTickLive(row)"
+              :format="(nowMs) => workingLabelAt(row, nowMs)"
+            />
           </span>
-          <span v-if="silenceKey(row)" class="min-w-0 break-words text-xs text-muted-foreground/80">
-            · {{ t(`aiAssistant.activity.${silenceKey(row)}`) }}
+          <span class="min-w-0 break-words text-xs text-muted-foreground/80">
+            <AITickText
+              :live="workingTickLive(row)"
+              :format="(nowMs) => silenceLabelAt(row, nowMs)"
+            />
           </span>
         </div>
         <p v-if="row.isWaiting" class="px-1 pt-0.5 text-xs text-muted-foreground">
@@ -190,7 +196,8 @@
               <Check v-else class="size-3 text-muted-foreground/80" />
             </span>
             <span class="min-w-0 flex-1 break-words">
-              {{ toolLabel(call) }} · {{ stateLabel(call.state) }}
+              <span data-thread-find-text>{{ toolLabel(call) }}</span> ·
+              {{ stateLabel(call.state) }}
             </span>
           </li>
         </ol>
@@ -261,9 +268,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
+import AITickText from './AITickText.vue';
 import {
   Ban,
   Check,
@@ -283,7 +291,6 @@ import {
   deriveTimelineRowsFromTurn,
   formatDuration,
   formatWorkingTimer,
-  subscribeVisibleSecondTick,
   type AgentActivityRecord,
   type AssistantTurnTimelineRow,
   type ChatTimelineRow,
@@ -349,37 +356,6 @@ const activityRows = computed<ActivityRow[]>(() => {
   return source.filter(isActivityRow);
 });
 
-const nowMs = ref(Date.now());
-let unsubscribeTick: (() => void) | undefined;
-
-const needsLiveTick = computed(() => {
-  const workingRow = activityRows.value.find(
-    (row): row is ChatWorkingTimelineRow => row.kind === 'working',
-  );
-  if (!workingRow || workingRow.isWaiting) return false;
-  return workingRow.startedAt !== null || workingRow.turn.activityUpdatedAt !== undefined;
-});
-
-watch(
-  needsLiveTick,
-  (active) => {
-    unsubscribeTick?.();
-    unsubscribeTick = undefined;
-    if (active) {
-      nowMs.value = Date.now();
-      unsubscribeTick = subscribeVisibleSecondTick((tickNow) => {
-        nowMs.value = tickNow;
-      });
-    }
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  unsubscribeTick?.();
-  unsubscribeTick = undefined;
-});
-
 function translateOrFallback(
   key: string,
   params: Record<string, unknown>,
@@ -429,14 +405,19 @@ function emitToggleWorkGroup(groupId: string, currentlyExpanded: boolean) {
   localCollapsedGroups.value = nextCollapsed;
 }
 
-function silenceKey(row: ChatWorkingTimelineRow): string {
-  const turn = row.turn;
-  if (!turn.isActive || turn.activityUpdatedAt === undefined) return '';
-  const elapsed = nowMs.value - turn.activityUpdatedAt;
-  return elapsed >= 120_000 ? 'silentLong' : elapsed >= 30_000 ? 'silent' : '';
+function workingTickLive(row: ChatWorkingTimelineRow): boolean {
+  return !row.isWaiting && (row.startedAt !== null || row.turn.activityUpdatedAt !== undefined);
 }
 
-function workingLabel(row: ChatWorkingTimelineRow): string {
+function silenceLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
+  const turn = row.turn;
+  if (!turn.isActive || turn.activityUpdatedAt === undefined) return '';
+  const elapsed = nowMs - turn.activityUpdatedAt;
+  const key = elapsed >= 120_000 ? 'silentLong' : elapsed >= 30_000 ? 'silent' : '';
+  return key ? `· ${t(`aiAssistant.activity.${key}`)}` : '';
+}
+
+function workingLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
   if (row.phase === 'waiting') {
     return t('aiAssistant.activity.waiting');
   }
@@ -449,7 +430,7 @@ function workingLabel(row: ChatWorkingTimelineRow): string {
       pausedAt: row.pausedAt,
       clockOffsetMs: row.clockOffsetMs,
     },
-    nowMs.value,
+    nowMs,
   );
   if (elapsedMs !== null) {
     const duration = formatWorkingTimer(elapsedMs, locale.value);
