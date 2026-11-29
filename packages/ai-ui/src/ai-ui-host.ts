@@ -23,7 +23,7 @@ export interface GoalAIEditSurface {
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { GoalNativeEditSession } from '@memoflow/goal-client';
-import type { InjectionKey, Ref, ShallowRef } from 'vue';
+import type { InjectionKey, Ref } from 'vue';
 import type { PlatformLabelCatalog, PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { RouteLocationNormalized } from 'vue-router';
 import type {
@@ -112,8 +112,6 @@ export interface AiUiHost extends PlatformRendererHost {
   GOAL_SERVICE_KEY: InjectionKey<GoalClientPort>;
   TASK_SERVICE_KEY: InjectionKey<TaskClientPort>;
   REPOSITORY_SERVICE_KEY: InjectionKey<RepositoryClientPort>;
-  SHELL_COMPOSER_DENSITY_KEY: InjectionKey<Ref<ComposerDensity>>;
-  SHELL_COMPOSER_MOUNT_KEY: InjectionKey<ShallowRef<HTMLElement | null>>;
   COMPOSER_TEXTAREA_MAX_PX: number;
   useLabelCatalog(): PlatformLabelCatalog & {
     labels: Ref<LabelClientDTO[]>;
@@ -168,8 +166,6 @@ export let ASSISTANT_SURFACE_KEY: AiUiHost['ASSISTANT_SURFACE_KEY'];
 export let COMPOSER_TEXTAREA_MAX_PX: AiUiHost['COMPOSER_TEXTAREA_MAX_PX'];
 export let GOAL_SERVICE_KEY: AiUiHost['GOAL_SERVICE_KEY'];
 export let REPOSITORY_SERVICE_KEY: AiUiHost['REPOSITORY_SERVICE_KEY'];
-export let SHELL_COMPOSER_DENSITY_KEY: AiUiHost['SHELL_COMPOSER_DENSITY_KEY'];
-export let SHELL_COMPOSER_MOUNT_KEY: AiUiHost['SHELL_COMPOSER_MOUNT_KEY'];
 export let TASK_SERVICE_KEY: AiUiHost['TASK_SERVICE_KEY'];
 export function bindAiUiHost(host: AiUiHost): void {
   aiUiHost = host;
@@ -184,7 +180,5 @@ export function bindAiUiHost(host: AiUiHost): void {
   COMPOSER_TEXTAREA_MAX_PX = host.COMPOSER_TEXTAREA_MAX_PX;
   GOAL_SERVICE_KEY = host.GOAL_SERVICE_KEY;
   REPOSITORY_SERVICE_KEY = host.REPOSITORY_SERVICE_KEY;
-  SHELL_COMPOSER_DENSITY_KEY = host.SHELL_COMPOSER_DENSITY_KEY;
-  SHELL_COMPOSER_MOUNT_KEY = host.SHELL_COMPOSER_MOUNT_KEY;
   TASK_SERVICE_KEY = host.TASK_SERVICE_KEY;
 }

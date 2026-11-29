@@ -20,8 +20,6 @@ import {
   ASSISTANT_SURFACE_KEY,
   GOAL_SERVICE_KEY,
   REPOSITORY_SERVICE_KEY,
-  SHELL_COMPOSER_DENSITY_KEY,
-  SHELL_COMPOSER_MOUNT_KEY,
   TASK_SERVICE_KEY,
 } from '../di/keys';
 import { useTaskNativeSurface } from '../layouts/shell/useTaskNativeSurface';
@@ -53,8 +51,6 @@ export function installAiUiHost(): void {
     COMPOSER_TEXTAREA_MAX_PX,
     GOAL_SERVICE_KEY,
     REPOSITORY_SERVICE_KEY,
-    SHELL_COMPOSER_DENSITY_KEY,
-    SHELL_COMPOSER_MOUNT_KEY,
     TASK_SERVICE_KEY,
     canLeaveBusinessSurface,
     renderSafeMarkdown,

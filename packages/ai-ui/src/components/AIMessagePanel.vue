@@ -621,6 +621,18 @@
         </div>
       </div>
       <slot name="workflow-context" />
+      <!--
+        T3 Code timeline footer inset: the floating composer covers the bottom of
+        this scroll viewport, so the list reserves its measured height. The spacer
+        lives inside the observed content so the scroll anchoring pins to the end.
+      -->
+      <div
+        v-if="contentInsetEndAdjustment > 0"
+        aria-hidden="true"
+        class="shrink-0"
+        :style="{ height: `${contentInsetEndAdjustment}px` }"
+        data-testid="ai-timeline-composer-inset"
+      />
     </div>
   </div>
 </template>
@@ -684,10 +696,13 @@ const props = withDefaults(
     /** Show workflow decision/actions + artifact surface near the timeline. */
     showWorkflowSurface?: boolean;
     canCaptureKnowledge?: boolean;
+    /** Height of the floating composer that covers this viewport's bottom edge. */
+    contentInsetEndAdjustment?: number;
   }>(),
   {
     hasModels: true,
     showWorkflowSurface: false,
+    contentInsetEndAdjustment: 0,
   },
 );
 

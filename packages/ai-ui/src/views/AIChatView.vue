@@ -80,7 +80,7 @@
     </div>
 
     <section
-      class="@container/ai flex min-w-0 flex-1 flex-col overflow-hidden bg-[hsl(var(--surface-sunken))]"
+      class="@container/ai relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[hsl(var(--surface-sunken))]"
     >
       <!--
         T3 Code ChatHeader at 0b42e2e2: a single breadcrumb line on the chat canvas.
@@ -140,6 +140,7 @@
         v-show="!composerOnly"
         ref="messagePanelRef"
         :timeline="chatTimeline"
+        :content-inset-end-adjustment="composerInsetEnd"
         :show-workflow-surface="
           toolMode === 'goal-create' &&
           (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
@@ -304,13 +305,22 @@
       >
         {{ localAssistant.executionFailureMessage.value }}
       </p>
-      <Teleport
-        v-if="composerHostAvailable"
-        :to="shellComposerMount ?? 'body'"
-        :disabled="!shellComposerMount"
+      <!--
+        T3 Code floating composer: the chat column owns its input and the surface
+        rises over the bottom of the timeline. The timeline reserves the measured
+        height (contentInsetEndAdjustment) so the last message never hides under it.
+        `global-composer` stays the geometry probe e2e has always used.
+      -->
+      <div
+        v-if="composerHostVisible"
+        ref="composerDockRef"
+        data-testid="global-composer"
+        class="pointer-events-none z-20"
+        :class="composerOnly ? 'relative w-full' : 'absolute inset-x-0 bottom-0 pt-1.5 sm:pt-2'"
       >
         <AIFooterComposer
           ref="composerRef"
+          class="pointer-events-auto"
           v-model="chatMessage"
           :loading="chatLoading || goalAgentLoading || goalAgentResuming"
           :can-send="canSendMessage"
@@ -325,7 +335,6 @@
           :model-groups="modelGroups"
           :local-agent="runtimeChoice.runtimeKind === 'local_agent'"
           :selected-model-key="selectedModelKey"
-          :density="composerDensity"
           @send="handleComposerSend"
           @stop="stopGenerating"
           @select-model="selectModel"
@@ -356,13 +365,13 @@
             />
           </template>
         </AIFooterComposer>
-      </Teleport>
+      </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Menu, Plus } from '@lucide/vue';
@@ -376,8 +385,6 @@ import AITaskWorkflowPanel from '../components/AITaskWorkflowPanel.vue';
 import AIKnowledgeCapturePanel from '../components/AIKnowledgeCapturePanel.vue';
 import AIRuntimeUsageBadge from '../components/AIRuntimeUsageBadge.vue';
 import { aiUiHost } from '../ai-ui-host';
-import { SHELL_COMPOSER_DENSITY_KEY, SHELL_COMPOSER_MOUNT_KEY } from '../ai-ui-host';
-import { type ComposerDensity } from '../ai-ui-host';
 import { useAIChatView } from '../composables/useAIChatView';
 import { resolveSurfaceTitle } from '../composables/surfaceContext';
 import { inferWorkflowMode } from '../composables/workflowIntent';
@@ -392,46 +399,86 @@ const props = withDefaults(
   defineProps<{
     hideConversationSidebar?: boolean;
     composerOnly?: boolean;
+    /**
+     * The chat column is on screen. Focus layout hides the whole column
+     * (Issue #951), so the composer must not render an input whose turns have
+     * nowhere to land.
+     */
+    composerVisible?: boolean;
   }>(),
-  { hideConversationSidebar: false, composerOnly: false },
+  { hideConversationSidebar: false, composerOnly: false, composerVisible: true },
 );
 
-const shellComposerMountRef = inject(SHELL_COMPOSER_MOUNT_KEY, null);
-const shellComposerDensityRef = inject(SHELL_COMPOSER_DENSITY_KEY, null);
-const shellComposerMount = computed(() => shellComposerMountRef?.value ?? null);
-const shellStore = shellComposerMountRef ? aiUiHost.useAppShellStore() : null;
-const composerDensity = computed<ComposerDensity>(
-  () => shellComposerDensityRef?.value ?? 'comfortable',
-);
+const shellStore = aiUiHost.useAppShellStore();
 
 /**
- * Issue #951: 壳层只在普通布局提供 composer 宿主；宿主不存在（专注布局）时
- * 对话不再渲染输入框——消息流/审批卡/执行状态都留在隐藏的对话页里，单发输入
- * 只会得到「输出后自动暂停」。独立挂载（composerOnly 或无人注入宿主键）仍
- * 内联渲染，供预览等场景使用。
+ * Issue #951: the chat page owns the composer now. Focus layout hides the chat
+ * column, so the input disappears with it; the conversation, its stream and its
+ * draft stay in the still-mounted view and the input comes back on exit.
+ * `composerOnly` keeps the standalone inline preview usable.
  */
-const composerHostAvailable = computed(
-  () => props.composerOnly || !shellComposerMountRef || Boolean(shellComposerMount.value),
-);
+const composerHostVisible = computed(() => props.composerOnly || props.composerVisible);
 
 const messagePanelRef = ref<{ viewport?: HTMLElement | null } | null>(null);
 const composerRef = ref<{
   composerTextarea?: HTMLElement | null;
 } | null>(null);
 const composerControlsRef = ref<{ openModelPicker: () => void } | null>(null);
+const composerDockRef = ref<HTMLElement | null>(null);
 
 /**
- * Issue #951: 退出专注后输入框重新出现，壳层请求它直接接管焦点。宿主由壳在
- * 同一帧挂载，因此请求先挂起，等宿主出现后的渲染完成再聚焦。
+ * The floating composer covers the bottom of the timeline; publish its measured
+ * height so the timeline can reserve exactly that much end space. ResizeObserver
+ * reports the post-layout size and the value only changes on whole pixels, so a
+ * growing composer never makes the scroll anchoring jitter.
+ */
+const composerInsetEnd = ref(0);
+let composerResizeObserver: ResizeObserver | null = null;
+
+function measureComposerInset() {
+  const dock = composerDockRef.value;
+  if (!dock) {
+    composerInsetEnd.value = 0;
+    return;
+  }
+  const next = Math.ceil(dock.getBoundingClientRect().height);
+  if (next > 0 && next !== composerInsetEnd.value) composerInsetEnd.value = next;
+}
+
+watch(
+  composerDockRef,
+  (dock) => {
+    composerResizeObserver?.disconnect();
+    composerResizeObserver = null;
+    if (!dock || typeof ResizeObserver === 'undefined') {
+      measureComposerInset();
+      return;
+    }
+    composerResizeObserver = new ResizeObserver(measureComposerInset);
+    composerResizeObserver.observe(dock);
+    measureComposerInset();
+  },
+  { flush: 'post' },
+);
+
+onUnmounted(() => {
+  composerResizeObserver?.disconnect();
+  composerResizeObserver = null;
+});
+
+/**
+ * Issue #951: leaving focus remounts the input; the shell asks it to take focus
+ * so typing works immediately. The request can arrive before the composer is
+ * visible again, so it stays pending until the dock exists.
  */
 const composerFocusPending = ref(false);
 function requestComposerFocus() {
   composerFocusPending.value = true;
 }
 watch(
-  [shellComposerMount, composerFocusPending],
-  async ([host, pending]) => {
-    if (!host || !pending) return;
+  [composerHostVisible, composerFocusPending],
+  async ([visible, pending]) => {
+    if (!visible || !pending) return;
     composerFocusPending.value = false;
     await nextTick();
     composerRef.value?.composerTextarea?.focus();
@@ -453,7 +500,6 @@ const {
   getComposerTextarea: () => composerRef.value?.composerTextarea ?? null,
   getActiveSurface: () => {
     if (
-      !shellStore ||
       !shellStore.rightPanelOpen ||
       shellStore.panelSurface !== 'business' ||
       !shellStore.activeTab
@@ -649,7 +695,7 @@ watch([goalWorkflowRun, automatedGoalId, toolMode], (_current, [previousRun]) =>
   }
   lastOpenedGoalId.value = automatedGoalId.value;
   try {
-    shellStore?.openTab({
+    shellStore.openTab({
       module: 'goal',
       route: `/goals/${automatedGoalId.value}`,
       title: t('nav.capsule.goal'),

@@ -41,14 +41,16 @@ defineProps<{ density: ComposerDensity; dragging: boolean }>();
   }
 }
 .composer-host {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  box-shadow:
+    0 1px 2px hsl(var(--workspace-shadow) / 0.06),
+    0 18px 40px -28px hsl(var(--workspace-shadow) / 0.55);
 }
 .composer-host::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 1;
-  border: 1px solid hsl(var(--border-subtle));
+  border: 1px solid hsl(var(--border-strong) / 0.45);
   border-radius: inherit;
   pointer-events: none;
 }
@@ -57,6 +59,6 @@ defineProps<{ density: ComposerDensity; dragging: boolean }>();
   background: hsl(var(--primary) / 0.04);
 }
 :global(.dark .composer-host) {
-  box-shadow: none;
+  box-shadow: 0 18px 40px -28px hsl(var(--workspace-shadow) / 0.9);
 }
 </style>

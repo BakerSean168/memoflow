@@ -61,13 +61,6 @@ export const COMPOSER_SIDE_GAP = 28;
 export const COMPOSER_BOTTOM_GAP = 24;
 /** textarea 自动增高上限（约 5–6 行）。 */
 export const COMPOSER_TEXTAREA_MAX_PX = 168;
-/** split 下 AI 列宽低于此值时仅显示图标控件。 */
-export const COMPOSER_ICON_DENSITY_MAX = 480;
-/** split 下 AI 列宽低于此值时使用紧凑控件。 */
-export const COMPOSER_COMPACT_DENSITY_MAX = 640;
-
-export type ComposerDensity = 'comfortable' | 'compact' | 'icon';
-export type ComposerLayoutMode = 'inline' | 'floating';
 
 export interface PanelGeometryInput {
   viewportWidth: number;
@@ -184,15 +177,4 @@ export function computeComposerLayout(
   const width = Math.min(maxWidth, Math.max(0, safeHostWidth - 2 * sideGap));
   const left = hostLeft + (safeHostWidth - width) / 2;
   return { width, left };
-}
-
-/** 根据壳态与宿主宽度推导 Composer 控件密度。 */
-export function resolveComposerDensity(
-  hostWidth: number,
-  mode: ComposerLayoutMode,
-): ComposerDensity {
-  if (mode === 'floating') return 'compact';
-  if (hostWidth < COMPOSER_ICON_DENSITY_MAX) return 'icon';
-  if (hostWidth < COMPOSER_COMPACT_DENSITY_MAX) return 'compact';
-  return 'comfortable';
 }

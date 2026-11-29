@@ -9,7 +9,6 @@ import {
   computeComposerLayout,
   computePanelGeometry,
   panelWidthFromPointer,
-  resolveComposerDensity,
   resolveWorkspaceChromeMetrics,
   sidebarWidthFromPointer,
   workspaceChromeBudget,
@@ -190,17 +189,5 @@ describe('computeComposerLayout', () => {
     const layout = computeComposerLayout(1400, 0);
     expect(layout.width).toBe(COMPOSER_MAX);
     expect(layout.left).toBe((1400 - COMPOSER_MAX) / 2);
-  });
-});
-
-describe('resolveComposerDensity', () => {
-  it('uses compact density for floating focus host', () => {
-    expect(resolveComposerDensity(1200, 'floating')).toBe('compact');
-  });
-
-  it('uses icon density on narrow AI columns', () => {
-    expect(resolveComposerDensity(420, 'inline')).toBe('icon');
-    expect(resolveComposerDensity(560, 'inline')).toBe('compact');
-    expect(resolveComposerDensity(800, 'inline')).toBe('comfortable');
   });
 });

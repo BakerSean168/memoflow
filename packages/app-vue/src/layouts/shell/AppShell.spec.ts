@@ -99,7 +99,10 @@ const requestComposerFocus = vi.fn();
 
 const AIChatViewStub = defineComponent({
   name: 'AIChatView',
-  setup(_props, { expose }) {
+  props: {
+    composerVisible: { type: Boolean, default: true },
+  },
+  setup(props, { expose }) {
     expose({
       conversationList,
       conversationListLoading: false,
@@ -111,15 +114,11 @@ const AIChatViewStub = defineComponent({
       requestComposerFocus,
     });
 
-    return () => h('div', { 'data-testid': 'ai-chat-view' });
-  },
-});
-
-/** Host probe: the shell owns the composer slot, the view teleports into it. */
-const GlobalComposerStub = defineComponent({
-  name: 'GlobalComposer',
-  setup() {
-    return () => h('div', { 'data-testid': 'global-composer' });
+    return () =>
+      h('div', {
+        'data-testid': 'ai-chat-view',
+        'data-composer-visible': String(props.composerVisible),
+      });
   },
 });
 
@@ -399,7 +398,6 @@ async function mountShell(
         BusinessPanel,
         TodayOverviewPanel: TodayOverviewPanelStub,
         PanelErrorBoundary: passThrough('PanelErrorBoundary'),
-        GlobalComposer: GlobalComposerStub,
         UserSettingsView: UserSettingsViewStub,
       },
     },
@@ -419,21 +417,26 @@ describe('AppShell right-panel integration', () => {
     requestComposerFocus.mockClear();
   });
 
-  it('drops the AI composer host in focus and restores it with a focus request', async () => {
+  it('hides the chat composer in focus and restores it with a focus request', async () => {
     const { wrapper, store } = await mountShell('/goals');
     if (!store.rightPanelOpen) store.toggleRightPanel();
     await nextTick();
     const businessHost = wrapper.get('[data-testid="shell-business-pane-host"]')
       .element as HTMLElement;
     const aiView = wrapper.get('[data-testid="ai-chat-view"]').element;
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'true',
+    );
 
     store.toggleFocus();
     await nextTick();
     expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('focus');
-    // Issue #951: full-screen focus owns only the business surface — no input host,
-    // and no composer-sized padding reserved under the panel.
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(false);
+    // Issue #951: full-screen focus owns only the business surface — the chat
+    // column (and its composer) is hidden, with no composer-sized padding under
+    // the panel.
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'false',
+    );
     expect(businessHost.style.paddingBottom).toBe('');
     expect(requestComposerFocus).not.toHaveBeenCalled();
     // The running conversation is only hidden, never remounted or aborted.
@@ -442,7 +445,9 @@ describe('AppShell right-panel integration', () => {
     store.toggleFocus();
     await nextTick();
     expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('split');
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'true',
+    );
     // Leaving focus hands the returning input its focus, so typing works immediately.
     expect(requestComposerFocus).toHaveBeenCalledTimes(1);
   });
@@ -934,7 +939,9 @@ describe('AppShell right-panel integration', () => {
     // 1024 - docked sidebar 260 - chrome 8 = 756px 内容区 < AI 320 + 业务 520。
     expect(store.layout).toBe('focus');
     expect(store.layoutReason).toBe('viewport');
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'false',
+    );
     const toggle = wrapper.get('[data-testid="business-panel-focus-toggle"]');
     expect(toggle.attributes('aria-label')).toBe('Hide side panel');
 
@@ -946,7 +953,9 @@ describe('AppShell right-panel integration', () => {
     // 收起面板不改写用户布局偏好（旧行为会把 split 持久化后立刻回滚）。
     expect(store.layoutPreference).toBeNull();
     expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('chat');
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'true',
+    );
     wrapper.unmount();
   });
 
@@ -962,13 +971,17 @@ describe('AppShell right-panel integration', () => {
     expect(store.layout).toBe('focus');
     expect(store.layoutReason).toBe('user');
     expect(store.rightPanelOpen).toBe(true);
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'false',
+    );
 
     await wrapper.get('[data-testid="business-panel-focus-toggle"]').trigger('click');
     await nextTick();
     expect(store.layout).toBe('split');
     expect(store.layoutPreference).toBe('split');
-    expect(wrapper.find('[data-testid="global-composer"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
+      'true',
+    );
     wrapper.unmount();
   });
 

@@ -7,7 +7,7 @@ import type { GoalDraftCheckpointStore } from '@memoflow/goal-ui';
  * app-vue 中的 composables 通过 inject(KEY) 获取服务。
  */
 
-import type { InjectionKey, Ref, ShallowRef } from 'vue';
+import type { InjectionKey, Ref } from 'vue';
 import type { CloudAuthDesktopClientPort } from '@memoflow/cloud-auth-contracts';
 import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
@@ -118,14 +118,6 @@ export const DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<DesktopUpdateService> =
 export const DESKTOP_SYNC_STATUS_SERVICE_KEY: InjectionKey<DesktopSyncStatusService> = Symbol(
   'DesktopSyncStatusService',
 );
-
-/** Shell-owned Global Composer teleport mount (HTMLElement). */
-export const SHELL_COMPOSER_MOUNT_KEY: InjectionKey<ShallowRef<HTMLElement | null>> =
-  Symbol('ShellComposerMount');
-
-/** Shell-owned Global Composer density token. */
-export const SHELL_COMPOSER_DENSITY_KEY: InjectionKey<Ref<'comfortable' | 'compact' | 'icon'>> =
-  Symbol('ShellComposerDensity');
 
 /**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).

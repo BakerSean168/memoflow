@@ -19,7 +19,7 @@
  */
 import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
@@ -72,24 +72,16 @@ import TodayOverviewPanel from './TodayOverviewPanel.vue';
 import PanelErrorBoundary from './PanelErrorBoundary.vue';
 import { resolvePanelRouteIdentity } from './panel-cache-key';
 import { DialogDraftScopeKey } from './dialog-draft-store';
-import GlobalComposer from './GlobalComposer.vue';
 import CloudConnectionDialog from './CloudConnectionDialog.vue';
 import ProfileImportDialog from './ProfileImportDialog.vue';
 import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';
 import { UserSettingsView } from '@memoflow/setting-ui';
 import { useDesktopProfiles } from '../../shared/composables/useDesktopProfiles';
 import { z } from 'zod';
-import {
-  BUSINESS_HARD_MIN,
-  SIDEBAR_HARD_MIN,
-  resolveComposerDensity,
-  type ComposerDensity,
-} from './panel-geometry';
+import { BUSINESS_HARD_MIN, SIDEBAR_HARD_MIN } from './panel-geometry';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import {
-  SHELL_COMPOSER_DENSITY_KEY,
-  SHELL_COMPOSER_MOUNT_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
   MODULE_CAPSULES_KEY,
   PROFILE_EDITOR_INTENT_KEY,
@@ -201,40 +193,6 @@ const {
 // ── AI 常驻层（单实例；会话侧栏数据经 defineExpose 上浮） ──
 provide(ConversationSelectionKey, createConversationSelectionStore());
 const aiRef = ref<InstanceType<typeof AIChatView> | null>(null);
-
-// ── Global Composer host (§8)：壳拥有布局，AIChatView Teleport 真实输入 ──
-// 宿主只在普通布局存在；专注布局撤掉宿主，对话页随之不再提供输入框
-// （Issue #951：全屏只剩业务面板，不再有无法承接回合的半成品入口）。
-const shellComposerMount = shallowRef<HTMLElement | null>(null);
-const shellComposerDensity = ref<ComposerDensity>('comfortable');
-const workspaceMainRef = ref<HTMLElement | null>(null);
-const aiColumnRef = ref<HTMLElement | null>(null);
-const workspaceMainWidth = ref(0);
-const aiColumnWidth = ref(0);
-provide(SHELL_COMPOSER_MOUNT_KEY, shellComposerMount);
-provide(SHELL_COMPOSER_DENSITY_KEY, shellComposerDensity);
-
-function measureComposerHosts() {
-  if (typeof window === 'undefined') return;
-  workspaceMainWidth.value = workspaceMainRef.value?.clientWidth ?? 0;
-  aiColumnWidth.value = aiColumnRef.value?.clientWidth ?? 0;
-  shellComposerDensity.value = resolveComposerDensity(
-    aiColumnWidth.value || workspaceMainWidth.value,
-    'inline',
-  );
-}
-
-let hostResizeObserver: ResizeObserver | null = null;
-
-function bindHostResizeObserver() {
-  hostResizeObserver?.disconnect();
-  hostResizeObserver = null;
-  if (typeof ResizeObserver === 'undefined') return;
-  hostResizeObserver = new ResizeObserver(() => measureComposerHosts());
-  if (workspaceMainRef.value) hostResizeObserver.observe(workspaceMainRef.value);
-  if (aiColumnRef.value) hostResizeObserver.observe(aiColumnRef.value);
-  measureComposerHosts();
-}
 
 const conversationStatuses = computed(() => aiRef.value?.conversationStatuses ?? {});
 const conversations = computed<ConversationSummary[]>(
@@ -486,28 +444,14 @@ onBeforeUnmount(disposeResizeHandlers);
 onMounted(() => {
   onViewportGeometryChange();
   window.addEventListener('resize', onViewportGeometryChange);
-  bindHostResizeObserver();
-  window.addEventListener('resize', measureComposerHosts);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportGeometryChange);
-  window.removeEventListener('resize', measureComposerHosts);
-  hostResizeObserver?.disconnect();
-  hostResizeObserver = null;
-});
-
-// 侧栏折叠/改宽后重新派生有效面板宽（偏好不变，渲染层读 effectivePanelWidth）
-watch([showDockedSidebar, sidebarWidth, sidebarCollapsed, shellState, panelWidth], () => {
-  measureComposerHosts();
-});
-
-watch([workspaceMainRef, aiColumnRef], () => {
-  bindHostResizeObserver();
 });
 
 /**
- * 退出专注模式即回到普通布局：壳此时才重新提供宿主，这里请对话页在输入框
- * 落地后接管焦点，用户不必再点一下（Issue #951）。
+ * 退出专注模式即回到普通布局：对话页重新挂载自己的 composer，这里请它
+ * 在输入框落地后接管焦点，用户不必再点一下（Issue #951）。
  *
  * 弹窗（设置等）打开时焦点属于弹窗：窗口跨过 focus 阈值再恢复分栏只是
  * 几何变化，不能把焦点从用户正在操作的弹窗控件抢到弹窗后的输入框（#958）。
@@ -1002,11 +946,10 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
 
-      <!-- 中央区：AI 常驻层 + 业务面板 + GlobalComposer 宿主。
-           三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局不渲染
-           composer 宿主（Issue #951）。 -->
+      <!-- 中央区：AI 常驻层 + 业务面板。
+           三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局隐藏
+           整个对话列，composer 随对话页一起离开（Issue #951）。 -->
       <div
-        ref="workspaceMainRef"
         data-testid="shell-workspace-main"
         class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
         :class="shellState === 'focus' ? 'flex-col' : 'flex-row'"
@@ -1014,12 +957,15 @@ onBeforeUnmount(() => {
         <!-- AI 工作区（A/B 满列；C 隐藏列但实例保活） -->
         <div
           v-show="shellState !== 'focus'"
-          ref="aiColumnRef"
           data-testid="shell-ai-column"
           class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
-          <AIChatView ref="aiRef" class="min-h-0 w-full flex-1" hide-conversation-sidebar />
-          <GlobalComposer v-if="shellState !== 'focus'" />
+          <AIChatView
+            ref="aiRef"
+            class="min-h-0 w-full flex-1"
+            hide-conversation-sidebar
+            :composer-visible="shellState !== 'focus'"
+          />
         </div>
 
         <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
