@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { expect, within } from 'storybook/test';
 import type {
   AIWorkspaceRecentGoal,
   AIWorkspaceRecentKnowledgeNote,
@@ -152,4 +153,51 @@ export const CompactDensity: Story = {
 
 export const NoModels: Story = {
   args: { modelGroups: [], selectedModelKey: '' },
+};
+
+/**
+ * The chat column owns the composer now (Issue #1129 B4). It floats over the
+ * timeline bottom instead of occupying a docked strip, so this story mirrors the
+ * production dock: absolute bottom-0, pointer-events-none lane, glass surface.
+ */
+export const FloatingOverTimeline: Story = {
+  args: {
+    modelValue: 'Review the open pull request before the next focus switch.',
+    canSend: true,
+  },
+  render: (args) => ({
+    components: { AIFooterComposer },
+    setup() {
+      const draft = ref(args.modelValue);
+      return { args, draft };
+    },
+    template: `
+      <div class="relative h-[24rem] overflow-hidden rounded-xl bg-[hsl(var(--surface-sunken))]">
+        <div class="space-y-4 p-5 text-sm text-[hsl(var(--foreground-muted))]">
+          <p>Earlier turn content scrolls behind the floating composer.</p>
+          <p>The surface keeps the chat column's own background visible around it.</p>
+          <p>Its measured height is reserved at the end of the timeline.</p>
+        </div>
+        <div
+          data-testid="chat-composer-dock"
+          class="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
+        >
+          <AIFooterComposer
+            class="pointer-events-auto"
+            v-bind="args"
+            :model-value="draft"
+            @update:model-value="draft = $event"
+          />
+        </div>
+      </div>
+    `,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dock = canvas.getByTestId('chat-composer-dock');
+    const composer = canvas.getByTestId('ai-footer-composer');
+    await expect(dock.className).toContain('absolute');
+    await expect(dock.contains(composer)).toBe(true);
+    await expect(canvas.getByTestId('ai-composer-surface')).toBeVisible();
+  },
 };

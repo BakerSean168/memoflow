@@ -9,7 +9,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { defineComponent, h, nextTick, ref, type Ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AgentInstanceSchema } from '@memoflow/ai-contracts';
 import type { AIWorkflowRunView, AssistantRuntimeChoice } from '@memoflow/ai-contracts';
@@ -20,7 +20,6 @@ import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@ai-ui-test-host/platform/serve
 import type { UseAIChatSessionOptions } from './useAIChatSession';
 import { useAppShellStore } from '@ai-ui-test-host/layouts/shell/useAppShellStore';
 import {
-  SHELL_COMPOSER_MOUNT_KEY,
   AI_CONFIGURATION_REVISION_KEY,
   AI_AGENT_REGISTRY_KEY,
   AI_LOCAL_AGENT_KEY,
@@ -280,12 +279,12 @@ const AIFooterComposerProbe = defineComponent({
 });
 
 interface MountViewOptions {
-  /** Standalone composer preview (shell not hosting the slot). */
+  /** Standalone composer preview (chat column layout is not involved). */
   composerOnly?: boolean;
   /** Shell-hosted page hides its own conversation sidebar. */
   hideConversationSidebar?: boolean;
-  /** Shell-owned teleport host; parent mutates it to model layout changes. */
-  composerMount?: Ref<HTMLElement | null>;
+  /** Focus layout hides the chat column, so its composer unmounts. */
+  composerVisible?: boolean;
   /** Swap the auto-stub for a probe that exposes a real textarea. */
   composerProbe?: boolean;
   attachTo?: Element;
@@ -306,6 +305,7 @@ async function mountView(
     props: {
       composerOnly: options.composerOnly ?? true,
       hideConversationSidebar: options.hideConversationSidebar ?? false,
+      composerVisible: options.composerVisible ?? true,
     },
     global: {
       stubs: options.composerProbe
@@ -323,7 +323,6 @@ async function mountView(
         }),
       ],
       provide: {
-        [SHELL_COMPOSER_MOUNT_KEY as symbol]: options.composerMount ?? { value: null },
         ...extraProvide,
       },
     },
@@ -1419,12 +1418,12 @@ describe('conversation deletion confirmation', () => {
 });
 
 /**
- * Issue #951: focus layout only owns the business panel. The shell stops
- * providing a composer host there, so the conversation page must stop offering
- * an input whose turns (approval, follow-up, streaming output) have nowhere to
- * land — and it must hand focus back when the host returns.
+ * Issue #951: focus layout only owns the business panel. The chat page owns its
+ * composer now, but the shell hides the whole chat column in focus, so the input
+ * unmounts with it — it would have nowhere to land turns — and leaving focus
+ * remounts it with focus handed back.
  */
-describe('shell composer host across layouts', () => {
+describe('chat composer across layouts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fixture.confirm.mockReset();
@@ -1438,27 +1437,26 @@ describe('shell composer host across layouts', () => {
     fixture.session.runtimeChoice.value = { runtimeKind: 'builtin' };
   });
 
-  async function mountHostedView(initialHost: HTMLElement | null) {
+  async function mountHostedView(composerVisible: boolean) {
     const host = document.createElement('div');
     document.body.appendChild(host);
     onTestFinished(() => host.remove());
-    const composerMount = ref<HTMLElement | null>(initialHost);
     const view = await mountView(
       {},
       {
         composerOnly: false,
         hideConversationSidebar: true,
-        composerMount,
+        composerVisible,
         composerProbe: true,
         attachTo: host,
       },
     );
     await flushPromises();
-    return { ...view, composerMount, host };
+    return view;
   }
 
-  it('renders no composer while the shell provides no host (focus)', async () => {
-    const { wrapper } = await mountHostedView(null);
+  it('renders no composer while the chat column is hidden (focus)', async () => {
+    const { wrapper } = await mountHostedView(false);
 
     expect(wrapper.findComponent({ name: 'AIFooterComposer' }).exists()).toBe(false);
     // The conversation itself keeps living: only the orphaned input is gone.
@@ -1466,12 +1464,12 @@ describe('shell composer host across layouts', () => {
   });
 
   it('keeps an unsent draft across the layout switch', async () => {
-    const { wrapper, composerMount } = await mountHostedView(null);
+    const { wrapper } = await mountHostedView(false);
     fixture.session.chatMessage.value = 'draft across layouts';
     await nextTick();
     expect(wrapper.findComponent({ name: 'AIFooterComposer' }).exists()).toBe(false);
 
-    composerMount.value = document.createElement('div');
+    await wrapper.setProps({ composerVisible: true });
     await flushPromises();
 
     const composer = wrapper.findComponent({ name: 'AIFooterComposer' });
@@ -1480,12 +1478,12 @@ describe('shell composer host across layouts', () => {
     expect(fixture.session.chatMessage.value).toBe('draft across layouts');
   });
 
-  it('re-renders the composer and focuses it when the shell leaves focus', async () => {
-    const { wrapper, composerMount } = await mountHostedView(null);
+  it('re-renders the composer and focuses it when the chat column returns', async () => {
+    const { wrapper } = await mountHostedView(false);
     expect(wrapper.findComponent({ name: 'AIFooterComposer' }).exists()).toBe(false);
 
-    // The shell mounts its host and asks for focus in the same exit-focus step.
-    composerMount.value = document.createElement('div');
+    // The shell shows the column and asks for focus in the same exit-focus step.
+    await wrapper.setProps({ composerVisible: true });
     wrapper.vm.requestComposerFocus();
     await flushPromises();
 

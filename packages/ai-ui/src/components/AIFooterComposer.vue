@@ -1,6 +1,7 @@
 <template>
   <footer
-    class="global-composer-footer bg-[hsl(var(--surface-sunken))]"
+    ref="footerRef"
+    class="global-composer-footer"
     :class="footerPaddingClass"
     data-testid="ai-footer-composer"
   >
@@ -8,7 +9,7 @@
       <slot name="action-rail" />
 
       <AIFooterComposerSurface
-        :density="density"
+        :density="effectiveDensity"
         :dragging="dragging"
         @dragenter.prevent="dragging = true"
         @dragover.prevent="dragging = true"
@@ -166,7 +167,7 @@
           </button>
         </div>
 
-        <div class="relative" :class="density === 'comfortable' ? 'min-h-16' : 'min-h-10'">
+        <div class="relative" :class="effectiveDensity === 'comfortable' ? 'min-h-16' : 'min-h-10'">
           <span
             v-if="!modelValue"
             class="pointer-events-none absolute left-1 top-1 text-[13.5px] leading-6 text-[hsl(var(--foreground-subtle))]"
@@ -176,7 +177,7 @@
           <EditorContent
             :editor="editor"
             class="composer-editor text-[13.5px] leading-6 text-foreground"
-            :class="density === 'comfortable' ? 'min-h-16' : 'min-h-10'"
+            :class="effectiveDensity === 'comfortable' ? 'min-h-16' : 'min-h-10'"
             :style="{ '--composer-max-height': textareaMaxPx + 'px' }"
           />
         </div>
@@ -232,8 +233,8 @@
                 :title="t('aiAssistant.chatPage.emptyModelsHint')"
                 @click="$emit('open-settings')"
               >
-                <Settings2 class="h-4 w-4" :class="density === 'icon' ? '' : 'mr-1.5'" />
-                <span v-if="density !== 'icon'" class="text-xs">
+                <Settings2 class="h-4 w-4" :class="effectiveDensity === 'icon' ? '' : 'mr-1.5'" />
+                <span v-if="effectiveDensity !== 'icon'" class="text-xs">
                   {{ t('aiAssistant.chatPage.emptyModelsInline') }}
                 </span>
               </Button>
@@ -253,7 +254,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import AIFooterComposerSurface from './AIFooterComposerSurface.vue';
 import AIFooterComposerFooterControls from './AIFooterComposerFooterControls.vue';
 import AIFooterComposerPrimaryActions from './AIFooterComposerPrimaryActions.vue';
@@ -314,6 +315,7 @@ import type {
 } from '../composables/types';
 import { aiUiHost } from '../ai-ui-host';
 import { COMPOSER_TEXTAREA_MAX_PX, type ComposerDensity } from '../ai-ui-host';
+import { resolveComposerDensity } from '../composables/composerDensity';
 
 const props = withDefaults(
   defineProps<{
@@ -337,7 +339,6 @@ const props = withDefaults(
     density?: ComposerDensity;
   }>(),
   {
-    density: 'comfortable',
     attachments: () => [],
     contextEntities: () => [],
     recentGoals: () => [],
@@ -431,14 +432,44 @@ const canSubmit = computed(
     (props.modelValue.trim().length > 0 || props.attachments.length > 0),
 );
 
+/**
+ * The composer sits in the chat column now, so it derives its own control
+ * density from that column width. An explicit `density` (Storybook, focused
+ * previews) still wins.
+ */
+const footerRef = ref<HTMLElement | null>(null);
+const measuredDensity = ref<ComposerDensity>('comfortable');
+const effectiveDensity = computed<ComposerDensity>(() => props.density ?? measuredDensity.value);
+let densityObserver: ResizeObserver | null = null;
+
+function measureDensity() {
+  const width = footerRef.value?.clientWidth ?? 0;
+  if (width > 0) measuredDensity.value = resolveComposerDensity(width);
+}
+
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined') {
+    measureDensity();
+    return;
+  }
+  densityObserver = new ResizeObserver(measureDensity);
+  if (footerRef.value) densityObserver.observe(footerRef.value);
+  measureDensity();
+});
+
+onBeforeUnmount(() => {
+  densityObserver?.disconnect();
+  densityObserver = null;
+});
+
 const footerPaddingClass = computed(() => {
-  if (props.density === 'comfortable') return 'px-4 pb-3 pt-5 sm:px-6';
-  if (props.density === 'compact') return 'px-3 pb-2 pt-4';
+  if (effectiveDensity.value === 'comfortable') return 'px-4 pb-3 pt-5 sm:px-6';
+  if (effectiveDensity.value === 'compact') return 'px-3 pb-2 pt-4';
   return 'px-2 pb-2 pt-3';
 });
 
 const maxWidthClass = computed(() =>
-  props.density === 'comfortable' ? 'max-w-[52rem]' : 'max-w-none',
+  effectiveDensity.value === 'comfortable' ? 'max-w-[52rem]' : 'max-w-none',
 );
 
 function syncMentions(current: Editor) {

@@ -8,6 +8,7 @@ import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@ai-ui-test-host/locales/production-messages';
 import AIFooterComposer from './AIFooterComposer.vue';
+import { resolveComposerDensity } from '../composables/composerDensity';
 import type { AIWorkspaceRecentKnowledgeNote, ComposerContextEntity } from '../composables/types';
 import { semanticElevationClass } from '@ai-ui-test-host/shared/constants/semantic-elevation';
 
@@ -579,5 +580,15 @@ describe('AIFooterComposer (Global Composer input)', () => {
     await chipButton.trigger('click');
     expect(wrapper.emitted('remove-context-entity')?.[0]).toEqual(['goal', 'g1']);
     wrapper.unmount();
+  });
+});
+
+// Issue #1129 B4: the composer measures the chat column now; the shell no longer
+// supplies a density token.
+describe('composer density from the chat column width', () => {
+  it('keeps icon, compact and comfortable thresholds', () => {
+    expect(resolveComposerDensity(420)).toBe('icon');
+    expect(resolveComposerDensity(560)).toBe('compact');
+    expect(resolveComposerDensity(800)).toBe('comfortable');
   });
 });

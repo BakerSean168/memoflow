@@ -928,3 +928,38 @@ describe('disclosure reading anchor', () => {
     expect(resolveDisclosureRevealScrollDelta(80, 450, 0, 500)).toBe(0);
   });
 });
+
+// Issue #1129 B4: the floating composer covers the viewport bottom; the timeline
+// reserves its measured height at the end of the observed log lane.
+describe('floating composer end inset', () => {
+  it('reserves the composer height after the last timeline row', () => {
+    const wrapper = mount(AIMessagePanel, {
+      props: {
+        toolMode: 'chat',
+        timeline: [{ id: 'answer', role: 'assistant', status: 'success', content: 'Done.' }],
+        contentInsetEndAdjustment: 132,
+      },
+      global: { plugins: [i18n] },
+    });
+    const inset = wrapper.get('[data-testid="ai-timeline-composer-inset"]');
+    expect((inset.element as HTMLElement).style.height).toBe('132px');
+    expect(inset.attributes('aria-hidden')).toBe('true');
+    // Last child of the observed lane: a height change triggers the scroll
+    // anchoring's ResizeObserver and keeps the end pinned.
+    const log = wrapper.get('[role="log"]');
+    expect(log.element.lastElementChild).toBe(inset.element);
+    wrapper.unmount();
+  });
+
+  it('omits the inset when the composer is not floating over the timeline', () => {
+    const wrapper = mount(AIMessagePanel, {
+      props: {
+        toolMode: 'chat',
+        timeline: [{ id: 'answer', role: 'assistant', status: 'success', content: 'Done.' }],
+      },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.find('[data-testid="ai-timeline-composer-inset"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
