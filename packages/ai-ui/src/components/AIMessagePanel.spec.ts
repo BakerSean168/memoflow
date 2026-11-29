@@ -8,6 +8,8 @@ import { semanticElevationClass } from '@ai-ui-test-host/shared/constants/semant
 import enAI from '@ai-ui-test-host/locales/en-US/aiAssistant';
 import zhAI from '@ai-ui-test-host/locales/zh-CN/aiAssistant';
 import { setItemRunTiming } from '../composables/agentActivity';
+import { isTallEnoughToFold } from '../composables/useUserMessageFold';
+import { setProductTimePreferences } from '@ai-ui-test-host/shared/utils/product-time';
 import type { ChatItem } from '../composables/types';
 import { resolveDisclosureRevealScrollDelta } from '../composables/useTimelineScrollAnchoring';
 
@@ -38,6 +40,8 @@ const i18n = createI18n({
           chat: {
             you: 'You',
             assistant: 'Assistant',
+            aborted: 'Stopped',
+            sendFailed: 'Send failed',
           },
         },
         chatPage: {
@@ -56,7 +60,9 @@ const i18n = createI18n({
           message: {
             copy: 'Copy',
             copied: 'Copied',
-            edit: 'Edit message',
+            copyPromptLink: 'Copy prompt link',
+            showFullMessage: 'Show full message',
+            showLess: 'Show less',
             yesterdayAt: 'yesterday at {time}',
           },
           tools: {
@@ -474,7 +480,12 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
     expect(wrapper.find('[data-testid="ai-welcome-state"]').exists()).toBe(false);
   });
 
-  it('renders live image attachments as media and reveals time, edit and copy on hover', async () => {
+  it('renders live image attachments as media and reveals time, copy and prompt link on hover', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
     const createdAt = Date.now();
     const wrapper = mount(AIMessagePanel, {
       props: {
@@ -507,9 +518,13 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
     expect(
       wrapper.get('[data-testid="ai-user-message-time"]').text().trim().length,
     ).toBeGreaterThan(0);
-    await wrapper.get('[data-testid="ai-user-message-edit"]').trigger('click');
-    expect(wrapper.emitted('edit-message')?.[0]).toEqual(['What is in this screenshot?']);
+    // The edit affordance was removed with the user's ruling; copy stays.
+    expect(wrapper.find('[data-testid="ai-user-message-edit"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="ai-user-message-copy"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="ai-user-message-prompt-link"]').trigger('click');
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const promptLink = new URL(String(writeText.mock.calls[0]![0]));
+    expect(promptLink.searchParams.get('prompt')).toBe('What is in this screenshot?');
     expect(wrapper.get('[data-testid="ai-message-time"]').text().trim().length).toBeGreaterThan(0);
     expect(wrapper.get('[data-testid="ai-message-actions"]').classes()).toContain('min-h-6');
     wrapper.unmount();
@@ -741,11 +756,149 @@ describe('Assistant inline tool decisions', () => {
     expect(wrapper.find('[data-testid="ai-agent-phase"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(false);
 
-    // User message hover/focus copy action works
+    // User message hover/focus copy action works. The grouped message renders a
+    // side-floating copy beside its bubble plus the inline fallback.
     const userCopies = wrapper.findAll('[data-testid="ai-user-message-copy"]');
-    expect(userCopies).toHaveLength(2);
+    expect(userCopies).toHaveLength(3);
+    expect(wrapper.findAll('[data-testid="ai-user-message-meta-float"]')).toHaveLength(1);
     await userCopies[0]!.trigger('click');
     expect(writeText).toHaveBeenCalledWith('First prompt');
+    wrapper.unmount();
+  });
+});
+
+function setProductTimeStyle(timeStyle: '12h' | '24h') {
+  setProductTimePreferences({
+    presentation: {
+      theme: 'auto',
+      language: 'en-US',
+      accent: 'brand-gold',
+      lightAccent: 'brand-gold',
+      darkAccent: 'brand-gold',
+    },
+    regional: { timeZone: 'UTC', dateStyle: 'medium', timeStyle, weekStartsOn: 1 },
+  });
+}
+
+describe('message timestamps', () => {
+  afterEach(() => setProductTimeStyle('24h'));
+
+  function mountUserMessage(createdAt: number) {
+    return mount(AIMessagePanel, {
+      props: {
+        timeline: [
+          { id: 'user-time', role: 'user', content: 'timed', status: 'success', createdAt },
+        ],
+        toolMode: 'chat',
+      },
+      global: { plugins: [i18n] },
+    });
+  }
+
+  it('applies 12/24-hour changes immediately and keeps the full timestamp in the tooltip', async () => {
+    setProductTimeStyle('24h');
+    const createdAt = Date.now();
+    const wrapper = mountUserMessage(createdAt);
+    const time = wrapper.get('[data-testid="ai-user-message-time"]');
+    expect(time.text().trim()).toMatch(/^\d{2}:\d{2}$/);
+    expect(time.attributes('title')).toContain(String(new Date(createdAt).getUTCFullYear()));
+
+    setProductTimeStyle('12h');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="ai-user-message-time"]').text().trim()).toMatch(/(AM|PM)$/);
+    wrapper.unmount();
+  });
+
+  it('shows yesterday and dated prefixes for older messages', () => {
+    setProductTimeStyle('24h');
+    const yesterday = mountUserMessage(Date.now() - 86_400_000);
+    expect(yesterday.get('[data-testid="ai-user-message-time"]').text()).toMatch(
+      /^yesterday at \d{2}:\d{2}$/,
+    );
+    yesterday.unmount();
+
+    const older = mountUserMessage(Date.now() - 3 * 86_400_000);
+    const olderText = older.get('[data-testid="ai-user-message-time"]').text();
+    expect(olderText).not.toMatch(/^yesterday/);
+    expect(olderText).toMatch(/\d{2}:\d{2}$/);
+    older.unmount();
+  });
+});
+
+describe('long user message fold', () => {
+  it('folds only when the unclipped body is at least twice the clipped height', () => {
+    expect(isTallEnoughToFold(351, 16)).toBe(false);
+    expect(isTallEnoughToFold(352, 16)).toBe(true);
+  });
+
+  it('collapses a long message and expands it from the toggle', async () => {
+    class FakeResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        this.callback(
+          [{ borderBoxSize: [{ blockSize: 400, inlineSize: 600 }] } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const wrapper = mount(AIMessagePanel, {
+      props: {
+        timeline: [
+          {
+            id: 'user-long',
+            role: 'user',
+            content: Array.from({ length: 40 }, (_, index) => `Line ${index}`).join('\n'),
+            status: 'success',
+          },
+        ],
+        toolMode: 'chat',
+      },
+      global: { plugins: [i18n] },
+    });
+    await wrapper.vm.$nextTick();
+    const body = wrapper.get('[data-testid="ai-user-message-body"]');
+    expect(body.attributes('data-collapsible')).toBe('true');
+    expect(body.attributes('data-collapsed')).toBe('true');
+    expect(body.classes()).toContain('max-h-44');
+    await wrapper.get('[data-testid="ai-user-message-fold-toggle"]').trigger('click');
+    expect(body.attributes('data-collapsed')).toBe('false');
+    expect(body.classes()).not.toContain('max-h-44');
+    vi.unstubAllGlobals();
+    wrapper.unmount();
+  });
+});
+
+describe('assistant terminal status', () => {
+  it.each([
+    ['interrupted', 'Interrupted', true],
+    ['error', 'Failed', true],
+    ['success', '', false],
+  ] as const)('renders %s status badge semantics', (status, label, visible) => {
+    const wrapper = mount(AIMessagePanel, {
+      props: {
+        timeline: [
+          {
+            id: `assistant-${status}`,
+            role: 'assistant',
+            content: 'Something happened',
+            status,
+          },
+        ],
+        toolMode: 'chat',
+      },
+      global: { plugins: [i18n] },
+    });
+    const badges = wrapper.findAll('[data-testid="ai-assistant-status-badge"]');
+    if (!visible) {
+      expect(badges).toHaveLength(0);
+    } else {
+      expect(badges).toHaveLength(1);
+      expect(badges[0]!.text()).toBe(label);
+      expect(badges[0]!.attributes('data-status')).toBe(status);
+    }
     wrapper.unmount();
   });
 });

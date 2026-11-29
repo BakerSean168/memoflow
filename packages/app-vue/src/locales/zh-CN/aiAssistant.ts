@@ -247,7 +247,9 @@ export default {
     message: {
       copy: '复制',
       copied: '已复制',
-      edit: '编辑消息',
+      copyPromptLink: '复制提示词链接',
+      showFullMessage: '展开全文',
+      showLess: '收起',
       yesterdayAt: '昨天 {time}',
     },
     context: {

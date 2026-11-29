@@ -155,7 +155,6 @@
         @native-response="respondNativeRequest"
         @ask-user-answer="answerAskUser"
         @ask-user-cancel="cancelAskUser"
-        @edit-message="editUserMessage"
       >
         <template #workflow-surface>
           <section
@@ -382,6 +381,7 @@ import { type ComposerDensity } from '../ai-ui-host';
 import { useAIChatView } from '../composables/useAIChatView';
 import { resolveSurfaceTitle } from '../composables/surfaceContext';
 import { inferWorkflowMode } from '../composables/workflowIntent';
+import { PROMPT_LINK_MAX_PROMPT_LENGTH } from '../composables/promptLink';
 import type { ConversationSummary, WorkflowMode } from '../composables/types';
 
 const { t } = useI18n();
@@ -693,14 +693,28 @@ function stopGenerating() {
 }
 
 /**
- * T3 Code's user message actions include an edit affordance. MemoFlow has no
- * turn revert, so editing restores the text into the composer for resubmission.
+ * T3 Code's user message actions include a copyable prompt link. MemoFlow has no
+ * hosted thread link, so the link targets a fresh chat whose composer receives
+ * the prompt from the `prompt` query parameter.
  */
-function editUserMessage(content: string) {
-  if (!content.trim()) return;
-  chatMessage.value = content;
-  void nextTick(() => composerRef.value?.composerTextarea?.focus());
-}
+watch(
+  () => route.query.prompt,
+  async (prompt) => {
+    if (
+      typeof prompt !== 'string' ||
+      !prompt.trim() ||
+      prompt.length > PROMPT_LINK_MAX_PROMPT_LENGTH
+    ) {
+      return;
+    }
+    await startNewConversation('chat');
+    chatMessage.value = prompt;
+    const query = { ...route.query };
+    delete query.prompt;
+    void router.replace({ path: route.path, query });
+  },
+  { immediate: true },
+);
 
 async function handleComposerSend() {
   if (chatLoading.value || goalAgentLoading.value || goalAgentResuming.value) return;
