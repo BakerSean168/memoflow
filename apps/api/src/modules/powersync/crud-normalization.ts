@@ -36,12 +36,22 @@ export const JSON_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   ai_knowledge_index_entries: new Set(['keywords', 'embedding', 'chunks', 'metadata']),
 };
 
+/**
+ * Boolean columns on tables that flow through the generic PowerSync CRUD
+ * upload. Desktop SQLite stores booleans as INTEGER and sends 1/0, which Prisma
+ * rejects for a `Boolean` column with a validation error that is not isolatable
+ * per row — the whole upload batch fails (#1142). Every Boolean column that a
+ * PowerSync-writable table exposes must be listed here; keep this in sync with
+ * `packages/database/prisma/schema/*.prisma`.
+ */
 export const BOOLEAN_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   routine_definitions: new Set(['enabled']),
   routine_preferences: new Set(['global_enabled']),
   routine_profiles: new Set(['enabled']),
   routine_profile_memberships: new Set(['enabled']),
   notifications: new Set(['is_read']),
+  scheduled_invocations: new Set(['retry_enabled']),
+  invocation_attempts: new Set(['failure_retryable']),
 };
 
 function snakeToCamel(key: string): string {
