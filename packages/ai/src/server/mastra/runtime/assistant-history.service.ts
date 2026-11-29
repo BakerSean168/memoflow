@@ -7,6 +7,7 @@ import {
   AssistantRunOutcomeSchema,
   type AssistantApprovalReceipt,
   type AssistantRunOutcome,
+  type AssistantToolActivityView,
   type AssistantRuntimeHistoryView,
 } from '@memoflow/ai-contracts';
 import { compareHistoryTimestamps } from '../../../shared/history-order';
