@@ -1,4 +1,4 @@
-import { onUnmounted, provide, ref } from 'vue';
+import { onUnmounted, provide, ref, type Component } from 'vue';
 import { Toaster } from 'vue-sonner';
 import { _getConfirmState, _resolveConfirm } from '@memoflow/ui-vue-shadcn';
 import GlobalConfirmDialog from '../../shared/components/GlobalConfirmDialog.vue';
@@ -108,7 +108,16 @@ export type SettingsPageOptions = {
   external?: ReturnType<typeof externalAgents> | false;
 };
 
-export function renderSettingsPage(options: SettingsPageOptions = {}) {
+/**
+ * Explicit return type keeps `Toaster`'s props (and vue-sonner's unexported
+ * `ToastOptions`) out of the emitted declaration; the components record only
+ * needs the public `Component` shape.
+ */
+export function renderSettingsPage(options: SettingsPageOptions = {}): {
+  components: Record<string, Component>;
+  setup: () => { initialTab: string };
+  template: string;
+} {
   return {
     components: { UserSettingsView, GlobalConfirmDialog, Toaster },
     setup() {

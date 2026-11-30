@@ -762,9 +762,9 @@ describe('Assistant inline tool decisions', () => {
 
     // 2 grouped user messages + 1 aggregated assistant turn = 3 articles
     expect(wrapper.findAll('article')).toHaveLength(3);
-    expect(wrapper.get('[data-testid="ai-tool-approval"]').text()).toContain('Create a routine');
-    // The settled turn folds its tool work behind "Worked for" with the duration
-    // inside the same click target; the approval card and the reply stay visible.
+    // T3 folds a settled turn's work — settled approvals included — behind
+    // "Worked for"; the reply itself and the fold sentence stay visible.
+    expect(wrapper.find('[data-testid="ai-tool-approval"]').exists()).toBe(false);
     const fold = wrapper.get('[data-testid="ai-agent-phase"]');
     expect(fold.text()).toBe('Worked for 3.5s');
     expect(fold.attributes('aria-label')).toBe('Worked for 3.5s');
@@ -772,13 +772,17 @@ describe('Assistant inline tool decisions', () => {
     expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('All set.');
 
-    // Clicking the fold restores the turn's original row order in place.
+    // Clicking the fold restores the turn's work behind its tool group.
     await fold.trigger('click');
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get('[data-testid="ai-work-group-toggle"]').text()).toContain('3 tool calls');
+    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
+    expect(wrapper.get('[data-testid="ai-tool-approval"]').text()).toContain('Create a routine');
     const toolRows = wrapper.findAll('[data-testid="ai-tool-history"]');
-    expect(toolRows).toHaveLength(2);
-    expect(toolRows[0]!.text()).toContain('Searched knowledge');
-    expect(toolRows[1]!.text()).toContain('Edited routine');
+    expect(toolRows).toHaveLength(3);
+    expect(toolRows[0]!.text()).toContain('Create a routine');
+    expect(toolRows[1]!.text()).toContain('Searched knowledge');
+    expect(toolRows[2]!.text()).toContain('Edited routine');
     // Expanding is stable across re-renders: a props refresh keeps it open.
     await wrapper.setProps({ timeline: [...wrapper.props('timeline')] });
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-expanded')).toBe('true');
@@ -1114,7 +1118,7 @@ describe('conversation find', () => {
     vi.unstubAllGlobals();
     expect(
       collectThreadFindMatches(
-        [{ rowId: 'a', turnKey: 't', groupId: null, texts: ['Needle needle'] }],
+        [{ rowId: 'a', runId: 't', groupId: null, texts: ['Needle needle'] }],
         'NEEDLE',
       ),
     ).toHaveLength(2);

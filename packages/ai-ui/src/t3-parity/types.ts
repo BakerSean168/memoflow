@@ -4,8 +4,9 @@
  * Source: T3 Code `59c38681cac474c9e627559c501ee8d7d59e6ed5`,
  * `apps/web/src/components/chat/MessagesTimeline.logic.ts` and the
  * `session-logic` / `contracts` types it consumes. MemoFlow keeps its own
- * canonical item contract; this module is the T3-parity projection input and
- * is not wired into the live UI by this slice.
+ * canonical item contract; `chat-items-to-timeline.ts` is the only adapter from
+ * `ChatItem` into these types, and the timeline components read the resulting
+ * rows.
  */
 
 export type RunId = string;

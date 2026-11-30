@@ -891,7 +891,7 @@ original disclosure assertion; it is not a green equivalence claim.
 
 ## 八、#1165 P3 切片 A：时间线投影逻辑移植（dev 侧）
 
-本节记录 P3 第一刀：只移植 T3 时间线**投影逻辑**及其逻辑测试，不接线、不删旧投影。生产组件仍走 `agentActivity.ts`，因此 F1 的可见排版与 X09–X19 的退出状态不变；本模块是后续唯一投影的候选实现，不是已接管证据。
+本节记录 P3 第一刀：只移植 T3 时间线**投影逻辑**及其逻辑测试。该刀当时不接线、不删旧投影；接线与退出见 §九，现行生产组件已改为消费本节产出的 rows。
 
 ### 8.1 基准与交付范围
 
@@ -904,7 +904,7 @@ original disclosure assertion; it is not a green equivalence claim.
   - `baseline-trace.parity.spec.ts`：账本基线 research trace 的跨边界检查。
   - `UPSTREAM.md`：固定 SHA、三个源文件 sha256、MIT 许可与移植范围。
 - `THIRD_PARTY_NOTICES.md` 增加本次固定 SHA 与模块路径的 MIT 归属。
-- 未改 `agentActivity.ts`、`AIActivityTimeline.vue`、`AIWorkEntryRow.vue` 或任何旧投影消费者；未删除旧代码。组件接线、WorkEntry/WorkGroup 视图与 F1 外观仍属后续 P3。
+- 该刀未改 `agentActivity.ts`、`AIActivityTimeline.vue`、`AIWorkEntryRow.vue` 或任何旧投影消费者；组件接线、WorkEntry/WorkGroup 视图与 F1 外观留给后续 P3（已完成，见 §九）。
 
 ### 8.2 逐函数映射
 
@@ -1065,3 +1065,65 @@ Pi 独立上游运行已通过；Claude/ACP 独立运行、三驱动全量分段
 这次失败修复可交付，不能据此关闭 #1165 或将上述差异静默视作允许差异。
 
 > > > > > > > origin/main
+
+## 九、#1165 P3 切片 B：组件接线与旧投影退出
+
+### 9.1 单一投影管线
+
+`ChatItem[]`（唯一权威 item 契约）经 `packages/ai-ui/src/t3-parity/chat-items-to-timeline.ts`
+适配为 T3 `TimelineEntry[]` 与 `MessagesTimelineRowsInput`，再由
+`deriveMessagesTimelineRows` 产出 `MessagesTimelineRow[]`。适配器是唯一读取
+`ChatItem` 的投影边界，其余渲染层只消费 rows：
+
+- `AIMessagePanel.vue`：一次投影得到用户/助手 `message` 行与活动行；
+  `assistant-meta` 语义由 `showAssistantMeta` 决定，不再另建行。
+- `AIActivityTimeline.vue`：按行类型渲染 `working`、`thinking`、`work-live`、
+  `work-toggle`、`work`、`viewed-images`、`turn-fold`、`attempt-fold`、
+  `context-compaction`。
+- `AIWorkEntryRow.vue`：只接受 `WorkLogEntry`；`AIApprovalCard.vue` 承担审批卡。
+
+### 9.2 组件映射（T3 → MemoFlow）
+
+| T3 组件                                 | MemoFlow                                        | 说明                                   |
+| --------------------------------------- | ----------------------------------------------- | -------------------------------------- |
+| `MessagesTimeline.tsx` 行分发           | `AIMessagePanel.vue` + `AIActivityTimeline.vue` | 消息行留在面板，活动行集中在时间线组件 |
+| `TimelineWorkEntryRow.tsx`              | `AIWorkEntryRow.vue`                            | 状态图标、失败容器、详情折叠、时间戳   |
+| `TimelineWorkGroupRows.tsx` 的 toggle   | `AIActivityTimeline.vue` `work-toggle`          | 组摘要/计数/失败标记来自投影字段       |
+| `TimelineWorkGroupRows.tsx` 的 thinking | `AIActivityTimeline.vue` `thinking`             | 带 groupId 时可点击展开失败组          |
+| `TurnFoldTimelineRow`                   | `turn-fold` 行                                  | 折叠句与耗时同一可点击目标             |
+| `WorkingTimelineRow`                    | `working` 行                                    | 计时、静默提示、等待态                 |
+| `ApprovalText`                          | `AIApprovalCard.vue`                            | 仅文案与主题沿用 MemoFlow              |
+
+主题色和语义令牌沿用 MemoFlow；投影产生的英文模板经 `createParityResolver`
+映射到 MemoFlow i18n，未命中的模板保留 T3 文案。
+
+### 9.3 切换点
+
+1. `AIMessagePanel.vue` 的行来源：`deriveChatTimelineRows` → `deriveChatTimelineRowsFromItems`。
+2. 面板折叠状态由 `turnKey` 改为 `runId`；查找定位同样按 run/组展开。
+3. `AIActivityTimeline.vue` 的渲染输入：`ChatTimelineRow[]` → `MessagesTimelineRow[]`，
+   仅保留单条 item 的内部投影作为预览入口。
+4. `AIWorkEntryRow.vue` 的输入：`AgentActivityRecord | WorkLogEntry` → `WorkLogEntry`。
+5. `threadFind.ts` 的匹配键：`turnKey` → `runId`（语义即 run）。
+
+### 9.4 退出清单
+
+| 退出项                                                                                        | 动作             | 证据                                                        |
+| --------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| 旧投影算法 `deriveChatTimelineRows` / `deriveTimelineRowsFromTurn` / `buildAssistantTurn`     | 删除             | `grep -rn "deriveChatTimelineRows("` = 0                    |
+| 旧行契约 `ChatTimelineRow` 及 `ChatTurnFoldRow`、`ChatWorkRow`、`AssistantTurnTimelineRow` 等 | 删除             | `grep -rn "\bChatTimelineRow\b"` = 0；`ChatTurnFoldRow` = 0 |
+| 旧 item 状态视图 `projectAgentActivity` / `AgentActivityRecord`                               | 删除             | 同上两符号 = 0                                              |
+| 旧分组/聚合 `classifyToolSummaryKind` / `aggregateTurnRecords`                                | 删除             | 各 0                                                        |
+| 旧行类型 `work-live`/`work-toggle`/`approval`/`system-divider` 的 MemoFlow 专属形态           | 删除，改用 T3 行 | `kind === 'approval'` = 0                                   |
+| 旧 `turnKey` 命名                                                                             | 改为 `runId`     | `grep -rn "turnKey" packages/ai-ui/src` = 0                 |
+
+`agentActivity.ts` 只保留运行计时、时长格式化、共享秒针与等待判定，不再产出任何行。
+
+### 9.5 验证与遗留
+
+- 定向：`AIActivityTimeline.spec.ts`、`AIMessagePanel.spec.ts`、`agentActivity.spec.ts`、
+  `useAssistantStream.spec.ts`、`useConversationProjection.spec.ts` 全部通过；
+  `t3-parity/*.parity.spec.ts` 20 项通过（未改 oracle/上游断言）。
+- 组件测试按 T3 的两级披露更新：展开折叠后再展开工具组；停止徽标与失败恢复沿用原断言。
+- 遗留（未验证）：`proposed-plan`、`html-render`、`mcp-app`、`sent-message`、`event`
+  五类行无法由 MemoFlow 现有 item 产生，组件未实现其视图；接入前需单独评审。

@@ -1,11 +1,32 @@
 <template>
   <div
-    v-if="activityRows.length"
+    v-if="activityRows.length || stoppedBadge"
     class="min-w-0 space-y-1 text-xs text-muted-foreground"
     data-testid="ai-agent-activity"
   >
+    <!-- Settled turn fold (Worked for / You stopped this response) -->
+    <div
+      v-if="stoppedBadge"
+      class="flex min-w-0 items-center gap-2 px-1 py-0.5"
+      data-testid="ai-turn-status"
+    >
+      <span
+        class="inline-flex items-center rounded-full border border-border/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-muted-foreground"
+        data-testid="ai-turn-status-badge"
+      >
+        {{ stoppedBadge.label }}
+      </span>
+      <span
+        v-if="stoppedBadge.elapsedMs !== null"
+        class="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground/80"
+        data-testid="ai-turn-elapsed"
+      >
+        {{ formatDuration(stoppedBadge.elapsedMs, locale) }}
+      </span>
+    </div>
+
     <template v-for="row in activityRows" :key="row.id">
-      <!-- Settled turn fold (Worked for / You stopped this response / Failed / Interrupted) -->
+      <!-- Settled turn fold: the label carries its own duration, as in T3. -->
       <div v-if="row.kind === 'turn-fold'" class="border-b border-border/60 pb-2 pt-0.5">
         <div class="flex min-w-0 items-center gap-1">
           <Button
@@ -13,10 +34,10 @@
             variant="ghost"
             size="sm"
             :aria-expanded="row.expanded"
-            :aria-label="foldAriaLabel(row)"
+            :aria-label="foldLabel(row)"
             data-testid="ai-agent-phase"
             class="flex h-auto min-w-0 cursor-pointer select-none items-center gap-1 px-1 py-0.5 text-sm font-normal leading-relaxed text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&_svg]:size-3.5"
-            @click="emitToggleTurn(row.turnKey, row.expanded)"
+            @click="emitToggleRun(row.runId, row.expanded)"
           >
             <span class="min-w-0 truncate">{{ foldLabel(row) }}</span>
             <ChevronDown v-if="row.expanded" class="size-3.5 shrink-0" aria-hidden="true" />
@@ -24,7 +45,7 @@
           </Button>
         </div>
         <p
-          v-if="recoveryVisible(row.turn)"
+          v-if="recoveryVisible(row.runId)"
           class="px-1 pt-0.5 text-xs text-muted-foreground"
           data-testid="ai-agent-recovery"
         >
@@ -32,26 +53,22 @@
         </p>
       </div>
 
-      <!-- Settled turn that stays unfolded: a stop or business interruption is a status badge -->
-      <div
-        v-else-if="row.kind === 'turn-status'"
-        class="flex min-w-0 items-center gap-2 px-1 py-0.5"
-        data-testid="ai-turn-status"
+      <!-- Superseded attempt fold -->
+      <Button
+        v-else-if="row.kind === 'attempt-fold'"
+        type="button"
+        variant="ghost"
+        size="sm"
+        :aria-expanded="row.expanded"
+        :aria-label="row.label"
+        data-testid="ai-agent-phase"
+        class="flex h-auto w-full min-w-0 cursor-pointer items-center justify-start gap-1 px-1 py-0.5 text-sm font-normal leading-relaxed text-muted-foreground hover:bg-transparent hover:text-foreground"
+        @click="emitToggleRun(row.runId, row.expanded)"
       >
-        <span
-          class="inline-flex items-center rounded-full border border-border/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-muted-foreground"
-          data-testid="ai-turn-status-badge"
-        >
-          {{ turnStatusLabel(row) }}
-        </span>
-        <span
-          v-if="row.elapsedMs !== null"
-          class="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground/80"
-          data-testid="ai-turn-elapsed"
-        >
-          {{ formatDuration(row.elapsedMs, locale) }}
-        </span>
-      </div>
+        <span class="min-w-0 truncate">{{ row.label }}</span>
+        <ChevronDown v-if="row.expanded" class="size-3.5 shrink-0" aria-hidden="true" />
+        <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
+      </Button>
 
       <!-- Live working indicator -->
       <div v-else-if="row.kind === 'working'" class="border-b border-border/60 pb-2 pt-0.5">
@@ -64,25 +81,19 @@
             aria-atomic="true"
             data-testid="ai-agent-phase"
             class="shrink-0"
-            :class="{ 'animate-pulse': row.phase !== 'waiting' && row.startedAt !== null }"
+            :class="{ 'animate-pulse': !waiting && liveStartedAt !== null }"
           >
-            <AITickText
-              :live="workingTickLive(row)"
-              :format="(nowMs) => workingLabelAt(row, nowMs)"
-            />
+            <AITickText :live="workingTickLive" :format="workingLabelAt" />
           </span>
           <span class="min-w-0 break-words text-xs text-muted-foreground/80">
-            <AITickText
-              :live="workingTickLive(row)"
-              :format="(nowMs) => silenceLabelAt(row, nowMs)"
-            />
+            <AITickText :live="workingTickLive" :format="silenceLabelAt" />
           </span>
         </div>
-        <p v-if="row.isWaiting" class="px-1 pt-0.5 text-xs text-muted-foreground">
+        <p v-if="waiting" class="px-1 pt-0.5 text-xs text-muted-foreground">
           {{ t('aiAssistant.activity.respond') }}
         </p>
         <p
-          v-else-if="recoveryVisible(row.turn)"
+          v-else-if="recoveryVisible(activeRunId)"
           class="px-1 pt-0.5 text-xs text-muted-foreground"
           data-testid="ai-agent-recovery"
         >
@@ -90,26 +101,46 @@
         </p>
       </div>
 
-      <!-- Indeterminate tail activity -->
-      <p
+      <!-- Indeterminate tail activity (a failed group stays behind this disclosure) -->
+      <component
+        :is="row.groupId ? 'button' : 'p'"
         v-else-if="row.kind === 'thinking'"
+        :type="row.groupId ? 'button' : undefined"
+        :aria-expanded="row.groupId ? row.expanded === true : undefined"
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-testid="ai-agent-thinking"
         class="animate-pulse px-1 py-0.5 text-sm leading-relaxed text-muted-foreground"
+        :class="row.groupId ? 'w-full cursor-pointer text-left' : ''"
+        @click="row.groupId && emitToggleWorkGroup(row.groupId, row.expanded === true)"
       >
-        {{ t('aiAssistant.activity.thinking') }}
-      </p>
+        {{ row.label ?? t('aiAssistant.activity.thinking') }}
+      </component>
 
       <!-- Live active work entry and group disclosure -->
-      <div v-else-if="row.kind === 'work-live'" data-testid="ai-tool-activity" class="min-w-0">
-        <AIWorkEntryRow :entry="row.entry" :created-at="row.turn.timing?.startedAt ?? undefined" />
+      <div
+        v-else-if="row.kind === 'work-live'"
+        :data-testid="row.groupedEntries.length > 1 ? 'ai-tool-activity' : undefined"
+        class="min-w-0"
+        :class="row.groupedEntries.length > 1 ? 'rounded-md border border-border/60 p-1' : ''"
+      >
+        <AIApprovalCard
+          v-if="approvalOf(row.entry)"
+          :approval="approvalOf(row.entry)!"
+          @decision="(approval, decision) => emit('tool-decision', approval, decision)"
+        />
+        <AIWorkEntryRow v-else :entry="row.entry" :created-at="rowCreatedAt" />
+        <p v-if="row.thought" class="px-1 text-xs text-muted-foreground/80">
+          {{ liveThought(row.thought) }}
+        </p>
         <Button
           v-if="row.groupedEntries.length > 1"
           variant="ghost"
           size="sm"
+          class="h-auto px-1 py-0.5 text-xs font-normal"
           :aria-expanded="row.expanded"
+          data-testid="ai-work-group-toggle"
           @click="emitToggleWorkGroup(row.groupId, row.expanded)"
         >
           {{ t('aiAssistant.activity.history') }}
@@ -134,7 +165,7 @@
           <SquarePen v-else-if="row.summaryKind === 'edit'" class="size-3.5" />
           <Wrench v-else class="size-3.5" />
         </span>
-        <span class="min-w-0 flex-1 truncate">{{ workToggleSummary(row) }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ groupSummary(row) }}</span>
         <ChevronRight
           aria-hidden="true"
           class="size-3 shrink-0 text-muted-foreground/75 transition-transform duration-200"
@@ -150,72 +181,45 @@
         :class="row.isExpandedToolGroup ? 'max-h-56 overflow-y-auto pl-2 pt-0.5' : 'pl-1'"
       >
         <ol class="space-y-0.5" :aria-label="t('aiAssistant.activity.history')">
-          <li v-for="call in row.groupedEntries" :key="call.id" data-testid="ai-tool-history">
-            <AIWorkEntryRow :entry="call" :created-at="row.turn.timing?.startedAt ?? undefined" />
+          <li v-for="entry in row.groupedEntries" :key="entry.id" data-testid="ai-tool-history">
+            <AIApprovalCard
+              v-if="approvalOf(entry)"
+              :approval="approvalOf(entry)!"
+              @decision="(approval, decision) => emit('tool-decision', approval, decision)"
+            />
+            <AIWorkEntryRow v-else :entry="entry" :created-at="rowCreatedAt" />
           </li>
         </ol>
       </div>
 
-      <!-- Tool approval -->
-      <section
-        v-else-if="row.kind === 'approval'"
-        class="mb-3 min-w-0 rounded-xl border border-border p-3"
-        data-testid="ai-tool-approval"
-        :aria-label="t('aiAssistant.chatPage.tools.approvalTitle')"
+      <!-- Images the provider read during the turn -->
+      <div
+        v-else-if="row.kind === 'viewed-images'"
+        class="flex flex-wrap gap-2 px-1 py-0.5"
+        data-testid="ai-viewed-images"
       >
-        <p class="break-words text-sm font-medium">
-          {{ t(`aiAssistant.chatPage.tools.capabilities.${row.approval.toolName}`) }}
-        </p>
-        <p class="mt-1 text-xs text-muted-foreground" role="status">
-          {{ t(`aiAssistant.chatPage.tools.${row.approval.status}`) }}
-        </p>
-        <p v-if="row.approval.status === 'pending'" class="mt-1 text-xs text-muted-foreground">
-          {{ t('aiAssistant.chatPage.tools.impact') }}
-        </p>
-        <p
-          v-if="row.approval.errorMessage"
-          role="alert"
-          class="mt-2 break-words text-xs text-destructive"
-        >
-          {{ row.approval.errorMessage }}
-        </p>
-        <div
-          v-if="row.approval.status === 'pending' || row.approval.status === 'sending'"
-          class="mt-3 flex flex-wrap gap-2"
-        >
-          <Button
-            type="button"
-            size="lg"
-            class="px-3"
-            :disabled="row.approval.status !== 'pending'"
-            data-testid="ai-tool-approve"
-            @click="$emit('tool-decision', row.approval, 'approve')"
-          >
-            {{ t('aiAssistant.chatPage.tools.approve') }}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            class="px-3"
-            :disabled="row.approval.status !== 'pending'"
-            data-testid="ai-tool-decline"
-            @click="$emit('tool-decision', row.approval, 'decline')"
-          >
-            {{ t('aiAssistant.chatPage.tools.decline') }}
-          </Button>
-        </div>
-      </section>
+        <img
+          v-for="image in row.images"
+          :key="image.path"
+          :src="image.path"
+          :alt="image.path"
+          class="h-10 w-10 rounded border border-border object-cover"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
 
-      <!-- Non-conversational divider -->
-      <p
-        v-else-if="row.kind === 'system-divider'"
+      <!-- Context compaction divider -->
+      <div
+        v-else-if="row.kind === 'context-compaction'"
         role="separator"
-        data-testid="ai-system-divider"
-        class="px-1 py-0.5 text-center text-xs text-muted-foreground"
+        data-testid="ai-context-compaction"
+        class="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground"
       >
-        {{ row.label }}
-      </p>
+        <span class="h-px flex-1 bg-border" aria-hidden="true" />
+        <span :class="{ 'animate-pulse': row.active }">{{ row.title ?? row.label }}</span>
+        <span class="h-px flex-1 bg-border" aria-hidden="true" />
+      </div>
     </template>
   </div>
 </template>
@@ -224,6 +228,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AIWorkEntryRow from './AIWorkEntryRow.vue';
+import AIApprovalCard from './AIApprovalCard.vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import AITickText from './AITickText.vue';
 import {
@@ -237,222 +242,235 @@ import {
 } from '@lucide/vue';
 import {
   computeRunElapsedMs,
-  deriveChatTimelineRows,
-  deriveTimelineRowsFromTurn,
   formatDuration,
   formatWorkingTimer,
-  type AssistantTurnTimelineRow,
-  type ChatTimelineRow,
-  type ChatTurnFoldTimelineRow,
-  type ChatTurnStatusTimelineRow,
-  type ChatWorkRow,
-  type ChatWorkingTimelineRow,
+  getItemRunTiming,
 } from '../composables/agentActivity';
 import type { ChatItem, ChatToolApproval } from '../composables/types';
+import {
+  createParityResolver,
+  deriveChatTimelineRowsFromItems,
+  type ChatTimelineBoundary,
+  type LivePhase,
+} from '../t3-parity/chat-items-to-timeline';
+import type { MessagesTimelineRow } from '../t3-parity/messages-timeline.logic';
+import type { WorkLogEntry } from '../t3-parity/types';
 
 const props = defineProps<{
-  /** Ordered rows owned by this renderer (activity kinds are dispatched below). */
-  rows?: ChatTimelineRow[];
-  /** Legacy single-item source: rows are derived internally when `rows` is absent. */
+  /** Ordered rows owned by the parent renderer; nothing is re-derived. */
+  rows?: MessagesTimelineRow[];
+  /** Canonical slice used only when `rows` is absent (single-item previews). */
   item?: ChatItem;
-  /** Legacy turn source: rows are derived internally when `rows` is absent. */
-  turn?: AssistantTurnTimelineRow;
+  timeline?: ChatItem[];
+  /** Display metadata derived from the same canonical slice. */
+  context?: ChatTimelineBoundary;
 }>();
 
 const emit = defineEmits<{
-  'toggle-turn': [turnKey: string, currentlyExpanded: boolean];
+  'toggle-run': [runId: string, currentlyExpanded: boolean];
   'toggle-work-group': [groupId: string, currentlyExpanded: boolean];
   'tool-decision': [approval: ChatToolApproval, decision: 'approve' | 'decline'];
 }>();
 
 const { t, te, locale } = useI18n();
 
-type ActivityRow = Exclude<
-  ChatTimelineRow,
-  { kind: 'user-message' | 'assistant-message' | 'assistant-meta' }
->;
+const localExpandedRuns = ref(new Set<string>());
+const localExpandedGroups = ref(new Set<string>());
 
-function isActivityRow(row: ChatTimelineRow): row is ActivityRow {
-  return (
-    row.kind !== 'user-message' && row.kind !== 'assistant-message' && row.kind !== 'assistant-meta'
-  );
+const resolver = computed(() =>
+  createParityResolver({
+    t: (key, params) => (params ? t(key, params) : t(key)),
+    te,
+    isZh: locale.value.toLowerCase().startsWith('zh'),
+  }),
+);
+
+function sourceItems(): ChatItem[] {
+  if (props.timeline) return [...props.timeline];
+  if (props.item) return [props.item];
+  return [];
 }
 
-const localExpandedTurns = ref(new Set<string>());
-const localCollapsedTurns = ref(new Set<string>());
-const localExpandedGroups = ref(new Set<string>());
-const localCollapsedGroups = ref(new Set<string>());
-
-const activityRows = computed<ActivityRow[]>(() => {
-  const source: ChatTimelineRow[] = props.rows
-    ? props.rows
-    : props.turn
-      ? deriveTimelineRowsFromTurn(props.turn, {
-          expandedTurnKeys: localExpandedTurns.value,
-          collapsedTurnKeys: localCollapsedTurns.value,
-          expandedWorkGroupIds: localExpandedGroups.value,
-          collapsedWorkGroupIds: localCollapsedGroups.value,
-        })
-      : deriveChatTimelineRows({
-          timeline: [
-            props.item ?? { id: 'empty', role: 'assistant', content: '', status: 'success' },
-          ],
-          expandedTurnKeys: localExpandedTurns.value,
-          collapsedTurnKeys: localCollapsedTurns.value,
-          expandedWorkGroupIds: localExpandedGroups.value,
-          collapsedWorkGroupIds: localCollapsedGroups.value,
-        });
-  return source.filter(isActivityRow);
+const derived = computed(() => {
+  if (props.rows) return null;
+  return deriveChatTimelineRowsFromItems(
+    { timeline: sourceItems(), getRunTiming: getItemRunTiming },
+    {
+      expandedRunIds: localExpandedRuns.value,
+      expandedWorkGroupIds: localExpandedGroups.value,
+      resolve: resolver.value,
+    },
+  );
 });
 
-function translateOrFallback(
-  key: string,
-  params: Record<string, unknown>,
-  en: string,
-  zh: string,
-): string {
-  if (te(key)) return t(key, params);
-  return locale.value.toLowerCase().startsWith('zh') ? zh : en;
-}
+const boundary = computed<ChatTimelineBoundary | null>(
+  () => props.context ?? derived.value?.boundary ?? null,
+);
 
-function toggleSetKey(
-  expandedSet: Set<string>,
-  collapsedSet: Set<string>,
-  key: string,
-  currentlyExpanded: boolean,
-) {
-  if (currentlyExpanded) {
-    expandedSet.delete(key);
-    collapsedSet.add(key);
-  } else {
-    collapsedSet.delete(key);
-    expandedSet.add(key);
+const allRows = computed<MessagesTimelineRow[]>(() => props.rows ?? derived.value?.rows ?? []);
+
+const ACTIVITY_KINDS = new Set([
+  'work',
+  'work-live',
+  'work-toggle',
+  'working',
+  'thinking',
+  'turn-fold',
+  'attempt-fold',
+  'viewed-images',
+  'context-compaction',
+]);
+
+const activityRows = computed(() => allRows.value.filter((row) => ACTIVITY_KINDS.has(row.kind)));
+
+const rowCreatedAt = computed(() => liveStartedAt.value ?? undefined);
+
+const phase = computed<LivePhase>(() => boundary.value?.phase ?? 'preparing');
+const waiting = computed(() => boundary.value?.waiting === true);
+const activeRunId = computed(() => boundary.value?.activeRunId ?? null);
+
+const liveStartedAt = computed(() => {
+  const iso = boundary.value?.activeTurnStartedAt ?? null;
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  return Number.isNaN(parsed) ? null : parsed;
+});
+
+const stoppedBadge = computed(() => {
+  const context = boundary.value;
+  const runId = context?.activeRunId;
+  if (!context || !runId) return null;
+  const status = context.stoppedStatusByRunId.get(runId);
+  if (!status) return null;
+  if (allRows.value.some((row) => row.kind === 'turn-fold' && row.runId === runId)) return null;
+  return {
+    label: t(
+      status === 'cancelled'
+        ? 'aiAssistant.activity.cancelled'
+        : 'aiAssistant.activity.interrupted',
+    ),
+    elapsedMs: context.elapsedByRunId.get(runId) ?? null,
+  };
+});
+
+/**
+ * MemoFlow keeps its own duration precision in the fold sentence; the T3
+ * projection only decides that the row exists and which run it folds.
+ */
+function foldLabel(row: Extract<MessagesTimelineRow, { kind: 'turn-fold' }>): string {
+  const exact = boundary.value?.elapsedByRunId.get(row.runId);
+  if (exact === null || exact === undefined) return row.label;
+  const duration = formatDuration(exact, locale.value);
+  const stopped = boundary.value?.stoppedStatusByRunId.has(row.runId) === true;
+  if (stopped) {
+    return te('aiAssistant.activity.stoppedDuration')
+      ? t('aiAssistant.activity.stoppedDuration', { duration })
+      : locale.value.toLowerCase().startsWith('zh')
+        ? `你停止了本次回复 · ${duration}`
+        : `You stopped this response · ${duration}`;
   }
+  return te('aiAssistant.activity.workedForDuration')
+    ? t('aiAssistant.activity.workedForDuration', { duration })
+    : locale.value.toLowerCase().startsWith('zh')
+      ? `工作了 ${duration}`
+      : `Worked for ${duration}`;
 }
 
-function emitToggleTurn(turnKey: string, currentlyExpanded: boolean) {
-  if (props.rows || props.turn) {
-    emit('toggle-turn', turnKey, currentlyExpanded);
+function emitToggleRun(runId: string, currentlyExpanded: boolean) {
+  if (props.rows) {
+    emit('toggle-run', runId, currentlyExpanded);
     return;
   }
-  const nextExpanded = new Set(localExpandedTurns.value);
-  const nextCollapsed = new Set(localCollapsedTurns.value);
-  toggleSetKey(nextExpanded, nextCollapsed, turnKey, currentlyExpanded);
-  localExpandedTurns.value = nextExpanded;
-  localCollapsedTurns.value = nextCollapsed;
+  const next = new Set(localExpandedRuns.value);
+  if (currentlyExpanded) next.delete(runId);
+  else next.add(runId);
+  localExpandedRuns.value = next;
 }
 
 function emitToggleWorkGroup(groupId: string, currentlyExpanded: boolean) {
-  if (props.rows || props.turn) {
+  if (props.rows) {
     emit('toggle-work-group', groupId, currentlyExpanded);
     return;
   }
-  const nextExpanded = new Set(localExpandedGroups.value);
-  const nextCollapsed = new Set(localCollapsedGroups.value);
-  toggleSetKey(nextExpanded, nextCollapsed, groupId, currentlyExpanded);
-  localExpandedGroups.value = nextExpanded;
-  localCollapsedGroups.value = nextCollapsed;
+  const next = new Set(localExpandedGroups.value);
+  if (currentlyExpanded) next.delete(groupId);
+  else next.add(groupId);
+  localExpandedGroups.value = next;
 }
 
-function workingTickLive(row: ChatWorkingTimelineRow): boolean {
-  return !row.isWaiting && (row.startedAt !== null || row.turn.activityUpdatedAt !== undefined);
-}
+const workingTickLive = computed(
+  () =>
+    !waiting.value &&
+    (liveStartedAt.value !== null || boundary.value?.activityUpdatedAt !== undefined),
+);
 
-function silenceLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
-  const turn = row.turn;
-  if (!turn.isActive || turn.activityUpdatedAt === undefined) return '';
-  const elapsed = nowMs - turn.activityUpdatedAt;
+function silenceLabelAt(nowMs: number): string {
+  const context = boundary.value;
+  if (!context?.isWorking || context.activityUpdatedAt === undefined) return '';
+  const elapsed = nowMs - context.activityUpdatedAt;
   const key = elapsed >= 120_000 ? 'silentLong' : elapsed >= 30_000 ? 'silent' : '';
   return key ? `· ${t(`aiAssistant.activity.${key}`)}` : '';
 }
 
-function workingLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
-  if (row.phase === 'waiting') {
-    return t('aiAssistant.activity.waiting');
-  }
+function workingLabelAt(nowMs: number): string {
+  if (phase.value === 'waiting') return t('aiAssistant.activity.waiting');
+  const startedAt = liveStartedAt.value;
   const elapsedMs = computeRunElapsedMs(
     {
-      runId: row.turn.runId ?? row.turnKey,
-      startedAt: row.startedAt,
+      runId: activeRunId.value ?? '',
+      startedAt,
       completedAt: null,
-      pausedDurationMs: row.pausedDurationMs,
-      pausedAt: row.pausedAt,
-      clockOffsetMs: row.clockOffsetMs,
+      pausedDurationMs: 0,
     },
     nowMs,
   );
   if (elapsedMs !== null) {
     const duration = formatWorkingTimer(elapsedMs, locale.value);
-    return translateOrFallback(
-      'aiAssistant.activity.workingFor',
-      { duration },
-      `Working for ${duration}`,
-      `已工作 ${duration}`,
-    );
+    return te('aiAssistant.activity.workingFor')
+      ? t('aiAssistant.activity.workingFor', { duration })
+      : locale.value.toLowerCase().startsWith('zh')
+        ? `已工作 ${duration}`
+        : `Working for ${duration}`;
   }
-  return t(`aiAssistant.activity.${row.phase}`);
+  return t(`aiAssistant.activity.${phase.value}`);
 }
 
-function foldLabel(row: ChatTurnFoldTimelineRow): string {
-  // T3 puts the elapsed time inside the fold's own sentence, so title and
-  // duration are one continuous click target instead of two pushed-apart nodes.
-  const duration = row.elapsedMs !== null ? formatDuration(row.elapsedMs, locale.value) : null;
-  if (row.status === 'cancelled') {
-    return translateOrFallback(
-      'aiAssistant.activity.stopped',
-      {},
-      'You stopped this response',
-      '你停止了本次回复',
-    );
-  }
-  if (row.status === 'failed') {
-    const failed = t('aiAssistant.activity.error');
-    return duration ? `${failed} · ${duration}` : failed;
-  }
-  if (row.status === 'interrupted') {
-    const interrupted = t('aiAssistant.activity.interrupted');
-    return duration ? `${interrupted} · ${duration}` : interrupted;
-  }
-  if (!duration) {
-    return translateOrFallback('aiAssistant.activity.workedFor', {}, 'Worked for', '工作了');
-  }
-  return translateOrFallback(
-    'aiAssistant.activity.workedForDuration',
-    { duration },
-    `Worked for ${duration}`,
-    `工作了 ${duration}`,
-  );
+function recoveryVisible(runId: string | null): boolean {
+  if (!runId || !boundary.value) return false;
+  return !waiting.value && boundary.value.failedRunIds.has(runId);
 }
 
-function foldAriaLabel(row: ChatTurnFoldTimelineRow): string {
-  return foldLabel(row);
+function approvalOf(entry: WorkLogEntry): ChatToolApproval | null {
+  const payload = entry.structuredPayload;
+  if (payload?.type !== 'approval') return null;
+  const approval = (payload as { approval?: ChatToolApproval }).approval;
+  return approval ?? null;
 }
 
-function turnStatusLabel(row: ChatTurnStatusTimelineRow): string {
-  return t(
-    row.status === 'cancelled'
-      ? 'aiAssistant.activity.cancelled'
-      : 'aiAssistant.activity.interrupted',
-  );
-}
-
-function recoveryVisible(turn: AssistantTurnTimelineRow): boolean {
+function liveThought(entry: WorkLogEntry): string {
   return (
-    !turn.isWaiting &&
-    (turn.status === 'failed' || turn.status === 'interrupted' || turn.hasFailedTool)
+    (entry.detail ?? '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? ''
   );
 }
 
-function workToggleSummary(row: Extract<ChatWorkRow, { kind: 'work-toggle' }>): string {
+function groupSummary(row: Extract<MessagesTimelineRow, { kind: 'work-toggle' }>): string {
   const count = row.hiddenCount;
-  const failedCount = row.groupedEntries.filter((entry) => entry.state === 'failed').length;
   const zh = locale.value.toLowerCase().startsWith('zh');
-  const base = zh ? `共 ${count} 次工具调用` : `${count} tool calls`;
-  if (failedCount > 0) {
-    return zh ? `${base} · ${failedCount} 项失败` : `${base} · ${failedCount} failed`;
-  }
-  return base;
+  const unit: Record<string, [string, string, string]> = {
+    read: ['read', 'reads', '次读取'],
+    search: ['search', 'searches', '次搜索'],
+    edit: ['edit', 'edits', '次编辑'],
+    tool: ['tool call', 'tool calls', '次工具调用'],
+    mixed: ['tool call', 'tool calls', '次工具调用'],
+  };
+  const [singular, plural, zhUnit] = unit[row.summaryKind] ?? unit.tool!;
+  if (zh) return `共 ${count} ${zhUnit}`;
+  const base = `${count} ${count === 1 ? singular : plural}`;
+  return row.hasFailure ? `${base} · ${count === 1 ? 'failed' : 'failed'}` : base;
 }
 
-defineExpose({ emitToggleTurn, emitToggleWorkGroup });
+defineExpose({ emitToggleRun, emitToggleWorkGroup });
 </script>
