@@ -136,6 +136,49 @@ describe('AIMessageContent', () => {
     );
   });
 
+  it('renders inline and display math with KaTeX and keeps money as text', () => {
+    const wrapper = mountContent({
+      content: 'Costs $34.58 and $15.00, $HOME,$PATH, and $x^2$ is math.\n\n$$\n\\frac{a}{b}\n$$',
+    });
+
+    const formulas = wrapper.findAll('.ai-chat-math');
+    expect(formulas).toHaveLength(2);
+    expect(formulas[0].attributes('data-chat-math')).toBe('inline');
+    expect(formulas[0].find('.katex').exists()).toBe(true);
+    expect(formulas[1].attributes('data-chat-math')).toBe('display');
+    expect(wrapper.text()).toContain('Costs $34.58 and $15.00, $HOME,$PATH');
+  });
+
+  it('renders backslash delimiters and math fences, and leaves unclosed blocks as text', () => {
+    const wrapper = mountContent({
+      content: 'a \\(b^2\\) c\n\n\\[c^3\\]\n\n```math\nd^4\n```\n\n$$\n\\frac{a}{b}',
+    });
+
+    expect(wrapper.findAll('[data-chat-math="inline"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-chat-math="display"]')).toHaveLength(2);
+    expect(wrapper.text()).toContain('$$\n\\frac{a}{b}');
+  });
+
+  it('degrades an unknown command to red KaTeX error markup without breaking the message', () => {
+    const wrapper = mountContent({ content: 'Before $\\notarealcommand{x}$ after' });
+
+    const formula = wrapper.get('[data-chat-math="inline"]');
+    expect(formula.html()).toContain('#cc0000');
+    expect(formula.text()).not.toContain('$');
+    expect(wrapper.text()).toContain('Before');
+    expect(wrapper.text()).toContain('after');
+  });
+
+  it('keeps HTML and links in formula source inert', () => {
+    const wrapper = mountContent({
+      content: '$\\text{<img src=x onerror=alert(1)>}$ and $\\href{javascript:alert(1)}{x}$',
+    });
+
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('a').exists()).toBe(false);
+    expect(wrapper.text()).toContain('<img src=x onerror=alert(1)>');
+  });
+
   it('throttles Markdown work while generating and flushes terminal content immediately', async () => {
     vi.useFakeTimers();
     try {

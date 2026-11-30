@@ -25,6 +25,7 @@ import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { escapeHtml } from '@memoflow/utils/shared';
+import { chatMarkdownMath, renderMathHtml } from './chat-markdown-math';
 
 export interface ChatMarkdownLabels {
   copyCode: string;
@@ -394,10 +395,14 @@ md.block.ruler.before('reference', 'chat-footnote-def', footnoteDefinitionRule);
 md.inline.ruler.before('link', 'chat-footnote-ref', footnoteReferenceRule);
 md.core.ruler.after('inline', 'chat-footnote-tail', footnoteTailRule);
 md.core.ruler.after('inline', 'chat-task-list', addTaskListTokens);
+chatMarkdownMath(md);
 
 md.renderer.rules.fence = (tokens, idx, _options, env) => {
   const token = tokens[idx];
   const labels = (env as { labels?: ChatMarkdownLabels }).labels;
+  if (parseFenceInfo(token.info).language === 'math') {
+    return renderMathHtml(token.content.trim(), true);
+  }
   if (!labels) return `<pre><code>${escapeHtml(token.content)}</code></pre>`;
   const { language, title } = parseFenceInfo(token.info);
   if (language === 'mermaid') return renderMermaidBlock(token.content, labels);
