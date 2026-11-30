@@ -406,6 +406,9 @@ export function createSharedConfig(options: SharedConfigOptions) {
     test: {
       globals: true,
       environment,
+      // Local development runs share CPU and memory with desktop apps and other agents.
+      // Keep local worker fan-out bounded; CI runners retain their own parallelism policy.
+      ...(!process.env.CI ? { maxWorkers: 2 } : {}),
       ...createVitestReportConfig(projectRoot, reportName),
       passWithNoTests: false,
       include: testInclude ?? ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
