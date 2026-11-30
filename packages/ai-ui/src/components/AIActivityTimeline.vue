@@ -238,7 +238,6 @@ import {
 import {
   computeRunElapsedMs,
   deriveChatTimelineRows,
-  deriveTimelineRowsFromTurn,
   formatDuration,
   formatWorkingTimer,
   type AssistantTurnTimelineRow,
@@ -255,8 +254,6 @@ const props = defineProps<{
   rows?: ChatTimelineRow[];
   /** Legacy single-item source: rows are derived internally when `rows` is absent. */
   item?: ChatItem;
-  /** Legacy turn source: rows are derived internally when `rows` is absent. */
-  turn?: AssistantTurnTimelineRow;
 }>();
 
 const emit = defineEmits<{
@@ -286,22 +283,15 @@ const localCollapsedGroups = ref(new Set<string>());
 const activityRows = computed<ActivityRow[]>(() => {
   const source: ChatTimelineRow[] = props.rows
     ? props.rows
-    : props.turn
-      ? deriveTimelineRowsFromTurn(props.turn, {
-          expandedTurnKeys: localExpandedTurns.value,
-          collapsedTurnKeys: localCollapsedTurns.value,
-          expandedWorkGroupIds: localExpandedGroups.value,
-          collapsedWorkGroupIds: localCollapsedGroups.value,
-        })
-      : deriveChatTimelineRows({
-          timeline: [
-            props.item ?? { id: 'empty', role: 'assistant', content: '', status: 'success' },
-          ],
-          expandedTurnKeys: localExpandedTurns.value,
-          collapsedTurnKeys: localCollapsedTurns.value,
-          expandedWorkGroupIds: localExpandedGroups.value,
-          collapsedWorkGroupIds: localCollapsedGroups.value,
-        });
+    : deriveChatTimelineRows({
+        timeline: [
+          props.item ?? { id: 'empty', role: 'assistant', content: '', status: 'success' },
+        ],
+        expandedTurnKeys: localExpandedTurns.value,
+        collapsedTurnKeys: localCollapsedTurns.value,
+        expandedWorkGroupIds: localExpandedGroups.value,
+        collapsedWorkGroupIds: localCollapsedGroups.value,
+      });
   return source.filter(isActivityRow);
 });
 
@@ -393,7 +383,8 @@ function workingLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
   return t(`aiAssistant.activity.${row.phase}`);
 }
 
-function foldLabel(row: ChatTurnFoldTimelineRow): string {
+function foldLabel(row: ChatTurnFoldTimelineRow & { label?: string }): string {
+  if (row.label) return row.label;
   // T3 puts the elapsed time inside the fold's own sentence, so title and
   // duration are one continuous click target instead of two pushed-apart nodes.
   const duration = row.elapsedMs !== null ? formatDuration(row.elapsedMs, locale.value) : null;
@@ -436,14 +427,16 @@ function turnStatusLabel(row: ChatTurnStatusTimelineRow): string {
   );
 }
 
-function recoveryVisible(turn: AssistantTurnTimelineRow): boolean {
+function recoveryVisible(turn?: AssistantTurnTimelineRow): boolean {
+  if (!turn) return false;
   return (
     !turn.isWaiting &&
     (turn.status === 'failed' || turn.status === 'interrupted' || turn.hasFailedTool)
   );
 }
 
-function workToggleSummary(row: Extract<ChatWorkRow, { kind: 'work-toggle' }>): string {
+function workToggleSummary(row: Extract<ChatWorkRow, { kind: 'work-toggle' }> & { summary?: string }): string {
+  if (row.summary) return row.summary;
   const count = row.hiddenCount;
   const failedCount = row.groupedEntries.filter((entry) => entry.state === 'failed').length;
   const zh = locale.value.toLowerCase().startsWith('zh');

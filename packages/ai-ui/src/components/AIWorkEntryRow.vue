@@ -2,59 +2,107 @@
 // Work row hierarchy and disclosure adapted from T3 Code TimelineWorkEntryRow (MIT).
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Ban, Brain, ChevronRight, CircleAlert, Loader2, Wrench } from '@lucide/vue';
+import { Ban, Brain, ChevronRight, CircleAlert, Eye, Loader2, Search, SquarePen, Wrench } from '@lucide/vue';
 import type { AgentActivityRecord } from '../composables/agentActivity';
+import type { WorkLogEntry } from '../t3-parity/types';
 import { useAIFormatters } from '../composables/useAIFormatters';
 import AIMessageContent from './AIMessageContent.vue';
 
-const props = defineProps<{ entry: AgentActivityRecord; createdAt?: number }>();
+const props = defineProps<{ entry: AgentActivityRecord | WorkLogEntry; createdAt?: number }>();
 const { t, te } = useI18n();
 const { formatMessageTimestamp, formatMessageTimestampTooltip } = useAIFormatters();
 const expanded = ref(false);
-const hasDetail = computed(() => Boolean(props.entry.reasoning?.trim() || props.entry.detail));
-const failed = computed(() => props.entry.state === 'failed');
-const timestamp = computed(() => props.entry.createdAt ?? props.createdAt);
+
+const state = computed(() => {
+  const e = props.entry as WorkLogEntry & AgentActivityRecord;
+  if (e.toolLifecycleStatus) {
+    return e.toolLifecycleStatus === 'inProgress'
+      ? 'running'
+      : e.toolLifecycleStatus === 'failed'
+        ? 'failed'
+        : e.toolLifecycleStatus === 'declined'
+          ? 'denied'
+          : e.toolLifecycleStatus === 'stopped'
+            ? 'interrupted'
+            : 'completed';
+  }
+  return e.state ?? 'completed';
+});
+
+const isReasoning = computed(() => {
+  const e = props.entry as WorkLogEntry & AgentActivityRecord;
+  return (
+    e.itemType === 'reasoning' ||
+    e.tone === 'thinking' ||
+    e.reasoning !== undefined ||
+    e.itemKind === 'reasoning_summary'
+  );
+});
+
+const reasoningText = computed(() => {
+  const e = props.entry as WorkLogEntry & AgentActivityRecord;
+  return e.reasoning || (isReasoning.value ? e.detail : undefined);
+});
+
+const hasDetail = computed(() => {
+  const e = props.entry as WorkLogEntry & AgentActivityRecord;
+  return Boolean(
+    reasoningText.value?.trim() ||
+      e.command?.trim() ||
+      (typeof e.detail === 'string' && e.detail.trim()) ||
+      (typeof e.detail === 'object' && e.detail !== null)
+  );
+});
+
+const failed = computed(() => state.value === 'failed');
+const timestamp = computed(() => {
+  const e = props.entry as WorkLogEntry & AgentActivityRecord;
+  if (typeof e.createdAt === 'number') return e.createdAt;
+  if (typeof e.createdAt === 'string') {
+    const parsed = Date.parse(e.createdAt);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return props.createdAt;
+});
+
 const label = computed(() => {
-  const entry = props.entry;
-  if (entry.reasoning !== undefined || entry.itemKind === 'reasoning_summary') {
+  const entry = props.entry as WorkLogEntry & AgentActivityRecord;
+  if (isReasoning.value) {
     return t(
-      `aiAssistant.activity.${entry.state === 'running' ? 'thinking' : entry.state === 'failed' ? 'thoughtFailed' : entry.state === 'interrupted' ? 'thoughtStopped' : 'thought'}`,
+      `aiAssistant.activity.${state.value === 'running' ? 'thinking' : state.value === 'failed' ? 'thoughtFailed' : state.value === 'interrupted' ? 'thoughtStopped' : 'thought'}`,
     );
   }
-  const key = `aiAssistant.activity.toolNames.${entry.name}`;
+  if (entry.toolTitle) {
+    return entry.toolTitle;
+  }
+  if (entry.label && entry.label !== 'Tool' && entry.label !== 'Thought') {
+    return entry.label;
+  }
+  const name = entry.name || (entry.itemType as string) || '';
+  const key = `aiAssistant.activity.toolNames.${name}`;
   const tool =
     entry.itemKind === 'mcp_tool' || entry.itemKind === 'tool'
-      ? entry.name || t('aiAssistant.activity.itemNames.tool')
+      ? name || t('aiAssistant.activity.itemNames.tool')
       : entry.itemKind
         ? t(`aiAssistant.activity.itemNames.${entry.itemKind}`)
         : entry.builtin && te(key)
           ? t(key)
-          : entry.name || t('aiAssistant.activity.tool');
+          : name || t('aiAssistant.activity.tool');
   const action =
-    entry.itemKind === 'web_search'
+    entry.itemKind === 'web_search' || entry.itemType === 'web_search'
       ? 'search'
-      : entry.itemKind === 'file_change'
+      : entry.itemKind === 'file_change' || entry.itemType === 'file_change'
         ? 'edit'
         : entry.itemKind
           ? 'run'
-          : /search|query|grep|find/i.test(entry.name)
+          : /search|query|grep|find/i.test(name)
             ? 'search'
-            : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(entry.name)
+            : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(name)
               ? 'read'
-              : /edit|write|create|update|delete|patch/i.test(entry.name)
+              : /edit|write|create|update|delete|patch/i.test(name)
                 ? 'edit'
                 : 'run';
-  const state =
-    entry.state === 'running'
-      ? 'running'
-      : entry.state === 'failed'
-        ? 'failed'
-        : entry.state === 'denied'
-          ? 'denied'
-          : entry.state === 'interrupted'
-            ? 'interrupted'
-            : 'completed';
-  return t(`aiAssistant.activity.verbs.${action}.${state}`, { tool });
+  return t(`aiAssistant.activity.verbs.${action}.${state.value}`, { tool });
 });
 </script>
 
@@ -76,15 +124,17 @@ const label = computed(() => {
     >
       <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         <CircleAlert v-if="failed" class="size-3.5 text-destructive" />
-        <Loader2 v-else-if="entry.state === 'running'" class="size-3.5 animate-spin" />
+        <Loader2 v-else-if="state === 'running'" class="size-3.5 animate-spin" />
         <Ban
-          v-else-if="entry.state === 'denied' || entry.state === 'interrupted'"
+          v-else-if="state === 'denied' || state === 'interrupted'"
           class="size-3.5"
         />
         <Brain
-          v-else-if="entry.reasoning !== undefined || entry.itemKind === 'reasoning_summary'"
+          v-else-if="isReasoning"
           class="size-3.5"
         />
+        <Search v-else-if="(entry as WorkLogEntry).itemType === 'web_search' || (entry as AgentActivityRecord).itemKind === 'web_search'" class="size-3.5" />
+        <SquarePen v-else-if="(entry as WorkLogEntry).itemType === 'file_change' || (entry as AgentActivityRecord).itemKind === 'file_change'" class="size-3.5" />
         <Wrench v-else class="size-3.5" />
       </span>
       <span
@@ -114,28 +164,31 @@ const label = computed(() => {
       data-testid="ai-work-detail"
     >
       <AIMessageContent
-        v-if="entry.reasoning"
-        :content="entry.reasoning"
-        :generating="entry.state === 'running'"
+        v-if="reasoningText"
+        :content="reasoningText"
+        :generating="state === 'running'"
         muted
       />
       <pre
-        v-else-if="entry.detail?.kind === 'command'"
+        v-else-if="(entry as AgentActivityRecord).detail?.kind === 'command' || (entry as WorkLogEntry).command"
         class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-muted/35 p-2 font-mono text-xs"
-        >{{ entry.detail.command }}</pre>
-      <p v-else-if="entry.detail?.kind === 'result'">
-        {{ t('aiAssistant.activity.resultCount', { count: entry.detail.resultCount }) }}
+        >{{ (entry as WorkLogEntry).command ?? ((entry as AgentActivityRecord).detail as any)?.command }}</pre>
+      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'result'">
+        {{ t('aiAssistant.activity.resultCount', { count: ((entry as AgentActivityRecord).detail as any).resultCount }) }}
       </p>
-      <div v-else-if="entry.detail?.kind === 'search'">
-        <p v-if="entry.detail.query" class="break-words">{{ entry.detail.query }}</p>
-        <p>{{ t('aiAssistant.activity.resultCount', { count: entry.detail.resultCount }) }}</p>
+      <div v-else-if="(entry as AgentActivityRecord).detail?.kind === 'search'">
+        <p v-if="((entry as AgentActivityRecord).detail as any).query" class="break-words">{{ ((entry as AgentActivityRecord).detail as any).query }}</p>
+        <p>{{ t('aiAssistant.activity.resultCount', { count: ((entry as AgentActivityRecord).detail as any).resultCount }) }}</p>
       </div>
-      <p v-else-if="entry.detail?.kind === 'tool'">{{ entry.detail.name }}</p>
-      <p v-else-if="entry.detail?.kind === 'file'">
-        {{ t('aiAssistant.activity.fileCount', { count: entry.detail.changeCount ?? 0 }) }}
+      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'tool'">{{ ((entry as AgentActivityRecord).detail as any).name }}</p>
+      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'file'">
+        {{ t('aiAssistant.activity.fileCount', { count: ((entry as AgentActivityRecord).detail as any).changeCount ?? 0 }) }}
+      </p>
+      <p v-else-if="typeof (entry as WorkLogEntry).detail === 'string'">
+        {{ (entry as WorkLogEntry).detail }}
       </p>
       <p
-        v-if="entry.truncated || entry.detail?.truncated"
+        v-if="(entry as AgentActivityRecord).truncated || ((entry as AgentActivityRecord).detail as any)?.truncated"
         class="pt-1 text-muted-foreground"
         role="note"
       >

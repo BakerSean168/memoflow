@@ -14,6 +14,13 @@ import type {
 } from '@memoflow/ai-contracts';
 import { ref, toRaw } from 'vue';
 import type { ChatAskUserRequest, ChatItem, ChatNativeRequest, ChatToolApproval } from './types';
+import {
+  deriveMessagesTimelineRows,
+  type MessagesTimelineRow,
+  type TimelineEntry,
+  type WorkLogEntry,
+  type TimelineLatestRun,
+} from '../t3-parity';
 
 export interface ChatRunTiming {
   readonly runId: string;
@@ -551,10 +558,6 @@ export function isAgentWaiting(item: ChatItem): boolean {
   );
 }
 
-export function isAgentActive(item: ChatItem) {
-  return item.status === 'generating' && !isAgentWaiting(item);
-}
-
 function sortNativeItems(
   items: ReadonlyArray<AssistantRuntimeItemView>,
 ): AssistantRuntimeItemView[] {
@@ -611,7 +614,7 @@ function projectNativeItemRecord(
   };
 }
 
-function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
+function getRecordsForItem(item: ChatItem): AgentActivityRecord[] {
   const reasoning: AgentActivityRecord[] = item.reasoning?.trim()
     ? [
         {
@@ -680,7 +683,7 @@ function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
 export function projectAgentActivity(item: ChatItem) {
   const waiting = isAgentWaiting(item);
   const active = item.status === 'generating' && !waiting;
-  const records = projectRawItemRecords(item);
+  const records = getRecordsForItem(item);
   const running = records.filter((call) => call.state === 'running');
   const phase = waiting
     ? 'waiting'
@@ -750,93 +753,6 @@ function isReceiptOrActivityOnlyItem(item: ChatItem): boolean {
   );
 }
 
-function classifyToolSummaryKind(
-  records: ReadonlyArray<AgentActivityRecord>,
-): ToolGroupSummaryKind {
-  if (records.length === 0) return 'tool';
-  let readCount = 0;
-  let searchCount = 0;
-  let editCount = 0;
-  let otherCount = 0;
-  for (const record of records) {
-    if (record.itemKind) {
-      // A structured native item declares its own type; never infer it from a name.
-      if (record.itemKind === 'web_search') searchCount += 1;
-      else if (record.itemKind === 'file_change') editCount += 1;
-      else otherCount += 1;
-      continue;
-    }
-    const name = record.name.toLowerCase();
-    if (
-      name.includes('search') ||
-      name.includes('query') ||
-      name.includes('grep') ||
-      name.includes('find')
-    ) {
-      searchCount += 1;
-    } else if (
-      name.includes('overview') ||
-      name.includes('summary') ||
-      name.includes('upcoming') ||
-      name.includes('read') ||
-      name.includes('view')
-    ) {
-      readCount += 1;
-    } else if (
-      name.includes('create') ||
-      name.includes('set') ||
-      name.includes('clear') ||
-      name.includes('edit') ||
-      name.includes('write') ||
-      name.includes('start') ||
-      name.includes('pause') ||
-      name.includes('resume') ||
-      name.includes('end') ||
-      name.includes('execute')
-    ) {
-      editCount += 1;
-    } else {
-      otherCount += 1;
-    }
-  }
-  const activeKinds = [readCount > 0, searchCount > 0, editCount > 0, otherCount > 0].filter(
-    Boolean,
-  ).length;
-  if (activeKinds > 1) return 'mixed';
-  if (searchCount > 0) return 'search';
-  if (readCount > 0) return 'read';
-  if (editCount > 0) return 'edit';
-  return 'tool';
-}
-
-function aggregateTurnRecords(
-  items: ReadonlyArray<ChatItem>,
-  turnGenerating: boolean,
-): AgentActivityRecord[] {
-  const byId = new Map<string, AgentActivityRecord>();
-  for (const item of items) {
-    for (const record of projectRawItemRecords(item)) {
-      const normalized: AgentActivityRecord =
-        record.state === 'running' && !turnGenerating
-          ? { ...record, state: 'interrupted' }
-          : record;
-      if (byId.has(normalized.id)) {
-        byId.delete(normalized.id);
-      }
-      byId.set(normalized.id, normalized);
-    }
-  }
-  const records = [...byId.values()];
-  if (records.some((record) => record.ordinal !== undefined))
-    return records.sort(
-      (left, right) =>
-        (left.ordinal ?? 0) - (right.ordinal ?? 0) || left.id.localeCompare(right.id),
-    );
-  return [
-    ...records.filter((record) => record.reasoning),
-    ...records.filter((record) => !record.reasoning).slice(-256),
-  ];
-}
 
 function pickTurnTiming(
   items: ReadonlyArray<ChatItem>,
