@@ -196,10 +196,36 @@ it('sends a per-run MCP grant and can resume the same native DSH session', async
         ).toBe(true);
       }
     }
-    expect(result).toContainEqual({ type: 'delta', content: 'BYOA acceptance orchard-7341' });
+    expect(result).toContainEqual(
+      expect.objectContaining({
+        type: 'item.delta',
+        delta: 'BYOA acceptance orchard-7341',
+        kind: 'assistant_text',
+        phase: 'unknown',
+        channel: 'text',
+      }),
+    );
+    const textItems = result.filter(
+      (event) => event.type === 'item.started' && event.item.kind === 'assistant_text',
+    );
+    expect(textItems.length).toBeGreaterThan(0);
+    for (const start of textItems) {
+      if (start.type !== 'item.started') continue;
+      expect(result).toContainEqual({
+        type: 'item.completed',
+        item: expect.objectContaining({
+          itemId: start.item.itemId,
+          ordinal: start.item.ordinal,
+          status: 'completed',
+        }),
+      });
+    }
     expect(result.at(-1)).toEqual({ type: 'completed' });
     expect(result).toContainEqual({
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'call-1',
       label: 'goal_search',
       state: 'completed',

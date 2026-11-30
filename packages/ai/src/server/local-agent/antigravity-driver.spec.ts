@@ -323,7 +323,30 @@ it('reports a missing ACP executable rather than treating the separate agy CLI a
 it('selects only an advertised model and emits stream/completion through the shared ACP lifecycle', async () => {
   const fixture = await setup();
   const result = await collect(fixture.make());
-  expect(result).toContainEqual({ type: 'delta', content: 'Fixture response' });
+  expect(result).toContainEqual(
+    expect.objectContaining({
+      type: 'item.delta',
+      delta: 'Fixture response',
+      kind: 'assistant_text',
+      phase: 'unknown',
+      channel: 'text',
+    }),
+  );
+  const textItems = result.filter(
+    (event) => event.type === 'item.started' && event.item.kind === 'assistant_text',
+  );
+  expect(textItems.length).toBeGreaterThan(0);
+  for (const start of textItems) {
+    if (start.type !== 'item.started') continue;
+    expect(result).toContainEqual({
+      type: 'item.completed',
+      item: expect.objectContaining({
+        itemId: start.item.itemId,
+        ordinal: start.item.ordinal,
+        status: 'completed',
+      }),
+    });
+  }
   expect(result.at(-1)).toEqual({ type: 'completed' });
   expect(
     fixture.transports[0].calls.filter((call) => call.method === 'session/prompt'),
@@ -597,18 +620,27 @@ it('projects safe ACP tool kinds and retains them through running updates until 
   expect(events.filter((event) => event.type === 'activity')).toEqual([
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'running',
     },
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'running',
     },
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'failed',

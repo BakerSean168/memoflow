@@ -76,7 +76,30 @@ it('reads native models, resumes a session and handles extension UI with scoped 
           }),
         ).toBe(true);
     }
-    expect(events).toContainEqual({ type: 'delta', content: 'Done' });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'item.delta',
+        delta: 'Done',
+        kind: 'assistant_text',
+        phase: 'unknown',
+        channel: 'text',
+      }),
+    );
+    const textItems = events.filter(
+      (event) => event.type === 'item.started' && event.item.kind === 'assistant_text',
+    );
+    expect(textItems.length).toBeGreaterThan(0);
+    for (const start of textItems) {
+      if (start.type !== 'item.started') continue;
+      expect(events).toContainEqual({
+        type: 'item.completed',
+        item: expect.objectContaining({
+          itemId: start.item.itemId,
+          ordinal: start.item.ordinal,
+          status: 'completed',
+        }),
+      });
+    }
     expect(events.at(-1)).toEqual({ type: 'completed' });
     expect(
       (await readdir(cwd)).filter((name) => name.startsWith('memoflow-pi-extension-')),

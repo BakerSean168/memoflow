@@ -11,7 +11,7 @@ import type {
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
 import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
-import { NativeEventQueue } from './native-event-queue';
+import { NativeItemStream } from './native-item-stream';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeFailure } from './native-failure';
 import { nativeIdentity } from './native-identity';
@@ -48,7 +48,7 @@ const extensionSource = `export default function (pi) {
 /** Pi owns its JSONL sessions and inference; MemoFlow owns only this process and grant. */
 export class PiDriver {
   private transport?: NativeRpcTransport;
-  private readonly queue = new NativeEventQueue();
+  private readonly queue = new NativeItemStream();
   private readonly requests = new Map<
     string,
     {
@@ -218,6 +218,7 @@ export class PiDriver {
       if (event.type === 'text_delta' && event.delta)
         this.queue.push({ type: 'delta', content: event.delta });
     } else if (type === 'message_end') {
+      this.queue.finishText();
       const message = z
         .object({
           message: z.object({

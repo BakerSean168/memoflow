@@ -13,7 +13,7 @@ import { LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
 import { formatNativeAdditionalContext } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
-import { NativeEventQueue } from './native-event-queue';
+import { NativeItemStream } from './native-item-stream';
 import { probeNativeVersion, resolveNativeExecutable } from './native-executable';
 import { nativeFailure } from './native-failure';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
@@ -85,7 +85,7 @@ const questionsSchema = z.object({
 export class ClaudeDriver {
   private query?: ClaudeQuery;
   private readonly abort = new AbortController();
-  private readonly queue = new NativeEventQueue();
+  private readonly queue = new NativeItemStream();
   private readonly requests = new Map<
     string,
     {
@@ -427,6 +427,7 @@ export class ClaudeDriver {
             if (block.type === 'text' && block.text)
               this.queue.push({ type: 'delta', content: block.text });
         streamed = false;
+        this.queue.finishText();
       } else if (frame.type === 'user') {
         const message = z.object({ content: z.unknown() }).parse(frame.message);
         const blocks = z
