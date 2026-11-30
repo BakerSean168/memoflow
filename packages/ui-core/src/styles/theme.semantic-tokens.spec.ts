@@ -300,6 +300,8 @@ describe('accent-driven theme tokens', () => {
       '--foreground-muted:',
       '--foreground-subtle:',
       '--primary-hover:',
+      '--link:',
+      '--link-hover:',
     ]) {
       expect(css).toContain(token);
     }
@@ -399,6 +401,29 @@ describe('accent-driven theme tokens', () => {
           }
         }
       }
+    }
+  });
+
+  it('keeps link text independent of the accent and readable in both themes', () => {
+    const backgrounds = {
+      light: parseHsl(declare(block(':root'), 'background')),
+      dark: parseHsl(declare(block('.dark'), 'background')),
+    };
+    // Link tokens live on the base blocks only; every accent reuses the same blue.
+    for (const mode of ['light', 'dark'] as const) {
+      const scope = mode === 'light' ? ':root' : '.dark';
+      const link = parseHsl(declare(block(scope), 'link'));
+      const hover = parseHsl(declare(block(scope), 'link-hover'));
+      expect(link.h, `${mode} --link hue`).toBeGreaterThanOrEqual(200);
+      expect(link.h, `${mode} --link hue`).toBeLessThanOrEqual(230);
+      expect(
+        contrastRatio(link, backgrounds[mode]),
+        `${mode} --link contrast (${contrastRatio(link, backgrounds[mode]).toFixed(2)}) must meet 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(hover, backgrounds[mode]),
+        `${mode} --link-hover contrast (${contrastRatio(hover, backgrounds[mode]).toFixed(2)}) must meet 4.5:1`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
