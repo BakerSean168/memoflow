@@ -127,7 +127,7 @@ describe('Codex native driver', () => {
         content: 'Explain the check.',
         mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
       })) {
-        if (event.type === 'item.completed' && event.item.kind === 'command_execution')
+        if (event.type === 'item.completed' && event.item.kind === 'command')
           commandOrdinal = event.item.ordinal;
         if (event.type === 'item.started' && event.item.kind === 'reasoning_summary') {
           latest.set(event.item.itemId, {
