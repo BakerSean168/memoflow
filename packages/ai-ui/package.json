@@ -71,7 +71,8 @@
     "@memoflow/task-client": "workspace:*",
     "@memoflow/repository-client": "workspace:*",
     "@memoflow/ai-client": "workspace:*",
-    "@memoflow/repository-contracts": "workspace:*"
+    "@memoflow/repository-contracts": "workspace:*",
+    "katex": "0.18.2"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.0.9",
