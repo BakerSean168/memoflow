@@ -270,6 +270,7 @@ export function useConversationProjection(input: {
       attachments?: unknown;
       nativeActivities?: unknown;
       toolActivities?: unknown;
+      items?: unknown;
       approvalReceipt?: unknown;
       runOutcome?: unknown;
       runTiming?: unknown;
@@ -315,6 +316,8 @@ export function useConversationProjection(input: {
     const nativeActivities = LocalAgentActivitySchema.array()
       .max(256)
       .safeParse(item.nativeActivities).data;
+    // A reloaded turn must keep its item order; `undefined` means legacy history.
+    const items = AssistantRuntimeMessageViewSchema.shape.items.safeParse(item.items).data;
     const localAgentSource = AssistantRuntimeMessageViewSchema.shape.localAgentSource.safeParse(
       item.localAgentSource,
     ).data;
@@ -336,6 +339,9 @@ export function useConversationProjection(input: {
       nativeActivities,
       localAgentSource,
       toolActivities,
+      ...(items?.length
+        ? { items: [...items].sort((left, right) => left.ordinal - right.ordinal) }
+        : {}),
       ...(approvalReceipt
         ? {
             approvals: [

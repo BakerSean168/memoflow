@@ -7,6 +7,7 @@ import {
 } from '@memoflow/ai-contracts';
 import type {
   AssistantRuntimeEvent,
+  AssistantRuntimeItemView,
   AssistantRuntimeSelectedEntity,
   LocalAgentRequestResponse,
 } from '@memoflow/ai-contracts';
@@ -76,6 +77,12 @@ export function useAssistantStream(input: {
   const activeRuntimeRunId = ref<string | null>(null);
   let pendingStreamDelta = '';
   let pendingStreamAssistantId: string | null = null;
+  let pendingItemDeltas: Array<{
+    assistantDraftId: string;
+    runId: string;
+    item: AssistantRuntimeItemView;
+    content: string;
+  }> = [];
   let pendingStreamFlushTimer: ReturnType<typeof setTimeout> | null = null;
   // A live `ask_user` suspension ends the stream turn while the question stays
   // answerable. Remember which run is parked so the composer release neither
@@ -328,30 +335,78 @@ export function useAssistantStream(input: {
     pendingStreamFlushTimer = null;
   }
 
+  function sortItems(items: AssistantRuntimeItemView[]) {
+    items.sort(
+      (left, right) => left.ordinal - right.ordinal || left.itemId.localeCompare(right.itemId),
+    );
+  }
+
+  function findItem(items: AssistantRuntimeItemView[], itemId: string) {
+    return items.find((candidate) => candidate.itemId === itemId);
+  }
+
   function flushPendingStreamDelta(assistantDraftId?: string) {
-    if (!pendingStreamDelta || !pendingStreamAssistantId) {
-      clearPendingStreamFlushTimer();
-      return;
+    if (
+      pendingStreamDelta &&
+      pendingStreamAssistantId &&
+      (!assistantDraftId || pendingStreamAssistantId === assistantDraftId)
+    ) {
+      const target = chatTimeline.value.find((item) => item.id === pendingStreamAssistantId);
+      if (target) {
+        target.content += pendingStreamDelta;
+        target.status = 'generating';
+        target.errorMessage = undefined;
+      }
+      pendingStreamDelta = '';
+      pendingStreamAssistantId = null;
     }
-    if (assistantDraftId && pendingStreamAssistantId !== assistantDraftId) return;
-    const target = chatTimeline.value.find((item) => item.id === pendingStreamAssistantId);
-    if (target) {
-      target.content += pendingStreamDelta;
-      target.status = 'generating';
-      target.errorMessage = undefined;
+    if (pendingItemDeltas.length) {
+      const remaining: typeof pendingItemDeltas = [];
+      for (const pending of pendingItemDeltas) {
+        if (assistantDraftId && pending.assistantDraftId !== assistantDraftId) {
+          remaining.push(pending);
+          continue;
+        }
+        const target = chatTimeline.value.find((item) => item.id === pending.assistantDraftId);
+        if (!target) continue;
+        const items = (target.items ??= []);
+        let projected = findItem(items, pending.item.itemId);
+        if (projected) projected.content += pending.content;
+        else {
+          projected = { ...pending.item, content: pending.content };
+          items.push(projected);
+        }
+        projected.status = 'running';
+        sortItems(items);
+        if (projected.kind === 'assistant_text') target.content += pending.content;
+        target.status = 'generating';
+        target.errorMessage = undefined;
+      }
+      pendingItemDeltas = remaining;
     }
-    pendingStreamDelta = '';
-    pendingStreamAssistantId = null;
     clearPendingStreamFlushTimer();
   }
 
-  function bufferStreamDelta(assistantDraftId: string, content: string) {
+  function bufferStreamDelta(
+    assistantDraftId: string,
+    content: string,
+    item?: { runId: string; item: AssistantRuntimeItemView },
+  ) {
     if (!content) return;
-    if (pendingStreamAssistantId && pendingStreamAssistantId !== assistantDraftId) {
-      flushPendingStreamDelta();
+    if (item) {
+      pendingItemDeltas.push({
+        assistantDraftId,
+        runId: item.runId,
+        item: item.item,
+        content,
+      });
+    } else {
+      if (pendingStreamAssistantId && pendingStreamAssistantId !== assistantDraftId) {
+        flushPendingStreamDelta();
+      }
+      pendingStreamAssistantId = assistantDraftId;
+      pendingStreamDelta += content;
     }
-    pendingStreamAssistantId = assistantDraftId;
-    pendingStreamDelta += content;
     if (pendingStreamFlushTimer !== null) return;
     pendingStreamFlushTimer = setTimeout(() => {
       flushPendingStreamDelta(assistantDraftId);
@@ -495,10 +550,49 @@ export function useAssistantStream(input: {
       return;
     }
     if (event.type === 'assistant.reasoning.delta') {
+      if (event.data.itemId && event.data.providerItemId) {
+        const items = (item.items ??= []);
+        let projected = findItem(items, event.data.itemId);
+        if (!projected) {
+          projected = {
+            itemId: event.data.itemId,
+            runId: event.runId,
+            providerItemId: event.data.providerItemId,
+            ordinal: event.data.ordinal ?? 0,
+            kind: 'reasoning_summary',
+            phase: 'unknown',
+            status: 'running',
+            content: '',
+          };
+          items.push(projected);
+        }
+        projected.content += event.data.content;
+        projected.status = 'running';
+        sortItems(items);
+      }
       const reasoning = (item.reasoning ?? '') + event.data.content;
       item.reasoning = reasoning.slice(0, ASSISTANT_REASONING_MAX_CHARS);
       if (reasoning.length > ASSISTANT_REASONING_MAX_CHARS) item.reasoningTruncated = true;
       captureEventRunTiming(event, item);
+      return;
+    }
+    if (event.type === 'assistant.item.completed') {
+      // The authoritative completion supersedes any frame still in the 48ms buffer.
+      pendingItemDeltas = pendingItemDeltas.filter(
+        (pending) =>
+          pending.assistantDraftId !== assistantDraftId ||
+          pending.item.itemId !== event.data.item.itemId,
+      );
+      const items = (item.items ??= []);
+      const existing = items.findIndex((candidate) => candidate.itemId === event.data.item.itemId);
+      if (existing >= 0) items[existing] = event.data.item;
+      else items.push(event.data.item);
+      sortItems(items);
+      if (items.some((candidate) => candidate.kind === 'assistant_text'))
+        item.content = items
+          .filter((candidate) => candidate.kind === 'assistant_text')
+          .map((candidate) => candidate.content)
+          .join('');
       return;
     }
     if (event.type === 'assistant.activity') {
@@ -516,6 +610,35 @@ export function useAssistantStream(input: {
         if (event.data.state === 'running') item.nativeActivity = event.data;
         else if (item.nativeActivity?.toolCallId === event.data.toolCallId)
           delete item.nativeActivity;
+        // Tool items are addressable before completion so an interrupted run
+        // projects exactly like its reloaded history.
+        if (event.data.kind && event.data.ordinal !== undefined) {
+          const items = (item.items ??= []);
+          const itemId = `${event.runId}:${event.data.toolCallId}`.slice(0, 512);
+          const status: AssistantRuntimeItemView['status'] =
+            event.data.state === 'running'
+              ? 'running'
+              : event.data.state === 'failed'
+                ? 'failed'
+                : event.data.state === 'denied'
+                  ? 'cancelled'
+                  : 'completed';
+          const projected = findItem(items, itemId);
+          const next: AssistantRuntimeItemView = {
+            itemId,
+            runId: event.runId,
+            providerItemId: event.data.toolCallId,
+            ordinal: event.data.ordinal,
+            kind: event.data.kind,
+            phase: event.data.phase ?? 'unknown',
+            status,
+            content: projected?.content ?? '',
+            ...(event.data.detail ? { detail: event.data.detail } : {}),
+          };
+          if (projected) Object.assign(projected, next);
+          else items.push(next);
+          sortItems(items);
+        }
       }
       if (event.data.activityType === 'tool') {
         const { toolCallId, toolName, state, detail } = event.data;
@@ -583,7 +706,21 @@ export function useAssistantStream(input: {
       return;
     }
     if (event.type === 'assistant.message.delta') {
-      bufferStreamDelta(assistantDraftId, event.data.content);
+      if (event.data.item)
+        bufferStreamDelta(assistantDraftId, event.data.content, {
+          runId: event.runId,
+          item: {
+            itemId: event.data.item.itemId,
+            runId: event.runId,
+            providerItemId: event.data.item.providerItemId,
+            ordinal: event.data.item.ordinal,
+            kind: event.data.item.kind,
+            phase: event.data.item.phase,
+            status: 'running',
+            content: '',
+          },
+        });
+      else bufferStreamDelta(assistantDraftId, event.data.content);
       return;
     }
     if (event.type === 'assistant.usage.updated') {
@@ -594,7 +731,21 @@ export function useAssistantStream(input: {
       const target = chatTimeline.value.find((item) => item.id === assistantDraftId);
       if (target) {
         target.id = event.data.assistantMessageId || target.id;
-        target.content = event.data.content || target.content;
+        if (event.data.items?.length) {
+          // Item-native runs reconcile per item; the legacy whole-string replace
+          // would collapse commentary/partial/final into one opaque body.
+          target.items = [...event.data.items].sort(
+            (left, right) =>
+              left.ordinal - right.ordinal || left.itemId.localeCompare(right.itemId),
+          );
+          const text = target.items
+            .filter((candidate) => candidate.kind === 'assistant_text')
+            .map((candidate) => candidate.content)
+            .join('');
+          target.content = text || event.data.content || target.content;
+        } else {
+          target.content = event.data.content || target.content;
+        }
         target.status = 'success';
         target.errorMessage = undefined;
         captureEventRunTiming(event, target, target.id);

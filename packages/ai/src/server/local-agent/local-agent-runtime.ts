@@ -29,6 +29,7 @@ import type {
   AssistantRuntimeChoice,
   AssistantRuntimeSelectedEntity,
   AssistantRuntimeAttachment,
+  AssistantRuntimeItemView,
 } from '@memoflow/ai-contracts';
 import {
   LocalAgentConversationSchema,
@@ -42,7 +43,7 @@ import {
   LocalAgentActivitySchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
 } from '@memoflow/ai-contracts';
-import { CodexDriver, type NativeAgentEvent } from './codex-driver';
+import { CodexDriver, type NativeAgentEvent, type NativeAgentItem } from './codex-driver';
 import { ClaudeDriver } from './claude-driver';
 import { PiDriver } from './pi-driver';
 import { AcpDriver } from './acp-driver';
@@ -85,6 +86,101 @@ async function* mergeRunEvents(
 }
 
 type Driver = Pick<CodexDriver, 'probe' | 'run' | 'respond' | 'cancel' | 'close'>;
+
+const RUNTIME_ITEM_MAX = 256;
+const RUNTIME_ITEM_TEXT_MAX = 200_000;
+
+/** Stable local item identity: the same persisted run always yields the same id. */
+function runtimeItemId(runId: string, providerItemId: string): string {
+  return `${runId}:${providerItemId}`.slice(0, 512);
+}
+
+function nativeItemView(runId: string, item: NativeAgentItem): AssistantRuntimeItemView {
+  return {
+    itemId: runtimeItemId(runId, item.itemId),
+    runId,
+    providerItemId: item.itemId,
+    ...(item.turnId ? { turnId: item.turnId } : {}),
+    ordinal: item.ordinal,
+    kind: item.kind,
+    phase: item.phase,
+    status: item.status,
+    content: item.text ?? '',
+    ...(item.detail ? { detail: item.detail } : {}),
+  };
+}
+
+function orderedItems(assistant: AssistantRuntimeMessageView): AssistantRuntimeItemView[] {
+  return (assistant.items ??= []).sort(
+    (left, right) => left.ordinal - right.ordinal || left.itemId.localeCompare(right.itemId),
+  );
+}
+
+/** Insert or merge one item, keeping a single entry per stable id. */
+function upsertRuntimeItem(
+  assistant: AssistantRuntimeMessageView,
+  view: AssistantRuntimeItemView,
+  authoritative: boolean,
+): AssistantRuntimeItemView {
+  const items = assistant.items ?? (assistant.items = []);
+  const existing = items.findIndex((item) => item.itemId === view.itemId);
+  if (existing >= 0) {
+    const previous = items[existing]!;
+    items[existing] = {
+      ...previous,
+      ...view,
+      // A running frame never clears text already streamed for this item.
+      content: authoritative || view.content ? view.content : previous.content,
+    };
+  } else {
+    if (items.length >= RUNTIME_ITEM_MAX) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+    items.push(view);
+  }
+  orderedItems(assistant);
+  return items.find((item) => item.itemId === view.itemId)!;
+}
+
+function appendRuntimeItemDelta(
+  assistant: AssistantRuntimeMessageView,
+  runId: string,
+  native: {
+    itemId: string;
+    kind: AssistantRuntimeItemView['kind'];
+    phase: AssistantRuntimeItemView['phase'];
+    ordinal: number;
+    turnId?: string;
+  },
+  delta: string,
+): AssistantRuntimeItemView {
+  const view: AssistantRuntimeItemView = {
+    itemId: runtimeItemId(runId, native.itemId),
+    runId,
+    providerItemId: native.itemId,
+    ...(native.turnId ? { turnId: native.turnId } : {}),
+    ordinal: native.ordinal,
+    kind: native.kind,
+    phase: native.phase,
+    status: 'running',
+    content: '',
+  };
+  const item = upsertRuntimeItem(assistant, view, false);
+  item.content += delta;
+  if (item.content.length > RUNTIME_ITEM_TEXT_MAX)
+    throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+  return item;
+}
+
+/** Legacy `content` mirrors ordered assistant text so old consumers stay correct. */
+function syncAssistantContent(assistant: AssistantRuntimeMessageView) {
+  if (!assistant.items?.length) return;
+  const content = orderedItems(assistant)
+    .filter((item) => item.kind === 'assistant_text')
+    .map((item) => item.content)
+    .join('');
+  if (content.length > 200_000) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+  assistant.content = content;
+}
+
 export interface LocalAgentToolGrant {
   url: string;
   token: string;
@@ -1507,10 +1603,12 @@ export class LocalAgentRuntime {
       // MCP callbacks reuse the existing conversation request channel.
       for await (const event of mergeRunEvents(nativeEvents, events)) {
         if (run.abort.signal.aborted || this.stopped || this.options.isActive?.() === false) {
-          if (!this.stopped && this.options.isActive?.() !== false)
+          if (!this.stopped && this.options.isActive?.() !== false) {
+            syncAssistantContent(assistant);
             await this.persist(() =>
               this.options.store.saveMessage(input.identityId, assistant!, false),
             ).catch(() => undefined);
+          }
           yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
           return;
         }
@@ -1535,6 +1633,56 @@ export class LocalAgentRuntime {
             ...envelope(),
             type: 'assistant.message.delta',
             data: { content: event.content },
+          };
+        } else if (event.type === 'item.started') {
+          // Item start is persisted so an interrupted run replays the same order.
+          upsertRuntimeItem(assistant, nativeItemView(run.runId, event.item), false);
+          await this.persist(() =>
+            this.options.store.saveMessage(input.identityId, assistant!, false),
+          );
+        } else if (event.type === 'item.delta') {
+          const item = appendRuntimeItemDelta(assistant, run.runId, event, event.delta);
+          if (event.channel === 'text') {
+            syncAssistantContent(assistant);
+            yield {
+              ...envelope(),
+              type: 'assistant.message.delta',
+              data: {
+                content: event.delta,
+                item: {
+                  itemId: item.itemId,
+                  providerItemId: item.providerItemId,
+                  ordinal: item.ordinal,
+                  kind: item.kind,
+                  phase: item.phase,
+                },
+              },
+            };
+          } else {
+            // Public reasoning summaries are streamed separately and in bounded frames.
+            for (let offset = 0; offset < event.delta.length; offset += 4_000)
+              yield {
+                ...envelope(),
+                type: 'assistant.reasoning.delta',
+                data: {
+                  content: event.delta.slice(offset, offset + 4_000),
+                  itemId: item.itemId,
+                  providerItemId: item.providerItemId,
+                  ordinal: item.ordinal,
+                },
+              };
+          }
+        } else if (event.type === 'item.completed') {
+          const view = nativeItemView(run.runId, event.item);
+          const item = upsertRuntimeItem(assistant, view, true);
+          syncAssistantContent(assistant);
+          await this.persist(() =>
+            this.options.store.saveMessage(input.identityId, assistant!, false),
+          );
+          yield {
+            ...envelope(),
+            type: 'assistant.item.completed',
+            data: { item },
           };
         } else if (event.type === 'activity') {
           const activity = LocalAgentActivitySchema.parse({
@@ -1562,6 +1710,10 @@ export class LocalAgentRuntime {
             data: {
               activityType: 'native_tool',
               ...activity,
+              ...(event.kind ? { kind: event.kind } : {}),
+              ...(event.phase ? { phase: event.phase } : {}),
+              ...(event.ordinal !== undefined ? { ordinal: event.ordinal } : {}),
+              ...(event.detail ? { detail: event.detail } : {}),
             },
           };
         } else if (event.type === 'request') {
@@ -1664,6 +1816,7 @@ export class LocalAgentRuntime {
           const key = JSON.stringify([input.identityId, connection.id]);
           if (this.executionFailures.get(key)?.context === run.accountContext)
             this.executionFailures.delete(key);
+          syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, true),
           );
@@ -1673,11 +1826,13 @@ export class LocalAgentRuntime {
             data: {
               content: assistant.content,
               assistantMessageId: assistant.id,
+              ...(assistant.items?.length ? { items: assistant.items } : {}),
             },
           };
           return;
         } else {
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
+          syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, false),
           );
@@ -1690,6 +1845,7 @@ export class LocalAgentRuntime {
       if (run.abort.signal.aborted || this.stopped || this.options.isActive?.() === false) {
         if (assistant && !this.stopped && this.options.isActive?.() !== false) {
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
+          syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, false),
           ).catch(() => undefined);
@@ -1700,6 +1856,7 @@ export class LocalAgentRuntime {
       if (!started) throw error;
       if (assistant && !this.stopped && this.options.isActive?.() !== false) {
         assistant.runOutcome = { runId: run.runId, status: 'failed' };
+        syncAssistantContent(assistant);
         await this.persist(() =>
           this.options.store.saveMessage(input.identityId, assistant!, false),
         ).catch(() => undefined);
