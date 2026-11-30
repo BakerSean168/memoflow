@@ -174,3 +174,436 @@ P4 已修：`content` 只保留用户原文；host 策略、workflow 指针与�
 - [ADR-120 可选 Assistant Runtime](./decisions/ADR-120-selectable-assistant-runtimes-and-builtin-mastra.md)
 - [ADR-121 Desktop 本地 Agent 宿主与工具桥](./decisions/ADR-121-desktop-local-agent-host-and-tool-bridge.md)
 - [ADR-123 统一 Agent 业务权限检查点](./decisions/ADR-123-unified-agent-business-permission-checkpoint.md)
+
+## 六、#1165 P0 固定基准与差异账本
+
+本节对应 [#1165](https://github.com/BakerSean168/memoflow/issues/1165) 的 P0，追加并限定前文 #1150 旧基准的结论；不代表 P1–P4 已交付。代码证据均以以下固定 SHA 为准，行号用于定位函数。**真实场景未验收**：未获取用户研究会话的脱敏 native trace、persisted record、provider 身份、live/history 状态、DOM 或截图；未读取用户 profile。以下安装身份由任务提供，Git 可达性与源码已独立核查，未检查安装包二进制 provenance。
+
+### 6.1 基准与安装版身份
+
+- MemoFlow：fetch 后从 `origin/main` 创建 `docs/1165-p0-baseline`，HEAD 为 `af6a084fac54320dce2c3644d8cfc21f51b77e7f`，与 issue 审查基准一致。
+- T3：在 WSL `~/projects/t3code` 执行 `git fetch origin` 成功，再 `git checkout 59c38681cac474c9e627559c501ee8d7d59e6ed5`，最终 detached HEAD 即该 SHA；未 pull、未 checkout 浮动 main。fetch 看到的远端 main 为 `53bc5b5d`，不用作 oracle。
+- 用户提供安装身份：Nightly `v0.23.0-nightly.20261130.194`，gitSha `9547906ba5341a69678de1011a8599ae9c384a9d`（#1151 merge）。发布分支、下载产物来源、实际 provider、会话新旧尚待实录证据。
+- **任务中“.194 含 #1150 P0–P4”的前提与 Git 历史不符**。以下逐个检查均得到 installed exit 1、main exit 0（0=祖先，1=非祖先）；不能将 main 的 native item 修复视为已在用户手里。安装 SHA 自身是 main 祖先（exit 0）。
+
+| 阶段       | 实际集成提交 | .194 含该提交 | 固定 main 含该提交 |
+| ---------- | ------------ | ------------- | ------------------ |
+| P0 / #1152 | `a45733e31`  | 否            | 是                 |
+| P1 / #1154 | `9b022b17b`  | 否            | 是                 |
+| P2 / #1156 | `8efc4d275`  | 否            | 是                 |
+| P3 / #1153 | `f47e25a3a`  | 否            | 是                 |
+| P4 / #1155 | `653b042b2`  | 否            | 是                 |
+| P5 / #1157 | `79b515fa5`  | 否            | 是                 |
+| P6 / #1158 | `617d796f4`  | 否            | 是                 |
+| P7 / #1159 | `4dfc8d0e9`  | 否            | 是                 |
+
+复核命令（在 MemoFlow 克隆执行；每次记录退出码）：
+
+```sh
+for commit in a45733e31 9b022b17b 8efc4d275 f47e25a3a 653b042b2 79b515fa5 617d796f4 4dfc8d0e9; do
+  git merge-base --is-ancestor "$commit" 9547906ba
+  printf '%s installed=%s\n' "$commit" "$?"
+  git merge-base --is-ancestor "$commit" af6a084fac54320dce2c3644d8cfc21f51b77e7f
+  printf '%s main=%s\n' "$commit" "$?"
+done
+```
+
+七个指定链路文件的完整文件级差异清单如下。增删数来自 `git diff --numstat 9547906ba af6a084fa -- <path>`，非测试通过数。
+
+| 文件（仓库相对路径）                                          | .194 已有                                                           | 仅固定 main 有                                                                         | + / -    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------- |
+| `packages/ai/src/server/local-agent/codex-driver.ts`          | 文本匿名 delta、工具 activity；忽略 agentMessage/reasoning 生命周期 | item identity/kind/phase/ordinal、公开 summary delta、结构化 detail；仍无 summaryIndex | 268 / 25 |
+| `packages/ai/src/server/local-agent/local-agent-runtime.ts`   | content/nativeActivities、run 结算                                  | nativeItemView、upsertRuntimeItem、appendRuntimeItemDelta、item 持久化与事件           | 203 / 11 |
+| `packages/ai-ui/src/composables/useAssistantStream.ts`        | 单 content 草稿与 activity                                          | 按 item id 更新、ordinal 排序、item.completed/terminal items 对账                      | 169 / 18 |
+| `packages/ai-ui/src/composables/useConversationProjection.ts` | 历史正文、activity 投影                                             | items safeParse 与 ordinal 排序                                                        | 11 / 2   |
+| `packages/ai-ui/src/composables/agentActivity.ts`             | legacy work group / latest activity                                 | nativeWorkRow、nativeTextPartItem、native items 分支                                   | 189 / 6  |
+| `packages/ai-ui/src/components/AIActivityTimeline.vue`        | 耗时独立 span + ms-auto、工具次数汇总                               | foldLabel 含耗时、统一按钮 aria-label                                                  | 17 / 14  |
+| `packages/ai-ui/src/components/AIWorkEntryRow.vue`            | legacy label/正则动词、通用图标                                     | itemKind 标签、公开 reasoning detail Markdown；仍为通用 Thinking/Thought 标题          | 34 / 9   |
+
+配套边界：`assistant-runtime.dto.ts` 的 items schema 仅 main 有（+99）；`native-item-stream.ts` 仅 main 有（+79）；PowerSync repository 与 ai-client runtime-assistant 在两 SHA 间无文件差异，前者经共享 schema 保存完整 record_json，后者经共享 schema 校验 IPC/HTTP。因此“transport 文件没改”不等于运行时契约没变。
+
+T3 前轮 `0b42e2e2` → 本轮 `59c38681`：本链路 9 个文件有变化（`git diff --stat`：2455 insertions / 445 deletions），包括 CodexAdapterV2.ts/.test.ts、MessagesTimeline.logic.ts/.test.ts/.tsx/.browser.test.tsx、TimelineWorkEntryRow.logic.ts/.tsx、TimelineWorkGroupRows.tsx；active-tools 与 WorkGroupRows.logic.ts 无差异。新增/调整 reasoning、流式更新及 browser 覆盖，不可混用旧 oracle。P0 不复制源码或 fixture；P1 引入时需按 MIT 保留来源、许可与 notices，先审查第三方搜索内容与隐私。
+
+### 6.2 研究型对话的逐层追踪
+
+场景定义：多次 webSearch/commandExecution，交错 commentary、公开 summary 与 final。上游 `web_search` 是一次搜索实录，`multi_turn` 提供跨 turn/provider 输入；两者不能冒充用户的完整研究实录。以下“通过”仅指静态代码保留已有字段，未执行完整垂直链路。
+
+| 层                  | .194 结论                                                                                                                                                                                                                                                                                                                   | 固定 main 结论与函数证据                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adapter             | **丢失，首层**：`CodexDriver.notification` 在 agentMessage/delta 只 emit `{type:'delta',content}`，不带 itemId/phase；item lifecycle 对 agentMessage/userMessage/reasoning 直接 return；summaryTextDelta 无处理。工具 label 为 `safeToolIdentifier(item.tool) ?? item.type`，因此 webSearch/commandExecution 原样成为 label | **丢失，首层**：`codex-driver.ts:580–587` 的 notification schema 不接 summaryIndex，emitItemDelta（658）按 itemId 累积、按 channel:itemId 去重、ordinalFor 按 itemId 分配。不同 summary part 合成一个身份；summaryPartAdded 明确忽略（638）。describeItem（689）完成时把 summary 数组 join 双换行，仍不能恢复 part identity。相同合法相邻 delta 亦可能被当重复丢弃（665），待 P1 单独确认影响                                                                                                                                                   |
+| Runtime             | 无 identity 只能累积一段正文与 activity，不可能恢复 commentary/reasoning 边界                                                                                                                                                                                                                                               | **通过已有字段 / 无法恢复上游丢失**：`local-agent-runtime.ts` nativeItemView（约 95）、upsertRuntimeItem（121）、appendRuntimeItemDelta（145）、run 事件分支（1672–1723）按 run:itemId 建 item、排序、区分 text/reasoning、item.completed 权威覆盖。summaryIndex 此时已不存在；公开 summary 只输出有界 reasoning.delta                                                                                                                                                                                                                          |
+| Persistence         | content/nativeActivities 的 legacy 历史被完整保留                                                                                                                                                                                                                                                                           | **通过已有字段（静态）**：`local-agent.repository.ts` saveMessage（约 332–387）用 StoredMessageSchema.parse 后 JSON.stringify 存 record_json；listMessages（389–407）decode 完整 schema。不是字段白名单剥离；非法数据在此报错，非静默。尚未真实 persist/reopen                                                                                                                                                                                                                                                                                  |
+| IPC / HTTP DTO      | 没有 items 字段的旧契约                                                                                                                                                                                                                                                                                                     | **通过已有字段（静态）**：`assistant-runtime.dto.ts` AssistantRuntimeItemViewSchema（502）与 MessageViewSchema（576）定义可选 items；单 item strict、数组 max256，只有 item 级 ordinal/phase，未定义 summary part。`runtime-assistant.ts` HTTP listMessages（约 170）/SSE（244）及 IPC listMessages（374）/stream（455）schema 失败均抛 protocol error，不能一概说所有入口都静默丢项                                                                                                                                                            |
+| Live client         | 无身份 delta 继续拼正文                                                                                                                                                                                                                                                                                                     | **通过已有字段（静态）**：`useAssistantStream.ts` sortItems/findItem（338）、flush pending（372）、reasoning delta（554）、item.completed（586）、run completed（734）按 item id 合并。不能再拆被 adapter 合并的 summary                                                                                                                                                                                                                                                                                                                        |
+| History projection  | 无 items，必走 legacy                                                                                                                                                                                                                                                                                                       | **丢失风险 / 走 legacy（条件已确认，真实触发未确认）**：`useConversationProjection.ts` toChatItem（约 265–379）在 320 取 `shape.items.safeParse(item.items).data`，一个非法成员使整个数组 data=undefined，无诊断；342 仅有非空 items 才附回对象，正文/activity 仍保留。transport 正常校验会先拒绝坏 DTO，因此是否到达此分支还取决于历史来源，不能宣称用户已触发                                                                                                                                                                                 |
+| Timeline projection | **走 legacy**（若用户报告 SHA 正确，其源码无 items 契约，与 provider 无关；会话内容本身未抓取）                                                                                                                                                                                                                             | `agentActivity.ts` projectRawItemRecords（614–677）有 nativeWork 时以其权威覆盖同类 legacy；只有 summary 时补 legacy tools，只有 tools 时补 legacy reasoning。deriveTimelineRowsFromTurn（1012）逐 ChatItem 检查非空 items，workflowInterruption 强制 legacy；buildAssistantTurn（1189）却以整 turn 的 any-items 抑制 legacy live row，混合 records 可能缺 live 展示。**丢失/错误分组风险**：lastReplyItemId（877）取末个非空 content，native text 则每 ChatItem 取末个非空 assistant_text（1071），未按特殊 phase/steer 进行 T3 segment 保留   |
+| 生产组件            | 旧 fold 耗时 span 在按钮外且 ms-auto；legacy 名称可直接显示                                                                                                                                                                                                                                                                 | `AIActivityTimeline.vue` workToggleSummary（446）直接输出“共 N 次工具调用”；N 来自 settledWorkRowsForItem（agentActivity.ts:896）的 records.length，经 reasoning 优先拆出后聚合工具，非 provider 自报。`AIWorkEntryRow.vue` label computed：native itemKind 用翻译，legacy 非 builtin label 原样套动词；`AIActivityTimeline.vue` foldLabel 把 duration 放入按钮文本。**部分通过 / 仍不同**：nativeWorkRow（997）每 item 一个 work 行，旧路径则按 ChatItem group 合并、reasoning 提到 tools 前；两者均非完整 T3 按 steer/run/resource 的分段算法 |
+
+结论范围：对 `.194` 源码，第一处丢失在 Codex adapter 的匿名 delta/忽略 reasoning；对当前 main 的公开多 summary 输入，第一处丢失仍是 adapter 的 summaryIndex。用户具体 provider/数据未知，**未确认用户症状的唯一根因**。旧版缺少新功能足以解释与 main 截图不同的可能性，但源码差异不能代替安装版 DOM 验收。任何 P2/P3 修复须待 P1 独立 oracle/失败测试，不在本 PR 改逻辑。
+
+### 6.3 基线失败、来源 hash 与复现边界
+
+固定两端为 6.1 的完整 SHA。以下均在 T3 固定 checkout 计算 `sha256sum`，未改字节：
+
+| 上游文件（相对 T3 根）                                                                                  | SHA-256                                                            |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `apps/server/src/orchestration-v2/testkit/fixtures/web_search/codex_transcript.ndjson`                  | `7f16f8dc922c703fa19d9bf310927ea3c3df372b924c2f234fe4ed2c5214dc87` |
+| `apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/codex_transcript.ndjson`                  | `6e01fa5ac97464f29fec0111252df2e05fae6a74e634fa276b3fbbd715aca259` |
+| `apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/claude_transcript.ndjson`                 | `19c7756bd7c76f96ef62c2d2b1fdfb63bb8f28e9be6ca51c709f8220188e31d0` |
+| `apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/pi_transcript.ndjson`                     | `637694a0851ce7cb06f247e535a9d7cc279f19cb9ffe95c3bb630ff4430a5684` |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`（本次失败样本的内联 replay fixture） | `224da405ffc20704f8e292d3a95a4e0101db68d52323f3c428b9ebe76dbff313` |
+
+**有基线失败样本（adapter 局部探针，非端到端 oracle）**：上游 `retains Codex reasoning parts when the turn is %s`（7362；completed/interrupted）内联 fixture 的前三个公开 summary 帧为 `(0,"Summary "), (0,"one"), (1,"Summary two")`。原用例断言 interrupted 时保留两个 summary 身份、独立 ordinal 和终态；上游 `reasoningPartKey`/`appendReasoning`（4367–4407）把 turnId/itemId/stream/index 纳入身份。本次仅提取这三个公开帧，既不提取也不展示 raw trace。
+
+实际执行下列只读探针（临时脚本在 /tmp，不增加测试或改生产源码），退出 **1**：三个输出全为 itemId=thought、ordinal=0、channel=reasoning，无 summaryIndex；distinctItems=1，拼接文本 `Summary oneSummary two`。这是 adapter 丢失的直接执行证据；两 summary 身份的预期来自固定上游源测试断言，**不是已运行上游 oracle**。
+
+在 MemoFlow 根、已安装当前 pnpm 依赖及上述 T3 checkout 下执行：
+
+```sh
+node <<'NODE'
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require(process.cwd() + '/node_modules/typescript');
+const upstream = '/home/baker/projects/t3code/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts';
+const input = fs.readFileSync(upstream, 'utf8').split('"retains Codex reasoning parts when the turn is %s"')[1];
+const frames = [...input.matchAll(/params: \{ itemId: "thought", summaryIndex: (\d), delta: "([^"]*)" \}/g)].map(m => ({threadId:'t', turnId:'u', itemId:'thought', summaryIndex:Number(m[1]), delta:m[2]}));
+if (frames.length !== 3) throw Error('source extraction changed');
+const source = fs.readFileSync('packages/ai/src/server/local-agent/codex-driver.ts', 'utf8');
+const mod = {exports:{}};
+vm.runInNewContext(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, {
+ exports:mod.exports, require: name => name === 'zod' ? require(process.cwd()+'/node_modules/zod') : name.startsWith('node:') ? require(name) : name.includes('local-agent-error') ? {LocalAgentError:Error} : {},
+});
+const driver = new mod.exports.CodexDriver({}, '/tmp');
+driver.threadId='t'; driver.turnId='u';
+const events=[];
+for (const frame of frames) driver.notification('item/reasoning/summaryTextDelta', frame, e=>events.push(e));
+console.log(JSON.stringify({input:frames.map(f=>[f.summaryIndex,f.delta]), output:events, distinctItems:new Set(events.map(e=>e.itemId)).size, publicText:events.map(e=>e.delta).join('')},null,2));
+if (new Set(events.map(e=>e.itemId)).size !== 2) {console.error('BASELINE FAIL: two public summary parts collapsed to one item'); process.exitCode=1;}
+NODE
+```
+
+探针用 TypeScript 仅转译生产 CodexDriver 并调用其 notification；未使用的 transport/身份/契约 import 为空 stub，LocalAgentError 为 Error，zod 使用实际包。没有启动 provider、没有持久化、没有渲染，故证据只覆盖该函数边界，不能声称垂直测试通过。运行环境缺 T3 node_modules（`node_modules/typescript/package.json` 不存在）；未安装/运行其 Effect/vite-plus/browser harness，也未导出 golden。完整 web_search/multi_turn replay → runtime → store → transport → projection → DOM 的 differential run **blocked**：尚无对接后的双端离线 harness、实际执行 oracle、用户脱敏实录及隔离 Windows 安装环境。上述四个 NDJSON 在本轮只核验来源/hash、静态对照，不声称已回放通过。P1 应复用原字节、只适配出站握手；P4 另做真实安装版验收。
+
+### 6.4 上游测试逐项映射草案
+
+以下扫描固定 SHA 的五个测试文件，以 AST 提取所有 it/test（含 effect/each）调用，保留参数化原名；每行路径行号可直接回到原始参数表，`%s/$name/%j` 不替换为自造用例。共 277 个声明：logic 70、active-tools 2、browser 69、CodexAdapterV2 135、scenario 1。参数表的全部分支随声明纳入范围（包含 completed/interrupted、markdown/math/Unicode、surrogate pair），不是只移植一例。目标测试名默认保持原名，参数表和行为断言一并迁移；不以同名弱断言取代。
+
+本轮状态全部为 **未移植 / 未执行**；adopted=可直接复用纯 TS 输入/语义断言；adapted=保留行为断言、替换 Vue/transport/runtime harness；excluded=已有范围裁定或 T3 独有业务；blocked=需要先确认对应能力或独立 oracle，不能当成豁免。未认定任何 already equivalent：现有 spec/Storybook 的通过不构成同源差分证据。reasoning 用例仅迁移公开 summary 子段身份/ordinal/终态，raw content trace 断言明确 excluded。所有浏览器移植均需真实生产组件，不能用 Storybook 理想 items 冒充。目标位置是草案，不在 P0 新建文件。
+
+目标别名（以下每行的“原名”也即拟目标测试名）：
+
+| 别名 | 拟目标路径                                                                                                                                    |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| L    | `packages/ai-ui/src/composables/agentActivity.spec.ts`                                                                                        |
+| B    | `packages/ai-ui/src/components/AIActivityTimeline.spec.ts`（DOM/交互）及 `apps/desktop/e2e/` 现有 harness（真实几何/滚动；P1 再确定最小文件） |
+| D    | `packages/ai/src/server/local-agent/codex-driver.spec.ts`；跨 runtime 生命周期同时落 `local-agent-runtime.spec.ts`                            |
+| E    | `apps/desktop/e2e/` 现有 Playwright harness 的流式/结算场景                                                                                   |
+
+#### `apps/web/src/components/chat/MessagesTimeline.logic.test.ts`
+
+| 行   | 原名 / 拟目标测试名                                                                        | 目标 | 分类     | 理由                                                                        |
+| ---- | ------------------------------------------------------------------------------------------ | ---- | -------- | --------------------------------------------------------------------------- |
+| 45   | `keeps the minimap inside a $gutter px gutter`                                             | L    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 59   | `copies the rendered representation of Codex directives`                                   | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 78   | `suppresses the empty fallback for %s in %s: %s`                                           | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 146  | `keeps an unfinished task update static %s`                                                | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 215  | `stops stranded thinking after a steer and follows the next thought or tool`               | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 295  | `recovers the failed Sky call stored as a generic js integration`                          | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 325  | `groups approval and user-input requests with commands without expanding them when %s`     | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 436  | `keeps system notices visible as non-failing warnings through %s work`                     | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 536  | `renders %s notices with compatible severity`                                              | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 579  | `gives live compaction the activity slot and restores Thinking (runless: %s)`              | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 658  | `shows each compaction trigger as one live status, then a reasoned token divider`          | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 783  | `keeps a completed compaction divider visible while other settled work folds for %s`       | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 834  | `keeps only the latest compaction divider visible when a turn that compacted twice folds`  | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 891  | `folds an answered compact-on-return question into its compaction row`                     | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 983  | `shows a skipped compaction as stopped, without a separate interrupted divider`            | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 1039 | `only enables assistant copy for the terminal assistant message in a turn`                 | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1102 | `rewinds the first visible run to thread start after a rewind`                             | L    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1159 | `folds the first assistant message and settled work before the terminal response`          | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1259 | `folds %i completed activities after the terminal response`                                | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1359 | `derives a sane duration for a steer-superseded turn with one instant commentary message`  | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1463 | `uses latest-turn timings and the stopped label for an interrupted latest turn`            | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1501 | `keeps the duration header at the initiating prompt when %s arrives before output`         | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1578 | `splits a settled turn's work at each steer and keeps the total time on top`               | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1659 | `stacks back-to-back steers as one burst with a single steer label`                        | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1729 | `keeps the previous turn folded while a newly sent message awaits its turn`                | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1797 | `does not show Thinking once the provider turn has ended or its reply is streaming`        | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1858 | `keeps a promptless restart in one active visual response`                                 | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 1963 | `carries the latest thought on the live row while a later tool runs`                       | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2017 | `keeps an actually running tool in the shared activity row`                                | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2091 | `folds each run of a provider-native subagent thread like a normal turn`                   | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2247 | `keeps answered questions in their own row outside tool groups and turn folds`             | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2364 | `shows images the agent viewed outside their collapsed tool group`                         | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2473 | `keeps imported V1 turns folded once the thread's first V2 run starts`                     | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2568 | `does not treat runless entries as live work on a thread with runs`                        | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2603 | `keeps separated in-progress tool runs visible`                                            | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2670 | `does not revive stale in-progress tools before a fresh send has a turn id`                | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2713 | `respects the %s lifecycle of trailing task progress`                                      | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2760 | `reuses one activity row for initial thinking and the latest tool`                         | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2836 | `does not fold the session's running turn when latestRun regresses`                        | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2897 | `uses the final tool call for mixed work groups when %s`                                   | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 2956 | `folds settled-turn commentary and work behind a Worked-for row`                           | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3092 | `hides tool calls or everything but the final answer`                                      | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3215 | `collapses only output from a superseded V2 attempt within the active logical run`         | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3544 | `retains phase %s ending at %s only when it is a final reply: %s`                          | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3573 | `hides the interruption request while keeping intervening work and the result`             | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3684 | `shows a lone read relative to the workspace`                                              | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3714 | `keeps deferred fold anchors current from %j to %j`                                        | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3786 | `keeps row parity and history identity from %j to %j`                                      | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3841 | `keeps history references with %s previews through the v2 materializer`                    | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 3918 | `rebuilds for completion, late failure, metadata, expansion, and older history`            | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 4033 | `keeps every row not holding streaming %s text when it changes`                            | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 4092 | `matches a full derivation when streaming %s text turns blank or completes`                | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 4153 | `matches a full derivation when streaming thinking sits in a %s`                           | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 4258 | `groups adjacent subagents without merging across a resource or run boundary`              | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4281 | `matches $status $role delegation calls by child identity with $envelope output`           | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4384 | `keeps created-chat summaries after the final answer and folds only their timeline rows`   | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4441 | `shows a created chat after a steer only when that steer's segment is open`                | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4485 | `keeps completed responses folded across notification wakes, working=%s`                   | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4551 | `keeps the working header in place across worktree setup handoff`                          | L    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 4699 | `keeps $position $failureClass failures visible with preceding work grouped appropriately` | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 4984 | `keeps a running %s child visible while the rest of the settled turn folds`                | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 4997 | `keeps a launch batch visible while any member is still running`                           | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 5005 | `keeps a running child visible when a steer supersedes its attempt`                        | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 5136 | `names the running children while the open run has done nothing since launching them`      | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 5142 | `names the running children when the parent's finished status message follows them`        | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 5155 | `keeps Thinking when a hidden newer parent command follows the children`                   | L    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 5242 | `keeps each turn's fold between its own prompt and answer`                                 | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 5276 | `keeps a turn lit while only its reply is on screen`                                       | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 5287 | `joins relative paths to the workspace root but keeps home paths as written`               | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+| 5297 | `updates cached rows whose spacing or setup handoff changed without new content`           | L    | adopted  | 保留纯投影输入与输出顺序/生命周期断言                                       |
+
+#### `apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts`
+
+| 行  | 原名 / 拟目标测试名                                                  | 目标 | 分类    | 理由                                  |
+| --- | -------------------------------------------------------------------- | ---- | ------- | ------------------------------------- |
+| 10  | `preserves chronological order and the latest activity, expanded=%s` | L    | adopted | 保留纯投影输入与输出顺序/生命周期断言 |
+| 58  | `labels a $status entry titled $toolTitle as $expected`              | L    | adopted | 保留纯投影输入与输出顺序/生命周期断言 |
+
+#### `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx`
+
+| 行   | 原名 / 拟目标测试名                                                                                                    | 目标 | 分类     | 理由                                                                        |
+| ---- | ---------------------------------------------------------------------------------------------------------------------- | ---- | -------- | --------------------------------------------------------------------------- |
+| 300  | `links a thread read using its recorded title and environment`                                                         | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 370  | `opens a background command notice and shows the recovered command (%j)`                                               | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 401  | `only scrolls groups well above the height cap (%i tools)`                                                             | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 423  | `wraps a clipped notice in place and collapses it again`                                                               | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 447  | `keeps a tall HTML preview in place when its last accordion opens at the bottom`                                       | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 517  | `keeps the worked-for heading in place when expanded at the bottom`                                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 562  | `keeps following a streaming turn after a heading is expanded at the bottom`                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 597  | `uses the reported task for %s completion notifications`                                                               | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 674  | `resolves a remote subagent tooltip against its child environment and drops the remote driver label when disconnected` | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 893  | `keeps expanded tool output outside the row's toggle button`                                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 914  | `opens a web search result in the thread's Browser when links open in T3 Code`                                         | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 950  | `offers no empty details for a file search whose label already shows its pattern`                                      | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1001 | `settles when equally long messages have very different rendered heights`                                              | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1046 | `folds a user message only when the fold hides at least as much as it shows`                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1065 | `keeps the first and last message headings reachable from either end`                                                  | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1114 | `scrolls from the keyboard once F6 moves into the conversation`                                                        | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1146 | `keeps the visible sentence in a long message when the chat width changes`                                             | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1188 | `disables the minimap's next turn button at the bottom of the thread`                                                  | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1254 | `keeps minimap marks apart in a thread with many user messages`                                                        | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1271 | `keeps the minimap off the copy button when the chat lane is shifted left`                                             | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1310 | `moves the minimap off the chat lane when the lane shifts left without resizing`                                       | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1348 | `enables the minimap's next turn button on a thread restored above its bottom`                                         | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1389 | `keeps rows in item order after a reload or thread switch, before any timer runs`                                      | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1430 | `opens a working parent thread at its end without landing short`                                                       | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1475 | `puts rows back in item order soon after a continuous scroll stops`                                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1525 | `steps the minimap's next turn past two adjacent user messages`                                                        | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 1569 | `preserves XML-like tags and comparisons in user messages as text`                                                     | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1581 | `renders unsafe user HTML as inert source text`                                                                        | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1590 | `shows the spaces typed at the start of user lines, where find also matches them`                                      | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1614 | `keeps single tildes in user paths literal without changing double tildes or assistant text`                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1633 | `renders sanitized raw HTML in assistant messages`                                                                     | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1658 | `keeps the scroll position when toggling %s output`                                                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1913 | `labels the retry time with the viewer's timezone`                                                                     | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1920 | `keeps the retry time in the named zone after the viewer's timezone changes`                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 1958 | `offers Cite for text an agent sent with send_to_user`                                                                 | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 1979 | `lands a citation present at mount under StrictMode`                                                                   | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2003 | `moves focus to the cited response so screen readers follow it`                                                        | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2018 | `keeps the citation highlight through an IME Escape`                                                                   | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2049 | `opens the superseded attempt that folds the cited response`                                                           | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2085 | `waits for cited history to load before giving up on a response outside the window`                                    | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2112 | `folds an automation prompt into a bubble titled by its task`                                                          | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2131 | `falls back to the prompt's first line without a task title`                                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2139 | `leaves ordinary user messages as full bubbles`                                                                        | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2146 | `reveals a find match beyond the folded automation prompt's initial viewport`                                          | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 2167 | `shows edit-from-here once an automation prompt is expanded`                                                           | B    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明           |
+| 2205 | `folds a message from another agent into a one-line preview`                                                           | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2246 | `leaves messages sent by T3 Code as full bubbles`                                                                      | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2255 | `reveals a find match inside a folded agent message`                                                                   | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2279 | `copies only matching context records for a wordless %s attachment`                                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2348 | `plays audio with unknown duration after %s and updates the total later`                                               | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2405 | `unpins audio after %s`                                                                                                | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2494 | `opens a viewed image as a gallery of the images beside it`                                                            | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2535 | `keeps an unavailable viewed image inside the 10rem work-log strip`                                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2579 | `holds a loading frame for an image a running Read is opening, then shows the image`                                   | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2636 | `opens an image from an expanded tool row as a gallery of the turn's viewed images`                                    | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2699 | `reveals the previous match in a table without scrolling a sibling table`                                              | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2747 | `reveals a match in a nested table clipped by the outer table`                                                         | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2792 | `releases follow once when it starts showing a thread whose find is open`                                              | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2806 | `releases follow once when it mounts on a thread whose find is open`                                                   | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2814 | `still restores the position of a thread it switches to whose find is open`                                            | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2847 | `reveals find's match, not the remembered row, on a thread it switches to`                                             | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2891 | `keeps formulas while flattening compact reasoning previews: %j`                                                       | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 2982 | `does not split a surrogate pair at the reasoning preview source limit`                                                | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 3005 | `renders automatic compaction as one live divider that finishes with its reason and token delta`                       | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 3079 | `shows an approval's characters that a screen would not draw, and the beginning and end of one too long to show`       | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 3147 | `shows a character a screen would not draw at the very end of an approval`                                             | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 3189 | `shows T3 Code's push hooks approval as its own question and another server's as before`                               | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+| 3274 | `keeps concurrent approvals actionable outside collapsed work and restores settled rows`                               | B    | adapted  | React 改 Vue；保留 DOM/交互/几何断言                                        |
+| 3441 | `opens adjacent subagent previews without repeating the hover delay`                                                   | B    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免 |
+
+#### `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`
+
+| 行    | 原名 / 拟目标测试名                                                                                         | 目标 | 分类     | 理由                                                                                              |
+| ----- | ----------------------------------------------------------------------------------------------------------- | ---- | -------- | ------------------------------------------------------------------------------------------------- |
+| 95    | `uses the current context rather than cumulative processed tokens`                                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 130   | `flushes buffered text synchronously before item and turn completion`                                       | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 160   | `routes subscription-sharing subagents through T3 delegation`                                               | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 182   | `selects native collaboration modes without prompt overrides with hasT3Mcp=%s`                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 218   | `derives concrete Codex turn policies from every T3 runtime mode`                                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 265   | `grants a multi-folder thread's other folders only to a writable sandbox`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 296   | `sends the chosen cyber access program, else the model's default`                                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 324   | `sends MCP app model context as untrusted Codex context`                                                    | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 357   | `logs decoded app-server frames once with credentials redacted`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 474   | `derives native rollback count from durable provider turns`                                                 | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 586   | `resolves the selected provider turn to an inclusive native fork boundary`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 606   | `keeps the rollback-count fallback when the boundary turn lacks a native id`                                | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 988   | `retires the shared session after $exit (active turn: $active)`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1143  | `counts the app-server as a running agent until its session closes`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1276  | `sends one initialize when two threads start on a fresh session at once`                                    | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1343  | `retries initialize after a failed handshake`                                                               | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1379  | `refuses to open a session on a Codex version marked broken`                                                | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1432  | `fails the open when initialize never answers during open`                                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1466  | `retires the shared session when initialize never answers`                                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1515  | `completes the handshake after a caller is interrupted mid-initialize`                                      | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1594  | `fails and retires a shared app-server that never answers thread/start`                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1656  | `fails a turn whose $method the shared app-server never answers`                                            | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 1914  | `shows an approval from $serverName (asked by T3 Code: $asked) as T3 Code's own: $expected.own`             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2039  | `shows what T3 Code's own tool asks to the person in a Full access turn (%s mode)`                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2147  | `handles MCP access approvals in $runtimeMode with a $turnIdKind turn id`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2276  | `full access asks about a $name: $asks`                                                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2366  | `resumes Codex without a prompt only for an existing conversation (%s)`                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2441  | `a steer that changes the service tier still steers when Codex $codex the settings update`                  | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 2537  | `steers carry MCP app notes Codex has not been sent`                                                        | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2627  | `a speed change with no message updates Codex's next-turn settings`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2700  | `keeps native image views available to the clients`                                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2768  | `stops a partial proposed plan when its turn is interrupted`                                                | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2866  | `rejects a previous run's native turn when it completes %s the new start response`                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 2970  | `delivers native history with %s app-server protocol`                                                       | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 3085  | `adds the session MCP server and gives stdio servers the thread id`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 3180  | `keeps a loaded thread usable after a stdio MCP server is removed`                                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 3354  | `sets the thread source for user threads and delegate_task children`                                        | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 3415  | `adds the user's MCP servers and skill switches as their own config keys`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 3500  | `replays historical and dotted MCP config while enforcing other thread config`                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 3566  | `waits for native start before interrupting an acknowledged queued turn`                                    | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 3670  | `never samples a suggestion for a %s thread`                                                                | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 3779  | `does not suggest a sample that imitates a delegated task wake`                                             | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 3890  | `samples a next-prompt suggestion after a completed root turn`                                              | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 3994  | `keeps an asynchronous Codex question actionable after the turn completes`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4135  | `keeps an asynchronous Codex alert distinguishable from the final answer`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4228  | `returns a Codex question's answer under its native question id`                                            | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4315  | `records the model Codex reports on the root provider turn`                                                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4381  | `names the native thread after the T3 title and retries a failed rename`                                    | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4490  | `signs a Codex MCP server in only while it isn't connected in the thread`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4586  | `surfaces a user MCP server that fails to start %s the turn, with a sign-in when it needs one`              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4699  | `shows a repeated MCP startup failure once per thread until the server recovers`                            | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4799  | `reports MCP servers starting only until the thread's turn opens`                                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 4914  | `stops asking for commands the user allowed for the session`                                                | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 5124  | `preserves T3 context on the wire and restores it after compaction`                                         | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 5280  | `does not restore T3 context that Codex kept through compaction`                                            | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 5384  | `compacts Codex with the native RPC and completes the compaction turn`                                      | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 5467  | `settles unfinished $itemType on $outcome without changing completed items`                                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 5637  | `correlates $hook hook output with a $status turn only`                                                     | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 5753  | `runs an unselected effort at the catalog default on thread/start and turn/start`                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 5849  | `resumes a provider thread without requesting or decoding its history`                                      | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 5978  | `$name`                                                                                                     | D    | blocked  | 参数表含不同协议分支，按本路径行号逐例确认对应能力后拆分；不可只迁移模板名                        |
+| 6110  | `$name`                                                                                                     | D    | blocked  | 参数表含不同协议分支，按本路径行号逐例确认对应能力后拆分；不可只迁移模板名                        |
+| 6210  | `handles terminal Codex capacity failures when retries %s`                                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 6705  | `reports a thread another Codex client is writing to as in use`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 6775  | `resolves retryable app-server errors on resumed provider activity`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 6954  | `orders a later provider %s after progress from the same turn`                                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7080  | `marks a command Auto-review denied as declined with the reviewer's reason`                                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7174  | `marks a file change Auto-review denied as declined`                                                        | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7260  | `fails a stalled 429 provider retry as a usage limit and stops the Codex turn`                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7361  | `retains Codex reasoning parts when the turn is %s`                                                         | D    | adapted  | 保留 summaryIndex、ordinal、completed/interrupted；raw trace 子断言 excluded；替换 Effect harness |
+| 7630  | `preserves a final answer that repeats a preceding partial answer (streamed: %s)`                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7736  | `marks a reply cut off by Stop interrupted (image: %s)`                                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7830  | `projects generated images: $name`                                                                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 7954  | `retains generating images after settlement until %s`                                                       | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8109  | `suppresses a trailing empty final answer after a non-empty final answer`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8252  | `marks a root command it wakes the agent for once the command finishes`                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8298  | `wakes for every command but the one the user stopped ($stop)`                                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8381  | `settles a command Codex never completed once its terminal is gone`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8462  | `routes a late command result when $name`                                                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8569  | `wakes with well-formed text when the cuts split an emoji`                                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8619  | `keeps commands interrupted after native thread closure (persistent tool: %s)`                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 8753  | `$name`                                                                                                     | D    | blocked  | 参数表含不同协议分支，按本路径行号逐例确认对应能力后拆分；不可只迁移模板名                        |
+| 8936  | `stops a command after root completion when termination returns %s`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9005  | `stops a completed run's background command without a client-supplied run`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9133  | `ends a background command when its Codex process is gone`                                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9233  | `records a command's late result after its run stopped listening`                                           | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9532  | `contains commands that start before and after the interrupt response`                                      | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9829  | `contains descendant commands and keeps Stop authoritative`                                                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 9945  | `interrupts descendants that start after the initial Stop snapshot`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 10076 | `keeps reading notifications while interrupting a child turn that starts after Stop`                        | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 10145 | `classifies Codex terminal failures from $name evidence`                                                    | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 10728 | `honors $code completion HTTP status from $notificationStatus to $completionStatus (retry: $willRetry)`     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 10881 | `fails the turn when Codex reports an error info the schema does not list`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11027 | `terminalizes running command items before turn.terminal on failed turns`                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11166 | `resumes an unloaded native thread and retries an MCP resource read`                                        | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11295 | `captures an MCP app's resource and holds the turn open until it lands`                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11395 | `captures the app of a tool call that defers to its form`                                                   | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11574 | `terminalizes leftover nonpersistent dynamic tools when a completed turn never closes them`                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 11844 | `wakes the parent when a native child finishes after the parent's turn`                                     | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 11912 | `handles a late native child after the capacity retry %s`                                                   | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12057 | `stops native children when capacity retry startup fails`                                                   | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12177 | `names a late child spawned without a prompt in its wake`                                                   | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12252 | `wakes the root only when its direct child finishes, not a grandchild`                                      | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12369 | `leaves a late child's result to the root's next turn when one is running`                                  | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12450 | `keeps %s child metadata when an older lookup finishes later`                                               | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12540 | `creates a child from %s without the parent's effort`                                                       | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12638 | `preserves a subagent result across a trailing empty final and resume`                                      | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12704 | `normalizes subagent %s without losing its lifecycle`                                                       | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 12930 | `fails honestly when rolling back a legacy Codex thread`                                                    | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13023 | `unarchives an unloaded Codex thread before rolling it back`                                                | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13141 | `rewinding Codex twice $name`                                                                               | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 13307 | `does not revert the kept Codex turn when a rollback is retried`                                            | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 13397 | `falls back to fork-local thread/revert on paginated history when the source turn lacks a native reference` | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13553 | `unarchives an archived Codex source thread before forking it`                                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13632 | `keeps a turn open after an unconfirmed Stop until %s`                                                      | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13877 | `keeps a /goal run open across the turns Codex continues on its own`                                        | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 13976 | `rejects an oversized /goal objective before any goal request`                                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14015 | `sends a /goal objective at the 4000 character limit unchanged`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14077 | `settles a run held for the next goal turn when Stop arrives in between`                                    | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 14174 | `moves a Stop that names an earlier goal turn to the turn Codex continued with`                             | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 14260 | `pauses a goal Codex does not continue before its run settles`                                              | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14328 | `pauses a goal at once while a delegated task will wake the thread`                                         | D    | blocked  | 需确认 MemoFlow 对应能力及契约；保留此声明，P1 决定适配范围，不视为业务豁免                       |
+| 14467 | `stops a turn Codex starts while the expiry pause is in flight`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14571 | `settles the run when Codex never answers the expiry pause`                                                 | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14641 | `Stop prevents a capacity retry while pausing its goal`                                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14736 | `pauses an active goal before Stop interrupts its turn`                                                     | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 14808 | `pauses a goal turn Codex starts on a resumed thread whose response is %s`                                  | D    | excluded | 既有排除范围或 T3 专属运行/项目能力；不将其作为 timeline 等价证明                                 |
+| 15039 | `answers without waiting for late paths or borrowing another item's paths`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15083 | `matches file paths to items approved out of order`                                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15125 | `keeps every path of a completed multi-file patch`                                                          | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15181 | `gives empty added and deleted files no hunk in a multi-file patch`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15228 | `shows what an approval grants apart from the reason the model gave`                                        | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15342 | `classifies permission requests that only list sandbox entries`                                             | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15411 | `translates inputImage data URLs into image blocks the work log can serve`                                  | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+| 15438 | `stops an app-server that ignores SIGTERM within its kill deadline`                                         | D    | adapted  | 替换 Effect/replay harness，保留原始入站帧、事件/生命周期断言                                     |
+
+#### `scripts/scenarios/replay-turn-streams.e2e.ts`
+
+| 行  | 原名 / 拟目标测试名                                                   | 目标 | 分类    | 理由                                                  |
+| --- | --------------------------------------------------------------------- | ---- | ------- | ----------------------------------------------------- |
+| 5   | `A replayed turn streams a reply, shows its tool calls, and finishes` | E    | adapted | 接入真实生产组件；保留流式/终态并补工具及公开摘要断言 |
+
+#### fixture 与现有测试的边界
+
+- `testkit/fixtures/web_search/codex_transcript.ndjson` → `packages/ai/src/server/local-agent/__fixtures__/`：adapted（保留原始入站字节与顺序，仅调整握手）；multi_turn 的 codex/claude/pi 同类目标，跨 provider 各自验证能力，不伪造缺失 summary。
+- `CodexAdapterV2.test.ts:7362` 的公开 reasoning 内联 replay → D：adapted；本轮只执行上节的边界探针，不导入 fixture、不执行原测试。
+- fixture 目录其余资产：blocked（按对应 provider/场景筛选，尚未逐资产运行；不可把整个目录标成 adopted）。P1 须保存所有实际采用资产的 hash、MIT/provenance 与第三方内容审核结果。
+- 已有 `codex-driver.spec.ts`、`local-agent-runtime.spec.ts`、`useAssistantStream.spec.ts`、`agentActivity.spec.ts`、`AIActivityTimeline.spec.ts` 是目标宿主；P0 未重跑其生产测试，也未声称等价。仅文档变更，格式与 docs/governance 检查结果记录于 PR；完整 oracle 和安装版验收保持 blocked。
