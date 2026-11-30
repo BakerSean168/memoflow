@@ -769,3 +769,121 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+## 八、#1165 P3 切片 A：时间线投影逻辑移植（dev 侧）
+
+本节记录 P3 第一刀：只移植 T3 时间线**投影逻辑**及其逻辑测试，不接线、不删旧投影。生产组件仍走 `agentActivity.ts`，因此 F1 的可见排版与 X09–X19 的退出状态不变；本模块是后续唯一投影的候选实现，不是已接管证据。
+
+### 8.1 基准与交付范围
+
+- MemoFlow 基线：`origin/main` `597652b26`（#1167 合并后），分支 `feat/1165-p3-projection-dev`。
+- T3 固定参照：`59c38681cac474c9e627559c501ee8d7d59e6ed5`；三个参照文件 sha256 与任务词一致（`d3efc1b3…`、`b8d9895b…`、`dc09273e…`）。
+- 新增模块：`packages/ai-ui/src/t3-parity/`
+  - `types.ts`：投影读取的 T3 条目/行模型（裁剪到实际字段）。
+  - `MessagesTimeline.logic.ts`：fold、分组、排序、active tools 的逐函数移植。
+  - `MessagesTimeline.logic.parity.spec.ts`、`MessagesTimeline.active-tools.parity.spec.ts`：上游逻辑测试。
+  - `baseline-trace.parity.spec.ts`：账本基线 research trace 的跨边界检查。
+  - `UPSTREAM.md`：固定 SHA、三个源文件 sha256、MIT 许可与移植范围。
+- `THIRD_PARTY_NOTICES.md` 增加本次固定 SHA 与模块路径的 MIT 归属。
+- 未改 `agentActivity.ts`、`AIActivityTimeline.vue`、`AIWorkEntryRow.vue` 或任何旧投影消费者；未删除旧代码。组件接线、WorkEntry/WorkGroup 视图与 F1 外观仍属后续 P3。
+
+### 8.2 逐函数映射
+
+行号均为上游 `MessagesTimeline.logic.ts`（固定 SHA）。「直接复用」指控制流、分支条件、排序与输出字段一致；「薄适配」只替换 T3 外部依赖。
+
+| ID  | 上游符号（行）                                                                                                                                 | 目标符号                               | 方式     | 说明                                                                                                    |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| M29 | `timelineEntryRunId`（82）                                                                                                                     | 同名                                   | 直接复用 | 条目→run 身份。                                                                                         |
+| M30 | `workEntryIsActiveTurnActivity`（95）                                                                                                          | 同名                                   | 直接复用 | inProgress 或无状态的 task.progress/tool。                                                              |
+| M31 | `workLogEntryIsToolLike` / failure/success/neutral 判定（session-logic）                                                                       | `workLogEntryIsToolLike`、`workEntry*` | 薄适配   | 目标类型无 T3 session-logic 判别器，按同一字段优先级重写；不改调用点。                                  |
+| M32 | `workEntryDisplayLabel`（146）、`liveWorkEntryLabel`（239）、`singleToolCallLabel`（104）                                                      | 同名                                   | 薄适配   | 保留 commandless/reasoning/search/read/detail 分支；T3 工具展示目录（M11/M12）未随本刀移植，返回 null。 |
+| M33 | `workEntryReadOutput`（210）                                                                                                                   | 同名                                   | 直接复用 | 相对路径拼 workspace root，保留 home/绝对路径。                                                         |
+| M34 | `workEntryIsVisibleInGroup`（282）                                                                                                             | 同名                                   | 直接复用 | reasoning 需有文本；中性状态过滤。                                                                      |
+| M35 | `resolveWorkGroupScrollIndex`（308）、`shouldFollowWorkGroupAppend`（317）                                                                     | 同名                                   | 直接复用 | 组滚动锚点与追加跟随。                                                                                  |
+| M36 | `workGroupId` / `expandedWorkGroupRow` / `viewedImagesRows`（691–718）                                                                         | 同名                                   | 直接复用 | 行 id/group id 形状不变。                                                                               |
+| M37 | `resolveAssistantMessageCopyState`（720）                                                                                                      | 同名                                   | 薄适配   | 保留 visible/text 条件；Codex 指令渲染留钩子（本刀恒等），待 Markdown 切片。                            |
+| M38 | `deriveTerminalAssistantMessageIds`（737）                                                                                                     | 同名                                   | 直接复用 | 每个响应键最后一条 assistant 才是终答。                                                                 |
+| M39 | `retainedAssistantReplyEntryIds`（783）                                                                                                        | 同名                                   | 直接复用 | 仅显式 `final_answer` 或有完成时间的无 phase 回复保留；`DateTime.isLessThan`→`Date.parse`。             |
+| M40 | `deriveSupersededAttemptFolds`（838）                                                                                                          | 同名                                   | 直接复用 | 被取代 attempt 的整段折叠及 deferredWorkItemIds。                                                       |
+| M41 | `deriveUnsettledRunId`（893）                                                                                                                  | 同名                                   | 直接复用 | running/starting/waiting 视为未结算。                                                                   |
+| M42 | `liveSubagentCardEntryIds`（910）                                                                                                              | 同名                                   | 直接复用 | 只按 runId+providerTurnId 分批保留运行中的子 agent 卡。                                                 |
+| M43 | `timelineEntryFoldRunId`（939）                                                                                                                | 同名                                   | 直接复用 | system_notice 不折叠；assistant/work/event 的 run 归属。                                                |
+| M44 | `timelineEntryIsSteer` / `timelineEntryStartsResponse` / `timelineEntryEnd` / `timelineEntryIsCompaction` / `responseBoundaryRunId`（956–984） | 同名                                   | 直接复用 | steer、响应边界与 compaction 判定。                                                                     |
+| M45 | `lastResponseBoundaryIndex`（987）                                                                                                             | 同名                                   | 薄适配   | `findLastIndex`→本地倒序循环（包 lib 为 ES2020）。                                                      |
+| M46 | `deriveActiveVisualResponseRunIds`（991）                                                                                                      | 同名                                   | 直接复用 | 新 prompt 前的响应仍属活跃视觉区。                                                                      |
+| M47 | `timelineEntryFailedItem` / `failedTimelineRunIds` / `itemizedFailedRunIds`（1020–1062）                                                       | 同名                                   | 直接复用 | usage-limit 暂停保留工具组，其余失败逐项展示。                                                          |
+| M48 | `deriveTurnFolds`（1064）                                                                                                                      | 同名                                   | 直接复用 | steerSegments、终答后 trailing work、compaction 可见性、interrupted 标签与总耗时。                      |
+| M49 | `attachTrailingToolGroupsToAssistant`（1306）                                                                                                  | 同名                                   | 直接复用 | 终答后的工具组把 assistant meta/copy 移到最后。                                                         |
+| M50 | `withoutSubagentDelegationRows`（1400）                                                                                                        | 同名                                   | 薄适配   | 无 T3 MCP 委托定义表时保守保留行，不猜测隐藏。                                                          |
+| M51 | `settleSupersededReasoning`（1431）                                                                                                            | 同名                                   | 直接复用 | 非末位 inProgress reasoning 结算为 completed（WeakMap 缓存）。                                          |
+| M52 | `workShownAsFinalAnswerOnly`（1450）                                                                                                           | 同名                                   | 直接复用 | zen 可见性下的审批/回答/失败/通知保留。                                                                 |
+| M53 | `deriveInFlightSteerAnswerIds`（1470）、`liveAnswerPreview`（1491）、`runningSubagentsAtRunTail`（1508）                                       | 同名                                   | 直接复用 | steer 后即时回答、活跃预览、尾部运行子 agent 计数。                                                     |
+| M54 | `timelineRowEntries`（1529）、`deriveTimelineTurnFolds`（1577）                                                                                | 同名                                   | 薄适配   | 保留 zen/hideTools/hideReasoning 分支；Resolve 用默认英文解析器。                                       |
+| M55 | `deriveMessagesTimelineRows`（1610）                                                                                                           | 同名                                   | 薄适配   | 主循环、work 分组、active work、thinking、fold 插入顺序、assistant meta 与相邻用户消息分组全部保留。    |
+| M56 | `attachCreatedThreadSummaries`（2466）                                                                                                         | 同名                                   | 直接复用 | 终答后的 thread_created 摘要行与折叠成员抑制。                                                          |
+| M57 | `timelineTurnFoldRunIdsByEntryId`（2529）                                                                                                      | 同名                                   | 直接复用 | 条目→fold 合成 runId。                                                                                  |
+| M58 | `replaceStreamingMessageRows` / `isStreamingThoughtUpdate` / `deriveMessagesTimelineRowsWithState`（2560–2748）                                | 同名                                   | 薄适配   | 流式增量替换；`shallow`/`Equal.equals` 换本地结构比较。                                                 |
+| M59 | `computeStableMessagesTimelineRows` / `isRowUnchanged`（2750–2924）                                                                            | 同名                                   | 薄适配   | 行身份复用；逐 kind 字段比较保留。                                                                      |
+| M60 | `sameRowsInput`（2937）                                                                                                                        | 同名                                   | 直接复用 | 输入浅比较，Set 按内容比较。                                                                            |
+
+未移植（明确排除，不计入本刀完成）：
+
+| 上游符号                                                                           | 去向 / 理由                                                                          |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| minimap 全部函数（296–495）                                                        | 第 6.4 节已裁定 excluded；与时间线投影无关。                                         |
+| `worktreeSetup` 插入块（2333–2374）                                                | T3 专属 worktree 能力，第 6.4 节 excluded；MemoFlow 无对应运行宿主。                 |
+| `deriveRevertTurnCountByUserMessageId`（1650）                                     | 输入改为可选 `revertTurnCountByUserMessageId` 适配器；回滚来源属 MemoFlow 业务边界。 |
+| `handoffRunsSignature`（2926）                                                     | Handoff 不在本刀；无消费者。                                                         |
+| `formatWorkingTimerNow`、工具展示目录、`thoughtPreviewMarkdown`（M19/M11/M12/M18） | WorkEntry/WorkGroup 视图切片；本刀只保留纯度投影需要的回退标签。                     |
+| Codex 指令渲染、T3 MCP 委托定义、provider compaction 精确解析                      | 属 Markdown/Provider 适配层；本刀以钩子或保守分支处理，不伪造能力。                  |
+
+### 8.3 与上游的允许差异
+
+| 差异                | 处理                                                                                                | 依据                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 条目/行类型         | 只保留投影读取字段；`projectedItem`/`attempt` 仍为可选，缺失即降级                                  | §0.1 接口不同优先薄适配；不引入 T3 Effect/React 全栈    |
+| 时间比较            | `effect/DateTime` → `Date.parse` 数值比较                                                           | 框架无关算法等价；无效值语义保持（null/回退）           |
+| 结构相等            | `effect/Equal`、`zustand/shallow` → 本地 `shallowEqual`/`entriesEqual`                              | 同上                                                    |
+| 本地化              | `gt-react` `m/msg` → 可注入 `MessageResolver`，默认英文模板 + 参数替换                              | Vue/i18n 接线在组件切片；测试使用上游英文标签           |
+| ES 版本             | 包 `lib=ES2020`，`replaceAll/at/findLast/findLastIndex` 换等价本地实现                              | 构建目标约束，不改变语义                                |
+| 回滚计数            | 由输入 map 提供，不在投影内推导                                                                     | T3 shell 选择器无对应物；X19 退出时再接线               |
+| compaction 消息识别 | `message.compactionCommand === true` 或 `/compact` 文本前缀；resume age 读 `questionAnswer.idleAge` | T3 私有消息元数据不在目标契约；对应浏览器测试仍 blocked |
+| subagent 委托隐藏   | 无 T3 MCP 工具定义表时保留行                                                                        | 宁可多显示，不按名称猜测隐藏；委托测试仍 blocked        |
+| Codex 指令复制      | 保留钩子，当前恒等                                                                                  | Markdown 渲染器属另一映射（M 表）；对应测试未移植       |
+| worktree setup      | 不实现                                                                                              | 第 6.4 节 excluded                                      |
+
+### 8.4 测试移植与分类
+
+上游 `MessagesTimeline.logic.test.ts` 共 49 条 adopted 声明（第 6.4 节口径）。本刀移植其中 **10 条声明**（含参数化展开后 13 个用例），其余 adopted 声明保持 deferred，blocked/excluded 原分类不变。`MessagesTimeline.active-tools.test.ts` 的 2 条 adopted 声明全部移植（展开后 6 个用例）。另加 1 个非上游的跨边界基线用例。
+
+| 上游行    | 原测试名                                                                                  | 分类    | 结果    |
+| --------- | ----------------------------------------------------------------------------------------- | ------- | ------- |
+| 1039      | `only enables assistant copy for the terminal assistant message in a turn`                | adopted | pass    |
+| 1159      | `folds the first assistant message and settled work before the terminal response`         | adopted | pass    |
+| 1259      | `folds %i completed activities after the terminal response`                               | adopted | pass ×3 |
+| 1359      | `derives a sane duration for a steer-superseded turn with one instant commentary message` | adopted | pass    |
+| 1463      | `uses latest-turn timings and the stopped label for an interrupted latest turn`           | adopted | pass    |
+| 1501      | `keeps the duration header at the initiating prompt when %s arrives before output`        | adopted | pass ×2 |
+| 1578      | `splits a settled turn's work at each steer and keeps the total time on top`              | adopted | pass    |
+| 1659      | `stacks back-to-back steers as one burst with a single steer label`                       | adopted | pass    |
+| 1729      | `keeps the previous turn folded while a newly sent message awaits its turn`               | adopted | pass    |
+| 1797      | `does not show Thinking once the provider turn has ended or its reply is streaming`       | adopted | pass    |
+| active 10 | `preserves chronological order and the latest activity, expanded=%s`                      | adopted | pass ×2 |
+| active 58 | `labels a $status entry titled $toolTitle as $expected`                                   | adopted | pass ×4 |
+
+未移植的 39 条 logic adopted 声明及全部 blocked/excluded 声明仍由第 6.4 节逐条持有；本刀不以同名弱断言替代，也不把“模块存在”当作这些用例已通过。移植测试仅把上游 `deriveTimelineEntriesFromVisibleTurnItems` 等条目构造器换成本地同形状构造，测试名、输入顺序与断言强度保持。
+
+### 8.5 跨边界基线检查
+
+以第 4 节 `codex-native-research-run.ndjson` 的 9 个投影 item 形状（user → commentary1 → reasoning → webSearch1 → commentary2 → webSearch2/3 → partial_answer → final_answer）喂入新投影，`isWorking=false`、run 总时长 8420ms：
+
+- 收起：3 行 — `user`、`turn-fold:turn_1150`（`Worked for 8s`）、`final`。
+- 展开：8 行 — user、fold、commentary1、`work-toggle`（reasoning+search1，hiddenCount 2）、commentary2、`work-toggle`（search2+search3，hiddenCount 2）、partial、final。
+- 输入 item 顺序与展开后的 work 组顺序一致；非空结果，无丢项/重复。partial 与 final 均保留，未被机械合并。
+
+该检查使用账本基线的形状而非新增 provider 调用；是投影层的行为证据，不是 Electron/DOM 验收。
+
+### 8.6 未接管与下一步
+
+- 生产入口仍是 `useConversationProjection → agentActivity.deriveChatTimelineRows → AIMessagePanel/AIActivityTimeline`；本模块没有生产消费者，F1 的 `ms-auto` 外观未改变。
+- X09–X19 的退役、`AIActivityTimeline`/`AIWorkEntryRow`/`AIWorkGroupRows` 的 Vue 等价翻译、剩余 39 条 adopted 逻辑测试与浏览器测试，属于后续 P3 切片；完成前不得声称时间线已单一投影。
+- 旧投影未删除；新旧并存仅限本模块无消费者，因此不构成第二套运行路径。
