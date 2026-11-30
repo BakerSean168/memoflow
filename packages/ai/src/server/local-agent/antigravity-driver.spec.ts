@@ -620,18 +620,27 @@ it('projects safe ACP tool kinds and retains them through running updates until 
   expect(events.filter((event) => event.type === 'activity')).toEqual([
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'running',
     },
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'running',
     },
     {
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'tool-1',
       label: 'execute',
       state: 'failed',

@@ -223,6 +223,9 @@ it('sends a per-run MCP grant and can resume the same native DSH session', async
     expect(result.at(-1)).toEqual({ type: 'completed' });
     expect(result).toContainEqual({
       type: 'activity',
+      kind: 'tool',
+      phase: 'unknown',
+      ordinal: 0,
       toolCallId: 'call-1',
       label: 'goal_search',
       state: 'completed',
