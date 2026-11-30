@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { expect, userEvent, within } from 'storybook/test';
+import type { AssistantRuntimeItemView } from '@memoflow/ai-contracts';
 import type { ChatItem } from '../composables/types';
+import { setItemRunTiming } from '../composables/agentActivity';
 import AIActivityTimeline from './AIActivityTimeline.vue';
 
 const base: ChatItem = {
@@ -119,5 +122,81 @@ export const FailedThinkingAndCommand: Story = {
         },
       ],
     },
+  },
+};
+
+/**
+ * The P0 research run settled: the fold title carries its own duration and stays
+ * one continuous click target, and expanding restores the provider item order.
+ */
+const p0RunId = 'p0-research-run';
+const p0Items: AssistantRuntimeItemView[] = [
+  {
+    itemId: `${p0RunId}:msg_1150_commentary_1`,
+    runId: p0RunId,
+    providerItemId: 'msg_1150_commentary_1',
+    ordinal: 0,
+    kind: 'assistant_text',
+    phase: 'commentary',
+    status: 'completed',
+    content: '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
+  },
+  {
+    itemId: `${p0RunId}:rs_1150_plan`,
+    runId: p0RunId,
+    providerItemId: 'rs_1150_plan',
+    ordinal: 1,
+    kind: 'reasoning_summary',
+    phase: 'unknown',
+    status: 'completed',
+    content: '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
+  },
+  {
+    itemId: `${p0RunId}:ws_1150_search_1`,
+    runId: p0RunId,
+    providerItemId: 'ws_1150_search_1',
+    ordinal: 2,
+    kind: 'web_search',
+    phase: 'unknown',
+    status: 'completed',
+    content: '',
+    detail: { kind: 'search', query: '2026年11月 AI 芯片 推理 量产 新闻', resultCount: 2 },
+  },
+  {
+    itemId: `${p0RunId}:msg_1150_final`,
+    runId: p0RunId,
+    providerItemId: 'msg_1150_final',
+    ordinal: 3,
+    kind: 'assistant_text',
+    phase: 'final_answer',
+    status: 'completed',
+    content: '本周三条主线都指向同一件事：推理更便宜、部署更轻。',
+  },
+];
+const p0Settled: ChatItem = {
+  ...base,
+  id: 'p0-research',
+  status: 'success',
+  content: `${p0Items[0]!.content}${p0Items[3]!.content}`,
+  items: p0Items,
+};
+setItemRunTiming(p0Settled, {
+  runId: p0RunId,
+  startedAt: 1_000,
+  completedAt: 9_420,
+  pausedDurationMs: 0,
+  terminalObserved: true,
+});
+
+export const WorkedForFold: Story = {
+  args: { item: p0Settled },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const fold = await page.findByTestId('ai-agent-phase');
+    await expect(fold).toHaveTextContent('Worked for 8.4s');
+    // The duration is part of the fold title, not a separate right-aligned node.
+    await expect(page.queryByTestId('ai-turn-elapsed')).toBeNull();
+    await userEvent.click(fold);
+    await expect(page.findAllByTestId('ai-work-entry')).toHaveLength(2);
   },
 };

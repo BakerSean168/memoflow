@@ -1,8 +1,14 @@
-import type { AssistantRuntimeEvent, BusinessApprovalDecision } from '@memoflow/ai-contracts';
+import type {
+  AssistantRuntimeEvent,
+  AssistantRuntimeItemView,
+  BusinessApprovalDecision,
+  LocalAgentConnection,
+} from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import {
@@ -18,6 +24,8 @@ import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/l
 import { PermissionLocalRepository } from '../permissions/permission-powersync.repository';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import { CodexDriver } from './codex-driver';
+import { NativeRpcTransport } from './native-rpc-transport';
 
 const ephemeralHomes: string[] = [];
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
@@ -53,7 +61,56 @@ async function setup(driver: 'codex' | 'claude' = 'codex') {
     modelId: 'model',
     name: 'Chat',
   });
-  return { store, conversation };
+  return { db, store, conversation };
+}
+
+const FIXTURE_RESEARCH_RUN = fileURLToPath(
+  new URL('./__fixtures__/codex-native-research-run.ndjson', import.meta.url),
+);
+
+/**
+ * Replays the P0 native research-run fixture through the real child-process
+ * transport, so the end-to-end chain starts from the recorded provider frames
+ * instead of a hand-authored subset of native events.
+ */
+function fixtureCodexDriver(connection: LocalAgentConnection): CodexDriver {
+  const script = `
+    const fs = require('fs');
+    const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
+    const frames = fs.readFileSync(${JSON.stringify(FIXTURE_RESEARCH_RUN)}, 'utf8').trim().split('\\n')
+      .map(JSON.parse).filter(entry => entry.type === 'emit_inbound').map(entry => entry.frame);
+    const threadId = '0190aaaa-0000-7000-8000-000000000001';
+    const turnId = '0190aaaa-0000-7000-8000-000000000101';
+    let initialized = false;
+    require('readline').createInterface({input: process.stdin}).on('line', line => {
+      const frame = JSON.parse(line);
+      const reply = result => send({id: frame.id, result});
+      if (frame.method === 'initialize') { initialized = true; reply({userAgent:'test'}); }
+      else if (frame.method === 'initialized') {}
+      else if (!initialized) process.exit(9);
+      else if (frame.method === 'account/read') reply({account:{type:'chatgpt',email:'fixture@example.test',planType:'team'},requiresOpenaiAuth:true});
+      else if (frame.method === 'model/list') reply({data:[{id:'model',model:'model',displayName:'Fixture'}],nextCursor:null});
+      else if (frame.method === 'thread/start' || frame.method === 'thread/resume') reply({thread:{id:threadId}});
+      else if (frame.method === 'turn/start') {
+        reply({turn:{id:turnId}});
+        for (const item of frames) {
+          if (item.id !== undefined && ('result' in item || 'error' in item)) continue;
+          send(item);
+        }
+      }
+    });
+  `;
+  return new CodexDriver(
+    connection,
+    process.cwd(),
+    (options) =>
+      new NativeRpcTransport({
+        ...options,
+        executable: process.execPath,
+        args: ['-e', script],
+        requestTimeoutMs: 1000,
+      }),
+  );
 }
 
 it('defines bounded host policy that points at the on-demand goal-planning skill', () => {
@@ -1317,6 +1374,117 @@ describe('local Agent conversation execution', () => {
     expect(runCompleted.data.items).toEqual(assistant.items);
     await runtime.dispose();
   });
+
+  it('replays the P0 research run through adapter, runtime, persistence and reload with one stable item order', async () => {
+    const { db, store, conversation } = await setup();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: '/tmp',
+      createDriver: (connection) => fixtureCodexDriver(connection),
+    });
+    const saves = vi.spyOn(store, 'saveMessage');
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '帮我查一下本周的科技新闻，重点看 AI 芯片和开源模型，最后用中文表格汇总。',
+    }))
+      events.push(event);
+
+    // One identity table has to survive every layer below: provider item id,
+    // kind, phase, provider order and terminal status.
+    const expected = [
+      ['msg_1150_commentary_1', 'assistant_text', 'commentary', 0, 'completed'],
+      ['rs_1150_plan', 'reasoning_summary', 'unknown', 1, 'completed'],
+      ['ws_1150_search_1', 'web_search', 'unknown', 2, 'completed'],
+      ['msg_1150_commentary_2', 'assistant_text', 'commentary', 3, 'completed'],
+      ['ws_1150_search_2', 'web_search', 'unknown', 4, 'completed'],
+      ['ws_1150_search_3', 'web_search', 'unknown', 5, 'completed'],
+      ['msg_1150_partial', 'assistant_text', 'partial_answer', 6, 'completed'],
+      ['msg_1150_final', 'assistant_text', 'final_answer', 7, 'completed'],
+    ];
+    const table = (items: readonly AssistantRuntimeItemView[] | undefined) =>
+      items?.map((item) => [item.providerItemId, item.kind, item.phase, item.ordinal, item.status]);
+
+    // Adapter → runtime: the streamed text frames already carry item identity.
+    const streamed = events.filter(
+      (event): event is Extract<AssistantRuntimeEvent, { type: 'assistant.message.delta' }> =>
+        event.type === 'assistant.message.delta' && event.data.item !== undefined,
+    );
+    expect([...new Set(streamed.map((event) => event.data.item!.providerItemId))]).toEqual([
+      'msg_1150_commentary_1',
+      'msg_1150_commentary_2',
+      'msg_1150_partial',
+      'msg_1150_final',
+    ]);
+    expect([...new Set(streamed.map((event) => event.data.item!.phase))]).toEqual([
+      'commentary',
+      'partial_answer',
+      'final_answer',
+    ]);
+    expect(
+      events.flatMap((event) =>
+        event.type === 'assistant.item.completed' ? [event.data.item.providerItemId] : [],
+      ),
+    ).toEqual(expected.map(([id]) => id));
+
+    const runCompleted = events.at(-1) as Extract<
+      AssistantRuntimeEvent,
+      { type: 'assistant.run.completed' }
+    >;
+    expect(runCompleted.type).toBe('assistant.run.completed');
+    expect(table(runCompleted.data.items)).toEqual(expected);
+
+    // Persisted view: same table, sanitized bounded search details, no raw hits.
+    const history = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    expect(history.messages).toHaveLength(2);
+    const assistant = history.messages.at(-1)!;
+    const runId = assistant.localAgentSource!.runId;
+    expect(table(assistant.items)).toEqual(expected);
+    expect(assistant.items).toHaveLength(8);
+    expect(new Set(assistant.items!.map((item) => item.itemId)).size).toBe(8);
+    expect(
+      assistant.items!.every((item) => item.itemId === `${runId}:${item.providerItemId}`),
+    ).toBe(true);
+    expect(
+      assistant.items!.filter((item) => item.kind === 'web_search').map((item) => item.detail),
+    ).toEqual([
+      { kind: 'search', query: '2026年11月 AI 芯片 推理 量产 新闻', resultCount: 2 },
+      { kind: 'search', query: '开源模型 7B 指令模型 发布 2026年11月', resultCount: 2 },
+      { kind: 'search', query: '云厂商 AI 推理 计费 套餐 2026年11月', resultCount: 2 },
+    ]);
+    expect(JSON.stringify(assistant.items!.map((item) => item.detail))).not.toContain(
+      'example.com',
+    );
+    expect(assistant.items!.find((item) => item.providerItemId === 'rs_1150_plan')?.content).toBe(
+      '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
+    );
+    // Legacy body mirrors assistant text in ordinal order; partial and final
+    // answers stay separable items instead of collapsing into one blob.
+    expect(assistant.content).toBe(
+      [
+        '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
+        '芯片侧信息已经够用，接下来补两块：开源模型发布情况和云厂商的计费变化。',
+        '阶段性结论：本周主线是推理成本下探。\n\n- AI 芯片：新推理芯片进入量产，单位推理成本预计下降约 15%。\n- 开源模型：7B 指令模型发布，端侧部署门槛降低。',
+        assistant.items!.find((item) => item.providerItemId === 'msg_1150_final')!.content,
+      ].join(''),
+    );
+    expect(assistant.content).toContain('| AI 芯片 | 新一代推理芯片量产 |');
+
+    // No duplicate message or tool writes: two rows, eight items, two ids saved.
+    expect(new Set(saves.mock.calls.map(([, message]) => message.id)).size).toBe(2);
+
+    // Reopen the Profile repository and re-read: identical projection, no growth.
+    const reopened = new LocalAgentRepository(db);
+    const reloaded = await reopened.listMessages('owner', conversation.id);
+    expect(reloaded.messages).toEqual(history.messages);
+    expect((await reopened.listMessages('owner', conversation.id)).messages).toHaveLength(2);
+    expect(reloaded.messages.at(-1)?.items).toHaveLength(8);
+    await runtime.dispose();
+  }, 30_000);
 
   it('rejects concurrent sends and old Profile calls while cancellation retains incomplete history', async () => {
     const { store, conversation } = await setup();
