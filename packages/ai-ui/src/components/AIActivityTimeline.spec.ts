@@ -44,6 +44,36 @@ function render(timelineItem = item, locale = 'en-US', onTimelineUpdate = () => 
 afterEach(() => vi.useRealTimers());
 
 describe('AIActivityTimeline', () => {
+  // T3 59c38681 MessagesTimeline.browser.test.tsx:893; Vue render/click translation.
+  // Known P1 baseline: missing aria-controls/detail ID; unexpected success fails.
+  it.fails("keeps expanded tool output outside the row's toggle button", async () => {
+    const wrapper = render({
+      ...item,
+      toolActivities: [
+        {
+          toolCallId: 'command',
+          toolName: 'commandExecution',
+          state: 'running',
+          detail: { kind: 'command', command: 'TOOL_OUTPUT_MARKER' },
+        },
+      ],
+    });
+    try {
+      const toggle = wrapper.get('[data-testid="ai-work-entry"]');
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-expanded')).toBe('true');
+      const output = wrapper.get('pre');
+      expect(output.text()).toContain('TOOL_OUTPUT_MARKER');
+      expect(output.element.closest('button')).toBeNull();
+      expect(output.element.closest('[role="button"]')).toBeNull();
+      const controls = toggle.attributes('aria-controls');
+      expect(controls).toBeTruthy();
+      expect(wrapper.find(`[id="${controls}"]`).element.contains(output.element)).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('restores reasoning and safe tool details behind Worked for without empty historical disclosures', async () => {
     const settled: ChatItem = {
       id: 'detail-turn',

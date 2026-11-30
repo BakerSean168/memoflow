@@ -58,6 +58,12 @@
     {
       "path": "packages/ai-ui/tests/t3-parity/expected/v2-run-and-attempt-history-folds-settled-turn-commentary-and-work-behind-a-Worked-for-row.json",
       "sha256": "8e6c96ada6abed94398a599716a6747a98220e1f46be82ff164603298f4ec9ca"
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-original-web-search.ndjson",
+      "sha256": "7f16f8dc922c703fa19d9bf310927ea3c3df372b924c2f234fe4ed2c5214dc87",
+      "source": "apps/server/src/orchestration-v2/testkit/fixtures/web_search/codex_transcript.ndjson",
+      "adaptations": "none; byte-identical pinned git blob; public web search, no reasoning content stream"
     }
   ],
   "fixtureSource": "CodexAdapterV2.test.ts:7362 public subset; see UPSTREAM.md for omissions and ID/handshake adaptations"

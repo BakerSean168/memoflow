@@ -844,10 +844,10 @@
       "name": "keeps a tall HTML preview in place when its last accordion opens at the bottom",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 HTML-render preview accordion is a host-specific tool surface (§5); ordinary tool disclosure/scroll anchoring remains required."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -888,10 +888,10 @@
       "name": "resolves a remote subagent tooltip against its child environment and drops the remote driver label when disconnected",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 cross-environment agent messaging/hover preview is outside MemoFlow timeline product contracts (§5 T3 host/worktree differences)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -900,9 +900,9 @@
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
       "classification": "blocked",
-      "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "targetTest": "AIActivityTimeline.spec.ts > keeps expanded tool output outside the row's toggle button",
+      "result": "1 failed baseline: missing aria-controls; registered it.fails without removing upstream assertion",
+      "reason": "Vue mount/trigger translates render/click; all upstream DOM assertions preserved. Production changes prohibited in P1; missing disclosure linkage requires P3."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -910,10 +910,10 @@
       "name": "opens a web search result in the thread's Browser when links open in T3 Code",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 built-in thread Browser destination is T3 host-specific (§5); this exclusion does not exempt ordinary external link behavior."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -987,10 +987,10 @@
       "name": "disables the minimap's next turn button at the bottom of the thread",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -998,10 +998,10 @@
       "name": "keeps minimap marks apart in a thread with many user messages",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1009,10 +1009,10 @@
       "name": "keeps the minimap off the copy button when the chat lane is shifted left",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1020,10 +1020,10 @@
       "name": "moves the minimap off the chat lane when the lane shifts left without resizing",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1031,10 +1031,10 @@
       "name": "enables the minimap's next turn button on a thread restored above its bottom",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1075,10 +1075,10 @@
       "name": "steps the minimap's next turn past two adjacent user messages",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 thread minimap/navigation has no MemoFlow product counterpart; T3-specific UI excluded by #1165 §5."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1240,10 +1240,10 @@
       "name": "folds an automation prompt into a bubble titled by its task",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 scheduled automation prompt presentation has no MemoFlow native chat equivalent; MemoFlow scheduling remains owned by its business modules (§5)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1251,10 +1251,10 @@
       "name": "falls back to the prompt's first line without a task title",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 scheduled automation prompt presentation has no MemoFlow native chat equivalent; MemoFlow scheduling remains owned by its business modules (§5)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1273,10 +1273,10 @@
       "name": "reveals a find match beyond the folded automation prompt's initial viewport",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 scheduled automation prompt presentation has no MemoFlow native chat equivalent; MemoFlow scheduling remains owned by its business modules (§5)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1284,10 +1284,10 @@
       "name": "shows edit-from-here once an automation prompt is expanded",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 scheduled automation prompt presentation has no MemoFlow native chat equivalent; MemoFlow scheduling remains owned by its business modules (§5)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1295,10 +1295,10 @@
       "name": "folds a message from another agent into a one-line preview",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 cross-environment agent messaging/hover preview is outside MemoFlow timeline product contracts (§5 T3 host/worktree differences)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1306,10 +1306,10 @@
       "name": "leaves messages sent by T3 Code as full bubbles",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 cross-environment agent messaging/hover preview is outside MemoFlow timeline product contracts (§5 T3 host/worktree differences)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1317,10 +1317,10 @@
       "name": "reveals a find match inside a folded agent message",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 cross-environment agent messaging/hover preview is outside MemoFlow timeline product contracts (§5 T3 host/worktree differences)."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1526,10 +1526,10 @@
       "name": "shows T3 Code's push hooks approval as its own question and another server's as before",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 push-hook approval is host-specific (§5); ordinary/concurrent approvals remain required."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
@@ -1548,10 +1548,10 @@
       "name": "opens adjacent subagent previews without repeating the hover delay",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "excluded",
       "targetTest": null,
-      "result": "not run against MemoFlow",
-      "reason": "Vue translation and browser execution pending"
+      "result": "not applicable; not counted as passed",
+      "reason": "T3 cross-environment agent messaging/hover preview is outside MemoFlow timeline product contracts (§5 T3 host/worktree differences)."
     },
     {
       "path": "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts",

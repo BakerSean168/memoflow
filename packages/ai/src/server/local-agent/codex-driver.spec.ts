@@ -77,8 +77,8 @@ function fixtureDriver(fixture = 'codex-native-research-run.ndjson') {
     const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
     const frames = fs.readFileSync(${JSON.stringify(fixturePath)}, 'utf8').trim().split('\\n')
       .map(JSON.parse).filter(entry => entry.type === 'emit_inbound').map(entry => entry.frame);
-    const threadId = '0190aaaa-0000-7000-8000-000000000001';
-    const turnId = '0190aaaa-0000-7000-8000-000000000101';
+    const threadId = frames.find(f => f.method === 'turn/started')?.params.threadId ?? '0190aaaa-0000-7000-8000-000000000001';
+    const turnId = frames.find(f => f.method === 'turn/started')?.params.turn.id ?? '0190aaaa-0000-7000-8000-000000000101';
     let initialized = false;
     require('readline').createInterface({input: process.stdin}).on('line', line => {
       const frame = JSON.parse(line);
@@ -112,6 +112,21 @@ function fixtureDriver(fixture = 'codex-native-research-run.ndjson') {
 }
 
 describe('Codex native driver', () => {
+  it('replays the byte-identical upstream web_search transcript through the production driver', async () => {
+    const native = fixtureDriver('t3-original-web-search.ndjson');
+    const events = [];
+    for await (const event of native.run({
+      modelId: 'model',
+      content: 'Search public sources.',
+      mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+    }))
+      events.push(event);
+    expect(
+      events.some((event) => event.type === 'item.completed' && event.item.kind === 'web_search'),
+    ).toBe(true);
+    expect(events.some((event) => event.type === 'completed')).toBe(true);
+  });
+
   // T3 Code 59c38681, CodexAdapterV2.test.ts:7362. Public summary only.
   // Known P1 baseline differences tracked in #1165; unexpected success must fail.
   it.fails.each(['completed', 'interrupted'] as const)(

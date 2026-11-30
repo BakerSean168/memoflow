@@ -784,6 +784,7 @@ Comparator negative cases re-run: 4 passed (fold, ordinal, summaryIndex, tool la
 ### P1 known failure registration (#1165)
 
 The completed and interrupted variants of `retains Codex reasoning parts when the turn is %s` execute with Vitest `it.fails.each`. Existing precedent: `packages/app-vue/src/layouts/shell/AppShell.spec.ts` uses `it.fails`. Assertions are unchanged; an unexpected pass fails the test. Known differences: public summary parts merge, and interrupted summaries retain inProgress status. Remove the expected-failure marker with the P2 production correction. This is option (a), not a skip or acceptance of parity. Browser translation, original NDJSON privacy review/import, Desktop replay and production mutation evidence remain incomplete.
+
 ### #1165 P2 B：三驱动结构化工具标签
 
 基准：T3 `59c38681cac474c9e627559c501ee8d7d59e6ed5`；MemoFlow 起点
@@ -810,3 +811,80 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+
+### P1 remaining evidence (fourth continuation)
+
+Working baseline: `58369621ff0255beb807b762c0491b5e3e391469`, branch
+`test/1165-p1-parity-b5`. Original web_search NDJSON, provenance and driver test
+were present before editing. Restored driver baseline command:
+`flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --config packages/ai/vitest.config.ts packages/ai/src/server/local-agent/codex-driver.spec.ts --maxWorkers=1`:
+25 passed / 2 expected fail (27); public-summary assertions remain unchanged.
+
+Vue translation of upstream `MessagesTimeline.browser.test.tsx:893`,
+`keeps expanded tool output outside the row's toggle button`, uses
+`mount` / `trigger` in `AIActivityTimeline.spec.ts`. All upstream DOM assertions
+are preserved: expanded state, output text, absence of role-button ancestors,
+and aria-controls linkage to the containing detail node. The focused command
+`flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --config packages/ai-ui/vitest.config.ts packages/ai-ui/src/components/AIActivityTimeline.spec.ts -t 'keeps expanded tool output' --maxWorkers=1`
+returned 1 failed / 12 unselected: `expected undefined to be truthy` for
+aria-controls (`/tmp/1165-final4-browser-baseline.log`). This new red baseline
+is registered with `it.fails`; the two driver expected failures are untouched.
+`AIWorkEntryRow.vue` has neither aria-controls nor a matching detail ID.
+Production accessibility changes are outside this test-only slice; this is
+not an authorized Vue difference or an exclusion.
+The previous 36 passed comprised existing component coverage, not all 69
+upstream browser declarations. Remaining entries remain blocked, not accepted.
+
+Production mutation evidence (both restored before final verification):
+
+- Tool label: replaced the native item localized name in `AIWorkEntryRow.vue`
+  with `BROKEN_TOOL_LABEL`. The component command above produced 2 failed /
+  10 passed: `renders native reasoning and structured search items in provider
+  order under the fold` and `shows a running native search as visible work
+  before the turn settles`. Output: `/tmp/1165-final4-label.log`.
+- Summary identity: replaced the reasoning delta item ID with
+  `${value.itemId}:summary:0` in `CodexDriver.notification`. The driver command
+  above produced 1 failed / 24 passed / 2 expected fail:
+  `preserves fixture item identity, phase and order across commentary, search
+  and answers`; ordinals became `[0,1,3,4,5,6,7,8]` instead of `[0,1,2,3,4,5,6,7]`.
+  Output: `/tmp/1165-final4-summary.log`. This proves identity corruption is
+  detected; **it does not prove summaryIndex support**. Production does not
+  currently parse summaryIndex, so a mutation of an existing summaryIndex
+  branch cannot be performed. The two expected failures continue to expose
+  the merged summary baseline. P2 production repair remains required.
+- Previous ordinal and fold evidence is retained in
+  `/tmp/1165-final3-ordinal.log` (2 failed) and
+  `/tmp/1165-final3-fold.log` (6 failed); not rerun.
+
+Desktop replay evidence retained from prior continuation:
+`pnpm exec playwright test --config apps/desktop/playwright.config.ts --grep "replayed turn streams a reply, shows its tool calls, and finishes"`.
+Complete saved output `/tmp/1165-final2-desktop.log`: `Error: No tests found`.
+Conclusion: current harness has no corresponding scenario. This is blocked,
+not a Desktop pass. No redundant Desktop run was started.
+
+P1 browser completeness and summaryIndex mutation therefore remain incomplete;
+passing unit checks do not establish P1 acceptance. No production changes or
+mutation code are included in this slice.
+
+Browser inventory disposition now records 18 excluded T3-specific host surfaces
+under existing §5 boundaries (minimap, cross-environment agent previews,
+automation prompt presentation, built-in Browser destination, push-hook
+approval and HTML-render accordion). Each entry gives its reason; exclusions
+are not passes. The remaining 51 are blocked, including the newly translated
+red disclosure case. This is not completion of the requested browser port.
+
+Local `pnpm check:changed` was attempted with its temporary Nx parallelism
+changed from 3 to 2 (package.json restored afterward). Formatter and style
+checks passed. Nx made no progress beyond `Affected criteria defaulted to
+--base=main --head=HEAD`; the first run was terminated, then retried with
+`NX_DAEMON=false NX_PARALLEL=2` under the shared heavy lock. The second run was
+terminated after over two minutes at the same point (exit 130). Full logs:
+`/tmp/1165-final4-check.log`, `/tmp/1165-final4-check2.log`. Neither is a passed
+check. Neither modified spec has an architecture-review-registry entry;
+there is no existing sourceSha256 row to update. No test file was added or
+deleted, so no test-file inventory regeneration is needed.
+
+Final focused UI result: 12 passed / 1 expected fail (13); driver result:
+25 passed / 2 expected fail (27). The new UI expected failure preserves the
+original disclosure assertion; it is not a green equivalence claim.
+`NX_DAEMON=false pnpm nx run memoflow:docs-check` passed (1 task succeeded).
