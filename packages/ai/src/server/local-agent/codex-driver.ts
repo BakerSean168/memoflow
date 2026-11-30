@@ -576,7 +576,7 @@ export class CodexDriver {
         this.completeReasoningPart(
           key,
           part.turnId,
-          value.turn.status === 'completed' ? 'completed' : 'interrupted',
+          value.turn.status === 'completed' ? 'completed' : 'cancelled',
           emit,
         );
       }
@@ -603,7 +603,7 @@ export class CodexDriver {
         })
         .parse(params);
       if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId)) {
-        const key = this.reasoningPartKey(value.turnId, value.itemId, value.summaryIndex);
+        const key = this.reasoningPartKey(value.turnId, value.itemId, value.summaryIndex, emit);
         this.emitItemDelta(key, 'reasoning', value.delta, emit);
       }
     } else if (method === 'item/started' || method === 'item/completed') {
@@ -620,7 +620,7 @@ export class CodexDriver {
         if (method === 'item/completed') {
           if (Array.isArray(item.summary))
             item.summary.forEach((text, index) => {
-              const key = this.reasoningPartKey(value.turnId, String(item.id), index);
+              const key = this.reasoningPartKey(value.turnId, String(item.id), index, emit);
               if (typeof text === 'string' && text) {
                 if (text.length > ITEM_TEXT_MAX)
                   throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
@@ -685,8 +685,26 @@ export class CodexDriver {
     }
   }
 
-  private reasoningPartKey(turnId: string, nativeItemId: string, index: number): string {
+  private reasoningPartKey(
+    turnId: string,
+    nativeItemId: string,
+    index: number,
+    emit: (event: NativeAgentEvent) => void,
+  ): string {
     const key = JSON.stringify([turnId, nativeItemId, 'summary', index]);
+    if (!this.reasoningParts.has(key)) {
+      emit({
+        type: 'item.started',
+        item: {
+          itemId: key,
+          turnId,
+          kind: 'reasoning_summary',
+          phase: 'unknown',
+          status: 'running',
+          ordinal: this.ordinalFor(key),
+        },
+      });
+    }
     this.reasoningParts.set(key, { turnId, nativeItemId, index });
     return key;
   }
