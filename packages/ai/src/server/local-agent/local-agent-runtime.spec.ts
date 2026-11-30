@@ -1,4 +1,4 @@
-import type { BusinessApprovalDecision } from '@memoflow/ai-contracts';
+import type { AssistantRuntimeEvent, BusinessApprovalDecision } from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1108,6 +1108,208 @@ describe('local Agent conversation execution', () => {
         conversationId: conversation.id,
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await runtime.dispose();
+  });
+
+  it('persists ordered native items with stable identity, reconciles completion and replays after reload', async () => {
+    const { store, conversation } = await setup();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: '/tmp',
+      createDriver: () => ({
+        async *run(): AsyncGenerator<NativeAgentEvent> {
+          yield {
+            type: 'item.started',
+            item: {
+              itemId: 'msg_commentary',
+              kind: 'assistant_text',
+              phase: 'commentary',
+              status: 'running',
+              ordinal: 0,
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_commentary',
+            kind: 'assistant_text',
+            phase: 'commentary',
+            ordinal: 0,
+            delta: 'Searching ',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_commentary',
+            kind: 'assistant_text',
+            phase: 'commentary',
+            ordinal: 0,
+            delta: 'the news.',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_commentary',
+              kind: 'assistant_text',
+              phase: 'commentary',
+              status: 'completed',
+              ordinal: 0,
+              text: 'Searching the news.',
+            },
+          };
+          const searchDetail = {
+            kind: 'search' as const,
+            query: 'AI chips',
+            resultCount: 2,
+          };
+          yield {
+            type: 'activity',
+            toolCallId: 'ws_1',
+            label: 'webSearch',
+            state: 'running',
+            kind: 'web_search',
+            phase: 'unknown',
+            ordinal: 1,
+            detail: searchDetail,
+          };
+          yield {
+            type: 'item.started',
+            item: {
+              itemId: 'ws_1',
+              kind: 'web_search',
+              phase: 'unknown',
+              status: 'running',
+              ordinal: 1,
+              detail: searchDetail,
+            },
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'ws_1',
+              kind: 'web_search',
+              phase: 'unknown',
+              status: 'completed',
+              ordinal: 1,
+              detail: searchDetail,
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_partial',
+            kind: 'assistant_text',
+            phase: 'partial_answer',
+            ordinal: 2,
+            delta: 'Partial answer',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_partial',
+              kind: 'assistant_text',
+              phase: 'partial_answer',
+              status: 'completed',
+              ordinal: 2,
+              text: 'Partial answer',
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_final',
+            kind: 'assistant_text',
+            phase: 'final_answer',
+            ordinal: 3,
+            delta: 'Final ',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_final',
+            kind: 'assistant_text',
+            phase: 'final_answer',
+            ordinal: 3,
+            delta: 'answer.',
+            channel: 'text',
+          };
+          // Completed text is authoritative and differs from the delta accumulation.
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_final',
+              kind: 'assistant_text',
+              phase: 'final_answer',
+              status: 'completed',
+              ordinal: 3,
+              text: 'Final answer!',
+            },
+          };
+          yield { type: 'completed' };
+        },
+        respond: () => false,
+        cancel() {},
+        async close() {},
+        async probe() {
+          return { status: 'ready' as const, models: [] };
+        },
+      }),
+    });
+    const events = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: 'Research',
+    }))
+      events.push(event);
+    // A native item completion never settles the run; only the terminal turn does.
+    expect(events.slice(0, -1).some((event) => event.type === 'assistant.run.completed')).toBe(
+      false,
+    );
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(
+      events.flatMap((event) =>
+        event.type === 'assistant.message.delta' ? [event.data.item?.phase] : [],
+      ),
+    ).toEqual(['commentary', 'commentary', 'partial_answer', 'final_answer', 'final_answer']);
+
+    const history = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const assistant = history.messages.at(-1)!;
+    const runId = assistant.localAgentSource!.runId;
+    expect(
+      assistant.items?.map((item) => [
+        item.providerItemId,
+        item.kind,
+        item.phase,
+        item.ordinal,
+        item.status,
+      ]),
+    ).toEqual([
+      ['msg_commentary', 'assistant_text', 'commentary', 0, 'completed'],
+      ['ws_1', 'web_search', 'unknown', 1, 'completed'],
+      ['msg_partial', 'assistant_text', 'partial_answer', 2, 'completed'],
+      ['msg_final', 'assistant_text', 'final_answer', 3, 'completed'],
+    ]);
+    expect(
+      assistant.items?.every((item) => item.itemId === `${runId}:${item.providerItemId}`),
+    ).toBe(true);
+    expect(assistant.items?.[1]?.detail).toEqual({
+      kind: 'search',
+      query: 'AI chips',
+      resultCount: 2,
+    });
+    // Completion reconciliation replaces the delta accumulation for the final item.
+    expect(assistant.content).toBe('Searching the news.Partial answerFinal answer!');
+
+    const reloaded = await store.listMessages('owner', conversation.id);
+    expect(reloaded.messages.at(-1)?.items).toEqual(assistant.items);
+    const runCompleted = events.at(-1) as Extract<
+      AssistantRuntimeEvent,
+      { type: 'assistant.run.completed' }
+    >;
+    expect(runCompleted.data.items).toEqual(assistant.items);
     await runtime.dispose();
   });
 

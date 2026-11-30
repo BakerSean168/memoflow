@@ -12,6 +12,7 @@ import type {
   AssistantRuntimeToolAnswerCommand,
   AssistantRuntimeAskUserAnswers,
   AssistantRuntimeAskUserQuestion,
+  AssistantRuntimeItemView,
   GoalPlanDraft,
   GoalWorkflowLiveAction,
   AIWorkflowTerminalFailure,
@@ -173,6 +174,11 @@ export type ChatItem = {
   approvals?: ChatToolApproval[];
   nativeActivity?: { toolCallId: string; label: string };
   nativeActivities?: LocalAgentActivity[];
+  /**
+   * Ordered native item projection. Present only for runs whose provider
+   * exposes item identity; legacy history keeps a single `content` body.
+   */
+  items?: AssistantRuntimeItemView[];
   localAgentSource?: AssistantRuntimeMessageView['localAgentSource'];
   nativeRequests?: ChatNativeRequest[];
   askUserRequests?: ChatAskUserRequest[];

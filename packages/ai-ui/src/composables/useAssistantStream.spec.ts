@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick, ref, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AssistantRuntimeEvent } from '@memoflow/ai-contracts';
+import type { AssistantRuntimeEvent, AssistantRuntimeItemView } from '@memoflow/ai-contracts';
 import { useAssistantStream } from './useAssistantStream';
 import { computeRunElapsedMs, getItemRunTiming, projectAgentActivity } from './agentActivity';
 import { useConversationProjection } from './useConversationProjection';
@@ -275,6 +275,194 @@ describe('useAssistantStream ask_user lifecycle', () => {
     });
     expect(projection.normalizeChatItem({ content: 'Old reply' }, 1).reasoning).toBeUndefined();
     expect(projection.normalizeChatItem({ reasoning: '  ' }, 2).reasoning).toBeUndefined();
+    host.unmount();
+  });
+
+  it('projects native items by identity and keeps ordered replay after reload', async () => {
+    const { timeline, runtime, stream, options } = createHarness();
+    const completedItems: AssistantRuntimeItemView[] = [
+      {
+        itemId: `${RUN_ID}:msg_c`,
+        runId: RUN_ID,
+        providerItemId: 'msg_c',
+        ordinal: 0,
+        kind: 'assistant_text',
+        phase: 'commentary',
+        status: 'completed',
+        content: 'Searching.',
+      },
+      {
+        itemId: `${RUN_ID}:ws_1`,
+        runId: RUN_ID,
+        providerItemId: 'ws_1',
+        ordinal: 1,
+        kind: 'web_search',
+        phase: 'unknown',
+        status: 'completed',
+        content: '',
+        detail: { kind: 'search', query: 'AI chips', resultCount: 2 },
+      },
+      {
+        itemId: `${RUN_ID}:msg_p`,
+        runId: RUN_ID,
+        providerItemId: 'msg_p',
+        ordinal: 2,
+        kind: 'assistant_text',
+        phase: 'partial_answer',
+        status: 'completed',
+        content: 'Partial answer',
+      },
+      {
+        itemId: `${RUN_ID}:msg_f`,
+        runId: RUN_ID,
+        providerItemId: 'msg_f',
+        ordinal: 3,
+        kind: 'assistant_text',
+        phase: 'final_answer',
+        status: 'completed',
+        content: 'Final answer!',
+      },
+    ];
+    runtime.streamMessage.mockImplementation(async (_command, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Searching.',
+          item: {
+            itemId: `${RUN_ID}:msg_c`,
+            providerItemId: 'msg_c',
+            ordinal: 0,
+            kind: 'assistant_text',
+            phase: 'commentary',
+          },
+        },
+      });
+      for (const state of ['running', 'completed'] as const)
+        handlers.onEvent?.({
+          ...assistantRunStarted(),
+          type: 'assistant.activity',
+          data: {
+            activityType: 'native_tool',
+            toolCallId: 'ws_1',
+            label: 'webSearch',
+            state,
+            kind: 'web_search',
+            phase: 'unknown',
+            ordinal: 1,
+            detail: { kind: 'search', query: 'AI chips', resultCount: 2 },
+          },
+        });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[0]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[1]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Partial answer',
+          item: {
+            itemId: `${RUN_ID}:msg_p`,
+            providerItemId: 'msg_p',
+            ordinal: 2,
+            kind: 'assistant_text',
+            phase: 'partial_answer',
+          },
+        },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[2]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Final answer!',
+          item: {
+            itemId: `${RUN_ID}:msg_f`,
+            providerItemId: 'msg_f',
+            ordinal: 3,
+            kind: 'assistant_text',
+            phase: 'final_answer',
+          },
+        },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[3]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: {
+          // A whole-string body must never overwrite the per-item projection.
+          content: 'wrong whole body',
+          assistantMessageId: 'assistant-persisted',
+          items: completedItems,
+        },
+      });
+    });
+    await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
+
+    const assistant = timeline.value.find((item) => item.role === 'assistant')!;
+    expect(assistant.id).toBe('assistant-persisted');
+    expect(
+      assistant.items?.map((item) => [item.providerItemId, item.phase, item.ordinal, item.status]),
+    ).toEqual([
+      ['msg_c', 'commentary', 0, 'completed'],
+      ['ws_1', 'unknown', 1, 'completed'],
+      ['msg_p', 'partial_answer', 2, 'completed'],
+      ['msg_f', 'final_answer', 3, 'completed'],
+    ]);
+    expect(assistant.content).toBe('Searching.Partial answerFinal answer!');
+
+    let projection!: ReturnType<typeof useConversationProjection>;
+    const host = mount(
+      defineComponent({
+        setup() {
+          projection = useConversationProjection({
+            options,
+            abortActiveStream: () => undefined,
+            clearComposerContext: () => undefined,
+            startNewConversation: () => undefined,
+          });
+          return () => h('div');
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    );
+    // Persisted rows may arrive in any physical order; projection must sort by ordinal.
+    const replay = projection.normalizeChatItem(
+      {
+        id: 'assistant-persisted',
+        role: 'assistant',
+        content: 'Searching.Partial answerFinal answer!',
+        items: [...completedItems].reverse(),
+      },
+      0,
+    );
+    expect(replay.items?.map((item) => item.providerItemId)).toEqual([
+      'msg_c',
+      'ws_1',
+      'msg_p',
+      'msg_f',
+    ]);
+    // Legacy rows without items keep a single body and are never re-segmented.
+    expect(
+      projection.normalizeChatItem({ id: 'legacy', role: 'assistant', content: 'Old body' }, 1)
+        .items,
+    ).toBeUndefined();
     host.unmount();
   });
 
