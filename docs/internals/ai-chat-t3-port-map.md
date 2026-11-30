@@ -888,6 +888,7 @@ Final focused UI result: 12 passed / 1 expected fail (13); driver result:
 25 passed / 2 expected fail (27). The new UI expected failure preserves the
 original disclosure assertion; it is not a green equivalence claim.
 `NX_DAEMON=false pnpm nx run memoflow:docs-check` passed (1 task succeeded).
+
 ## 八、#1165 P3 切片 A：时间线投影逻辑移植（dev 侧）
 
 本节记录 P3 第一刀：只移植 T3 时间线**投影逻辑**及其逻辑测试，不接线、不删旧投影。生产组件仍走 `agentActivity.ts`，因此 F1 的可见排版与 X09–X19 的退出状态不变；本模块是后续唯一投影的候选实现，不是已接管证据。
