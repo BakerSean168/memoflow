@@ -1,0 +1,32 @@
+{
+  "upstreamSha": "59c38681cac474c9e627559c501ee8d7d59e6ed5",
+  "items": [
+    {
+      "id": "turn-item:provider:codex:native-item:%5B%22native-codex-reasoning-completed-turn%22%2C%22thought%22%2C%22summary%22%2C0%5D",
+      "ordinal": 101,
+      "text": "Final summary one",
+      "status": "completed",
+      "streaming": false,
+      "runId": "run-attempt-codex-reasoning-completed",
+      "providerTurnId": "provider-turn:provider:codex:native-turn:native-codex-reasoning-completed-turn"
+    },
+    {
+      "id": "turn-item:provider:codex:native-item:%5B%22native-codex-reasoning-completed-turn%22%2C%22thought%22%2C%22summary%22%2C1%5D",
+      "ordinal": 102,
+      "text": "Summary two",
+      "status": "completed",
+      "streaming": false,
+      "runId": "run-attempt-codex-reasoning-completed",
+      "providerTurnId": "provider-turn:provider:codex:native-turn:native-codex-reasoning-completed-turn"
+    },
+    {
+      "id": "turn-item:provider:codex:native-item:%5B%22native-codex-reasoning-completed-turn%22%2C%22completion-only%22%2C%22summary%22%2C0%5D",
+      "ordinal": 105,
+      "text": "Completion without deltas",
+      "status": "completed",
+      "streaming": false,
+      "runId": "run-attempt-codex-reasoning-completed",
+      "providerTurnId": "provider-turn:provider:codex:native-turn:native-codex-reasoning-completed-turn"
+    }
+  ]
+}

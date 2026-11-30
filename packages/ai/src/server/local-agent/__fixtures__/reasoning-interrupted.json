@@ -1,0 +1,23 @@
+{
+  "upstreamSha": "59c38681cac474c9e627559c501ee8d7d59e6ed5",
+  "items": [
+    {
+      "id": "turn-item:provider:codex:native-item:%5B%22native-codex-reasoning-interrupted-turn%22%2C%22thought%22%2C%22summary%22%2C0%5D",
+      "ordinal": 101,
+      "text": "Summary one",
+      "status": "interrupted",
+      "streaming": false,
+      "runId": "run-attempt-codex-reasoning-interrupted",
+      "providerTurnId": "provider-turn:provider:codex:native-turn:native-codex-reasoning-interrupted-turn"
+    },
+    {
+      "id": "turn-item:provider:codex:native-item:%5B%22native-codex-reasoning-interrupted-turn%22%2C%22thought%22%2C%22summary%22%2C1%5D",
+      "ordinal": 102,
+      "text": "Summary two",
+      "status": "interrupted",
+      "streaming": false,
+      "runId": "run-attempt-codex-reasoning-interrupted",
+      "providerTurnId": "provider-turn:provider:codex:native-turn:native-codex-reasoning-interrupted-turn"
+    }
+  ]
+}

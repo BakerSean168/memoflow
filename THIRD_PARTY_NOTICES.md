@@ -141,3 +141,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## T3 Code P1 parity test assets (#1165)
+
+- Source: https://github.com/pingdotgg/t3code/tree/59c38681cac474c9e627559c501ee8d7d59e6ed5
+- License: MIT, Copyright (c) 2026 T3 Tools Inc.; complete license retained in `packages/ai-ui/tests/t3-parity/LICENSE`.
+- Use: original test execution exports from `MessagesTimeline.logic.test.ts` and public-summary replay inputs adapted from `CodexAdapterV2.test.ts`; source hashes and changes are recorded in the parity assets and canonical port ledger. No React or Effect runtime is embedded in MemoFlow.
