@@ -1395,7 +1395,13 @@ describe('local Agent conversation execution', () => {
     // kind, phase, provider order and terminal status.
     const expected = [
       ['msg_1150_commentary_1', 'assistant_text', 'commentary', 0, 'completed'],
-      ['rs_1150_plan', 'reasoning_summary', 'unknown', 1, 'completed'],
+      [
+        JSON.stringify(['0190aaaa-0000-7000-8000-000000000101', 'rs_1150_plan', 'summary', 0]),
+        'reasoning_summary',
+        'unknown',
+        1,
+        'completed',
+      ],
       ['ws_1150_search_1', 'web_search', 'unknown', 2, 'completed'],
       ['msg_1150_commentary_2', 'assistant_text', 'commentary', 3, 'completed'],
       ['ws_1150_search_2', 'web_search', 'unknown', 4, 'completed'],
@@ -1459,9 +1465,13 @@ describe('local Agent conversation execution', () => {
     expect(JSON.stringify(assistant.items!.map((item) => item.detail))).not.toContain(
       'example.com',
     );
-    expect(assistant.items!.find((item) => item.providerItemId === 'rs_1150_plan')?.content).toBe(
-      '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
-    );
+    expect(
+      assistant.items!.find(
+        (item) =>
+          item.providerItemId ===
+          JSON.stringify(['0190aaaa-0000-7000-8000-000000000101', 'rs_1150_plan', 'summary', 0]),
+      )?.content,
+    ).toBe('**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。');
     // Legacy body mirrors assistant text in ordinal order; partial and final
     // answers stay separable items instead of collapsing into one blob.
     expect(assistant.content).toBe(
