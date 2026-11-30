@@ -889,15 +889,23 @@ const liveStreaming = computed(() => {
   return boundary.isWorking && boundary.phase !== 'waiting';
 });
 
-function isUserRow(
-  row: MessagesTimelineRow,
-): row is Extract<MessagesTimelineRow, { kind: 'message' }> {
+type MessageTimelineRow = Extract<MessagesTimelineRow, { kind: 'message' }>;
+
+/**
+ * The template renders one branch per author, so each guard must narrow to its
+ * own role. Claiming the whole message variant in both guards leaves the
+ * `v-else-if` with nothing after the first guard's negation and collapses the
+ * row to `never`.
+ */
+type MessageRowForRole<Role extends MessageTimelineRow['message']['role']> = MessageTimelineRow & {
+  message: MessageTimelineRow['message'] & { role: Role };
+};
+
+function isUserRow(row: MessagesTimelineRow): row is MessageRowForRole<'user'> {
   return row.kind === 'message' && row.message.role === 'user';
 }
 
-function isAssistantRow(
-  row: MessagesTimelineRow,
-): row is Extract<MessagesTimelineRow, { kind: 'message' }> {
+function isAssistantRow(row: MessagesTimelineRow): row is MessageRowForRole<'assistant'> {
   return row.kind === 'message' && row.message.role === 'assistant';
 }
 
