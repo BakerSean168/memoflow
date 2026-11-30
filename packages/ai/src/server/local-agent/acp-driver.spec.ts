@@ -26,3 +26,22 @@ it('does not publish ACP thought chunks as public summaries', () => {
   });
   expect(seen).toEqual([['after plan', false]]);
 });
+
+it('settles queued text and running tools before delivering a provider failure', async () => {
+  const { NativeItemStream } = await import('./native-item-stream');
+  const stream = new NativeItemStream();
+  stream.push({ type: 'activity', toolCallId: 'read-1', label: 'Read', state: 'running' });
+  stream.push({ type: 'delta', content: 'partial reply' });
+  const failure = new Error('provider failed');
+  stream.fail(failure);
+  const seen: import('./codex-driver').NativeAgentEvent[] = [];
+  await expect(
+    (async () => {
+      for await (const event of stream) seen.push(event);
+    })(),
+  ).rejects.toBe(failure);
+  expect(
+    seen.filter((event) => event.type === 'item.completed').map((event) => event.item.status),
+  ).toEqual(['failed', 'failed']);
+  expect(seen.filter((event) => event.type === 'item.delta')).toHaveLength(1);
+});
