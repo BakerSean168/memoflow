@@ -4,6 +4,19 @@
   "projectType": "library",
   "sourceRoot": "packages/ai-ui/src",
   "tags": ["scope:ai", "type:lib", "type:vue", "layer:ui", "tier:ui"],
+  "namedInputs": {
+    "default": [
+      {
+        "env": "NX_ULTRACACHE_RECORDING_SEED"
+      },
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "!{projectRoot}/.tmp-*",
+      "!{projectRoot}/**/.tmp-*",
+      "!{projectRoot}/**/*.tmp",
+      "{workspaceRoot}/packages/ai/src/server/local-agent/__fixtures__/reasoning-completed.json"
+    ]
+  },
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",

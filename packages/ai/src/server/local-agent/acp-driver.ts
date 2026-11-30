@@ -528,6 +528,8 @@ export class AcpDriver {
     const parsed = sessionUpdate.parse(params);
     if (parsed.sessionId !== this.sessionId || this.stopped) return;
     const update = parsed.update;
+    // ACP thoughts have no public-summary marker. Never persist raw reasoning.
+    if (update.sessionUpdate === 'agent_thought_chunk') return;
     if (
       update.sessionUpdate === 'agent_message_chunk' ||
       update.sessionUpdate === 'agent_thought_chunk'

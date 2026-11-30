@@ -1,0 +1,387 @@
+[
+  {
+    "name": "deriveMessagesTimelineRows > splits a settled turn's work at each steer and keeps the total time on top",
+    "input": {
+      "timelineEntries": [
+        {
+          "kind": "message",
+          "id": "prompt",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "message": {
+            "id": "prompt",
+            "role": "user",
+            "text": "prompt",
+            "runId": "steered-run",
+            "inputIntent": "turn_start",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "work",
+          "id": "work-before-steer",
+          "createdAt": "2026-01-01T00:00:04.000Z",
+          "entry": {
+            "id": "work-before-steer",
+            "createdAt": "2026-01-01T00:00:04.000Z",
+            "runId": "steered-run",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "kind": "message",
+          "id": "steer",
+          "createdAt": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "id": "steer",
+            "role": "user",
+            "text": "steer",
+            "runId": "steered-run",
+            "inputIntent": "steer",
+            "createdAt": "2026-01-01T00:00:10.000Z",
+            "updatedAt": "2026-01-01T00:00:10.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "work",
+          "id": "work-after-steer",
+          "createdAt": "2026-01-01T00:00:15.000Z",
+          "entry": {
+            "id": "work-after-steer",
+            "createdAt": "2026-01-01T00:00:15.000Z",
+            "runId": "steered-run",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "kind": "message",
+          "id": "final",
+          "createdAt": "2026-01-01T00:00:30.000Z",
+          "message": {
+            "id": "final",
+            "role": "assistant",
+            "text": "final",
+            "runId": "steered-run",
+            "createdAt": "2026-01-01T00:00:30.000Z",
+            "updatedAt": "2026-01-01T00:00:30.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "event",
+          "id": "late-subagent",
+          "createdAt": "2026-01-01T00:00:50.000Z",
+          "projectedItem": {
+            "item": {
+              "type": "subagent",
+              "status": "completed",
+              "runId": "steered-run"
+            }
+          }
+        }
+      ],
+      "latestRun": {
+        "runId": "wake-run",
+        "status": "completed",
+        "startedAt": "2026-01-01T00:00:55.000Z",
+        "completedAt": "2026-01-01T00:00:58.000Z"
+      },
+      "isWorking": false,
+      "expandedRunIds": {
+        "$set": []
+      },
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "prompt",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "message": {
+          "id": "prompt",
+          "role": "user",
+          "text": "prompt",
+          "runId": "steered-run",
+          "inputIntent": "turn_start",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:steered-run",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "runId": "steered-run",
+        "label": "Worked for 30s",
+        "expanded": false
+      },
+      {
+        "kind": "message",
+        "id": "steer",
+        "createdAt": "2026-01-01T00:00:10.000Z",
+        "message": {
+          "id": "steer",
+          "role": "user",
+          "text": "steer",
+          "runId": "steered-run",
+          "inputIntent": "steer",
+          "createdAt": "2026-01-01T00:00:10.000Z",
+          "updatedAt": "2026-01-01T00:00:10.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:steered-run:steer:steer",
+        "createdAt": "2026-01-01T00:00:10.000Z",
+        "runId": "steered-run:steer:steer",
+        "label": "Continued for 20s",
+        "expanded": false
+      },
+      {
+        "kind": "message",
+        "id": "final",
+        "createdAt": "2026-01-01T00:00:30.000Z",
+        "message": {
+          "id": "final",
+          "role": "assistant",
+          "text": "final",
+          "runId": "steered-run",
+          "createdAt": "2026-01-01T00:00:30.000Z",
+          "updatedAt": "2026-01-01T00:00:30.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "event",
+        "id": "late-subagent",
+        "createdAt": "2026-01-01T00:00:50.000Z",
+        "projectedItem": {
+          "item": {
+            "type": "subagent",
+            "status": "completed",
+            "runId": "steered-run"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "deriveMessagesTimelineRows > splits a settled turn's work at each steer and keeps the total time on top",
+    "input": {
+      "timelineEntries": [
+        {
+          "kind": "message",
+          "id": "prompt",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "message": {
+            "id": "prompt",
+            "role": "user",
+            "text": "prompt",
+            "runId": "steered-run",
+            "inputIntent": "turn_start",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "work",
+          "id": "work-before-steer",
+          "createdAt": "2026-01-01T00:00:04.000Z",
+          "entry": {
+            "id": "work-before-steer",
+            "createdAt": "2026-01-01T00:00:04.000Z",
+            "runId": "steered-run",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "kind": "message",
+          "id": "steer",
+          "createdAt": "2026-01-01T00:00:10.000Z",
+          "message": {
+            "id": "steer",
+            "role": "user",
+            "text": "steer",
+            "runId": "steered-run",
+            "inputIntent": "steer",
+            "createdAt": "2026-01-01T00:00:10.000Z",
+            "updatedAt": "2026-01-01T00:00:10.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "work",
+          "id": "work-after-steer",
+          "createdAt": "2026-01-01T00:00:15.000Z",
+          "entry": {
+            "id": "work-after-steer",
+            "createdAt": "2026-01-01T00:00:15.000Z",
+            "runId": "steered-run",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "kind": "message",
+          "id": "final",
+          "createdAt": "2026-01-01T00:00:30.000Z",
+          "message": {
+            "id": "final",
+            "role": "assistant",
+            "text": "final",
+            "runId": "steered-run",
+            "createdAt": "2026-01-01T00:00:30.000Z",
+            "updatedAt": "2026-01-01T00:00:30.000Z",
+            "streaming": false
+          }
+        },
+        {
+          "kind": "event",
+          "id": "late-subagent",
+          "createdAt": "2026-01-01T00:00:50.000Z",
+          "projectedItem": {
+            "item": {
+              "type": "subagent",
+              "status": "completed",
+              "runId": "steered-run"
+            }
+          }
+        }
+      ],
+      "latestRun": {
+        "runId": "wake-run",
+        "status": "completed",
+        "startedAt": "2026-01-01T00:00:55.000Z",
+        "completedAt": "2026-01-01T00:00:58.000Z"
+      },
+      "isWorking": false,
+      "expandedRunIds": {
+        "$set": ["steered-run:steer:steer"]
+      },
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "prompt",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "message": {
+          "id": "prompt",
+          "role": "user",
+          "text": "prompt",
+          "runId": "steered-run",
+          "inputIntent": "turn_start",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:steered-run",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "runId": "steered-run",
+        "label": "Worked for 30s",
+        "expanded": false
+      },
+      {
+        "kind": "message",
+        "id": "steer",
+        "createdAt": "2026-01-01T00:00:10.000Z",
+        "message": {
+          "id": "steer",
+          "role": "user",
+          "text": "steer",
+          "runId": "steered-run",
+          "inputIntent": "steer",
+          "createdAt": "2026-01-01T00:00:10.000Z",
+          "updatedAt": "2026-01-01T00:00:10.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:steered-run:steer:steer",
+        "createdAt": "2026-01-01T00:00:10.000Z",
+        "runId": "steered-run:steer:steer",
+        "label": "Continued for 20s",
+        "expanded": true
+      },
+      {
+        "kind": "work",
+        "id": "work-after-steer",
+        "createdAt": "2026-01-01T00:00:15.000Z",
+        "groupedEntries": [
+          {
+            "id": "work-after-steer",
+            "createdAt": "2026-01-01T00:00:15.000Z",
+            "runId": "steered-run",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        ],
+        "isExpandedToolGroup": false
+      },
+      {
+        "kind": "message",
+        "id": "final",
+        "createdAt": "2026-01-01T00:00:30.000Z",
+        "message": {
+          "id": "final",
+          "role": "assistant",
+          "text": "final",
+          "runId": "steered-run",
+          "createdAt": "2026-01-01T00:00:30.000Z",
+          "updatedAt": "2026-01-01T00:00:30.000Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "event",
+        "id": "late-subagent",
+        "createdAt": "2026-01-01T00:00:50.000Z",
+        "projectedItem": {
+          "item": {
+            "type": "subagent",
+            "status": "completed",
+            "runId": "steered-run"
+          }
+        }
+      }
+    ]
+  }
+]

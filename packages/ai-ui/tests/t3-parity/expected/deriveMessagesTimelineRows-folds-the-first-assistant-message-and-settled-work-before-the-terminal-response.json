@@ -1,0 +1,260 @@
+[
+  {
+    "name": "deriveMessagesTimelineRows > folds the first assistant message and settled work before the terminal response",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "user-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "message": {
+            "id": "user-1",
+            "role": "user",
+            "text": "Build it",
+            "runId": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "assistant-first-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "message": {
+            "id": "assistant-first",
+            "role": "assistant",
+            "text": "Synthetic deployment checklist\n1. Confirm the deployment is ready.",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:05Z",
+            "updatedAt": "2026-01-01T00:00:06Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "work-entry-1",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:08Z",
+          "entry": {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "id": "assistant-final-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "message": {
+            "id": "assistant-final",
+            "role": "assistant",
+            "text": "Done",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:20Z",
+            "updatedAt": "2026-01-01T00:00:22Z",
+            "streaming": false
+          }
+        }
+      ],
+      "isWorking": false,
+      "activeTurnStartedAt": null,
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "user-entry",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": {
+          "id": "user-1",
+          "role": "user",
+          "text": "Build it",
+          "runId": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:turn-1",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "runId": "turn-1",
+        "label": "Worked for 22s",
+        "expanded": false
+      },
+      {
+        "kind": "message",
+        "id": "assistant-final-entry",
+        "createdAt": "2026-01-01T00:00:20Z",
+        "message": {
+          "id": "assistant-final",
+          "role": "assistant",
+          "text": "Done",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "updatedAt": "2026-01-01T00:00:22Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      }
+    ]
+  },
+  {
+    "name": "deriveMessagesTimelineRows > folds the first assistant message and settled work before the terminal response",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "user-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "message": {
+            "id": "user-1",
+            "role": "user",
+            "text": "Build it",
+            "runId": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "assistant-first-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "message": {
+            "id": "assistant-first",
+            "role": "assistant",
+            "text": "Synthetic deployment checklist\n1. Confirm the deployment is ready.",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:05Z",
+            "updatedAt": "2026-01-01T00:00:06Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "work-entry-1",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:08Z",
+          "entry": {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "id": "assistant-final-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "message": {
+            "id": "assistant-final",
+            "role": "assistant",
+            "text": "Done",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:20Z",
+            "updatedAt": "2026-01-01T00:00:22Z",
+            "streaming": false
+          }
+        }
+      ],
+      "expandedRunIds": {
+        "$set": ["turn-1"]
+      },
+      "isWorking": false,
+      "activeTurnStartedAt": null,
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "user-entry",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": {
+          "id": "user-1",
+          "role": "user",
+          "text": "Build it",
+          "runId": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:turn-1",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "runId": "turn-1",
+        "label": "Worked for 22s",
+        "expanded": true
+      },
+      {
+        "kind": "message",
+        "id": "assistant-first-entry",
+        "createdAt": "2026-01-01T00:00:05Z",
+        "message": {
+          "id": "assistant-first",
+          "role": "assistant",
+          "text": "Synthetic deployment checklist\n1. Confirm the deployment is ready.",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "updatedAt": "2026-01-01T00:00:06Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "work",
+        "id": "work-entry-1",
+        "createdAt": "2026-01-01T00:00:08Z",
+        "groupedEntries": [
+          {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        ],
+        "isExpandedToolGroup": false
+      },
+      {
+        "kind": "message",
+        "id": "assistant-final-entry",
+        "createdAt": "2026-01-01T00:00:20Z",
+        "message": {
+          "id": "assistant-final",
+          "role": "assistant",
+          "text": "Done",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "updatedAt": "2026-01-01T00:00:22Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      }
+    ]
+  }
+]

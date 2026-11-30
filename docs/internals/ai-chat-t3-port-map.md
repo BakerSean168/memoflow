@@ -608,6 +608,36 @@ NODE
 - fixture 目录其余资产：blocked（按对应 provider/场景筛选，尚未逐资产运行；不可把整个目录标成 adopted）。P1 须保存所有实际采用资产的 hash、MIT/provenance 与第三方内容审核结果。
 - 已有 `codex-driver.spec.ts`、`local-agent-runtime.spec.ts`、`useAssistantStream.spec.ts`、`agentActivity.spec.ts`、`AIActivityTimeline.spec.ts` 是目标宿主；P0 未重跑其生产测试，也未声称等价。仅文档变更，格式与 docs/governance 检查结果记录于 PR；完整 oracle 和安装版验收保持 blocked。
 
+## P1 b5 execution evidence — incomplete import
+
+MemoFlow base: `61bbbc0196a02cacdf1cd8d2ae4be8e43df584b1`, branch `test/1165-p1-parity-b5`. Upstream fetch succeeded; detached HEAD is `59c38681cac474c9e627559c501ee8d7d59e6ed5`. No production code changed. P0's per-case classifications above remain proposed mappings unless execution is explicitly recorded below; they must not be read as completed P1 adoption.
+
+| Original path / case                                                                                                                              | Target                                                                    | Classification / execution                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`: `retains Codex reasoning parts when the turn is %s` (completed / interrupted) | `packages/ai/src/server/local-agent/codex-driver.spec.ts`, same case name | adapted public replay subset; **2 failed** on MemoFlow; original upstream **2 passed**. Part identity and full ordinal parity remain incomplete. Raw content assertions explicitly excluded by privacy boundary. |
+| `apps/web/src/components/chat/MessagesTimeline.logic.test.ts`: `folds settled-turn commentary and work behind a Worked-for row`                   | parity `expected/` capture, original name in JSON                         | upstream passed; MemoFlow translation incomplete, not adopted                                                                                                                                                    |
+| Same path: `folds the first assistant message and settled work before the terminal response`                                                      | parity `expected/` capture                                                | upstream passed; MemoFlow translation incomplete, not adopted                                                                                                                                                    |
+| Same path: `carries the latest thought on the live row while a later tool runs`                                                                   | parity `expected/` capture                                                | upstream passed; MemoFlow translation incomplete, not adopted                                                                                                                                                    |
+| Same path: `splits a settled turn's work at each steer and keeps the total time on top`                                                           | parity `expected/` capture                                                | upstream passed; MemoFlow translation incomplete, not adopted                                                                                                                                                    |
+
+Independent upstream execution: original logic + active-tools files **137 passed** (single worker). Instrumented original adapter reasoning selection **2 passed / 246 unselected**; instrumented original four projection cases **4 passed / 127 unselected**. These overlap the original runs and must not be summed as unique tests. Original browser execution initially failed before test collection because Playwright headless shell revision 1248 was missing; installation was then attempted. Browser translation and Electron replay are not delivered by this slice.
+
+First actual MemoFlow difference: completed `thought` produces one `Final summary one\n\nSummary two` item instead of two public summary parts. Interrupted replay produces `Summary oneSummary two` with `inProgress` instead of two `interrupted` parts. These are semantic assertion failures after real child-process transport, not import/setup failures. No production fix or weakened expected value is included.
+
+Commands, provenance rules, export privacy boundary and current comparator limits are in `packages/ai-ui/tests/t3-parity/UPSTREAM.md`. `pnpm exec vitest run --config packages/ai-ui/vitest.config.ts packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs --maxWorkers=1` passed **4/4**: deliberately corrupted fold label, ordinal, summary part identity and tool label were each rejected. This verifies the comparator only; production mutation coverage remains incomplete.
+
+P1 remains **incomplete**: the rest of the P0 case inventory has not been translated/executed against MemoFlow; complete adopted/adapted/equivalent/excluded/blocked statistics cannot yet be claimed. Original recorded fixture NDJSON, full cross-end semantic normalization, Vue behavior/geometry/Unicode preview coverage, runtime persistence replay and desktop harness integration are outstanding. No missing implementation is declared a business difference, and these omissions are not external blockers. Do not advance P2–P4 or merge this as complete P1 acceptance evidence.
+
+Post-push checks for this slice: formatter and style guard passed. `pnpm check:changed --parallel=2` still started three tasks concurrently because its script also supplies `--parallel=3`; it was stopped with exit 130 to respect the workstation limit (70 tasks had succeeded, 39 cached). This is not a passed check. Browser installation timed out downloading revision 1248, then was stopped; browser oracle remains blocked on that executable. Broad required CI remains authoritative. The two intentional replay failures prevent treating this draft as green acceptance.
+
+### b5 continuation verification
+
+At continuation HEAD `339b7eb0b8d4e10d41bc2a1526d2c31e6f9dc8dc`, all parity assets and both reasoning fixtures were already tracked. The only inherited uncommitted change corrects the test's command discriminator from `command_execution` to the canonical `command`; this restores the ordinal assertion's observation point without changing production code or expected reasoning parts. No matching entry for this existing spec is present in the architecture review registry.
+
+The exact comparator was rerun: 4 passed (fold, ordinal, summaryIndex and tool label corruption). These remain comparator mutations, not production mutation evidence. The focused MemoFlow rerun was blocked by the shared nonblocking heavy-check lock (exit 1 before Vitest started); prior 2 red replay cases remain the last actual baseline, not a new run. Upstream checkout HEAD was independently reverified at the pinned SHA. Oracle exports were not regenerated during this continuation. All unimplemented translations and production mutations listed above remain incomplete; this continuation does not satisfy full P1 acceptance.
+
+Governance follow-up: the first `memoflow:governance-check` failed because the new comparator test had no primary collector and the generated inventory was stale. It is now collected by the existing ai-ui Vitest configuration, with the target command unchanged; its external reasoning golden is included in Nx cache inputs. After this correction, the comparator passed 4/4 under Vitest, all 24 inventory tests passed, architecture metadata had zero errors, and target governance passed. The generated inventory records exactly one ai-ui Vitest owner. This resolves the observed ownership failures; it does not change the incomplete P1 acceptance status or the intentionally red driver baseline.
+
 ## 七、#1165 P0 补充：旧实现退出与逐符号移植
 
 本节补齐 Issue §0.1/§0.2 的静态账本，承接第六节测试清单，不重新分类或重写原测试表。**只追加文档，未修改生产代码、导入测试或执行独立 oracle；A15–A18 仍 incomplete**。下列去向是 P2/P3 的退出约束，不表示已经退出；真实调用 trace、实际 Electron 构建、独立 review 和差分门禁仍须按 Issue 提供，不以本表替代。
@@ -743,6 +773,18 @@ rg -n 'reasoningPartKey|appendReasoning|completeReasoning|resolveItemOrdinal|res
 
 退出后的复核必须复跑这些查询，提交前后命中差异及同源回归：允许边界出现兼容字段，不允许 UI 继续以其生成独立 group/终答/运行状态。每项 X 的关闭都必须附具体提交、目标测试原名/结果及适用生产 trace；本次只完成 P0 静态清单与映射补充，未关闭 #1165 或母单。
 
+### P1 continuation inventory and merge evidence
+
+Merged origin/main while retaining both appended P1 baseline and P0 mapping sections. The notices merged automatically; the port-map conflict was resolved by retaining both additions.
+
+`packages/ai-ui/tests/t3-parity/case-inventory.json` records all 277 source test declarations across the five required files (70 logic, 2 active-tools, 69 browser, 135 adapter, 1 replay), with pinned source hashes, target, classification, reason and result. Parameterized declarations are not expanded execution counts. Two public-summary parameter cases remain failed; all untranslated declarations remain blocked, rather than being waived as product differences. This inventory does not complete their translation.
+
+Comparator negative cases re-run: 4 passed (fold, ordinal, summaryIndex, tool label). These mutate reference structures only, not production implementations. Upstream last verified execution remains 137 logic/active-tools passed and 2 reasoning passed; no new upstream execution is claimed. First baseline divergence remains the merged public summary parts; interrupted summary also remains inProgress. Vue/browser translations, original NDJSON import, production mutation coverage and desktop replay remain incomplete. No production logic or broken mutation code is included.
+
+### P1 known failure registration (#1165)
+
+The completed and interrupted variants of `retains Codex reasoning parts when the turn is %s` execute with Vitest `it.fails.each`. Existing precedent: `packages/app-vue/src/layouts/shell/AppShell.spec.ts` uses `it.fails`. Assertions are unchanged; an unexpected pass fails the test. Known differences: public summary parts merge, and interrupted summaries retain inProgress status. Remove the expected-failure marker with the P2 production correction. This is option (a), not a skip or acceptance of parity. Browser translation, original NDJSON privacy review/import, Desktop replay and production mutation evidence remain incomplete.
+
 ### #1165 P2 B：三驱动结构化工具标签
 
 基准：T3 `59c38681cac474c9e627559c501ee8d7d59e6ed5`；MemoFlow 起点
@@ -769,6 +811,83 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+
+### P1 remaining evidence (fourth continuation)
+
+Working baseline: `58369621ff0255beb807b762c0491b5e3e391469`, branch
+`test/1165-p1-parity-b5`. Original web_search NDJSON, provenance and driver test
+were present before editing. Restored driver baseline command:
+`flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --config packages/ai/vitest.config.ts packages/ai/src/server/local-agent/codex-driver.spec.ts --maxWorkers=1`:
+25 passed / 2 expected fail (27); public-summary assertions remain unchanged.
+
+Vue translation of upstream `MessagesTimeline.browser.test.tsx:893`,
+`keeps expanded tool output outside the row's toggle button`, uses
+`mount` / `trigger` in `AIActivityTimeline.spec.ts`. All upstream DOM assertions
+are preserved: expanded state, output text, absence of role-button ancestors,
+and aria-controls linkage to the containing detail node. The focused command
+`flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --config packages/ai-ui/vitest.config.ts packages/ai-ui/src/components/AIActivityTimeline.spec.ts -t 'keeps expanded tool output' --maxWorkers=1`
+returned 1 failed / 12 unselected: `expected undefined to be truthy` for
+aria-controls (`/tmp/1165-final4-browser-baseline.log`). This new red baseline
+is registered with `it.fails`; the two driver expected failures are untouched.
+`AIWorkEntryRow.vue` has neither aria-controls nor a matching detail ID.
+Production accessibility changes are outside this test-only slice; this is
+not an authorized Vue difference or an exclusion.
+The previous 36 passed comprised existing component coverage, not all 69
+upstream browser declarations. Remaining entries remain blocked, not accepted.
+
+Production mutation evidence (both restored before final verification):
+
+- Tool label: replaced the native item localized name in `AIWorkEntryRow.vue`
+  with `BROKEN_TOOL_LABEL`. The component command above produced 2 failed /
+  10 passed: `renders native reasoning and structured search items in provider
+  order under the fold` and `shows a running native search as visible work
+  before the turn settles`. Output: `/tmp/1165-final4-label.log`.
+- Summary identity: replaced the reasoning delta item ID with
+  `${value.itemId}:summary:0` in `CodexDriver.notification`. The driver command
+  above produced 1 failed / 24 passed / 2 expected fail:
+  `preserves fixture item identity, phase and order across commentary, search
+  and answers`; ordinals became `[0,1,3,4,5,6,7,8]` instead of `[0,1,2,3,4,5,6,7]`.
+  Output: `/tmp/1165-final4-summary.log`. This proves identity corruption is
+  detected; **it does not prove summaryIndex support**. Production does not
+  currently parse summaryIndex, so a mutation of an existing summaryIndex
+  branch cannot be performed. The two expected failures continue to expose
+  the merged summary baseline. P2 production repair remains required.
+- Previous ordinal and fold evidence is retained in
+  `/tmp/1165-final3-ordinal.log` (2 failed) and
+  `/tmp/1165-final3-fold.log` (6 failed); not rerun.
+
+Desktop replay evidence retained from prior continuation:
+`pnpm exec playwright test --config apps/desktop/playwright.config.ts --grep "replayed turn streams a reply, shows its tool calls, and finishes"`.
+Complete saved output `/tmp/1165-final2-desktop.log`: `Error: No tests found`.
+Conclusion: current harness has no corresponding scenario. This is blocked,
+not a Desktop pass. No redundant Desktop run was started.
+
+P1 browser completeness and summaryIndex mutation therefore remain incomplete;
+passing unit checks do not establish P1 acceptance. No production changes or
+mutation code are included in this slice.
+
+Browser inventory disposition now records 18 excluded T3-specific host surfaces
+under existing §5 boundaries (minimap, cross-environment agent previews,
+automation prompt presentation, built-in Browser destination, push-hook
+approval and HTML-render accordion). Each entry gives its reason; exclusions
+are not passes. The remaining 51 are blocked, including the newly translated
+red disclosure case. This is not completion of the requested browser port.
+
+Local `pnpm check:changed` was attempted with its temporary Nx parallelism
+changed from 3 to 2 (package.json restored afterward). Formatter and style
+checks passed. Nx made no progress beyond `Affected criteria defaulted to
+--base=main --head=HEAD`; the first run was terminated, then retried with
+`NX_DAEMON=false NX_PARALLEL=2` under the shared heavy lock. The second run was
+terminated after over two minutes at the same point (exit 130). Full logs:
+`/tmp/1165-final4-check.log`, `/tmp/1165-final4-check2.log`. Neither is a passed
+check. Neither modified spec has an architecture-review-registry entry;
+there is no existing sourceSha256 row to update. No test file was added or
+deleted, so no test-file inventory regeneration is needed.
+
+Final focused UI result: 12 passed / 1 expected fail (13); driver result:
+25 passed / 2 expected fail (27). The new UI expected failure preserves the
+original disclosure assertion; it is not a green equivalence claim.
+`NX_DAEMON=false pnpm nx run memoflow:docs-check` passed (1 task succeeded).
 
 ## 八、#1165 P3 切片 A：时间线投影逻辑移植（dev 侧）
 
@@ -888,3 +1007,61 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 - 生产入口仍是 `useConversationProjection → agentActivity.deriveChatTimelineRows → AIMessagePanel/AIActivityTimeline`；本模块没有生产消费者，F1 的 `ms-auto` 外观未改变。
 - X09–X19 的退役、`AIActivityTimeline`/`AIWorkEntryRow`/`AIWorkGroupRows` 的 Vue 等价翻译、剩余 39 条 adopted 逻辑测试与浏览器测试，属于后续 P3 切片；完成前不得声称时间线已单一投影。
 - 旧投影未删除；新旧并存仅限本模块无消费者，因此不构成第二套运行路径。
+
+### #1165 P2 B 续：ACP 公开摘要边界补缺（审计未完成）
+
+起点 `b2d3e93bb877a61abdc7a2f093eb33a6f6e9c441`；上游仍固定
+`59c38681cac474c9e627559c501ee8d7d59e6ed5`，未 pull。
+本次确认 1 项差异并修复：ACP `agent_thought_chunk` 被直接写成
+`reasoning_summary`。上游 `AcpAdapterV2.test.ts:4349` 的原始事件包含
+`weighing it`，没有公开摘要标记；按 §0.1 隐私边界排除该原始思考内容，
+不伪造公开摘要。普通 `agent_message_chunk` 保持原样。
+这是隐私边界适配，不是上游 oracle 全等价的证明。
+
+定位：Claude `claude-driver.ts` / `claude-driver.spec.ts`；Pi
+`pi-driver.ts` / `pi-driver.spec.ts`；ACP `acp-driver.ts`，原有 wire 覆盖
+`native-rpc-transport-acp.spec.ts`，新增 `acp-driver.spec.ts` 隐私回归。
+生产调用仍为各 driver → NativeItemStream → runtime。
+
+临时 `acp-driver.tmp-verify.spec.ts` 使用上述上游事件形态：修复前 1 failed，
+修复后与三份既有 spec 同跑 4 files / 29 tests passed（maxWorkers=2）。
+临时名称提交前删除，断言保留为正式 ACP 回归。
+
+未完成项：三个驱动完整种类集合、生命周期、文本分段与固定 SHA 的逐项
+源码/测试比对，以及失败结算独立 oracle。共享 NativeEventQueue.fail 会先抛错，
+是否导致 pending item 缺少终结事件仍需跨 runtime 验证；本次不宣称已修。
+Claude/Pi 私有 thinking 排除沿用前节边界。工具标签不重复修改。
+本补缺不能作为完整三驱动审计验收，#1165 P2 B 仍 incomplete。
+
+### #1165 P2 B 最后一棒：失败结算与剩余审计
+
+固定源仍为 `59c38681cac474c9e627559c501ee8d7d59e6ed5`（本地 checkout
+HEAD 核实相同）。合入 main：`f30a766e35a81329257c7c2394a191161f1cc510`。
+以下是逐项结论，不将静态核对冒充独立 oracle 已通过。
+
+| 驱动 / 项目            | 源码证据与目标                                                                                                                                       | 结论                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude 种类 / 隐私     | `ClaudeAdapterV2.ts`；目标 `claude-driver.ts:390–459` 仅 text/tool_use/tool_result 入 item                                                           | text/tool 保留；thinking 排除沿用 §0.1；不伪造 phase 或公开摘要                                                                       |
+| Claude 生命周期 / 分段 | 目标 content_block_delta → assistant finishText → result；工具以 tool_use_id 关联                                                                    | 静态核对完成；失败统一由下述共享结算修复；完整 block/restart 差分仍 blocked，未获得独立 replay 输出                                   |
+| Pi 种类 / 隐私         | 源 `packages/provider-pi/src/server/adapter.ts:2392` text_delta/thinking_delta；目标 `pi-driver.ts:218`                                              | text/tool；私有 thinking_delta 排除，符合既有隐私边界                                                                                 |
+| Pi 生命周期            | 源 adapter.ts:1364–1378、2417 completeOpenStreamItems；目标 message_end/agent_settled                                                                | 消息结算与回合失败分开；共享失败补缺已修，不改先前已 completed 的消息                                                                 |
+| Pi 分段                | 源 adapter.ts:2380–2416 以 contentIndex 区分、text_start 重置、text_end 结算；目标只消费 text_delta/message_end                                      | **blocked/incomplete**：目标未实现 contentIndex/restart；这是实际语义差异，不登记为允许差异，需独立 replay 回归后移植，不能宣称全等价 |
+| ACP 种类 / 公开性      | 源 `packages/provider-acp/src/server/adapter.ts:7370/7389` 分别处理 message/thought；原 `AcpAdapterV2.test.ts:4349` 无公开摘要标记                   | text/tool；原始 thought 已排除，现有隐私回归通过，无新公开性证据，不放宽边界                                                          |
+| ACP 生命周期           | 源 adapter.ts:9777/9806、10236 terminalizeOpenForegroundTools；目标 tool_call/update 与 prompt end_turn/cancel/fail                                  | 常规终态已映射；失败结算已修；deferred/subagent 生命周期无独立输出，仍 blocked，未声明支持等价                                        |
+| ACP 分段               | 源 adapter.ts message/thought 独立分支；目标连续 message chunk 合并、工具打断文本                                                                    | 普通连续段已静态核对；steer/restart 完整差分 blocked，缺少独立 replay 输出                                                            |
+| 三驱动工具标签         | 既有结构化 detail 与 ACP safe kind/裸标识                                                                                                            | 保留 #1169 修复，不复制 title 参数，不重复修改                                                                                        |
+| 独立上游核验           | 原 `CodexAdapterV2.ts:3165 terminalizeRunningCommandItems` 与原测试 `terminalizes running command items before turn.terminal on failed turns` 已读取 | 忠实翻译为先交付排队事件、结算 running items、再交付原错误；未修改 oracle/expected/上游断言                                           |
+
+共享修复：`NativeEventQueue` 排空已接收事件后抛错；`NativeItemStream`
+在迭代失败出口直接 yield 未结算 text/tool 的 failed 终态，再抛原错误。
+直接 yield 避免 256 事件队列满时再次入队丢失结算。原身份、ordinal、文本保留。
+回归保留于既有 `acp-driver.spec.ts`：修复前 1 failed / 1 passed；修复后
+四份定向 spec 4 files / 30 tests passed（maxWorkers=2）。无新增/删除测试文件。
+registry 检索该 spec 无 sourceSha256 条目，故不制造新条目。
+
+独立运行：共享 heavy lock 下调用固定 checkout 的 `vp test run --root /home/baker/projects/t3code --config /home/baker/projects/t3code/vite.config.ts`
+执行 Pi 原 `packages/provider-pi/src/server/adapter.test.ts`，1 file / 194 tests passed（maxWorkers=1）。首次未指定 root 未找到测试，修正 root 后成功。
+Pi 独立上游运行已通过；Claude/ACP 独立运行、三驱动全量分段/restart、真实生产 trace 仍 incomplete；
+这次失败修复可交付，不能据此关闭 #1165 或将上述差异静默视作允许差异。
+
+> > > > > > > origin/main
