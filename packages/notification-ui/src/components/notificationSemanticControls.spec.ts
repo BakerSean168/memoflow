@@ -75,6 +75,28 @@ describe('notification semantic controls', () => {
     expect(action.attributes('aria-label')).toBe('Build finished');
   });
 
+  it('only shows mark-read for unread information; read history keeps its time', async () => {
+    const unread = mountItem();
+    expect(unread.get('[data-testid="notification-time"]').classes()).toContain(
+      'notification-time--replaceable',
+    );
+    expect(
+      unread.get('[data-testid="notification-header-actions"]').findAll('button'),
+    ).toHaveLength(1);
+    await unread.get('[data-testid="notification-mark-read"]').trigger('click');
+    expect(unread.emitted('mark-read')).toEqual([['notification-1']]);
+    const read = mountItem({ isRead: true });
+    expect(read.find('[data-testid="notification-header-actions"]').exists()).toBe(false);
+    expect(read.get('[data-testid="notification-time"]').classes()).not.toContain(
+      'notification-time--replaceable',
+    );
+    const deferred = mountItem({ nextAttentionAt: Date.now() + 60_000, needsAttention: false });
+    expect(deferred.find('[data-testid="notification-mark-read"]').exists()).toBe(false);
+    unread.unmount();
+    read.unmount();
+    deferred.unmount();
+  });
+
   it('maps notification categories and fallback types onto shared semantic tones', () => {
     expect(resolveNotificationSemanticTone('task', 'Info')).toBe('success');
     expect(resolveNotificationSemanticTone('goal', 'Info')).toBe('warning');
@@ -110,8 +132,6 @@ describe('notification semantic controls', () => {
       navigationIntent: { route: '/tasks/task-42' },
     });
 
-    expect(wrapper.text()).toContain('Tasks');
-    expect(wrapper.text()).toContain('Task reminder');
     expect(wrapper.text()).toContain('Task');
     expect(wrapper.text()).toContain('Open related item');
     for (const internalValue of [
@@ -136,8 +156,6 @@ describe('notification semantic controls', () => {
       navigationIntent: { route: '/notifications' },
     });
 
-    expect(wrapper.text()).toContain('Reminders');
-    expect(wrapper.text()).toContain('Routine reminder');
     expect(wrapper.text()).toContain('Routine');
     expect(wrapper.text()).not.toContain('Open related item');
     expect(wrapper.text()).not.toContain('routine:water-break');
@@ -178,9 +196,7 @@ describe('notification semantic controls', () => {
     });
 
     expect(wrapper.get('[data-testid="notification-action-complete"]').text()).toBe('Complete');
-    expect(wrapper.get('[data-testid="notification-action-snooze-10m"]').text()).toBe(
-      'Remind in 10 min',
-    );
+    expect(wrapper.get('[data-testid="notification-action-snooze-10m"]').text()).toBe('Snooze');
 
     await wrapper.get('[data-testid="notification-action-complete"]').trigger('click');
     expect(wrapper.emitted('execute-action')).toEqual([
@@ -308,7 +324,7 @@ describe('Routine notification icon actions', () => {
     });
   }
 
-  it('keeps named, focusable icons beside the entry and emits complete and quick snooze', async () => {
+  it('replaces header time with two named actions and only executes on selection or complete', async () => {
     const wrapper = routineItem();
     const complete = wrapper.get('[data-testid="notification-action-complete"]');
     const snooze = wrapper.get('[data-testid="notification-action-snooze-10m"]');
@@ -316,24 +332,29 @@ describe('Routine notification icon actions', () => {
     expect(complete.attributes('aria-label')).toBe('Complete');
     expect(complete.attributes('title')).toBe('Complete');
     expect(snooze.find('svg').exists()).toBe(true);
-    expect(snooze.get('[data-testid="notification-snooze-badge"]').classes()).toContain(
-      "after:content-['10']",
+    expect(wrapper.find('[data-testid="notification-snooze-badge"]').exists()).toBe(false);
+    expect(snooze.attributes('aria-label')).toBe('Snooze');
+    expect(wrapper.find('[data-testid="notification-mark-read"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="notification-time"]').classes()).toContain(
+      'notification-time--replaceable',
     );
-    expect(snooze.attributes('aria-label')).toBe('Remind in 10 min');
+    expect(wrapper.get('[data-testid="notification-header-actions"]').classes()).toContain(
+      'row-start-1',
+    );
     expect(complete.element.closest('[data-testid="notification-item"]')).toBeNull();
     expect(wrapper.get('[data-testid="notification-quick-actions"]').classes()).toContain(
-      'right-3',
+      'shrink-0',
     );
-    await complete.trigger('click');
     await snooze.trigger('click');
+    expect(wrapper.emitted('execute-action')).toBeUndefined();
+    await complete.trigger('click');
     expect(wrapper.emitted('execute-action')).toEqual([
       [{ notificationId: 'notification-1', actionKey: 'complete' }],
-      [{ notificationId: 'notification-1', actionKey: 'snooze-10m' }],
     ]);
     wrapper.unmount();
   });
 
-  it.each([60, 180, 1440, 10080])('selects the %s minute menu option', async (minutes) => {
+  it.each([5, 10, 30, 60])('selects the %s minute menu option', async (minutes) => {
     const wrapper = routineItem();
     await wrapper.get(`[data-testid="notification-snooze-${minutes}"]`).trigger('click');
     expect(wrapper.emitted('execute-action')).toEqual([

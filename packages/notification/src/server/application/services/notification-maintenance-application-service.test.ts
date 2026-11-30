@@ -12,6 +12,8 @@ function createNotificationRecord(
     identityId: string;
     category: NotificationCategory;
     expiresAt: number | null;
+    isRead: boolean;
+    updatedAt: number;
   }> = {},
 ) {
   const dto = {
@@ -42,8 +44,6 @@ function createNotificationRecord(
   return {
     id: dto.id,
     markAsUnread: vi.fn(),
-    archive: vi.fn(),
-    restore: vi.fn(),
     softDelete: vi.fn(),
     toServerDTO: vi.fn().mockReturnValue(dto),
   };
@@ -59,29 +59,28 @@ describe('NotificationMaintenanceApplicationService', () => {
       findByIdentityId: vi.fn().mockResolvedValue([]),
       save: vi.fn().mockResolvedValue(undefined),
       saveMany: vi.fn().mockResolvedValue(undefined),
-      deleteMany: vi.fn().mockResolvedValue(undefined),
+      softDeleteReadIfUnchanged: vi.fn().mockResolvedValue(true),
     });
     service = new NotificationMaintenanceApplicationService(notificationRepository);
   });
 
-  it.each([
-    ['markAsUnread', 'markAsUnread'],
-    ['archive', 'archive'],
-    ['restore', 'restore'],
-  ] as const)('%s mutates and saves the identity-owned notification', async (method, mutation) => {
-    const notification = createNotificationRecord();
-    (notificationRepository.findByIdForIdentity as ReturnType<typeof vi.fn>).mockResolvedValue(
-      notification,
-    );
+  it.each([['markAsUnread', 'markAsUnread']] as const)(
+    '%s mutates and saves the identity-owned notification',
+    async (method, mutation) => {
+      const notification = createNotificationRecord();
+      (notificationRepository.findByIdForIdentity as ReturnType<typeof vi.fn>).mockResolvedValue(
+        notification,
+      );
 
-    const result = await service[method](notification.id, IDENTITY_ID);
+      const result = await service[method](notification.id, IDENTITY_ID);
 
-    expect(notification[mutation]).toHaveBeenCalledTimes(1);
-    expect(notificationRepository.save).toHaveBeenCalledWith(notification);
-    expect(result.ok).toBe(true);
-  });
+      expect(notification[mutation]).toHaveBeenCalledTimes(1);
+      expect(notificationRepository.save).toHaveBeenCalledWith(notification);
+      expect(result.ok).toBe(true);
+    },
+  );
 
-  it.each(['markAsUnread', 'archive', 'restore'] as const)(
+  it.each(['markAsUnread'] as const)(
     '%s fails closed when the notification is not identity-owned',
     async (method) => {
       const result = await service[method]('missing', IDENTITY_ID);
@@ -94,155 +93,35 @@ describe('NotificationMaintenanceApplicationService', () => {
     },
   );
 
-  it('soft deletes a single notification through the application service', async () => {
-    const notification = createNotificationRecord();
-    (notificationRepository.findByIdForIdentity as ReturnType<typeof vi.fn>).mockResolvedValue(
-      notification,
+  it('rechecks cleanup candidates and counts only conditional tombstones that actually commit', async () => {
+    const eligible = createNotificationRecord({ id: 'eligible', isRead: true });
+    const raced = createNotificationRecord({ id: 'raced', isRead: true });
+    const unread = createNotificationRecord({ id: 'unread', isRead: false });
+    const changed = createNotificationRecord({ id: 'changed', isRead: true, updatedAt: 200 });
+    const unknown = createNotificationRecord({ id: 'unknown', isRead: true });
+    const candidates = new Map(
+      [eligible, raced, unread, changed].map((record) => [
+        record.id,
+        { ...record.toServerDTO(), updatedAt: 100, isRead: true },
+      ]),
     );
-
-    const result = await service.deleteNotification(notification.id, IDENTITY_ID);
-
-    expect(notification.softDelete).toHaveBeenCalledTimes(1);
-    expect(notificationRepository.save).toHaveBeenCalledWith(notification);
-    expect(result).toEqual({ ok: true, data: undefined });
-  });
-
-  it('fails closed when deleting a missing notification', async () => {
-    const result = await service.deleteNotification('missing', IDENTITY_ID);
-
-    expect(result).toEqual({
-      ok: false,
-      error: { code: 'NOT_FOUND', message: 'notification not found' },
-    });
-    expect(notificationRepository.save).not.toHaveBeenCalled();
-  });
-
-  it('soft deletes found notifications in a batch and returns deletedCount', async () => {
-    const first = createNotificationRecord({
-      id: 'INotificationId_550e8400-e29b-41d4-a716-446655440001',
-    });
-    const second = createNotificationRecord({
-      id: 'INotificationId_550e8400-e29b-41d4-a716-446655440002',
-    });
-    (notificationRepository.findByIdForIdentity as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(first)
-      .mockResolvedValueOnce(second);
-
-    const result = await service.batchDelete({
-      notificationIds: [first.id, second.id],
-      identityId: IDENTITY_ID,
-    });
-
-    expect(first.softDelete).toHaveBeenCalledTimes(1);
-    expect(second.softDelete).toHaveBeenCalledTimes(1);
-    expect(notificationRepository.saveMany).toHaveBeenCalledWith([first, second]);
-    expect(result).toEqual({
-      ok: true,
-      data: { deletedCount: 2 },
-    });
-  });
-
-  it('batch deletion ignores missing ids while preserving the found count', async () => {
-    const found = createNotificationRecord();
-    (notificationRepository.findByIdForIdentity as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(found)
-      .mockResolvedValueOnce(null);
-
-    const result = await service.batchDelete({
-      notificationIds: [found.id, 'missing'],
-      identityId: IDENTITY_ID,
-    });
-
-    expect(found.softDelete).toHaveBeenCalledTimes(1);
-    expect(notificationRepository.saveMany).toHaveBeenCalledWith([found]);
-    expect(result).toEqual({ ok: true, data: { deletedCount: 1 } });
-  });
-
-  it('cleans up only matching expired notifications for the identity and category', async () => {
-    const now = Date.now();
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
-    (notificationRepository.findByIdentityId as ReturnType<typeof vi.fn>).mockResolvedValue([
-      createNotificationRecord({
-        id: 'INotificationId_550e8400-e29b-41d4-a716-446655440010',
-        identityId: IDENTITY_ID,
-        category: NotificationCategory.System,
-        expiresAt: now - 40 * 24 * 60 * 60 * 1000,
-      }),
-      createNotificationRecord({
-        id: 'INotificationId_550e8400-e29b-41d4-a716-446655440011',
-        identityId: IDENTITY_ID,
-        category: NotificationCategory.Task,
-        expiresAt: now - 40 * 24 * 60 * 60 * 1000,
-      }),
-      createNotificationRecord({
-        id: 'INotificationId_550e8400-e29b-41d4-a716-446655440012',
-        identityId: IDENTITY_ID,
-        category: NotificationCategory.System,
-        expiresAt: now - 5 * 24 * 60 * 60 * 1000,
-      }),
-    ]);
-
-    const result = await service.cleanupOldNotifications({
-      identityId: IDENTITY_ID,
-      beforeDays: 30,
-      category: NotificationCategory.System,
-    });
-
-    expect(notificationRepository.findByIdentityId).toHaveBeenCalledWith(IDENTITY_ID, {
-      includeDeleted: false,
-      includeRead: true,
-    });
-    expect(notificationRepository.deleteMany).toHaveBeenCalledWith(IDENTITY_ID, [
-      'INotificationId_550e8400-e29b-41d4-a716-446655440010',
-    ]);
-    expect(result).toEqual({
+    vi.mocked(notificationRepository.findByIdentityId).mockResolvedValue([
+      eligible,
+      raced,
+      unread,
+      changed,
+      unknown,
+    ] as never);
+    vi.mocked(notificationRepository.softDeleteReadIfUnchanged)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    expect(await service.cleanupResolvedNotifications(IDENTITY_ID, candidates)).toEqual({
       ok: true,
       data: { deletedCount: 1 },
     });
-    vi.useRealTimers();
-  });
-
-  it('cleans up expired notifications across categories when no category filter is supplied', async () => {
-    const now = Date.now();
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
-    (notificationRepository.findByIdentityId as ReturnType<typeof vi.fn>).mockResolvedValue([
-      createNotificationRecord({
-        id: 'INotificationId_550e8400-e29b-41d4-a716-446655440020',
-        category: NotificationCategory.Task,
-        expiresAt: now - 40 * 24 * 60 * 60 * 1000,
-      }),
-      createNotificationRecord({
-        id: 'INotificationId_550e8400-e29b-41d4-a716-446655440021',
-        category: NotificationCategory.System,
-        expiresAt: null,
-      }),
-    ]);
-
-    const result = await service.cleanupOldNotifications({
-      identityId: IDENTITY_ID,
-      beforeDays: 30,
-    });
-
-    expect(notificationRepository.deleteMany).toHaveBeenCalledWith(IDENTITY_ID, [
-      'INotificationId_550e8400-e29b-41d4-a716-446655440020',
-    ]);
-    expect(result).toEqual({ ok: true, data: { deletedCount: 1 } });
-    vi.useRealTimers();
-  });
-
-  it('does not call deleteMany when no notification is expired', async () => {
-    (notificationRepository.findByIdentityId as ReturnType<typeof vi.fn>).mockResolvedValue([
-      createNotificationRecord({ expiresAt: null }),
-    ]);
-
-    const result = await service.cleanupOldNotifications({
-      identityId: IDENTITY_ID,
-      beforeDays: 30,
-    });
-
-    expect(notificationRepository.deleteMany).not.toHaveBeenCalled();
-    expect(result).toEqual({ ok: true, data: { deletedCount: 0 } });
+    expect(notificationRepository.softDeleteReadIfUnchanged).toHaveBeenCalledTimes(2);
+    expect(unread.softDelete).not.toHaveBeenCalled();
+    expect(changed.softDelete).not.toHaveBeenCalled();
+    expect(unknown.softDelete).not.toHaveBeenCalled();
   });
 });

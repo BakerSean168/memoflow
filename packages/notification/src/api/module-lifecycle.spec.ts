@@ -28,8 +28,6 @@ function createFakeInstance() {
     listNotifications: vi.fn(),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
-    deleteNotification: vi.fn(),
-    batchDelete: vi.fn(),
     getUnreadCount: vi.fn(),
     getAttentionCount: vi.fn(),
     getPreferences: vi.fn(),

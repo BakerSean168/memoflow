@@ -27,7 +27,15 @@ function createNotification(overrides: Partial<NotificationClientDTO> = {}): Not
 }
 
 function listResponse(items: NotificationClientDTO[], total = items.length) {
-  return { notifications: items, total, page: 1, pageSize: 20, hasMore: false };
+  return {
+    notifications: items,
+    total,
+    page: 1,
+    pageSize: 20,
+    hasMore: false,
+    nextAttentionAt: null,
+    cleanupEligibleCount: 0,
+  };
 }
 
 function makeService(findNotifications = vi.fn()) {
@@ -36,8 +44,6 @@ function makeService(findNotifications = vi.fn()) {
     getUnreadCount: vi.fn().mockResolvedValue(ok({ count: 0 })),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
-    deleteNotification: vi.fn(),
-    batchDeleteNotifications: vi.fn(),
   };
 }
 

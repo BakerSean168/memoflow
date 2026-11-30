@@ -40,18 +40,17 @@ import { describe, expect, it } from 'vitest';
       expect(responseSchemas).toContain('deletedCount: z.number().optional()');
     });
 
-    it('batch Res aliases and OpenAPI routes reuse the sole batch result shape', () => {
+    it('batch read and resolved cleanup have separate canonical result contracts', () => {
       expect(batchDto).toContain('Residual 799');
       expect(batchDto).toContain('export type MarkAsReadBatchRes = BatchOperationResultDTO');
-      expect(batchDto).toContain(
-        'export type DeleteNotificationsBatchRes = BatchOperationResultDTO',
-      );
-      expect(batchDto).toContain(
-        'export type CleanupOldNotificationsRes = BatchOperationResultDTO',
+      expect(batchDto).toMatch(
+        /export type CleanupResolvedNotificationsRes = z\.infer<\s*typeof CleanupResolvedNotificationsResponseSchema\s*>/,
       );
       expect(routes).toContain('NotificationBatchResultSchema');
       const hits = routes.split('NotificationBatchResultSchema').length - 1;
-      expect(hits).toBeGreaterThanOrEqual(3);
+      expect(hits).toBeGreaterThanOrEqual(2);
+      expect(routes).toContain('successResponse(CleanupResolvedNotificationsResponseSchema');
+      expect(responseSchemas).toContain('deletedCount: z.number().int().nonnegative()');
     });
   });
 }
@@ -59,8 +58,8 @@ import { describe, expect, it } from 'vitest';
 // --- merged from notification-ids-batch-dual.surface.spec.ts ---
 {
   /**
-   * Residual 671: notification mark-read / batch-delete request dual bodies retired.
-   * Both operations use NotificationIdsBatchSchema only.
+   * Residual 671: notification batch mark-read request dual bodies retired.
+   * The mark-read operation uses NotificationIdsBatchSchema.
    * Soft residual 799: BatchOperationResultDTO dual retired via NotificationBatchResultSchema
    * (see notification-batch-result-dual surface; not asserted here to avoid dual-surface lock drift).
    */
@@ -82,14 +81,11 @@ import { describe, expect, it } from 'vitest';
       expect(dto).toContain(
         'export type MarkAsReadBatchReq = z.infer<typeof NotificationIdsBatchSchema>',
       );
-      expect(dto).toContain(
-        'export type DeleteNotificationsBatchReq = z.infer<typeof NotificationIdsBatchSchema>',
-      );
       expect(dto).not.toMatch(/export const MarkAsReadBatchSchema\b/);
       expect(dto).not.toMatch(/export const DeleteNotificationsBatchSchema\b/);
     });
 
-    it('routes and controller use the shared id-batch schema for both ops (Phase 4)', () => {
+    it('routes and controller use the shared id-batch schema for batch read (Phase 4)', () => {
       // Phase 4: batch routes bind NotificationIdsBatchSchema through the
       // validation adapters; the controller accepts inferred input types.
       expect(routes).toContain('NotificationIdsBatchSchema');
@@ -97,7 +93,7 @@ import { describe, expect, it } from 'vitest';
       expect(routes).not.toContain('DeleteNotificationsBatchSchema');
       expect(routes).toContain('routeWithValidation');
       expect(controller).toContain('MarkAsReadBatchReq');
-      expect(controller).toContain('DeleteNotificationsBatchReq');
+      expect(controller).not.toContain('DeleteNotificationsBatchReq');
       expect(controller).not.toContain('MarkAsReadBatchSchema');
       expect(controller).not.toContain('DeleteNotificationsBatchSchema');
       const routeHits = routes.split('schema: NotificationIdsBatchSchema').length - 1;

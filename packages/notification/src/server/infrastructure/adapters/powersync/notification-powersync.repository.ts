@@ -319,6 +319,36 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     }
   }
 
+  async softDeleteReadIfUnchanged(
+    notification: Notification,
+    expectedVersion: number,
+    expectedUpdatedAt: number,
+  ): Promise<boolean> {
+    const dto = notification.toServerDTO();
+    if (dto.deletedAt === null) return false;
+    const deletedAt = new Date(dto.deletedAt).toISOString();
+    const saved = await this.db.writeTransaction(async (tx) => {
+      // PowerSync views report zero rowsAffected. Check and write under one transaction.
+      const row = await tx.getOptional<{ version: number | null; updated_at: string }>(
+        `SELECT version, updated_at FROM notifications WHERE id = ? AND identity_id = ? AND read_at IS NOT NULL AND deleted_at IS NULL`,
+        [dto.id, dto.identityId],
+      );
+      if (
+        !row ||
+        (row.version ?? 1) !== expectedVersion ||
+        toTimestamp(row.updated_at) !== expectedUpdatedAt
+      )
+        return false;
+      await tx.execute(
+        `UPDATE notifications SET deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
+        [deletedAt, new Date(dto.updatedAt).toISOString(), dto.id, dto.identityId],
+      );
+      return true;
+    });
+    if (saved) flushDomainEvents(notificationEventPublisher, notification);
+    return saved;
+  }
+
   async getDeliveryUsage(
     identityId: string,
     workflowKey: string,
@@ -456,68 +486,6 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     return rows.map(hydrateNotification);
   }
 
-  async delete(identityId: string, id: string): Promise<void> {
-    const existing = await this.findByIdForIdentity(identityId, id);
-    if (!existing) {
-      throw new Error('Notification not found for the current identity.');
-    }
-    await this.db.execute(`DELETE FROM notifications WHERE id = ? AND identity_id = ?`, [
-      id,
-      identityId,
-    ]);
-  }
-
-  async deleteMany(identityId: string, ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    const placeholders = ids.map(() => '?').join(', ');
-    await this.db.execute(
-      `DELETE FROM notifications WHERE identity_id = ? AND id IN (${placeholders})`,
-      [identityId, ...ids],
-    );
-  }
-
-  async softDelete(identityId: string, id: string): Promise<void> {
-    const existing = await this.findByIdForIdentity(identityId, id);
-    if (!existing) {
-      throw new Error('Notification not found for the current identity.');
-    }
-    await this.db.execute(
-      `UPDATE notifications SET deleted_at = ? WHERE id = ? AND identity_id = ?`,
-      [new Date().toISOString(), id, identityId],
-    );
-  }
-
-  async archive(identityId: string, id: string, archivedAt: Date): Promise<void> {
-    await this.db.writeTransaction(async (tx) => {
-      const existing = await tx.getOptional(
-        `SELECT id FROM notifications WHERE id = ? AND identity_id = ? AND deleted_at IS NULL`,
-        [id, identityId],
-      );
-      if (!existing) throw new Error('Notification not found for the current identity.');
-      await tx.execute(
-        `UPDATE notifications SET archived_at = ?, updated_at = ?
-          WHERE id = ? AND identity_id = ? AND deleted_at IS NULL`,
-        [archivedAt.toISOString(), archivedAt.toISOString(), id, identityId],
-      );
-    });
-  }
-
-  async restore(identityId: string, id: string): Promise<void> {
-    const now = new Date().toISOString();
-    await this.db.writeTransaction(async (tx) => {
-      const existing = await tx.getOptional(
-        `SELECT id FROM notifications WHERE id = ? AND identity_id = ? AND deleted_at IS NULL`,
-        [id, identityId],
-      );
-      if (!existing) throw new Error('Notification not found for the current identity.');
-      await tx.execute(
-        `UPDATE notifications SET archived_at = NULL, updated_at = ?
-          WHERE id = ? AND identity_id = ? AND deleted_at IS NULL`,
-        [now, id, identityId],
-      );
-    });
-  }
-
   async exists(identityId: string, id: string): Promise<boolean> {
     return (await this.findByIdForIdentity(identityId, id)) !== null;
   }
@@ -589,37 +557,5 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
           AND read_at IS NULL`,
       [now, now, identityId],
     );
-  }
-
-  async cleanupExpired(beforeTimestamp: number): Promise<number> {
-    const before = new Date(beforeTimestamp).toISOString();
-    return this.db.writeTransaction(async (tx) => {
-      // PowerSync view triggers do not contribute to SQLite rowsAffected.
-      const row = await tx.get<{ count: number }>(
-        `SELECT COUNT(*) as count FROM notifications WHERE deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at < ?`,
-        [before],
-      );
-      await tx.execute(
-        `DELETE FROM notifications WHERE deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at < ?`,
-        [before],
-      );
-      return Number(row.count);
-    });
-  }
-
-  async cleanupDeleted(beforeTimestamp: number): Promise<number> {
-    const before = new Date(beforeTimestamp).toISOString();
-    return this.db.writeTransaction(async (tx) => {
-      // PowerSync view triggers do not contribute to SQLite rowsAffected.
-      const row = await tx.get<{ count: number }>(
-        `SELECT COUNT(*) as count FROM notifications WHERE deleted_at IS NOT NULL AND deleted_at < ?`,
-        [before],
-      );
-      await tx.execute(
-        `DELETE FROM notifications WHERE deleted_at IS NOT NULL AND deleted_at < ?`,
-        [before],
-      );
-      return Number(row.count);
-    });
   }
 }

@@ -5,9 +5,10 @@
  */
 
 import { z } from 'zod';
-import { brandedId } from '@memoflow/shared-primitives';
+import { brandedId, openApiJsonValue } from '@memoflow/shared-primitives';
 import type { IdentityId } from '@memoflow/shared-primitives';
 import type { NotificationId } from '../value-objects/notification-id';
+import type { NotificationClientDTO } from '../aggregates/notification-client';
 import type { NotificationPreferenceId } from '../value-objects/notification-preference-id';
 import { NotificationType } from '../value-objects/notification-type';
 import { NotificationCategory } from '../value-objects/notification-category';
@@ -15,11 +16,12 @@ import { NotificationChannelType } from '../value-objects/notification-channel-t
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { UrgencyLevel } from '@memoflow/shared-primitives';
 import { QuietHoursSchema } from './notification-preference.dto';
+import { NotificationActionIntentSchema } from './notification-action.dto';
 
 /**
  * Notification Fact response schema. Delivery status is intentionally absent.
  */
-export const NotificationResponseSchema = z.object({
+export const NotificationResponseSchema: z.ZodType<NotificationClientDTO> = z.object({
   id: brandedId<NotificationId>(),
   identityId: brandedId<IdentityId>(),
   workflowKey: z.string(),
@@ -46,12 +48,40 @@ export const NotificationResponseSchema = z.object({
   needsAttention: z.boolean().optional(),
   nextAttentionAt: z.number().nullable().optional(),
   readAt: z.number().nullable().optional(),
+  actions: z.array(NotificationActionIntentSchema).nullable().optional(),
+  metadata: z
+    .object({
+      icon: z.string().nullable(),
+      image: z.string().nullable(),
+      color: z.string().nullable(),
+      sound: z.string().nullable(),
+      badge: z.number().nullable(),
+      data: openApiJsonValue.optional(),
+    })
+    .nullable()
+    .optional(),
   expiresAt: z.number().nullable().optional(),
   version: z.number(),
   createdAt: z.number(),
   updatedAt: z.number(),
   deletedAt: z.number().nullable(),
   archivedAt: z.number().nullable(),
+});
+
+/** The canonical identity-scoped page returned by Web and Desktop. */
+export const NotificationListResponseSchema = z.object({
+  notifications: z.array(NotificationResponseSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+  hasMore: z.boolean(),
+  nextAttentionAt: z.number().nullable(),
+  cleanupEligibleCount: z.number().int().nonnegative(),
+});
+
+/** The only user-facing deletion command returns a confirmed count. */
+export const CleanupResolvedNotificationsResponseSchema = z.object({
+  deletedCount: z.number().int().nonnegative(),
 });
 
 /**

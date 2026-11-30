@@ -23,8 +23,6 @@ import type {
   ExternalNotification,
   NotificationMarkReadReceipt,
   NotificationMarkUnreadReceipt,
-  NotificationArchiveReceipt,
-  NotificationRestoreReceipt,
 } from './contracts/notifications';
 import type {
   ScheduleWriteReceipt,
@@ -392,9 +390,6 @@ export interface GatewayWritePort {
   /** Idempotent read-state transition; no mutation receipt, execute-action stays closed. */
   notificationMarkRead?: WriteCall<NotificationMarkReadReceipt>;
   notificationMarkUnread?: WriteCall<NotificationMarkUnreadReceipt>;
-  /** Recoverable archive lifecycle; restore returns the same notification to the active list. */
-  notificationArchive?: WriteCall<NotificationArchiveReceipt>;
-  notificationRestore?: WriteCall<NotificationRestoreReceipt>;
   /** Delivery preference patch; the owner decides persistence and event fan-out. */
   notificationPreferencesUpdate?: WriteCall<import('./contracts').ExternalNotificationPreferences>;
   /** Calendar entry writes; the owner enforces expectedVersion and version conflict. */

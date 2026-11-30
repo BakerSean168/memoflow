@@ -2,21 +2,21 @@
  * Notification Batch Operations
  *
  * This file contains DTOs for batch operations on notifications.
- * Includes marking multiple notifications as read, deleting in bulk, and cleanup operations.
+ * Includes marking multiple notifications as read, and resolved-notification cleanup.
  */
 
 import { z } from 'zod';
 import { brandedId } from '@memoflow/shared-primitives';
 import type { NotificationId } from '../value-objects/notification-id';
 import type { BatchOperationResultDTO } from '../dtos/batch-result.dto';
-import { NotificationCategory } from '../value-objects/notification-category';
+import type { CleanupResolvedNotificationsResponseSchema } from './response-schemas';
 
 // ============================================================================
 // BATCH Operations
 // ============================================================================
 
-/** Residual 671: shared notification id-batch request (mark-read + batch-delete). */
-// Residual 799: Mark/Delete/Cleanup *Res reuse BatchOperationResultDTO = z.infer of NotificationBatchResultSchema.
+/** Residual 671: shared notification id-batch request (batch mark-read). */
+// Residual 799: batch mark-read reuses BatchOperationResultDTO; cleanup has its own required count.
 
 export const NotificationIdsBatchSchema = z.object({
   notificationIds: z.array(brandedId<NotificationId>()).min(1),
@@ -25,13 +25,9 @@ export const NotificationIdsBatchSchema = z.object({
 export type MarkAsReadBatchReq = z.infer<typeof NotificationIdsBatchSchema>;
 export type MarkAsReadBatchRes = BatchOperationResultDTO;
 
-export type DeleteNotificationsBatchReq = z.infer<typeof NotificationIdsBatchSchema>;
-export type DeleteNotificationsBatchRes = BatchOperationResultDTO;
-
-export const CleanupOldNotificationsSchema = z.object({
-  beforeDays: z.number().int().min(1),
-  category: z.enum(NotificationCategory).optional(),
-});
-
-export type CleanupOldNotificationsReq = z.infer<typeof CleanupOldNotificationsSchema>;
-export type CleanupOldNotificationsRes = BatchOperationResultDTO;
+/** Identity-scoped cleanup. No mode, cutoff, or caller-selected IDs. */
+export const CleanupResolvedNotificationsSchema = z.object({}).strict();
+export type CleanupResolvedNotificationsReq = z.infer<typeof CleanupResolvedNotificationsSchema>;
+export type CleanupResolvedNotificationsRes = z.infer<
+  typeof CleanupResolvedNotificationsResponseSchema
+>;

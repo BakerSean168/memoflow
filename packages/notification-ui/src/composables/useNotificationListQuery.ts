@@ -95,6 +95,7 @@ export function useNotificationListQuery(options: UseNotificationListQueryOption
     query,
     notifications,
     total,
+    cleanupEligibleCount: computed(() => query.data.value?.cleanupEligibleCount ?? 0),
     hasMore: computed(() => query.data.value?.hasMore ?? false),
     isFetching: computed(() => query.isFetching.value),
     isSuccess: computed(() => query.isSuccess.value),

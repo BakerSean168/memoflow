@@ -42,7 +42,8 @@ export class ExecuteNotificationActionUseCase {
     let action = notification.actions
       ?.map((candidate) => candidate.toDTO())
       .find((candidate) => candidate.actionKey === input.actionKey);
-    if (!action) return error('NOT_FOUND', 'Notification action not found');
+    if (!action || action.kind === 'archive')
+      return error('NOT_FOUND', 'Notification action not found');
 
     if (input.snoozeDurationMs != null) {
       if (
@@ -91,10 +92,7 @@ export class ExecuteNotificationActionUseCase {
     let commandReceiptId: string | null = null;
 
     try {
-      if (action.kind === 'archive') {
-        notification.archive(new Date(occurredAt));
-        await this.notificationRepository.save(notification);
-      } else if (action.kind === 'owner-command') {
+      if (action.kind === 'owner-command') {
         const receipt = await this.ownerCommandPort.execute({
           identityId: input.identityId,
           notificationId: input.notificationId,

@@ -141,29 +141,6 @@ export const NotificationMarkUnreadOutputSchema = z.strictObject({
 });
 export type NotificationMarkUnreadReceipt = z.infer<typeof NotificationMarkUnreadOutputSchema>;
 
-export const NotificationArchiveInputSchema = z.strictObject({
-  id: z.string().min(1).max(100),
-});
-/** Archiving is recoverable through `notification_restore`. */
-export const NotificationArchiveOutputSchema = z.strictObject({
-  id: z.string().min(1).max(100),
-  archivedAt: z.number().int(),
-  version: z.number().int().nonnegative(),
-  updatedAt: z.number().int(),
-});
-export type NotificationArchiveReceipt = z.infer<typeof NotificationArchiveOutputSchema>;
-
-export const NotificationRestoreInputSchema = z.strictObject({
-  id: z.string().min(1).max(100),
-});
-export const NotificationRestoreOutputSchema = z.strictObject({
-  id: z.string().min(1).max(100),
-  archivedAt: z.literal(null),
-  version: z.number().int().nonnegative(),
-  updatedAt: z.number().int(),
-});
-export type NotificationRestoreReceipt = z.infer<typeof NotificationRestoreOutputSchema>;
-
 /** Preference bounds keep one MCP response and one owner write bounded. */
 export const NOTIFICATION_WORKFLOW_OVERRIDE_MAX = 50;
 export const NOTIFICATION_QUIET_HOURS_WINDOW_MAX = 14;

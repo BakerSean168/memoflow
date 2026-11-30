@@ -12,7 +12,6 @@
  *   registerNotificationItemRoutes    — /:id 资源族（必须最后注册）
  */
 
-import { z } from 'zod';
 import type { RequestHandler } from 'express';
 import { type RouteRegistrar, successResponse, errorResponse } from '@memoflow/utils/result';
 // Residual 989: sole parseString/parseNumber (local dual retired).
@@ -22,18 +21,17 @@ import {
   CreateNotificationSchema,
   NotificationQuerySchema,
   NotificationIdsBatchSchema,
-  CleanupOldNotificationsSchema,
+  CleanupResolvedNotificationsSchema,
   NotificationResponseSchema,
+  NotificationListResponseSchema,
+  CleanupResolvedNotificationsResponseSchema,
   NotificationBatchResultSchema,
   UnreadCountResponseSchema,
   AttentionCountResponseSchema,
   MarkAllNotificationsReadInvocationSchema,
   MarkNotificationReadInvocationSchema,
   MarkNotificationUnreadInvocationSchema,
-  ArchiveNotificationInvocationSchema,
-  RestoreNotificationInvocationSchema,
   NotificationIdParamsSchema,
-  DeleteNotificationInvocationSchema,
   ExecuteNotificationActionSchema,
   ExecuteNotificationActionResponseSchema,
 } from '@memoflow/notification-contracts';
@@ -57,7 +55,11 @@ export function registerNotificationInboxRoutes(
       method: 'post',
       path: '/',
       summary: '创建通知',
-      request: { body: { content: { 'application/json': { schema: CreateNotificationSchema } } } },
+      request: {
+        body: {
+          content: { 'application/json': { schema: CreateNotificationSchema } },
+        },
+      },
       responses: {
         201: successResponse(NotificationResponseSchema, '创建成功'),
         400: errorResponse('参数错误'),
@@ -77,7 +79,7 @@ export function registerNotificationInboxRoutes(
       summary: '查询通知列表',
       request: { query: NotificationQuerySchema },
       responses: {
-        200: successResponse(z.array(NotificationResponseSchema), '获取成功'),
+        200: successResponse(NotificationListResponseSchema, '获取成功'),
       },
     },
     [auth],
@@ -112,7 +114,11 @@ export function registerNotificationInboxRoutes(
       path: '/batch-read',
       summary: '批量标记为已读',
       request: {
-        body: { content: { 'application/json': { schema: NotificationIdsBatchSchema } } },
+        body: {
+          content: {
+            'application/json': { schema: NotificationIdsBatchSchema },
+          },
+        },
       },
       responses: {
         200: successResponse(NotificationBatchResultSchema, '操作成功'),
@@ -124,42 +130,27 @@ export function registerNotificationInboxRoutes(
     (data, ctx) => controller.batchMarkAsRead(data, ctx),
   );
 
-  // POST /batch-delete — Batch delete (must be before /:id)
-  r.routeWithValidation(
-    {
-      method: 'post',
-      path: '/batch-delete',
-      summary: '批量删除通知',
-      request: {
-        body: { content: { 'application/json': { schema: NotificationIdsBatchSchema } } },
-      },
-      responses: {
-        200: successResponse(NotificationBatchResultSchema, '删除成功'),
-        400: errorResponse('参数错误'),
-      },
-      validation: { schema: NotificationIdsBatchSchema },
-    },
-    [auth],
-    (data, ctx) => controller.batchDelete(data, ctx),
-  );
-
-  // POST /cleanup — Cleanup old notifications (must be before /:id)
+  // POST /cleanup — Clear resolved notifications (must be before /:id)
   r.routeWithValidation(
     {
       method: 'post',
       path: '/cleanup',
-      summary: '清理过期通知',
+      summary: '清理已处理通知',
       request: {
-        body: { content: { 'application/json': { schema: CleanupOldNotificationsSchema } } },
+        body: {
+          content: {
+            'application/json': { schema: CleanupResolvedNotificationsSchema },
+          },
+        },
       },
       responses: {
-        200: successResponse(NotificationBatchResultSchema, '清理成功'),
+        200: successResponse(CleanupResolvedNotificationsResponseSchema, '清理成功'),
         400: errorResponse('参数错误'),
       },
-      validation: { schema: CleanupOldNotificationsSchema },
+      validation: { schema: CleanupResolvedNotificationsSchema },
     },
     [auth],
-    (data, ctx) => controller.cleanup(data, ctx),
+    (_data, ctx) => controller.cleanupResolved(ctx.identityId),
   );
 
   // GET /unread-count — Get unread notification count (must be before /:id)
@@ -181,7 +172,9 @@ export function registerNotificationInboxRoutes(
       method: 'get',
       path: '/attention-count',
       summary: '获取待处理通知数量',
-      responses: { 200: successResponse(AttentionCountResponseSchema, '获取成功') },
+      responses: {
+        200: successResponse(AttentionCountResponseSchema, '获取成功'),
+      },
     },
     [auth],
     (_req, ctx) => controller.getAttentionCount(ctx.identityId),
@@ -219,7 +212,11 @@ export function registerNotificationActionRoutes(
       path: '/actions',
       summary: '执行类型化通知动作',
       request: {
-        body: { content: { 'application/json': { schema: ExecuteNotificationActionSchema } } },
+        body: {
+          content: {
+            'application/json': { schema: ExecuteNotificationActionSchema },
+          },
+        },
       },
       responses: {
         200: successResponse(ExecuteNotificationActionResponseSchema, '动作已记录'),
@@ -259,26 +256,6 @@ export function registerNotificationItemRoutes(
     (req, ctx) => controller.get(req.params!.id, ctx),
   );
 
-  // DELETE /:id — Delete notification
-  r.routeWithValidation(
-    {
-      method: 'delete',
-      path: '/:id',
-      summary: '删除通知',
-      request: { params: DeleteNotificationInvocationSchema.shape.params },
-      responses: {
-        200: successResponse(z.null(), '删除成功'),
-        404: errorResponse('通知不存在'),
-      },
-      validation: {
-        schema: DeleteNotificationInvocationSchema,
-        projectInput: (req) => ({ params: req.params }),
-      },
-    },
-    [auth],
-    (data, ctx) => controller.delete(data.params.id, ctx),
-  );
-
   // POST /:id/unread — Mark single notification as unread
   r.routeWithValidation(
     {
@@ -297,46 +274,6 @@ export function registerNotificationItemRoutes(
     },
     [auth],
     (data, ctx) => controller.markAsUnread(data.params.id, ctx),
-  );
-
-  // POST /:id/archive — Archive notification
-  r.routeWithValidation(
-    {
-      method: 'post',
-      path: '/:id/archive',
-      summary: '归档通知',
-      request: { params: ArchiveNotificationInvocationSchema.shape.params },
-      responses: {
-        200: successResponse(NotificationResponseSchema, '操作成功'),
-        404: errorResponse('通知不存在'),
-      },
-      validation: {
-        schema: ArchiveNotificationInvocationSchema,
-        projectInput: (req) => ({ params: req.params }),
-      },
-    },
-    [auth],
-    (data, ctx) => controller.archive(data.params.id, ctx),
-  );
-
-  // POST /:id/restore — Restore notification
-  r.routeWithValidation(
-    {
-      method: 'post',
-      path: '/:id/restore',
-      summary: '恢复通知',
-      request: { params: RestoreNotificationInvocationSchema.shape.params },
-      responses: {
-        200: successResponse(NotificationResponseSchema, '操作成功'),
-        404: errorResponse('通知不存在'),
-      },
-      validation: {
-        schema: RestoreNotificationInvocationSchema,
-        projectInput: (req) => ({ params: req.params }),
-      },
-    },
-    [auth],
-    (data, ctx) => controller.restore(data.params.id, ctx),
   );
 
   // PATCH /:id/read — Mark single notification as read

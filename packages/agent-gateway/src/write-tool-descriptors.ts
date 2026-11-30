@@ -21,10 +21,6 @@ import {
   NotificationMarkReadOutputSchema,
   NotificationMarkUnreadInputSchema,
   NotificationMarkUnreadOutputSchema,
-  NotificationArchiveInputSchema,
-  NotificationArchiveOutputSchema,
-  NotificationRestoreInputSchema,
-  NotificationRestoreOutputSchema,
   NotificationPreferencesInputSchema,
   NotificationPreferencesOutputSchema,
   ScheduleCreateInputSchema,
@@ -158,22 +154,6 @@ export const writeToolDescriptors = {
       'Mark one owned notification as unread (idempotent). Notification action execution is not available through MCP.',
       NotificationMarkUnreadInputSchema,
       NotificationMarkUnreadOutputSchema,
-    ),
-  },
-  notification_archive: {
-    requiredScope: 'notifications:write',
-    definition: definition(
-      'Archive one owned notification (idempotent, recoverable with notification_restore).',
-      NotificationArchiveInputSchema,
-      NotificationArchiveOutputSchema,
-    ),
-  },
-  notification_restore: {
-    requiredScope: 'notifications:write',
-    definition: definition(
-      'Restore one archived owned notification (idempotent).',
-      NotificationRestoreInputSchema,
-      NotificationRestoreOutputSchema,
     ),
   },
   notification_preferences_update: {

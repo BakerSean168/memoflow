@@ -33,8 +33,6 @@ function makeService(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
     getUnreadCount: vi.fn(),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
-    deleteNotification: vi.fn(),
-    batchDeleteNotifications: vi.fn(),
     executeAction: vi.fn(),
     ...overrides,
   };
@@ -56,6 +54,8 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
       page: 1,
       pageSize: 20,
       hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 0,
     });
     runtime.queryClient.setQueryData(notificationQueryKeys.unread(SCOPE), { count: 1 });
     const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');
@@ -96,6 +96,8 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
       page: 1,
       pageSize: 20,
       hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 0,
     });
     runtime.queryClient.setQueryData(notificationQueryKeys.unread(SCOPE), { count: 0 });
 
@@ -122,6 +124,8 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
       page: 1,
       pageSize: 20,
       hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 0,
     });
     runtime.queryClient.setQueryData(notificationQueryKeys.unread(SCOPE), { count: 1 });
     const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');
@@ -132,42 +136,6 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
       notifications: NotificationClientDTO[];
     };
     expect(cached.notifications[0].isRead).toBe(false);
-    expect(runtime.queryClient.getQueryData(notificationQueryKeys.unread(SCOPE))).toEqual({
-      count: 1,
-    });
-    expect(invalidate).toHaveBeenCalledWith(
-      expect.objectContaining({ target: 'notification', source: 'mutation', entityId: item.id }),
-    );
-  });
-
-  it('dismiss success removes the item from lists + detail and adjusts the count only when unread', async () => {
-    const item = createNotification();
-    const service = makeService({ deleteNotification: vi.fn().mockResolvedValue(ok(null)) });
-    const { api, runtime } = mountNotificationComposable(() => useNotificationMutations(), {
-      service,
-    });
-
-    const listKey = notificationQueryKeys.list(SCOPE, { page: 1, limit: 20 });
-    runtime.queryClient.setQueryData(listKey, {
-      notifications: [item],
-      total: 1,
-      page: 1,
-      pageSize: 20,
-      hasMore: false,
-    });
-    runtime.queryClient.setQueryData(notificationQueryKeys.detail(SCOPE, item.id), item);
-    runtime.queryClient.setQueryData(notificationQueryKeys.unread(SCOPE), { count: 2 });
-    const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');
-
-    await api.dismiss.mutateAsync(item.id);
-
-    const cached = runtime.queryClient.getQueryData(listKey) as {
-      notifications: NotificationClientDTO[];
-    };
-    expect(cached.notifications).toHaveLength(0);
-    expect(
-      runtime.queryClient.getQueryData(notificationQueryKeys.detail(SCOPE, item.id)),
-    ).toBeUndefined();
     expect(runtime.queryClient.getQueryData(notificationQueryKeys.unread(SCOPE))).toEqual({
       count: 1,
     });
@@ -241,21 +209,17 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
     });
   });
 
-  it('dismissAll is a no-op for an empty selection and invalidates on success', async () => {
+  it('cleans up resolved notifications without optimistic deletion, then invalidates the identity', async () => {
     const service = makeService({
-      batchDeleteNotifications: vi.fn().mockResolvedValue(ok({ deleted: 2, failed: [] })),
+      cleanupResolvedNotifications: vi.fn().mockResolvedValue(ok({ deletedCount: 2 })),
     });
     const { api, runtime } = mountNotificationComposable(() => useNotificationMutations(), {
       service,
     });
     const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');
-
-    await api.dismissAll.mutateAsync([]);
-    expect(service.batchDeleteNotifications).not.toHaveBeenCalled();
-
-    await api.dismissAll.mutateAsync(['n-1', 'n-2']);
-    expect(service.batchDeleteNotifications).toHaveBeenCalledWith(['n-1', 'n-2']);
-    expect(invalidate).toHaveBeenLastCalledWith({
+    expect(await api.cleanupResolved.mutateAsync()).toEqual({ deletedCount: 2 });
+    expect(service.cleanupResolvedNotifications).toHaveBeenCalledWith();
+    expect(invalidate).toHaveBeenCalledWith({
       target: 'notification',
       identityScope: SCOPE,
       source: 'mutation',
@@ -277,6 +241,8 @@ describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalida
       page: 1,
       pageSize: 20,
       hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 0,
     });
     runtime.queryClient.setQueryData(notificationQueryKeys.unread(SCOPE), { count: 1 });
     const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');

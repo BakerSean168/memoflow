@@ -238,10 +238,7 @@ export const NotificationChannels = {
   MARK_READ: 'notification:mark-read',
   MARK_UNREAD: 'notification:mark-unread',
   MARK_ALL_READ: 'notification:mark-all-read',
-  ARCHIVE: 'notification:archive',
-  RESTORE: 'notification:restore',
-  DELETE: 'notification:delete',
-  CLEAR_ALL: 'notification:clear-all',
+  CLEANUP_RESOLVED: 'notification:cleanup-resolved',
   GET_UNREAD_COUNT: 'notification:unread-count',
   GET_ATTENTION_COUNT: 'notification:attention-count',
   // Residual 196: identity-scoped preference get/update (no dual-track body identityId).

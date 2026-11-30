@@ -5,9 +5,7 @@ import type { Context } from '@memoflow/transport-contracts';
 import type { NotificationInboxPort } from '../application';
 import { NotificationQuerySchema } from '@memoflow/notification-contracts';
 import type {
-  CleanupOldNotificationsReq,
   CreateNotificationReq,
-  DeleteNotificationsBatchReq,
   ExecuteNotificationActionRes,
   MarkAsReadBatchReq,
   UpdateNotificationPreferenceReq,
@@ -18,7 +16,10 @@ export class NotificationController {
   constructor(private readonly inbox: NotificationInboxPort) {}
 
   async create(input: CreateNotificationReq, ctx: Context): Promise<Result<unknown>> {
-    return this.inbox.createNotification({ ...input, identityId: ctx.identityId });
+    return this.inbox.createNotification({
+      ...input,
+      identityId: ctx.identityId,
+    });
   }
 
   async list(query: Record<string, unknown>, ctx: Context): Promise<Result<unknown>> {
@@ -30,17 +31,14 @@ export class NotificationController {
         details: formatZodErrors(parsed.error.issues),
       });
     }
-    return this.inbox.listNotifications({ ...parsed.data, identityId: ctx.identityId });
+    return this.inbox.listNotifications({
+      ...parsed.data,
+      identityId: ctx.identityId,
+    });
   }
 
   async get(id: string, ctx: Context): Promise<Result<unknown>> {
     return this.inbox.getNotification(id, ctx.identityId);
-  }
-
-  async delete(id: string, ctx: Context): Promise<Result<null>> {
-    const result = await this.inbox.deleteNotification(id, ctx.identityId);
-    if (!result.ok) return result as Result<null>;
-    return ok(null);
   }
 
   async markAsRead(id: string, ctx: Context): Promise<Result<unknown>> {
@@ -49,14 +47,6 @@ export class NotificationController {
 
   async markAsUnread(id: string, ctx: Context): Promise<Result<unknown>> {
     return this.inbox.markAsUnread(id, ctx.identityId);
-  }
-
-  async archive(id: string, ctx: Context): Promise<Result<unknown>> {
-    return this.inbox.archive(id, ctx.identityId);
-  }
-
-  async restore(id: string, ctx: Context): Promise<Result<unknown>> {
-    return this.inbox.restore(id, ctx.identityId);
   }
 
   async markAllAsRead(identityId: string): Promise<Result<{ count: number }>> {
@@ -84,31 +74,8 @@ export class NotificationController {
     return ok({ updatedCount });
   }
 
-  async batchDelete(
-    input: DeleteNotificationsBatchReq,
-    ctx: Context,
-  ): Promise<Result<{ deletedCount: number }>> {
-    const result = await this.inbox.batchDelete(input, ctx.identityId);
-    if (!result.ok) return result as Result<{ deletedCount: number }>;
-    if (result.data && typeof result.data === 'object' && 'deletedCount' in result.data) {
-      return ok({ deletedCount: Number((result.data as { deletedCount: number }).deletedCount) });
-    }
-    return ok({ deletedCount: 0 });
-  }
-
-  async cleanup(
-    input: CleanupOldNotificationsReq,
-    ctx: Context,
-  ): Promise<Result<{ deletedCount: number }>> {
-    const result = await this.inbox.cleanupOldNotifications({
-      ...input,
-      identityId: ctx.identityId,
-    });
-    if (!result.ok) return result as Result<{ deletedCount: number }>;
-    if (result.data && typeof result.data === 'object' && 'deletedCount' in result.data) {
-      return ok({ deletedCount: Number((result.data as { deletedCount: number }).deletedCount) });
-    }
-    return ok({ deletedCount: 0 });
+  async cleanupResolved(identityId: string): Promise<Result<{ deletedCount: number }>> {
+    return this.inbox.cleanupResolvedNotifications(identityId);
   }
 
   async getPreferences(ctx: Context): Promise<Result<unknown>> {

@@ -391,7 +391,16 @@ let notificationPreferences = {
   workflowOverrides: { 'task.general': { Desktop: false } },
 };
 app.provide(keys.NOTIFICATION_SERVICE_KEY, {
-  findNotifications: async () => ok({ notifications, total: 1 }),
+  findNotifications: async () =>
+    ok({
+      notifications,
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 0,
+    }),
   getUnreadCount: async () => ok({ count: 1 }),
   getAttentionCount: async () => ok({ count: 1, nextAttentionAt: null }),
   getPreferences: async () => ok(notificationPreferences),

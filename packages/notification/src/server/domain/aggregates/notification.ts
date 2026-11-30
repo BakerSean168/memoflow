@@ -165,29 +165,6 @@ export class Notification extends AggregateRoot<NotificationId> {
     });
   }
 
-  archive(now: Date = new Date()): void {
-    if (this._props.archivedAt !== null || this._props.deletedAt !== null) return;
-    this._props.archivedAt = now;
-    this._props.updatedAt = now;
-    this.addDomainEvent<NotificationEventMap['notification:archived']>('notification:archived', {
-      identityId: this._props.identityId,
-      notificationId: this.id as NotificationIdBranded,
-      notification: this.toServerDTO(),
-      archivedAt: now.getTime(),
-    });
-  }
-
-  restore(now: Date = new Date()): void {
-    if (this._props.archivedAt === null || this._props.deletedAt !== null) return;
-    this._props.archivedAt = null;
-    this._props.updatedAt = now;
-    this.addDomainEvent<NotificationEventMap['notification:restored']>('notification:restored', {
-      identityId: this._props.identityId,
-      notificationId: this.id as NotificationIdBranded,
-      notification: this.toServerDTO(),
-    });
-  }
-
   hasBeenRead(): boolean {
     return this._props.readAt !== null;
   }

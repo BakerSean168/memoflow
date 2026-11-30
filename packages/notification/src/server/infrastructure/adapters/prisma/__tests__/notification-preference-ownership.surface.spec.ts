@@ -105,13 +105,16 @@ describe('notification preference ownership and product/operations split', () =>
     for (const productMethod of [
       'createNotification',
       'markAsRead',
-      'archive',
+      'cleanupResolvedNotifications',
       'getPreferences',
       'executeAction',
     ]) {
       expect(inboxPort).toContain(productMethod);
       expect(operationsPort).not.toContain(productMethod);
     }
+    expect(inboxPort).not.toMatch(
+      /\b(?:archive|restore|deleteNotification|batchDelete|cleanupOldNotifications)\(/,
+    );
     expect(moduleSource).toContain('readonly api: NotificationInboxPort');
     expect(moduleSource).toContain('readonly operations: NotificationOperationsPort');
   });

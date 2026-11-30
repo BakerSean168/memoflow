@@ -174,12 +174,6 @@
       "reason": "The notification row is the click target for opening the notification."
     },
     {
-      "path": "packages/notification-ui/src/components/NotificationCapsulePreview.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Notification rows are the navigation surface of the notification capsule."
-    },
-    {
       "path": "packages/notification-ui/src/components/NotificationItem.vue",
       "native": ["button"],
       "category": "custom-control",

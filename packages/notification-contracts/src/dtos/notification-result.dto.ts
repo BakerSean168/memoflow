@@ -1,12 +1,8 @@
-import type { NotificationServerDTO } from '../aggregates/notification-server';
+import type { z } from 'zod';
+import type { NotificationListResponseSchema } from '../api/response-schemas';
 import type { NotificationCategory, NotificationType } from '../value-objects';
 
-export interface NotificationListResultDTO {
-  notifications: NotificationServerDTO[];
-  total: number;
-  page: number;
-  limit: number;
-}
+export type NotificationListResultDTO = z.infer<typeof NotificationListResponseSchema>;
 
 export interface NotificationStatsDTO {
   unreadCount: number;

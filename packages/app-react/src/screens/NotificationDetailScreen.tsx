@@ -77,27 +77,11 @@ export function NotificationDetailScreen() {
     await load();
   }
 
-  async function handleDelete() {
-    if (!notificationId) {
-      return;
-    }
-
-    setIsMutating(true);
-    const result = await service.deleteNotification(notificationId);
-    setIsMutating(false);
-    if (!result.ok) {
-      setError(presentErrorMessage(result.error));
-      return;
-    }
-
-    router.back();
-  }
-
   return (
     <PageShell
       eyebrow="More"
       title={notification?.title ?? 'Notification detail'}
-      subtitle="通知详情页承接已读、删除和实体元数据查看。"
+      subtitle="通知详情页承接已读和实体元数据查看。"
       refreshControl={<RefreshControl refreshing={isLoading} onRefresh={load} />}
     >
       <SectionCard title="Navigation" description="通知详情作为列表页的下钻 screen。">
@@ -156,12 +140,6 @@ export function NotificationDetailScreen() {
                   disabled={isMutating}
                 />
               ) : null}
-              <PrimaryButton
-                label={isMutating ? 'Deleting…' : 'Delete notification'}
-                onPress={handleDelete}
-                disabled={isMutating}
-                variant="ghost"
-              />
             </View>
           </SectionCard>
 

@@ -2534,7 +2534,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "0d799b7384d6237642d1bf89a60ed7ddf174187487ff3bc8ecb49e24d825dd46"
+      "sourceSha256": "755e428437fb22da4a8c672a6ac34f2c163be9b7274ac85edc75913ec48389b9"
     },
     {
       "path": "packages/task-contracts/src/protocol/task-rpc-map.surface.spec.ts",
@@ -2585,7 +2585,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "6caae193337b13385d712fed15bc058ba723c2ad8a4d8d75e925d54271389fdb"
+      "sourceSha256": "7da54a63d1dfcebbc60464be6eedd4adb74f6b372d8a59a759d9129f63a44de4"
     },
     {
       "path": "packages/patterns/src/events/create-event-bus-adapter-dual.surface.spec.ts",

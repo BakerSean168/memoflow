@@ -93,6 +93,7 @@ const i18n = createI18n({
         action: {
           markAllRead: 'Mark all read',
           complete: 'Complete',
+          snooze: 'Snooze',
           snooze10m: 'Remind in 10 min',
         },
         toast: {
@@ -105,6 +106,7 @@ const i18n = createI18n({
       routine: {
         action: {
           complete: 'Complete',
+          snooze: 'Snooze',
           snooze10m: 'Remind in 10 min',
         },
       },
@@ -224,7 +226,7 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     ).toBe('Complete');
     expect(
       wrapper.get('[data-testid="notification-capsule-action-n-routine-snooze-10m"]').text(),
-    ).toBe('Remind in 10 min');
+    ).toBe('Snooze');
 
     await wrapper
       .get('[data-testid="notification-capsule-action-n-routine-complete"]')

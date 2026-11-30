@@ -762,8 +762,6 @@ describe('Local Agent Domain Expansion (Phase 2, #995)', () => {
         'notification_preferences_get',
         'notification_mark_read',
         'notification_mark_unread',
-        'notification_archive',
-        'notification_restore',
         'notification_preferences_update',
       ])
         expect(toolNames).toContain(name);
@@ -799,36 +797,6 @@ describe('Local Agent Domain Expansion (Phase 2, #995)', () => {
       );
       expect(read).toMatchObject({ id: notificationId, isRead: true });
       expect(read.readAt).toEqual(expect.any(Number));
-
-      const archived = parsePayload(
-        await callMcp(grant, 'tools/call', {
-          name: 'notification_archive',
-          arguments: { id: notificationId },
-        }),
-      );
-      expect(archived.archivedAt).toEqual(expect.any(Number));
-      const archivedReadBack = parsePayload(
-        await callMcp(grant, 'tools/call', {
-          name: 'notification_get',
-          arguments: { id: notificationId },
-        }),
-      );
-      expect(archivedReadBack.notification.archivedAt).toBe(archived.archivedAt);
-      const archivedPage = parsePayload(
-        await callMcp(grant, 'tools/call', {
-          name: 'notification_list',
-          arguments: { archiveState: 'archived', limit: 10 },
-        }),
-      );
-      expect(archivedPage.items.map((item: { id: string }) => item.id)).toContain(notificationId);
-
-      const restored = parsePayload(
-        await callMcp(grant, 'tools/call', {
-          name: 'notification_restore',
-          arguments: { id: notificationId },
-        }),
-      );
-      expect(restored.archivedAt).toBeNull();
 
       const updated = parsePayload(
         await callMcp(grant, 'tools/call', {

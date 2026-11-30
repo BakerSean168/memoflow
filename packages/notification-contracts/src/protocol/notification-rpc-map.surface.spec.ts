@@ -28,12 +28,14 @@ const rpcMap = readFileSync(rpcMapFile, 'utf8');
  */
 const NOTIFICATION_LEDGER = [
   ['notification:create', 'CreateNotificationSchema', 'NotificationServerDTO'],
-  ['notification:delete', 'void', 'null'],
   ['notification:mark-read', 'void', 'NotificationServerDTO'],
   ['notification:mark-all-read', 'void', 'UnreadCountResponse'],
   ['notification:mark-as-read-batch', 'NotificationIdsBatchSchema', 'BatchOperationResultDTO'],
-  ['notification:delete-batch', 'NotificationIdsBatchSchema', 'BatchOperationResultDTO'],
-  ['notification:cleanup-old', 'CleanupOldNotificationsSchema', 'BatchOperationResultDTO'],
+  [
+    'notification:cleanup-resolved',
+    'CleanupResolvedNotificationsSchema',
+    'BatchOperationResultDTO',
+  ],
   [
     'notification-preference:update',
     'UpdateNotificationPreferenceSchema',
@@ -101,7 +103,7 @@ describe('notification RPC map surface (Phase 4 ledger)', () => {
     );
     expect(readApiFile('notification-batch.dto.ts')).toContain('export type MarkAsReadBatchReq');
     expect(readApiFile('notification-batch.dto.ts')).toContain(
-      'export type DeleteNotificationsBatchReq',
+      'export type CleanupResolvedNotificationsReq',
     );
     expect(readFileSync(resolve(protocolDir, '../dtos/batch-result.dto.ts'), 'utf8')).toContain(
       'export type BatchOperationResultDTO',

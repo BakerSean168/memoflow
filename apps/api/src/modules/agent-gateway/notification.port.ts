@@ -6,10 +6,6 @@ import {
   NotificationMarkReadOutputSchema,
   NotificationMarkUnreadInputSchema,
   NotificationMarkUnreadOutputSchema,
-  NotificationArchiveInputSchema,
-  NotificationArchiveOutputSchema,
-  NotificationRestoreInputSchema,
-  NotificationRestoreOutputSchema,
   NotificationPreferencesInputSchema,
   NotificationPreferencesOutputSchema,
   projectNotificationFact,
@@ -126,40 +122,6 @@ export function bindNotificationMarkUnread(
       id: fact.id,
       isRead: fact.isRead,
       readAt: fact.readAt,
-      version: fact.version,
-      updatedAt: fact.updatedAt,
-    });
-  };
-}
-
-export function bindNotificationArchive(
-  inbox: NotificationInboxPort,
-): NonNullable<GatewayWritePort['notificationArchive']> {
-  return async (input, context, authority) => {
-    const { id } = NotificationArchiveInputSchema.parse(input);
-    const fact = await transitionNotification(inbox, authority, () =>
-      inbox.archive(id, context.identityId),
-    );
-    return NotificationArchiveOutputSchema.parse({
-      id: fact.id,
-      archivedAt: fact.archivedAt,
-      version: fact.version,
-      updatedAt: fact.updatedAt,
-    });
-  };
-}
-
-export function bindNotificationRestore(
-  inbox: NotificationInboxPort,
-): NonNullable<GatewayWritePort['notificationRestore']> {
-  return async (input, context, authority) => {
-    const { id } = NotificationRestoreInputSchema.parse(input);
-    const fact = await transitionNotification(inbox, authority, () =>
-      inbox.restore(id, context.identityId),
-    );
-    return NotificationRestoreOutputSchema.parse({
-      id: fact.id,
-      archivedAt: fact.archivedAt,
       version: fact.version,
       updatedAt: fact.updatedAt,
     });

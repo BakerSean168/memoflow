@@ -47,6 +47,13 @@ export interface INotificationRepository {
    */
   saveMany(notifications: Notification[]): Promise<void>;
 
+  /** Persist a cleanup tombstone only if the read snapshot is still current. */
+  softDeleteReadIfUnchanged(
+    notification: Notification,
+    expectedVersion: number,
+    expectedUpdatedAt: number,
+  ): Promise<boolean>;
+
   /**
    * Counts canonical planned delivery decisions for the same workflow/channel
    * over rolling 1h / 24h windows.
@@ -134,29 +141,6 @@ export interface INotificationRepository {
   ): Promise<Notification[]>;
 
   /**
-   * 鍒犻櫎鑱氬悎鏍?
-   *
-   * 娉ㄦ剰锛?
-   * - 杩欐槸浜嬪姟鎿嶄綔
-   * - 绾ц仈鍒犻櫎鎵€鏈夊瓙瀹炰綋
-   *
-   * @param id 閫氱煡 UUID
-   */
-  delete(identityId: string, id: string): Promise<void>;
-
-  /**
-   * 鎵归噺鍒犻櫎閫氱煡
-   */
-  deleteMany(identityId: string, ids: string[]): Promise<void>;
-
-  /**
-   * 杞垹闄ら€氱煡锛堟爣璁颁负宸插垹闄わ級
-   */
-  softDelete(identityId: string, id: string): Promise<void>;
-  archive(identityId: string, id: string, archivedAt: Date): Promise<void>;
-  restore(identityId: string, id: string): Promise<void>;
-
-  /**
    * 妫€鏌ラ€氱煡鏄惁瀛樺湪
    *
    * @param id 閫氱煡 UUID
@@ -190,18 +174,4 @@ export interface INotificationRepository {
    * @param identityId 璐︽埛 UUID
    */
   markAllAsRead(identityId: string): Promise<void>;
-
-  /**
-   * 娓呯悊杩囨湡閫氱煡
-   *
-   * @param beforeTimestamp 鍦ㄦ鏃堕棿涔嬪墠鐨勯€氱煡
-   */
-  cleanupExpired(beforeTimestamp: number): Promise<number>;
-
-  /**
-   * 娓呯悊宸插垹闄ら€氱煡
-   *
-   * @param beforeTimestamp 鍦ㄦ鏃堕棿涔嬪墠鍒犻櫎鐨勯€氱煡
-   */
-  cleanupDeleted(beforeTimestamp: number): Promise<number>;
 }

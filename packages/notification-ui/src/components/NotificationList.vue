@@ -35,7 +35,6 @@
           @click="$emit('notification-click', $event)"
           @mark-read="$emit('mark-read', $event)"
           @execute-action="$emit('execute-action', $event)"
-          @delete="$emit('delete', $event)"
         />
       </slot>
     </div>
@@ -66,8 +65,11 @@ defineEmits<{
   'notification-click': [notification: NotificationClientDTO];
   'mark-read': [id: string];
   'execute-action': [
-    input: { notificationId: string; actionKey: string; snoozeDurationMs?: number },
+    input: {
+      notificationId: string;
+      actionKey: string;
+      snoozeDurationMs?: number;
+    },
   ];
-  delete: [id: string];
 }>();
 </script>

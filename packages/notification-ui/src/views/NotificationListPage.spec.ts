@@ -18,6 +18,11 @@ const viewMocks = vi.hoisted(() => ({
   unreadCount: { __v_isRef: true, value: 0 },
   attentionCount: { __v_isRef: true, value: 0 },
   total: { __v_isRef: true, value: 0 },
+  cleanupEligibleCount: { __v_isRef: true, value: 0 },
+  cleanupResolved: {
+    isPending: { __v_isRef: true, value: false },
+    mutateAsync: vi.fn(async () => ({ deletedCount: 0 })),
+  },
   hasMore: { __v_isRef: true, value: false },
   isFetching: { __v_isRef: true, value: false },
   isSuccess: { __v_isRef: true, value: true },
@@ -28,9 +33,6 @@ const viewMocks = vi.hoisted(() => ({
     mutateAsync: vi.fn(async () => undefined),
   },
   markAllAsRead: {
-    mutateAsync: vi.fn(async () => undefined),
-  },
-  dismiss: {
     mutateAsync: vi.fn(async () => undefined),
   },
   executeAction: {
@@ -51,6 +53,7 @@ vi.mock('../composables/useNotificationListQuery', () => ({
   useNotificationListQuery: () => ({
     notifications: viewMocks.notifications,
     total: viewMocks.total,
+    cleanupEligibleCount: viewMocks.cleanupEligibleCount,
     hasMore: viewMocks.hasMore,
     isFetching: viewMocks.isFetching,
     isSuccess: viewMocks.isSuccess,
@@ -76,7 +79,7 @@ vi.mock('../composables/useNotificationMutations', () => ({
   useNotificationMutations: () => ({
     markAsRead: viewMocks.markAsRead,
     markAllAsRead: viewMocks.markAllAsRead,
-    dismiss: viewMocks.dismiss,
+    cleanupResolved: viewMocks.cleanupResolved,
     executeAction: viewMocks.executeAction,
   }),
 }));
@@ -123,6 +126,17 @@ vi.mock('@memoflow/ui-vue-shadcn', async () => {
     Badge: passthrough('Badge'),
     Button,
     Skeleton: passthrough('Skeleton'),
+    Dialog: defineComponent({
+      props: { open: Boolean },
+      setup(props, { slots }) {
+        return () => (props.open ? h('div', slots.default?.()) : null);
+      },
+    }),
+    DialogContent: passthrough('DialogContent'),
+    DialogHeader: passthrough('DialogHeader'),
+    DialogTitle: passthrough('DialogTitle'),
+    DialogDescription: passthrough('DialogDescription'),
+    DialogFooter: passthrough('DialogFooter'),
   };
 });
 
@@ -205,7 +219,7 @@ vi.mock('../components/NotificationList.vue', async () => {
       props: {
         notifications: { type: Array, default: () => [] },
       },
-      emits: ['notification-click', 'mark-read', 'execute-action', 'delete'],
+      emits: ['notification-click', 'mark-read', 'execute-action'],
       setup(props, { emit }) {
         return () =>
           h(

@@ -59,16 +59,12 @@ import {
   GatewayRoutineDeleteSchema,
   GatewayRoutinePauseSchema,
   GatewayRoutineOverrideSchema,
-  NotificationArchiveInputSchema,
-  NotificationArchiveOutputSchema,
   NotificationMarkReadInputSchema,
   NotificationMarkReadOutputSchema,
   NotificationMarkUnreadInputSchema,
   NotificationMarkUnreadOutputSchema,
   NotificationPreferencesInputSchema,
   NotificationPreferencesOutputSchema,
-  NotificationRestoreInputSchema,
-  NotificationRestoreOutputSchema,
   ScheduleCreateInputSchema,
   ScheduleUpdateInputSchema,
   ScheduleRescheduleInputSchema,
@@ -989,34 +985,6 @@ export function createDesktopLocalAgentTools(
                 id: fact.id,
                 isRead: fact.isRead,
                 readAt: fact.readAt,
-                version: fact.version,
-                updatedAt: fact.updatedAt,
-              });
-            }
-          : undefined,
-        notificationArchive: notificationInbox
-          ? async (input, cx, authority) => {
-              const { id } = NotificationArchiveInputSchema.parse(input);
-              const fact = await notificationTransition(authority, () =>
-                notificationInbox.archive(id, cx.identityId),
-              );
-              return NotificationArchiveOutputSchema.parse({
-                id: fact.id,
-                archivedAt: fact.archivedAt,
-                version: fact.version,
-                updatedAt: fact.updatedAt,
-              });
-            }
-          : undefined,
-        notificationRestore: notificationInbox
-          ? async (input, cx, authority) => {
-              const { id } = NotificationRestoreInputSchema.parse(input);
-              const fact = await notificationTransition(authority, () =>
-                notificationInbox.restore(id, cx.identityId),
-              );
-              return NotificationRestoreOutputSchema.parse({
-                id: fact.id,
-                archivedAt: fact.archivedAt,
                 version: fact.version,
                 updatedAt: fact.updatedAt,
               });

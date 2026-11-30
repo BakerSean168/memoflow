@@ -101,6 +101,8 @@ function serviceWith(items: NotificationClientDTO[], unread: number): Notificati
         page: 1,
         pageSize: 10,
         hasMore: false,
+        nextAttentionAt: null,
+        cleanupEligibleCount: 0,
       },
     }),
     getUnreadCount: async () => ({ ok: true, data: { count: unread } }),

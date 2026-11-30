@@ -32,7 +32,7 @@ const i18n = createI18n({
           fetchFailed: 'Failed to load notifications',
           markReadFailed: 'Failed to mark as read',
           markAllReadFailed: 'Failed to mark all as read',
-          deleteFailed: 'Failed to delete notification',
+          cleanupFailed: 'Failed to clear processed notifications',
           actionFailed: 'Failed to execute notification action',
           refreshStatsFailed: 'Failed to refresh stats',
         },

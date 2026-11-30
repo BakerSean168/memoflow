@@ -6,6 +6,7 @@ export default {
   allCaughtUp: 'All caught up',
   unreadEmptyDescription: 'There are no unread notifications. New reminders will appear here.',
   item: {
+    remindAt: 'Remind again at {time}',
     priorityVital: 'Urgent',
     priorityImportant: 'Important',
   },
@@ -45,7 +46,11 @@ export default {
     title: 'Notification Center',
     viewAll: 'View all notifications',
   },
-  pagination: { previous: 'Previous page', next: 'Next page', page: 'Page {page} of {total}' },
+  pagination: {
+    previous: 'Previous page',
+    next: 'Next page',
+    page: 'Page {page} of {total}',
+  },
   attentionEmptyDescription:
     'There are no notifications needing attention. New reminders will appear here.',
   filter: {
@@ -56,12 +61,18 @@ export default {
     unreadBadge: '{count}',
   },
   action: {
+    markRead: 'Mark as read',
+    cleanup: 'Clear processed',
+    snooze5m: 'In 5 minutes',
+    snooze30m: 'In 30 minutes',
+
     markAllRead: 'Mark all as read',
     openRelated: 'Open related item',
     retry: 'Try again',
     enableNotification: 'Enable notifications',
     dismiss: 'Got it',
     complete: 'Complete',
+    snooze: 'Snooze',
     snoozeMore: 'More reminder times',
     snooze1h: 'In 1 hour',
     snooze3h: 'In 3 hours',
@@ -71,15 +82,17 @@ export default {
     snoozeMinutes: 'Minutes',
     snoozeApply: 'Snooze',
     snooze10m: 'Remind in 10 min',
-    archive: 'Archive',
-    more: 'More actions',
+  },
+  cleanup: {
+    title: 'Clear {count} processed notifications?',
+    description:
+      'Unread, pending and deferred notifications are kept. Goals, tasks, routines and execution records are not affected.',
+    success: 'Cleared {count} notifications',
   },
   toast: {
     allMarkedRead: 'All notifications marked as read',
-    deleted: 'Notification deleted',
     routineCompleted: 'Routine occurrence completed',
     routineSnoozed: 'Reminder snoozed',
-    archived: 'Notification archived',
     actionCompleted: 'Action completed',
     actionRejected: 'This action cannot be completed',
   },
@@ -101,7 +114,7 @@ export default {
     fetchFailedDescription: 'Check your connection and try again.',
     markReadFailed: 'Failed to mark as read',
     markAllReadFailed: 'Failed to mark all as read',
-    deleteFailed: 'Failed to delete notification',
+    cleanupFailed: 'Failed to clear processed notifications',
     actionFailed: 'Failed to execute notification action',
     refreshStatsFailed: 'Failed to refresh stats',
   },
