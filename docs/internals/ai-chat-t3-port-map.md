@@ -769,3 +769,59 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+
+### #1165 P2 B 续：ACP 公开摘要边界补缺（审计未完成）
+
+起点 `b2d3e93bb877a61abdc7a2f093eb33a6f6e9c441`；上游仍固定
+`59c38681cac474c9e627559c501ee8d7d59e6ed5`，未 pull。
+本次确认 1 项差异并修复：ACP `agent_thought_chunk` 被直接写成
+`reasoning_summary`。上游 `AcpAdapterV2.test.ts:4349` 的原始事件包含
+`weighing it`，没有公开摘要标记；按 §0.1 隐私边界排除该原始思考内容，
+不伪造公开摘要。普通 `agent_message_chunk` 保持原样。
+这是隐私边界适配，不是上游 oracle 全等价的证明。
+
+定位：Claude `claude-driver.ts` / `claude-driver.spec.ts`；Pi
+`pi-driver.ts` / `pi-driver.spec.ts`；ACP `acp-driver.ts`，原有 wire 覆盖
+`native-rpc-transport-acp.spec.ts`，新增 `acp-driver.spec.ts` 隐私回归。
+生产调用仍为各 driver → NativeItemStream → runtime。
+
+临时 `acp-driver.tmp-verify.spec.ts` 使用上述上游事件形态：修复前 1 failed，
+修复后与三份既有 spec 同跑 4 files / 29 tests passed（maxWorkers=2）。
+临时名称提交前删除，断言保留为正式 ACP 回归。
+
+未完成项：三个驱动完整种类集合、生命周期、文本分段与固定 SHA 的逐项
+源码/测试比对，以及失败结算独立 oracle。共享 NativeEventQueue.fail 会先抛错，
+是否导致 pending item 缺少终结事件仍需跨 runtime 验证；本次不宣称已修。
+Claude/Pi 私有 thinking 排除沿用前节边界。工具标签不重复修改。
+本补缺不能作为完整三驱动审计验收，#1165 P2 B 仍 incomplete。
+
+### #1165 P2 B 最后一棒：失败结算与剩余审计
+
+固定源仍为 `59c38681cac474c9e627559c501ee8d7d59e6ed5`（本地 checkout
+HEAD 核实相同）。合入 main：`f30a766e35a81329257c7c2394a191161f1cc510`。
+以下是逐项结论，不将静态核对冒充独立 oracle 已通过。
+
+| 驱动 / 项目            | 源码证据与目标                                                                                                                                       | 结论                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude 种类 / 隐私     | `ClaudeAdapterV2.ts`；目标 `claude-driver.ts:390–459` 仅 text/tool_use/tool_result 入 item                                                           | text/tool 保留；thinking 排除沿用 §0.1；不伪造 phase 或公开摘要                                                                       |
+| Claude 生命周期 / 分段 | 目标 content_block_delta → assistant finishText → result；工具以 tool_use_id 关联                                                                    | 静态核对完成；失败统一由下述共享结算修复；完整 block/restart 差分仍 blocked，未获得独立 replay 输出                                   |
+| Pi 种类 / 隐私         | 源 `packages/provider-pi/src/server/adapter.ts:2392` text_delta/thinking_delta；目标 `pi-driver.ts:218`                                              | text/tool；私有 thinking_delta 排除，符合既有隐私边界                                                                                 |
+| Pi 生命周期            | 源 adapter.ts:1364–1378、2417 completeOpenStreamItems；目标 message_end/agent_settled                                                                | 消息结算与回合失败分开；共享失败补缺已修，不改先前已 completed 的消息                                                                 |
+| Pi 分段                | 源 adapter.ts:2380–2416 以 contentIndex 区分、text_start 重置、text_end 结算；目标只消费 text_delta/message_end                                      | **blocked/incomplete**：目标未实现 contentIndex/restart；这是实际语义差异，不登记为允许差异，需独立 replay 回归后移植，不能宣称全等价 |
+| ACP 种类 / 公开性      | 源 `packages/provider-acp/src/server/adapter.ts:7370/7389` 分别处理 message/thought；原 `AcpAdapterV2.test.ts:4349` 无公开摘要标记                   | text/tool；原始 thought 已排除，现有隐私回归通过，无新公开性证据，不放宽边界                                                          |
+| ACP 生命周期           | 源 adapter.ts:9777/9806、10236 terminalizeOpenForegroundTools；目标 tool_call/update 与 prompt end_turn/cancel/fail                                  | 常规终态已映射；失败结算已修；deferred/subagent 生命周期无独立输出，仍 blocked，未声明支持等价                                        |
+| ACP 分段               | 源 adapter.ts message/thought 独立分支；目标连续 message chunk 合并、工具打断文本                                                                    | 普通连续段已静态核对；steer/restart 完整差分 blocked，缺少独立 replay 输出                                                            |
+| 三驱动工具标签         | 既有结构化 detail 与 ACP safe kind/裸标识                                                                                                            | 保留 #1169 修复，不复制 title 参数，不重复修改                                                                                        |
+| 独立上游核验           | 原 `CodexAdapterV2.ts:3165 terminalizeRunningCommandItems` 与原测试 `terminalizes running command items before turn.terminal on failed turns` 已读取 | 忠实翻译为先交付排队事件、结算 running items、再交付原错误；未修改 oracle/expected/上游断言                                           |
+
+共享修复：`NativeEventQueue` 排空已接收事件后抛错；`NativeItemStream`
+在迭代失败出口直接 yield 未结算 text/tool 的 failed 终态，再抛原错误。
+直接 yield 避免 256 事件队列满时再次入队丢失结算。原身份、ordinal、文本保留。
+回归保留于既有 `acp-driver.spec.ts`：修复前 1 failed / 1 passed；修复后
+四份定向 spec 4 files / 30 tests passed（maxWorkers=2）。无新增/删除测试文件。
+registry 检索该 spec 无 sourceSha256 条目，故不制造新条目。
+
+独立运行：共享 heavy lock 下调用固定 checkout 的 `vp test run --root /home/baker/projects/t3code --config /home/baker/projects/t3code/vite.config.ts`
+执行 Pi 原 `packages/provider-pi/src/server/adapter.test.ts`，1 file / 194 tests passed（maxWorkers=1）。首次未指定 root 未找到测试，修正 root 后成功。
+Pi 独立上游运行已通过；Claude/ACP 独立运行、三驱动全量分段/restart、真实生产 trace 仍 incomplete；
+这次失败修复可交付，不能据此关闭 #1165 或将上述差异静默视作允许差异。
