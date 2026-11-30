@@ -207,9 +207,18 @@ it('resumes the SDK session, injects MCP, answers native permission and streams 
         driver.respond(event.request.requestId, { type: 'permission', decision: 'approve_once' }),
       ).toBe(true);
   }
-  expect(events.filter((event) => event.type === 'delta')).toEqual([
-    { type: 'delta', content: 'Answer' },
+  expect(events.filter((event) => event.type === 'item.delta')).toEqual([
+    expect.objectContaining({
+      type: 'item.delta',
+      delta: 'Answer',
+      kind: 'assistant_text',
+      phase: 'unknown',
+      ordinal: 0,
+    }),
   ]);
+  expect(
+    events.filter((event) => event.type.startsWith('item.')).map((event) => event.type),
+  ).toEqual(['item.started', 'item.delta', 'item.completed']);
   expect(events.at(-1)).toEqual({ type: 'completed' });
   expect(initializationCalls).toEqual([undefined, 'native']);
   expect(driver.respond('stale', { type: 'permission', decision: 'approve_once' })).toBe(false);

@@ -12,7 +12,7 @@ import type {
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
 import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
-import { NativeEventQueue } from './native-event-queue';
+import { NativeItemStream } from './native-item-stream';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import { nativeVersion } from './native-executable';
@@ -209,7 +209,7 @@ function safeToolIdentifier(title: string | undefined): string | undefined {
 
 export class AcpDriver {
   private transport?: NativeRpcTransport;
-  private readonly queue = new NativeEventQueue();
+  private readonly queue = new NativeItemStream();
   private sessionId?: string;
   private temporaryDirectory?: string;
   private readonly toolNames = new Map<string, string>();
@@ -528,12 +528,15 @@ export class AcpDriver {
     const parsed = sessionUpdate.parse(params);
     if (parsed.sessionId !== this.sessionId || this.stopped) return;
     const update = parsed.update;
-    if (update.sessionUpdate === 'agent_message_chunk') {
+    if (
+      update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk'
+    ) {
       const content = z
         .object({ type: z.string(), text: z.string().max(200_000).optional() })
         .parse(update.content);
       if (content.type === 'text' && content.text)
-        this.queue.push({ type: 'delta', content: content.text });
+        this.queue.append(content.text, update.sessionUpdate === 'agent_thought_chunk');
     } else if (
       update.sessionUpdate === 'tool_call' ||
       update.sessionUpdate === 'tool_call_update'
