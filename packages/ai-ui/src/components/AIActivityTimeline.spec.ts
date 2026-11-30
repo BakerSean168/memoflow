@@ -79,6 +79,10 @@ describe('AIActivityTimeline', () => {
     expect(wrapper.get('[data-testid="ai-agent-phase"]').attributes('aria-label')).toBe(
       'Worked for 3.2s',
     );
+    // F1: the duration lives inside the fold's own click target, not as a
+    // separate right-aligned node.
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Worked for 3.2s');
+    expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
     expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(3);
@@ -88,7 +92,7 @@ describe('AIActivityTimeline', () => {
     expect(wrapper.text()).toContain('0 results');
     expect(wrapper.text()).toContain('routine_create routineId=example');
     expect(wrapper.text()).toContain('Content truncated');
-    expect(wrapper.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.2s');
+    expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
     wrapper.unmount();
 
     const historical = render({
@@ -140,6 +144,142 @@ describe('AIActivityTimeline', () => {
     for (const entry of entries) await entry.trigger('click');
     expect(wrapper.text()).toContain('Check the notes first.');
     expect(wrapper.text()).toContain('0 results');
+    wrapper.unmount();
+  });
+
+  it('renders native reasoning and structured search items in provider order under the fold', async () => {
+    // Same run order as the P0 codex-native-research-run fixture: commentary,
+    // reasoning, searches, commentary, more searches, partial and final answers.
+    const nativeItems: NonNullable<ChatItem['items']> = [
+      {
+        itemId: 'run:native:commentary-1',
+        runId: 'native',
+        providerItemId: 'commentary-1',
+        ordinal: 0,
+        kind: 'assistant_text',
+        phase: 'commentary',
+        status: 'completed',
+        content: 'I will search first.',
+      },
+      {
+        itemId: 'run:native:reasoning-1',
+        runId: 'native',
+        providerItemId: 'reasoning-1',
+        ordinal: 1,
+        kind: 'reasoning_summary',
+        phase: 'unknown',
+        status: 'completed',
+        content: 'Check chip news before open models.',
+      },
+      {
+        itemId: 'run:native:search-1',
+        runId: 'native',
+        providerItemId: 'search-1',
+        ordinal: 2,
+        kind: 'web_search',
+        phase: 'unknown',
+        status: 'completed',
+        content: '',
+        detail: { kind: 'search', query: 'AI chip ramp', resultCount: 2 },
+      },
+      {
+        itemId: 'run:native:search-2',
+        runId: 'native',
+        providerItemId: 'search-2',
+        ordinal: 3,
+        kind: 'web_search',
+        phase: 'unknown',
+        status: 'completed',
+        content: '',
+        detail: { kind: 'search', query: 'open model release', resultCount: 2 },
+      },
+      {
+        itemId: 'run:native:search-3',
+        runId: 'native',
+        providerItemId: 'search-3',
+        ordinal: 4,
+        kind: 'web_search',
+        phase: 'unknown',
+        status: 'completed',
+        content: '',
+        detail: { kind: 'search', query: 'inference billing', resultCount: 2 },
+      },
+      {
+        itemId: 'run:native:final-1',
+        runId: 'native',
+        providerItemId: 'final-1',
+        ordinal: 5,
+        kind: 'assistant_text',
+        phase: 'final_answer',
+        status: 'completed',
+        content: 'Final answer.',
+      },
+    ];
+    const settled: ChatItem = {
+      id: 'native-run',
+      role: 'assistant',
+      status: 'success',
+      content: 'I will search first.Final answer.',
+      // Legacy tool snapshots for the same run must not duplicate item rows.
+      nativeActivities: [{ toolCallId: 'search-1', label: 'webSearch', state: 'completed' }],
+      items: nativeItems,
+    };
+    setItemRunTiming(settled, {
+      runId: 'native',
+      startedAt: 1_000,
+      completedAt: 9_420,
+      pausedDurationMs: 0,
+      terminalObserved: true,
+    });
+    const wrapper = render(settled);
+    expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Worked for 8.4s');
+    expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
+    expect(entries.map((entry) => entry.get('[data-thread-find-text]').text())).toEqual([
+      'Thought',
+      'Searched web search',
+      'Searched web search',
+      'Searched web search',
+    ]);
+    for (const entry of entries) await entry.trigger('click');
+    expect(wrapper.text()).toContain('Check chip news before open models.');
+    expect(wrapper.text()).toContain('AI chip ramp');
+    expect(wrapper.text()).toContain('open model release');
+    expect(wrapper.text()).toContain('inference billing');
+    expect(wrapper.text()).toContain('2 results');
+    // A single settled search group holds the reasoning fold plus tools, while
+    // the fold label stays one continuous click target.
+    expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(4);
+    wrapper.unmount();
+  });
+
+  it('shows a running native search as visible work before the turn settles', () => {
+    const wrapper = render({
+      id: 'native-live',
+      role: 'assistant',
+      content: '',
+      status: 'generating',
+      items: [
+        {
+          itemId: 'run:native:search-live',
+          runId: 'native',
+          providerItemId: 'search-live',
+          ordinal: 0,
+          kind: 'web_search',
+          phase: 'unknown',
+          status: 'running',
+          content: '',
+          detail: { kind: 'search', query: 'live query', resultCount: 0 },
+        },
+      ],
+    });
+    expect(wrapper.get('[data-testid="ai-work-entry"] [data-thread-find-text]').text()).toBe(
+      'Searching web search',
+    );
+    expect(wrapper.find('[data-testid="ai-tool-activity"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(1);
     wrapper.unmount();
   });
 

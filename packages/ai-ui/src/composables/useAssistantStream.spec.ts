@@ -6,7 +6,12 @@ import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantRuntimeEvent, AssistantRuntimeItemView } from '@memoflow/ai-contracts';
 import { useAssistantStream } from './useAssistantStream';
-import { computeRunElapsedMs, getItemRunTiming, projectAgentActivity } from './agentActivity';
+import {
+  computeRunElapsedMs,
+  deriveChatTimelineRows,
+  getItemRunTiming,
+  projectAgentActivity,
+} from './agentActivity';
 import { useConversationProjection } from './useConversationProjection';
 import type { ChatModelOption, ChatAskUserRequest, ChatItem } from './types';
 
@@ -449,6 +454,8 @@ describe('useAssistantStream ask_user lifecycle', () => {
         role: 'assistant',
         content: 'Searching.Partial answerFinal answer!',
         items: [...completedItems].reverse(),
+        localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: RUN_ID },
+        runTiming: { runId: RUN_ID, startedAt: 1_000, completedAt: 9_000 },
       },
       0,
     );
@@ -463,6 +470,18 @@ describe('useAssistantStream ask_user lifecycle', () => {
       projection.normalizeChatItem({ id: 'legacy', role: 'assistant', content: 'Old body' }, 1)
         .items,
     ).toBeUndefined();
+    // A reload must reconstruct the exact same ordered row stream: same ids,
+    // same fold, same terminal reply — not a merged or re-segmented body.
+    const liveRows = deriveChatTimelineRows({ timeline: [assistant] });
+    const reloadedRows = deriveChatTimelineRows({ timeline: [replay] });
+    expect(reloadedRows.map((row) => [row.kind, row.id])).toEqual(
+      liveRows.map((row) => [row.kind, row.id]),
+    );
+    expect(
+      reloadedRows
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual(['Final answer!']);
     host.unmount();
   });
 

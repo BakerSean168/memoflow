@@ -763,12 +763,12 @@ describe('Assistant inline tool decisions', () => {
     // 2 grouped user messages + 1 aggregated assistant turn = 3 articles
     expect(wrapper.findAll('article')).toHaveLength(3);
     expect(wrapper.get('[data-testid="ai-tool-approval"]').text()).toContain('Create a routine');
-    // The settled turn folds its tool work behind "Worked for" with the duration at
-    // the row's right; the approval card and the reply stay visible.
+    // The settled turn folds its tool work behind "Worked for" with the duration
+    // inside the same click target; the approval card and the reply stay visible.
     const fold = wrapper.get('[data-testid="ai-agent-phase"]');
-    expect(fold.text()).toBe('Worked for');
+    expect(fold.text()).toBe('Worked for 3.5s');
     expect(fold.attributes('aria-label')).toBe('Worked for 3.5s');
-    expect(wrapper.get('[data-testid="ai-turn-elapsed"]').text()).toBe('3.5s');
+    expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('All set.');
 

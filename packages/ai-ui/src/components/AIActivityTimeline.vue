@@ -22,13 +22,6 @@
             <ChevronDown v-if="row.expanded" class="size-3.5 shrink-0" aria-hidden="true" />
             <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
           </Button>
-          <span
-            v-if="row.elapsedMs !== null"
-            class="ms-auto shrink-0 pe-0.5 text-xs tabular-nums text-muted-foreground/80"
-            data-testid="ai-turn-elapsed"
-          >
-            {{ formatDuration(row.elapsedMs, locale) }}
-          </span>
         </div>
         <p
           v-if="recoveryVisible(row.turn)"
@@ -401,6 +394,9 @@ function workingLabelAt(row: ChatWorkingTimelineRow, nowMs: number): string {
 }
 
 function foldLabel(row: ChatTurnFoldTimelineRow): string {
+  // T3 puts the elapsed time inside the fold's own sentence, so title and
+  // duration are one continuous click target instead of two pushed-apart nodes.
+  const duration = row.elapsedMs !== null ? formatDuration(row.elapsedMs, locale.value) : null;
   if (row.status === 'cancelled') {
     return translateOrFallback(
       'aiAssistant.activity.stopped',
@@ -410,19 +406,26 @@ function foldLabel(row: ChatTurnFoldTimelineRow): string {
     );
   }
   if (row.status === 'failed') {
-    return t('aiAssistant.activity.error');
+    const failed = t('aiAssistant.activity.error');
+    return duration ? `${failed} · ${duration}` : failed;
   }
   if (row.status === 'interrupted') {
-    return t('aiAssistant.activity.interrupted');
+    const interrupted = t('aiAssistant.activity.interrupted');
+    return duration ? `${interrupted} · ${duration}` : interrupted;
   }
-  return translateOrFallback('aiAssistant.activity.workedFor', {}, 'Worked for', '工作了');
+  if (!duration) {
+    return translateOrFallback('aiAssistant.activity.workedFor', {}, 'Worked for', '工作了');
+  }
+  return translateOrFallback(
+    'aiAssistant.activity.workedForDuration',
+    { duration },
+    `Worked for ${duration}`,
+    `工作了 ${duration}`,
+  );
 }
 
-/** The duration sits on the row's right; assistive tech gets the whole sentence. */
 function foldAriaLabel(row: ChatTurnFoldTimelineRow): string {
-  const label = foldLabel(row);
-  if (row.elapsedMs === null) return label;
-  return `${label} ${formatDuration(row.elapsedMs, locale.value)}`;
+  return foldLabel(row);
 }
 
 function turnStatusLabel(row: ChatTurnStatusTimelineRow): string {
