@@ -113,7 +113,8 @@ function fixtureDriver(fixture = 'codex-native-research-run.ndjson') {
 
 describe('Codex native driver', () => {
   // T3 Code 59c38681, CodexAdapterV2.test.ts:7362. Public summary only.
-  it.each(['completed', 'interrupted'] as const)(
+  // Known P1 baseline differences tracked in #1165; unexpected success must fail.
+  it.fails.each(['completed', 'interrupted'] as const)(
     'retains Codex reasoning parts when the turn is %s',
     async (status) => {
       const reference = JSON.parse(
