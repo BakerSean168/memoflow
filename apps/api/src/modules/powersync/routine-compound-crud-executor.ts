@@ -1,5 +1,8 @@
+import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
+
+const ROUTINE_OCCURRENCE_SOURCE = 'routine';
 
 interface CountResult {
   readonly count: number;
@@ -95,11 +98,7 @@ async function executeOccurrence(
 ): Promise<void> {
   const data = normalizeCrudData(operation.type, operation.data);
   const old = normalizeCrudData(operation.type, operation.old);
-  const idempotencyKey = requiredString(
-    data.idempotencyKey ?? old.idempotencyKey,
-    'idempotencyKey',
-  );
-  assertKeyNotMutated('idempotencyKey', idempotencyKey, data.idempotencyKey);
+  const idempotencyKey = resolveOccurrenceIdempotencyKey(identityId, data, old);
   const stableWhere = { identityId, idempotencyKey };
 
   if (operation.op === 'PUT') {
@@ -113,7 +112,7 @@ async function executeOccurrence(
     if (existing && existing.id !== operation.id) {
       assertOccurrenceKeysMatch(existing, data);
     }
-    const create = { ...data, id: operation.id, identityId };
+    const create = { ...data, id: operation.id, identityId, idempotencyKey };
     const mutable = withoutKeys(data, [
       'id',
       'identityId',
@@ -170,6 +169,41 @@ async function executeOccurrence(
 
 function isTerminalOccurrenceStatus(value: unknown): boolean {
   return value === 'succeeded' || value === 'skipped';
+}
+
+/**
+ * Legacy desktop rows predate the `idempotency_key` column and upload without it.
+ * The canonical key is reproducible from the product identity, so it is derived
+ * instead of rejected: an unknown error here would abort the whole atomic batch.
+ * The local PowerSync row id is deliberately not used; it would make replays from
+ * another device address a different row.
+ */
+function resolveOccurrenceIdempotencyKey(
+  identityId: string,
+  data: Record<string, unknown>,
+  old: Record<string, unknown>,
+): string {
+  const fromData = nonEmptyString(data.idempotencyKey);
+  const fromOld = nonEmptyString(old.idempotencyKey);
+  if (fromData !== undefined && fromOld !== undefined && fromData !== fromOld) {
+    throw new TypeError('Routine PowerSync CRUD cannot mutate idempotencyKey');
+  }
+  if (fromData !== undefined) return fromData;
+  if (fromOld !== undefined) return fromOld;
+
+  const occurrenceKey = nonEmptyString(data.occurrenceKey) ?? nonEmptyString(old.occurrenceKey);
+  if (occurrenceKey === undefined) {
+    throw new TypeError('Routine PowerSync CRUD requires idempotencyKey or occurrenceKey');
+  }
+  return buildIdempotencyKeyString({
+    identityId,
+    source: ROUTINE_OCCURRENCE_SOURCE,
+    occurrenceKey,
+  });
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
 function assertOccurrenceKeysMatch(

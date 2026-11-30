@@ -186,6 +186,105 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
     expect(routineOccurrence.upsert).not.toHaveBeenCalled();
   });
 
+  it('derives the canonical idempotency key for a legacy occurrence without one', async () => {
+    const routineOccurrence = occurrenceDelegate(null);
+    const data = {
+      routine_id: 'routine-1',
+      occurrence_key: 'routine:r1:wallclock:123',
+      status: 'succeeded',
+      resolution_state: 'Open',
+    };
+
+    await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+      op: 'PUT',
+      type: 'routine_occurrences',
+      id: 'legacy-desktop-row',
+      data,
+    });
+
+    const derived = 'v1:10:identity-1:7:routine:24:routine:r1:wallclock:123';
+    expect(routineOccurrence.findUnique).toHaveBeenCalledWith({
+      where: { idempotencyKey: derived },
+      select: {
+        id: true,
+        identityId: true,
+        routineId: true,
+        occurrenceKey: true,
+        status: true,
+      },
+    });
+    expect(routineOccurrence.upsert).toHaveBeenCalledWith({
+      where: { idempotencyKey: derived },
+      create: expect.objectContaining({
+        id: 'legacy-desktop-row',
+        identityId: 'identity-1',
+        idempotencyKey: derived,
+        routineId: 'routine-1',
+        occurrenceKey: 'routine:r1:wallclock:123',
+      }),
+      update: {},
+    });
+  });
+
+  it('replays a legacy occurrence onto the same derived row instead of duplicating it', async () => {
+    let stored: {
+      id: string;
+      identityId: string;
+      routineId: string;
+      occurrenceKey: string;
+      status: string;
+    } | null = null;
+    const routineOccurrence = {
+      findUnique: vi.fn(async () => stored),
+      upsert: vi.fn(async () => {
+        stored = {
+          id: 'canonical-occurrence',
+          identityId: 'identity-1',
+          routineId: 'routine-1',
+          occurrenceKey: 'routine:r1:wallclock:123',
+          status: 'running',
+        };
+        return {};
+      }),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+    };
+    const operation = {
+      op: 'PUT' as const,
+      type: 'routine_occurrences' as const,
+      id: 'legacy-desktop-row',
+      data: {
+        routine_id: 'routine-1',
+        occurrence_key: 'routine:r1:wallclock:123',
+        status: 'succeeded',
+      },
+    };
+
+    await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', operation);
+    await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', operation);
+
+    const derived = 'v1:10:identity-1:7:routine:24:routine:r1:wallclock:123';
+    expect(routineOccurrence.upsert).toHaveBeenCalledTimes(1);
+    expect(routineOccurrence.findUnique).toHaveBeenCalledTimes(2);
+    expect(routineOccurrence.findUnique).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ where: { idempotencyKey: derived } }),
+    );
+  });
+
+  it('still rejects a legacy occurrence that carries neither key nor product identity', async () => {
+    const routineOccurrence = occurrenceDelegate(null);
+    await expect(
+      executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+        op: 'PUT',
+        type: 'routine_occurrences',
+        id: 'legacy-desktop-row',
+        data: { status: 'succeeded' },
+      }),
+    ).rejects.toThrow('requires idempotencyKey or occurrenceKey');
+    expect(routineOccurrence.upsert).not.toHaveBeenCalled();
+  });
+
   it('does not let a replayed running row reopen a terminal occurrence', async () => {
     const routineOccurrence = occurrenceDelegate('succeeded');
     await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
