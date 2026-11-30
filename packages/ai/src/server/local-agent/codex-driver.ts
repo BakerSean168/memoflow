@@ -265,6 +265,10 @@ export class CodexDriver {
     string,
     { wireId: string | number; request: LocalAgentRequest; answered?: boolean }
   >();
+  private readonly reasoningParts = new Map<
+    string,
+    { turnId: string; nativeItemId: string; index: number }
+  >();
   private readonly itemOrdinals = new Map<string, number>();
   private readonly itemPhases = new Map<string, NativeItemPhase>();
   private readonly itemTexts = new Map<string, string>();
@@ -405,6 +409,7 @@ export class CodexDriver {
   }
 
   async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+    this.reasoningParts.clear();
     this.itemOrdinals.clear();
     this.itemPhases.clear();
     this.itemTexts.clear();
@@ -566,6 +571,16 @@ export class CodexDriver {
         return;
       }
       if (this.turnId && this.turnId !== value.turn.id) return;
+      for (const [key, part] of this.reasoningParts) {
+        if (part.turnId !== value.turn.id) continue;
+        this.completeReasoningPart(
+          key,
+          part.turnId,
+          value.turn.status === 'completed' ? 'completed' : 'interrupted',
+          emit,
+        );
+      }
+      this.reasoningParts.clear();
       if (value.turn.status === 'completed') emit({ type: 'completed' });
       else if (value.turn.status === 'interrupted') emit({ type: 'cancelled' });
       else if (value.turn.status === 'failed' && value.turn.error?.message)
@@ -578,13 +593,19 @@ export class CodexDriver {
       if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId))
         this.emitItemDelta(value.itemId, 'text', value.delta, emit);
     } else if (method === 'item/reasoning/summaryTextDelta') {
-      // Only the provider's public summary is projected; private reasoning text
-      // (`item/reasoning/textDelta`) is deliberately never read.
+      // Public summary only. Identity follows CodexAdapterV2.reasoningPartKey
+      // (T3 Code 59c38681); private content streams are deliberately excluded.
       const value = scopedSchema
-        .extend({ delta: z.string().max(ITEM_TEXT_MAX), itemId: z.string() })
+        .extend({
+          delta: z.string().max(ITEM_TEXT_MAX),
+          itemId: z.string(),
+          summaryIndex: z.number().int().nonnegative().default(0),
+        })
         .parse(params);
-      if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId))
-        this.emitItemDelta(value.itemId, 'reasoning', value.delta, emit);
+      if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId)) {
+        const key = this.reasoningPartKey(value.turnId, value.itemId, value.summaryIndex);
+        this.emitItemDelta(key, 'reasoning', value.delta, emit);
+      }
     } else if (method === 'item/started' || method === 'item/completed') {
       const value = scopedSchema
         .extend({ item: z.object({ id: z.string(), type: z.string() }).passthrough() })
@@ -595,6 +616,25 @@ export class CodexDriver {
       // The native user message is MemoFlow's own persisted input; it is not an
       // assistant item and must not be re-projected.
       if (type === 'userMessage') return;
+      if (type === 'reasoning') {
+        if (method === 'item/completed') {
+          if (Array.isArray(item.summary))
+            item.summary.forEach((text, index) => {
+              const key = this.reasoningPartKey(value.turnId, String(item.id), index);
+              if (typeof text === 'string' && text) {
+                if (text.length > ITEM_TEXT_MAX)
+                  throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+                this.itemTexts.set(key, text);
+              }
+            });
+          for (const [key, part] of this.reasoningParts) {
+            if (part.turnId !== value.turnId || part.nativeItemId !== item.id) continue;
+            this.completeReasoningPart(key, value.turnId, nativeItemStatus(item.status), emit);
+            this.reasoningParts.delete(key);
+          }
+        }
+        return;
+      }
       const descriptor = this.describeItem(item, method, value.turnId);
       if (type !== 'agentMessage' && type !== 'reasoning')
         emit({
@@ -645,6 +685,34 @@ export class CodexDriver {
     }
   }
 
+  private reasoningPartKey(turnId: string, nativeItemId: string, index: number): string {
+    const key = JSON.stringify([turnId, nativeItemId, 'summary', index]);
+    this.reasoningParts.set(key, { turnId, nativeItemId, index });
+    return key;
+  }
+
+  private completeReasoningPart(
+    itemId: string,
+    turnId: string,
+    status: NativeItemStatus,
+    emit: (event: NativeAgentEvent) => void,
+  ) {
+    const text = this.itemTexts.get(itemId);
+    if (!text) return;
+    emit({
+      type: 'item.completed',
+      item: {
+        itemId,
+        turnId,
+        kind: 'reasoning_summary',
+        phase: 'unknown',
+        status,
+        ordinal: this.ordinalFor(itemId),
+        text,
+      },
+    });
+  }
+
   /** Stable per-run order: first sighting of an item wins, later frames reuse it. */
   private ordinalFor(itemId: string): number {
     const existing = this.itemOrdinals.get(itemId);
@@ -663,7 +731,7 @@ export class CodexDriver {
     if (!delta) return;
     const dedupeKey = `${channel}:${itemId}`;
     // A provider may repeat a delta frame; the runtime must not double text.
-    if (this.itemLastDelta.get(dedupeKey) === delta) {
+    if (channel !== 'reasoning' && this.itemLastDelta.get(dedupeKey) === delta) {
       this.duplicateDeltas++;
       return;
     }
