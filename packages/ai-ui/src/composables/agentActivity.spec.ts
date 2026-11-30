@@ -7,6 +7,7 @@ import {
   projectAgentActivity,
   reduceRunTimingOnEvent,
   secondTick,
+  setItemRunTiming,
   subscribeVisibleSecondTick,
   type ChatRunTiming,
 } from './agentActivity';
@@ -577,5 +578,244 @@ describe('Pure timeline / turn projection (T3 alignment)', () => {
       rows.filter((row) => row.kind === 'assistant-message').map((row) => row.item.id),
     ).toEqual(['reply-a', 'reply-b']);
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length);
+  });
+
+  it('projects native items by ordinal: independent reasoning, structured searches, one terminal reply', () => {
+    // Same run order as the P0 codex-native-research-run fixture.
+    const nativeRun: ChatItem = {
+      id: 'native-run',
+      role: 'assistant',
+      content: 'I will search.Still searching.Final answer.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'native-run' },
+      nativeActivities: [{ toolCallId: 'search-1', label: 'webSearch', state: 'completed' }],
+      items: [
+        {
+          itemId: 'native-run:commentary-1',
+          runId: 'native-run',
+          providerItemId: 'commentary-1',
+          ordinal: 0,
+          kind: 'assistant_text',
+          phase: 'commentary',
+          status: 'completed',
+          content: 'I will search.',
+        },
+        {
+          itemId: 'native-run:reasoning-1',
+          runId: 'native-run',
+          providerItemId: 'reasoning-1',
+          ordinal: 1,
+          kind: 'reasoning_summary',
+          phase: 'unknown',
+          status: 'completed',
+          content: 'Plan the search order first.',
+        },
+        {
+          itemId: 'native-run:search-1',
+          runId: 'native-run',
+          providerItemId: 'search-1',
+          ordinal: 2,
+          kind: 'web_search',
+          phase: 'unknown',
+          status: 'completed',
+          content: '',
+          detail: { kind: 'search', query: 'AI chip ramp', resultCount: 2 },
+        },
+        {
+          itemId: 'native-run:commentary-2',
+          runId: 'native-run',
+          providerItemId: 'commentary-2',
+          ordinal: 3,
+          kind: 'assistant_text',
+          phase: 'commentary',
+          status: 'completed',
+          content: 'Still searching.',
+        },
+        {
+          itemId: 'native-run:search-2',
+          runId: 'native-run',
+          providerItemId: 'search-2',
+          ordinal: 4,
+          kind: 'web_search',
+          phase: 'unknown',
+          status: 'completed',
+          content: '',
+          detail: { kind: 'search', query: 'open model release', resultCount: 2 },
+        },
+        {
+          itemId: 'native-run:search-3',
+          runId: 'native-run',
+          providerItemId: 'search-3',
+          ordinal: 5,
+          kind: 'web_search',
+          phase: 'unknown',
+          status: 'completed',
+          content: '',
+          detail: { kind: 'search', query: 'inference billing', resultCount: 2 },
+        },
+        {
+          itemId: 'native-run:partial-1',
+          runId: 'native-run',
+          providerItemId: 'partial-1',
+          ordinal: 6,
+          kind: 'assistant_text',
+          phase: 'partial_answer',
+          status: 'completed',
+          content: 'Partial answer.',
+        },
+        {
+          itemId: 'native-run:final-1',
+          runId: 'native-run',
+          providerItemId: 'final-1',
+          ordinal: 7,
+          kind: 'assistant_text',
+          phase: 'final_answer',
+          status: 'completed',
+          content: 'Final answer.',
+        },
+      ],
+    };
+    setItemRunTiming(nativeRun, {
+      runId: 'native-run',
+      startedAt: 1_000,
+      completedAt: 9_420,
+      pausedDurationMs: 0,
+      terminalObserved: true,
+    });
+    const timeline: ChatItem[] = [
+      { id: 'u1', role: 'user', content: 'Research this week', status: 'success' },
+      nativeRun,
+    ];
+
+    const collapsed = deriveChatTimelineRows({ timeline });
+    expect(collapsed.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'assistant-message',
+    ]);
+    const fold = collapsed[1]!;
+    expect(fold.kind === 'turn-fold' ? fold.elapsedMs : null).toBe(8_420);
+    const visible = collapsed[2]!;
+    // Commentary and the partial answer fold away; only the terminal reply shows.
+    expect(visible.kind === 'assistant-message' ? visible.item.content : null).toBe(
+      'Final answer.',
+    );
+
+    const expanded = deriveChatTimelineRows({
+      timeline,
+      expandedTurnKeys: new Set([fold.turnKey]),
+    });
+    expect(expanded.map((row) => row.kind)).toEqual([
+      'user-message',
+      'turn-fold',
+      'assistant-message',
+      'work',
+      'work',
+      'assistant-message',
+      'work',
+      'work',
+      'assistant-message',
+      'assistant-message',
+    ]);
+    expect(
+      expanded
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual(['I will search.', 'Still searching.', 'Partial answer.', 'Final answer.']);
+    const workRecords = expanded.flatMap((row) => (row.kind === 'work' ? row.groupedEntries : []));
+    // One record per item, in ordinal order; the legacy nativeActivities snapshot
+    // of search-1 must not duplicate its item.
+    expect(workRecords.map((record) => [record.itemKind, record.ordinal])).toEqual([
+      ['reasoning_summary', 1],
+      ['web_search', 2],
+      ['web_search', 4],
+      ['web_search', 5],
+    ]);
+    expect(workRecords[0]).toMatchObject({
+      reasoning: 'Plan the search order first.',
+      state: 'completed',
+    });
+    expect(workRecords[1]?.detail).toEqual({
+      kind: 'search',
+      query: 'AI chip ramp',
+      resultCount: 2,
+    });
+    expect(new Set(expanded.map((row) => row.id)).size).toBe(expanded.length);
+  });
+
+  it('reconstructs the same native timeline after a persisted reload in any item order', () => {
+    const source: ChatItem = {
+      id: 'reload-run',
+      role: 'assistant',
+      content: 'Before.Final.',
+      status: 'success',
+      localAgentSource: { connectionId: 'c', modelId: 'm', runId: 'reload-run' },
+      items: [
+        {
+          itemId: 'reload-run:text-1',
+          runId: 'reload-run',
+          providerItemId: 'text-1',
+          ordinal: 0,
+          kind: 'assistant_text',
+          phase: 'commentary',
+          status: 'completed',
+          content: 'Before.',
+        },
+        {
+          itemId: 'reload-run:search-1',
+          runId: 'reload-run',
+          providerItemId: 'search-1',
+          ordinal: 1,
+          kind: 'web_search',
+          phase: 'unknown',
+          status: 'completed',
+          content: '',
+          detail: { kind: 'search', query: 'q', resultCount: 1 },
+        },
+        {
+          itemId: 'reload-run:text-2',
+          runId: 'reload-run',
+          providerItemId: 'text-2',
+          ordinal: 2,
+          kind: 'assistant_text',
+          phase: 'final_answer',
+          status: 'completed',
+          content: 'Final.',
+        },
+      ],
+    };
+    const timing: ChatRunTiming = {
+      runId: 'reload-run',
+      startedAt: 1_000,
+      completedAt: 3_000,
+      pausedDurationMs: 0,
+      terminalObserved: true,
+    };
+    setItemRunTiming(source, timing);
+    const live = deriveChatTimelineRows({ timeline: [source] });
+
+    // A persisted row round-trips as JSON and may list items in physical order.
+    const persisted = JSON.parse(
+      JSON.stringify({ ...source, items: [...source.items!].reverse() }),
+    ) as ChatItem;
+    setItemRunTiming(persisted, timing);
+    const reloaded = deriveChatTimelineRows({ timeline: [persisted] });
+    expect(reloaded.map((row) => [row.kind, row.id])).toEqual(
+      live.map((row) => [row.kind, row.id]),
+    );
+    expect(
+      reloaded
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual(['Final.']);
+    const reloadedExpanded = deriveChatTimelineRows({
+      timeline: [persisted],
+      expandedTurnKeys: new Set(['run:reload-run']),
+    });
+    expect(
+      reloadedExpanded
+        .filter((row) => row.kind === 'work')
+        .map((row) => (row.kind === 'work' ? row.groupedEntries[0]?.ordinal : null)),
+    ).toEqual([1]);
   });
 });

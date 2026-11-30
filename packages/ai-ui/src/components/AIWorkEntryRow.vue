@@ -16,20 +16,34 @@ const failed = computed(() => props.entry.state === 'failed');
 const timestamp = computed(() => props.entry.createdAt ?? props.createdAt);
 const label = computed(() => {
   const entry = props.entry;
-  if (entry.reasoning) {
+  if (entry.reasoning !== undefined || entry.itemKind === 'reasoning_summary') {
     return t(
       `aiAssistant.activity.${entry.state === 'running' ? 'thinking' : entry.state === 'failed' ? 'thoughtFailed' : entry.state === 'interrupted' ? 'thoughtStopped' : 'thought'}`,
     );
   }
   const key = `aiAssistant.activity.toolNames.${entry.name}`;
-  const tool = entry.builtin && te(key) ? t(key) : entry.name || t('aiAssistant.activity.tool');
-  const action = /search|query|grep|find/i.test(entry.name)
-    ? 'search'
-    : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(entry.name)
-      ? 'read'
-      : /edit|write|create|update|delete|patch/i.test(entry.name)
+  const tool =
+    entry.itemKind === 'mcp_tool' || entry.itemKind === 'tool'
+      ? entry.name || t('aiAssistant.activity.itemNames.tool')
+      : entry.itemKind
+        ? t(`aiAssistant.activity.itemNames.${entry.itemKind}`)
+        : entry.builtin && te(key)
+          ? t(key)
+          : entry.name || t('aiAssistant.activity.tool');
+  const action =
+    entry.itemKind === 'web_search'
+      ? 'search'
+      : entry.itemKind === 'file_change'
         ? 'edit'
-        : 'run';
+        : entry.itemKind
+          ? 'run'
+          : /search|query|grep|find/i.test(entry.name)
+            ? 'search'
+            : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(entry.name)
+              ? 'read'
+              : /edit|write|create|update|delete|patch/i.test(entry.name)
+                ? 'edit'
+                : 'run';
   const state =
     entry.state === 'running'
       ? 'running'
@@ -67,7 +81,10 @@ const label = computed(() => {
           v-else-if="entry.state === 'denied' || entry.state === 'interrupted'"
           class="size-3.5"
         />
-        <Brain v-else-if="entry.reasoning" class="size-3.5" />
+        <Brain
+          v-else-if="entry.reasoning !== undefined || entry.itemKind === 'reasoning_summary'"
+          class="size-3.5"
+        />
         <Wrench v-else class="size-3.5" />
       </span>
       <span
@@ -108,6 +125,14 @@ const label = computed(() => {
         >{{ entry.detail.command }}</pre>
       <p v-else-if="entry.detail?.kind === 'result'">
         {{ t('aiAssistant.activity.resultCount', { count: entry.detail.resultCount }) }}
+      </p>
+      <div v-else-if="entry.detail?.kind === 'search'">
+        <p v-if="entry.detail.query" class="break-words">{{ entry.detail.query }}</p>
+        <p>{{ t('aiAssistant.activity.resultCount', { count: entry.detail.resultCount }) }}</p>
+      </div>
+      <p v-else-if="entry.detail?.kind === 'tool'">{{ entry.detail.name }}</p>
+      <p v-else-if="entry.detail?.kind === 'file'">
+        {{ t('aiAssistant.activity.fileCount', { count: entry.detail.changeCount ?? 0 }) }}
       </p>
       <p
         v-if="entry.truncated || entry.detail?.truncated"

@@ -366,9 +366,12 @@ export function useConversationProjection(input: {
       status:
         runOutcome?.status === 'cancelled'
           ? 'aborted'
-          : runOutcome?.status === 'failed' || activities.some((call) => call.state === 'failed')
+          : runOutcome?.status === 'failed' ||
+              activities.some((call) => call.state === 'failed') ||
+              items?.some((native) => native.status === 'failed')
             ? 'error'
-            : activities.some((call) => call.state === 'running')
+            : activities.some((call) => call.state === 'running') ||
+                items?.some((native) => native.status === 'running')
               ? 'interrupted'
               : 'success',
     };
