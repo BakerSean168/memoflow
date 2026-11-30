@@ -591,6 +591,9 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../../packages/ai-contracts
+      '@memoflow/ai-ui':
+        specifier: workspace:*
+        version: link:../../packages/ai-ui
       '@memoflow/app-vue':
         specifier: workspace:*
         version: link:../../packages/app-vue

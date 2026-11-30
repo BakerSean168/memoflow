@@ -43,13 +43,13 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'goal-contracts': ['./*'],
   'ai-contracts': ['./*'],
   'ai-client': ['./*'],
-  'ai-ui': ['./*'],
-  'goal-ui': ['./composables/useGoal', './host'],
+  'ai-ui': ['./*', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
+  'goal-ui': ['./composables/useGoal', './host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'notification-client': [],
   'routine-client': [],
   'account-client': [],
   'routine-contracts': ['./method-library'],
-  'notification-ui': ['./host'],
+  'notification-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'account-ui': ['./host'],
   'setting-ui': ['./host'],
   'routine-ui': [
@@ -63,7 +63,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'account-contracts': ['./*'],
   account: ['./api', './electron'],
   'task-contracts': ['./*'],
-  'task-ui': ['./host', './composables/*', './components/*'],
+  'task-ui': ['./host', './composables/*', './components/*', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'schedule-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'schedule-contracts': ['./*'],
   'setting-contracts': ['./*'],
@@ -73,7 +73,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'relation-contracts': ['./*'],
   'repository-contracts': ['./*'],
   'repository-client': [],
-  'repository-ui': ['./host'],
+  'repository-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'host-runtime': ['./electron-ipc'],
   task: ['./analytics', './testing', './schema', './schedule-execution', './schedule-projection'],
   ai: ['./adapters', './agent-gateway', './ports', './schema', './testing'],

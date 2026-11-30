@@ -1,3 +1,8 @@
-/* Production app-vue library styles; development loads styles from Vue source. */
+/* Production library styles; development loads styles from Vue source. */
 @import '@memoflow/app-vue/style.css';
 @import '@memoflow/schedule-ui/style.css';
+@import '@memoflow/ai-ui/style.css';
+@import '@memoflow/goal-ui/style.css';
+@import '@memoflow/task-ui/style.css';
+@import '@memoflow/notification-ui/style.css';
+@import '@memoflow/repository-ui/style.css';
