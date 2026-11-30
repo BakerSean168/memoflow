@@ -7,7 +7,7 @@
  * T3-parity projection and record the row/group result.
  */
 import { describe, expect, it } from 'vitest';
-import { deriveMessagesTimelineRows, type MessagesTimelineRow } from './MessagesTimeline.logic';
+import { deriveMessagesTimelineRows, type MessagesTimelineRow } from './messages-timeline.logic';
 import type { TimelineEntry } from './types';
 
 const RUN = 'turn_1150';

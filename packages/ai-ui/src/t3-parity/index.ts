@@ -1,2 +1,2 @@
 export * from './types';
-export * from './MessagesTimeline.logic';
+export * from './messages-timeline.logic';

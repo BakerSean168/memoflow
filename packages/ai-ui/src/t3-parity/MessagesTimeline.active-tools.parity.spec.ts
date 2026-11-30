@@ -7,7 +7,7 @@ import {
   deriveMessagesTimelineRows,
   liveWorkEntryLabel,
   workEntryDisplayLabel,
-} from './MessagesTimeline.logic';
+} from './messages-timeline.logic';
 import type { TimelineEntry, WorkLogEntry } from './types';
 
 describe('long active tool groups', () => {

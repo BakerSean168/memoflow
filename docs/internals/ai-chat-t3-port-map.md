@@ -769,6 +769,7 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+
 ## 八、#1165 P3 切片 A：时间线投影逻辑移植（dev 侧）
 
 本节记录 P3 第一刀：只移植 T3 时间线**投影逻辑**及其逻辑测试，不接线、不删旧投影。生产组件仍走 `agentActivity.ts`，因此 F1 的可见排版与 X09–X19 的退出状态不变；本模块是后续唯一投影的候选实现，不是已接管证据。
@@ -779,7 +780,7 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 - T3 固定参照：`59c38681cac474c9e627559c501ee8d7d59e6ed5`；三个参照文件 sha256 与任务词一致（`d3efc1b3…`、`b8d9895b…`、`dc09273e…`）。
 - 新增模块：`packages/ai-ui/src/t3-parity/`
   - `types.ts`：投影读取的 T3 条目/行模型（裁剪到实际字段）。
-  - `MessagesTimeline.logic.ts`：fold、分组、排序、active tools 的逐函数移植。
+  - `messages-timeline.logic.ts`：fold、分组、排序、active tools 的逐函数移植（目标文件名按仓库 file-naming 治理改为 kebab-case，上游原名 MessagesTimeline.logic.ts）。
   - `MessagesTimeline.logic.parity.spec.ts`、`MessagesTimeline.active-tools.parity.spec.ts`：上游逻辑测试。
   - `baseline-trace.parity.spec.ts`：账本基线 research trace 的跨边界检查。
   - `UPSTREAM.md`：固定 SHA、三个源文件 sha256、MIT 许可与移植范围。

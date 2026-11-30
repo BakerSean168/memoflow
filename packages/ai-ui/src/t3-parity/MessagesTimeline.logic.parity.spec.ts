@@ -12,7 +12,7 @@ import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
   type MessagesTimelineRow,
-} from './MessagesTimeline.logic';
+} from './messages-timeline.logic';
 import type { ChatMessage, TimelineEntry } from './types';
 
 function message(
