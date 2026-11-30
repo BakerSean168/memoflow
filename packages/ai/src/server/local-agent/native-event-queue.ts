@@ -21,9 +21,9 @@ export class NativeEventQueue implements AsyncIterable<NativeAgentEvent> {
   }
   async *[Symbol.asyncIterator](): AsyncGenerator<NativeAgentEvent> {
     for (;;) {
-      if (this.error) throw this.error;
       const event = this.events.shift();
       if (event) yield event;
+      else if (this.error) throw this.error;
       else if (this.ended) return;
       else
         await new Promise<void>((resolve) => {

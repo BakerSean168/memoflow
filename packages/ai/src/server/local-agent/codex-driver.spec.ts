@@ -560,7 +560,7 @@ describe('Codex native driver', () => {
     const started = events.flatMap((event) => (event.type === 'item.started' ? [event.item] : []));
     expect(started.map((item) => item.itemId)).toEqual([
       'msg_1150_commentary_1',
-      'rs_1150_plan',
+      JSON.stringify(['0190aaaa-0000-7000-8000-000000000101', 'rs_1150_plan', 'summary', 0]),
       'ws_1150_search_1',
       'msg_1150_commentary_2',
       'ws_1150_search_2',
@@ -590,9 +590,11 @@ describe('Codex native driver', () => {
       status: 'completed',
       text: '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
     });
-    expect(byId.get('rs_1150_plan')?.text).toBe(
-      '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
-    );
+    expect(
+      byId.get(
+        JSON.stringify(['0190aaaa-0000-7000-8000-000000000101', 'rs_1150_plan', 'summary', 0]),
+      )?.text,
+    ).toBe('**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。');
     expect(byId.get('msg_1150_partial')?.phase).toBe('partial_answer');
     const final = byId.get('msg_1150_final');
     expect(final).toMatchObject({ kind: 'assistant_text', phase: 'final_answer' });

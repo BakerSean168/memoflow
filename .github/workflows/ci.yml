@@ -457,7 +457,6 @@ jobs:
           # Only shards executing visual comparisons need this prerequisite.
           # Avoid the runner mirror list repeatedly retrying an unreachable Azure mirror.
           fonts_sources="$RUNNER_TEMP/visual-fonts.list"
-          printf '%s\n' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble main universe' > "$fonts_sources"
           apt_options=(
             -o "Dir::Etc::sourcelist=$fonts_sources"
             -o 'Dir::Etc::sourceparts=-'
@@ -466,8 +465,26 @@ jobs:
             -o 'Acquire::https::Timeout=30'
             -o 'APT::Update::Error-Mode=any'
           )
-          sudo apt-get "${apt_options[@]}" update
-          sudo apt-get "${apt_options[@]}" install --yes --no-install-recommends fonts-noto-cjk=1:20230817+repack1-3 fonts-wqy-zenhei=0.9.45-8
+          font_mirrors=(
+            https://archive.ubuntu.com/ubuntu
+            https://us.archive.ubuntu.com/ubuntu
+            https://mirrors.aliyun.com/ubuntu
+          )
+          retry_delays=(10 20 40 60)
+          for attempt in {1..5}; do
+            mirror="${font_mirrors[$(((attempt - 1) % ${#font_mirrors[@]}))]}"
+            printf '%s\n' "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $mirror noble main universe" > "$fonts_sources"
+            echo "Visual fonts attempt $attempt/5: $mirror"
+            if sudo apt-get "${apt_options[@]}" update &&
+              sudo apt-get "${apt_options[@]}" install --yes --no-install-recommends fonts-noto-cjk=1:20230817+repack1-3 fonts-wqy-zenhei=0.9.45-8; then
+              break
+            fi
+            if (( attempt == 5 )); then
+              echo "::error::Visual font provisioning failed after five attempts."
+              exit 1
+            fi
+            sleep "${retry_delays[$((attempt - 1))]}"
+          done
           fc-cache -f
           dpkg-query -W -f='${Package} ${Version}\n' fonts-noto-cjk fonts-wqy-zenhei
           font_family=$(fc-match -f '%{family}' 'Inter:lang=zh-cn')

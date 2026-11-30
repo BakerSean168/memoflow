@@ -10,6 +10,25 @@ export class NativeItemStream extends NativeEventQueue {
   private text?: NativeAgentItem;
   private readonly tools = new Map<string, NativeAgentItem>();
 
+  override async *[Symbol.asyncIterator](): AsyncGenerator<NativeAgentEvent> {
+    try {
+      yield* super[Symbol.asyncIterator]();
+    } catch (error) {
+      // Match upstream terminalizeRunningCommandItems: settle items before failure.
+      // Yield directly so a full bounded transport queue cannot drop settlement.
+      if (this.text) {
+        yield { type: 'item.completed', item: { ...this.text, status: 'failed' } };
+        this.text = undefined;
+      }
+      for (const item of this.tools.values()) {
+        if (item.status !== 'running') continue;
+        item.status = 'failed';
+        yield { type: 'item.completed', item: { ...item } };
+      }
+      throw error;
+    }
+  }
+
   finishText(status: NativeAgentItem['status'] = 'completed') {
     if (!this.text) return;
     super.push({ type: 'item.completed', item: { ...this.text, status } });
