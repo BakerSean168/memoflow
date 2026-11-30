@@ -6,7 +6,7 @@
  */
 export interface ThreadFindEntry {
   readonly rowId: string;
-  readonly turnKey: string | null;
+  readonly runId: string | null;
   readonly groupId: string | null;
   readonly texts: readonly string[];
 }
@@ -14,7 +14,7 @@ export interface ThreadFindEntry {
 export interface ThreadFindMatch {
   readonly rowId: string;
   readonly occurrence: number;
-  readonly turnKey: string | null;
+  readonly runId: string | null;
   readonly groupId: string | null;
 }
 
@@ -66,7 +66,7 @@ export function collectThreadFindMatches(
         matches.push({
           rowId: entry.rowId,
           occurrence: occurrence + offset,
-          turnKey: entry.turnKey,
+          runId: entry.runId,
           groupId: entry.groupId,
         });
       }

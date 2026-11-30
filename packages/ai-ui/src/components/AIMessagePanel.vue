@@ -60,7 +60,7 @@
         <div class="flex w-full min-w-0 flex-col">
           <template v-for="row in timelineRows" :key="row.id">
             <article
-              v-if="row.kind === 'user-message'"
+              v-if="isUserRow(row)"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
               class="@container group/message mt-6 flex w-full min-w-0 flex-col items-end gap-1 first:mt-0"
@@ -68,20 +68,20 @@
             >
               <!-- T3 Code renders user media above the bubble as its own shape. -->
               <div
-                v-if="rowImageAttachments(row).length"
+                v-if="rowImageAttachments(userRowItem(row)).length"
                 class="flex max-w-4/5 min-w-0 justify-end"
                 data-testid="ai-message-images"
               >
                 <div
                   class="grid gap-1"
                   :class="
-                    rowImageAttachments(row).length === 1
+                    rowImageAttachments(userRowItem(row)).length === 1
                       ? 'w-fit max-w-full grid-cols-1'
                       : 'w-80 max-w-full grid-cols-2'
                   "
                 >
                   <div
-                    v-for="(attachment, attachmentIndex) in rowImageAttachments(row)"
+                    v-for="(attachment, attachmentIndex) in rowImageAttachments(userRowItem(row))"
                     :key="`${row.id}:image:${attachmentIndex}`"
                     class="overflow-hidden rounded-2xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised))]"
                   >
@@ -90,7 +90,7 @@
                       :alt="attachment.filename || ''"
                       class="block transform-gpu object-contain"
                       :class="
-                        rowImageAttachments(row).length === 1
+                        rowImageAttachments(userRowItem(row)).length === 1
                           ? 'h-48 w-auto max-w-full min-w-24'
                           : 'aspect-[4/3] size-full object-cover'
                       "
@@ -102,7 +102,9 @@
                 </div>
               </div>
               <div
-                v-if="row.item.content.trim() || rowFileAttachments(row).length"
+                v-if="
+                  userRowItem(row).content.trim() || rowFileAttachments(userRowItem(row)).length
+                "
                 class="relative max-w-4/5 min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
                 :class="[
                   aiUiHost.semanticElevationClass('raised'),
@@ -111,9 +113,12 @@
                 ]"
               >
                 <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.you') }}</h3>
-                <div v-if="rowFileAttachments(row).length" class="mb-2 flex flex-wrap gap-1.5">
+                <div
+                  v-if="rowFileAttachments(userRowItem(row)).length"
+                  class="mb-2 flex flex-wrap gap-1.5"
+                >
                   <span
-                    v-for="(attachment, attachmentIndex) in rowFileAttachments(row)"
+                    v-for="(attachment, attachmentIndex) in rowFileAttachments(userRowItem(row))"
                     :key="`${row.id}:attachment:${attachmentIndex}`"
                     class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-[hsl(var(--surface-overlay)/0.72)] px-2 py-1 text-[11px] leading-5 text-[hsl(var(--foreground-muted))] sm:max-w-[15rem]"
                     data-testid="ai-message-attachment"
@@ -129,8 +134,8 @@
                   </span>
                 </div>
                 <AIUserMessageContent
-                  v-if="row.item.content.trim()"
-                  :content="row.item.content"
+                  v-if="userRowItem(row).content.trim()"
+                  :content="userRowItem(row).content"
                   :find-active="findOpen && !!findQuery.trim()"
                 />
                 <!-- T3 Code floats user actions beside grouped bubbles on wide, fine-pointer lanes. -->
@@ -140,30 +145,30 @@
                   data-testid="ai-user-message-meta-float"
                 >
                   <AIUserMessageActions
-                    :content="row.item.content"
-                    :created-at="row.item.createdAt"
+                    :content="userRowItem(row).content"
+                    :created-at="userRowItem(row).createdAt"
                   />
                 </div>
               </div>
               <!-- T3 Code: timestamp, copy and copy prompt link share one hover-revealed row. -->
               <div
-                v-if="row.item.createdAt !== undefined || row.item.content.trim()"
+                v-if="userRowItem(row).createdAt !== undefined || userRowItem(row).content.trim()"
                 class="flex max-w-4/5 flex-wrap items-center justify-end pe-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/message:opacity-100"
                 :class="row.groupedWithNext ? '@min-[37rem]:pointer-fine:hidden' : ''"
                 data-testid="ai-user-message-meta"
               >
                 <AIUserMessageActions
-                  :content="row.item.content"
-                  :created-at="row.item.createdAt"
+                  :content="userRowItem(row).content"
+                  :created-at="userRowItem(row).createdAt"
                 />
               </div>
             </article>
 
             <article
-              v-else-if="row.kind === 'assistant-message'"
+              v-else-if="isAssistantRow(row)"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
-              :data-streaming="row.item.status === 'generating'"
+              :data-streaming="assistantRowItem(row).status === 'generating'"
               class="mt-3 flex w-full min-w-0 first:mt-0"
             >
               <div class="flex w-full min-w-0 items-start">
@@ -171,7 +176,7 @@
                   <!-- T3 Code names the author for screen readers only; no avatar block. -->
                   <h3 class="sr-only select-none">{{ t('aiAssistant.dialogs.chat.assistant') }}</h3>
                   <AILocalRequestCard
-                    v-for="request in (row.item.nativeRequests ?? []).filter(
+                    v-for="request in (assistantRowItem(row).nativeRequests ?? []).filter(
                       (request) => request.request.type === 'permission',
                     )"
                     :key="request.request.requestId"
@@ -179,7 +184,7 @@
                     @respond="$emit('native-response', request, $event)"
                   />
                   <Teleport
-                    v-for="request in (row.item.nativeRequests ?? []).filter(
+                    v-for="request in (assistantRowItem(row).nativeRequests ?? []).filter(
                       (request) => request.request.type === 'user_input',
                     )"
                     :key="request.request.requestId"
@@ -192,7 +197,7 @@
                     />
                   </Teleport>
                   <AIComposerPendingUserInput
-                    v-for="request in row.item.askUserRequests ?? []"
+                    v-for="request in assistantRowItem(row).askUserRequests ?? []"
                     :key="`${request.runId}:${request.toolCallId}`"
                     :request="request"
                     :target="pendingUserInputTarget"
@@ -202,56 +207,62 @@
                   />
                   <AIMessageContent
                     data-thread-find-text
-                    v-if="row.item.content.trim()"
+                    v-if="assistantRowItem(row).content.trim()"
                     :content="
-                      row.item.workflowInterruption
-                        ? getGoalWorkflowInterruptionMessage(row.item.workflowInterruption, t)
-                        : row.item.content
+                      assistantRowItem(row).workflowInterruption
+                        ? getGoalWorkflowInterruptionMessage(
+                            assistantRowItem(row).workflowInterruption,
+                            t,
+                          )
+                        : assistantRowItem(row).content
                     "
-                    :muted="row.item.status === 'interrupted'"
+                    :muted="assistantRowItem(row).status === 'interrupted'"
                     v-bind="
-                      row.item.status === 'interrupted'
+                      assistantRowItem(row).status === 'interrupted'
                         ? {
                             role: 'status',
                             'data-testid': 'ai-workflow-interruption',
                           }
                         : {}
                     "
-                    :generating="row.item.status === 'generating'"
+                    :generating="assistantRowItem(row).status === 'generating'"
                   />
                   <p
-                    v-if="row.item.status === 'error'"
+                    v-if="assistantRowItem(row).status === 'error'"
                     class="mt-2 break-words text-xs text-destructive"
                     role="alert"
                   >
-                    {{ getMessageStatusLabel(row.item) }}
+                    {{ getMessageStatusLabel(assistantRowItem(row)) }}
                   </p>
                   <div
                     v-if="
-                      row.item.status !== 'generating' &&
-                      (row.item.content.trim() || assistantStatus(row))
+                      assistantRowItem(row).status !== 'generating' &&
+                      (assistantRowItem(row).content.trim() ||
+                        assistantStatus(assistantRowItem(row)))
                     "
                     class="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
                     :class="
-                      copiedMessageId === row.id || assistantStatus(row)
+                      copiedMessageId === row.id || assistantStatus(assistantRowItem(row))
                         ? 'opacity-100'
                         : 'opacity-0'
                     "
                     data-testid="ai-message-actions"
                   >
                     <span
-                      v-if="assistantStatus(row)"
+                      v-if="assistantStatus(assistantRowItem(row))"
                       class="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-4"
                       :class="
-                        aiUiHost.semanticToneStatusClass(assistantStatus(row)?.tone ?? 'muted')
+                        aiUiHost.semanticToneStatusClass(
+                          assistantStatus(assistantRowItem(row))?.tone ?? 'muted',
+                        )
                       "
-                      :data-status="row.item.status"
+                      :data-status="assistantRowItem(row).status"
                       data-testid="ai-assistant-status-badge"
                     >
-                      {{ assistantStatus(row)?.label }}
+                      {{ assistantStatus(assistantRowItem(row))?.label }}
                     </span>
                     <Button
-                      v-if="row.item.content.trim()"
+                      v-if="assistantRowItem(row).content.trim()"
                       type="button"
                       variant="ghost"
                       size="icon-xs"
@@ -267,18 +278,18 @@
                           : t('aiAssistant.chatPage.message.copy')
                       "
                       data-testid="ai-message-copy"
-                      @click="copyMessage(row.id, row.item.content)"
+                      @click="copyMessage(row.id, assistantRowItem(row).content)"
                     >
                       <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
                       <Copy v-else class="h-3.5 w-3.5" />
                     </Button>
                     <span
-                      v-if="row.item.createdAt !== undefined"
+                      v-if="assistantRowItem(row).createdAt !== undefined"
                       class="whitespace-nowrap text-muted-foreground"
-                      :title="formatMessageTimestampTooltip(row.item.createdAt)"
+                      :title="formatMessageTimestampTooltip(assistantRowItem(row).createdAt)"
                       data-testid="ai-message-time"
                     >
-                      {{ formatMessageTimestamp(row.item.createdAt) }}
+                      {{ formatMessageTimestamp(assistantRowItem(row).createdAt) }}
                     </span>
                   </div>
                 </div>
@@ -288,11 +299,12 @@
             <AIActivityTimeline
               v-else
               :rows="[row]"
+              :context="timelineBoundary"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
-              :data-streaming="row.kind === 'working' ? row.turn.isActive : undefined"
+              :data-streaming="row.kind === 'working' ? liveStreaming : undefined"
               :class="activityRowSpacing(row)"
-              @toggle-turn="toggleTurn"
+              @toggle-run="toggleRun"
               @toggle-work-group="toggleWorkGroup"
               @tool-decision="onToolDecision"
             />
@@ -497,12 +509,13 @@ import AIMessageContent from './AIMessageContent.vue';
 import AIUserMessageActions from './AIUserMessageActions.vue';
 import AIUserMessageContent from './AIUserMessageContent.vue';
 import AIActivityTimeline from './AIActivityTimeline.vue';
+import { getItemRunTiming, runTimingProjectionRevision } from '../composables/agentActivity';
 import {
-  deriveChatTimelineRows,
-  runTimingProjectionRevision,
-  type ChatTimelineRow,
-  type UserMessageTimelineRow,
-} from '../composables/agentActivity';
+  createParityResolver,
+  deriveChatTimelineRowsFromItems,
+  type ChatTimelineBoundary,
+} from '../t3-parity/chat-items-to-timeline';
+import type { MessagesTimelineRow } from '../t3-parity/types';
 import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
 import {
   getToolLocaleKey,
@@ -592,7 +605,7 @@ onBeforeUnmount(() => {
 
 defineExpose({ viewport, openFind, closeFind });
 
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 
 const firstPendingQuestion = computed(() =>
   props.timeline
@@ -608,10 +621,8 @@ const { getMessageStatusLabel, formatMessageTimestamp, formatMessageTimestampToo
  * terminal status otherwise. MemoFlow maps those states onto its semantic tones
  * and reuses the B2 interrupted wording.
  */
-function assistantStatus(row: {
-  item: ChatItem;
-}): { tone: 'destructive' | 'muted'; label: string } | null {
-  switch (row.item.status) {
+function assistantStatus(item: ChatItem): { tone: 'destructive' | 'muted'; label: string } | null {
+  switch (item.status) {
     case 'error':
       return { tone: 'destructive', label: t('aiAssistant.activity.error') };
     case 'aborted':
@@ -627,51 +638,35 @@ function assistantStatus(row: {
  * T3 Code renders image attachments as media, not as file chips. Only the live
  * turn carries `previewDataUrl`; persisted history has metadata alone.
  */
-function rowImageAttachments(row: UserMessageTimelineRow): ChatAttachmentView[] {
-  return (row.item.attachments ?? []).filter(
+function rowImageAttachments(item: ChatItem): ChatAttachmentView[] {
+  return (item.attachments ?? []).filter(
     (attachment) => attachment.mediaType.startsWith('image/') && Boolean(attachment.previewDataUrl),
   );
 }
 
-function rowFileAttachments(row: UserMessageTimelineRow): ChatAttachmentView[] {
-  return (row.item.attachments ?? []).filter(
+function rowFileAttachments(item: ChatItem): ChatAttachmentView[] {
+  return (item.attachments ?? []).filter(
     (attachment) => !(attachment.mediaType.startsWith('image/') && attachment.previewDataUrl),
   );
 }
-const expandedTurnKeys = ref(new Set<string>());
-const collapsedTurnKeys = ref(new Set<string>());
+const expandedRunIds = ref(new Set<string>());
 const expandedWorkGroupIds = ref(new Set<string>());
-const collapsedWorkGroupIds = ref(new Set<string>());
 
-function toggleTurn(turnKey: string, currentlyExpanded: boolean) {
+function toggleRun(runId: string, currentlyExpanded: boolean) {
   preserveTimelineDisclosure(viewport.value, () => {
-    const nextExpanded = new Set(expandedTurnKeys.value);
-    const nextCollapsed = new Set(collapsedTurnKeys.value);
-    if (currentlyExpanded) {
-      nextExpanded.delete(turnKey);
-      nextCollapsed.add(turnKey);
-    } else {
-      nextCollapsed.delete(turnKey);
-      nextExpanded.add(turnKey);
-    }
-    expandedTurnKeys.value = nextExpanded;
-    collapsedTurnKeys.value = nextCollapsed;
+    const next = new Set(expandedRunIds.value);
+    if (currentlyExpanded) next.delete(runId);
+    else next.add(runId);
+    expandedRunIds.value = next;
   });
 }
 
 function toggleWorkGroup(groupId: string, currentlyExpanded: boolean) {
   preserveTimelineDisclosure(viewport.value, () => {
-    const nextExpanded = new Set(expandedWorkGroupIds.value);
-    const nextCollapsed = new Set(collapsedWorkGroupIds.value);
-    if (currentlyExpanded) {
-      nextExpanded.delete(groupId);
-      nextCollapsed.add(groupId);
-    } else {
-      nextCollapsed.delete(groupId);
-      nextExpanded.add(groupId);
-    }
-    expandedWorkGroupIds.value = nextExpanded;
-    collapsedWorkGroupIds.value = nextCollapsed;
+    const next = new Set(expandedWorkGroupIds.value);
+    if (currentlyExpanded) next.delete(groupId);
+    else next.add(groupId);
+    expandedWorkGroupIds.value = next;
   });
 }
 
@@ -684,16 +679,12 @@ function onToolDecision(approval: ChatToolApproval, decision: 'approve' | 'decli
  * block spacing while work/fold rows sit tight against the message they belong
  * to. Expressed on MemoFlow's Tailwind scale, not T3's raw values.
  */
-function activityRowSpacing(row: ChatTimelineRow): string {
+function activityRowSpacing(row: MessagesTimelineRow): string {
   switch (row.kind) {
     case 'turn-fold':
-    case 'turn-status':
-    case 'approval':
+    case 'attempt-fold':
+    case 'context-compaction':
       return 'mt-3 first:mt-0';
-    case 'assistant-meta':
-      return 'mt-1 first:mt-0';
-    case 'system-divider':
-      return 'my-4 first:mt-0';
     default:
       return 'mt-1.5 first:mt-0';
   }
@@ -704,49 +695,93 @@ const findOpen = ref(false);
 const findQuery = ref('');
 const findIndex = ref(0);
 const findInput = ref<InstanceType<typeof Input> | null>(null);
-const findExpandedTurns = ref(new Set<string>());
+const findExpandedRuns = ref(new Set<string>());
 const findExpandedGroups = ref(new Set<string>());
-const findEntries = computed<ThreadFindEntry[]>(() => {
-  const base = deriveChatTimelineRows({ timeline: props.timeline });
-  const turns = new Set(
-    base.flatMap((row) => ('turnKey' in row && row.turnKey ? [row.turnKey] : [])),
+const parityResolver = computed(() =>
+  createParityResolver({
+    t: (key, params) => (params ? t(key, params) : t(key)),
+    te,
+    isZh: locale.value.toLowerCase().startsWith('zh'),
+  }),
+);
+
+function projectRows(options: {
+  expandedRunIds?: ReadonlySet<string>;
+  expandedWorkGroupIds?: ReadonlySet<string>;
+}) {
+  return deriveChatTimelineRowsFromItems(
+    { timeline: props.timeline, getRunTiming: getItemRunTiming },
+    {
+      ...(options.expandedRunIds ? { expandedRunIds: options.expandedRunIds } : {}),
+      ...(options.expandedWorkGroupIds
+        ? { expandedWorkGroupIds: options.expandedWorkGroupIds }
+        : {}),
+      resolve: parityResolver.value,
+    },
   );
-  const expanded = deriveChatTimelineRows({ timeline: props.timeline, expandedTurnKeys: turns });
-  const groups = new Set(expanded.flatMap((row) => ('groupId' in row ? [row.groupId] : [])));
-  const all = deriveChatTimelineRows({
-    timeline: props.timeline,
-    expandedTurnKeys: turns,
-    expandedWorkGroupIds: groups,
-  });
-  return all.flatMap((row) => {
+}
+
+function workEntryFindText(entry: { label: string; toolTitle?: string }): string[] {
+  const name = entry.toolTitle || entry.label;
+  if (!name) return [];
+  const key = `aiAssistant.activity.toolNames.${name}`;
+  return [te(key) ? t(key) : name];
+}
+
+const findEntries = computed<ThreadFindEntry[]>(() => {
+  const first = projectRows({});
+  const runs = new Set(
+    first.rows.flatMap((row) =>
+      row.kind === 'turn-fold' || row.kind === 'attempt-fold' ? [row.runId] : [],
+    ),
+  );
+  const second = projectRows({ expandedRunIds: runs });
+  const groups = new Set(
+    second.rows.flatMap((row) => ('groupId' in row && row.groupId ? [row.groupId] : [])),
+  );
+  const all = projectRows({ expandedRunIds: runs, expandedWorkGroupIds: groups });
+  return all.rows.flatMap((row) => {
     let texts: string[] = [];
-    if (row.kind === 'user-message') texts = [row.item.content];
-    if (row.kind === 'assistant-message') {
-      const scope = document.createElement('div');
-      scope.setAttribute('data-thread-find-text', '');
-      scope.innerHTML = renderChatMarkdown(row.item.content, {
-        copyCode: '',
-        copyTable: '',
-        copied: '',
-        details: '',
-        showCode: '',
-        showDiagram: '',
-        mermaidError: '',
-      });
-      scope.querySelectorAll('button, svg, script, style').forEach((node) => node.remove());
-      texts = [scope.textContent ?? ''];
+    if (row.kind === 'message') {
+      if (row.message.role === 'user') texts = [row.message.text];
+      else if (row.message.text.trim()) {
+        const scope = document.createElement('div');
+        scope.setAttribute('data-thread-find-text', '');
+        scope.innerHTML = renderChatMarkdown(row.message.text, {
+          copyCode: '',
+          copyTable: '',
+          copied: '',
+          details: '',
+          showCode: '',
+          showDiagram: '',
+          mermaidError: '',
+        });
+        scope.querySelectorAll('button, svg, script, style').forEach((node) => node.remove());
+        texts = [scope.textContent ?? ''];
+      }
     }
-    if (row.kind === 'work')
-      texts = row.groupedEntries.map((call) => {
-        const key = `aiAssistant.chatPage.tools.capabilities.${call.name}`;
-        return call.builtin && te(key) ? t(key) : call.name;
-      });
+    if (row.kind === 'work') texts = row.groupedEntries.flatMap(workEntryFindText);
+    if (row.kind === 'work-live') texts = workEntryFindText(row.entry);
+    if (row.kind === 'work-toggle') texts = [row.summary];
+    const workRunId =
+      row.kind === 'work'
+        ? (row.groupedEntries[0]?.runId ?? null)
+        : row.kind === 'work-live'
+          ? (row.entry.runId ?? null)
+          : null;
+    const groupId =
+      'groupId' in row && row.groupId
+        ? row.groupId
+        : row.kind === 'work' && row.id.endsWith(':details')
+          ? row.id.slice(0, -':details'.length)
+          : null;
     return texts.length
       ? [
           {
             rowId: row.id,
-            turnKey: 'turnKey' in row ? row.turnKey : 'turn' in row ? row.turn.turnKey : null,
-            groupId: 'groupId' in row ? row.groupId : null,
+            runId:
+              row.kind === 'message' ? row.message.runId : 'runId' in row ? row.runId : workRunId,
+            groupId,
             texts,
           },
         ]
@@ -760,7 +795,7 @@ let findGeneration = 0;
 async function revealFind() {
   const generation = ++findGeneration;
   const match = findMatches.value[findIndex.value];
-  findExpandedTurns.value = new Set(match?.turnKey ? [match.turnKey] : []);
+  findExpandedRuns.value = new Set(match?.runId ? [match.runId] : []);
   findExpandedGroups.value = new Set(match?.groupId ? [match.groupId] : []);
   await nextTick();
   if (generation !== findGeneration || !viewport.value || !findOpen.value) return;
@@ -795,7 +830,7 @@ function closeFind() {
   findGeneration++;
   findOpen.value = false;
   findQuery.value = '';
-  findExpandedTurns.value = new Set();
+  findExpandedRuns.value = new Set();
   findExpandedGroups.value = new Set();
   clearThreadFindHighlights();
 }
@@ -841,20 +876,43 @@ watch(
   { flush: 'post' },
 );
 
-const timelineRows = computed(() => {
+const timelineProjection = computed(() => {
   void runTimingProjectionRevision.value;
-  return deriveChatTimelineRows({
-    timeline: props.timeline,
-    expandedTurnKeys: new Set([...expandedTurnKeys.value, ...findExpandedTurns.value]),
-    collapsedTurnKeys: new Set(
-      [...collapsedTurnKeys.value].filter((key) => !findExpandedTurns.value.has(key)),
-    ),
+  return projectRows({
+    expandedRunIds: new Set([...expandedRunIds.value, ...findExpandedRuns.value]),
     expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
-    collapsedWorkGroupIds: new Set(
-      [...collapsedWorkGroupIds.value].filter((key) => !findExpandedGroups.value.has(key)),
-    ),
   });
 });
+
+const timelineRows = computed(() => timelineProjection.value.rows);
+const timelineBoundary = computed<ChatTimelineBoundary>(() => timelineProjection.value.boundary);
+
+const liveStreaming = computed(() => {
+  const boundary = timelineBoundary.value;
+  return boundary.isWorking && boundary.phase !== 'waiting';
+});
+
+function isUserRow(
+  row: MessagesTimelineRow,
+): row is Extract<MessagesTimelineRow, { kind: 'message' }> {
+  return row.kind === 'message' && row.message.role === 'user';
+}
+
+function isAssistantRow(
+  row: MessagesTimelineRow,
+): row is Extract<MessagesTimelineRow, { kind: 'message' }> {
+  return row.kind === 'message' && row.message.role === 'assistant';
+}
+
+const EMPTY_ITEM: ChatItem = { id: 'empty', role: 'assistant', content: '', status: 'success' };
+
+function userRowItem(row: { id: string }): ChatItem {
+  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+}
+
+function assistantRowItem(row: { id: string }): ChatItem {
+  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+}
 </script>
 
 <style>

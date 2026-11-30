@@ -3,9 +3,9 @@
  * `apps/web/src/components/chat/MessagesTimeline.logic.ts` at
  * `59c38681cac474c9e627559c501ee8d7d59e6ed5`.
  *
- * This is the single T3-parity projection seam intended to replace the
- * native/legacy branches in `agentActivity.ts` in P2/P3. The module is pure and
- * independently importable; no component consumes it yet.
+ * This is the single timeline projection: `chat-items-to-timeline.ts` adapts
+ * MemoFlow's canonical `ChatItem[]` into these entries, and the timeline
+ * components render the rows. `agentActivity.ts` retains only run timing.
  *
  * Differences from upstream are recorded in
  * `docs/internals/ai-chat-t3-port-map.md` (§8) and `UPSTREAM.md` next to this

@@ -115,6 +115,9 @@ describe('AIActivityTimeline', () => {
     expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="ai-work-entry"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    // T3 nests the tool group inside the expanded turn, so the group discloses next.
+    expect(wrapper.get('[data-testid="ai-work-group-toggle"]').text()).toContain('3 tool calls');
+    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
     expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(3);
     expect(wrapper.findAll('[data-testid="ai-work-timestamp"]')).toHaveLength(3);
     for (const row of wrapper.findAll('[data-testid="ai-work-entry"]')) await row.trigger('click');
@@ -168,6 +171,7 @@ describe('AIActivityTimeline', () => {
     );
     expect(wrapper.find('[data-testid="ai-work-detail"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
     const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
     expect(entries).toHaveLength(2);
     expect(entries[0]!.text()).toContain('Thought');
@@ -266,6 +270,7 @@ describe('AIActivityTimeline', () => {
     expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
     const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
     expect(entries.map((entry) => entry.get('[data-thread-find-text]').text())).toEqual([
       'Thought',
@@ -415,7 +420,7 @@ describe('AIActivityTimeline', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('shows concurrent tools, opens failures for inspection and retains actual results on replay', async () => {
+  it('shows concurrent tools behind the live work group and retains the failure on replay', async () => {
     const wrapper = render({
       ...item,
       nativeActivities: [
@@ -423,20 +428,22 @@ describe('AIActivityTimeline', () => {
         { toolCallId: '2', label: 'search', state: 'failed' },
       ],
     });
-    expect(wrapper.get('[data-testid="ai-tool-activity"]').text()).toContain(
-      'Running commandExecution',
-    );
-    const toggle = wrapper.get('[data-testid="ai-tool-activity"] button');
-    expect(toggle.attributes('aria-expanded')).toBe('true');
-    expect(toggle.classes().join(' ')).toContain('focus-visible:');
-    const history = wrapper.get('[data-testid="ai-agent-history"]');
-    expect(history.text()).toContain('Failed to search search');
+    // T3 keeps the run live on its latest running tool while the failed sibling
+    // waits behind the same group disclosure.
+    const live = wrapper.get('[data-testid="ai-tool-activity"]');
+    expect(live.text()).toContain('Running commandExecution');
     expect(wrapper.get('[data-testid="ai-agent-recovery"]').text()).toContain('send a new message');
+    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
+    const history = wrapper.get('[data-testid="ai-agent-history"]');
+    expect(history.text()).toContain('Running commandExecution');
+    expect(history.text()).toContain('Failed to search search');
 
     await wrapper.setProps({
       item: { ...wrapper.props('item'), status: 'success' },
     });
     expect(wrapper.find('[data-testid="ai-tool-activity"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+    // The group opened above keeps its disclosure state across the settle.
     expect(wrapper.get('[data-testid="ai-agent-history"]').text()).toContain(
       'Stopped commandExecution',
     );

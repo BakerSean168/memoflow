@@ -6,12 +6,8 @@ import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantRuntimeEvent, AssistantRuntimeItemView } from '@memoflow/ai-contracts';
 import { useAssistantStream } from './useAssistantStream';
-import {
-  computeRunElapsedMs,
-  deriveChatTimelineRows,
-  getItemRunTiming,
-  projectAgentActivity,
-} from './agentActivity';
+import { computeRunElapsedMs, getItemRunTiming } from './agentActivity';
+import { deriveChatTimelineRowsFromItems } from '../t3-parity/chat-items-to-timeline';
 import { useConversationProjection } from './useConversationProjection';
 import type { ChatModelOption, ChatAskUserRequest, ChatItem } from './types';
 
@@ -178,14 +174,14 @@ describe('useAssistantStream ask_user lifecycle', () => {
         });
         const assistant = timeline.value.find((item) => item.role === 'assistant')!;
         expect(assistant.activityUpdatedAt).toEqual(expect.any(Number));
-        expect(projectAgentActivity(assistant).records[0]).toMatchObject({
-          name: 'commandExecution',
+        expect(assistant.nativeActivities?.[0]).toMatchObject({
+          label: 'commandExecution',
           state,
         });
       }
       handlers.onEvent?.({ ...assistantRunStarted(), type: 'assistant.run.cancelled', data: {} });
       const assistant = timeline.value.find((item) => item.role === 'assistant')!;
-      expect(projectAgentActivity(assistant)).toMatchObject({ active: false, phase: 'cancelled' });
+      expect(assistant.status).toBe('cancelled');
     });
     await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
     expect(timeline.value.find((item) => item.role === 'assistant')?.nativeActivities).toEqual([
@@ -223,9 +219,9 @@ describe('useAssistantStream ask_user lifecycle', () => {
       const assistant = timeline.value.find((item) => item.role === 'assistant')!;
       expect(assistant.content).toBe('');
       expect(assistant.reasoning).toBe('Check **notes** first.');
-      expect(projectAgentActivity(assistant).records).toEqual(
+      expect(assistant.reasoning).toBe('Check **notes** first.');
+      expect(assistant.toolActivities).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ reasoning: 'Check **notes** first.' }),
           expect.objectContaining({ detail: { kind: 'result', resultCount: 0 } }),
         ]),
       );
@@ -274,7 +270,7 @@ describe('useAssistantStream ask_user lifecycle', () => {
     );
     expect(replay.reasoning).toBe('Check **notes** first.');
     expect(replay.reasoningTruncated).toBe(true);
-    expect(projectAgentActivity(replay).records.at(-1)?.detail).toEqual({
+    expect(replay.toolActivities?.at(-1)?.detail).toEqual({
       kind: 'result',
       resultCount: 0,
     });
@@ -472,15 +468,13 @@ describe('useAssistantStream ask_user lifecycle', () => {
     ).toBeUndefined();
     // A reload must reconstruct the exact same ordered row stream: same ids,
     // same fold, same terminal reply — not a merged or re-segmented body.
-    const liveRows = deriveChatTimelineRows({ timeline: [assistant] });
-    const reloadedRows = deriveChatTimelineRows({ timeline: [replay] });
+    const liveRows = deriveChatTimelineRowsFromItems({ timeline: [assistant] }).rows;
+    const reloadedRows = deriveChatTimelineRowsFromItems({ timeline: [replay] }).rows;
     expect(reloadedRows.map((row) => [row.kind, row.id])).toEqual(
       liveRows.map((row) => [row.kind, row.id]),
     );
     expect(
-      reloadedRows
-        .filter((row) => row.kind === 'assistant-message')
-        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+      reloadedRows.filter((row) => row.kind === 'message').map((row) => row.message.text),
     ).toEqual(['Final answer!']);
     host.unmount();
   });
@@ -668,41 +662,44 @@ describe('useAssistantStream ask_user lifecycle', () => {
     );
 
     // Collapsed settled turn: one fold plus the terminal answer, nothing merged.
-    const collapsed = deriveChatTimelineRows({ timeline: [assistant] });
-    expect(collapsed.map((row) => row.kind)).toEqual(['turn-fold', 'assistant-message']);
+    const collapsed = deriveChatTimelineRowsFromItems({ timeline: [assistant] }).rows;
+    expect(collapsed.map((row) => row.kind)).toEqual(['turn-fold', 'message']);
     expect(
-      collapsed
-        .filter((row) => row.kind === 'assistant-message')
-        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+      collapsed.filter((row) => row.kind === 'message').map((row) => row.message.text),
     ).toEqual([texts.final]);
 
     // Expanded turn: provider order, structured tool type and sanitized details.
-    const expanded = deriveChatTimelineRows({
-      timeline: [assistant],
-      expandedTurnKeys: new Set([`run:${RUN_ID}`]),
-    });
-    expect(expanded.map((row) => row.kind)).toEqual([
-      'turn-fold',
-      'assistant-message',
-      'work',
-      'work',
-      'assistant-message',
-      'work',
-      'work',
-      'assistant-message',
-      'assistant-message',
+    const runExpanded = deriveChatTimelineRowsFromItems(
+      { timeline: [assistant] },
+      { expandedRunIds: new Set([RUN_ID]) },
+    ).rows;
+    const workGroupIds = new Set(
+      runExpanded.flatMap((row) => ('groupId' in row && row.groupId ? [row.groupId] : [])),
+    );
+    const expanded = deriveChatTimelineRowsFromItems(
+      { timeline: [assistant] },
+      { expandedRunIds: new Set([RUN_ID]), expandedWorkGroupIds: workGroupIds },
+    ).rows;
+    expect(expanded.filter((row) => row.kind === 'message').map((row) => row.message.text)).toEqual(
+      [texts.commentary1, texts.commentary2, texts.partial, texts.final],
+    );
+    const workEntries = expanded.flatMap((row) => (row.kind === 'work' ? row.groupedEntries : []));
+    expect(workEntries.map((entry) => entry.itemType)).toEqual([
+      'reasoning',
+      'web_search',
+      'web_search',
+      'web_search',
     ]);
-    expect(
-      expanded.flatMap((row) =>
-        row.kind === 'work'
-          ? row.groupedEntries.map((entry) => [entry.itemKind, entry.name, entry.detail ?? null])
-          : [],
-      ),
-    ).toEqual([
-      ['reasoning_summary', '', null],
-      ['web_search', 'web_search', { kind: 'search', query: searches[0]!.query, resultCount: 2 }],
-      ['web_search', 'web_search', { kind: 'search', query: searches[1]!.query, resultCount: 2 }],
-      ['web_search', 'web_search', { kind: 'search', query: searches[2]!.query, resultCount: 2 }],
+    expect(workEntries[0]!.detail).toBe(
+      assistant.items!.find((entry) => entry.kind === 'reasoning_summary')!.content,
+    );
+    expect(workEntries.slice(1).map((entry) => entry.structuredPayload?.['query'])).toEqual([
+      searches[0]!.query,
+      searches[1]!.query,
+      searches[2]!.query,
+    ]);
+    expect(workEntries.slice(1).map((entry) => entry.structuredPayload?.['resultCount'])).toEqual([
+      2, 2, 2,
     ]);
 
     // Reload: the persisted row keeps the same items and the same row stream.
@@ -733,15 +730,13 @@ describe('useAssistantStream ask_user lifecycle', () => {
       0,
     );
     expect(replay.items).toHaveLength(8);
-    const reloaded = deriveChatTimelineRows({ timeline: [replay] });
+    const reloaded = deriveChatTimelineRowsFromItems({ timeline: [replay] }).rows;
     expect(reloaded.map((row) => [row.kind, row.id])).toEqual(
       collapsed.map((row) => [row.kind, row.id]),
     );
-    expect(
-      reloaded
-        .filter((row) => row.kind === 'assistant-message')
-        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
-    ).toEqual([texts.final]);
+    expect(reloaded.filter((row) => row.kind === 'message').map((row) => row.message.text)).toEqual(
+      [texts.final],
+    );
     host.unmount();
   });
 
@@ -773,10 +768,9 @@ describe('useAssistantStream ask_user lifecycle', () => {
     const records = timeline.value.find((item) => item.role === 'assistant')!.toolActivities!;
     expect(records).toHaveLength(256);
     expect(records.at(-1)?.toolCallId).toBe('call-256');
-    expect(
-      projectAgentActivity(timeline.value.find((item) => item.role === 'assistant')!).records[0]
-        ?.reasoning,
-    ).toBe('Keep the thought when tool history reaches its bound.');
+    expect(timeline.value.find((item) => item.role === 'assistant')!.reasoning).toBe(
+      'Keep the thought when tool history reaches its bound.',
+    );
   });
 
   it('keeps cancellation terminal when late deltas and activity arrive', async () => {

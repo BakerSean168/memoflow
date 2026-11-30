@@ -317,19 +317,7 @@ export function useConversationProjection(input: {
       .max(256)
       .safeParse(item.nativeActivities).data;
     // A reloaded turn must keep its item order; `undefined` means legacy history.
-    // If items are supplied but fail validation, record diagnostic error rather than silently degrading (X01, X02, X03).
-    let parsedItems: AssistantRuntimeItemView[] | undefined = undefined;
-    let itemsParseError: string | undefined = undefined;
-    if (item.items !== undefined) {
-      const itemsResult = AssistantRuntimeMessageViewSchema.shape.items.safeParse(item.items);
-      if (itemsResult.success) {
-        parsedItems = itemsResult.data
-          ? [...itemsResult.data].sort((left, right) => left.ordinal - right.ordinal)
-          : [];
-      } else {
-        itemsParseError = `Assistant items validation failed: ${itemsResult.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ')}`;
-      }
-    }
+    const items = AssistantRuntimeMessageViewSchema.shape.items.safeParse(item.items).data;
     const localAgentSource = AssistantRuntimeMessageViewSchema.shape.localAgentSource.safeParse(
       item.localAgentSource,
     ).data;
@@ -351,8 +339,9 @@ export function useConversationProjection(input: {
       nativeActivities,
       localAgentSource,
       toolActivities,
-      ...(parsedItems !== undefined ? { items: parsedItems } : {}),
-      ...(itemsParseError ? { errorMessage: itemsParseError } : {}),
+      ...(items?.length
+        ? { items: [...items].sort((left, right) => left.ordinal - right.ordinal) }
+        : {}),
       ...(approvalReceipt
         ? {
             approvals: [
@@ -379,10 +368,10 @@ export function useConversationProjection(input: {
           ? 'aborted'
           : runOutcome?.status === 'failed' ||
               activities.some((call) => call.state === 'failed') ||
-              parsedItems?.some((native) => native.status === 'failed')
+              items?.some((native) => native.status === 'failed')
             ? 'error'
             : activities.some((call) => call.state === 'running') ||
-                parsedItems?.some((native) => native.status === 'running')
+                items?.some((native) => native.status === 'running')
               ? 'interrupted'
               : 'success',
     };

@@ -1,108 +1,141 @@
 <script setup lang="ts">
 // Work row hierarchy and disclosure adapted from T3 Code TimelineWorkEntryRow (MIT).
+// The row consumes only the T3-parity `WorkLogEntry`; it never re-derives rows.
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Ban, Brain, ChevronRight, CircleAlert, Eye, Loader2, Search, SquarePen, Wrench } from '@lucide/vue';
-import type { AgentActivityRecord } from '../composables/agentActivity';
+import {
+  Ban,
+  Brain,
+  ChevronRight,
+  CircleAlert,
+  Loader2,
+  Search,
+  SquarePen,
+  Wrench,
+} from '@lucide/vue';
 import type { WorkLogEntry } from '../t3-parity/types';
 import { useAIFormatters } from '../composables/useAIFormatters';
 import AIMessageContent from './AIMessageContent.vue';
 
-const props = defineProps<{ entry: AgentActivityRecord | WorkLogEntry; createdAt?: number }>();
+const props = defineProps<{ entry: WorkLogEntry; createdAt?: number }>();
 const { t, te } = useI18n();
 const { formatMessageTimestamp, formatMessageTimestampTooltip } = useAIFormatters();
 const expanded = ref(false);
 
 const state = computed(() => {
-  const e = props.entry as WorkLogEntry & AgentActivityRecord;
-  if (e.toolLifecycleStatus) {
-    return e.toolLifecycleStatus === 'inProgress'
-      ? 'running'
-      : e.toolLifecycleStatus === 'failed'
-        ? 'failed'
-        : e.toolLifecycleStatus === 'declined'
-          ? 'denied'
-          : e.toolLifecycleStatus === 'stopped'
-            ? 'interrupted'
-            : 'completed';
+  switch (props.entry.toolLifecycleStatus) {
+    case 'inProgress':
+      return 'running';
+    case 'failed':
+      return 'failed';
+    case 'declined':
+      return 'denied';
+    case 'stopped':
+      return 'interrupted';
+    default:
+      return 'completed';
   }
-  return e.state ?? 'completed';
 });
 
-const isReasoning = computed(() => {
-  const e = props.entry as WorkLogEntry & AgentActivityRecord;
-  return (
-    e.itemType === 'reasoning' ||
-    e.tone === 'thinking' ||
-    e.reasoning !== undefined ||
-    e.itemKind === 'reasoning_summary'
-  );
+const isReasoning = computed(
+  () => props.entry.itemType === 'reasoning' || props.entry.tone === 'thinking',
+);
+
+const reasoningText = computed(() => (isReasoning.value ? (props.entry.detail ?? '') : ''));
+
+const payload = computed(() => props.entry.structuredPayload ?? null);
+
+const searchQuery = computed(() => {
+  const value = payload.value?.['query'];
+  return typeof value === 'string' ? value : '';
 });
 
-const reasoningText = computed(() => {
-  const e = props.entry as WorkLogEntry & AgentActivityRecord;
-  return e.reasoning || (isReasoning.value ? e.detail : undefined);
+const resultCount = computed(() => {
+  const value = (payload.value?.['resultCount'] ?? payload.value?.['hits'] ?? null) as unknown;
+  return typeof value === 'number' ? value : null;
 });
 
-const hasDetail = computed(() => {
-  const e = props.entry as WorkLogEntry & AgentActivityRecord;
-  return Boolean(
-    reasoningText.value?.trim() ||
-      e.command?.trim() ||
-      (typeof e.detail === 'string' && e.detail.trim()) ||
-      (typeof e.detail === 'object' && e.detail !== null)
-  );
+const changeCount = computed(() => {
+  const value = payload.value?.['changeCount'];
+  return typeof value === 'number' ? value : 0;
 });
 
-const failed = computed(() => state.value === 'failed');
-const timestamp = computed(() => {
-  const e = props.entry as WorkLogEntry & AgentActivityRecord;
-  if (typeof e.createdAt === 'number') return e.createdAt;
-  if (typeof e.createdAt === 'string') {
-    const parsed = Date.parse(e.createdAt);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
-  return props.createdAt;
+const isSearch = computed(
+  () =>
+    props.entry.itemType === 'web_search' ||
+    props.entry.itemType === 'file_search' ||
+    payload.value?.type === 'search',
+);
+
+const isFileChange = computed(
+  () => props.entry.itemType === 'file_change' || payload.value?.type === 'file',
+);
+
+const command = computed(() => {
+  if (props.entry.command?.trim()) return props.entry.command;
+  const value = payload.value?.['command'];
+  return typeof value === 'string' ? value : '';
+});
+
+const ITEM_NAME_ALIASES: Record<string, string> = {
+  command_execution: 'command',
+  mcp_tool_call: 'mcp_tool',
+  dynamic_tool: 'tool',
+  file_search: 'file_search',
+};
+
+const toolName = computed(() => {
+  const entry = props.entry;
+  if (entry.toolTitle?.trim()) return entry.toolTitle.trim();
+  const name = entry.label?.trim() ?? '';
+  const itemKey = entry.itemType
+    ? `aiAssistant.activity.itemNames.${ITEM_NAME_ALIASES[entry.itemType] ?? entry.itemType}`
+    : '';
+  if (name === '') return itemKey && te(itemKey) ? t(itemKey) : '';
+  const nameKey = `aiAssistant.activity.toolNames.${name}`;
+  if (te(nameKey)) return t(nameKey);
+  if (itemKey && (name === entry.itemType || name === 'web_search') && te(itemKey))
+    return t(itemKey);
+  return name;
+});
+
+const action = computed<'read' | 'edit' | 'search' | 'run'>(() => {
+  if (isSearch.value) return 'search';
+  if (isFileChange.value) return 'edit';
+  const name = `${props.entry.label} ${props.entry.toolTitle ?? ''}`;
+  if (/search|query|grep|find/i.test(name)) return 'search';
+  if (/read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(name)) return 'read';
+  if (/edit|write|create|update|delete|patch/i.test(name)) return 'edit';
+  return 'run';
 });
 
 const label = computed(() => {
-  const entry = props.entry as WorkLogEntry & AgentActivityRecord;
   if (isReasoning.value) {
     return t(
       `aiAssistant.activity.${state.value === 'running' ? 'thinking' : state.value === 'failed' ? 'thoughtFailed' : state.value === 'interrupted' ? 'thoughtStopped' : 'thought'}`,
     );
   }
-  if (entry.toolTitle) {
-    return entry.toolTitle;
-  }
-  if (entry.label && entry.label !== 'Tool' && entry.label !== 'Thought') {
-    return entry.label;
-  }
-  const name = entry.name || (entry.itemType as string) || '';
-  const key = `aiAssistant.activity.toolNames.${name}`;
-  const tool =
-    entry.itemKind === 'mcp_tool' || entry.itemKind === 'tool'
-      ? name || t('aiAssistant.activity.itemNames.tool')
-      : entry.itemKind
-        ? t(`aiAssistant.activity.itemNames.${entry.itemKind}`)
-        : entry.builtin && te(key)
-          ? t(key)
-          : name || t('aiAssistant.activity.tool');
-  const action =
-    entry.itemKind === 'web_search' || entry.itemType === 'web_search'
-      ? 'search'
-      : entry.itemKind === 'file_change' || entry.itemType === 'file_change'
-        ? 'edit'
-        : entry.itemKind
-          ? 'run'
-          : /search|query|grep|find/i.test(name)
-            ? 'search'
-            : /read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(name)
-              ? 'read'
-              : /edit|write|create|update|delete|patch/i.test(name)
-                ? 'edit'
-                : 'run';
-  return t(`aiAssistant.activity.verbs.${action}.${state.value}`, { tool });
+  return t(`aiAssistant.activity.verbs.${action.value}.${state.value}`, { tool: toolName.value });
+});
+
+const hasDetail = computed(
+  () =>
+    Boolean(reasoningText.value.trim()) ||
+    Boolean(command.value.trim()) ||
+    Boolean(searchQuery.value) ||
+    resultCount.value !== null ||
+    isFileChange.value ||
+    Boolean(payload.value?.name) ||
+    Boolean(props.entry.detail?.trim()),
+);
+
+const failed = computed(() => state.value === 'failed');
+
+const truncated = computed(() => payload.value?.['truncated'] === true);
+
+const timestamp = computed(() => {
+  const parsed = Date.parse(props.entry.createdAt);
+  return Number.isNaN(parsed) ? props.createdAt : parsed;
 });
 </script>
 
@@ -125,16 +158,10 @@ const label = computed(() => {
       <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         <CircleAlert v-if="failed" class="size-3.5 text-destructive" />
         <Loader2 v-else-if="state === 'running'" class="size-3.5 animate-spin" />
-        <Ban
-          v-else-if="state === 'denied' || state === 'interrupted'"
-          class="size-3.5"
-        />
-        <Brain
-          v-else-if="isReasoning"
-          class="size-3.5"
-        />
-        <Search v-else-if="(entry as WorkLogEntry).itemType === 'web_search' || (entry as AgentActivityRecord).itemKind === 'web_search'" class="size-3.5" />
-        <SquarePen v-else-if="(entry as WorkLogEntry).itemType === 'file_change' || (entry as AgentActivityRecord).itemKind === 'file_change'" class="size-3.5" />
+        <Ban v-else-if="state === 'denied' || state === 'interrupted'" class="size-3.5" />
+        <Brain v-else-if="isReasoning" class="size-3.5" />
+        <Search v-else-if="isSearch" class="size-3.5" />
+        <SquarePen v-else-if="isFileChange" class="size-3.5" />
         <Wrench v-else class="size-3.5" />
       </span>
       <span
@@ -170,28 +197,21 @@ const label = computed(() => {
         muted
       />
       <pre
-        v-else-if="(entry as AgentActivityRecord).detail?.kind === 'command' || (entry as WorkLogEntry).command"
+        v-else-if="command"
         class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-muted/35 p-2 font-mono text-xs"
-        >{{ (entry as WorkLogEntry).command ?? ((entry as AgentActivityRecord).detail as any)?.command }}</pre>
-      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'result'">
-        {{ t('aiAssistant.activity.resultCount', { count: ((entry as AgentActivityRecord).detail as any).resultCount }) }}
-      </p>
-      <div v-else-if="(entry as AgentActivityRecord).detail?.kind === 'search'">
-        <p v-if="((entry as AgentActivityRecord).detail as any).query" class="break-words">{{ ((entry as AgentActivityRecord).detail as any).query }}</p>
-        <p>{{ t('aiAssistant.activity.resultCount', { count: ((entry as AgentActivityRecord).detail as any).resultCount }) }}</p>
+        >{{ command }}</pre>
+      <div v-else-if="searchQuery || resultCount !== null">
+        <p v-if="searchQuery" class="break-words">{{ searchQuery }}</p>
+        <p v-if="resultCount !== null">
+          {{ t('aiAssistant.activity.resultCount', { count: resultCount }) }}
+        </p>
       </div>
-      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'tool'">{{ ((entry as AgentActivityRecord).detail as any).name }}</p>
-      <p v-else-if="(entry as AgentActivityRecord).detail?.kind === 'file'">
-        {{ t('aiAssistant.activity.fileCount', { count: ((entry as AgentActivityRecord).detail as any).changeCount ?? 0 }) }}
+      <p v-else-if="isFileChange">
+        {{ t('aiAssistant.activity.fileCount', { count: changeCount }) }}
       </p>
-      <p v-else-if="typeof (entry as WorkLogEntry).detail === 'string'">
-        {{ (entry as WorkLogEntry).detail }}
-      </p>
-      <p
-        v-if="(entry as AgentActivityRecord).truncated || ((entry as AgentActivityRecord).detail as any)?.truncated"
-        class="pt-1 text-muted-foreground"
-        role="note"
-      >
+      <p v-else-if="payload?.name">{{ String(payload.name) }}</p>
+      <p v-else-if="entry.detail">{{ entry.detail }}</p>
+      <p v-if="truncated" class="pt-1 text-muted-foreground" role="note">
         {{ t('aiAssistant.activity.truncated') }}
       </p>
     </div>
