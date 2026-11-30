@@ -51,6 +51,7 @@ export class NativeItemStream extends NativeEventQueue {
         item = {
           itemId: event.toolCallId,
           kind: 'tool',
+          detail: { kind: 'tool', name: event.label },
           phase: 'unknown',
           status: 'running',
           ordinal: this.ordinal++,
