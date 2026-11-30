@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
   pull_request:
-    branches: [main, feat/system-wide-vnext-convergence]
+    branches: [main, feat/system-wide-vnext-convergence, test/1165-p1-parity-b5]
 
 concurrency:
   # PR: group by PR number, new push cancels the old run. main: group by SHA, each merge runs in parallel.
@@ -118,6 +118,8 @@ jobs:
           node-version: '${{ env.NODE_VERSION }}'
           setup-python: 'true'
           setup-uv: 'true'
+      - name: T3 parity gate
+        run: node ./tools/test-system-v2/run-t3-parity.mjs
       - name: Full workspace lint, format, sync and governance
         run: node ./tools/ci-cd-platform/run-ci-tasks.mjs lint
       - uses: ./.github/actions/publish-task-receipts
