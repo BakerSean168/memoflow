@@ -4,9 +4,14 @@ import { defineComponent, h, nextTick, ref, type Ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AssistantRuntimeEvent } from '@memoflow/ai-contracts';
+import type { AssistantRuntimeEvent, AssistantRuntimeItemView } from '@memoflow/ai-contracts';
 import { useAssistantStream } from './useAssistantStream';
-import { computeRunElapsedMs, getItemRunTiming, projectAgentActivity } from './agentActivity';
+import {
+  computeRunElapsedMs,
+  deriveChatTimelineRows,
+  getItemRunTiming,
+  projectAgentActivity,
+} from './agentActivity';
 import { useConversationProjection } from './useConversationProjection';
 import type { ChatModelOption, ChatAskUserRequest, ChatItem } from './types';
 
@@ -275,6 +280,468 @@ describe('useAssistantStream ask_user lifecycle', () => {
     });
     expect(projection.normalizeChatItem({ content: 'Old reply' }, 1).reasoning).toBeUndefined();
     expect(projection.normalizeChatItem({ reasoning: '  ' }, 2).reasoning).toBeUndefined();
+    host.unmount();
+  });
+
+  it('projects native items by identity and keeps ordered replay after reload', async () => {
+    const { timeline, runtime, stream, options } = createHarness();
+    const completedItems: AssistantRuntimeItemView[] = [
+      {
+        itemId: `${RUN_ID}:msg_c`,
+        runId: RUN_ID,
+        providerItemId: 'msg_c',
+        ordinal: 0,
+        kind: 'assistant_text',
+        phase: 'commentary',
+        status: 'completed',
+        content: 'Searching.',
+      },
+      {
+        itemId: `${RUN_ID}:ws_1`,
+        runId: RUN_ID,
+        providerItemId: 'ws_1',
+        ordinal: 1,
+        kind: 'web_search',
+        phase: 'unknown',
+        status: 'completed',
+        content: '',
+        detail: { kind: 'search', query: 'AI chips', resultCount: 2 },
+      },
+      {
+        itemId: `${RUN_ID}:msg_p`,
+        runId: RUN_ID,
+        providerItemId: 'msg_p',
+        ordinal: 2,
+        kind: 'assistant_text',
+        phase: 'partial_answer',
+        status: 'completed',
+        content: 'Partial answer',
+      },
+      {
+        itemId: `${RUN_ID}:msg_f`,
+        runId: RUN_ID,
+        providerItemId: 'msg_f',
+        ordinal: 3,
+        kind: 'assistant_text',
+        phase: 'final_answer',
+        status: 'completed',
+        content: 'Final answer!',
+      },
+    ];
+    runtime.streamMessage.mockImplementation(async (_command, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Searching.',
+          item: {
+            itemId: `${RUN_ID}:msg_c`,
+            providerItemId: 'msg_c',
+            ordinal: 0,
+            kind: 'assistant_text',
+            phase: 'commentary',
+          },
+        },
+      });
+      for (const state of ['running', 'completed'] as const)
+        handlers.onEvent?.({
+          ...assistantRunStarted(),
+          type: 'assistant.activity',
+          data: {
+            activityType: 'native_tool',
+            toolCallId: 'ws_1',
+            label: 'webSearch',
+            state,
+            kind: 'web_search',
+            phase: 'unknown',
+            ordinal: 1,
+            detail: { kind: 'search', query: 'AI chips', resultCount: 2 },
+          },
+        });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[0]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[1]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Partial answer',
+          item: {
+            itemId: `${RUN_ID}:msg_p`,
+            providerItemId: 'msg_p',
+            ordinal: 2,
+            kind: 'assistant_text',
+            phase: 'partial_answer',
+          },
+        },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[2]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.message.delta',
+        data: {
+          content: 'Final answer!',
+          item: {
+            itemId: `${RUN_ID}:msg_f`,
+            providerItemId: 'msg_f',
+            ordinal: 3,
+            kind: 'assistant_text',
+            phase: 'final_answer',
+          },
+        },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.item.completed',
+        data: { item: completedItems[3]! },
+      });
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: {
+          // A whole-string body must never overwrite the per-item projection.
+          content: 'wrong whole body',
+          assistantMessageId: 'assistant-persisted',
+          items: completedItems,
+        },
+      });
+    });
+    await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
+
+    const assistant = timeline.value.find((item) => item.role === 'assistant')!;
+    expect(assistant.id).toBe('assistant-persisted');
+    expect(
+      assistant.items?.map((item) => [item.providerItemId, item.phase, item.ordinal, item.status]),
+    ).toEqual([
+      ['msg_c', 'commentary', 0, 'completed'],
+      ['ws_1', 'unknown', 1, 'completed'],
+      ['msg_p', 'partial_answer', 2, 'completed'],
+      ['msg_f', 'final_answer', 3, 'completed'],
+    ]);
+    expect(assistant.content).toBe('Searching.Partial answerFinal answer!');
+
+    let projection!: ReturnType<typeof useConversationProjection>;
+    const host = mount(
+      defineComponent({
+        setup() {
+          projection = useConversationProjection({
+            options,
+            abortActiveStream: () => undefined,
+            clearComposerContext: () => undefined,
+            startNewConversation: () => undefined,
+          });
+          return () => h('div');
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    );
+    // Persisted rows may arrive in any physical order; projection must sort by ordinal.
+    const replay = projection.normalizeChatItem(
+      {
+        id: 'assistant-persisted',
+        role: 'assistant',
+        content: 'Searching.Partial answerFinal answer!',
+        items: [...completedItems].reverse(),
+        localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: RUN_ID },
+        runTiming: { runId: RUN_ID, startedAt: 1_000, completedAt: 9_000 },
+      },
+      0,
+    );
+    expect(replay.items?.map((item) => item.providerItemId)).toEqual([
+      'msg_c',
+      'ws_1',
+      'msg_p',
+      'msg_f',
+    ]);
+    // Legacy rows without items keep a single body and are never re-segmented.
+    expect(
+      projection.normalizeChatItem({ id: 'legacy', role: 'assistant', content: 'Old body' }, 1)
+        .items,
+    ).toBeUndefined();
+    // A reload must reconstruct the exact same ordered row stream: same ids,
+    // same fold, same terminal reply — not a merged or re-segmented body.
+    const liveRows = deriveChatTimelineRows({ timeline: [assistant] });
+    const reloadedRows = deriveChatTimelineRows({ timeline: [replay] });
+    expect(reloadedRows.map((row) => [row.kind, row.id])).toEqual(
+      liveRows.map((row) => [row.kind, row.id]),
+    );
+    expect(
+      reloadedRows
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual(['Final answer!']);
+    host.unmount();
+  });
+
+  it('replays the P0 research run into the same timeline rows before and after reload', async () => {
+    const { timeline, runtime, stream, options } = createHarness();
+    // The same provider run the P0 fixture records: commentary, public reasoning
+    // summary, three web searches, a partial answer and the final answer.
+    const texts = {
+      commentary1: '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
+      commentary2: '芯片侧信息已经够用，接下来补两块：开源模型发布情况和云厂商的计费变化。',
+      partial:
+        '阶段性结论：本周主线是推理成本下探。\n\n- AI 芯片：新推理芯片进入量产，单位推理成本预计下降约 15%。\n- 开源模型：7B 指令模型发布，端侧部署门槛降低。',
+      final:
+        '## 本周科技新闻速览\n\n本周三条主线都指向同一件事：推理更便宜、部署更轻。\n\n- [平台公告｜AI 芯片路线图更新](https://example.com/announcements/2026/11/ai-chip-roadmap)\n- [开源模型发布说明](https://example.com/blog/open-model-3)\n\n| 主题 | 关键进展 | 影响 |\n| --- | --- | --- |\n| AI 芯片 | 新一代推理芯片量产 | 推理成本预计下降 15% |\n| 开源模型 | 7B 指令模型发布 | 端侧部署门槛降低 |\n| 云厂商 | 推出按推理计费套餐 | 中小团队成本更可控 |\n\n如需，我可以把表格按厂商维度再拆细。',
+    };
+    const searches = [
+      { id: 'ws_1150_search_1', query: '2026年11月 AI 芯片 推理 量产 新闻' },
+      { id: 'ws_1150_search_2', query: '开源模型 7B 指令模型 发布 2026年11月' },
+      { id: 'ws_1150_search_3', query: '云厂商 AI 推理 计费 套餐 2026年11月' },
+    ];
+    const item = (
+      providerItemId: string,
+      ordinal: number,
+      kind: AssistantRuntimeItemView['kind'],
+      phase: AssistantRuntimeItemView['phase'],
+      content = '',
+      detail?: AssistantRuntimeItemView['detail'],
+    ): AssistantRuntimeItemView => ({
+      itemId: `${RUN_ID}:${providerItemId}`,
+      runId: RUN_ID,
+      providerItemId,
+      ordinal,
+      kind,
+      phase,
+      status: 'completed',
+      content,
+      ...(detail ? { detail } : {}),
+    });
+    const completedItems: AssistantRuntimeItemView[] = [
+      item('msg_1150_commentary_1', 0, 'assistant_text', 'commentary', texts.commentary1),
+      item('rs_1150_plan', 1, 'reasoning_summary', 'unknown', '**规划检索顺序**'),
+      item('ws_1150_search_1', 2, 'web_search', 'unknown', '', {
+        kind: 'search',
+        query: searches[0]!.query,
+        resultCount: 2,
+      }),
+      item('msg_1150_commentary_2', 3, 'assistant_text', 'commentary', texts.commentary2),
+      item('ws_1150_search_2', 4, 'web_search', 'unknown', '', {
+        kind: 'search',
+        query: searches[1]!.query,
+        resultCount: 2,
+      }),
+      item('ws_1150_search_3', 5, 'web_search', 'unknown', '', {
+        kind: 'search',
+        query: searches[2]!.query,
+        resultCount: 2,
+      }),
+      item('msg_1150_partial', 6, 'assistant_text', 'partial_answer', texts.partial),
+      item('msg_1150_final', 7, 'assistant_text', 'final_answer', texts.final),
+    ];
+    const byId = new Map(completedItems.map((entry) => [entry.providerItemId, entry]));
+    runtime.streamMessage.mockImplementation(async (_command, handlers) => {
+      const emit = (event: AssistantRuntimeEvent) => handlers.onEvent?.(event);
+      const completed = (providerItemId: string) =>
+        emit({
+          ...assistantRunStarted(),
+          type: 'assistant.item.completed',
+          data: { item: byId.get(providerItemId)! },
+        });
+      const streamText = (providerItemId: string, chunks: string[]) => {
+        const target = byId.get(providerItemId)!;
+        for (const content of chunks)
+          emit({
+            ...assistantRunStarted(),
+            type: 'assistant.message.delta',
+            data: {
+              content,
+              item: {
+                itemId: target.itemId,
+                providerItemId,
+                ordinal: target.ordinal,
+                kind: 'assistant_text',
+                phase: target.phase,
+              },
+            },
+          });
+        completed(providerItemId);
+      };
+      emit(assistantRunStarted());
+      streamText('msg_1150_commentary_1', [
+        '我先去检索本周的 ',
+        'AI 芯片与开源模型新闻，',
+        '确认来源后再整理成表格。',
+      ]);
+      emit({
+        ...assistantRunStarted(),
+        type: 'assistant.reasoning.delta',
+        data: {
+          content: '\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
+          itemId: byId.get('rs_1150_plan')!.itemId,
+          providerItemId: 'rs_1150_plan',
+          ordinal: 1,
+        },
+      });
+      completed('rs_1150_plan');
+      const search = (providerItemId: string) => {
+        const target = byId.get(providerItemId)!;
+        for (const state of ['running', 'completed'] as const)
+          emit({
+            ...assistantRunStarted(),
+            type: 'assistant.activity',
+            data: {
+              activityType: 'native_tool',
+              toolCallId: providerItemId,
+              label: 'webSearch',
+              state,
+              kind: 'web_search',
+              phase: 'unknown',
+              ordinal: target.ordinal,
+              ...(target.detail ? { detail: target.detail } : {}),
+            },
+          });
+        completed(providerItemId);
+      };
+      search('ws_1150_search_1');
+      streamText('msg_1150_commentary_2', [
+        '芯片侧信息已经够用，',
+        '接下来补两块：',
+        '开源模型发布情况和云厂商的计费变化。',
+      ]);
+      search('ws_1150_search_2');
+      search('ws_1150_search_3');
+      streamText('msg_1150_partial', [
+        '阶段性结论：本周主线是推理成本下探。\n\n',
+        '- AI 芯片：新推理芯片进入量产，单位推理成本预计下降约 15%。\n',
+        '- 开源模型：7B 指令模型发布，端侧部署门槛降低。',
+      ]);
+      streamText('msg_1150_final', [
+        '## 本周科技新闻速览\n\n本周三条主线都指向同一件事：',
+        '推理更便宜、部署更轻。\n\n- [平台公告｜AI 芯片路线图更新]',
+        '(https://example.com/announcements/2026/11/ai-chip-roadmap)\n- [开源模型发布说明]',
+        '(https://example.com/blog/open-model-3)\n\n| 主题 | 关键进展 | 影响 |\n| --- | --- | --- |\n',
+        '| AI 芯片 | 新一代推理芯片量产 | 推理成本预计下降 15% |\n',
+        '| 开源模型 | 7B 指令模型发布 | 端侧部署门槛降低 |\n| 云厂商 | 推出按推理计费套餐 | 中小团队成本更可控 |\n\n如需，我可以把表格按厂商维度再拆细。',
+      ]);
+      emit({
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: {
+          content: completedItems
+            .filter((entry) => entry.kind === 'assistant_text')
+            .map((entry) => entry.content)
+            .join(''),
+          assistantMessageId: 'assistant-p0',
+          items: completedItems,
+        },
+      });
+    });
+    await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
+
+    const assistant = timeline.value.find((entry) => entry.role === 'assistant')!;
+    expect(
+      assistant.items?.map((entry) => [
+        entry.providerItemId,
+        entry.kind,
+        entry.phase,
+        entry.ordinal,
+        entry.status,
+      ]),
+    ).toEqual([
+      ['msg_1150_commentary_1', 'assistant_text', 'commentary', 0, 'completed'],
+      ['rs_1150_plan', 'reasoning_summary', 'unknown', 1, 'completed'],
+      ['ws_1150_search_1', 'web_search', 'unknown', 2, 'completed'],
+      ['msg_1150_commentary_2', 'assistant_text', 'commentary', 3, 'completed'],
+      ['ws_1150_search_2', 'web_search', 'unknown', 4, 'completed'],
+      ['ws_1150_search_3', 'web_search', 'unknown', 5, 'completed'],
+      ['msg_1150_partial', 'assistant_text', 'partial_answer', 6, 'completed'],
+      ['msg_1150_final', 'assistant_text', 'final_answer', 7, 'completed'],
+    ]);
+    expect(assistant.items).toHaveLength(8);
+    expect(new Set(assistant.items!.map((entry) => entry.itemId)).size).toBe(8);
+    expect(assistant.content).toBe(
+      [texts.commentary1, texts.commentary2, texts.partial, texts.final].join(''),
+    );
+
+    // Collapsed settled turn: one fold plus the terminal answer, nothing merged.
+    const collapsed = deriveChatTimelineRows({ timeline: [assistant] });
+    expect(collapsed.map((row) => row.kind)).toEqual(['turn-fold', 'assistant-message']);
+    expect(
+      collapsed
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual([texts.final]);
+
+    // Expanded turn: provider order, structured tool type and sanitized details.
+    const expanded = deriveChatTimelineRows({
+      timeline: [assistant],
+      expandedTurnKeys: new Set([`run:${RUN_ID}`]),
+    });
+    expect(expanded.map((row) => row.kind)).toEqual([
+      'turn-fold',
+      'assistant-message',
+      'work',
+      'work',
+      'assistant-message',
+      'work',
+      'work',
+      'assistant-message',
+      'assistant-message',
+    ]);
+    expect(
+      expanded.flatMap((row) =>
+        row.kind === 'work'
+          ? row.groupedEntries.map((entry) => [entry.itemKind, entry.name, entry.detail ?? null])
+          : [],
+      ),
+    ).toEqual([
+      ['reasoning_summary', '', null],
+      ['web_search', 'web_search', { kind: 'search', query: searches[0]!.query, resultCount: 2 }],
+      ['web_search', 'web_search', { kind: 'search', query: searches[1]!.query, resultCount: 2 }],
+      ['web_search', 'web_search', { kind: 'search', query: searches[2]!.query, resultCount: 2 }],
+    ]);
+
+    // Reload: the persisted row keeps the same items and the same row stream.
+    let projection!: ReturnType<typeof useConversationProjection>;
+    const host = mount(
+      defineComponent({
+        setup() {
+          projection = useConversationProjection({
+            options,
+            abortActiveStream: () => undefined,
+            clearComposerContext: () => undefined,
+            startNewConversation: () => undefined,
+          });
+          return () => h('div');
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    );
+    const replay = projection.normalizeChatItem(
+      {
+        id: 'assistant-p0',
+        role: 'assistant',
+        content: assistant.content,
+        items: [...completedItems].reverse(),
+        localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: RUN_ID },
+        runTiming: { runId: RUN_ID, startedAt: 1_000, completedAt: 9_420 },
+      },
+      0,
+    );
+    expect(replay.items).toHaveLength(8);
+    const reloaded = deriveChatTimelineRows({ timeline: [replay] });
+    expect(reloaded.map((row) => [row.kind, row.id])).toEqual(
+      collapsed.map((row) => [row.kind, row.id]),
+    );
+    expect(
+      reloaded
+        .filter((row) => row.kind === 'assistant-message')
+        .map((row) => (row.kind === 'assistant-message' ? row.item.content : '')),
+    ).toEqual([texts.final]);
     host.unmount();
   });
 

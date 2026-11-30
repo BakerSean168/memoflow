@@ -6,6 +6,10 @@ import {
   AssistantRuntimeAskUserSelectionModeSchema,
   AssistantToolNameSchema,
   AssistantToolDetailSchema,
+  AssistantRuntimeItemDetailSchema,
+  AssistantRuntimeItemKindSchema,
+  AssistantRuntimeItemPhaseSchema,
+  AssistantRuntimeItemViewSchema,
 } from './assistant-runtime.dto';
 import { RuntimeEventBaseShape } from './runtime-event-base';
 import { AIRuntimeUsageSchema } from './runtime-usage.dto';
@@ -16,6 +20,18 @@ const AssistantToolShape = {
   category: z.enum(['read', 'edit', 'execute']),
   risk: z.enum(['low', 'high']),
 };
+
+/** Minimal identity attached to a streamed text frame so clients can group it. */
+export const AssistantRuntimeItemRefSchema = z
+  .object({
+    itemId: z.string().min(1).max(512),
+    providerItemId: z.string().min(1).max(512),
+    ordinal: z.number().int().nonnegative().max(100_000),
+    kind: AssistantRuntimeItemKindSchema,
+    phase: AssistantRuntimeItemPhaseSchema,
+  })
+  .strict();
+export type AssistantRuntimeItemRef = z.infer<typeof AssistantRuntimeItemRefSchema>;
 
 export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
@@ -29,7 +45,11 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.message.delta'),
-    data: z.object({ content: z.string() }),
+    data: z.object({
+      content: z.string(),
+      /** Present when the provider exposes item identity; absent for legacy streams. */
+      item: AssistantRuntimeItemRefSchema.optional(),
+    }),
   }),
   /**
    * Provider reasoning, streamed separately from the reply so a turn never mixes
@@ -39,7 +59,18 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.reasoning.delta'),
-    data: z.object({ content: z.string().min(1).max(4_000) }),
+    data: z.object({
+      content: z.string().min(1).max(4_000),
+      itemId: z.string().min(1).max(512).optional(),
+      providerItemId: z.string().min(1).max(512).optional(),
+      ordinal: z.number().int().nonnegative().max(100_000).optional(),
+    }),
+  }),
+  /** A native item reached a terminal state; `content` is the authoritative text. */
+  z.object({
+    ...RuntimeEventBaseShape,
+    type: z.literal('assistant.item.completed'),
+    data: z.object({ item: AssistantRuntimeItemViewSchema }),
   }),
   z.object({
     ...RuntimeEventBaseShape,
@@ -55,6 +86,10 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
         .strict(),
       LocalAgentActivitySchema.extend({
         activityType: z.literal('native_tool'),
+        kind: AssistantRuntimeItemKindSchema.optional(),
+        phase: AssistantRuntimeItemPhaseSchema.optional(),
+        ordinal: z.number().int().nonnegative().max(100_000).optional(),
+        detail: AssistantRuntimeItemDetailSchema.optional(),
       }).strict(),
       z
         .object({
@@ -163,6 +198,7 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
     data: z.object({
       content: z.string(),
       assistantMessageId: z.string().min(1).optional(),
+      items: z.array(AssistantRuntimeItemViewSchema).max(256).optional(),
     }),
   }),
   z.object({

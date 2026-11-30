@@ -6,7 +6,12 @@
  * T3 Tools Inc., https://github.com/pingdotgg/t3code).
  */
 
-import type { AssistantRuntimeEvent, AssistantToolDetail } from '@memoflow/ai-contracts';
+import type {
+  AssistantRuntimeEvent,
+  AssistantRuntimeItemDetail,
+  AssistantRuntimeItemView,
+  AssistantToolDetail,
+} from '@memoflow/ai-contracts';
 import { ref, toRaw } from 'vue';
 import type { ChatAskUserRequest, ChatItem, ChatNativeRequest, ChatToolApproval } from './types';
 
@@ -24,11 +29,16 @@ export interface AgentActivityRecord {
   readonly id: string;
   readonly name: string;
   readonly builtin: boolean;
-  readonly detail?: AssistantToolDetail;
+  readonly detail?: AssistantToolDetail | AssistantRuntimeItemDetail;
   readonly reasoning?: string;
   readonly truncated?: boolean;
   readonly createdAt?: number;
   readonly state: string;
+  /** Structured native item type, when the provider exposed item identity. */
+  readonly itemKind?: AssistantRuntimeItemView['kind'];
+  readonly itemPhase?: AssistantRuntimeItemView['phase'];
+  /** Provider turn order; only native item records carry it. */
+  readonly ordinal?: number;
 }
 
 export type ToolGroupSummaryKind = 'read' | 'search' | 'edit' | 'mixed' | 'tool';
@@ -545,6 +555,62 @@ export function isAgentActive(item: ChatItem) {
   return item.status === 'generating' && !isAgentWaiting(item);
 }
 
+function sortNativeItems(
+  items: ReadonlyArray<AssistantRuntimeItemView>,
+): AssistantRuntimeItemView[] {
+  return [...items].sort(
+    (left, right) => left.ordinal - right.ordinal || left.itemId.localeCompare(right.itemId),
+  );
+}
+
+function nativeItemState(
+  native: AssistantRuntimeItemView,
+  parentStatus: ChatItem['status'],
+): string {
+  if (native.status === 'running') return parentStatus === 'generating' ? 'running' : 'interrupted';
+  if (native.status === 'failed') return 'failed';
+  if (native.status === 'cancelled') return 'interrupted';
+  return 'completed';
+}
+
+/** Sanitized, public label for a native item; never a provider argument or raw title. */
+function nativeItemName(native: AssistantRuntimeItemView): string {
+  if (native.kind === 'mcp_tool' || native.kind === 'tool')
+    return native.detail?.kind === 'tool' ? native.detail.name : native.kind;
+  return native.kind;
+}
+
+function projectNativeItemRecord(
+  native: AssistantRuntimeItemView,
+  parentStatus: ChatItem['status'],
+): AgentActivityRecord {
+  const base = {
+    id: `item:${native.itemId}`,
+    itemKind: native.kind,
+    itemPhase: native.phase,
+    ordinal: native.ordinal,
+    state: nativeItemState(native, parentStatus),
+    ...(native.startedAt !== undefined
+      ? { createdAt: native.startedAt }
+      : native.completedAt !== undefined
+        ? { createdAt: native.completedAt }
+        : {}),
+  };
+  if (native.kind === 'reasoning_summary')
+    return {
+      ...base,
+      name: '',
+      builtin: false,
+      reasoning: native.content,
+    };
+  return {
+    ...base,
+    name: nativeItemName(native),
+    builtin: false,
+    ...(native.detail ? { detail: native.detail } : {}),
+  };
+}
+
 function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
   const reasoning: AgentActivityRecord[] = item.reasoning?.trim()
     ? [
@@ -566,7 +632,7 @@ function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
         },
       ]
     : [];
-  const tools = [
+  const legacyTools = [
     ...(item.toolActivities ?? (item.toolActivity ? [item.toolActivity] : [])).map((call) => ({
       id: `tool:${call.toolCallId}`,
       name: call.toolName,
@@ -593,7 +659,22 @@ function projectRawItemRecords(item: ChatItem): AgentActivityRecord[] {
       // A historical running snapshot is not evidence that a tool is still running.
       state: call.state === 'running' && item.status !== 'generating' ? 'interrupted' : call.state,
     }));
-  return [...reasoning, ...tools];
+
+  const nativeItems = item.items?.length ? sortNativeItems(item.items) : [];
+  const nativeWork = nativeItems.filter((native) => native.kind !== 'assistant_text');
+  if (nativeWork.length) {
+    // Item identity is authoritative: legacy tool/activity snapshots for the same
+    // run would duplicate these entries and erase their provider order.
+    const records = nativeWork.map((native) => projectNativeItemRecord(native, item.status));
+    const hasNativeReasoning = nativeWork.some((native) => native.kind === 'reasoning_summary');
+    const hasNativeTools = nativeWork.some((native) => native.kind !== 'reasoning_summary');
+    // A provider can stream reasoning without item identity; keep it when the
+    // item projection has no summary of its own.
+    if (!hasNativeReasoning) records.unshift(...reasoning);
+    if (!hasNativeTools) records.push(...legacyTools);
+    return records;
+  }
+  return [...reasoning, ...legacyTools];
 }
 
 export function projectAgentActivity(item: ChatItem) {
@@ -639,6 +720,7 @@ function itemHasVisibleContent(item: ChatItem, timing: ChatRunTiming | null): bo
     item.approvals?.length ||
     item.nativeActivity ||
     item.nativeActivities?.length ||
+    item.items?.length ||
     item.nativeRequests?.length ||
     item.askUserRequests?.length ||
     item.workflowInterruption ||
@@ -662,6 +744,7 @@ function isReceiptOrActivityOnlyItem(item: ChatItem): boolean {
       item.toolActivity ||
       item.nativeActivities?.length ||
       item.nativeActivity ||
+      item.items?.length ||
       item.businessOperation,
     )
   );
@@ -676,6 +759,13 @@ function classifyToolSummaryKind(
   let editCount = 0;
   let otherCount = 0;
   for (const record of records) {
+    if (record.itemKind) {
+      // A structured native item declares its own type; never infer it from a name.
+      if (record.itemKind === 'web_search') searchCount += 1;
+      else if (record.itemKind === 'file_change') editCount += 1;
+      else otherCount += 1;
+      continue;
+    }
     const name = record.name.toLowerCase();
     if (
       name.includes('search') ||
@@ -737,6 +827,11 @@ function aggregateTurnRecords(
     }
   }
   const records = [...byId.values()];
+  if (records.some((record) => record.ordinal !== undefined))
+    return records.sort(
+      (left, right) =>
+        (left.ordinal ?? 0) - (right.ordinal ?? 0) || left.id.localeCompare(right.id),
+    );
   return [
     ...records.filter((record) => record.reasoning),
     ...records.filter((record) => !record.reasoning).slice(-256),
@@ -864,10 +959,50 @@ function shouldShowThinkingRow(turn: AssistantTurnTimelineRow): boolean {
   return (
     turn.status === 'working' &&
     !turn.isWaiting &&
+    turn.records.length === 0 &&
     !turn.records.some((record) => record.reasoning) &&
     !turn.workRows.some((row) => row.kind === 'work-live') &&
     turn.messages.every((part) => part.item.content.trim().length === 0)
   );
+}
+
+/**
+ * A text part of a native item run. It keeps the parent's status/run identity but
+ * carries only its own public text, so one provider item never re-renders another.
+ */
+function nativeTextPartItem(
+  item: ChatItem,
+  native: AssistantRuntimeItemView,
+  isTerminal: boolean,
+): ChatItem {
+  return {
+    ...item,
+    id: `${item.id}#${native.itemId}`,
+    content: native.content,
+    reasoning: undefined,
+    reasoningTruncated: undefined,
+    attachments: undefined,
+    approvals: undefined,
+    askUserRequests: isTerminal ? item.askUserRequests : undefined,
+    nativeRequests: isTerminal ? item.nativeRequests : undefined,
+    toolActivity: undefined,
+    toolActivities: undefined,
+    nativeActivity: undefined,
+    nativeActivities: undefined,
+    items: undefined,
+    createdAt: isTerminal ? item.createdAt : undefined,
+  };
+}
+
+function nativeWorkRow(native: AssistantRuntimeItemView, item: ChatItem): ChatWorkRow {
+  const groupId = `work-item:${native.itemId}`;
+  return {
+    kind: 'work',
+    id: `work:${groupId}`,
+    groupId,
+    groupedEntries: [projectNativeItemRecord(native, item.status)],
+    isExpandedToolGroup: false,
+  };
 }
 
 /**
@@ -904,7 +1039,13 @@ export function deriveTimelineRowsFromTurn(
   }
 
   for (const item of turn.items) {
-    if (!active && !hideFoldedRows) {
+    const natives = item.workflowInterruption
+      ? // Business interruption copy is one visible body (U9), never item-sliced.
+        []
+      : item.items?.length
+        ? sortNativeItems(item.items)
+        : [];
+    if (!natives.length && !active && !hideFoldedRows) {
       for (const workRow of settledWorkRowsForItem(item, turn, input)) {
         rows.push({ ...workRow, turn });
       }
@@ -921,6 +1062,45 @@ export function deriveTimelineRowsFromTurn(
         approval,
         turn,
       });
+    }
+    if (natives.length) {
+      const textNatives = natives.filter(
+        (native) => native.kind === 'assistant_text' && native.content.trim(),
+      );
+      const terminalTextId = textNatives[textNatives.length - 1]?.itemId ?? null;
+      for (const native of natives) {
+        if (native.kind === 'assistant_text') {
+          if (!native.content.trim()) continue;
+          const isTerminal = native.itemId === terminalTextId;
+          // A folded turn keeps only its terminal reply, exactly like the
+          // aggregated message projection.
+          if (!active && hideFoldedRows && !isTerminal) continue;
+          const partItem = nativeTextPartItem(item, native, isTerminal);
+          rows.push({
+            kind: 'assistant-message',
+            id: `assistant-message:${partItem.id}`,
+            turnKey: turn.turnKey,
+            runId: turn.runId,
+            item: partItem,
+            turn,
+          });
+          continue;
+        }
+        if (active || !hideFoldedRows) {
+          rows.push({ ...nativeWorkRow(native, item), turn });
+        }
+      }
+      if (!textNatives.length && itemHasTimelineMessage(item)) {
+        rows.push({
+          kind: 'assistant-message',
+          id: `assistant-message:${item.id}`,
+          turnKey: turn.turnKey,
+          runId: turn.runId,
+          item,
+          turn,
+        });
+      }
+      continue;
     }
     if (hiddenMessageIds?.has(item.id)) continue;
     if (itemHasTimelineMessage(item)) {
@@ -1006,6 +1186,7 @@ function buildAssistantTurn(
             : 'interrupted';
 
   const hasFailedTool = records.some((record) => record.state === 'failed');
+  const hasNativeItems = items.some((item) => item.items?.length);
   const workRows: ChatWorkRow[] = [];
   let foldRow: ChatTurnFoldRow | null = null;
 
@@ -1021,7 +1202,9 @@ function buildAssistantTurn(
       isWaiting,
       phase: phase === 'waiting' ? 'waiting' : phase === 'preparing' ? 'preparing' : 'processing',
     });
-    if (records.length > 0) {
+    // Item-native runs render each work entry at its provider ordinal instead of
+    // one aggregate latest-tool row.
+    if (!hasNativeItems && records.length > 0) {
       const groupId = `work-group:${turnKey}`;
       const expanded =
         (hasFailedTool && !input.collapsedWorkGroupIds?.has(groupId)) ||

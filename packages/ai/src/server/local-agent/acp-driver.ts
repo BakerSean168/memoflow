@@ -10,6 +10,7 @@ import type {
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
 import { NativeEventQueue } from './native-event-queue';
 import { LocalAgentError } from '../../shared/local-agent-error';
@@ -466,6 +467,7 @@ export class AcpDriver {
         return;
       }
       yield { type: 'session', nativeSessionId: sessionId, accountFingerprint: fingerprint };
+      const contextText = formatNativeAdditionalContext(input.additionalContext);
       const transport = this.transport!;
       void transport
         .request(
@@ -473,6 +475,7 @@ export class AcpDriver {
           {
             sessionId,
             prompt: [
+              ...(contextText ? [{ type: 'text', text: contextText }] : []),
               { type: 'text', text: input.content },
               ...(supportsImages
                 ? (input.attachments ?? []).flatMap((attachment) =>

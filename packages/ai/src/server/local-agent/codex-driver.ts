@@ -1,4 +1,5 @@
 import type { NativeAgentAttachment } from './native-attachments';
+import type { NativeAgentAdditionalContext } from './native-context';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type {
@@ -47,14 +48,63 @@ const CODEX_RUNTIME_POLICY = {
   },
 } as const;
 
+/**
+ * Native item identity. Codex app-server frames carry enough information to
+ * preserve item order and phase; these types are internal to the native layer
+ * and are projected onto the public `AssistantRuntimeItemView` by the runtime.
+ */
+export type NativeItemKind =
+  | 'assistant_text'
+  | 'reasoning_summary'
+  | 'web_search'
+  | 'mcp_tool'
+  | 'command'
+  | 'file_change'
+  | 'tool'
+  | 'unknown';
+export type NativeItemPhase = 'commentary' | 'partial_answer' | 'final_answer' | 'unknown';
+export type NativeItemStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+/** Bounded, sanitized detail; never provider arguments or result bodies. */
+export type NativeItemDetail =
+  | { kind: 'search'; query?: string; resultCount: number; truncated?: boolean }
+  | { kind: 'tool'; name: string; truncated?: boolean }
+  | { kind: 'file'; changeCount?: number; truncated?: boolean };
+export interface NativeAgentItem {
+  itemId: string;
+  kind: NativeItemKind;
+  phase: NativeItemPhase;
+  status: NativeItemStatus;
+  ordinal: number;
+  turnId?: string;
+  detail?: NativeItemDetail;
+  /** Authoritative text at completion (agent message text or public reasoning summary). */
+  text?: string;
+}
 export type NativeAgentEvent =
   | { type: 'session'; nativeSessionId: string; accountFingerprint: string }
+  /** Legacy anonymous delta, still emitted by Claude/Pi/ACP drivers. */
   | { type: 'delta'; content: string }
+  | { type: 'item.started'; item: NativeAgentItem }
+  | {
+      type: 'item.delta';
+      itemId: string;
+      kind: NativeItemKind;
+      phase: NativeItemPhase;
+      ordinal: number;
+      delta: string;
+      /** Distinguishes public reasoning summaries from reply text. */
+      channel: 'text' | 'reasoning';
+    }
+  | { type: 'item.completed'; item: NativeAgentItem }
   | {
       type: 'activity';
       toolCallId: string;
       label: string;
       state: 'running' | 'completed' | 'failed' | 'denied';
+      kind?: NativeItemKind;
+      phase?: NativeItemPhase;
+      ordinal?: number;
+      detail?: NativeItemDetail;
     }
   | { type: 'request'; request: LocalAgentRequest }
   | {
@@ -71,6 +121,8 @@ export interface NativeAgentRunInput {
   modelId: string;
   modelOptions?: LocalAgentModelOptions;
   content: string;
+  /** Keyed provider context; Codex keeps it out of the user message and history. */
+  additionalContext?: NativeAgentAdditionalContext;
   attachments?: readonly NativeAgentAttachment[];
   mcp?: { url: string; token: string; toolNames?: readonly string[] };
   signal?: AbortSignal;
@@ -128,6 +180,79 @@ function safeToolIdentifier(name: string | undefined): string | undefined {
   return name && name.length <= 64 && TOOL_IDENTIFIER.test(name) ? name : undefined;
 }
 
+const ITEM_TEXT_MAX = 200_000;
+const ITEM_DETAIL_TEXT_MAX = 240;
+
+function nativeItemKind(type: string): NativeItemKind {
+  switch (type) {
+    case 'agentMessage':
+      return 'assistant_text';
+    case 'reasoning':
+      return 'reasoning_summary';
+    case 'webSearch':
+      return 'web_search';
+    case 'mcpToolCall':
+    case 'dynamicToolCall':
+      return 'mcp_tool';
+    case 'commandExecution':
+      return 'command';
+    case 'fileChange':
+      return 'file_change';
+    default:
+      return 'unknown';
+  }
+}
+
+function nativeItemPhase(phase: unknown): NativeItemPhase {
+  return phase === 'commentary' || phase === 'partial_answer' || phase === 'final_answer'
+    ? phase
+    : 'unknown';
+}
+
+function nativeItemStatus(status: unknown): NativeItemStatus {
+  if (status === 'failed') return 'failed';
+  if (status === 'declined' || status === 'cancelled') return 'cancelled';
+  return 'completed';
+}
+
+function boundedText(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  return value.length > ITEM_DETAIL_TEXT_MAX ? value.slice(0, ITEM_DETAIL_TEXT_MAX) : value;
+}
+
+/** Only fields Codex explicitly marks public may become a detail; entries stay bounded. */
+function nativeItemDetail(
+  item: Record<string, unknown>,
+  kind: NativeItemKind,
+): NativeItemDetail | undefined {
+  if (kind === 'web_search') {
+    const action =
+      item.action && typeof item.action === 'object'
+        ? (item.action as Record<string, unknown>)
+        : undefined;
+    const results = Array.isArray(item.results) ? item.results : [];
+    const query = boundedText(item.query) ?? boundedText(action?.query);
+    return {
+      kind: 'search',
+      ...(query ? { query } : {}),
+      resultCount: Math.min(results.length, 1_000),
+      ...(results.length > 1_000 ? { truncated: true } : {}),
+    };
+  }
+  if (kind === 'mcp_tool')
+    return { kind: 'tool', name: safeToolIdentifier(item.tool as string) ?? 'mcpToolCall' };
+  // A command's raw text can carry secrets, so only its structured kind is public.
+  if (kind === 'command') return { kind: 'tool', name: 'commandExecution' };
+  if (kind === 'file_change') {
+    const changes = Array.isArray(item.changes) ? item.changes : undefined;
+    return {
+      kind: 'file',
+      ...(changes ? { changeCount: Math.min(changes.length, 1_000) } : {}),
+    };
+  }
+  return undefined;
+}
+
 export class CodexDriver {
   private transport?: NativeRpcTransport;
   private version?: string;
@@ -140,6 +265,13 @@ export class CodexDriver {
     string,
     { wireId: string | number; request: LocalAgentRequest; answered?: boolean }
   >();
+  private readonly itemOrdinals = new Map<string, number>();
+  private readonly itemPhases = new Map<string, NativeItemPhase>();
+  private readonly itemTexts = new Map<string, string>();
+  private readonly itemLastDelta = new Map<string, string>();
+  private nextOrdinal = 0;
+  private ignoredEvents = 0;
+  private duplicateDeltas = 0;
 
   constructor(
     private readonly connection: LocalAgentConnection,
@@ -273,6 +405,13 @@ export class CodexDriver {
   }
 
   async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+    this.itemOrdinals.clear();
+    this.itemPhases.clear();
+    this.itemTexts.clear();
+    this.itemLastDelta.clear();
+    this.nextOrdinal = 0;
+    this.ignoredEvents = 0;
+    this.duplicateDeltas = 0;
     const events: NativeAgentEvent[] = [];
     let wake: (() => void) | undefined;
     let failure: LocalAgentError | undefined;
@@ -373,6 +512,7 @@ export class CodexDriver {
               .filter((attachment) => attachment.image)
               .map((attachment) => ({ type: 'localImage', path: attachment.path })),
           ],
+          ...(input.additionalContext ? { additionalContext: input.additionalContext } : {}),
         }),
       );
       if (this.turnId && turn.turn.id !== this.turnId)
@@ -432,36 +572,54 @@ export class CodexDriver {
         throw nativeFailure(value.turn.error.message);
       else throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
     } else if (method === 'item/agentMessage/delta') {
-      const value = scopedSchema.extend({ delta: z.string().max(200_000) }).parse(params);
+      const value = scopedSchema
+        .extend({ delta: z.string().max(ITEM_TEXT_MAX), itemId: z.string() })
+        .parse(params);
       if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId))
-        emit({ type: 'delta', content: value.delta });
+        this.emitItemDelta(value.itemId, 'text', value.delta, emit);
+    } else if (method === 'item/reasoning/summaryTextDelta') {
+      // Only the provider's public summary is projected; private reasoning text
+      // (`item/reasoning/textDelta`) is deliberately never read.
+      const value = scopedSchema
+        .extend({ delta: z.string().max(ITEM_TEXT_MAX), itemId: z.string() })
+        .parse(params);
+      if (value.threadId === this.threadId && (!this.turnId || value.turnId === this.turnId))
+        this.emitItemDelta(value.itemId, 'reasoning', value.delta, emit);
     } else if (method === 'item/started' || method === 'item/completed') {
       const value = scopedSchema
-        .extend({
-          item: z.object({
-            id: z.string(),
-            type: z.string(),
-            status: z.string().optional(),
-            tool: z.string().optional(),
-          }),
-        })
+        .extend({ item: z.object({ id: z.string(), type: z.string() }).passthrough() })
         .parse(params);
       if (value.threadId !== this.threadId || (this.turnId && value.turnId !== this.turnId)) return;
-      if (['agentMessage', 'userMessage', 'reasoning'].includes(value.item.type)) return;
-      emit({
-        type: 'activity',
-        toolCallId: value.item.id,
-        // MCP and dynamic tool items carry a bare tool name; show it instead of the item kind.
-        label: safeToolIdentifier(value.item.tool) ?? value.item.type,
-        state:
-          method === 'item/started'
-            ? 'running'
-            : value.item.status === 'failed'
-              ? 'failed'
-              : value.item.status === 'declined'
-                ? 'denied'
-                : 'completed',
-      });
+      const item = value.item as Record<string, unknown>;
+      const type = String(item.type);
+      // The native user message is MemoFlow's own persisted input; it is not an
+      // assistant item and must not be re-projected.
+      if (type === 'userMessage') return;
+      const descriptor = this.describeItem(item, method, value.turnId);
+      if (type !== 'agentMessage' && type !== 'reasoning')
+        emit({
+          type: 'activity',
+          toolCallId: descriptor.itemId,
+          // MCP and dynamic tool items carry a bare tool name; show it instead of the item kind.
+          label: safeToolIdentifier(item.tool as string) ?? type,
+          state:
+            method === 'item/started'
+              ? 'running'
+              : item.status === 'failed'
+                ? 'failed'
+                : item.status === 'declined'
+                  ? 'denied'
+                  : 'completed',
+          kind: descriptor.kind,
+          phase: descriptor.phase,
+          ordinal: descriptor.ordinal,
+          ...(descriptor.detail ? { detail: descriptor.detail } : {}),
+        });
+      emit(
+        method === 'item/started'
+          ? { type: 'item.started', item: descriptor }
+          : { type: 'item.completed', item: descriptor },
+      );
     } else if (method === 'serverRequest/resolved') {
       const value = z
         .object({ threadId: z.string(), requestId: z.union([z.string(), z.number()]) })
@@ -476,7 +634,92 @@ export class CodexDriver {
             resolution: pending.answered ? 'answered' : 'cancelled',
           });
         }
+    } else if (
+      method !== 'item/reasoning/summaryPartAdded' &&
+      method !== 'thread/tokenUsage/updated' &&
+      method !== 'thread/status/changed' &&
+      method !== 'thread/started'
+    ) {
+      // Unknown future notifications are ignored, never reinterpreted as content.
+      this.ignoredEvents++;
     }
+  }
+
+  /** Stable per-run order: first sighting of an item wins, later frames reuse it. */
+  private ordinalFor(itemId: string): number {
+    const existing = this.itemOrdinals.get(itemId);
+    if (existing !== undefined) return existing;
+    const ordinal = this.nextOrdinal++;
+    this.itemOrdinals.set(itemId, ordinal);
+    return ordinal;
+  }
+
+  private emitItemDelta(
+    itemId: string,
+    channel: 'text' | 'reasoning',
+    delta: string,
+    emit: (event: NativeAgentEvent) => void,
+  ) {
+    if (!delta) return;
+    const dedupeKey = `${channel}:${itemId}`;
+    // A provider may repeat a delta frame; the runtime must not double text.
+    if (this.itemLastDelta.get(dedupeKey) === delta) {
+      this.duplicateDeltas++;
+      return;
+    }
+    this.itemLastDelta.set(dedupeKey, delta);
+    const next = (this.itemTexts.get(itemId) ?? '') + delta;
+    if (next.length > ITEM_TEXT_MAX) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+    this.itemTexts.set(itemId, next);
+    const kind: NativeItemKind = channel === 'reasoning' ? 'reasoning_summary' : 'assistant_text';
+    emit({
+      type: 'item.delta',
+      itemId,
+      kind,
+      phase: this.itemPhases.get(itemId) ?? 'unknown',
+      ordinal: this.ordinalFor(itemId),
+      delta,
+      channel,
+    });
+  }
+
+  private describeItem(
+    item: Record<string, unknown>,
+    method: 'item/started' | 'item/completed',
+    turnId: string,
+  ): NativeAgentItem {
+    const itemId = String(item.id);
+    const kind = nativeItemKind(String(item.type));
+    const phase = nativeItemPhase(item.phase);
+    this.itemPhases.set(itemId, phase);
+    let text: string | undefined;
+    if (method === 'item/completed') {
+      if (kind === 'assistant_text' && typeof item.text === 'string') text = item.text;
+      else if (kind === 'reasoning_summary')
+        text = Array.isArray(item.summary)
+          ? item.summary.filter((part): part is string => typeof part === 'string').join('\n\n')
+          : this.itemTexts.get(itemId);
+      if (text !== undefined) {
+        if (text.length > ITEM_TEXT_MAX) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
+        this.itemTexts.set(itemId, text);
+      }
+    }
+    const detail = nativeItemDetail(item, kind);
+    return {
+      itemId,
+      kind,
+      phase,
+      status: method === 'item/started' ? 'running' : nativeItemStatus(item.status),
+      ordinal: this.ordinalFor(itemId),
+      turnId,
+      ...(detail ? { detail } : {}),
+      ...(text !== undefined ? { text } : {}),
+    };
+  }
+
+  /** Diagnostics for protocol-hardening tests; never exposed over the wire. */
+  diagnostics(): { ignoredEvents: number; duplicateDeltas: number } {
+    return { ignoredEvents: this.ignoredEvents, duplicateDeltas: this.duplicateDeltas };
   }
 
   private handleRequest(wire: NativeServerRequest, emit: (event: NativeAgentEvent) => void) {

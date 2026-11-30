@@ -100,7 +100,17 @@ export default {
     thoughtStopped: '已停止思考',
     toolFailed: '{label}，工具调用失败',
     resultCount: '{count} 条结果',
+    fileCount: '{count} 个文件已变更',
     truncated: '内容已截断',
+    workedForDuration: '工作了 {duration}',
+    itemNames: {
+      web_search: '网页搜索',
+      mcp_tool: 'MCP 工具',
+      command: '命令',
+      file_change: '文件变更',
+      tool: '工具',
+      unknown: '工具',
+    },
     toolNames: {
       knowledge_search: '知识库',
       workspace_overview: '工作区概览',

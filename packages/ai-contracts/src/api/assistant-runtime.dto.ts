@@ -425,6 +425,100 @@ export const AssistantToolDetailSchema = z.discriminatedUnion('kind', [
 ]);
 export type AssistantToolDetail = z.infer<typeof AssistantToolDetailSchema>;
 
+/**
+ * Native item detail. A native item has no product tool name, so it may expose
+ * only a sanitized provider kind: a search query, a tool name, or a file count.
+ */
+export const AssistantRuntimeItemDetailSchema = z.discriminatedUnion('kind', [
+  /** A native web search: the provider-authored query and how many hits came back. */
+  z
+    .object({
+      kind: z.literal('search'),
+      query: z.string().min(1).max(ASSISTANT_TOOL_DETAIL_MAX_TEXT).optional(),
+      resultCount: z.number().int().nonnegative().max(1_000),
+      truncated: z.boolean().optional(),
+    })
+    .strict(),
+  /** A tool whose arguments are not public: only its sanitized name crosses this boundary. */
+  z
+    .object({
+      kind: z.literal('tool'),
+      name: z.string().min(1).max(120),
+      truncated: z.boolean().optional(),
+    })
+    .strict(),
+  /** A native file mutation: how many files changed, never their contents or paths. */
+  z
+    .object({
+      kind: z.literal('file'),
+      changeCount: z.number().int().nonnegative().max(1_000).optional(),
+      truncated: z.boolean().optional(),
+    })
+    .strict(),
+]);
+export type AssistantRuntimeItemDetail = z.infer<typeof AssistantRuntimeItemDetailSchema>;
+
+/**
+ * The public phase of a provider-native assistant text item. `unknown` is the
+ * only safe default: a provider that does not expose a phase must never be
+ * guessed into commentary/partial/final.
+ */
+export const AssistantRuntimeItemPhaseSchema = z.enum([
+  'commentary',
+  'partial_answer',
+  'final_answer',
+  'unknown',
+]);
+export type AssistantRuntimeItemPhase = z.infer<typeof AssistantRuntimeItemPhaseSchema>;
+
+export const AssistantRuntimeItemKindSchema = z.enum([
+  'assistant_text',
+  'reasoning_summary',
+  'web_search',
+  'mcp_tool',
+  'command',
+  'file_change',
+  'tool',
+  'unknown',
+]);
+export type AssistantRuntimeItemKind = z.infer<typeof AssistantRuntimeItemKindSchema>;
+
+export const AssistantRuntimeItemStatusSchema = z.enum([
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+]);
+export type AssistantRuntimeItemStatus = z.infer<typeof AssistantRuntimeItemStatusSchema>;
+
+export const ASSISTANT_RUNTIME_ITEM_TEXT_MAX = 200_000;
+export const ASSISTANT_RUNTIME_ITEM_MAX_COUNT = 256;
+
+/**
+ * One ordered, replayable slice of a native turn. Identity is split into the
+ * provider's own item id (`providerItemId`) and a stable local id
+ * (`itemId`) that survives persistence and reload. Only public content and a
+ * bounded, sanitized detail cross the contract; provider arguments, results and
+ * private reasoning never do.
+ */
+export const AssistantRuntimeItemViewSchema = z
+  .object({
+    itemId: z.string().min(1).max(512),
+    runId: z.string().min(1).max(512),
+    providerItemId: z.string().min(1).max(512),
+    turnId: z.string().min(1).max(512).optional(),
+    ordinal: z.number().int().nonnegative().max(100_000),
+    kind: AssistantRuntimeItemKindSchema,
+    phase: AssistantRuntimeItemPhaseSchema,
+    status: AssistantRuntimeItemStatusSchema,
+    content: z.string().max(ASSISTANT_RUNTIME_ITEM_TEXT_MAX),
+    detail: AssistantRuntimeItemDetailSchema.optional(),
+    startedAt: z.number().int().nonnegative().optional(),
+    completedAt: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+export type AssistantRuntimeItemView = z.infer<typeof AssistantRuntimeItemViewSchema>;
+
 /** Safe tool lifecycle projection; provider arguments/results stay in the runtime. */
 export const AssistantToolActivityViewSchema = z
   .object({
@@ -482,6 +576,11 @@ export const AssistantRuntimeMessageViewSchema = z
     runTiming: AssistantRunTimingSchema.optional(),
     toolActivities: z.array(AssistantToolActivityViewSchema).max(256).optional(),
     nativeActivities: z.array(LocalAgentActivitySchema).max(256).optional(),
+    /**
+     * Ordered native item projection for runs that expose item identity. Absent
+     * on legacy history, which keeps rendering `content` as one body.
+     */
+    items: z.array(AssistantRuntimeItemViewSchema).max(ASSISTANT_RUNTIME_ITEM_MAX_COUNT).optional(),
     goalClarification: GoalIntentClarificationSchema.optional(),
     localAgentSource: z
       .object({

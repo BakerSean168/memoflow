@@ -76,6 +76,66 @@ describe('AIMessageContent', () => {
     expect(wrapper.get('[data-testid="ai-message-markdown"] code').text()).toBe('pnpm test');
   });
 
+  it('presents external links with a favicon and safe open while keeping internal links routed', () => {
+    const wrapper = mountContent({
+      content:
+        '[公告](https://example.com/announcement) and [Task](/tasks/task-123) and [Wiki](http://localhost:3000/doc)',
+    });
+
+    const external = wrapper.get('a.ai-chat-external-link');
+    expect(external.attributes('href')).toBe('https://example.com/announcement');
+    expect(external.attributes('target')).toBe('_blank');
+    expect(external.attributes('rel')).toBe('noopener noreferrer');
+    expect(external.get('img[data-chat-link-favicon-image]').attributes('src')).toBe(
+      'https://example.com/favicon.ico',
+    );
+
+    const internal = wrapper.get('a[href="/tasks/task-123"]');
+    expect(internal.classes()).not.toContain('ai-chat-external-link');
+    expect(internal.attributes('target')).toBeUndefined();
+    expect(internal.find('[data-chat-link-favicon]').exists()).toBe(false);
+
+    // Loopback hosts stay unfetchable; the link still opens safely.
+    const local = wrapper.get('a[href="http://localhost:3000/doc"]');
+    expect(local.classes()).toContain('ai-chat-external-link');
+    expect(local.find('[data-chat-link-favicon]').exists()).toBe(false);
+  });
+
+  it('falls back to a globe glyph when the favicon fails to load', async () => {
+    const wrapper = mountContent({ content: '[Site](https://example.com/page)' });
+    const icon = wrapper.get('[data-chat-link-favicon]');
+    expect(icon.find('.ai-chat-link-favicon-fallback').exists()).toBe(true);
+
+    await wrapper.get('img[data-chat-link-favicon-image]').trigger('error');
+    expect(wrapper.get('[data-chat-link-favicon]').attributes('data-favicon-state')).toBe('failed');
+  });
+
+  it('renders GFM task lists as disabled checkboxes', () => {
+    const wrapper = mountContent({ content: '- [x] done\n- [ ] todo' });
+
+    const items = wrapper.findAll('li.ai-chat-task-item');
+    expect(items).toHaveLength(2);
+    expect(items[0].attributes('data-chat-task-checked')).toBe('true');
+    expect(items[0].get('input[type="checkbox"]').attributes('checked')).toBeDefined();
+    expect(items[1].get('input[type="checkbox"]').attributes('checked')).toBeUndefined();
+    expect(wrapper.text()).not.toContain('[x]');
+  });
+
+  it('renders footnote references with a definitions section and back link', () => {
+    const wrapper = mountContent({
+      content: 'Alpha[^1]\n\n[^1]: Footnote body.',
+    });
+
+    const reference = wrapper.get('sup.ai-chat-footnote-ref a');
+    expect(reference.text()).toBe('1');
+    expect(reference.attributes('href')).toBe('#ai-chat-fn-1');
+    const section = wrapper.get('section[data-chat-footnotes]');
+    expect(section.get('li#ai-chat-fn-1').text()).toContain('Footnote body.');
+    expect(section.get('a[data-chat-footnote-backref]').attributes('href')).toBe(
+      '#ai-chat-fnref-1',
+    );
+  });
+
   it('throttles Markdown work while generating and flushes terminal content immediately', async () => {
     vi.useFakeTimers();
     try {

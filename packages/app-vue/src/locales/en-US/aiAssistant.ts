@@ -111,7 +111,17 @@ export default {
     thoughtStopped: 'Stopped thinking',
     toolFailed: '{label}, tool call failed',
     resultCount: '{count} results',
+    fileCount: '{count} files changed',
     truncated: 'Content truncated',
+    workedForDuration: 'Worked for {duration}',
+    itemNames: {
+      web_search: 'web search',
+      mcp_tool: 'MCP tool',
+      command: 'command',
+      file_change: 'file change',
+      tool: 'tool',
+      unknown: 'tool',
+    },
     toolNames: {
       knowledge_search: 'knowledge',
       workspace_overview: 'workspace overview',

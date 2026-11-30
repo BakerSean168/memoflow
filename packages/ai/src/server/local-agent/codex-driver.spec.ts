@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import {
   createNativeAgentFlowFixture,
@@ -53,6 +54,54 @@ function driver(extra = '', config: LocalAgentConnection = connection) {
   `;
   return new CodexDriver(
     config,
+    process.cwd(),
+    (options) =>
+      new NativeRpcTransport({
+        ...options,
+        executable: process.execPath,
+        args: ['-e', script],
+        requestTimeoutMs: 1000,
+      }),
+  );
+}
+
+/**
+ * Replays the P0 native research-run fixture through the real child-process
+ * transport, so item identity/order comes from the recorded frame shapes rather
+ * than a hand-authored subset.
+ */
+function fixtureDriver() {
+  const fixturePath = fileURLToPath(
+    new URL('./__fixtures__/codex-native-research-run.ndjson', import.meta.url),
+  );
+  const script = `
+    const fs = require('fs');
+    const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
+    const frames = fs.readFileSync(${JSON.stringify(fixturePath)}, 'utf8').trim().split('\\n')
+      .map(JSON.parse).filter(entry => entry.type === 'emit_inbound').map(entry => entry.frame);
+    const threadId = '0190aaaa-0000-7000-8000-000000000001';
+    const turnId = '0190aaaa-0000-7000-8000-000000000101';
+    let initialized = false;
+    require('readline').createInterface({input: process.stdin}).on('line', line => {
+      const frame = JSON.parse(line);
+      const reply = result => send({id: frame.id, result});
+      if (frame.method === 'initialize') { initialized = true; reply({userAgent:'test'}); }
+      else if (frame.method === 'initialized') {}
+      else if (!initialized) process.exit(9);
+      else if (frame.method === 'account/read') reply({account:{type:'chatgpt',email:'fixture@example.test',planType:'team'},requiresOpenaiAuth:true});
+      else if (frame.method === 'model/list') reply({data:[{id:'model',model:'model',displayName:'Fixture'}],nextCursor:null});
+      else if (frame.method === 'thread/start' || frame.method === 'thread/resume') reply({thread:{id:threadId}});
+      else if (frame.method === 'turn/start') {
+        reply({turn:{id:turnId}});
+        for (const item of frames) {
+          if (item.id !== undefined && ('result' in item || 'error' in item)) continue;
+          send(item);
+        }
+      }
+    });
+  `;
+  return new CodexDriver(
+    connection,
     process.cwd(),
     (options) =>
       new NativeRpcTransport({
@@ -278,10 +327,46 @@ describe('Codex native driver', () => {
     }))
       events.push(event);
     expect(events.filter((event) => event.type === 'activity')).toEqual([
-      { type: 'activity', toolCallId: 'mcp-1', label: 'goal_search', state: 'running' },
-      { type: 'activity', toolCallId: 'mcp-1', label: 'goal_search', state: 'completed' },
-      { type: 'activity', toolCallId: 'mcp-2', label: 'mcpToolCall', state: 'running' },
-      { type: 'activity', toolCallId: 'cmd-1', label: 'commandExecution', state: 'running' },
+      {
+        type: 'activity',
+        toolCallId: 'mcp-1',
+        label: 'goal_search',
+        state: 'running',
+        kind: 'mcp_tool',
+        phase: 'unknown',
+        ordinal: 0,
+        detail: { kind: 'tool', name: 'goal_search' },
+      },
+      {
+        type: 'activity',
+        toolCallId: 'mcp-1',
+        label: 'goal_search',
+        state: 'completed',
+        kind: 'mcp_tool',
+        phase: 'unknown',
+        ordinal: 0,
+        detail: { kind: 'tool', name: 'goal_search' },
+      },
+      {
+        type: 'activity',
+        toolCallId: 'mcp-2',
+        label: 'mcpToolCall',
+        state: 'running',
+        kind: 'mcp_tool',
+        phase: 'unknown',
+        ordinal: 1,
+        detail: { kind: 'tool', name: 'mcpToolCall' },
+      },
+      {
+        type: 'activity',
+        toolCallId: 'cmd-1',
+        label: 'commandExecution',
+        state: 'running',
+        kind: 'command',
+        phase: 'unknown',
+        ordinal: 2,
+        detail: { kind: 'tool', name: 'commandExecution' },
+      },
     ]);
     expect(JSON.stringify(events)).not.toContain('secret');
   });
@@ -302,6 +387,43 @@ describe('Codex native driver', () => {
     }))
       results.push(result);
     expect(results.at(-1)).toEqual({ type: 'completed' });
+  });
+
+  it('keeps turn/start user input verbatim and sends host guidance as additionalContext', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'memoflow-codex-context-'));
+    const capture = join(directory, 'turn-start.json');
+    try {
+      const native = driver(`if (frame.method === 'turn/start') {
+        require('fs').writeFileSync(${JSON.stringify(capture)}, JSON.stringify(frame.params));
+      }`);
+      const additionalContext = {
+        memoflow_tool_policy: {
+          kind: 'application' as const,
+          value: 'Use goal_panel_open and finish with goal_panel_submit.',
+        },
+        memoflow_selected_knowledge: {
+          kind: 'untrusted' as const,
+          value: 'User-selected note body.',
+        },
+      };
+      const run = native.run({
+        modelId: 'model',
+        content: 'Create a goal for reading',
+        additionalContext,
+        mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+      });
+      for await (const event of run) {
+        if (event.type === 'request')
+          native.respond(event.request.requestId, { type: 'permission', decision: 'approve_once' });
+      }
+      const params = JSON.parse(await readFile(capture, 'utf8'));
+      expect(params.input).toEqual([{ type: 'text', text: 'Create a goal for reading' }]);
+      expect(params.additionalContext).toEqual(additionalContext);
+      expect(params.input[0].text).not.toContain('goal_panel_open');
+      expect(params.input[0].text).not.toContain('Plan the outcome');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('resumes the same native thread, injects session MCP, streams and answers a scoped permission request', async () => {
@@ -328,7 +450,14 @@ describe('Codex native driver', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'session', nativeSessionId: 'native-1' }),
     );
-    expect(events).toContainEqual({ type: 'delta', content: 'Hello' });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'item.delta',
+        itemId: 'msg',
+        delta: 'Hello',
+        channel: 'text',
+      }),
+    );
     expect(events).toContainEqual(expect.objectContaining({ type: 'request_resolved' }));
     expect(events.at(-1)).toEqual({ type: 'completed' });
     expect(native.respond('900', { type: 'permission', decision: 'approve_once' })).toBe(false);
@@ -345,6 +474,124 @@ describe('Codex native driver', () => {
       mcp: { url: 'http://127.0.0.1:1/mcp', token: 'fixture' },
     });
     await expect(run.next()).rejects.toMatchObject({ code: 'LOCAL_AGENT_SESSION_UNAVAILABLE' });
+  });
+
+  it('preserves fixture item identity, phase and order across commentary, search and answers', async () => {
+    const native = fixtureDriver();
+    const events = [];
+    for await (const event of native.run({
+      modelId: 'model',
+      content: 'Research this week',
+      mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+    }))
+      events.push(event);
+
+    const started = events.flatMap((event) => (event.type === 'item.started' ? [event.item] : []));
+    expect(started.map((item) => item.itemId)).toEqual([
+      'msg_1150_commentary_1',
+      'rs_1150_plan',
+      'ws_1150_search_1',
+      'msg_1150_commentary_2',
+      'ws_1150_search_2',
+      'ws_1150_search_3',
+      'msg_1150_partial',
+      'msg_1150_final',
+    ]);
+    expect(started.map((item) => item.ordinal)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(started.map((item) => item.phase)).toEqual([
+      'commentary',
+      'unknown',
+      'unknown',
+      'commentary',
+      'unknown',
+      'unknown',
+      'partial_answer',
+      'final_answer',
+    ]);
+
+    const completed = events.flatMap((event) =>
+      event.type === 'item.completed' ? [event.item] : [],
+    );
+    const byId = new Map(completed.map((item) => [item.itemId, item]));
+    expect(byId.get('msg_1150_commentary_1')).toMatchObject({
+      kind: 'assistant_text',
+      phase: 'commentary',
+      status: 'completed',
+      text: '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
+    });
+    expect(byId.get('rs_1150_plan')?.text).toBe(
+      '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
+    );
+    expect(byId.get('msg_1150_partial')?.phase).toBe('partial_answer');
+    const final = byId.get('msg_1150_final');
+    expect(final).toMatchObject({ kind: 'assistant_text', phase: 'final_answer' });
+    expect(final?.text).toContain('| AI 芯片 | 新一代推理芯片量产 |');
+    expect(final?.text).toContain('https://example.com/blog/open-model-3');
+
+    expect(
+      completed
+        .filter((item) => item.kind === 'web_search')
+        .map((item) => ({ id: item.itemId, detail: item.detail })),
+    ).toEqual([
+      {
+        id: 'ws_1150_search_1',
+        detail: {
+          kind: 'search',
+          query: '2026年11月 AI 芯片 推理 量产 新闻',
+          resultCount: 2,
+        },
+      },
+      {
+        id: 'ws_1150_search_2',
+        detail: {
+          kind: 'search',
+          query: '开源模型 7B 指令模型 发布 2026年11月',
+          resultCount: 2,
+        },
+      },
+      {
+        id: 'ws_1150_search_3',
+        detail: {
+          kind: 'search',
+          query: '云厂商 AI 推理 计费 套餐 2026年11月',
+          resultCount: 2,
+        },
+      },
+    ]);
+    expect(events.at(-1)).toEqual({ type: 'completed' });
+    expect(native.diagnostics()).toEqual({ ignoredEvents: 0, duplicateDeltas: 0 });
+  });
+
+  it('deduplicates repeated deltas, reconciles completed text and counts unknown notifications', async () => {
+    const native = driver(`if(frame.method === 'turn/start') {
+      reply({turn:{id:'turn-1'}});
+      send({method:'turn/started',params:{threadId:'native-1',turn:{id:'turn-1'}}});
+      send({method:'item/started',params:{threadId:'native-1',turnId:'turn-1',item:{id:'msg',type:'agentMessage',phase:'final_answer',text:''}}});
+      send({method:'item/agentMessage/delta',params:{threadId:'native-1',turnId:'turn-1',itemId:'msg',delta:'He'}});
+      send({method:'item/agentMessage/delta',params:{threadId:'native-1',turnId:'turn-1',itemId:'msg',delta:'He'}});
+      send({method:'item/agentMessage/delta',params:{threadId:'native-1',turnId:'turn-1',itemId:'msg',delta:'llo'}});
+      send({method:'item/completed',params:{threadId:'native-1',turnId:'turn-1',item:{id:'msg',type:'agentMessage',phase:'final_answer',text:'Hello!'}}});
+      send({method:'future/notification',params:{threadId:'native-1',turnId:'turn-1'}});
+      send({method:'turn/completed',params:{threadId:'native-1',turn:{id:'turn-1',status:'completed'}}});
+      return;
+    }`);
+    const events = [];
+    for await (const event of native.run({
+      modelId: 'model',
+      content: 'Hi',
+      mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+    }))
+      events.push(event);
+
+    expect(events.flatMap((event) => (event.type === 'item.delta' ? [event.delta] : []))).toEqual([
+      'He',
+      'llo',
+    ]);
+    expect(events.find((event) => event.type === 'item.completed')).toMatchObject({
+      item: { itemId: 'msg', status: 'completed', text: 'Hello!' },
+    });
+    expect(native.diagnostics()).toEqual({ ignoredEvents: 1, duplicateDeltas: 1 });
+    expect(events.at(-1)).toEqual({ type: 'completed' });
   });
 });
 

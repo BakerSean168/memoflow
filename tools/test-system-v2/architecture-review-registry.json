@@ -17,7 +17,8 @@
         "reuses only the exact owner, revision and native OAuth identity without new ACP calls",
         "keeps the four-run bound and same-conversation conflict",
         "starts the Profile MCP host without any native Agent connection or model configuration",
-        "keeps the local runtime available when its optional MCP listener cannot start"
+        "keeps the local runtime available when its optional MCP listener cannot start",
+        "replays the P0 research run through adapter, runtime, persistence and reload with one stable item order"
       ],
       "reason": "readFile 读取运行期 model-catalog，不是源码；原 Structural 错分。新增 MCP 用例使用真实本机 HTTP 与本地仓储，验证服务独立启动和监听失败隔离，不依赖远程服务。",
       "confirmedDependencies": ["database"],
@@ -25,7 +26,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "dbd0dccdd75082998786986e390eda4a5484f5883713c59cf9041f625efcef29"
+      "sourceSha256": "e4c6720ee1cecb64061f4e528a61e0c82bb152d3c1ea3a688049cffde0fdd810"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",

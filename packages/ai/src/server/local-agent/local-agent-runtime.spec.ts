@@ -1,21 +1,31 @@
-import type { BusinessApprovalDecision } from '@memoflow/ai-contracts';
+import type {
+  AssistantRuntimeEvent,
+  AssistantRuntimeItemView,
+  BusinessApprovalDecision,
+  LocalAgentConnection,
+} from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import {
   type LocalAgentToolBridgePort,
   LocalAgentRuntime,
-  MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS,
+  MEMOFLOW_NATIVE_REFERENCE_FORMAT,
+  MEMOFLOW_NATIVE_TOOL_POLICY,
 } from './local-agent-runtime';
+import { NATIVE_CONTEXT_ENTRY_MAX_BYTES, NATIVE_CONTEXT_TOTAL_MAX_BYTES } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { LocalAgentToolBridge } from './local-tool-bridge';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { PermissionLocalRepository } from '../permissions/permission-powersync.repository';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import { CodexDriver } from './codex-driver';
+import { NativeRpcTransport } from './native-rpc-transport';
 
 const ephemeralHomes: string[] = [];
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
@@ -51,20 +61,72 @@ async function setup(driver: 'codex' | 'claude' = 'codex') {
     modelId: 'model',
     name: 'Chat',
   });
-  return { store, conversation };
+  return { db, store, conversation };
 }
 
-it('defines a bounded native MemoFlow tool route without granting alternate automation paths', () => {
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('goal_panel_open');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('goal_panel_submit');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('do not use goal_create');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain(
-    'even when the user does not mention the form',
+const FIXTURE_RESEARCH_RUN = fileURLToPath(
+  new URL('./__fixtures__/codex-native-research-run.ndjson', import.meta.url),
+);
+
+/**
+ * Replays the P0 native research-run fixture through the real child-process
+ * transport, so the end-to-end chain starts from the recorded provider frames
+ * instead of a hand-authored subset of native events.
+ */
+function fixtureCodexDriver(connection: LocalAgentConnection): CodexDriver {
+  const script = `
+    const fs = require('fs');
+    const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
+    const frames = fs.readFileSync(${JSON.stringify(FIXTURE_RESEARCH_RUN)}, 'utf8').trim().split('\\n')
+      .map(JSON.parse).filter(entry => entry.type === 'emit_inbound').map(entry => entry.frame);
+    const threadId = '0190aaaa-0000-7000-8000-000000000001';
+    const turnId = '0190aaaa-0000-7000-8000-000000000101';
+    let initialized = false;
+    require('readline').createInterface({input: process.stdin}).on('line', line => {
+      const frame = JSON.parse(line);
+      const reply = result => send({id: frame.id, result});
+      if (frame.method === 'initialize') { initialized = true; reply({userAgent:'test'}); }
+      else if (frame.method === 'initialized') {}
+      else if (!initialized) process.exit(9);
+      else if (frame.method === 'account/read') reply({account:{type:'chatgpt',email:'fixture@example.test',planType:'team'},requiresOpenaiAuth:true});
+      else if (frame.method === 'model/list') reply({data:[{id:'model',model:'model',displayName:'Fixture'}],nextCursor:null});
+      else if (frame.method === 'thread/start' || frame.method === 'thread/resume') reply({thread:{id:threadId}});
+      else if (frame.method === 'turn/start') {
+        reply({turn:{id:turnId}});
+        for (const item of frames) {
+          if (item.id !== undefined && ('result' in item || 'error' in item)) continue;
+          send(item);
+        }
+      }
+    });
+  `;
+  return new CodexDriver(
+    connection,
+    process.cwd(),
+    (options) =>
+      new NativeRpcTransport({
+        ...options,
+        executable: process.execPath,
+        args: ['-e', script],
+        requestTimeoutMs: 1000,
+      }),
   );
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('GOAL_PANEL_REQUIRED');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('returned its Goal id');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('Never use shell');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('stop without retrying');
+}
+
+it('defines bounded host policy that points at the on-demand goal-planning skill', () => {
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('goal_panel_open');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('goal_panel_submit');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('do not use goal_create');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('even when the user does not mention the form');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('GOAL_PANEL_REQUIRED');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('returned its Goal id');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('Never use shell');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('stop without retrying');
+  // The full skill markdown stays behind the MCP skill/workflow_guide_get read.
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).not.toContain('## Plan the outcome');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).not.toContain('## Execute with the current Agent');
+  expect(MEMOFLOW_NATIVE_REFERENCE_FORMAT).toContain('/goals/ID');
+  expect(MEMOFLOW_NATIVE_REFERENCE_FORMAT).toContain('knowledge_search');
 });
 
 describe('AGY verified catalog reuse between Settings and Workspace', () => {
@@ -1111,6 +1173,319 @@ describe('local Agent conversation execution', () => {
     await runtime.dispose();
   });
 
+  it('persists ordered native items with stable identity, reconciles completion and replays after reload', async () => {
+    const { store, conversation } = await setup();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: '/tmp',
+      createDriver: () => ({
+        async *run(): AsyncGenerator<NativeAgentEvent> {
+          yield {
+            type: 'item.started',
+            item: {
+              itemId: 'msg_commentary',
+              kind: 'assistant_text',
+              phase: 'commentary',
+              status: 'running',
+              ordinal: 0,
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_commentary',
+            kind: 'assistant_text',
+            phase: 'commentary',
+            ordinal: 0,
+            delta: 'Searching ',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_commentary',
+            kind: 'assistant_text',
+            phase: 'commentary',
+            ordinal: 0,
+            delta: 'the news.',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_commentary',
+              kind: 'assistant_text',
+              phase: 'commentary',
+              status: 'completed',
+              ordinal: 0,
+              text: 'Searching the news.',
+            },
+          };
+          const searchDetail = {
+            kind: 'search' as const,
+            query: 'AI chips',
+            resultCount: 2,
+          };
+          yield {
+            type: 'activity',
+            toolCallId: 'ws_1',
+            label: 'webSearch',
+            state: 'running',
+            kind: 'web_search',
+            phase: 'unknown',
+            ordinal: 1,
+            detail: searchDetail,
+          };
+          yield {
+            type: 'item.started',
+            item: {
+              itemId: 'ws_1',
+              kind: 'web_search',
+              phase: 'unknown',
+              status: 'running',
+              ordinal: 1,
+              detail: searchDetail,
+            },
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'ws_1',
+              kind: 'web_search',
+              phase: 'unknown',
+              status: 'completed',
+              ordinal: 1,
+              detail: searchDetail,
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_partial',
+            kind: 'assistant_text',
+            phase: 'partial_answer',
+            ordinal: 2,
+            delta: 'Partial answer',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_partial',
+              kind: 'assistant_text',
+              phase: 'partial_answer',
+              status: 'completed',
+              ordinal: 2,
+              text: 'Partial answer',
+            },
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_final',
+            kind: 'assistant_text',
+            phase: 'final_answer',
+            ordinal: 3,
+            delta: 'Final ',
+            channel: 'text',
+          };
+          yield {
+            type: 'item.delta',
+            itemId: 'msg_final',
+            kind: 'assistant_text',
+            phase: 'final_answer',
+            ordinal: 3,
+            delta: 'answer.',
+            channel: 'text',
+          };
+          // Completed text is authoritative and differs from the delta accumulation.
+          yield {
+            type: 'item.completed',
+            item: {
+              itemId: 'msg_final',
+              kind: 'assistant_text',
+              phase: 'final_answer',
+              status: 'completed',
+              ordinal: 3,
+              text: 'Final answer!',
+            },
+          };
+          yield { type: 'completed' };
+        },
+        respond: () => false,
+        cancel() {},
+        async close() {},
+        async probe() {
+          return { status: 'ready' as const, models: [] };
+        },
+      }),
+    });
+    const events = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: 'Research',
+    }))
+      events.push(event);
+    // A native item completion never settles the run; only the terminal turn does.
+    expect(events.slice(0, -1).some((event) => event.type === 'assistant.run.completed')).toBe(
+      false,
+    );
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(
+      events.flatMap((event) =>
+        event.type === 'assistant.message.delta' ? [event.data.item?.phase] : [],
+      ),
+    ).toEqual(['commentary', 'commentary', 'partial_answer', 'final_answer', 'final_answer']);
+
+    const history = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const assistant = history.messages.at(-1)!;
+    const runId = assistant.localAgentSource!.runId;
+    expect(
+      assistant.items?.map((item) => [
+        item.providerItemId,
+        item.kind,
+        item.phase,
+        item.ordinal,
+        item.status,
+      ]),
+    ).toEqual([
+      ['msg_commentary', 'assistant_text', 'commentary', 0, 'completed'],
+      ['ws_1', 'web_search', 'unknown', 1, 'completed'],
+      ['msg_partial', 'assistant_text', 'partial_answer', 2, 'completed'],
+      ['msg_final', 'assistant_text', 'final_answer', 3, 'completed'],
+    ]);
+    expect(
+      assistant.items?.every((item) => item.itemId === `${runId}:${item.providerItemId}`),
+    ).toBe(true);
+    expect(assistant.items?.[1]?.detail).toEqual({
+      kind: 'search',
+      query: 'AI chips',
+      resultCount: 2,
+    });
+    // Completion reconciliation replaces the delta accumulation for the final item.
+    expect(assistant.content).toBe('Searching the news.Partial answerFinal answer!');
+
+    const reloaded = await store.listMessages('owner', conversation.id);
+    expect(reloaded.messages.at(-1)?.items).toEqual(assistant.items);
+    const runCompleted = events.at(-1) as Extract<
+      AssistantRuntimeEvent,
+      { type: 'assistant.run.completed' }
+    >;
+    expect(runCompleted.data.items).toEqual(assistant.items);
+    await runtime.dispose();
+  });
+
+  it('replays the P0 research run through adapter, runtime, persistence and reload with one stable item order', async () => {
+    const { db, store, conversation } = await setup();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: '/tmp',
+      createDriver: (connection) => fixtureCodexDriver(connection),
+    });
+    const saves = vi.spyOn(store, 'saveMessage');
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '帮我查一下本周的科技新闻，重点看 AI 芯片和开源模型，最后用中文表格汇总。',
+    }))
+      events.push(event);
+
+    // One identity table has to survive every layer below: provider item id,
+    // kind, phase, provider order and terminal status.
+    const expected = [
+      ['msg_1150_commentary_1', 'assistant_text', 'commentary', 0, 'completed'],
+      ['rs_1150_plan', 'reasoning_summary', 'unknown', 1, 'completed'],
+      ['ws_1150_search_1', 'web_search', 'unknown', 2, 'completed'],
+      ['msg_1150_commentary_2', 'assistant_text', 'commentary', 3, 'completed'],
+      ['ws_1150_search_2', 'web_search', 'unknown', 4, 'completed'],
+      ['ws_1150_search_3', 'web_search', 'unknown', 5, 'completed'],
+      ['msg_1150_partial', 'assistant_text', 'partial_answer', 6, 'completed'],
+      ['msg_1150_final', 'assistant_text', 'final_answer', 7, 'completed'],
+    ];
+    const table = (items: readonly AssistantRuntimeItemView[] | undefined) =>
+      items?.map((item) => [item.providerItemId, item.kind, item.phase, item.ordinal, item.status]);
+
+    // Adapter → runtime: the streamed text frames already carry item identity.
+    const streamed = events.filter(
+      (event): event is Extract<AssistantRuntimeEvent, { type: 'assistant.message.delta' }> =>
+        event.type === 'assistant.message.delta' && event.data.item !== undefined,
+    );
+    expect([...new Set(streamed.map((event) => event.data.item!.providerItemId))]).toEqual([
+      'msg_1150_commentary_1',
+      'msg_1150_commentary_2',
+      'msg_1150_partial',
+      'msg_1150_final',
+    ]);
+    expect([...new Set(streamed.map((event) => event.data.item!.phase))]).toEqual([
+      'commentary',
+      'partial_answer',
+      'final_answer',
+    ]);
+    expect(
+      events.flatMap((event) =>
+        event.type === 'assistant.item.completed' ? [event.data.item.providerItemId] : [],
+      ),
+    ).toEqual(expected.map(([id]) => id));
+
+    const runCompleted = events.at(-1) as Extract<
+      AssistantRuntimeEvent,
+      { type: 'assistant.run.completed' }
+    >;
+    expect(runCompleted.type).toBe('assistant.run.completed');
+    expect(table(runCompleted.data.items)).toEqual(expected);
+
+    // Persisted view: same table, sanitized bounded search details, no raw hits.
+    const history = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    expect(history.messages).toHaveLength(2);
+    const assistant = history.messages.at(-1)!;
+    const runId = assistant.localAgentSource!.runId;
+    expect(table(assistant.items)).toEqual(expected);
+    expect(assistant.items).toHaveLength(8);
+    expect(new Set(assistant.items!.map((item) => item.itemId)).size).toBe(8);
+    expect(
+      assistant.items!.every((item) => item.itemId === `${runId}:${item.providerItemId}`),
+    ).toBe(true);
+    expect(
+      assistant.items!.filter((item) => item.kind === 'web_search').map((item) => item.detail),
+    ).toEqual([
+      { kind: 'search', query: '2026年11月 AI 芯片 推理 量产 新闻', resultCount: 2 },
+      { kind: 'search', query: '开源模型 7B 指令模型 发布 2026年11月', resultCount: 2 },
+      { kind: 'search', query: '云厂商 AI 推理 计费 套餐 2026年11月', resultCount: 2 },
+    ]);
+    expect(JSON.stringify(assistant.items!.map((item) => item.detail))).not.toContain(
+      'example.com',
+    );
+    expect(assistant.items!.find((item) => item.providerItemId === 'rs_1150_plan')?.content).toBe(
+      '**规划检索顺序**\n先看芯片路线图，再看开源模型，最后汇总成中文表格。',
+    );
+    // Legacy body mirrors assistant text in ordinal order; partial and final
+    // answers stay separable items instead of collapsing into one blob.
+    expect(assistant.content).toBe(
+      [
+        '我先去检索本周的 AI 芯片与开源模型新闻，确认来源后再整理成表格。',
+        '芯片侧信息已经够用，接下来补两块：开源模型发布情况和云厂商的计费变化。',
+        '阶段性结论：本周主线是推理成本下探。\n\n- AI 芯片：新推理芯片进入量产，单位推理成本预计下降约 15%。\n- 开源模型：7B 指令模型发布，端侧部署门槛降低。',
+        assistant.items!.find((item) => item.providerItemId === 'msg_1150_final')!.content,
+      ].join(''),
+    );
+    expect(assistant.content).toContain('| AI 芯片 | 新一代推理芯片量产 |');
+
+    // No duplicate message or tool writes: two rows, eight items, two ids saved.
+    expect(new Set(saves.mock.calls.map(([, message]) => message.id)).size).toBe(2);
+
+    // Reopen the Profile repository and re-read: identical projection, no growth.
+    const reopened = new LocalAgentRepository(db);
+    const reloaded = await reopened.listMessages('owner', conversation.id);
+    expect(reloaded.messages).toEqual(history.messages);
+    expect((await reopened.listMessages('owner', conversation.id)).messages).toHaveLength(2);
+    expect(reloaded.messages.at(-1)?.items).toHaveLength(8);
+    await runtime.dispose();
+  }, 30_000);
+
   it('rejects concurrent sends and old Profile calls while cancellation retains incomplete history', async () => {
     const { store, conversation } = await setup();
     let release!: () => void;
@@ -1527,7 +1902,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
   await runtime.dispose();
 });
 
-it('sends the tool route only to the Provider and revokes the per-run MCP grant on completion and cancel', async () => {
+it('keeps the user turn verbatim and sends host policy as application context while revoking the grant', async () => {
   const { store } = await setup();
   const connection = await store.createConnection('owner', {
     driver: 'codex',
@@ -1539,7 +1914,7 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
   const revoked: string[] = [];
   let opened = 0;
   let cancelTurn: (() => void) | undefined;
-  const providerContents: string[] = [];
+  const providerInputs: NativeAgentRunInput[] = [];
   const runtime = new LocalAgentRuntime({
     store,
     cwd: '/tmp',
@@ -1557,7 +1932,7 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
     },
     createDriver: () => ({
       async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
-        providerContents.push(input.content);
+        providerInputs.push(input);
         if (input.content.includes('slow')) {
           await new Promise<void>((resolve) => {
             cancelTurn = resolve;
@@ -1590,7 +1965,19 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
     content: 'Hello',
   }));
   expect(revoked).toContain('token-1');
-  expect(providerContents[0]).toContain(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS);
+  expect(providerInputs[0]!.content).toBe('Hello');
+  const context = providerInputs[0]!.additionalContext!;
+  expect(context.memoflow_tool_policy).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_workflow).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_reference_format).toMatchObject({ kind: 'application' });
+  const contextText = Object.values(context)
+    .map((entry) => entry.value)
+    .join('\n');
+  expect(contextText).toContain('goal_panel_open');
+  expect(contextText).toContain('skill://goal-planning/SKILL.md');
+  // The full skill is read on demand through MCP, never inlined for a plain message.
+  expect(contextText).not.toContain('## Plan the outcome');
+  expect(context).not.toHaveProperty('memoflow_selected_knowledge');
   const history = await store.listMessages('owner', conversation.id);
   expect(history.messages[0]).toMatchObject({ role: 'user', content: 'Hello' });
 
@@ -1609,6 +1996,87 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
   ).toBe(true);
   for await (const _event of slow);
   expect(revoked).toContain('token-2');
+  await runtime.dispose();
+});
+
+it('trims dynamic selected context before the user turn and host application guidance', async () => {
+  const { store, conversation } = await setup();
+  const noteContent = 'x'.repeat(24_000);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    return new Response(
+      `data: ${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'selected-doc-1',
+        result: {
+          structuredContent: {
+            note: {
+              title: 'Private note',
+              path: '/private/owner/note.md',
+              url: 'memoflow://note/1',
+              contentHash: 'a'.repeat(64),
+              content: noteContent,
+            },
+          },
+        },
+      })}\n\n`,
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    );
+  });
+  const observed: NativeAgentRunInput[] = [];
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: '/tmp',
+    bridge: {
+      open: async () => ({ url: 'memoflow-test://mcp', token: 'fixture', revoke() {} }),
+      dispose: async () => {},
+    },
+    createDriver: () => ({
+      async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+        observed.push(input);
+        yield { type: 'completed' };
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }),
+  });
+  for await (const _event of runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'Summarize this note',
+    selectedEntities: [{ entityType: 'knowledge_document', id: 'doc-1', label: 'Private note' }],
+  })) {
+    // Drain the run.
+  }
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(observed[0]!.content).toBe('Summarize this note');
+  const context = observed[0]!.additionalContext!;
+  const knowledgeEntries = Object.entries(context).filter(([key]) =>
+    key.startsWith('memoflow_selected_knowledge'),
+  );
+  expect(knowledgeEntries.length).toBeGreaterThan(0);
+  for (const [, entry] of knowledgeEntries) {
+    expect(entry.kind).toBe('untrusted');
+    expect(Buffer.byteLength(entry.value, 'utf8')).toBeLessThanOrEqual(
+      NATIVE_CONTEXT_ENTRY_MAX_BYTES,
+    );
+  }
+  const totalBytes = Object.values(context).reduce(
+    (sum, entry) => sum + Buffer.byteLength(entry.value, 'utf8'),
+    0,
+  );
+  expect(totalBytes).toBeLessThanOrEqual(NATIVE_CONTEXT_TOTAL_MAX_BYTES);
+  expect(context.memoflow_tool_policy).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_reference_format).toMatchObject({ kind: 'application' });
+  // Internal paths and hashes never cross the provider boundary.
+  const serialized = JSON.stringify(context);
+  expect(serialized).not.toContain('/private/owner/note.md');
+  expect(serialized).not.toContain('a'.repeat(64));
+  const history = await store.listMessages('owner', conversation.id);
+  expect(history.messages[0]).toMatchObject({ role: 'user', content: 'Summarize this note' });
   await runtime.dispose();
 });
 
