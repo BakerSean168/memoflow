@@ -11,6 +11,9 @@ function delegate() {
 
 function occurrenceDelegate(status: string | null, identityId = 'identity-1') {
   return {
+    findFirst: vi.fn(async () =>
+      status == null ? null : { idempotencyKey: 'identity-1: routine occurrence key' },
+    ),
     findUnique: vi.fn(async () =>
       status == null
         ? null
@@ -220,6 +223,28 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
       }),
     ).rejects.toThrow('unavailable for this identity');
     expect(routineOccurrence.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('resolves the stored idempotency key for a PATCH that only changes status', async () => {
+    const routineOccurrence = occurrenceDelegate('running');
+    await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+      op: 'PATCH',
+      type: 'routine_occurrences',
+      id: 'canonical-occurrence',
+      data: { status: 'succeeded', resolution_state: 'Resolved' },
+    });
+
+    expect(routineOccurrence.findFirst).toHaveBeenCalledWith({
+      where: { id: 'canonical-occurrence', identityId: 'identity-1' },
+      select: { idempotencyKey: true },
+    });
+    expect(routineOccurrence.updateMany).toHaveBeenCalledWith({
+      where: {
+        identityId: 'identity-1',
+        idempotencyKey: 'identity-1: routine occurrence key',
+      },
+      data: expect.objectContaining({ status: 'succeeded', resolutionState: 'Resolved' }),
+    });
   });
 
   it('rejects mutations to the canonical occurrence key', async () => {

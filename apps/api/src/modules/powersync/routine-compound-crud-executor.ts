@@ -19,6 +19,10 @@ interface CompoundCrudDelegate {
 }
 
 interface RoutineOccurrenceCrudDelegate {
+  findFirst(args: {
+    where: { id: string; identityId: string };
+    select: { idempotencyKey: true };
+  }): Promise<{ idempotencyKey: string } | null>;
   findUnique(args: {
     where: { idempotencyKey: string };
     select: { id: true; identityId: true; routineId: true; occurrenceKey: true; status: true };
@@ -95,14 +99,13 @@ async function executeOccurrence(
 ): Promise<void> {
   const data = normalizeCrudData(operation.type, operation.data);
   const old = normalizeCrudData(operation.type, operation.old);
-  const idempotencyKey = requiredString(
-    data.idempotencyKey ?? old.idempotencyKey,
-    'idempotencyKey',
-  );
-  assertKeyNotMutated('idempotencyKey', idempotencyKey, data.idempotencyKey);
-  const stableWhere = { identityId, idempotencyKey };
 
   if (operation.op === 'PUT') {
+    const idempotencyKey = requiredString(
+      data.idempotencyKey ?? old.idempotencyKey,
+      'idempotencyKey',
+    );
+    assertKeyNotMutated('idempotencyKey', idempotencyKey, data.idempotencyKey);
     const existing = await delegate.findUnique({
       where: { idempotencyKey },
       select: { id: true, identityId: true, routineId: true, occurrenceKey: true, status: true },
@@ -125,11 +128,45 @@ async function executeOccurrence(
     if (!existing) {
       await delegate.upsert({ where: { idempotencyKey }, create, update: {} });
     } else if (existing.status === 'running' && isTerminalOccurrenceStatus(data.status)) {
-      await delegate.updateMany({ where: { ...stableWhere, status: 'running' }, data: mutable });
+      await delegate.updateMany({
+        where: { identityId, idempotencyKey, status: 'running' },
+        data: mutable,
+      });
     }
     return;
   }
 
+  // PowerSync uploads only changed columns, so completing or resolving an
+  // occurrence (a status/resolution PATCH) never carries an idempotency key.
+  // Fall back to the key already stored on the row targeted by this operation;
+  // a payload key, when present, must still agree with it.
+  const payloadKey = data.idempotencyKey ?? old.idempotencyKey;
+  const idempotencyKey =
+    typeof payloadKey === 'string' && payloadKey.trim().length > 0
+      ? payloadKey
+      : (
+          await delegate.findFirst({
+            where: { id: operation.id, identityId },
+            select: { idempotencyKey: true },
+          })
+        )?.idempotencyKey;
+
+  if (idempotencyKey === undefined) {
+    if (operation.op === 'DELETE') return;
+    const mutable = withoutKeys(data, [
+      'id',
+      'identityId',
+      'routineId',
+      'occurrenceKey',
+      'idempotencyKey',
+      'createdAt',
+    ]);
+    await delegate.updateMany({ where: { id: operation.id, identityId }, data: mutable });
+    return;
+  }
+
+  assertKeyNotMutated('idempotencyKey', idempotencyKey, data.idempotencyKey);
+  const stableWhere = { identityId, idempotencyKey };
   const existing = await delegate.findUnique({
     where: { idempotencyKey },
     select: { id: true, identityId: true, routineId: true, occurrenceKey: true, status: true },
