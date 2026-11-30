@@ -769,3 +769,28 @@ ACP search 的 activity 边界输入验证 started/completed detail；修复前 
 `native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
 `--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
 未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
+
+### #1165 P2 B 续：ACP 公开摘要边界补缺（审计未完成）
+
+起点 `b2d3e93bb877a61abdc7a2f093eb33a6f6e9c441`；上游仍固定
+`59c38681cac474c9e627559c501ee8d7d59e6ed5`，未 pull。
+本次确认 1 项差异并修复：ACP `agent_thought_chunk` 被直接写成
+`reasoning_summary`。上游 `AcpAdapterV2.test.ts:4349` 的原始事件包含
+`weighing it`，没有公开摘要标记；按 §0.1 隐私边界排除该原始思考内容，
+不伪造公开摘要。普通 `agent_message_chunk` 保持原样。
+这是隐私边界适配，不是上游 oracle 全等价的证明。
+
+定位：Claude `claude-driver.ts` / `claude-driver.spec.ts`；Pi
+`pi-driver.ts` / `pi-driver.spec.ts`；ACP `acp-driver.ts`，原有 wire 覆盖
+`native-rpc-transport-acp.spec.ts`，新增 `acp-driver.spec.ts` 隐私回归。
+生产调用仍为各 driver → NativeItemStream → runtime。
+
+临时 `acp-driver.tmp-verify.spec.ts` 使用上述上游事件形态：修复前 1 failed，
+修复后与三份既有 spec 同跑 4 files / 29 tests passed（maxWorkers=2）。
+临时名称提交前删除，断言保留为正式 ACP 回归。
+
+未完成项：三个驱动完整种类集合、生命周期、文本分段与固定 SHA 的逐项
+源码/测试比对，以及失败结算独立 oracle。共享 NativeEventQueue.fail 会先抛错，
+是否导致 pending item 缺少终结事件仍需跨 runtime 验证；本次不宣称已修。
+Claude/Pi 私有 thinking 排除沿用前节边界。工具标签不重复修改。
+本补缺不能作为完整三驱动审计验收，#1165 P2 B 仍 incomplete。
