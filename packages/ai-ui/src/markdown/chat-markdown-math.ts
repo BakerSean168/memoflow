@@ -9,8 +9,7 @@
  * error, and a formula KaTeX cannot render at all falls back to source code.
  */
 
-import type MarkdownIt from 'markdown-it';
-import type { StateBlock, StateInline, Token } from 'markdown-it';
+import type { MarkdownIt, StateBlock, StateInline, Token } from 'markdown-it';
 import katex from 'katex';
 import { escapeHtml } from '@memoflow/utils/shared';
 import './katex.css';
