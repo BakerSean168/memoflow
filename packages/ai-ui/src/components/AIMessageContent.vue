@@ -224,6 +224,24 @@ async function hydrateMermaidBlocks() {
   }
 }
 
+function hydrateLinkFavicons() {
+  const root = contentElement.value;
+  if (!root) return;
+  for (const image of root.querySelectorAll<HTMLImageElement>(
+    'img[data-chat-link-favicon-image]',
+  )) {
+    if (image.dataset.faviconBound) continue;
+    image.dataset.faviconBound = 'true';
+    const fallBack = () =>
+      image
+        .closest<HTMLElement>('[data-chat-link-favicon]')
+        ?.setAttribute('data-favicon-state', 'failed');
+    image.addEventListener('error', fallBack, { once: true });
+    // The error may have fired before hydration attached the listener.
+    if (image.complete && image.naturalWidth === 0) fallBack();
+  }
+}
+
 let pendingContent = props.content;
 let renderTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -254,13 +272,17 @@ watch(locale, () => renderInto(pendingContent, props.generating));
 watch(
   renderedBlocks,
   () => {
-    void nextTick(hydrateMermaidBlocks);
+    void nextTick(() => {
+      void hydrateMermaidBlocks();
+      hydrateLinkFavicons();
+    });
   },
   { flush: 'post' },
 );
 
 onMounted(() => {
   void hydrateMermaidBlocks();
+  hydrateLinkFavicons();
 });
 
 onBeforeUnmount(cancelRenderTimer);
@@ -342,10 +364,52 @@ renderInto(props.content, props.generating);
 }
 
 .ai-message-content :deep(a) {
-  color: hsl(var(--primary));
+  color: hsl(var(--link));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--primary) / 0.35);
+  text-decoration-color: hsl(var(--link) / 0.4);
   text-underline-offset: 0.18em;
+}
+
+.ai-message-content :deep(a:hover),
+.ai-message-content :deep(a:focus-visible) {
+  color: hsl(var(--link-hover));
+  text-decoration-color: hsl(var(--link-hover) / 0.65);
+}
+
+/* External links: inline, selectable, and breakable in narrow columns. */
+.ai-message-content :deep(.ai-chat-external-link) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ai-message-content :deep(.ai-chat-link-favicon) {
+  display: inline-block;
+  width: 0.875em;
+  height: 0.875em;
+  margin-inline: 0.15em 0.2em;
+  vertical-align: -0.125em;
+}
+
+.ai-message-content :deep(.ai-chat-link-favicon-image),
+.ai-message-content :deep(.ai-chat-link-favicon-fallback) {
+  display: inline-block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.125rem;
+}
+
+.ai-message-content :deep(.ai-chat-link-favicon-fallback) {
+  display: none;
+}
+
+.ai-message-content
+  :deep(.ai-chat-link-favicon[data-favicon-state='failed'] .ai-chat-link-favicon-image) {
+  display: none;
+}
+
+.ai-message-content
+  :deep(.ai-chat-link-favicon[data-favicon-state='failed'] .ai-chat-link-favicon-fallback) {
+  display: inline-block;
 }
 
 .ai-message-content :deep(code) {
@@ -532,6 +596,39 @@ renderInto(props.content, props.generating);
 .ai-message-content :deep(.ai-chat-table-actions) {
   justify-content: flex-end;
   margin-top: 0.125rem;
+}
+
+/* GFM task lists: the checkbox replaces the list marker. */
+.ai-message-content :deep(.ai-chat-task-item) {
+  list-style: none;
+}
+
+.ai-message-content :deep(.ai-chat-task-checkbox) {
+  margin-inline-end: 0.45em;
+  vertical-align: middle;
+}
+
+/* Footnotes */
+.ai-message-content :deep(.ai-chat-footnotes) {
+  margin-top: 1.1rem;
+  border-top: 1px solid hsl(var(--border) / 0.65);
+  padding-top: 0.6rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.82rem;
+}
+
+.ai-message-content :deep(.ai-chat-footnotes ol) {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.ai-message-content :deep(.ai-chat-footnote-item) {
+  margin: 0.25rem 0;
+}
+
+.ai-message-content :deep(.ai-chat-footnote-ref a),
+.ai-message-content :deep(.ai-chat-footnote-backref) {
+  text-decoration: none;
 }
 
 /* Details */

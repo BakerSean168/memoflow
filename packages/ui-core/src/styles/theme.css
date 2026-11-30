@@ -37,6 +37,13 @@
   --color-info: hsl(var(--info));
   --color-info-foreground: hsl(var(--info-foreground));
 
+  /*
+   * Link semantics stay independent of the accent `primary`: chat prose uses the
+   * same readable blue in every accent theme, light or dark.
+   */
+  --color-link: hsl(var(--link));
+  --color-link-hover: hsl(var(--link-hover));
+
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
 
@@ -156,6 +163,13 @@
     --info: 212 84% 46%;
     --info-foreground: 0 0% 98%;
 
+    /*
+     * Link text: blue in every accent theme, kept independent of `primary`.
+     * 6.53:1 on the light background (locked by theme.semantic-tokens.spec.ts).
+     */
+    --link: 214 85% 40%;
+    --link-hover: 214 90% 32%;
+
     --secondary: 240 4.8% 95.9%;
     --secondary-foreground: 240 5.9% 10%;
 
@@ -252,6 +266,10 @@
 
     --info: 212 100% 68%;
     --info-foreground: 222 47% 11%;
+
+    /* Link text: blue in every accent theme; 8.81:1 on the dark background. */
+    --link: 212 100% 72%;
+    --link-hover: 212 100% 82%;
 
     --secondary: 0 0% 13%;
     --secondary-foreground: 0 0% 96%;

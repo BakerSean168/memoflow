@@ -86,6 +86,35 @@ export const LongContent: Story = {
   },
 };
 
+/** Links, GFM task lists and footnotes share the chat message's semantic styling. */
+export const MarkdownPrimitives: Story = {
+  args: {
+    content: `Announcement: [release notes](https://example.com/releases/2026) and the [planning goal](/goals/GoalId_550e8400-e29b-41d4-a716-446655440101).
+
+- [x] Verify the link token in both themes.
+- [ ] Confirm the favicon fallback.
+
+Footnote reference[^1].
+
+[^1]: The footnote body renders below the message.
+`,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const content = await page.findByTestId('ai-message-markdown');
+    const external = content.querySelector('a.ai-chat-external-link');
+    await expect(external).toHaveAttribute('target', '_blank');
+    await expect(external?.querySelector('img[data-chat-link-favicon-image]')).not.toBeNull();
+    await expect(
+      content.querySelectorAll('li.ai-chat-task-item input[type="checkbox"]'),
+    ).toHaveLength(2);
+    await expect(content.querySelector('sup.ai-chat-footnote-ref a')).toHaveTextContent('1');
+    await expect(content.querySelector('section[data-chat-footnotes]')).toHaveTextContent(
+      'The footnote body renders below the message.',
+    );
+  },
+};
+
 /** Muted text is the secondary voice (for example an inline reasoning note). */
 export const Muted: Story = {
   args: {
