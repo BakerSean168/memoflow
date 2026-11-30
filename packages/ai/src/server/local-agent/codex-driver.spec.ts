@@ -70,17 +70,15 @@ function driver(extra = '', config: LocalAgentConnection = connection) {
  * transport, so item identity/order comes from the recorded frame shapes rather
  * than a hand-authored subset.
  */
-function fixtureDriver() {
-  const fixturePath = fileURLToPath(
-    new URL('./__fixtures__/codex-native-research-run.ndjson', import.meta.url),
-  );
+function fixtureDriver(fixture = 'codex-native-research-run.ndjson') {
+  const fixturePath = fileURLToPath(new URL(`./__fixtures__/${fixture}`, import.meta.url));
   const script = `
     const fs = require('fs');
     const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
     const frames = fs.readFileSync(${JSON.stringify(fixturePath)}, 'utf8').trim().split('\\n')
       .map(JSON.parse).filter(entry => entry.type === 'emit_inbound').map(entry => entry.frame);
-    const threadId = '0190aaaa-0000-7000-8000-000000000001';
-    const turnId = '0190aaaa-0000-7000-8000-000000000101';
+    const threadId = frames.find(f => f.method === 'turn/started')?.params.threadId ?? '0190aaaa-0000-7000-8000-000000000001';
+    const turnId = frames.find(f => f.method === 'turn/started')?.params.turn.id ?? '0190aaaa-0000-7000-8000-000000000101';
     let initialized = false;
     require('readline').createInterface({input: process.stdin}).on('line', line => {
       const frame = JSON.parse(line);
@@ -114,6 +112,79 @@ function fixtureDriver() {
 }
 
 describe('Codex native driver', () => {
+  it('replays the byte-identical upstream web_search transcript through the production driver', async () => {
+    const native = fixtureDriver('t3-original-web-search.ndjson');
+    const events = [];
+    for await (const event of native.run({
+      modelId: 'model',
+      content: 'Search public sources.',
+      mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+    }))
+      events.push(event);
+    expect(
+      events.some((event) => event.type === 'item.completed' && event.item.kind === 'web_search'),
+    ).toBe(true);
+    expect(events.some((event) => event.type === 'completed')).toBe(true);
+  });
+
+  // T3 Code 59c38681, CodexAdapterV2.test.ts:7362. Public summary only.
+  // Known P1 baseline differences tracked in #1165; unexpected success must fail.
+  it.fails.each(['interrupted'] as const)(
+    'retains Codex reasoning parts when the turn is %s',
+    async (status) => {
+      const reference = JSON.parse(
+        await readFile(new URL(`./__fixtures__/reasoning-${status}.json`, import.meta.url), 'utf8'),
+      );
+      const native = fixtureDriver(`t3-reasoning-${status}.ndjson`);
+      const latest = new Map<string, { text: string; ordinal: number; status: string }>();
+      let commandOrdinal: number | undefined;
+      for await (const event of native.run({
+        modelId: 'model',
+        content: 'Explain the check.',
+        mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+      })) {
+        if (event.type === 'item.completed' && event.item.kind === 'command')
+          commandOrdinal = event.item.ordinal;
+        if (event.type === 'item.started' && event.item.kind === 'reasoning_summary') {
+          latest.set(event.item.itemId, {
+            text: event.item.text ?? '',
+            ordinal: event.item.ordinal,
+            status: event.item.status,
+          });
+        } else if (event.type === 'item.delta' && event.kind === 'reasoning_summary') {
+          const previous = latest.get(event.itemId);
+          latest.set(event.itemId, {
+            text: (previous?.text ?? '') + event.delta,
+            ordinal: event.ordinal,
+            status: 'inProgress',
+          });
+        } else if (event.type === 'item.completed' && event.item.kind === 'reasoning_summary') {
+          latest.set(event.item.itemId, {
+            text: event.item.text ?? '',
+            ordinal: event.item.ordinal,
+            status: event.item.status,
+          });
+        }
+      }
+      // Public part boundaries, authoritative completion text and terminal state
+      // must match the independently executed upstream, including interrupted turns.
+      expect
+        .soft([...latest.values()].map((item) => ({ text: item.text, status: item.status })))
+        .toEqual(
+          reference.items.map((item: { text: string; status: string }) => ({
+            text: item.text,
+            status: item.status,
+          })),
+        );
+      expect.soft(latest.size).toBe(reference.items.length);
+      expect(new Set([...latest.values()].map((item) => item.ordinal)).size).toBe(latest.size);
+      expect(commandOrdinal).toBeDefined();
+      expect([...latest.values()].slice(0, 2).every((item) => item.ordinal < commandOrdinal!)).toBe(
+        true,
+      );
+    },
+  );
+
   it.each([
     ['spawn', 'not_installed', 'The configured Agent executable could not be started.', undefined],
     [

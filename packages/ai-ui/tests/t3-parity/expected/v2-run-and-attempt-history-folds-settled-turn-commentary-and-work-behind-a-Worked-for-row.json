@@ -1,0 +1,528 @@
+[
+  {
+    "name": "v2 run and attempt history > folds settled-turn commentary and work behind a Worked-for row",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "user-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "message": {
+            "id": "user-1",
+            "role": "user",
+            "text": "Build it",
+            "runId": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "assistant-thought-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "message": {
+            "id": "assistant-thought",
+            "role": "assistant",
+            "text": "Looking around first.",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:05Z",
+            "updatedAt": "2026-01-01T00:00:06Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "work-entry-1",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:08Z",
+          "entry": {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "id": "provider-recovered-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:09Z",
+          "entry": {
+            "id": "provider-recovered",
+            "createdAt": "2026-01-01T00:00:09Z",
+            "runId": "turn-1",
+            "label": "Provider recovered (2/5 retries)",
+            "tone": "info",
+            "itemType": "error",
+            "toolLifecycleStatus": "completed"
+          }
+        },
+        {
+          "id": "thread-created-entry",
+          "kind": "event",
+          "createdAt": "2026-01-01T00:00:10Z",
+          "projectedItem": {
+            "item": {
+              "type": "thread_created"
+            }
+          }
+        },
+        {
+          "id": "assistant-final-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "message": {
+            "id": "assistant-final",
+            "role": "assistant",
+            "text": "Done",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:20Z",
+            "updatedAt": "2026-01-01T00:00:22Z",
+            "streaming": false
+          }
+        }
+      ],
+      "isWorking": false,
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "user-entry",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": {
+          "id": "user-1",
+          "role": "user",
+          "text": "Build it",
+          "runId": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:turn-1",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "runId": "turn-1",
+        "label": "Worked for 22s",
+        "expanded": false
+      },
+      {
+        "kind": "event",
+        "id": "thread-created-entry",
+        "createdAt": "2026-01-01T00:00:10Z",
+        "projectedItem": {
+          "item": {
+            "type": "thread_created"
+          }
+        }
+      },
+      {
+        "kind": "message",
+        "id": "assistant-final-entry",
+        "createdAt": "2026-01-01T00:00:20Z",
+        "message": {
+          "id": "assistant-final",
+          "role": "assistant",
+          "text": "Done",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "updatedAt": "2026-01-01T00:00:22Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      }
+    ]
+  },
+  {
+    "name": "v2 run and attempt history > folds settled-turn commentary and work behind a Worked-for row",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "user-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "message": {
+            "id": "user-1",
+            "role": "user",
+            "text": "Build it",
+            "runId": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "assistant-thought-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "message": {
+            "id": "assistant-thought",
+            "role": "assistant",
+            "text": "Looking around first.",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:05Z",
+            "updatedAt": "2026-01-01T00:00:06Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "work-entry-1",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:08Z",
+          "entry": {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "id": "provider-recovered-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:09Z",
+          "entry": {
+            "id": "provider-recovered",
+            "createdAt": "2026-01-01T00:00:09Z",
+            "runId": "turn-1",
+            "label": "Provider recovered (2/5 retries)",
+            "tone": "info",
+            "itemType": "error",
+            "toolLifecycleStatus": "completed"
+          }
+        },
+        {
+          "id": "thread-created-entry",
+          "kind": "event",
+          "createdAt": "2026-01-01T00:00:10Z",
+          "projectedItem": {
+            "item": {
+              "type": "thread_created"
+            }
+          }
+        },
+        {
+          "id": "assistant-final-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "message": {
+            "id": "assistant-final",
+            "role": "assistant",
+            "text": "Done",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:20Z",
+            "updatedAt": "2026-01-01T00:00:22Z",
+            "streaming": false
+          }
+        }
+      ],
+      "expandedRunIds": {
+        "$set": ["turn-1"]
+      },
+      "isWorking": false,
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "user-entry",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": {
+          "id": "user-1",
+          "role": "user",
+          "text": "Build it",
+          "runId": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:turn-1",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "runId": "turn-1",
+        "label": "Worked for 22s",
+        "expanded": true
+      },
+      {
+        "kind": "message",
+        "id": "assistant-thought-entry",
+        "createdAt": "2026-01-01T00:00:05Z",
+        "message": {
+          "id": "assistant-thought",
+          "role": "assistant",
+          "text": "Looking around first.",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "updatedAt": "2026-01-01T00:00:06Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "work-toggle",
+        "id": "work-toggle:work-entry-1",
+        "createdAt": "2026-01-01T00:00:08Z",
+        "runId": "turn-1",
+        "groupId": "work-group:work-entry-1",
+        "hiddenCount": 2,
+        "expanded": false,
+        "summary": "Used 1 tool and received 1 update",
+        "summaryKind": "mixed",
+        "hasFailure": false
+      },
+      {
+        "kind": "event",
+        "id": "thread-created-entry",
+        "createdAt": "2026-01-01T00:00:10Z",
+        "projectedItem": {
+          "item": {
+            "type": "thread_created"
+          }
+        }
+      },
+      {
+        "kind": "message",
+        "id": "assistant-final-entry",
+        "createdAt": "2026-01-01T00:00:20Z",
+        "message": {
+          "id": "assistant-final",
+          "role": "assistant",
+          "text": "Done",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "updatedAt": "2026-01-01T00:00:22Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      }
+    ]
+  },
+  {
+    "name": "v2 run and attempt history > folds settled-turn commentary and work behind a Worked-for row",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "user-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "message": {
+            "id": "user-1",
+            "role": "user",
+            "text": "Build it",
+            "runId": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "assistant-thought-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "message": {
+            "id": "assistant-thought",
+            "role": "assistant",
+            "text": "Looking around first.",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:05Z",
+            "updatedAt": "2026-01-01T00:00:06Z",
+            "streaming": false
+          }
+        },
+        {
+          "id": "work-entry-1",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:08Z",
+          "entry": {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          }
+        },
+        {
+          "id": "provider-recovered-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:09Z",
+          "entry": {
+            "id": "provider-recovered",
+            "createdAt": "2026-01-01T00:00:09Z",
+            "runId": "turn-1",
+            "label": "Provider recovered (2/5 retries)",
+            "tone": "info",
+            "itemType": "error",
+            "toolLifecycleStatus": "completed"
+          }
+        },
+        {
+          "id": "thread-created-entry",
+          "kind": "event",
+          "createdAt": "2026-01-01T00:00:10Z",
+          "projectedItem": {
+            "item": {
+              "type": "thread_created"
+            }
+          }
+        },
+        {
+          "id": "assistant-final-entry",
+          "kind": "message",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "message": {
+            "id": "assistant-final",
+            "role": "assistant",
+            "text": "Done",
+            "runId": "turn-1",
+            "createdAt": "2026-01-01T00:00:20Z",
+            "updatedAt": "2026-01-01T00:00:22Z",
+            "streaming": false
+          }
+        }
+      ],
+      "expandedRunIds": {
+        "$set": ["turn-1"]
+      },
+      "expandedWorkGroupIds": {
+        "$set": ["work-group:work-entry-1"]
+      },
+      "isWorking": false,
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "message",
+        "id": "user-entry",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "message": {
+          "id": "user-1",
+          "role": "user",
+          "text": "Build it",
+          "runId": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "turn-fold",
+        "id": "turn-fold:turn-1",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "runId": "turn-1",
+        "label": "Worked for 22s",
+        "expanded": true
+      },
+      {
+        "kind": "message",
+        "id": "assistant-thought-entry",
+        "createdAt": "2026-01-01T00:00:05Z",
+        "message": {
+          "id": "assistant-thought",
+          "role": "assistant",
+          "text": "Looking around first.",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:05Z",
+          "updatedAt": "2026-01-01T00:00:06Z",
+          "streaming": false
+        },
+        "showAssistantMeta": false,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": false,
+        "assistantCopyStreaming": false
+      },
+      {
+        "kind": "work-toggle",
+        "id": "work-toggle:work-entry-1",
+        "createdAt": "2026-01-01T00:00:08Z",
+        "runId": "turn-1",
+        "groupId": "work-group:work-entry-1",
+        "hiddenCount": 2,
+        "expanded": true,
+        "summary": "Used 1 tool and received 1 update",
+        "summaryKind": "mixed",
+        "hasFailure": false,
+        "continuesWorkLog": true
+      },
+      {
+        "kind": "work",
+        "id": "work-group:work-entry-1:details",
+        "createdAt": "2026-01-01T00:00:08Z",
+        "groupedEntries": [
+          {
+            "id": "work-1",
+            "createdAt": "2026-01-01T00:00:08Z",
+            "runId": "turn-1",
+            "label": "Ran command",
+            "tone": "tool"
+          },
+          {
+            "id": "provider-recovered",
+            "createdAt": "2026-01-01T00:00:09Z",
+            "runId": "turn-1",
+            "label": "Provider recovered (2/5 retries)",
+            "tone": "info",
+            "itemType": "error",
+            "toolLifecycleStatus": "completed"
+          }
+        ],
+        "isExpandedToolGroup": true
+      },
+      {
+        "kind": "event",
+        "id": "thread-created-entry",
+        "createdAt": "2026-01-01T00:00:10Z",
+        "projectedItem": {
+          "item": {
+            "type": "thread_created"
+          }
+        }
+      },
+      {
+        "kind": "message",
+        "id": "assistant-final-entry",
+        "createdAt": "2026-01-01T00:00:20Z",
+        "message": {
+          "id": "assistant-final",
+          "role": "assistant",
+          "text": "Done",
+          "runId": "turn-1",
+          "createdAt": "2026-01-01T00:00:20Z",
+          "updatedAt": "2026-01-01T00:00:22Z",
+          "streaming": false
+        },
+        "showAssistantMeta": true,
+        "suppressEmptyResponse": false,
+        "showAssistantCopyButton": true,
+        "assistantCopyStreaming": false
+      }
+    ]
+  }
+]

@@ -1,0 +1,131 @@
+[
+  {
+    "name": "deriveMessagesTimelineRows > carries the latest thought on the live row while a later tool runs",
+    "input": {
+      "timelineEntries": [
+        {
+          "id": "old-thought-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:01Z",
+          "entry": {
+            "id": "old-thought",
+            "createdAt": "2026-01-01T00:00:01Z",
+            "runId": "turn-1",
+            "label": "old-thought",
+            "itemType": "reasoning",
+            "detail": "First idea.",
+            "tone": "thinking",
+            "toolLifecycleStatus": "completed"
+          }
+        },
+        {
+          "id": "new-thought-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:02Z",
+          "entry": {
+            "id": "new-thought",
+            "createdAt": "2026-01-01T00:00:02Z",
+            "runId": "turn-1",
+            "label": "new-thought",
+            "itemType": "reasoning",
+            "detail": "Found the cause.",
+            "tone": "thinking",
+            "toolLifecycleStatus": "completed"
+          }
+        },
+        {
+          "id": "running-command-entry",
+          "kind": "work",
+          "createdAt": "2026-01-01T00:00:03Z",
+          "entry": {
+            "id": "running-command",
+            "createdAt": "2026-01-01T00:00:03Z",
+            "runId": "turn-1",
+            "label": "running-command",
+            "command": "rg cause",
+            "requestKind": "command",
+            "tone": "tool",
+            "toolLifecycleStatus": "inProgress"
+          }
+        }
+      ],
+      "latestRun": {
+        "runId": "turn-1",
+        "status": "running",
+        "startedAt": "2026-01-01T00:00:00Z",
+        "completedAt": null
+      },
+      "isWorking": true,
+      "activeTurnStartedAt": "2026-01-01T00:00:00Z",
+      "turnDiffSummaries": [],
+      "supportsConversationRollback": false
+    },
+    "rows": [
+      {
+        "kind": "working",
+        "id": "working-indicator-row",
+        "createdAt": "2026-01-01T00:00:00Z"
+      },
+      {
+        "kind": "work-live",
+        "id": "live-activity-row",
+        "createdAt": "2026-01-01T00:00:01Z",
+        "entry": {
+          "id": "running-command",
+          "createdAt": "2026-01-01T00:00:03Z",
+          "runId": "turn-1",
+          "label": "running-command",
+          "command": "rg cause",
+          "requestKind": "command",
+          "tone": "tool",
+          "toolLifecycleStatus": "inProgress"
+        },
+        "groupedEntries": [
+          {
+            "id": "old-thought",
+            "createdAt": "2026-01-01T00:00:01Z",
+            "runId": "turn-1",
+            "label": "old-thought",
+            "itemType": "reasoning",
+            "detail": "First idea.",
+            "tone": "thinking",
+            "toolLifecycleStatus": "completed"
+          },
+          {
+            "id": "new-thought",
+            "createdAt": "2026-01-01T00:00:02Z",
+            "runId": "turn-1",
+            "label": "new-thought",
+            "itemType": "reasoning",
+            "detail": "Found the cause.",
+            "tone": "thinking",
+            "toolLifecycleStatus": "completed"
+          },
+          {
+            "id": "running-command",
+            "createdAt": "2026-01-01T00:00:03Z",
+            "runId": "turn-1",
+            "label": "running-command",
+            "command": "rg cause",
+            "requestKind": "command",
+            "tone": "tool",
+            "toolLifecycleStatus": "inProgress"
+          }
+        ],
+        "groupId": "work-group:old-thought-entry",
+        "expanded": false,
+        "active": true,
+        "thought": {
+          "id": "new-thought",
+          "createdAt": "2026-01-01T00:00:02Z",
+          "runId": "turn-1",
+          "label": "new-thought",
+          "itemType": "reasoning",
+          "detail": "Found the cause.",
+          "tone": "thinking",
+          "toolLifecycleStatus": "completed"
+        }
+      }
+    ]
+  }
+]

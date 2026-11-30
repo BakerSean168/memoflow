@@ -1,0 +1,70 @@
+{
+  "upstreamSha": "59c38681cac474c9e627559c501ee8d7d59e6ed5",
+  "sources": [
+    {
+      "path": "LICENSE",
+      "sha256": "935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43"
+    },
+    {
+      "path": "apps/web/src/components/chat/MessagesTimeline.logic.ts",
+      "sha256": "d3efc1b33a8553663f839357372be7775aadca03faf7d91059ce6e9516824c69"
+    },
+    {
+      "path": "apps/web/src/components/chat/MessagesTimeline.logic.test.ts",
+      "sha256": "b8d9895be4d8cd372394bcb4c2acfc74fc95891dd474a9d04ca3bf2f881b9bd6"
+    },
+    {
+      "path": "apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts",
+      "sha256": "dc09273e5183257b619fa898b7b1e452a38a7898ae4182dfab9bbe2c8da31720"
+    },
+    {
+      "path": "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts",
+      "sha256": "2d0aa9607dd2d056e9a76dc0ae540a745eb811d0792e7a989a48c50709ffb36a"
+    },
+    {
+      "path": "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts",
+      "sha256": "224da405ffc20704f8e292d3a95a4e0101db68d52323f3c428b9ebe76dbff313"
+    }
+  ],
+  "assets": [
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/reasoning-completed.json",
+      "sha256": "ec47056f87d974b95499125572e013f369db1b0129c29d196f75c1c5c5b04dea"
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/reasoning-interrupted.json",
+      "sha256": "7bc4509b0cc39965cdc65f0edd67e972b5d5ed613fc41ad5962e44d2296287a0"
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-reasoning-completed.ndjson",
+      "sha256": "155b5fbc7f388c0bf4c98e02e19a3d8a43592df9709f5004fbd35f6f9bc71bf2"
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-reasoning-interrupted.ndjson",
+      "sha256": "e9279f70dee01ff24bbeab143b5d115a15ccd4aca342edf29eea589b8b20f155"
+    },
+    {
+      "path": "packages/ai-ui/tests/t3-parity/expected/deriveMessagesTimelineRows-carries-the-latest-thought-on-the-live-row-while-a-later-tool-runs.json",
+      "sha256": "61557568a952e5edf8b1e8e84fbd391aa4668d3917b7aaef4e2dd4258d1f30d9"
+    },
+    {
+      "path": "packages/ai-ui/tests/t3-parity/expected/deriveMessagesTimelineRows-folds-the-first-assistant-message-and-settled-work-before-the-terminal-response.json",
+      "sha256": "b63748267b993c1237c5a53af94c3989437e1d82b52552da734122f5593b632b"
+    },
+    {
+      "path": "packages/ai-ui/tests/t3-parity/expected/deriveMessagesTimelineRows-splits-a-settled-turn-s-work-at-each-steer-and-keeps-the-total-time-on-top.json",
+      "sha256": "5112d39cd9f2522b44d917947634bb34ca6d1623a0616724e4e9877b9d0e7d49"
+    },
+    {
+      "path": "packages/ai-ui/tests/t3-parity/expected/v2-run-and-attempt-history-folds-settled-turn-commentary-and-work-behind-a-Worked-for-row.json",
+      "sha256": "8e6c96ada6abed94398a599716a6747a98220e1f46be82ff164603298f4ec9ca"
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-original-web-search.ndjson",
+      "sha256": "7f16f8dc922c703fa19d9bf310927ea3c3df372b924c2f234fe4ed2c5214dc87",
+      "source": "apps/server/src/orchestration-v2/testkit/fixtures/web_search/codex_transcript.ndjson",
+      "adaptations": "none; byte-identical pinned git blob; public web search, no reasoning content stream"
+    }
+  ],
+  "fixtureSource": "CodexAdapterV2.test.ts:7362 public subset; see UPSTREAM.md for omissions and ID/handshake adaptations"
+}
