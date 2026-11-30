@@ -208,14 +208,7 @@
                   <AIMessageContent
                     data-thread-find-text
                     v-if="assistantRowItem(row).content.trim()"
-                    :content="
-                      assistantRowItem(row).workflowInterruption
-                        ? getGoalWorkflowInterruptionMessage(
-                            assistantRowItem(row).workflowInterruption,
-                            t,
-                          )
-                        : assistantRowItem(row).content
-                    "
+                    :content="assistantMessageContent(assistantRowItem(row))"
                     :muted="assistantRowItem(row).status === 'interrupted'"
                     v-bind="
                       assistantRowItem(row).status === 'interrupted'
@@ -515,7 +508,7 @@ import {
   deriveChatTimelineRowsFromItems,
   type ChatTimelineBoundary,
 } from '../t3-parity/chat-items-to-timeline';
-import type { MessagesTimelineRow } from '../t3-parity/types';
+import type { MessagesTimelineRow } from '../t3-parity/messages-timeline.logic';
 import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
 import {
   getToolLocaleKey,
@@ -780,7 +773,11 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
           {
             rowId: row.id,
             runId:
-              row.kind === 'message' ? row.message.runId : 'runId' in row ? row.runId : workRunId,
+              row.kind === 'message'
+                ? row.message.runId
+                : 'runId' in row
+                  ? (row.runId ?? null)
+                  : workRunId,
             groupId,
             texts,
           },
@@ -912,6 +909,12 @@ function userRowItem(row: { id: string }): ChatItem {
 
 function assistantRowItem(row: { id: string }): ChatItem {
   return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+}
+
+/** Narrow the interruption once; repeated item reads lose the template's guard. */
+function assistantMessageContent(item: ChatItem): string {
+  const interruption = item.workflowInterruption;
+  return interruption ? getGoalWorkflowInterruptionMessage(interruption, t) : item.content;
 }
 </script>
 

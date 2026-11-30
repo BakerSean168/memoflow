@@ -6,7 +6,11 @@
  * the T3-parity projection in `./messages-timeline.logic.ts` exclusively; there
  * is no second projection algorithm.
  */
-import type { AssistantRuntimeItemDetail, AssistantRuntimeItemView } from '@memoflow/ai-contracts';
+import type {
+  AssistantRuntimeItemDetail,
+  AssistantRuntimeItemView,
+  AssistantToolDetail,
+} from '@memoflow/ai-contracts';
 import type { ChatItem, ChatToolApproval } from '../composables/types';
 import type { ChatRunTiming } from '../composables/agentActivity';
 import { deriveMessagesTimelineRows } from './messages-timeline.logic';
@@ -158,7 +162,14 @@ function nativeStructuredPayload(
   return { type: native.kind, ...detail } as WorkLogEntry['structuredPayload'];
 }
 
-function detailCommand(detail: AssistantRuntimeItemDetail | undefined): string | undefined {
+/**
+ * Native item details expose `search`/`tool`/`file`; legacy tool activities
+ * carry the product tool detail, `command`/`result`. Only the command variant
+ * has a command line to show.
+ */
+function detailCommand(
+  detail: AssistantRuntimeItemDetail | AssistantToolDetail | undefined,
+): string | undefined {
   if (detail?.kind !== 'command') return undefined;
   const command = (detail as { command?: unknown }).command;
   return typeof command === 'string' ? command : undefined;

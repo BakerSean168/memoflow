@@ -253,7 +253,8 @@ import {
   type ChatTimelineBoundary,
   type LivePhase,
 } from '../t3-parity/chat-items-to-timeline';
-import type { MessagesTimelineRow, WorkLogEntry } from '../t3-parity/types';
+import type { MessagesTimelineRow } from '../t3-parity/messages-timeline.logic';
+import type { WorkLogEntry } from '../t3-parity/types';
 
 const props = defineProps<{
   /** Ordered rows owned by the parent renderer; nothing is re-derived. */
