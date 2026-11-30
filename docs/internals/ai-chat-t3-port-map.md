@@ -742,3 +742,30 @@ rg -n 'reasoningPartKey|appendReasoning|completeReasoning|resolveItemOrdinal|res
 | 上游 adapter     | `CA:4367/4377/4391` reasoning part key/append/complete；`:5420–5424` summaryIndex/contentIndex 分流（只允许移植公开 summary）；`:5946/6103` 生命周期 handlers；与 K itemId-only key 的差异已在第 6.3 节探针复现                                                    |
 
 退出后的复核必须复跑这些查询，提交前后命中差异及同源回归：允许边界出现兼容字段，不允许 UI 继续以其生成独立 group/终答/运行状态。每项 X 的关闭都必须附具体提交、目标测试原名/结果及适用生产 trace；本次只完成 P0 静态清单与映射补充，未关闭 #1165 或母单。
+
+### #1165 P2 B：三驱动结构化工具标签
+
+基准：T3 `59c38681cac474c9e627559c501ee8d7d59e6ed5`；MemoFlow 起点
+`597652b26fcc7082c1d64602ed0bf03af18df0ed`。
+生产调用：`claude-driver.ts`、`pi-driver.ts`、`acp-driver.ts` →
+`NativeItemStream.push` → local-agent runtime item 投影。
+
+确认并修复 1 个共享差异：activity 有 label，但 started/completed tool item 无
+结构化 detail，导致 item 消费者丢失工具名称。参照上游
+`ClaudeAdapterV2.ts` 的 `normalizedClaudeToolName` / `classifyClaudeNativeTool`
+和 ACP `AcpAdapterV2.test.ts` 的 toolName/title 断言，薄适配为既有
+`NativeItemDetail { kind: 'tool', name }`，保留各驱动已筛选的标签，不复制参数。
+原 ordinal、身份、状态及文本分段保持当前行为；这不是完整 F7 验收。
+
+隐私/能力边界（§0.1）：Claude thinking、Pi thinking_delta 不作为公开摘要；
+不推断 provider 未给出的 phase/summaryIndex。ACP 只沿用现有安全 kind/裸标识，
+不存储可含命令参数的 title。上述为既有边界登记，未新增差异白名单。
+ACP agent_thought_chunk 的公开性及失败时 item 结算仍需进一步独立核验，
+本切片不声明三驱动全部语义已等价。
+
+验证：临时 `native-item-stream.tmp-verify.spec.ts` 以 Claude Read、Pi read、
+ACP search 的 activity 边界输入验证 started/completed detail；修复前 3 failed，
+修复后 3 passed，提交前删除。既有 `claude-driver.spec.ts`、`pi-driver.spec.ts`、
+`native-rpc-transport-acp.spec.ts` 与临时用例同跑，4 files / 31 tests passed，
+`--maxWorkers=2`。ACP 没有独立 acp-driver.spec.ts，其现有覆盖位于 transport spec。
+未改既有 spec 或 P1 parity 资产；未运行上游 oracle，完整差分验收仍 incomplete。
