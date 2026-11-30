@@ -11,6 +11,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import { LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import { formatNativeAdditionalContext } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { NativeEventQueue } from './native-event-queue';
 import { probeNativeVersion, resolveNativeExecutable } from './native-executable';
@@ -111,6 +112,7 @@ export class ClaudeDriver {
     this.releasePrompt = release;
     const signal = this.abort.signal;
     signal.addEventListener('abort', release, { once: true });
+    const contextText = formatNativeAdditionalContext(input?.additionalContext);
     const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
       await start;
       if (!signal.aborted && input)
@@ -118,25 +120,27 @@ export class ClaudeDriver {
           type: 'user',
           message: {
             role: 'user',
-            content: input.attachments?.some((attachment) => attachment.image)
-              ? [
-                  { type: 'text', text: input.content },
-                  ...input.attachments.flatMap((attachment) =>
-                    attachment.image
-                      ? [
-                          {
-                            type: 'image' as const,
-                            source: {
-                              type: 'base64' as const,
-                              media_type: attachment.image.mediaType,
-                              data: attachment.image.data,
+            content:
+              input.attachments?.some((attachment) => attachment.image) || contextText
+                ? [
+                    ...(contextText ? [{ type: 'text' as const, text: contextText }] : []),
+                    { type: 'text' as const, text: input.content },
+                    ...(input.attachments ?? []).flatMap((attachment) =>
+                      attachment.image
+                        ? [
+                            {
+                              type: 'image' as const,
+                              source: {
+                                type: 'base64' as const,
+                                media_type: attachment.image.mediaType,
+                                data: attachment.image.data,
+                              },
                             },
-                          },
-                        ]
-                      : [],
-                  ),
-                ]
-              : input.content,
+                          ]
+                        : [],
+                    ),
+                  ]
+                : input.content,
           },
           parent_tool_use_id: null,
           session_id: input.nativeSessionId ?? '',

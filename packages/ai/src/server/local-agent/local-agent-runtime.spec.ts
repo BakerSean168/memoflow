@@ -8,8 +8,10 @@ import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local
 import {
   type LocalAgentToolBridgePort,
   LocalAgentRuntime,
-  MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS,
+  MEMOFLOW_NATIVE_REFERENCE_FORMAT,
+  MEMOFLOW_NATIVE_TOOL_POLICY,
 } from './local-agent-runtime';
+import { NATIVE_CONTEXT_ENTRY_MAX_BYTES, NATIVE_CONTEXT_TOTAL_MAX_BYTES } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { LocalAgentToolBridge } from './local-tool-bridge';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
@@ -54,17 +56,20 @@ async function setup(driver: 'codex' | 'claude' = 'codex') {
   return { store, conversation };
 }
 
-it('defines a bounded native MemoFlow tool route without granting alternate automation paths', () => {
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('goal_panel_open');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('goal_panel_submit');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('do not use goal_create');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain(
-    'even when the user does not mention the form',
-  );
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('GOAL_PANEL_REQUIRED');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('returned its Goal id');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('Never use shell');
-  expect(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS).toContain('stop without retrying');
+it('defines bounded host policy that points at the on-demand goal-planning skill', () => {
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('goal_panel_open');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('goal_panel_submit');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('do not use goal_create');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('even when the user does not mention the form');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('GOAL_PANEL_REQUIRED');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('returned its Goal id');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('Never use shell');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).toContain('stop without retrying');
+  // The full skill markdown stays behind the MCP skill/workflow_guide_get read.
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).not.toContain('## Plan the outcome');
+  expect(MEMOFLOW_NATIVE_TOOL_POLICY).not.toContain('## Execute with the current Agent');
+  expect(MEMOFLOW_NATIVE_REFERENCE_FORMAT).toContain('/goals/ID');
+  expect(MEMOFLOW_NATIVE_REFERENCE_FORMAT).toContain('knowledge_search');
 });
 
 describe('AGY verified catalog reuse between Settings and Workspace', () => {
@@ -1729,7 +1734,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
   await runtime.dispose();
 });
 
-it('sends the tool route only to the Provider and revokes the per-run MCP grant on completion and cancel', async () => {
+it('keeps the user turn verbatim and sends host policy as application context while revoking the grant', async () => {
   const { store } = await setup();
   const connection = await store.createConnection('owner', {
     driver: 'codex',
@@ -1741,7 +1746,7 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
   const revoked: string[] = [];
   let opened = 0;
   let cancelTurn: (() => void) | undefined;
-  const providerContents: string[] = [];
+  const providerInputs: NativeAgentRunInput[] = [];
   const runtime = new LocalAgentRuntime({
     store,
     cwd: '/tmp',
@@ -1759,7 +1764,7 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
     },
     createDriver: () => ({
       async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
-        providerContents.push(input.content);
+        providerInputs.push(input);
         if (input.content.includes('slow')) {
           await new Promise<void>((resolve) => {
             cancelTurn = resolve;
@@ -1792,7 +1797,19 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
     content: 'Hello',
   }));
   expect(revoked).toContain('token-1');
-  expect(providerContents[0]).toContain(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS);
+  expect(providerInputs[0]!.content).toBe('Hello');
+  const context = providerInputs[0]!.additionalContext!;
+  expect(context.memoflow_tool_policy).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_workflow).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_reference_format).toMatchObject({ kind: 'application' });
+  const contextText = Object.values(context)
+    .map((entry) => entry.value)
+    .join('\n');
+  expect(contextText).toContain('goal_panel_open');
+  expect(contextText).toContain('skill://goal-planning/SKILL.md');
+  // The full skill is read on demand through MCP, never inlined for a plain message.
+  expect(contextText).not.toContain('## Plan the outcome');
+  expect(context).not.toHaveProperty('memoflow_selected_knowledge');
   const history = await store.listMessages('owner', conversation.id);
   expect(history.messages[0]).toMatchObject({ role: 'user', content: 'Hello' });
 
@@ -1811,6 +1828,87 @@ it('sends the tool route only to the Provider and revokes the per-run MCP grant 
   ).toBe(true);
   for await (const _event of slow);
   expect(revoked).toContain('token-2');
+  await runtime.dispose();
+});
+
+it('trims dynamic selected context before the user turn and host application guidance', async () => {
+  const { store, conversation } = await setup();
+  const noteContent = 'x'.repeat(24_000);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+    return new Response(
+      `data: ${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'selected-doc-1',
+        result: {
+          structuredContent: {
+            note: {
+              title: 'Private note',
+              path: '/private/owner/note.md',
+              url: 'memoflow://note/1',
+              contentHash: 'a'.repeat(64),
+              content: noteContent,
+            },
+          },
+        },
+      })}\n\n`,
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    );
+  });
+  const observed: NativeAgentRunInput[] = [];
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: '/tmp',
+    bridge: {
+      open: async () => ({ url: 'memoflow-test://mcp', token: 'fixture', revoke() {} }),
+      dispose: async () => {},
+    },
+    createDriver: () => ({
+      async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+        observed.push(input);
+        yield { type: 'completed' };
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }),
+  });
+  for await (const _event of runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'Summarize this note',
+    selectedEntities: [{ entityType: 'knowledge_document', id: 'doc-1', label: 'Private note' }],
+  })) {
+    // Drain the run.
+  }
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(observed[0]!.content).toBe('Summarize this note');
+  const context = observed[0]!.additionalContext!;
+  const knowledgeEntries = Object.entries(context).filter(([key]) =>
+    key.startsWith('memoflow_selected_knowledge'),
+  );
+  expect(knowledgeEntries.length).toBeGreaterThan(0);
+  for (const [, entry] of knowledgeEntries) {
+    expect(entry.kind).toBe('untrusted');
+    expect(Buffer.byteLength(entry.value, 'utf8')).toBeLessThanOrEqual(
+      NATIVE_CONTEXT_ENTRY_MAX_BYTES,
+    );
+  }
+  const totalBytes = Object.values(context).reduce(
+    (sum, entry) => sum + Buffer.byteLength(entry.value, 'utf8'),
+    0,
+  );
+  expect(totalBytes).toBeLessThanOrEqual(NATIVE_CONTEXT_TOTAL_MAX_BYTES);
+  expect(context.memoflow_tool_policy).toMatchObject({ kind: 'application' });
+  expect(context.memoflow_reference_format).toMatchObject({ kind: 'application' });
+  // Internal paths and hashes never cross the provider boundary.
+  const serialized = JSON.stringify(context);
+  expect(serialized).not.toContain('/private/owner/note.md');
+  expect(serialized).not.toContain('a'.repeat(64));
+  const history = await store.listMessages('owner', conversation.id);
+  expect(history.messages[0]).toMatchObject({ role: 'user', content: 'Summarize this note' });
   await runtime.dispose();
 });
 

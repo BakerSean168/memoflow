@@ -86,15 +86,15 @@ updated: 2026-11-30T00:00:00+08:00
 
 ### F6 — 用户气泡出现整段 Goal Planning 指令
 
-| 步骤                         | 证据                                    | 说明                                                                                                                                 |
-| ---------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 指令常量                     | `local-agent-runtime.ts:208-213`        | `MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS` = `GOAL_PLANNING_GUIDANCE` + `MEMOFLOW_WORKFLOW_INSTRUCTIONS` + 业务工具策略，单段长文本 |
-| 拼接点                       | `local-agent-runtime.ts:1482`           | `const toolRouting = run.grant ? '\n\n' + MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS : ''`——只要本轮拿到 MCP grant 就无条件附加       |
-| 拼进 content                 | `local-agent-runtime.ts:1494`           | 最终 `content` 由「用户选中知识 JSON + `input.content` + `toolRouting` + 引用格式说明 + 选中实体 JSON」拼成**一个字符串**            |
-| 当作 user text 传给 provider | `codex-driver.ts:370-374`               | `turn/start` 的 `input: [{ type: 'text', text: input.content }]`——拼接后的整段就是 user 文本                                         |
-| 既有测试锁定                 | `local-agent-runtime.spec.ts:1593-1595` | `expect(providerContents[0]).toContain(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS)`，同时断言存储的 user 消息仍是 `'Hello'`           |
+| 指令常量 | `local-agent-runtime.ts`（P0 基线） | `MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS` = `GOAL_PLANNING_GUIDANCE` + `MEMOFLOW_WORKFLOW_INSTRUCTIONS` + 业务工具策略，单段长文本 |
+| 拼接点 | `local-agent-runtime.ts`（P0 基线） | `const toolRouting = run.grant ? '\n\n' + MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS : ''`——只要本轮拿到 MCP grant 就无条件附加 |
+| 拼进 content | `local-agent-runtime.ts`（P0 基线） | 最终 `content` 由「用户选中知识 JSON + `input.content` + `toolRouting` + 引用格式说明 + 选中实体 JSON」拼成**一个字符串** |
+| 当作 user text 传给 provider | `codex-driver.ts`（P0 基线） | `turn/start` 的 `input: [{ type: 'text', text: input.content }]`——拼接后的整段就是 user 文本 |
+| P0 基线断言 | `local-agent-runtime.spec.ts`（P0 基线） | `expect(providerContents[0]).toContain(MEMOFLOW_NATIVE_TOOL_ROUTING_INSTRUCTIONS)`，同时断言存储的 user 消息仍是 `'Hello'` |
 
-复现结论：拼接点在 runtime L1482/L1494，透传点在 codex-driver L370-374。**持久化的 user 消息是原文，但送进 provider 的 user 文本已被污染**，所以原生客户端（Codex app）会把业务指令显示在用户气泡里。修法在 P4：用户文本、应用指导、不可信引用三者分离传递；本单不改。
+复现结论：拼接点在 runtime 的 content 组装处，透传点在 codex-driver 的 `turn/start`。**持久化的 user 消息是原文，但送进 provider 的 user 文本已被污染**，所以原生客户端（Codex app）会把业务指令显示在用户气泡里。
+
+P4 已修：`content` 只保留用户原文；host 策略、workflow 指针与引用格式走 `additionalContext.kind=application`，选中知识与实体走 `kind=untrusted`，完整 goal-planning Skill 仍由 MCP `skill://goal-planning/SKILL.md` / `workflow_guide_get` 按需读取。动态上下文超预算时先裁 `untrusted`，用户原文与 application 指导不受影响。
 
 ## 二、全层映射表
 
@@ -113,7 +113,7 @@ updated: 2026-11-30T00:00:00+08:00
 | Ask User / 审批             | 业务差异   | `ComposerPendingUserInputPanel.tsx`、`ComposerPendingApprovalActions.tsx`、`TimelinePendingApprovalRow.tsx`                                                                                                                                            | `AIComposerPendingUserInput.vue`、`AINativeUserInput.vue`、`AILocalRequestCard.vue`、`AIActivityTimeline.vue:167-215`、`useAssistantStream.ts`                                                                              | MemoFlow 坚持业务 permission 独立卡（ADR-123），不与原生 tool approval 混排；多问、自由文本、取消/过期、刷新恢复未实测                                                                                                   | 刷新恢复截图；过期/取消路径事件断言；业务卡不被折叠吞掉                                                                   |
 | Scroll / find / interaction | 待实测     | `ThreadTimeline.tsx`、`ThreadFindBar.tsx`、`ThreadFindProvider.tsx`、`TimelineOverlays.tsx`、`ChatCanvas.tsx`                                                                                                                                          | `AIMessagePanel.vue`、`useTimelineScrollAnchoring.ts`、`threadFind.ts`、`AIChatView.vue`                                                                                                                                    | 新消息跟随、向上阅读不跳、回底、查找定位折叠项、composer inset 未实测；虚拟化**已裁定排除**                                                                                                                              | 滚动行为录屏；查找命中折叠项截图                                                                                          |
 | Sidebar                     | 待实测     | `apps/web/src/components/Sidebar.tsx`、`components/sidebar/*`（实施时逐文件定位）                                                                                                                                                                      | `AIConversationSidebar.vue`、`AIConversationSidebarRow.vue`、`sidebarListMotion.ts`、`useConversationAttention.ts`                                                                                                          | 新建/切换/归档、未读与运行态、hover、动画、键盘、多会话隔离未实测                                                                                                                                                        | 多会话并发流不串台断言；未读点截图                                                                                        |
-| Context / Skills            | 已确认缺陷 | `server/provider/CodexDeveloperInstructions.ts`、`CodexAdapterV2.ts:969-1027`                                                                                                                                                                          | `local-agent-runtime.ts:208-213`、`:1482`、`:1494`、`codex-driver.ts:370-374`、`packages/agent-gateway/src/workflow-guides.ts`、`server/register-workflow-guides.ts`、`local-tool-bridge.ts`                                | 用户文本与业务指令拼成同一字符串当 user 输入（F6）；`goal_panel_*` 全量指令无条件注入；无 additionalContext/application/untrusted 分层                                                                                   | provider 输入 = 用户原文（纯文本）的断言；普通新闻请求不加载 goal skill；目标创建仍能 discover/read/submit 并返回 receipt |
+| Context / Skills            | P4 已修    | `server/provider/CodexDeveloperInstructions.ts`、`CodexAdapterV2.ts:969-1027`                                                                                                                                                                          | `local-agent-runtime.ts:208-213`、`:1482`、`:1494`、`codex-driver.ts:370-374`、`packages/agent-gateway/src/workflow-guides.ts`、`server/register-workflow-guides.ts`、`local-tool-bridge.ts`                                | 用户文本与业务指令拼成同一字符串当 user 输入（F6）；`goal_panel_*` 全量指令无条件注入；无 additionalContext/application/untrusted 分层                                                                                   | provider 输入 = 用户原文（纯文本）的断言；普通新闻请求不加载 goal skill；目标创建仍能 discover/read/submit 并返回 receipt |
 | 持久化                      | 已确认缺陷 | `server/persistence/testkit`、adapter 的 item 持久化与 turn summary 对账                                                                                                                                                                               | `packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts:332-350`（`saveMessage`）、`AssistantRuntimeMessageView`（assistant-runtime.dto.ts:484）、`useConversationProjection.ts:303-350`        | 单行存 `record_json`，只含 `content` + `nativeActivities`；`historyOrderVersion` 只保证 created_at 单调（L302-330），没有 item ordinal/phase；因此**重放即回到"一段正文 + 一列工具"**                                    | 库文件重开后行序/内容一致；中断态恢复；同一 fixture 持久化前后投影 diff                                                   |
 
 补充裁定（沿用 #1129，不重复讨论）：
@@ -157,14 +157,14 @@ updated: 2026-11-30T00:00:00+08:00
 
 ## 五、本单不改动、留给后续批次的事项
 
-| 事项                                                                                                     | 归属           |
-| -------------------------------------------------------------------------------------------------------- | -------------- |
-| 扩展 `NativeAgentEvent` 带 itemId/kind/phase/ordinal，Codex 解析 `phase`/`reasoning.summary`/`webSearch` | P1（F2/F4/F7） |
-| `AssistantRuntimeMessageView` 增加有序 item 投影，客户端按 item id 归并、run 统一结算                    | P1（F3）       |
-| 折叠标题改为含耗时的单句、工具按结构化类型渲染                                                           | P2（F1/F8）    |
-| 新增 link/info 前景令牌，外链专属呈现与 favicon 回退；保留 URL allowlist                                 | P3（F5）       |
-| 用户原文 / 应用指导 / 不可信引用分离传递                                                                 | P4（F6）       |
-| 旧历史降级与多 provider 公共契约回归                                                                     | P1/P5          |
+| 事项                                                                                                     | 归属             |
+| -------------------------------------------------------------------------------------------------------- | ---------------- |
+| 扩展 `NativeAgentEvent` 带 itemId/kind/phase/ordinal，Codex 解析 `phase`/`reasoning.summary`/`webSearch` | P1（F2/F4/F7）   |
+| `AssistantRuntimeMessageView` 增加有序 item 投影，客户端按 item id 归并、run 统一结算                    | P1（F3）         |
+| 折叠标题改为含耗时的单句、工具按结构化类型渲染                                                           | P2（F1/F8）      |
+| 新增 link/info 前景令牌，外链专属呈现与 favicon 回退；保留 URL allowlist                                 | P3（F5）         |
+| 用户原文 / 应用指导 / 不可信引用分离传递                                                                 | P4（F6，已完成） |
+| 旧历史降级与多 provider 公共契约回归                                                                     | P1/P5            |
 
 ## 相关
 
