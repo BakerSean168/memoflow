@@ -4,6 +4,13 @@ The Codex adapter protocol lifecycle is adapted from T3 Code at `ec80933ac8cd02f
 
 Upstream: https://github.com/pingdotgg/t3code/tree/ec80933ac8cd02fec5c97b342462ccc9567cdb1e
 
+The `turn/start` keyed `additionalContext` layering (`application` / `untrusted`,
+per-entry byte cap) was checked against T3 Code `0b42e2e2`, especially
+`apps/server/src/provider/CodexDeveloperInstructions.ts`,
+`apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`, and
+`packages/effect-codex-app-server/src/client.ts`. MemoFlow composes and trims the
+entries itself; it does not embed T3's Effect schema or runtime.
+
 Claude initialization, scoped MCP and permission mapping were checked against
 `apps/server/src/provider/ClaudeProvider.ts`, `Drivers/ClaudeExecutable.ts`, and
 `orchestration-v2/Adapters/ClaudeAdapterV2.ts` at the same revision. MemoFlow uses

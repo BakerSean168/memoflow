@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -387,6 +387,43 @@ describe('Codex native driver', () => {
     }))
       results.push(result);
     expect(results.at(-1)).toEqual({ type: 'completed' });
+  });
+
+  it('keeps turn/start user input verbatim and sends host guidance as additionalContext', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'memoflow-codex-context-'));
+    const capture = join(directory, 'turn-start.json');
+    try {
+      const native = driver(`if (frame.method === 'turn/start') {
+        require('fs').writeFileSync(${JSON.stringify(capture)}, JSON.stringify(frame.params));
+      }`);
+      const additionalContext = {
+        memoflow_tool_policy: {
+          kind: 'application' as const,
+          value: 'Use goal_panel_open and finish with goal_panel_submit.',
+        },
+        memoflow_selected_knowledge: {
+          kind: 'untrusted' as const,
+          value: 'User-selected note body.',
+        },
+      };
+      const run = native.run({
+        modelId: 'model',
+        content: 'Create a goal for reading',
+        additionalContext,
+        mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+      });
+      for await (const event of run) {
+        if (event.type === 'request')
+          native.respond(event.request.requestId, { type: 'permission', decision: 'approve_once' });
+      }
+      const params = JSON.parse(await readFile(capture, 'utf8'));
+      expect(params.input).toEqual([{ type: 'text', text: 'Create a goal for reading' }]);
+      expect(params.additionalContext).toEqual(additionalContext);
+      expect(params.input[0].text).not.toContain('goal_panel_open');
+      expect(params.input[0].text).not.toContain('Plan the outcome');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('resumes the same native thread, injects session MCP, streams and answers a scoped permission request', async () => {

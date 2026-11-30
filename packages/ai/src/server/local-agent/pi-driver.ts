@@ -9,6 +9,7 @@ import type {
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
 import { NativeEventQueue } from './native-event-queue';
 import { LocalAgentError } from '../../shared/local-agent-error';
@@ -168,9 +169,10 @@ export class PiDriver {
         yield { type: 'cancelled' };
         return;
       }
+      const contextText = formatNativeAdditionalContext(input.additionalContext);
       const response = z.object({ disposition: z.string().optional() }).parse(
         await this.transport!.request('prompt', {
-          message: input.content,
+          message: contextText ? `${contextText}\n\n${input.content}` : input.content,
           ...(input.attachments?.some((attachment) => attachment.image)
             ? {
                 images: input.attachments.flatMap((attachment) =>

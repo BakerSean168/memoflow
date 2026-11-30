@@ -1,4 +1,5 @@
 import type { NativeAgentAttachment } from './native-attachments';
+import type { NativeAgentAdditionalContext } from './native-context';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type {
@@ -120,6 +121,8 @@ export interface NativeAgentRunInput {
   modelId: string;
   modelOptions?: LocalAgentModelOptions;
   content: string;
+  /** Keyed provider context; Codex keeps it out of the user message and history. */
+  additionalContext?: NativeAgentAdditionalContext;
   attachments?: readonly NativeAgentAttachment[];
   mcp?: { url: string; token: string; toolNames?: readonly string[] };
   signal?: AbortSignal;
@@ -509,6 +512,7 @@ export class CodexDriver {
               .filter((attachment) => attachment.image)
               .map((attachment) => ({ type: 'localImage', path: attachment.path })),
           ],
+          ...(input.additionalContext ? { additionalContext: input.additionalContext } : {}),
         }),
       );
       if (this.turnId && turn.turn.id !== this.turnId)
