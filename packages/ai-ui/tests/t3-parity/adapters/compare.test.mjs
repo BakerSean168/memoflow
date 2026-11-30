@@ -1,17 +1,18 @@
+import { resolve, join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { firstDifference } from './compare.mjs';
-const expected = new URL('../expected/', import.meta.url);
+const expected = resolve(import.meta.dirname, '../expected');
 const captures = readdirSync(expected).flatMap((file) => {
-  const value = JSON.parse(readFileSync(new URL(file, expected), 'utf8'));
+  const value = JSON.parse(readFileSync(join(expected, file), 'utf8'));
   return Array.isArray(value) ? value : [value];
 });
 const reasoning = JSON.parse(
   readFileSync(
-    new URL(
+    resolve(
+      import.meta.dirname,
       '../../../../ai/src/server/local-agent/__fixtures__/reasoning-completed.json',
-      import.meta.url,
     ),
     'utf8',
   ),

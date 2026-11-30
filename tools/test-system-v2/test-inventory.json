@@ -4000,6 +4000,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai/src/adapters/__tests__/goal-plan-mutation.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14087,7 +14095,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 46
+      "fileCount": 47
     },
     {
       "id": "packages/ai/vitest.config.ts",
@@ -15175,7 +15183,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1252,
+    "unit": 1253,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

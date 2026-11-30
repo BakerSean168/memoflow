@@ -10,7 +10,7 @@ From the MemoFlow repository root, after installing upstream dependencies:
 
 ```sh
 flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" node packages/ai-ui/tests/t3-parity/adapters/export-reference.mjs /home/baker/projects/t3code
-node --test packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs
+pnpm exec vitest run --config packages/ai-ui/vitest.config.ts packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs --maxWorkers=1
 flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --project ai packages/ai/src/server/local-agent/codex-driver.spec.ts -t 'retains Codex reasoning parts' --maxWorkers=1
 ```
 
