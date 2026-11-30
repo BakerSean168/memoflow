@@ -151,43 +151,47 @@ describe('notification mutations on real PowerSync views', () => {
     expect(result.rowsAffected).toBe(0);
     await expect(db.get('SELECT title FROM notifications')).resolves.toEqual({ title: 'changed' });
   });
-  for (const method of ['archive', 'restore'] as const) {
-    const mutate = (owner: string, id: string) =>
-      method === 'archive'
-        ? repository.archive(owner, id, new Date(now))
-        : repository.restore(owner, id);
-    it(`${method} accepts an owned notification`, async () => {
-      await seedNotification();
-      await db.execute("UPDATE notifications SET archived_at = '2026-01-01T00:00:00.000Z'");
-      await expect(mutate(identityId, 'notification')).resolves.toBeUndefined();
-      await expect(db.get('SELECT archived_at FROM notifications')).resolves.toEqual({
-        archived_at: method === 'archive' ? now : null,
-      });
+  it('writes only the cleanup tombstone under a matching read snapshot, and refuses stale/unread snapshots', async () => {
+    const { Notification } = await import('../../../../domain/aggregates/notification');
+    const record = Notification.create({
+      identityId: identityId as never,
+      title: 'Cleanup',
+      content: 'Resolved',
+      type: 'Info',
+      category: 'System',
+      workflowKey: 'system.general',
+      topic: 'system.general',
+      idempotencyKey: 'cleanup-regression',
     });
-    for (const kind of ['missing', 'foreign', 'deleted']) {
-      it(`${method} rejects ${kind} notifications with the existing error`, async () => {
-        await seedNotification();
-        if (kind === 'deleted') await db.execute('UPDATE notifications SET deleted_at = ?', [now]);
-        await expect(
-          mutate(
-            kind === 'foreign' ? 'other' : identityId,
-            kind === 'missing' ? 'absent' : 'notification',
-          ),
-        ).rejects.toThrow('Notification not found for the current identity.');
-      });
-    }
-  }
-  for (const method of ['cleanupExpired', 'cleanupDeleted'] as const) {
-    it(`${method} returns the real delete count and preserves nonmatching rows`, async () => {
-      for (const id of ['one', 'two', 'keep']) await seedNotification(id);
-      const column = method === 'cleanupExpired' ? 'expires_at' : 'deleted_at';
-      await db.execute(`UPDATE notifications SET ${column} = ? WHERE id != 'keep'`, [now]);
-      const deleted = await repository[method](Date.parse(now) + 1);
-      await expect(db.getAll('SELECT id FROM notifications')).resolves.toEqual([{ id: 'keep' }]);
-      expect(deleted).toBe(2);
-      expect(await repository[method](Date.parse(now) + 1)).toBe(0);
+    record.markAsRead(new Date(now));
+    await repository.save(record);
+    const snapshot = record.toServerDTO();
+    const id = String(record.id);
+    record.softDelete(new Date(Date.parse(now) + 1000));
+    await expect(
+      repository.softDeleteReadIfUnchanged(record, snapshot.version + 1, snapshot.updatedAt),
+    ).resolves.toBe(false);
+    await expect(
+      repository.softDeleteReadIfUnchanged(record, snapshot.version, snapshot.updatedAt + 1),
+    ).resolves.toBe(false);
+    await db.execute('UPDATE notifications SET read_at = NULL, is_read = 0 WHERE id = ?', [id]);
+    await expect(
+      repository.softDeleteReadIfUnchanged(record, snapshot.version, snapshot.updatedAt),
+    ).resolves.toBe(false);
+    await db.execute('UPDATE notifications SET read_at = ?, is_read = 1 WHERE id = ?', [now, id]);
+    await expect(
+      repository.softDeleteReadIfUnchanged(record, snapshot.version, snapshot.updatedAt),
+    ).resolves.toBe(true);
+    await expect(
+      db.get('SELECT deleted_at, title FROM notifications WHERE id = ?', [id]),
+    ).resolves.toMatchObject({
+      deleted_at: new Date(Date.parse(now) + 1000).toISOString(),
+      title: 'Cleanup',
     });
-  }
+    await expect(
+      repository.softDeleteReadIfUnchanged(record, snapshot.version, snapshot.updatedAt),
+    ).resolves.toBe(false);
+  });
   it('claims a pending candidate', async () => {
     await seedOutbox('pending');
     const claimed = await adapter.claimOutboxDispatch({ ownerToken: 'new-owner' });

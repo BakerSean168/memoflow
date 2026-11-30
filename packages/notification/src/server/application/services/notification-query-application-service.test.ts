@@ -156,6 +156,7 @@ describe('NotificationQueryApplicationService', () => {
         pageSize: 1,
         hasMore: true,
         nextAttentionAt: null,
+        cleanupEligibleCount: expect.any(Number),
       });
     }
   });
@@ -248,12 +249,7 @@ describe('NotificationQueryApplicationService', () => {
     expect(result.data.notifications[0]).toMatchObject({
       id: notificationId,
       isRead: false,
-      actions: [
-        {
-          kind: 'archive',
-          actionKey: 'archive',
-        },
-      ],
+      actions: [],
     });
     expect(interactionRepository.listByNotifications).toHaveBeenCalledWith(IDENTITY_ID, [
       notificationId,
@@ -456,6 +452,51 @@ describe('NotificationQueryApplicationService', () => {
       needsAttention: false,
       actions: [],
     });
+  });
+
+  it('only offers cleanup for read resolved facts; protects pending, deferred, unread and unknown owners', async () => {
+    const action = {
+      kind: 'owner-command',
+      actionKey: 'complete',
+      labelKey: 'complete',
+      owner: { type: 'routine-occurrence', id: 'occ-1' },
+      commandKey: 'routine.complete',
+    } as const;
+    const records = [
+      createNotificationRecord({ id: 'read-info', isRead: true }),
+      createNotificationRecord({ id: 'unread-info' }),
+      createNotificationRecord({ id: 'done', isRead: true, actions: [action] }),
+      createNotificationRecord({ id: 'pending', isRead: true, actions: [action] }),
+      createNotificationRecord({ id: 'deferred', isRead: true, actions: [action] }),
+      createNotificationRecord({ id: 'unknown', isRead: true, actions: [action] }),
+      createNotificationRecord({ id: 'deleted', isRead: true, deletedAt: 500 }),
+    ];
+    vi.mocked(notificationRepository.findByIdentityId).mockResolvedValue(records as never);
+    service = new NotificationQueryApplicationService(
+      notificationRepository,
+      interactionRepository,
+      {
+        readAttention: vi.fn(
+          async () =>
+            new Map([
+              ['done', { groupKey: 'done', needsAction: false, nextAttentionAt: null }],
+              ['pending', { groupKey: 'pending', needsAction: true, nextAttentionAt: null }],
+              ['deferred', { groupKey: 'deferred', needsAction: false, nextAttentionAt: 2000 }],
+            ]),
+        ),
+      },
+      () => 1000,
+    );
+    expect([...(await service.getCleanupCandidates(IDENTITY_ID)).keys()].sort()).toEqual([
+      'done',
+      'read-info',
+    ]);
+    const result = await service.listNotifications({
+      identityId: IDENTITY_ID,
+      needsAttention: true,
+      limit: 1,
+    });
+    expect(result.ok && result.data.cleanupEligibleCount).toBe(2);
   });
 
   it('keeps count/list visibility consistent for resolved, archived, deleted and expired facts', async () => {

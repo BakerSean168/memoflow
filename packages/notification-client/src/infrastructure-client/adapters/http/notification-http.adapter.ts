@@ -15,7 +15,7 @@ import type {
   AttentionCountResponse,
 } from '../types';
 import type {
-  BatchOperationResultDTO,
+  CleanupResolvedNotificationsRes,
   ExecuteNotificationActionReq,
   ExecuteNotificationActionRes,
   NotificationClientDTO,
@@ -60,24 +60,12 @@ export class NotificationHttpAdapter implements INotificationApiClient {
     return this.httpClient.post(`${this.baseUrl}/${id}/unread`);
   }
 
-  async archiveNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.httpClient.post(`${this.baseUrl}/${id}/archive`);
-  }
-
-  async restoreNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.httpClient.post(`${this.baseUrl}/${id}/restore`);
-  }
-
   async markAllAsRead(): Promise<Result<{ count: number }>> {
     return this.httpClient.patch(`${this.baseUrl}/read-all`);
   }
 
-  async deleteNotification(id: string): Promise<Result<null>> {
-    return this.httpClient.delete(`${this.baseUrl}/${id}`);
-  }
-
-  async batchDeleteNotifications(ids: string[]): Promise<Result<BatchOperationResultDTO>> {
-    return this.httpClient.post(`${this.baseUrl}/batch-delete`, { notificationIds: ids });
+  async cleanupResolvedNotifications(): Promise<Result<CleanupResolvedNotificationsRes>> {
+    return this.httpClient.post(`${this.baseUrl}/cleanup`, {});
   }
 
   async executeAction(

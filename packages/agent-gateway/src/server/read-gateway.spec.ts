@@ -1236,24 +1236,6 @@ describe('Notification hosted read and mark-read capability', () => {
         return { id: state.id, isRead: false, readAt: null, version: 3, updatedAt: 7 };
       },
     );
-    const archive = vi.fn(
-      async (_input: unknown, _cx: ExecutionContext, authority: GatewayWriteAuthority) => {
-        await authority.authorize();
-        state.archivedAt = 4;
-        state.version = 4;
-        state.updatedAt = 8;
-        return { id: state.id, archivedAt: 4, version: 4, updatedAt: 8 };
-      },
-    );
-    const restore = vi.fn(
-      async (_input: unknown, _cx: ExecutionContext, authority: GatewayWriteAuthority) => {
-        await authority.authorize();
-        state.archivedAt = null;
-        state.version = 5;
-        state.updatedAt = 9;
-        return { id: state.id, archivedAt: null, version: 5, updatedAt: 9 };
-      },
-    );
     const updatePreferences = vi.fn(
       async (
         input: { globalChannels?: Record<string, boolean> },
@@ -1278,8 +1260,6 @@ describe('Notification hosted read and mark-read capability', () => {
       taskComplete: unavailable,
       notificationMarkRead: markAsRead,
       notificationMarkUnread: markAsUnread,
-      notificationArchive: archive,
-      notificationRestore: restore,
       notificationPreferencesUpdate: updatePreferences,
     };
     return {
@@ -1290,8 +1270,6 @@ describe('Notification hosted read and mark-read capability', () => {
       getPreferences,
       markAsRead,
       markAsUnread,
-      archive,
-      restore,
       updatePreferences,
       gateway: createReadGateway({
         ...f.options,
@@ -1317,8 +1295,6 @@ describe('Notification hosted read and mark-read capability', () => {
     expect(await names(writes.gateway)).toEqual([
       'notification_mark_read',
       'notification_mark_unread',
-      'notification_archive',
-      'notification_restore',
       'notification_preferences_update',
     ]);
     const goalsOnly = notificationFixture(['goals:read']);
@@ -1342,8 +1318,6 @@ describe('Notification hosted read and mark-read capability', () => {
       'notification_preferences_get',
       'notification_mark_read',
       'notification_mark_unread',
-      'notification_archive',
-      'notification_restore',
       'notification_preferences_update',
     ]);
   });
@@ -1463,7 +1437,7 @@ describe('Notification hosted read and mark-read capability', () => {
     ).toBe(200);
     expect(enabled.markAsRead).toHaveBeenCalledTimes(1);
   });
-  it('exposes unread, archive, restore and preferences with owner state read back', async () => {
+  it('exposes unread and preferences with owner state read back', async () => {
     const f = notificationFixture();
     const unread = await f.gateway.fetch(
       request('tools/call', { id: fact.id }, 'notification_mark_unread'),
@@ -1480,30 +1454,6 @@ describe('Notification hosted read and mark-read capability', () => {
       isRead: false,
       readAt: null,
     });
-
-    const archived = await f.gateway.fetch(
-      request('tools/call', { id: fact.id }, 'notification_archive'),
-      context,
-    );
-    expect(await archived.json()).toMatchObject({
-      result: { structuredContent: { id: fact.id, archivedAt: 4, version: 4 } },
-    });
-    const archivedReadBack = await (
-      await f.gateway.fetch(request('tools/call', { id: fact.id }, 'notification_get'), context)
-    ).json();
-    expect(archivedReadBack.result.structuredContent.notification.archivedAt).toBe(4);
-
-    const restored = await f.gateway.fetch(
-      request('tools/call', { id: fact.id }, 'notification_restore'),
-      context,
-    );
-    expect(await restored.json()).toMatchObject({
-      result: { structuredContent: { id: fact.id, archivedAt: null, version: 5 } },
-    });
-    const restoredReadBack = await (
-      await f.gateway.fetch(request('tools/call', { id: fact.id }, 'notification_get'), context)
-    ).json();
-    expect(restoredReadBack.result.structuredContent.notification.archivedAt).toBeNull();
 
     const updated = await f.gateway.fetch(
       request(
@@ -1529,9 +1479,6 @@ describe('Notification hosted read and mark-read capability', () => {
       InApp: false,
       Desktop: true,
     });
-    expect(f.audit).toHaveBeenCalledWith(
-      expect.objectContaining({ tool: 'notification_archive', effect: 'write', outcome: 'OK' }),
-    );
     expect(f.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: 'notification_preferences_update',

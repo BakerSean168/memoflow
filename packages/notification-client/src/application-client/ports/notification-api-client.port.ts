@@ -9,7 +9,8 @@
 
 import type { Result } from '@memoflow/transport-contracts';
 import type {
-  BatchOperationResultDTO,
+  CleanupResolvedNotificationsRes,
+  NotificationListResultDTO,
   ExecuteNotificationActionReq,
   ExecuteNotificationActionRes,
   NotificationClientDTO,
@@ -43,14 +44,7 @@ export interface QueryNotificationsRequest {
   endDate?: string;
 }
 
-export interface NotificationListResponse {
-  notifications: NotificationClientDTO[];
-  total: number;
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  nextAttentionAt?: number | null;
-}
+export type NotificationListResponse = NotificationListResultDTO;
 
 // Residual 801: UnreadCountResponse dual retired — contracts UnreadCountResponseSchema + z.infer.
 export type { UnreadCountResponse };
@@ -69,11 +63,8 @@ export interface INotificationApiClient {
   findNotificationById(id: string): Promise<Result<NotificationClientDTO>>;
   markAsRead(id: string): Promise<Result<NotificationClientDTO>>;
   markAsUnread(id: string): Promise<Result<NotificationClientDTO>>;
-  archiveNotification(id: string): Promise<Result<NotificationClientDTO>>;
-  restoreNotification(id: string): Promise<Result<NotificationClientDTO>>;
   markAllAsRead(): Promise<Result<{ count: number }>>;
-  deleteNotification(id: string): Promise<Result<null>>;
-  batchDeleteNotifications(ids: string[]): Promise<Result<BatchOperationResultDTO>>;
+  cleanupResolvedNotifications(): Promise<Result<CleanupResolvedNotificationsRes>>;
   executeAction(
     request: ExecuteNotificationActionReq,
   ): Promise<Result<ExecuteNotificationActionRes>>;

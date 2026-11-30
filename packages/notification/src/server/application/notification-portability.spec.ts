@@ -144,8 +144,25 @@ function sourceNotification(): Notification {
     expiresAt: 1_758_100_000_000,
   });
   notification.markAsRead(new Date(1_758_000_001_000));
-  notification.archive(new Date(1_758_000_002_000));
-  return notification;
+  // Historical archive fact, loaded through the same persistence boundary as real records.
+  return Notification.load({
+    ...notification.toServerDTO(),
+    id: notification.id,
+    identityId: notification.identityId,
+    relatedEntityType: notification.relatedEntityType,
+    relatedEntityId: notification.relatedEntityId,
+    navigationIntent: notification.navigationIntent,
+    correlationId: notification.correlationId,
+    causationId: notification.causationId,
+    readAt: notification.readAt,
+    expiresAt: notification.expiresAt,
+    actions: notification.actions,
+    metadata: notification.metadata,
+    createdAt: notification.createdAt,
+    updatedAt: new Date(1_758_000_002_000),
+    deletedAt: null,
+    archivedAt: new Date(1_758_000_002_000),
+  });
 }
 
 function sourceInteraction(notification: Notification): NotificationInteractionDTO {

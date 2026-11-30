@@ -264,7 +264,7 @@ describe('ExecuteNotificationActionUseCase', () => {
     expect(interactionRepository.record).toHaveBeenCalledTimes(1);
   });
 
-  it('archives through Notification owner lifecycle and records an Interaction fact', async () => {
+  it('rejects retired archive actions on historical notification facts', async () => {
     const useCase = new ExecuteNotificationActionUseCase(
       notificationRepository,
       interactionRepository,
@@ -275,10 +275,10 @@ describe('ExecuteNotificationActionUseCase', () => {
       notificationId: String(notification.id),
       actionKey: 'archive',
     });
-    expect(result.ok).toBe(true);
-    expect(notification.archivedAt).not.toBeNull();
-    expect(notificationRepository.save).toHaveBeenCalledWith(notification);
-    expect(stored).toMatchObject({ actionKind: 'archive', outcome: 'accepted' });
+    expect(result.ok).toBe(false);
+    expect(notification.archivedAt).toBeNull();
+    expect(notificationRepository.save).not.toHaveBeenCalled();
+    expect(interactionRepository.record).not.toHaveBeenCalled();
   });
   it('retries a failed owner action with the same logical idempotency key', async () => {
     const execute = vi

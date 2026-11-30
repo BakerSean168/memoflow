@@ -7,8 +7,6 @@ import {
   GatewayTaskReceiptSchema,
   NotificationMarkReadOutputSchema,
   NotificationMarkUnreadOutputSchema,
-  NotificationArchiveOutputSchema,
-  NotificationRestoreOutputSchema,
   NotificationPreferencesOutputSchema,
   ScheduleWriteReceiptSchema,
   ScheduleRescheduleReceiptSchema,
@@ -155,26 +153,6 @@ export function registerWriteTools(
             NotificationMarkUnreadOutputSchema.parse(result),
           ),
         ),
-    );
-  }
-  const archive = writes.notificationArchive;
-  if (archive && scopes.includes('notifications:write')) {
-    server.registerTool('notification_archive', d.notification_archive.definition, (input) =>
-      call('notification_archive', 'notifications:write', () =>
-        archive(input, context, authority).then((result) =>
-          NotificationArchiveOutputSchema.parse(result),
-        ),
-      ),
-    );
-  }
-  const restore = writes.notificationRestore;
-  if (restore && scopes.includes('notifications:write')) {
-    server.registerTool('notification_restore', d.notification_restore.definition, (input) =>
-      call('notification_restore', 'notifications:write', () =>
-        restore(input, context, authority).then((result) =>
-          NotificationRestoreOutputSchema.parse(result),
-        ),
-      ),
     );
   }
   const preferencesUpdate = writes.notificationPreferencesUpdate;

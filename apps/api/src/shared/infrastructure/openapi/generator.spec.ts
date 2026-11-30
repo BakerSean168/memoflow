@@ -400,14 +400,6 @@ const NOTIFICATION_LEDGER: LedgerRow[] = [
   },
   {
     module: 'notification',
-    method: 'delete',
-    path: '/api/v1/notifications/{id}',
-    status: 200,
-    hasBody: false,
-    hasParams: true,
-  },
-  {
-    module: 'notification',
     method: 'patch',
     path: '/api/v1/notifications/{id}/read',
     status: 200,
@@ -425,13 +417,6 @@ const NOTIFICATION_LEDGER: LedgerRow[] = [
     module: 'notification',
     method: 'post',
     path: '/api/v1/notifications/batch-read',
-    status: 200,
-    hasBody: true,
-  },
-  {
-    module: 'notification',
-    method: 'post',
-    path: '/api/v1/notifications/batch-delete',
     status: 200,
     hasBody: true,
   },

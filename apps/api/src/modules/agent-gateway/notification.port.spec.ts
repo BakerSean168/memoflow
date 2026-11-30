@@ -5,12 +5,10 @@ import type { NotificationInboxPort } from '@memoflow/notification';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { error, ok } from '@memoflow/transport-contracts/result';
 import {
-  bindNotificationArchive,
   bindNotificationMarkRead,
   bindNotificationMarkUnread,
   bindNotificationPreferencesUpdate,
   bindNotificationReadPort,
-  bindNotificationRestore,
 } from './notification.port';
 
 interface Row {
@@ -94,22 +92,6 @@ function inbox(rows: Row[]) {
     target.updatedAt = 11;
     return ok(target);
   });
-  const archive = vi.fn(async (id: string, identityId: string) => {
-    const target = rows.find((item) => item.id === id && item.identityId === identityId);
-    if (!target) return error('NOT_FOUND', `Notification not found: ${id}`);
-    target.archivedAt = 12;
-    target.version += 1;
-    target.updatedAt = 13;
-    return ok(target);
-  });
-  const restore = vi.fn(async (id: string, identityId: string) => {
-    const target = rows.find((item) => item.id === id && item.identityId === identityId);
-    if (!target) return error('NOT_FOUND', `Notification not found: ${id}`);
-    target.archivedAt = null;
-    target.version += 1;
-    target.updatedAt = 14;
-    return ok(target);
-  });
   const preferences = {
     id: 'preference-1',
     identityId: 'owner-a',
@@ -137,8 +119,6 @@ function inbox(rows: Row[]) {
       getUnreadCount,
       markAsRead,
       markAsUnread,
-      archive,
-      restore,
       getPreferences,
       updatePreferences,
     } as unknown as NotificationInboxPort,
@@ -146,8 +126,6 @@ function inbox(rows: Row[]) {
     getUnreadCount,
     markAsRead,
     markAsUnread,
-    archive,
-    restore,
     getPreferences,
     updatePreferences,
   };
@@ -232,7 +210,7 @@ describe('Notification owner binding', () => {
     expect(f.markAsRead).toHaveBeenCalledOnce();
   });
 
-  it('binds unread, archive, restore and preference patches to the owner identity', async () => {
+  it('binds unread and preference patches to the owner identity', async () => {
     const target = row({ isRead: true, readAt: 5, version: 1 });
     const f = inbox([target]);
     const cx = context('owner-a');
@@ -246,22 +224,6 @@ describe('Notification owner binding', () => {
     });
     expect(f.markAsUnread).toHaveBeenCalledWith(target.id, 'owner-a');
     expect(target.isRead).toBe(false);
-
-    expect(await bindNotificationArchive(f.port)({ id: target.id }, cx, authority)).toEqual({
-      id: target.id,
-      archivedAt: 12,
-      version: 3,
-      updatedAt: 13,
-    });
-    expect(f.archive).toHaveBeenCalledWith(target.id, 'owner-a');
-
-    expect(await bindNotificationRestore(f.port)({ id: target.id }, cx, authority)).toEqual({
-      id: target.id,
-      archivedAt: null,
-      version: 4,
-      updatedAt: 14,
-    });
-    expect(target.archivedAt).toBeNull();
 
     const updated = await bindNotificationPreferencesUpdate(f.port)(
       { globalChannels: { InApp: false, Desktop: true } },
@@ -281,11 +243,11 @@ describe('Notification owner binding', () => {
     });
 
     await expect(
-      bindNotificationArchive(f.port)({ id: target.id }, cx, {
+      bindNotificationMarkUnread(f.port)({ id: target.id }, cx, {
         ...authority,
         scopes: ['notifications:read'],
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(f.archive).toHaveBeenCalledOnce();
+    expect(f.markAsUnread).toHaveBeenCalledOnce();
   });
 });

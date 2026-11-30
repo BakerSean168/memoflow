@@ -9,7 +9,7 @@
 
 import type { Result } from '@memoflow/transport-contracts';
 import type {
-  BatchOperationResultDTO,
+  CleanupResolvedNotificationsRes,
   ExecuteNotificationActionReq,
   ExecuteNotificationActionRes,
   NotificationClientDTO,
@@ -30,7 +30,7 @@ import type {
 /**
  * Application-facing client port.
  * Identical to INotificationApiClient for this module (pure Result pass-through;
- * dismissAll dual removed — callers use batchDeleteNotifications).
+ * one identity-scoped resolved-notification cleanup).
  */
 export type NotificationClientPort = INotificationApiClient;
 
@@ -41,11 +41,8 @@ export class NotificationClientService implements INotificationApiClient {
     this.findNotificationById = this.findNotificationById.bind(this);
     this.markAsRead = this.markAsRead.bind(this);
     this.markAsUnread = this.markAsUnread.bind(this);
-    this.archiveNotification = this.archiveNotification.bind(this);
-    this.restoreNotification = this.restoreNotification.bind(this);
     this.markAllAsRead = this.markAllAsRead.bind(this);
-    this.deleteNotification = this.deleteNotification.bind(this);
-    this.batchDeleteNotifications = this.batchDeleteNotifications.bind(this);
+    this.cleanupResolvedNotifications = this.cleanupResolvedNotifications.bind(this);
     this.executeAction = this.executeAction.bind(this);
     this.getUnreadCount = this.getUnreadCount.bind(this);
     this.getAttentionCount = this.getAttentionCount.bind(this);
@@ -79,24 +76,12 @@ export class NotificationClientService implements INotificationApiClient {
     return this.notificationApi.markAsUnread(id);
   }
 
-  async archiveNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.notificationApi.archiveNotification(id);
-  }
-
-  async restoreNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.notificationApi.restoreNotification(id);
-  }
-
   async markAllAsRead(): Promise<Result<{ count: number }>> {
     return this.notificationApi.markAllAsRead();
   }
 
-  async deleteNotification(id: string): Promise<Result<null>> {
-    return this.notificationApi.deleteNotification(id);
-  }
-
-  async batchDeleteNotifications(ids: string[]): Promise<Result<BatchOperationResultDTO>> {
-    return this.notificationApi.batchDeleteNotifications(ids);
+  async cleanupResolvedNotifications(): Promise<Result<CleanupResolvedNotificationsRes>> {
+    return this.notificationApi.cleanupResolvedNotifications();
   }
 
   async executeAction(

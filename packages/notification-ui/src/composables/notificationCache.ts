@@ -80,30 +80,6 @@ export function patchNotificationFromServer(
 }
 
 /**
- * Remove a server-confirmed deleted notification from every cached list + detail.
- * 从所有已缓存 list 与 detail 中移除 server-confirmed 删除的通知。
- */
-export function removeNotificationFromCache(
-  queryClient: QueryClient,
-  identityScope: string,
-  id: string,
-): void {
-  const lists = queryClient.getQueriesData<NotificationListResponse>({
-    queryKey: notificationUiHost.notificationQueryKeys.lists(identityScope),
-  });
-  for (const [queryKey, data] of lists) {
-    if (!data) continue;
-    queryClient.setQueryData<NotificationListResponse>(queryKey as QueryKey, {
-      ...data,
-      notifications: data.notifications.filter((n) => n.id !== id),
-    });
-  }
-  queryClient.removeQueries({
-    queryKey: notificationUiHost.notificationQueryKeys.detail(identityScope, id),
-  });
-}
-
-/**
  * Adjust the cached unread count by a delta, never going below zero.
  * 按 delta 调整已缓存的未读数，永不为负。
  */

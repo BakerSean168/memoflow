@@ -16,7 +16,7 @@ import type {
   AttentionCountResponse,
 } from '../types';
 import type {
-  BatchOperationResultDTO,
+  CleanupResolvedNotificationsRes,
   ExecuteNotificationActionReq,
   ExecuteNotificationActionRes,
   NotificationClientDTO,
@@ -51,24 +51,12 @@ export class NotificationIpcAdapter implements INotificationApiClient {
     return this.ipcClient.invoke(NotificationChannels.MARK_UNREAD, id);
   }
 
-  async archiveNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.ipcClient.invoke(NotificationChannels.ARCHIVE, id);
-  }
-
-  async restoreNotification(id: string): Promise<Result<NotificationClientDTO>> {
-    return this.ipcClient.invoke(NotificationChannels.RESTORE, id);
-  }
-
   async markAllAsRead(): Promise<Result<{ count: number }>> {
     return this.ipcClient.invoke(NotificationChannels.MARK_ALL_READ);
   }
 
-  async deleteNotification(id: string): Promise<Result<null>> {
-    return this.ipcClient.invoke(NotificationChannels.DELETE, id);
-  }
-
-  async batchDeleteNotifications(ids: string[]): Promise<Result<BatchOperationResultDTO>> {
-    return this.ipcClient.invoke(NotificationChannels.CLEAR_ALL, ids);
+  async cleanupResolvedNotifications(): Promise<Result<CleanupResolvedNotificationsRes>> {
+    return this.ipcClient.invoke(NotificationChannels.CLEANUP_RESOLVED, {});
   }
 
   async executeAction(

@@ -177,15 +177,9 @@ export function createNotificationModule(
       ),
     getNotification: async (id, identityId) =>
       notificationQueryApplicationService.getNotification(id, identityId),
-    deleteNotification: async (id, identityId) =>
-      notificationMaintenanceApplicationService.deleteNotification(id, identityId),
     markAsRead: async (id, identityId) => useCases.markAsRead.execute(id, identityId),
     markAsUnread: async (id, identityId) =>
       notificationMaintenanceApplicationService.markAsUnread(id, identityId),
-    archive: async (id, identityId) =>
-      notificationMaintenanceApplicationService.archive(id, identityId),
-    restore: async (id, identityId) =>
-      notificationMaintenanceApplicationService.restore(id, identityId),
     markAllAsRead: async (identityId) => useCases.markAsRead.executeAll(identityId),
     getUnreadCount: async (identityId) => useCases.getUnreadNotifications.getCount(identityId),
     getAttentionCount: async (identityId) =>
@@ -196,23 +190,11 @@ export function createNotificationModule(
       }
       return ok(0);
     },
-    batchDelete: async (data, identityId) => {
-      if (data.notificationIds?.length) {
-        return notificationMaintenanceApplicationService.batchDelete({
-          notificationIds: data.notificationIds,
-          identityId,
-        });
-      }
-      return ok({ deletedCount: 0 });
-    },
-    cleanupOldNotifications: async (data) =>
-      notificationMaintenanceApplicationService.cleanupOldNotifications({
-        identityId: data.identityId,
-        beforeDays: data.beforeDays ?? 30,
-        category: data.category as Parameters<
-          NotificationMaintenanceApplicationService['cleanupOldNotifications']
-        >[0]['category'],
-      }),
+    cleanupResolvedNotifications: async (identityId) =>
+      notificationMaintenanceApplicationService.cleanupResolvedNotifications(
+        identityId,
+        await notificationQueryApplicationService.getCleanupCandidates(identityId),
+      ),
     getPreferences: async (identityId) =>
       useCases.getNotificationPreference.executeOrCreate(identityId),
     updatePreferences: async (dto, identityId) =>

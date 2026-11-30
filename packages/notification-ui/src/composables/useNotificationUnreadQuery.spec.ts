@@ -10,8 +10,6 @@ function makeService(getUnreadCount = vi.fn()) {
     getUnreadCount,
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
-    deleteNotification: vi.fn(),
-    batchDeleteNotifications: vi.fn(),
   };
 }
 

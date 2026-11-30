@@ -29,14 +29,12 @@ function createControllerStub(): NotificationInboxPort {
     createNotification: vi.fn(),
     listNotifications: vi.fn(),
     getNotification: vi.fn(),
-    deleteNotification: vi.fn(),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
     getUnreadCount: vi.fn(),
     getAttentionCount: vi.fn(),
     batchMarkAsRead: vi.fn(),
-    batchDelete: vi.fn(),
-    cleanupOldNotifications: vi.fn(),
+    cleanupResolvedNotifications: vi.fn(),
     getPreferences: vi.fn(),
     updatePreferences: vi.fn(),
   } as unknown as NotificationInboxPort;
@@ -125,39 +123,38 @@ function getParamsSchema(route: RegisteredRoute): {
 const BASE = '/api/v1/notifications';
 
 describe('notification route contracts', () => {
-  it('list endpoint uses z.array(NotificationResponseSchema)', () => {
+  it('list endpoint declares the actual paginated response including cleanup count', () => {
     const registry = new TestOpenApiRegistry();
-
     registerTestNotificationRoutes(
       createControllerStub(),
       { auth: authMiddleware, requireRole: vi.fn(() => authMiddleware) },
       registry,
     );
-
-    const listRoute = getRegisteredRoute(registry, 'get', BASE);
-    const responseSchema = getResponseSchema(listRoute, 200);
-
-    expect(responseSchema).toBeDefined();
-    // success envelope wrapping an array of notification objects
+    const responseSchema = getResponseSchema(getRegisteredRoute(registry, 'get', BASE), 200);
+    const data = {
+      notifications: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+      nextAttentionAt: null,
+      cleanupEligibleCount: 2,
+    };
+    const envelope = (value: unknown) => ({
+      ok: true,
+      code: 200,
+      message: 'ok',
+      data: value,
+      timestamp: Date.now(),
+    });
+    expect(responseSchema.safeParse(envelope(data)).success).toBe(true);
+    expect(responseSchema.safeParse(envelope([])).success).toBe(false);
     expect(
-      responseSchema.safeParse({
-        ok: true,
-        code: 200,
-        message: 'ok',
-        data: [],
-        timestamp: Date.now(),
-      }).success,
-    ).toBe(true);
-    // data must be an array, not a single object
-    expect(
-      responseSchema.safeParse({
-        ok: true,
-        code: 200,
-        message: 'ok',
-        data: { uuid: 'abc' },
-        timestamp: Date.now(),
-      }).success,
+      responseSchema.safeParse(envelope({ ...data, cleanupEligibleCount: undefined })).success,
     ).toBe(false);
+    expect(responseSchema.safeParse(envelope({ ...data, cleanupEligibleCount: -1 })).success).toBe(
+      false,
+    );
   });
 
   it('detail endpoint uses NotificationResponseSchema', () => {
@@ -256,39 +253,37 @@ describe('notification route contracts', () => {
     expect(bodySchema.safeParse({}).success).toBe(false);
   });
 
-  it('delete endpoint response uses z.null()', () => {
+  it('exposes only identity-scoped cleanup and rejects legacy deletion parameters', () => {
     const registry = new TestOpenApiRegistry();
-
     registerTestNotificationRoutes(
       createControllerStub(),
       { auth: authMiddleware, requireRole: vi.fn(() => authMiddleware) },
       registry,
     );
-
-    const deleteRoute = getRegisteredRoute(registry, 'delete', `${BASE}/{id}`);
-    const responseSchema = getResponseSchema(deleteRoute, 200);
-
-    expect(responseSchema).toBeDefined();
-    // successResponse(z.null()) — data must be null
+    const cleanupRoute = getRegisteredRoute(registry, 'post', `${BASE}/cleanup`);
+    const bodySchema = getJsonBodySchema(cleanupRoute);
+    expect(bodySchema.safeParse({}).success).toBe(true);
+    for (const input of [
+      { beforeDays: 30 },
+      { mode: 'resolved' },
+      { ids: ['some-id'] },
+      { identityId: 'other' },
+    ])
+      expect(bodySchema.safeParse(input).success).toBe(false);
+    const responseSchema = getResponseSchema(cleanupRoute, 200);
     expect(
       responseSchema.safeParse({
         ok: true,
         code: 200,
         message: 'ok',
-        data: null,
+        data: { deletedCount: 2 },
         timestamp: Date.now(),
       }).success,
     ).toBe(true);
-    // data must not be an object
     expect(
-      responseSchema.safeParse({
-        ok: true,
-        code: 200,
-        message: 'ok',
-        data: { something: 'else' },
-        timestamp: Date.now(),
-      }).success,
+      registry.paths.some((route) => route.method === 'delete' && route.path === `${BASE}/{id}`),
     ).toBe(false);
+    expect(registry.paths.some((route) => route.path === `${BASE}/batch-delete`)).toBe(false);
   });
 
   it('route params use branded IDs (not bare strings)', () => {
@@ -331,10 +326,9 @@ describe('notification route contracts', () => {
     const createResponseSchema = getResponseSchema(createRoute, 201);
     expect(createResponseSchema).toBeDefined();
 
-    // Delete response schema exists
-    const deleteRoute = getRegisteredRoute(registry, 'delete', `${BASE}/{id}`);
-    const deleteResponseSchema = getResponseSchema(deleteRoute, 200);
-    expect(deleteResponseSchema).toBeDefined();
+    // Cleanup response schema exists
+    const cleanupRoute = getRegisteredRoute(registry, 'post', `${BASE}/cleanup`);
+    expect(getResponseSchema(cleanupRoute, 200)).toBeDefined();
   });
 
   it('preferences endpoints are identity-scoped static paths before /:id (residual 196)', () => {

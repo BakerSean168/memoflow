@@ -5,10 +5,8 @@ import type {
   NotificationListRes,
   MarkAsReadBatchReq,
   MarkAsReadBatchRes,
-  DeleteNotificationsBatchReq,
-  DeleteNotificationsBatchRes,
-  CleanupOldNotificationsReq,
-  CleanupOldNotificationsRes,
+  CleanupResolvedNotificationsReq,
+  CleanupResolvedNotificationsRes,
   GetNotificationStatsReq,
   GetNotificationStatsRes,
   ExecuteNotificationActionReq,
@@ -19,16 +17,11 @@ import type {
   GetNotificationPreferenceRes,
 } from '../api';
 import type {
-  DeleteNotificationInvocation,
   MarkNotificationReadInvocation,
   MarkNotificationUnreadInvocation,
-  ArchiveNotificationInvocation,
-  RestoreNotificationInvocation,
-  NotificationBatchInvocation,
   ReplayDeadLetterInvocation,
 } from '../api/notification-invocation.schemas';
 import type {
-  NotificationBatchResult,
   NotificationResponse,
   UnreadCountResponse,
   AttentionCountResponse,
@@ -39,19 +32,17 @@ import type {
 export type NotificationRpcMap = {
   // === CRUD / status ===
   'notification:create': [CreateNotificationReq, CreateNotificationRes];
-  'notification:delete': [DeleteNotificationInvocation, null];
   'notification:mark-read': [MarkNotificationReadInvocation, NotificationResponse];
   'notification:mark-unread': [MarkNotificationUnreadInvocation, NotificationResponse];
-  'notification:archive': [ArchiveNotificationInvocation, NotificationResponse];
-  'notification:restore': [RestoreNotificationInvocation, NotificationResponse];
   'notification:mark-all-read': [void, UnreadCountResponse];
   'notification:query': [NotificationQuery, NotificationListRes];
 
   // === Batch operations ===
   'notification:mark-as-read-batch': [MarkAsReadBatchReq, MarkAsReadBatchRes];
-  'notification:delete-batch': [DeleteNotificationsBatchReq, DeleteNotificationsBatchRes];
-  'notification:clear-all': [NotificationBatchInvocation, NotificationBatchResult];
-  'notification:cleanup-old': [CleanupOldNotificationsReq, CleanupOldNotificationsRes];
+  'notification:cleanup-resolved': [
+    CleanupResolvedNotificationsReq,
+    CleanupResolvedNotificationsRes,
+  ];
 
   // === Statistics ===
   'notification:get-stats': [GetNotificationStatsReq, GetNotificationStatsRes];

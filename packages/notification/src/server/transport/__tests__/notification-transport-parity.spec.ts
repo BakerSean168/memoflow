@@ -75,12 +75,10 @@ function createPortStub(): NotificationInboxPort {
   const fn = (value: unknown) => vi.fn(async () => ({ ok: true as const, data: value }));
   return {
     createNotification: fn(FAKE_NOTIFICATION),
-    deleteNotification: fn(null),
     markAsRead: fn(FAKE_NOTIFICATION),
     markAllAsRead: fn(5),
     batchMarkAsRead: fn(3),
-    batchDelete: fn({ deletedCount: 2 }),
-    cleanupOldNotifications: fn({ deletedCount: 4 }),
+    cleanupResolvedNotifications: fn({ deletedCount: 4 }),
     updatePreferences: fn({ globalChannels: { InApp: true } }),
     listNotifications: vi.fn(),
     getNotification: vi.fn(),
@@ -160,9 +158,6 @@ const malformedCreate = { title: '', content: '', type: 'Reminder', category: 'T
 
 const validBatch = { notificationIds: [NOTIFICATION_ID, NOTIFICATION_ID_2] };
 const malformedBatch = { notificationIds: [] };
-
-const validCleanup = { beforeDays: 30, category: 'Task' };
-const malformedCleanup = { beforeDays: 0, category: 'Task' };
 
 const validPreferences = {
   globalChannels: { InApp: true },
@@ -251,11 +246,7 @@ describe('notification transport parity (Phase 4) — production registrations',
     } else {
       // HTTP-only operation: the IPC channel must be explicitly absent.
       expect(
-        ipc.has(
-          spec.httpKey === 'POST /batch-read'
-            ? 'notification:mark-as-read-batch'
-            : 'notification:cleanup-old',
-        ),
+        ipc.has('notification:mark-as-read-batch'),
         `${spec.httpKey} has no IPC channel (documented unsupported)`,
       ).toBe(false);
     }
@@ -296,26 +287,6 @@ describe('notification transport parity (Phase 4) — production registrations',
           for (const call of mock.mock.calls) {
             expect(call[0]).toMatchObject(validCreate);
             expect(call[0].identityId).toBe('identity-1');
-          }
-        },
-      },
-    ],
-    [
-      'delete',
-      {
-        httpKey: 'DELETE /:id',
-        ipcChannel: NotificationChannels.DELETE,
-        httpReq: { params: { id: NOTIFICATION_ID } },
-        ipcArgs: { id: NOTIFICATION_ID },
-        validInvocation: { params: { id: NOTIFICATION_ID } },
-        malformedHttpReq: { params: { id: 'bad' } },
-        malformedIpcArgs: { id: 'bad' },
-        assertPort: (port) => {
-          const mock = port.deleteNotification as ReturnType<typeof vi.fn>;
-          expect(mock).toHaveBeenCalledTimes(2);
-          for (const call of mock.mock.calls) {
-            expect(call[0]).toBe(NOTIFICATION_ID);
-            expect(call[1]).toBe('identity-1');
           }
         },
       },
@@ -378,40 +349,19 @@ describe('notification transport parity (Phase 4) — production registrations',
       },
     ],
     [
-      'batch-delete',
-      {
-        httpKey: 'POST /batch-delete',
-        ipcChannel: NotificationChannels.CLEAR_ALL,
-        httpReq: { body: validBatch },
-        ipcArgs: [NOTIFICATION_ID, NOTIFICATION_ID_2],
-        validInvocation: validBatch,
-        malformedHttpReq: { body: malformedBatch },
-        malformedIpcArgs: [],
-        assertPort: (port) => {
-          const mock = port.batchDelete as ReturnType<typeof vi.fn>;
-          expect(mock).toHaveBeenCalledTimes(2);
-          for (const call of mock.mock.calls) {
-            expect(call[0]).toEqual(validBatch);
-            expect(call[1]).toBe('identity-1');
-          }
-        },
-      },
-    ],
-    [
-      'cleanup (HTTP-only)',
+      'cleanup resolved',
       {
         httpKey: 'POST /cleanup',
-        ipcChannel: null,
-        httpReq: { body: validCleanup },
-        ipcArgs: undefined,
-        validInvocation: validCleanup,
-        malformedHttpReq: { body: malformedCleanup },
-        malformedIpcArgs: undefined,
+        ipcChannel: NotificationChannels.CLEANUP_RESOLVED,
+        httpReq: { body: {} },
+        ipcArgs: {},
+        validInvocation: {},
+        malformedHttpReq: { body: { beforeDays: 30 } },
+        malformedIpcArgs: { beforeDays: 30 },
         assertPort: (port) => {
-          const mock = port.cleanupOldNotifications as ReturnType<typeof vi.fn>;
-          expect(mock).toHaveBeenCalledTimes(1);
-          expect(mock.mock.calls[0][0]).toMatchObject(validCleanup);
-          expect(mock.mock.calls[0][0].identityId).toBe('identity-1');
+          const mock = port.cleanupResolvedNotifications as ReturnType<typeof vi.fn>;
+          expect(mock).toHaveBeenCalledTimes(2);
+          for (const call of mock.mock.calls) expect(call[0]).toBe('identity-1');
         },
       },
     ],

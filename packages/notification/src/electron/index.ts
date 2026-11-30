@@ -80,16 +80,12 @@
 
 import { ipcMain } from 'electron';
 import { NotificationChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
-import { ok } from '@memoflow/transport-contracts/result';
 import {
   CreateNotificationSchema,
-  DeleteNotificationInvocationSchema,
   MarkAllNotificationsReadInvocationSchema,
   MarkNotificationReadInvocationSchema,
   MarkNotificationUnreadInvocationSchema,
-  ArchiveNotificationInvocationSchema,
-  RestoreNotificationInvocationSchema,
-  NotificationBatchInvocationSchema,
+  CleanupResolvedNotificationsSchema,
   UpdateNotificationPreferenceSchema,
   ExecuteNotificationActionSchema,
 } from '@memoflow/notification-contracts';
@@ -133,11 +129,12 @@ function registerValidatedChannel<TInput, TOutput>(
 
 /** Minimal structural schema interface (avoid hard Zod dependency in the seam). */
 interface ZodLikeSchema<TInput> {
-  safeParse(
-    data: unknown,
-  ):
+  safeParse(data: unknown):
     | { success: true; data: TInput }
-    | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } };
+    | {
+        success: false;
+        error: { issues: Array<{ path: PropertyKey[]; message: string }> };
+      };
 }
 
 const logger = createLogger('NotificationElectron');
@@ -155,11 +152,8 @@ const coreChannels = [
   NotificationChannels.CREATE,
   NotificationChannels.MARK_READ,
   NotificationChannels.MARK_UNREAD,
-  NotificationChannels.ARCHIVE,
-  NotificationChannels.RESTORE,
   NotificationChannels.MARK_ALL_READ,
-  NotificationChannels.DELETE,
-  NotificationChannels.CLEAR_ALL,
+  NotificationChannels.CLEANUP_RESOLVED,
   NotificationChannels.GET_UNREAD_COUNT,
   NotificationChannels.GET_ATTENTION_COUNT,
   NotificationChannels.PREFERENCES_GET,
@@ -295,7 +289,9 @@ export function createNotificationElectronModule(
           NotificationChannels.MARK_READ,
           MarkNotificationReadInvocationSchema,
           (data, requestContext) => controller.markAsRead(data.params.id, requestContext),
-          (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
+          (args) => ({
+            params: { id: (args as { id?: string }).id ?? (args as string) },
+          }),
         );
         installed.push(NotificationChannels.MARK_READ);
         registerValidatedChannel(
@@ -303,25 +299,11 @@ export function createNotificationElectronModule(
           NotificationChannels.MARK_UNREAD,
           MarkNotificationUnreadInvocationSchema,
           (data, requestContext) => controller.markAsUnread(data.params.id, requestContext),
-          (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
+          (args) => ({
+            params: { id: (args as { id?: string }).id ?? (args as string) },
+          }),
         );
         installed.push(NotificationChannels.MARK_UNREAD);
-        registerValidatedChannel(
-          ctx,
-          NotificationChannels.ARCHIVE,
-          ArchiveNotificationInvocationSchema,
-          (data, requestContext) => controller.archive(data.params.id, requestContext),
-          (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
-        );
-        installed.push(NotificationChannels.ARCHIVE);
-        registerValidatedChannel(
-          ctx,
-          NotificationChannels.RESTORE,
-          RestoreNotificationInvocationSchema,
-          (data, requestContext) => controller.restore(data.params.id, requestContext),
-          (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
-        );
-        installed.push(NotificationChannels.RESTORE);
         registerValidatedChannel(
           ctx,
           NotificationChannels.MARK_ALL_READ,
@@ -332,24 +314,11 @@ export function createNotificationElectronModule(
         installed.push(NotificationChannels.MARK_ALL_READ);
         registerValidatedChannel(
           ctx,
-          NotificationChannels.DELETE,
-          DeleteNotificationInvocationSchema,
-          async (data, requestContext) => {
-            const result = await controller.delete(data.params.id, requestContext);
-            if (!result.ok) return result;
-            return ok(null);
-          },
-          (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
+          NotificationChannels.CLEANUP_RESOLVED,
+          CleanupResolvedNotificationsSchema,
+          (_data, requestContext) => controller.cleanupResolved(requestContext.identityId),
         );
-        installed.push(NotificationChannels.DELETE);
-        registerValidatedChannel(
-          ctx,
-          NotificationChannels.CLEAR_ALL,
-          NotificationBatchInvocationSchema,
-          (data, requestContext) => controller.batchDelete(data, requestContext),
-          (args) => ({ notificationIds: args as string[] }),
-        );
-        installed.push(NotificationChannels.CLEAR_ALL);
+        installed.push(NotificationChannels.CLEANUP_RESOLVED);
         ipcMain.handle(NotificationChannels.GET_UNREAD_COUNT, async () => {
           return withAuthenticatedIdentity(ctx, (identityId) =>
             controller.getUnreadCount(identityId),

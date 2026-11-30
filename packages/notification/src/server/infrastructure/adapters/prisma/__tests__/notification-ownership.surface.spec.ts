@@ -75,23 +75,23 @@ describe('notification ownership surface', () => {
     expect(prisma).toContain('async findByIdForIdentity(');
   });
 
-  it('mark-read and delete load via findByIdForIdentity', () => {
+  it('mark-read and mark-unread load via findByIdForIdentity', () => {
     expect(markRead).toContain('findByIdForIdentity(identityId, id)');
     expect(markRead).toContain('execute(id: string, identityId: string)');
     expect(maintenance).toContain('findByIdForIdentity(identityId, id)');
-    expect(maintenance).toContain('findByIdForIdentity(data.identityId, id)');
+    expect(maintenance).toContain('findByIdentityId(identityId, {');
   });
 
   it('module api retires arbitrary Fact update authority while preserving identity-scoped mutations', () => {
     expect(module).not.toContain('UpdateNotificationUseCase');
     expect(module).not.toContain('updateNotification:');
     expect(module).toContain('getNotification: async (id, identityId) =>');
-    expect(module).toContain('deleteNotification: async (id, identityId) =>');
+    expect(module).not.toContain('deleteNotification:');
     expect(module).toContain('markAsRead: async (id, identityId) =>');
-    expect(module).toContain('batchDelete: async (data, identityId) =>');
+    expect(module).toContain('cleanupResolvedNotifications: async (identityId) =>');
   });
 
-  it('HTTP and Electron notification get/delete/mark-read pass identity context (Phase 4)', () => {
+  it('HTTP and Electron notification get/cleanup/mark-read pass identity context (Phase 4)', () => {
     // Read/query routes keep expressAdapter with controller-side identity scope.
     expect(routes).toContain('controller.get(req.params!.id, ctx)');
 
@@ -99,9 +99,9 @@ describe('notification ownership surface', () => {
     // validation-aware registrar; the controller still receives the canonical
     // identity-bearing context.
     expect(routes).toContain('routeWithValidation');
-    expect(routes).toMatch(/controller\.delete\(data\.params\.id, ctx\)/);
+    expect(routes).not.toContain('controller.delete(');
     expect(routes).toMatch(/controller\.markAsRead\(data\.params\.id, ctx\)/);
-    expect(routes).toMatch(/controller\.batchDelete\(data, ctx\)/);
+    expect(routes).toContain('controller.cleanupResolved(ctx.identityId)');
     expect(electron).toContain('withAuthenticatedValidation');
     expect(electron).toMatch(
       /NotificationChannels\.GET[\s\S]*controller\.get\([\s\S]*requestContext/,
@@ -110,48 +110,31 @@ describe('notification ownership surface', () => {
       /NotificationChannels\.MARK_READ[\s\S]*controller\.markAsRead\([\s\S]*requestContext/,
     );
     expect(electron).toMatch(
-      /NotificationChannels\.DELETE[\s\S]*controller\.delete\([\s\S]*requestContext/,
+      /NotificationChannels\.CLEANUP_RESOLVED[\s\S]*controller\.cleanupResolved\(requestContext\.identityId\)/,
     );
     expect(electron).not.toContain('controller.get(id));');
     expect(electron).not.toContain('controller.markAsRead(id));');
   });
 
-  it('port delete/related/markMany require identityId (residual 150)', () => {
-    expect(port).toContain(
-      'findByRelatedEntity(\n    identityId: string,\n    relatedEntityType: string,',
-    );
-    expect(port).toContain('delete(identityId: string, id: string): Promise<void>;');
-    expect(port).toContain('deleteMany(identityId: string, ids: string[]): Promise<void>;');
-    expect(port).toContain('softDelete(identityId: string, id: string): Promise<void>;');
-    expect(port).toContain('exists(identityId: string, id: string): Promise<boolean>;');
+  it('repository exposes only conditional cleanup, and preserves identity-scoped read operations', () => {
+    expect(port).toContain('softDeleteReadIfUnchanged(');
+    expect(port).toContain('findByRelatedEntity(');
     expect(port).toContain('markManyAsRead(identityId: string, ids: string[]): Promise<void>;');
+    expect(port).not.toContain('deleteMany(identityId:');
+    expect(port).not.toContain('cleanupExpired(');
+    expect(port).not.toContain('cleanupDeleted(');
+    expect(prisma).toContain('isRead: true');
+    expect(prisma).toContain('version: expectedVersion');
+    expect(prisma).toContain('updatedAt: new Date(expectedUpdatedAt)');
+    expect(powersync).toContain('identity_id = ? AND read_at IS NOT NULL AND deleted_at IS NULL');
+    expect(powersync).toContain('toTimestamp(row.updated_at) !== expectedUpdatedAt');
   });
-
-  it('prisma delete/related/markMany filter by identityId (residual 150)', () => {
-    expect(prisma).toContain('async findByRelatedEntity(');
-    expect(prisma).toContain('identityId,\n        relatedEntityType,\n        relatedEntityId,');
-    expect(prisma).toContain('async delete(identityId: string, id: string)');
-    expect(prisma).toContain('where: { id, identityId }');
-    expect(prisma).toContain('where: { id: { in: ids }, identityId }');
-    expect(prisma).toContain(
-      "throw new Error('Notification not found for the current identity.');",
-    );
-  });
-
-  it('powersync delete/related filter by identity_id (residual 150)', () => {
-    expect(powersync).toContain('DELETE FROM notifications WHERE id = ? AND identity_id = ?');
-    expect(powersync).toContain(
-      'DELETE FROM notifications WHERE identity_id = ? AND id IN (${placeholders})',
-    );
-    expect(powersync).toContain('related_entity_type = ?');
-    expect(powersync).toContain('related_entity_id = ?');
-  });
-
   it('query and maintenance paths pass identity into related/delete after domain-service retirement', () => {
     // Owner projection must load the complete scoped identity before related filters.
-    expect(queryService).toContain('this.projectIdentity(query.identityId)');
+    expect(queryService).toMatch(/this\.projectIdentity\(\s*query\.identityId,/);
     expect(queryService).toContain('findByIdentityId(identityId, {');
     expect(queryService).toContain('notification.identityId === identityId');
-    expect(maintenance).toContain('deleteMany(data.identityId, expiredIds)');
+    expect(maintenance).toContain('current.identityId === identityId');
+    expect(maintenance).toContain('softDeleteReadIfUnchanged(');
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Check, Clock3, ChevronDown } from '@lucide/vue';
+import { Check, Clock3 } from '@lucide/vue';
 import {
   Dialog,
   DialogContent,
@@ -30,27 +30,44 @@ const props = withDefaults(
     actionsTestId: 'notification-quick-actions',
   },
 );
-const emit = defineEmits<{ 'execute-action': [input: ExecuteNotificationActionReq] }>();
+const emit = defineEmits<{
+  'execute-action': [input: ExecuteNotificationActionReq];
+  'menu-open': [open: boolean];
+}>();
 const { t, te } = useI18n();
-const quickActions = computed(() =>
-  (props.notification.actions ?? [])
-    .filter(
-      (action): action is Extract<NotificationActionIntent, { kind: 'owner-command' }> =>
-        action.kind === 'owner-command',
-    )
-    .slice(0, 2),
+const ownerActions = computed(() =>
+  (props.notification.actions ?? []).filter(
+    (action): action is Extract<NotificationActionIntent, { kind: 'owner-command' }> =>
+      action.kind === 'owner-command',
+  ),
 );
-
 const snoozeAction = computed(() =>
-  quickActions.value.find((action) => action.commandKey === 'routine.snooze'),
+  ownerActions.value.find((action) => action.commandKey === 'routine.snooze'),
 );
+// Keep one primary business action and one optional snooze action.
+const primaryAction = computed(
+  () =>
+    ownerActions.value.find((action) => action.commandKey === 'routine.complete') ??
+    ownerActions.value.find((action) => action.commandKey !== 'routine.snooze'),
+);
+const menuOpen = ref(false);
 const customSnoozeOpen = ref(false);
+watch(
+  () => menuOpen.value || customSnoozeOpen.value,
+  (open) => emit('menu-open', open),
+);
+watch(snoozeAction, (action) => {
+  if (!action) {
+    menuOpen.value = false;
+    customSnoozeOpen.value = false;
+  }
+});
 const customMinutes = ref(10);
 const snoozeOptions = [
+  { minutes: 5, label: 'notification.action.snooze5m' },
+  { minutes: 10, label: 'notification.action.snooze10m' },
+  { minutes: 30, label: 'notification.action.snooze30m' },
   { minutes: 60, label: 'notification.action.snooze1h' },
-  { minutes: 180, label: 'notification.action.snooze3h' },
-  { minutes: 1440, label: 'notification.action.snoozeTomorrow' },
-  { minutes: 10080, label: 'notification.action.snoozeNextWeek' },
 ];
 function snooze(minutes: number) {
   if (!snoozeAction.value || !Number.isInteger(minutes) || minutes < 1 || minutes > 525600) return;
@@ -64,61 +81,29 @@ function snooze(minutes: number) {
 function actionLabel(action: NotificationActionIntent): string {
   if (te(action.labelKey)) return t(action.labelKey);
   if (action.actionKey === 'complete') return t('notification.action.complete');
-  if (action.actionKey.startsWith('snooze')) return t('notification.action.snooze10m');
-  if (action.kind === 'archive') return t('notification.action.archive');
+  if (action.actionKey.startsWith('snooze')) return t('notification.action.snooze');
   return action.actionKey;
 }
 </script>
 <template>
   <div
-    v-if="quickActions.length > 0"
-    class="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1"
+    v-if="primaryAction || snoozeAction"
+    class="flex shrink-0 items-center gap-1"
     :data-testid="actionsTestId"
   >
-    <Button
-      v-for="action in quickActions"
-      :key="action.actionKey"
-      type="button"
-      variant="outline"
-      size="sm"
-      class="relative h-8 w-8 rounded-md p-0"
-      :aria-label="actionLabel(action)"
-      :title="actionLabel(action)"
-      :data-testid="`${testIdPrefix}-${action.actionKey}`"
-      @click.stop="
-        emit('execute-action', {
-          notificationId: notification.id,
-          actionKey: action.actionKey,
-        })
-      "
-    >
-      <Check v-if="action.actionKey === 'complete'" class="h-4 w-4" aria-hidden="true" />
-      <template v-else-if="action.actionKey.startsWith('snooze')">
-        <Clock3 class="h-4 w-4" aria-hidden="true" />
-        <span
-          class="absolute bottom-0 right-0 rounded bg-background px-0.5 text-[8px] leading-3 after:content-['10']"
-          aria-hidden="true"
-          data-testid="notification-snooze-badge"
-        />
-      </template>
-      <span
-        :class="
-          action.actionKey === 'complete' || action.actionKey.startsWith('snooze') ? 'sr-only' : ''
-        "
-        >{{ actionLabel(action) }}</span
-      >
-    </Button>
-    <DropdownMenu v-if="snoozeAction" :modal="false">
+    <DropdownMenu v-if="snoozeAction" v-model:open="menuOpen" :modal="false">
       <DropdownMenuTrigger as-child>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          class="h-6 w-6"
-          :aria-label="t('notification.action.snoozeMore')"
-          :title="t('notification.action.snoozeMore')"
+          class="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+          :aria-label="t('notification.action.snooze')"
+          :title="t('notification.action.snooze')"
+          :data-testid="`${testIdPrefix}-${snoozeAction.actionKey}`"
         >
-          <ChevronDown class="h-3 w-3" aria-hidden="true" />
+          <Clock3 class="size-4" aria-hidden="true" />
+          <span class="sr-only">{{ t('notification.action.snooze') }}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -138,6 +123,25 @@ function actionLabel(action: NotificationActionIntent): string {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <Button
+      v-if="primaryAction"
+      type="button"
+      variant="ghost"
+      size="icon"
+      class="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+      :aria-label="actionLabel(primaryAction)"
+      :title="actionLabel(primaryAction)"
+      :data-testid="`${testIdPrefix}-${primaryAction.actionKey}`"
+      @click.stop="
+        emit('execute-action', {
+          notificationId: notification.id,
+          actionKey: primaryAction.actionKey,
+        })
+      "
+    >
+      <Check class="size-4" aria-hidden="true" />
+      <span class="sr-only">{{ actionLabel(primaryAction) }}</span>
+    </Button>
   </div>
   <Dialog v-model:open="customSnoozeOpen"
     ><DialogContent

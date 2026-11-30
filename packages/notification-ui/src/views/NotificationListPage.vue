@@ -28,8 +28,42 @@
           <Eye class="h-3.5 w-3.5" />
           <span class="hidden @lg/panel:inline">{{ t('notification.action.markAllRead') }}</span>
         </Button>
+        <Button
+          data-testid="notification-cleanup"
+          variant="ghost"
+          size="sm"
+          class="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground"
+          :disabled="cleanupEligibleCount === 0 || cleanupResolved.isPending.value"
+          :aria-label="t('notification.action.cleanup')"
+          @click="cleanupOpen = true"
+        >
+          <Trash2 class="size-3.5" />
+          <span class="hidden @lg/panel:inline">{{ t('notification.action.cleanup') }}</span>
+        </Button>
       </template>
     </ModuleHeader>
+    <Dialog v-model:open="cleanupOpen">
+      <DialogContent>
+        <DialogHeader
+          ><DialogTitle>{{
+            t('notification.cleanup.title', { count: cleanupEligibleCount })
+          }}</DialogTitle
+          ><DialogDescription>{{
+            t('notification.cleanup.description')
+          }}</DialogDescription></DialogHeader
+        >
+        <DialogFooter>
+          <Button variant="outline" @click="cleanupOpen = false">{{ t('common.cancel') }}</Button>
+          <Button
+            variant="destructive"
+            data-testid="notification-cleanup-confirm"
+            :disabled="cleanupResolved.isPending.value || cleanupEligibleCount === 0"
+            @click="handleCleanup"
+            >{{ t('notification.action.cleanup') }}</Button
+          >
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- 信箱保持阅读宽度，略放宽到 5xl 以匹配 Goal / Task 的主内容列。 -->
     <div
@@ -109,7 +143,6 @@
             :loading="false"
             @mark-read="handleMarkRead"
             @execute-action="handleExecuteAction"
-            @delete="handleDelete"
             @notification-click="handleNotificationClick"
           />
         </div>
@@ -127,7 +160,10 @@
             ><ChevronLeft class="h-4 w-4"
           /></Button>
           <span>{{
-            t('notification.pagination.page', { page: store.pagination.page, total: pageCount })
+            t('notification.pagination.page', {
+              page: store.pagination.page,
+              total: pageCount,
+            })
           }}</span>
           <Button
             variant="ghost"
@@ -144,12 +180,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { Bell, CheckCheck, CircleAlert, Eye, ChevronLeft, ChevronRight } from '@lucide/vue';
-import { Button, Skeleton } from '@memoflow/ui-vue-shadcn';
+import { Bell, CheckCheck, CircleAlert, Eye, ChevronLeft, ChevronRight, Trash2 } from '@lucide/vue';
+import {
+  Button,
+  Skeleton,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@memoflow/ui-vue-shadcn';
 import NotificationList from '../components/NotificationList.vue';
 import { useNotificationListQuery } from '../composables/useNotificationListQuery';
 import { useNotificationAttentionQuery } from '../composables/useNotificationAttentionQuery';
@@ -164,11 +209,20 @@ const ModuleHeader = notificationUiHost.components.ModuleHeader;
 const ProductSurfaceState = notificationUiHost.components.ProductSurfaceState;
 const ResponsiveSegmentedFilter = notificationUiHost.components.ResponsiveSegmentedFilter;
 
-const { notifications, total, hasMore, isLoading, isError, isFetching, isSuccess, refetch } =
-  useNotificationListQuery();
+const {
+  notifications,
+  total,
+  cleanupEligibleCount,
+  hasMore,
+  isLoading,
+  isError,
+  isFetching,
+  isSuccess,
+  refetch,
+} = useNotificationListQuery();
 const { hasUnread } = useNotificationUnreadQuery();
 const { attentionCount } = useNotificationAttentionQuery();
-const { markAsRead, markAllAsRead, dismiss, executeAction } = useNotificationMutations();
+const { markAsRead, markAllAsRead, cleanupResolved, executeAction } = useNotificationMutations();
 
 const store = useNotificationStore();
 
@@ -232,18 +286,21 @@ async function handleExecuteAction(input: {
       toast.success(t('notification.toast.routineSnoozed'));
       return;
     }
-    if (input.actionKey === 'archive') {
-      toast.success(t('notification.toast.archived'));
-      return;
-    }
     toast.success(t('notification.toast.actionCompleted'));
   } catch {
     // useNotificationMutations owns translated error reporting.
   }
 }
 
-async function handleDelete(id: string) {
-  await dismiss.mutateAsync(id);
-  toast.success(t('notification.toast.deleted'));
+const cleanupOpen = ref(false);
+async function handleCleanup() {
+  if (cleanupResolved.isPending.value || !cleanupEligibleCount.value) return;
+  try {
+    const result = await cleanupResolved.mutateAsync();
+    cleanupOpen.value = false;
+    toast.success(t('notification.cleanup.success', { count: result.deletedCount }));
+  } catch {
+    /* mutation owns error reporting */
+  }
 }
 </script>

@@ -182,6 +182,29 @@ export class NotificationPrismaRepository implements INotificationRepository {
     }
   }
 
+  async softDeleteReadIfUnchanged(
+    notification: Notification,
+    expectedVersion: number,
+    expectedUpdatedAt: number,
+  ): Promise<boolean> {
+    const dto = notification.toServerDTO();
+    if (dto.deletedAt === null) return false;
+    const result = await this.prisma.notification.updateMany({
+      where: {
+        id: String(dto.id),
+        identityId: String(dto.identityId),
+        isRead: true,
+        deletedAt: null,
+        version: expectedVersion,
+        updatedAt: new Date(expectedUpdatedAt),
+      },
+      data: { deletedAt: new Date(dto.deletedAt), updatedAt: new Date(dto.updatedAt) },
+    });
+    if (result.count !== 1) return false;
+    flushDomainEvents(notificationEventPublisher, notification);
+    return true;
+  }
+
   async getDeliveryUsage(
     identityId: string,
     workflowKey: string,
@@ -332,48 +355,6 @@ export class NotificationPrismaRepository implements INotificationRepository {
     );
   }
 
-  async delete(identityId: string, id: string): Promise<void> {
-    const result = await this.prisma.notification.deleteMany({
-      where: { id, identityId },
-    });
-    if (result.count !== 1) {
-      throw new Error('Notification not found for the current identity.');
-    }
-  }
-
-  async deleteMany(identityId: string, ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    await this.prisma.notification.deleteMany({
-      where: { id: { in: ids }, identityId },
-    });
-  }
-
-  async softDelete(identityId: string, id: string): Promise<void> {
-    const result = await this.prisma.notification.updateMany({
-      where: { id, identityId },
-      data: { deletedAt: new Date() },
-    });
-    if (result.count !== 1) {
-      throw new Error('Notification not found for the current identity.');
-    }
-  }
-
-  async archive(identityId: string, id: string, archivedAt: Date): Promise<void> {
-    const result = await this.prisma.notification.updateMany({
-      where: { id, identityId, deletedAt: null },
-      data: { archivedAt, updatedAt: archivedAt },
-    });
-    if (result.count !== 1) throw new Error('Notification not found for the current identity.');
-  }
-
-  async restore(identityId: string, id: string): Promise<void> {
-    const result = await this.prisma.notification.updateMany({
-      where: { id, identityId, deletedAt: null },
-      data: { archivedAt: null, updatedAt: new Date() },
-    });
-    if (result.count !== 1) throw new Error('Notification not found for the current identity.');
-  }
-
   async exists(identityId: string, id: string): Promise<boolean> {
     const count = await this.prisma.notification.count({ where: { id, identityId } });
     return count > 0;
@@ -446,31 +427,5 @@ export class NotificationPrismaRepository implements INotificationRepository {
         updatedAt: now,
       },
     });
-  }
-
-  async cleanupExpired(beforeTimestamp: number): Promise<number> {
-    const result = await this.prisma.notification.deleteMany({
-      where: {
-        deletedAt: null,
-        archivedAt: null,
-        expiresAt: {
-          not: null,
-          lt: new Date(beforeTimestamp),
-        },
-      },
-    });
-    return result.count;
-  }
-
-  async cleanupDeleted(beforeTimestamp: number): Promise<number> {
-    const result = await this.prisma.notification.deleteMany({
-      where: {
-        deletedAt: {
-          not: null,
-          lt: new Date(beforeTimestamp),
-        },
-      },
-    });
-    return result.count;
   }
 }

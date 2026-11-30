@@ -2,6 +2,7 @@ import type {
   AttentionCountResponse,
   NotificationClientDTO,
   NotificationQuery,
+  NotificationListResultDTO,
   NotificationOwnerAttention,
 } from '@memoflow/notification-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
@@ -17,14 +18,7 @@ export interface NotificationListQuery extends NotificationQuery {
   identityId: string;
 }
 
-export interface NotificationListPage {
-  notifications: NotificationClientDTO[];
-  total: number;
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  nextAttentionAt: number | null;
-}
+export type NotificationListPage = NotificationListResultDTO;
 
 const IMPORTANCE_ORDER: Record<string, number> = {
   Vital: 5,
@@ -52,7 +46,12 @@ export class NotificationQueryApplicationService {
     const pageSize = query.limit ?? 20;
     const offset = Math.max((page - 1) * pageSize, 0);
     const archiveState = query.archiveState ?? 'active';
-    const notifications = await this.projectIdentity(query.identityId);
+    const cleanupCandidates = new Map<string, NotificationClientDTO>();
+    const notifications = await this.projectIdentity(
+      query.identityId,
+      undefined,
+      cleanupCandidates,
+    );
     const filtered = notifications
       .filter((notification) => notification.deletedAt === null)
       .filter(
@@ -98,6 +97,7 @@ export class NotificationQueryApplicationService {
       pageSize,
       hasMore: offset + pageSize < filtered.length,
       nextAttentionAt: this.nextBoundary(notifications),
+      cleanupEligibleCount: cleanupCandidates.size,
     });
   }
 
@@ -118,6 +118,15 @@ export class NotificationQueryApplicationService {
     return ok(projected.find((candidate) => candidate.id === dto.id)!);
   }
 
+  /** Resolve candidates from original owner facts, not filtered UI action arrays. */
+  async getCleanupCandidates(
+    identityId: string,
+  ): Promise<ReadonlyMap<string, NotificationClientDTO>> {
+    const candidates = new Map<string, NotificationClientDTO>();
+    await this.projectIdentity(identityId, undefined, candidates);
+    return candidates;
+  }
+
   /**
    * Project the entire identity before filters/pagination. Snooze creates a new
    * presentation for the SAME occurrence: its old rows remain history, not extra
@@ -126,6 +135,7 @@ export class NotificationQueryApplicationService {
   private async projectIdentity(
     identityId: string,
     detail?: NotificationClientDTO,
+    cleanupCandidates?: Map<string, NotificationClientDTO>,
   ): Promise<NotificationClientDTO[]> {
     const records = await this.notificationRepository.findByIdentityId(identityId, {
       includeDeleted: true,
@@ -183,11 +193,27 @@ export class NotificationQueryApplicationService {
       const needsAttention =
         visible && (owner ? latest && owner.needsAction : !notification.isRead);
       const canAct = visible && latest && (owner ? owner.needsAction : !accepted.has(id));
+      // Keep unread notifications, unresolved/future owner work, and unknown owners.
+      // Soft deletion preserves newest-row provenance so old reminders cannot reappear.
+      const hasOwnerCommand =
+        notification.actions?.some((action) => action.kind === 'owner-command') ?? false;
+      const ownerResolved = owner
+        ? !owner.needsAction && owner.nextAttentionAt === null
+        : !hasOwnerCommand;
+      if (
+        notification.deletedAt === null &&
+        notification.isRead &&
+        ownerResolved &&
+        !needsAttention
+      ) {
+        cleanupCandidates?.set(id, notification);
+      }
       return {
         ...notification,
         needsAttention,
         nextAttentionAt: visible && latest ? (owner?.nextAttentionAt ?? null) : null,
         actions: notification.actions?.filter((action) => {
+          if (action.kind === 'archive') return false;
           if (action.kind !== 'owner-command') return true;
           if (!canAct) return false;
           // A consumed snooze belongs to this presentation. The Scheduler's

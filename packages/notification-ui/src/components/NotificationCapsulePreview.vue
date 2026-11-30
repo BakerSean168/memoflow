@@ -42,7 +42,9 @@
       kind="empty"
       data-testid="notification-capsule-empty"
     >
-      <p class="text-[11px] text-muted-foreground">{{ t('notification.empty') }}</p>
+      <p class="text-[11px] text-muted-foreground">
+        {{ t('notification.empty') }}
+      </p>
     </CapsulePreviewState>
 
     <ul
@@ -57,44 +59,13 @@
         :data-testid="`notification-capsule-item-${item.id}`"
         :data-read-state="item.isRead ? 'read' : 'unread'"
       >
-        <!-- 预留：owner-command 操作按钮浮在行尾，pr-28 为它让位，不属节奏间距。 -->
-        <button
-          type="button"
-          class="flex w-full items-start gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[hsl(var(--hover))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          :class="
-            (item.actions ?? []).some((action) => action.kind === 'owner-command') ? 'pr-28' : ''
-          "
-          :aria-label="item.title"
-          :data-keyboard-item="String(item.id)"
-          @click="handleItemClick(item)"
-        >
-          <span
-            v-if="!item.isRead"
-            class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-            aria-hidden="true"
-          />
-          <div class="min-w-0 flex-1" :class="item.isRead ? 'pl-3' : ''">
-            <div class="flex min-w-0 items-start justify-between gap-2">
-              <p
-                class="min-w-0 flex-1 truncate text-[11px] leading-4"
-                :class="item.isRead ? 'text-muted-foreground' : 'font-semibold text-foreground'"
-              >
-                {{ item.title }}
-              </p>
-              <span class="shrink-0 font-mono text-[9px] tabular-nums text-muted-foreground/70">
-                {{ formatProductRelative(item.createdAt) }}
-              </span>
-            </div>
-            <p class="mt-0.5 line-clamp-2 text-[10px] leading-3.5 text-muted-foreground">
-              {{ item.content }}
-            </p>
-          </div>
-        </button>
-
-        <NotificationQuickActions
+        <NotificationItem
           :notification="item"
+          density="compact"
           :test-id-prefix="`notification-capsule-action-${item.id}`"
           :actions-test-id="`notification-capsule-actions-${item.id}`"
+          @click="handleItemClick"
+          @mark-read="markAsRead.mutateAsync($event)"
           @execute-action="handleExecuteAction(item, $event.actionKey, $event.snoozeDurationMs)"
         />
       </li>
@@ -124,7 +95,7 @@
  * 不再覆盖共享 list；unread 与 Shell/页面共享同一 key。组件不做 imperative mount refresh，
  * mutation 成功后由 invalidation 收敛。
  */
-import NotificationQuickActions from './NotificationQuickActions.vue';
+import NotificationItem from './NotificationItem.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -144,8 +115,6 @@ const CapsulePreviewFooter = notificationUiHost.components.CapsulePreviewFooter;
 const CapsulePreviewHeader = notificationUiHost.components.CapsulePreviewHeader;
 const CapsulePreviewShell = notificationUiHost.components.CapsulePreviewShell;
 const CapsulePreviewState = notificationUiHost.components.CapsulePreviewState;
-const formatProductRelative = (value: number | null | undefined): string =>
-  notificationUiHost.formatProductRelative(value);
 
 const emit = defineEmits<{
   'view-all': [];

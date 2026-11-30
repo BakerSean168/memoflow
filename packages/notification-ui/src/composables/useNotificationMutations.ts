@@ -2,9 +2,9 @@
  * useNotificationMutations — Notification server-state mutations (pilot authority).
  *
  * 全部 mutation 只操作 Query Cache（plan §3.4）：
- * - markAsRead / 单条 delete：**不 speculative**；成功后用 server-returned DTO patch 已缓存
+ * - markAsRead：**不 speculative**；成功后用 server-returned DTO patch 已缓存
  *   list/detail，且仅在 cache 能证明原 item unread 时安全调整 count（不低于 0）；
- * - markAllAsRead / batch delete：不 optimistic，成功后在 dispatcher 失效 identity root；
+ * - markAllAsRead / cleanupResolved：不 optimistic，成功后在 dispatcher 失效 identity root；
  * - onSettled 一律经 dispatcher invalidate（组件不再手动 refresh）。
  * 网络失败（HTTP/IPC）经 runtime 的 `networkMode: 'always'` + `retry:0` 立即进入 onError。
  */
@@ -17,12 +17,11 @@ import {
   adjustUnreadCount,
   findNotificationInCache,
   patchNotificationFromServer,
-  removeNotificationFromCache,
 } from './notificationCache';
 
 /**
- * Create the Notification mutation set (mark read / mark all / single delete / batch delete).
- * 创建通知 mutation 集合（已读/全部已读/单删/批量删除）。
+ * Create the Notification mutation set (mark read / mark all / execute action / cleanup resolved).
+ * 创建通知 mutation 集合（已读/全部已读/执行操作/清理已处理）。
  */
 export function useNotificationMutations() {
   const service = notificationUiHost.useStrictInject(
@@ -74,28 +73,6 @@ export function useNotificationMutations() {
     },
   });
 
-  const dismiss = useMutation({
-    mutationFn: async (id: string) => unwrap(await service.deleteNotification(id)),
-    onMutate: () => ({ identityScope: resolveIdentityScope() }),
-    onSuccess: (_data, id, context) => {
-      const identityScope = context!.identityScope;
-      const cached = findNotificationInCache(runtime.queryClient, identityScope, id);
-      removeNotificationFromCache(runtime.queryClient, identityScope, id);
-      if (cached && !cached.isRead) {
-        adjustUnreadCount(runtime.queryClient, identityScope, -1);
-      }
-    },
-    onSettled: (_data, error, id, context) => {
-      if (error) handleError(error, 'notification.error.deleteFailed');
-      void runtime.dispatcher.invalidate({
-        target: 'notification',
-        identityScope: context!.identityScope,
-        source: 'mutation',
-        entityId: id,
-      });
-    },
-  });
-
   const executeAction = useMutation({
     mutationFn: async (input: {
       notificationId: string;
@@ -116,14 +93,11 @@ export function useNotificationMutations() {
     },
   });
 
-  const dismissAll = useMutation({
-    mutationFn: async (ids: string[]) => {
-      if (ids.length === 0) return { deleted: 0, failed: [] as string[] };
-      return unwrap(await service.batchDeleteNotifications(ids));
-    },
+  const cleanupResolved = useMutation({
+    mutationFn: async () => unwrap(await service.cleanupResolvedNotifications()),
     onMutate: () => ({ identityScope: resolveIdentityScope() }),
     onSettled: (_data, error, _vars, context) => {
-      if (error) handleError(error, 'notification.error.deleteFailed');
+      if (error) handleError(error, 'notification.error.cleanupFailed');
       void runtime.dispatcher.invalidate({
         target: 'notification',
         identityScope: context!.identityScope,
@@ -133,18 +107,16 @@ export function useNotificationMutations() {
   });
 
   return {
+    cleanupResolved,
     markAsRead,
     markAllAsRead,
-    dismiss,
     executeAction,
-    dismissAll,
     isMutating: computed(
       () =>
+        cleanupResolved.isPending.value ||
         markAsRead.isPending.value ||
         markAllAsRead.isPending.value ||
-        dismiss.isPending.value ||
-        executeAction.isPending.value ||
-        dismissAll.isPending.value,
+        executeAction.isPending.value,
     ),
   };
 }

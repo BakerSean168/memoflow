@@ -29,12 +29,6 @@ export type NotificationIdParams = z.infer<typeof NotificationIdParamsSchema>;
 export const DeadLetterIdParamsSchema = z.object({ id: z.string().min(1) });
 export type DeadLetterIdParams = z.infer<typeof DeadLetterIdParamsSchema>;
 
-/** DELETE /:id — delete a notification (id-only command). 删除通知。 */
-export const DeleteNotificationInvocationSchema = z.object({
-  params: NotificationIdParamsSchema,
-});
-export type DeleteNotificationInvocation = z.infer<typeof DeleteNotificationInvocationSchema>;
-
 /** PATCH /:id/read — mark a notification as read (id-only command). 标记通知为已读。 */
 export const MarkNotificationReadInvocationSchema = z.object({
   params: NotificationIdParamsSchema,
@@ -49,29 +43,11 @@ export type MarkNotificationUnreadInvocation = z.infer<
   typeof MarkNotificationUnreadInvocationSchema
 >;
 
-/** POST /:id/archive — archive a notification. */
-export const ArchiveNotificationInvocationSchema = z.object({
-  params: NotificationIdParamsSchema,
-});
-export type ArchiveNotificationInvocation = z.infer<typeof ArchiveNotificationInvocationSchema>;
-
-/** POST /:id/restore — restore an archived notification. */
-export const RestoreNotificationInvocationSchema = z.object({
-  params: NotificationIdParamsSchema,
-});
-export type RestoreNotificationInvocation = z.infer<typeof RestoreNotificationInvocationSchema>;
-
 /** POST /dead-letters/:id/replay — replay a dead-letter operation (id-only command). 重发死信操作。 */
 export const ReplayDeadLetterInvocationSchema = z.object({
   params: DeadLetterIdParamsSchema,
 });
 export type ReplayDeadLetterInvocation = z.infer<typeof ReplayDeadLetterInvocationSchema>;
-
-/** CLEAR_ALL channel — batch delete from a raw ids array projected to `{ notificationIds }`. */
-export const NotificationBatchInvocationSchema = z.object({
-  notificationIds: z.array(brandedId<NotificationId>()).min(1),
-});
-export type NotificationBatchInvocation = z.infer<typeof NotificationBatchInvocationSchema>;
 
 // ============================================================================
 // Void commands (identity-scoped; no payload)

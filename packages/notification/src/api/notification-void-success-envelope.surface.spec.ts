@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Notification void/batch envelope surface (stage-6 residual 92):
- * single delete uses z.null()/ok(null);
- * batch delete/cleanup use BatchOperationResultDTO { deletedCount }
+ * resolved cleanup uses its own required deletedCount schema
  * Soft residual 799: BatchOperationResultDTO is z.infer of NotificationBatchResultSchema (contracts).
  * (no { success, affected } dual-track); mark-all/batch-read align count shapes.
  */
@@ -36,10 +35,10 @@ describe('notification void success envelope surface', () => {
     'utf8',
   );
 
-  it('OpenAPI single delete uses z.null(); batch uses NotificationBatchResultSchema', () => {
-    expect(routes).toContain("successResponse(z.null(), '删除成功')");
-    expect(routes).toContain("successResponse(NotificationBatchResultSchema, '删除成功')");
-    expect(routes).toContain("successResponse(NotificationBatchResultSchema, '清理成功')");
+  it('OpenAPI cleanup returns a required deletion count', () => {
+    expect(routes).toContain(
+      "successResponse(CleanupResolvedNotificationsResponseSchema, '清理成功')",
+    );
     expect(responseSchemas).toContain('deletedCount: z.number().optional()');
     expect(responseSchemas).toContain('updatedCount: z.number().optional()');
   });
@@ -50,16 +49,13 @@ describe('notification void success envelope surface', () => {
     expect(maintenance).not.toContain('affected:');
   });
 
-  it('controller normalizes void delete and count envelopes', () => {
-    expect(controller).toMatch(/async delete[\s\S]*?Promise<Result<null>>/);
-    expect(controller).toContain('return ok(null)');
+  it('controller returns count envelopes', () => {
     expect(controller).toContain('return ok({ count })');
     expect(controller).toContain('return ok({ updatedCount })');
-    expect(controller).toContain('return ok({ deletedCount:');
+    expect(controller).toContain('return this.inbox.cleanupResolvedNotifications(identityId)');
   });
 
-  it('Desktop IPC DELETE normalizes to ok(null)', () => {
-    expect(electron).toContain('NotificationChannels.DELETE');
-    expect(electron).toContain('return ok(null)');
+  it('Desktop IPC cleanup exposes only resolved cleanup', () => {
+    expect(electron).toContain('NotificationChannels.CLEANUP_RESOLVED');
   });
 });

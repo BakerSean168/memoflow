@@ -95,11 +95,6 @@ export function buildRoutineNotificationRequestedOutboxInput(
             durationMs: 600000,
           },
         },
-        {
-          kind: 'archive',
-          actionKey: 'archive',
-          labelKey: 'notification.action.archive',
-        },
       ],
       correlationId: operationId,
       causationId: operationId,

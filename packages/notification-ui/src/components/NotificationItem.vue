@@ -1,126 +1,125 @@
 <template>
-  <ActionableWrapper
-    :actions="menuActions"
-    :show-more-button="true"
-    wrapper-class="overflow-hidden"
-    more-button-position="top-right"
-    :more-button-label="t('notification.action.more')"
+  <div
+    class="notification-row grid min-w-0 rounded-md transition-colors hover:bg-[hsl(var(--hover)/0.42)] focus-within:bg-[hsl(var(--hover)/0.42)]"
+    :class="density === 'compact' ? 'px-2 py-1.5' : 'px-3 py-3 sm:px-4'"
+    :data-attention-state="pending ? 'pending' : waiting ? 'waiting' : 'inactive'"
+    :data-menu-open="menuOpen"
   >
-    <div class="relative flex items-center">
-      <!-- 预留：quick actions 浮在行尾，pr-28 为它让位，不属节奏间距。 -->
-      <button
-        type="button"
-        :data-keyboard-item="String(notification.id)"
-        data-testid="notification-item"
-        :data-notification-id="notification.id"
-        :data-read-state="notification.isRead ? 'read' : 'unread'"
-        :data-notification-type="notification.type"
-        data-density="compact"
+    <button
+      type="button"
+      :data-keyboard-item="String(notification.id)"
+      data-testid="notification-item"
+      :data-notification-id="notification.id"
+      :data-read-state="notification.isRead ? 'read' : 'unread'"
+      :data-notification-type="notification.type"
+      :data-density="density === 'compact' ? 'compact' : 'normal'"
+      class="col-start-1 row-start-1 flex w-full min-w-0 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      :aria-label="notification.title"
+      @click="$emit('click', notification)"
+    >
+      <span class="mt-2 flex w-2 shrink-0 justify-center" aria-hidden="true">
+        <span v-if="!notification.isRead" class="size-1.5 rounded-full bg-primary" />
+      </span>
+      <div
+        v-if="density !== 'compact'"
         :class="[
-          'group relative flex w-full gap-3 px-4 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          quickActions.length ? 'pr-28' : '',
-          notification.isRead
-            ? 'bg-transparent text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover)/0.42)]'
-            : 'bg-[hsl(var(--surface-raised)/0.38)] text-foreground hover:bg-[hsl(var(--hover)/0.62)]',
+          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+          typeColorClass,
+          emphasized ? '' : 'opacity-70',
         ]"
-        :aria-label="notification.title"
-        @click="$emit('click', notification)"
       >
-        <span
-          v-if="!notification.isRead"
-          class="absolute bottom-3 left-0 top-3 w-0.5 rounded-r-full bg-primary/60"
-          aria-hidden="true"
-        />
-
-        <div
+        <component :is="typeIcon" class="size-4" aria-hidden="true" />
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex h-7 min-w-0 items-center gap-2">
+          <span
+            :class="[
+              'min-w-0 flex-1 truncate text-[13px] leading-5',
+              !notification.isRead
+                ? 'font-semibold text-foreground'
+                : emphasized
+                  ? 'font-medium text-foreground'
+                  : 'font-medium text-muted-foreground',
+            ]"
+            >{{ notification.title }}</span
+          >
+          <Badge
+            v-if="
+              notification.importance === ImportanceLevel.Vital ||
+              notification.importance === ImportanceLevel.Important
+            "
+            :variant="priorityVariant"
+            class="h-4 shrink-0 px-1.5 py-0 text-[10px]"
+            >{{ priorityText }}</Badge
+          >
+          <time
+            data-testid="notification-time"
+            :class="[
+              'notification-time ml-auto max-w-36 shrink-0 truncate text-right text-[11px] tabular-nums text-[hsl(var(--foreground-subtle))]',
+              hasHeaderActions ? 'notification-time--replaceable min-w-16' : '',
+            ]"
+            :datetime="new Date(notification.createdAt).toISOString()"
+            >{{ timeDisplay }}</time
+          >
+        </div>
+        <p
           :class="[
-            'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.52)]',
-            typeColorClass,
-            notification.isRead ? 'opacity-55 saturate-50' : '',
+            'mt-0.5 line-clamp-2 text-[12px] leading-5',
+            emphasized ? 'text-muted-foreground' : 'text-[hsl(var(--foreground-subtle))]',
           ]"
         >
-          <component :is="typeIcon" class="h-4 w-4" />
+          {{ notification.content }}
+        </p>
+        <div
+          class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground"
+        >
+          <span v-if="density !== 'compact'">{{ sourceLabel }}</span>
+          <span v-if="waiting" class="text-[hsl(var(--foreground-muted))]">{{
+            t('notification.item.remindAt', { time: reminderTime })
+          }}</span>
+          <span v-else-if="pending" class="text-primary">{{
+            t('notification.filter.attention')
+          }}</span>
+          <span
+            v-if="hasExternalDestination && density !== 'compact'"
+            class="inline-flex items-center gap-0.5"
+            >{{ t('notification.action.openRelated') }}<ArrowUpRight class="size-3"
+          /></span>
         </div>
-
-        <div class="min-w-0 flex-1">
-          <div class="flex min-w-0 items-start justify-between gap-4">
-            <div class="flex min-w-0 items-center gap-2">
-              <span
-                :class="[
-                  'truncate text-[13px] transition-colors',
-                  notification.isRead
-                    ? 'font-medium text-muted-foreground'
-                    : 'font-semibold text-foreground',
-                ]"
-              >
-                {{ notification.title }}
-              </span>
-              <Badge
-                v-if="
-                  notification.importance === ImportanceLevel.Vital ||
-                  notification.importance === ImportanceLevel.Important
-                "
-                :variant="priorityVariant"
-                class="h-5 shrink-0 px-1.5 py-0 text-[10px]"
-              >
-                {{ priorityText }}
-              </Badge>
-            </div>
-
-            <time
-              class="shrink-0 pr-8 pt-0.5 text-[10.5px] tabular-nums text-[hsl(var(--foreground-subtle))]"
-              :datetime="String(notification.createdAt)"
-            >
-              {{ timeDisplay }}
-            </time>
-          </div>
-
-          <p
-            :class="[
-              'mt-1 line-clamp-2 text-[12px] leading-5 transition-colors',
-              notification.isRead
-                ? 'text-[hsl(var(--foreground-subtle))]'
-                : 'text-[hsl(var(--foreground-muted))]',
-            ]"
-          >
-            {{ notification.content }}
-          </p>
-
-          <div
-            class="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground/75"
-          >
-            <span
-              class="rounded-md bg-[hsl(var(--selected)/0.7)] px-1.5 py-0.5 text-[hsl(var(--foreground-muted))]"
-            >
-              {{ presentation.categoryLabel }}
-            </span>
-            <span class="truncate">{{ presentation.workflowLabel }}</span>
-            <span v-if="presentation.relatedEntityLabel">
-              · {{ presentation.relatedEntityLabel }}
-            </span>
-            <span
-              v-if="hasExternalDestination"
-              class="inline-flex items-center gap-0.5 text-foreground/60"
-            >
-              · {{ t('notification.action.openRelated') }}
-              <ArrowUpRight class="h-3 w-3" />
-            </span>
-          </div>
-        </div>
-      </button>
-
+      </div>
+    </button>
+    <div
+      v-if="hasHeaderActions"
+      class="notification-header-actions col-start-1 row-start-1 z-10 flex h-7 shrink-0 items-center gap-1 self-start justify-self-end"
+      data-testid="notification-header-actions"
+    >
       <NotificationQuickActions
         :notification="notification"
+        :test-id-prefix="testIdPrefix"
+        :actions-test-id="actionsTestId"
         @execute-action="emit('execute-action', $event)"
+        @menu-open="menuOpen = $event"
       />
+      <Button
+        v-if="showMarkRead"
+        type="button"
+        variant="ghost"
+        size="icon"
+        class="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+        :aria-label="t('notification.action.markRead')"
+        :title="t('notification.action.markRead')"
+        data-testid="notification-mark-read"
+        @click="emit('mark-read', notification.id)"
+        ><Eye class="size-4" aria-hidden="true"
+      /></Button>
     </div>
-  </ActionableWrapper>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Badge } from '@memoflow/ui-vue-shadcn';
+import { Badge, Button } from '@memoflow/ui-vue-shadcn';
 import NotificationQuickActions from './NotificationQuickActions.vue';
 import {
   Info,
@@ -130,25 +129,14 @@ import {
   CalendarClock,
   Bell,
   Eye,
-  Trash2,
   ArrowUpRight,
-  Archive,
 } from '@lucide/vue';
-import type {
-  NotificationActionIntent,
-  NotificationClientDTO,
-} from '@memoflow/notification-contracts';
+import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { presentNotification } from '../presentation/notification-presentation';
 import { hasNotificationExternalDestination } from '../notification-destination';
-import {
-  notificationUiHost,
-  type NotificationMenuAction,
-  type NotificationSemanticTone,
-} from '../notification-ui-host';
+import { notificationUiHost, type NotificationSemanticTone } from '../notification-ui-host';
 
-const ActionableWrapper = notificationUiHost.components.ActionableWrapper;
-const menuLabel = (key: string): string => notificationUiHost.menuLabel(key);
 const formatProductRelative = (value: number | null | undefined): string =>
   notificationUiHost.formatProductRelative(value);
 const semanticToneSurfaceClass = (tone: NotificationSemanticTone): string =>
@@ -156,11 +144,14 @@ const semanticToneSurfaceClass = (tone: NotificationSemanticTone): string =>
 
 interface Props {
   notification: NotificationClientDTO;
+  density?: 'normal' | 'compact';
+  testIdPrefix?: string;
+  actionsTestId?: string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { density: 'normal' });
 
-const { t, te } = useI18n();
+const { t } = useI18n();
 const presentation = computed(() => presentNotification(props.notification, t));
 const hasExternalDestination = computed(() =>
   hasNotificationExternalDestination(props.notification),
@@ -170,72 +161,46 @@ const emit = defineEmits<{
   click: [notification: NotificationClientDTO];
   'mark-read': [id: string];
   'execute-action': [
-    input: { notificationId: string; actionKey: string; snoozeDurationMs?: number },
+    input: {
+      notificationId: string;
+      actionKey: string;
+      snoozeDurationMs?: number;
+    },
   ];
-  delete: [id: string];
 }>();
 
-const quickActions = computed(() =>
-  (props.notification.actions ?? [])
-    .filter(
-      (action): action is Extract<NotificationActionIntent, { kind: 'owner-command' }> =>
-        action.kind === 'owner-command',
-    )
-    .slice(0, 2),
+// Read and action state are independent. Server-projected owner actions are authoritative.
+const hasOwnerActions = computed(
+  () => props.notification.actions?.some((action) => action.kind === 'owner-command') ?? false,
 );
-
-const archiveAction = computed(() =>
-  (props.notification.actions ?? []).find(
-    (action): action is Extract<NotificationActionIntent, { kind: 'archive' }> =>
-      action.kind === 'archive',
-  ),
+const pending = computed(() => props.notification.needsAttention === true && hasOwnerActions.value);
+const waiting = computed(
+  () =>
+    props.notification.nextAttentionAt != null && props.notification.nextAttentionAt > Date.now(),
 );
-
-function actionLabel(action: NotificationActionIntent): string {
-  if (te(action.labelKey)) return t(action.labelKey);
-  if (action.actionKey === 'complete') return t('notification.action.complete');
-  if (action.actionKey.startsWith('snooze')) return t('notification.action.snooze10m');
-  if (action.kind === 'archive') return t('notification.action.archive');
-  return action.actionKey;
-}
-
-const menuActions = computed<NotificationMenuAction[]>(() => {
-  const actions: NotificationMenuAction[] = [];
-
-  if (!props.notification.isRead) {
-    actions.push({
-      key: 'markRead',
-      label: menuLabel('markRead'),
-      icon: Eye,
-      handler: () => emit('mark-read', props.notification.id),
-    });
-  }
-
-  if (archiveAction.value) {
-    actions.push({
-      key: archiveAction.value.actionKey,
-      label: actionLabel(archiveAction.value),
-      icon: Archive,
-      separator: actions.length > 0,
-      handler: () =>
-        emit('execute-action', {
-          notificationId: props.notification.id,
-          actionKey: archiveAction.value!.actionKey,
-        }),
-    });
-  }
-
-  actions.push({
-    key: 'delete',
-    label: menuLabel('delete'),
-    icon: Trash2,
-    destructive: true,
-    separator: actions.length > 0,
-    handler: () => emit('delete', props.notification.id),
-  });
-
-  return actions;
+// Business actions take precedence over read management, including deferred work.
+const showMarkRead = computed(
+  () => !props.notification.isRead && !hasOwnerActions.value && !waiting.value,
+);
+const hasHeaderActions = computed(() => hasOwnerActions.value || showMarkRead.value);
+const menuOpen = ref(false);
+watch(hasHeaderActions, (hasActions) => {
+  if (!hasActions) menuOpen.value = false;
 });
+const emphasized = computed(() => !props.notification.isRead || pending.value);
+const sourceLabel = computed(
+  () => presentation.value.relatedEntityLabel ?? presentation.value.workflowLabel,
+);
+const reminderTime = computed(() =>
+  props.notification.nextAttentionAt == null
+    ? ''
+    : new Date(props.notification.nextAttentionAt).toLocaleString(undefined, {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+);
 
 const categoryIconMap: Record<ReturnType<typeof presentNotification>['categoryToken'], unknown> = {
   account: Info,
@@ -281,3 +246,41 @@ const timeDisplay = computed(() => {
   }
 });
 </script>
+
+<style scoped>
+/* Same grid cell and header height for time and actions; no reflow on hover. */
+.notification-header-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.notification-time--replaceable {
+  transition: opacity 120ms ease;
+}
+.notification-row:hover .notification-header-actions,
+.notification-row:focus-within .notification-header-actions,
+.notification-row[data-menu-open='true'] .notification-header-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.notification-row:hover .notification-time--replaceable,
+.notification-row:focus-within .notification-time--replaceable,
+.notification-row[data-menu-open='true'] .notification-time--replaceable {
+  opacity: 0;
+}
+@media (hover: none) {
+  .notification-header-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .notification-time--replaceable {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notification-header-actions,
+  .notification-time--replaceable {
+    transition: none;
+  }
+}
+</style>

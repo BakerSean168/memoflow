@@ -11,11 +11,9 @@
  *   GET    /preferences     — Get notification preferences (identity-scoped)
  *   PUT    /preferences     — Update notification preferences (identity-scoped)
  *   GET    /:id             — Get notification by ID
- *   DELETE /:id             — Delete notification
  *   POST   /:id/read        — Mark single notification as read
  *   POST   /batch-read      — Batch mark as read (shared id-batch schema)
- *   POST   /batch-delete    — Batch delete (shared id-batch schema)
- *   POST   /cleanup         — Cleanup old notifications (CleanupOldNotificationsSchema)
+ *   POST   /cleanup         — Clear resolved notifications (CleanupResolvedNotificationsSchema)
  *
  * Seams (registration order is the original single-function order):
  *   registerNotificationInboxRoutes      — 收件箱集合/批量（inbox-routes）

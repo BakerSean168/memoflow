@@ -28,7 +28,15 @@ export const notificationHandlers = [
       ok: true,
       code: 200,
       message: 'Success',
-      data: { notifications, total: notifications.length, page: 1, pageSize: 20, hasMore: false },
+      data: {
+        notifications,
+        total: notifications.length,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+        nextAttentionAt: null,
+        cleanupEligibleCount: 0,
+      },
       timestamp: Date.now(),
     });
   }),
@@ -70,13 +78,13 @@ export const notificationHandlers = [
     });
   }),
 
-  // POST /notifications/batch-delete
-  http.post(`${BASE}/batch-delete`, () => {
+  // POST /notifications/cleanup
+  http.post(`${BASE}/cleanup`, () => {
     return HttpResponse.json({
       ok: true,
       code: 200,
-      message: 'Batch deleted',
-      data: { ok: true, count: 0 },
+      message: 'Cleared processed notifications',
+      data: { deletedCount: 0 },
       timestamp: Date.now(),
     });
   }),
@@ -89,7 +97,6 @@ export const notificationHandlers = [
     };
     const notificationId = body.notificationId ?? 'notification-1';
     const actionKey = body.actionKey ?? 'complete';
-    const isArchive = actionKey === 'archive';
     const isSnooze = actionKey.startsWith('snooze');
 
     return HttpResponse.json({
@@ -103,29 +110,23 @@ export const notificationHandlers = [
           identityId: 'mock-identity',
           notificationId,
           actionKey,
-          actionKind: isArchive ? 'archive' : 'owner-command',
+          actionKind: 'owner-command',
           occurredAt: Date.now(),
-          commandReceiptId: isArchive ? null : `routine-interaction-${actionKey}`,
+          commandReceiptId: `routine-interaction-${actionKey}`,
           outcome: 'accepted',
         },
-        action: isArchive
-          ? {
-              kind: 'archive',
-              actionKey,
-              labelKey: 'notification.action.archive',
-            }
-          : {
-              kind: 'owner-command',
-              actionKey,
-              labelKey: isSnooze ? 'routine.action.snooze10m' : 'routine.action.complete',
-              owner: { type: 'routine-occurrence', id: 'mock-occurrence' },
-              commandKey: isSnooze ? 'routine.snooze' : 'routine.complete',
-              input: {
-                routineId: 'mock-routine',
-                occurrenceKey: 'mock-occurrence',
-                ...(isSnooze ? { durationMs: 600_000 } : {}),
-              },
-            },
+        action: {
+          kind: 'owner-command',
+          actionKey,
+          labelKey: isSnooze ? 'routine.action.snooze10m' : 'routine.action.complete',
+          owner: { type: 'routine-occurrence', id: 'mock-occurrence' },
+          commandKey: isSnooze ? 'routine.snooze' : 'routine.complete',
+          input: {
+            routineId: 'mock-routine',
+            occurrenceKey: 'mock-occurrence',
+            ...(isSnooze ? { durationMs: 600_000 } : {}),
+          },
+        },
       },
       timestamp: Date.now(),
     });
@@ -153,17 +154,6 @@ export const notificationHandlers = [
       code: 200,
       message: 'Success',
       data: createMockNotification({ id: toNotificationId(params.id) }),
-      timestamp: Date.now(),
-    });
-  }),
-
-  // DELETE /notifications/:id — delete notification
-  http.delete(`${BASE}/:id`, () => {
-    return HttpResponse.json({
-      ok: true,
-      code: 200,
-      message: 'Deleted',
-      data: { ok: true },
       timestamp: Date.now(),
     });
   }),

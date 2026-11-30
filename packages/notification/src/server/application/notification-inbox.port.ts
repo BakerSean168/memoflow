@@ -1,6 +1,5 @@
 import type { Result } from '@memoflow/transport-contracts/result';
 import type {
-  DeleteNotificationsBatchReq,
   ExecuteNotificationActionRes,
   MarkAsReadBatchReq,
   NotificationDispatchDesktopEvent,
@@ -16,21 +15,13 @@ export interface NotificationInboxPort {
   createNotification(data: unknown): Promise<Result<unknown>>;
   listNotifications(query: unknown): Promise<Result<unknown>>;
   getNotification(id: string, identityId: string): Promise<Result<unknown>>;
-  deleteNotification(id: string, identityId: string): Promise<Result<unknown>>;
   markAsRead(id: string, identityId: string): Promise<Result<unknown>>;
   markAsUnread(id: string, identityId: string): Promise<Result<unknown>>;
-  archive(id: string, identityId: string): Promise<Result<unknown>>;
-  restore(id: string, identityId: string): Promise<Result<unknown>>;
   markAllAsRead(identityId: string): Promise<Result<unknown>>;
   getUnreadCount(identityId: string): Promise<Result<unknown>>;
   getAttentionCount(identityId: string): Promise<Result<unknown>>;
   batchMarkAsRead(data: MarkAsReadBatchReq, identityId: string): Promise<Result<unknown>>;
-  batchDelete(data: DeleteNotificationsBatchReq, identityId: string): Promise<Result<unknown>>;
-  cleanupOldNotifications(data: {
-    identityId: string;
-    beforeDays?: number;
-    category?: string;
-  }): Promise<Result<unknown>>;
+  cleanupResolvedNotifications(identityId: string): Promise<Result<{ deletedCount: number }>>;
   getPreferences(identityId: string): Promise<Result<unknown>>;
   updatePreferences(dto: unknown, identityId: string): Promise<Result<unknown>>;
   executeAction(
