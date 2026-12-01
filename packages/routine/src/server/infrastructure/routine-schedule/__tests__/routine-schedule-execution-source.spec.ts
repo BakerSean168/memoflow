@@ -155,6 +155,45 @@ describe('createRoutineWallClockExecutionSource (ROUTINE-3401)', () => {
     ]);
   });
 
+  it('rejects a stale queued satisfied occurrence while an activation occurrence is open', async () => {
+    const activatedAt = Date.parse('2026-08-25T15:00:00.000Z');
+    const resolvedAt = activatedAt + 60_000;
+    const dueAt = resolvedAt + 60_000;
+    const deps = createDeployment({
+      snapshot: buildFixtureFRoutine({
+        trigger: createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' }),
+        activatedAt: new Date(activatedAt),
+      }),
+      elapsedOccurrences: [
+        {
+          occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:activation-${activatedAt}:1`,
+          sourceRevision: String(FIXTURE_F.version),
+          resolutionState: 'Open',
+          resolvedAt: null,
+        },
+        {
+          occurrenceKey: 'completed-on-another-host',
+          sourceRevision: String(FIXTURE_F.version),
+          resolutionState: 'Satisfied',
+          resolvedAt,
+        },
+      ],
+      now: dueAt + 1,
+    });
+    expect(
+      await deps.source.executeRoutineOccurrence(
+        createExecutionInput({
+          occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:satisfied-${resolvedAt}:1`,
+          triggerKind: 'Elapsed',
+          scheduledFor: dueAt,
+          dueAt,
+        }),
+      ),
+    ).toMatchObject({ kind: 'skipped', reason: 'no-eligible-occurrence' });
+    expect(deps.writer.rows).toHaveLength(0);
+    expect(deps.published).toHaveLength(0);
+  });
+
   it('re-presents the same open Elapsed occurrence once after snooze and consumes the override', async () => {
     const activatedAt = Date.parse('2026-08-25T15:00:00.000Z');
     const originalDueAt = activatedAt + 50 * 60_000;
