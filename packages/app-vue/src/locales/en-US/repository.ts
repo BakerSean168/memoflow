@@ -198,6 +198,8 @@ export default {
     other: 'Other',
   },
   collection: {
+    stableIdentity: 'Stable reference created',
+    noIdentity: 'No stable reference yet',
     settings: 'Knowledge note settings',
     included: 'Included folders (one per line)',
     excluded: 'Excluded directory names (one per line)',
@@ -219,7 +221,7 @@ export default {
     unboundTitle: 'Connect your knowledge vault',
     unboundDescription: 'Choose a local Obsidian vault to review business links and Git changes.',
     emptyTitle: 'No matching notes',
-    emptyDescription: 'Linked notes and added, modified, or deleted notes will appear here.',
+    emptyDescription: 'Notes in your included folders will appear here.',
     linksUnavailable: 'Business links could not be loaded.',
     linksPartiallyUnavailable:
       'Some business links could not be read. Links that loaded are still shown.',

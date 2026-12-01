@@ -185,6 +185,8 @@ export default {
     other: '其他',
   },
   collection: {
+    stableIdentity: '稳定引用已建立',
+    noIdentity: '尚无稳定引用',
     settings: '知识笔记设置',
     included: '纳入文件夹（每行一个）',
     excluded: '排除目录名（每行一个）',
@@ -205,7 +207,7 @@ export default {
     unboundTitle: '连接你的知识库',
     unboundDescription: '选择本地 Obsidian 知识库，查看关联笔记与 Git 工作区中的变更。',
     emptyTitle: '暂无符合筛选的笔记',
-    emptyDescription: '关联业务的笔记，以及新增、修改或删除的笔记会显示在这里。',
+    emptyDescription: '纳入文件夹内的笔记会显示在这里。',
     linksUnavailable: '暂时无法读取业务关联。',
     linksPartiallyUnavailable: '部分业务关联读取失败，已保留读取成功的关联。',
     gitUnavailable: '暂时无法读取 Git 状态，已保留可用的关联笔记。',

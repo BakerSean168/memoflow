@@ -253,6 +253,14 @@
               </div>
               <p class="break-all text-xs leading-5 text-muted-foreground">
                 {{ row.relativePath }}
+                ·
+                {{
+                  t(
+                    row.documentId
+                      ? 'repository.collection.stableIdentity'
+                      : 'repository.collection.noIdentity',
+                  )
+                }}
               </p>
               <p v-if="row.change?.previousPath" class="break-all text-xs text-muted-foreground">
                 {{ t('repository.workspace.renamedFrom', { path: row.change.previousPath }) }}
@@ -318,9 +326,8 @@ import { Button, Popover, PopoverTrigger, useConfirm } from '@memoflow/ui-vue-sh
 import type {
   LocalVaultBindingSnapshotDTO,
   LocalVaultGitChanges,
-  LocalVaultNoteSummaryDTO,
 } from '@memoflow/repository-contracts';
-import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
+import { type KnowledgeDocumentRef } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import KnowledgeNoteSettings from '../components/KnowledgeNoteSettings.vue';
 import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
@@ -337,12 +344,11 @@ const service = repositoryUiHost.useStrictInject(
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
 const collection = useKnowledgeNoteCollection();
 const settingsOpen = ref(false);
-const notes = computed(
-  () =>
-    collection.notes.value.map((note) => ({
-      ...note,
-      knowledgeDocumentId: note.documentId,
-    })) as LocalVaultNoteSummaryDTO[],
+const notes = computed(() =>
+  collection.notes.value.map((note) => ({
+    ...note,
+    knowledgeDocumentId: note.documentId,
+  })),
 );
 const git = ref<LocalVaultGitChanges | null>(null);
 const links = ref<KnowledgeBusinessLink[]>([]);
@@ -464,7 +470,7 @@ async function load() {
   }
 }
 function documentRefs(
-  notes: LocalVaultNoteSummaryDTO[],
+  notes: Array<{ knowledgeDocumentId: KnowledgeDocumentRef['documentId'] | null }>,
   binding: Pick<LocalVaultBindingSnapshotDTO['binding'], 'knowledgeSpaceId'>,
 ) {
   return notes.flatMap((note) =>
