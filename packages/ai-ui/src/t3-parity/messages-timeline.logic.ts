@@ -177,8 +177,9 @@ function messageIsSteer(message: ChatMessage): boolean {
 }
 
 function isCompactionCommandMessage(message: ChatMessage): boolean {
-  const tagged = message as ChatMessage & { compactionCommand?: boolean };
-  return tagged.compactionCommand === true || /^\/compact\b/i.test(message.text.trim());
+  return (
+    message.role === 'user' && message.text.trim() === '/compact' && !message.attachments?.length
+  );
 }
 
 function idleCompactionOf(message: ChatMessage): string | undefined {

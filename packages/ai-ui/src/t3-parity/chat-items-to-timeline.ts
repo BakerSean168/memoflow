@@ -269,6 +269,7 @@ function messageEntry(input: {
     createdAt,
     updatedAt: input.updatedAt ?? createdAt,
     streaming: input.streaming,
+    ...(input.item.attachments?.length ? { attachments: input.item.attachments } : {}),
   };
   return { id: input.id, kind: 'message', createdAt, message };
 }
