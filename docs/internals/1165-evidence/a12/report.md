@@ -282,3 +282,5 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 [开发服务原始日志](./r8-logs/1165-r8-serve.log)。
 
 本轮修复了可重复的空窗口启动配置问题，但未恢复可操作工作区；三项均不记通过。没有用 IPC 接受返回代替 UI 流式证据，也没有复用旧图声称新修复已通过。
+
+后置检查：docs-check、governance-check 均退出 0；格式终检 1 checked、0 different。PR CI 仍为交付门禁。
