@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipcMain } from 'electron';
 import { RelationChannels } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import { LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import { GoalKnowledgeService } from '@memoflow/relation';
+import { LocalVaultRuntime, LocalVaultRuntimeError } from '@memoflow/repository/electron';
 import { createGoalKnowledgeElectronModule } from './relation.electron-module';
 import {
   BindGoalKnowledgeNoteError,
@@ -325,8 +326,6 @@ describe('binding a discovered Vault note end to end', () => {
     const os = await import('node:os');
     const path = await import('node:path');
     const { createHash } = await import('node:crypto');
-    const { LocalVaultRuntime } = await import('@memoflow/repository/electron');
-    const { GoalKnowledgeService } = await import('@memoflow/relation');
 
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'memoflow-bind-e2e-'));
     try {
