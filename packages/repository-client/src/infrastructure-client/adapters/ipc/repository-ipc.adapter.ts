@@ -23,6 +23,10 @@ import type {
   ConfirmedLocalVaultWriteRes,
   LocalVaultNoteWriteReq,
   LocalVaultNoteWriteRes,
+  ListKnowledgeNotesReq,
+  ListKnowledgeNotesRes,
+  KnowledgeNoteCollectionSettings,
+  UpdateKnowledgeNoteCollectionSettingsReq,
   CompleteKnowledgeRepositoryInstallationReq,
   CompleteKnowledgeRepositoryInstallationRes,
   CreateKnowledgeRepositoryConnectionReq,
@@ -266,6 +270,29 @@ export class RepositoryIpcAdapter implements IRepositoryApiClient {
     request: LocalVaultNoteWriteReq,
   ): Promise<Result<LocalVaultNoteWriteRes>> {
     return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE, request);
+  }
+
+  async listKnowledgeNotes(
+    request: ListKnowledgeNotesReq = {},
+  ): Promise<Result<ListKnowledgeNotesRes>> {
+    return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST, request);
+  }
+
+  async getNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS);
+  }
+
+  async updateNoteCollectionSettings(
+    request: UpdateKnowledgeNoteCollectionSettingsReq,
+  ): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.ipcClient.invoke(
+      RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE,
+      request,
+    );
+  }
+
+  async resetNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET);
   }
 
   private serverProjectionUnavailable<T>(): Result<T> {

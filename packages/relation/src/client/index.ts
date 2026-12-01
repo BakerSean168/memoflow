@@ -1,5 +1,6 @@
 import type { IResultHttpClient } from '@memoflow/http-client';
 import type { IResultIpcClient } from '@memoflow/ipc-client';
+import { fail } from '@memoflow/transport-contracts/result';
 import { RelationChannels } from '@memoflow/desktop-contracts';
 import type { GoalKnowledgeClientPort } from '@memoflow/relation-contracts';
 
@@ -14,6 +15,12 @@ export function createGoalKnowledgeHttpClient(
     listGoalKnowledge: ({ goalId }) =>
       httpClient.get(`/goal-knowledge/${encodeURIComponent(goalId)}`),
     listGoalsForKnowledge: (request) => httpClient.post('/goal-knowledge/reverse', request),
+    // Local Vault identity lives on the Desktop host; the Web facade stays read-only.
+    bindGoalKnowledgeNote: async () =>
+      fail({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Goal Knowledge note binding is only available in the Desktop app',
+      }),
   };
 }
 
@@ -25,5 +32,7 @@ export function createGoalKnowledgeIpcClient(ipcClient: IResultIpcClient): GoalK
     listGoalKnowledge: (request) => ipcClient.invoke(RelationChannels.GOAL_KNOWLEDGE_LIST, request),
     listGoalsForKnowledge: (request) =>
       ipcClient.invoke(RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST, request),
+    bindGoalKnowledgeNote: (request) =>
+      ipcClient.invoke(RelationChannels.GOAL_KNOWLEDGE_BIND, request),
   };
 }

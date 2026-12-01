@@ -20,6 +20,10 @@ import type {
   ConfirmedLocalVaultWriteRes,
   LocalVaultNoteWriteReq,
   LocalVaultNoteWriteRes,
+  ListKnowledgeNotesReq,
+  ListKnowledgeNotesRes,
+  KnowledgeNoteCollectionSettings,
+  UpdateKnowledgeNoteCollectionSettingsReq,
   CompleteKnowledgeRepositoryInstallationReq,
   CompleteKnowledgeRepositoryInstallationRes,
   CreateKnowledgeRepositoryConnectionReq,
@@ -256,6 +260,24 @@ export class RepositoryClientService implements IRepositoryApiClient {
 
   writeLocalVaultNote(request: LocalVaultNoteWriteReq): Promise<Result<LocalVaultNoteWriteRes>> {
     return this.repositoryApi.writeLocalVaultNote(request);
+  }
+
+  listKnowledgeNotes(request?: ListKnowledgeNotesReq): Promise<Result<ListKnowledgeNotesRes>> {
+    return this.repositoryApi.listKnowledgeNotes(request);
+  }
+
+  getNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.repositoryApi.getNoteCollectionSettings();
+  }
+
+  updateNoteCollectionSettings(
+    request: UpdateKnowledgeNoteCollectionSettingsReq,
+  ): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.repositoryApi.updateNoteCollectionSettings(request);
+  }
+
+  resetNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.repositoryApi.resetNoteCollectionSettings();
   }
 }
 

@@ -34,6 +34,7 @@ export const RelationChannels = {
   GOAL_KNOWLEDGE_UNLINK: 'relation:goal-knowledge:unlink',
   GOAL_KNOWLEDGE_LIST: 'relation:goal-knowledge:list',
   GOAL_KNOWLEDGE_REVERSE_LIST: 'relation:goal-knowledge:reverse-list',
+  GOAL_KNOWLEDGE_BIND: 'relation:goal-knowledge:bind',
 } as const;
 
 export const LabelChannels = {
@@ -286,6 +287,12 @@ export const RepositoryChannels = {
   LOCAL_VAULT_OPEN_OBSIDIAN: 'repository:local-vault:open-obsidian',
   LOCAL_VAULT_NOTE_WRITE_CONFIRMED: 'repository:local-vault:note:write-confirmed',
   LOCAL_VAULT_NOTE_WRITE: 'repository:local-vault:note:write',
+  LOCAL_VAULT_NOTE_COLLECTION_LIST: 'repository:local-vault:note-collection:list',
+  LOCAL_VAULT_NOTE_COLLECTION_SETTINGS: 'repository:local-vault:note-collection:settings:get',
+  LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE:
+    'repository:local-vault:note-collection:settings:update',
+  LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET:
+    'repository:local-vault:note-collection:settings:reset',
 } as const;
 
 export const SettingChannels = {

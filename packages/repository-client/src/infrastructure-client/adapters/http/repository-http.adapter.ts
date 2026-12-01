@@ -23,6 +23,10 @@ import type {
   ConfirmedLocalVaultWriteRes,
   LocalVaultNoteWriteReq,
   LocalVaultNoteWriteRes,
+  ListKnowledgeNotesReq,
+  ListKnowledgeNotesRes,
+  KnowledgeNoteCollectionSettings,
+  UpdateKnowledgeNoteCollectionSettingsReq,
   CompleteKnowledgeRepositoryInstallationReq,
   CompleteKnowledgeRepositoryInstallationRes,
   CreateKnowledgeRepositoryConnectionReq,
@@ -352,6 +356,26 @@ export class RepositoryHttpAdapter implements IRepositoryApiClient {
   async writeLocalVaultNote(
     _request: LocalVaultNoteWriteReq,
   ): Promise<Result<LocalVaultNoteWriteRes>> {
+    return this.localVaultUnavailable();
+  }
+
+  async listKnowledgeNotes(
+    _request: ListKnowledgeNotesReq = {},
+  ): Promise<Result<ListKnowledgeNotesRes>> {
+    return this.localVaultUnavailable();
+  }
+
+  async getNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.localVaultUnavailable();
+  }
+
+  async updateNoteCollectionSettings(
+    _request: UpdateKnowledgeNoteCollectionSettingsReq,
+  ): Promise<Result<KnowledgeNoteCollectionSettings>> {
+    return this.localVaultUnavailable();
+  }
+
+  async resetNoteCollectionSettings(): Promise<Result<KnowledgeNoteCollectionSettings>> {
     return this.localVaultUnavailable();
   }
 }

@@ -84,6 +84,54 @@ export type GoalKnowledgeRelation = z.infer<typeof GoalKnowledgeRelationSchema>;
 export type GoalKnowledgeDocumentRef = KnowledgeDocumentRef;
 
 /**
+ * One command binds a discovered Vault note to a Goal: the candidate carries the
+ * bytes the UI observed, and Main owns the identity marker write.
+ */
+export const GoalKnowledgeNoteCandidateSchema = z
+  .object({
+    bindingId: z.string().min(1).max(200),
+    relativePath: z
+      .string()
+      .min(1)
+      .max(1024)
+      .refine((value) => !value.startsWith('/') && !/^[A-Za-z]:/.test(value.replace(/\\/g, '/')), {
+        message: 'Note path must be relative to the Vault root',
+      })
+      .refine((value) => !value.split(/[\\/]/).includes('..'), {
+        message: 'Note path cannot contain traversal segments',
+      })
+      .refine((value) => value.toLowerCase().endsWith('.md'), {
+        message: 'Knowledge notes must use the .md extension',
+      }),
+    contentHash: z.string().regex(/^[0-9a-f]{64}$/i),
+    documentId: KnowledgeDocumentIdSchema.optional(),
+  })
+  .strict();
+export type GoalKnowledgeNoteCandidate = z.infer<typeof GoalKnowledgeNoteCandidateSchema>;
+
+export const BindGoalKnowledgeNoteReqSchema = z
+  .object({
+    goalId: brandedId<GoalId>(),
+    candidate: GoalKnowledgeNoteCandidateSchema,
+    requestId: z.string().trim().min(1).max(200),
+  })
+  .strict();
+export type BindGoalKnowledgeNoteReq = z.infer<typeof BindGoalKnowledgeNoteReqSchema>;
+
+export const BindGoalKnowledgeNoteResSchema = z
+  .object({
+    status: z.enum(['linked', 'partial']),
+    documentId: KnowledgeDocumentIdSchema,
+    relationId: z.string().min(1).nullable(),
+    markerCreated: z.boolean(),
+    knowledgeDocument: KnowledgeDocumentRefSchema,
+    /** True when the marker exists but the relation edge still needs a retry. */
+    retryable: z.boolean(),
+  })
+  .strict();
+export type BindGoalKnowledgeNoteRes = z.infer<typeof BindGoalKnowledgeNoteResSchema>;
+
+/**
  * Goal↔Knowledge relation port shared by every surface.
  * 跨表面共享的 Goal↔Knowledge 关系端口。
  *
@@ -98,6 +146,10 @@ export interface GoalKnowledgeClientPort {
   unlinkGoalKnowledge(request: GoalKnowledgeLinkReq): Promise<Result<{ unlinked: boolean }>>;
   listGoalKnowledge(request: GoalKnowledgeListReq): Promise<Result<GoalKnowledgeRelation[]>>;
   listGoalsForKnowledge(request: GoalsForKnowledgeReq): Promise<Result<GoalKnowledgeRelation[]>>;
+  /** Create (or reuse) the note identity, then write the relation edge once. */
+  bindGoalKnowledgeNote(
+    request: BindGoalKnowledgeNoteReq,
+  ): Promise<Result<BindGoalKnowledgeNoteRes>>;
 }
 
 export const GoalKnowledgeEdgePageRequestSchema = z

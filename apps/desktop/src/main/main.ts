@@ -68,6 +68,7 @@ import {
   RelationService,
 } from '@memoflow/relation';
 import { createGoalKnowledgeElectronModule } from './modules/relation/relation.electron-module';
+import { BindGoalKnowledgeNoteService } from './modules/relation/bind-goal-knowledge-note';
 import { LocalVaultKnowledgeDocumentRefResolver } from './modules/relation/local-vault-knowledge-document-ref.resolver';
 import { LocalVaultKnowledgeWorkspaceResolver } from './modules/relation/local-vault-knowledge-workspace.resolver';
 import { createGoalWorkspaceElectronModule } from './modules/goal/goal-workspace.electron-module';
@@ -493,8 +494,18 @@ async function registerBusinessModules(
     clock: createSystemClock(),
   });
   const labelElectronModule = createLabelElectronModule({ service: labelService });
+  const bindGoalKnowledgeNoteService = new BindGoalKnowledgeNoteService({
+    goals: {
+      getGoal: (goalId, identityId) =>
+        goalComposed.applicationPort.getGoal(goalId, identityId, false),
+    },
+    vault: localVaultRuntime,
+    link: (identityId, request) => goalKnowledgeService.link(identityId, request),
+  });
   const goalKnowledgeElectronModule = createGoalKnowledgeElectronModule({
     service: goalKnowledgeService,
+    bindGoalKnowledgeNote: (identityId, request) =>
+      bindGoalKnowledgeNoteService.bind(identityId, request),
   });
   const goalWorkspaceElectronModule = createGoalWorkspaceElectronModule({
     port: goalWorkspaceService,
