@@ -1,4 +1,4 @@
-import { InvocationAttempt } from '../../../../../packages/scheduler/src/server/domain/entities/invocation-attempt';
+import { InvocationAttempt } from '@memoflow/scheduler';
 import { executeCrudBatch } from './crud-executor.js';
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeCrudData } from './crud-normalization';
