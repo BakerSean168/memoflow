@@ -218,6 +218,41 @@ describe('Local Vault connection workspace', () => {
     ).toBeUndefined();
     wrapper.unmount();
   });
+  it('preserves every diagnostic field in the renderer log message without user content', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failures = [
+      { stage: 'relations', code: 'INTERNAL_ERROR', documentId: 'document-9' },
+      {
+        stage: 'goal-title',
+        code: 'SERVICE_UNAVAILABLE',
+        documentId: 'document-1',
+        subjectId: 'goal-1',
+      },
+      { stage: 'read', code: 'TIMEOUT' },
+    ] as const;
+    linksRead(
+      [],
+      [...failures].map((failure) => ({
+        ...failure,
+        message: 'private note contents',
+        relativePath: '/private/note.md',
+      })),
+    );
+    const wrapper = mount(LocalVaultWorkspaceView, options(service()));
+    await flushPromises();
+    const calls = warn.mock.calls.filter(([message]) =>
+      String(message).startsWith('[knowledge-business-links]'),
+    );
+    expect(calls).toHaveLength(1);
+    // Main receives Chromium's message string, not extra console arguments.
+    expect(calls[0]).toHaveLength(1);
+    const message = String(calls[0][0]);
+    expect(message).not.toContain('[object Object]');
+    expect(message).not.toContain('private');
+    const payload = JSON.parse(message.slice(message.indexOf('{')));
+    expect(payload).toEqual({ bindingId: binding.id, documentCount: 1, failures });
+    wrapper.unmount();
+  });
   it('retries only the business link read and recovers the notice', async () => {
     const api = service();
     const read = linksRead(

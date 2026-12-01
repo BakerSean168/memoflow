@@ -441,15 +441,18 @@ function failureCodeOf(cause: unknown) {
  */
 function reportLinkFailures(failures: KnowledgeLinkFailure[]) {
   if (!failures.length) return;
-  const detail = failures
-    .map((failure) => {
-      const subject = failure.documentId ?? failure.subjectId;
-      return `${failure.stage}:${failure.code}${subject ? `:${subject}` : ''}`;
-    })
-    .join(',');
-  console.warn(
-    `[knowledge-business-links] business link read failed binding=${snapshot.value?.binding.id ?? 'none'} documents=${notes.value.length} failures=${detail}`,
-  );
+  const detail = JSON.stringify({
+    bindingId: snapshot.value?.binding.id ?? null,
+    documentCount: notes.value.length,
+    // Explicit fields only: never serialize error messages, paths or note content.
+    failures: failures.map(({ stage, code, documentId, subjectId }) => ({
+      stage,
+      code,
+      documentId,
+      subjectId,
+    })),
+  });
+  console.warn(`[knowledge-business-links] business link read failed ${detail}`);
 }
 /** Re-read business links alone; the note list and Git status stay untouched. */
 async function retryLinks() {
