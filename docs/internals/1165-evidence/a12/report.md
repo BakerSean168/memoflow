@@ -140,3 +140,40 @@ interrupted 会话 756265ca-bee1-465d-9de4-6d5d9bca7b99：OPEN、SEND、REOPEN �
 - [r3-workspace-retry-3.png](./r3-workspace-retry-3.png)：首次成功选中后直接 IPC 发送的画面。
 - [r3-workspace-retry-history.png](./r3-workspace-retry-history.png)：completed 历史重开。
 - [r3-workspace-retry-interrupted.png](./r3-workspace-retry-interrupted.png)：interrupted 历史重开及不完整历史提示。
+
+## 第四次尝试（R4）
+
+从 origin/main 的 f1d0488b60cf6b6d26565dd46718e84c2e524d27 新建 docs/1165-p4-electron-acceptance-r4。仅补采集，不修改生产代码或新增测试。R3 临时驱动仍可用；本轮重新启动隔离开发服务，服务与采集使用不同 /tmp 配置目录，避免配置目录争用。
+
+### 操作及阻塞
+
+首次解锁后窗口进入 `chrome-error://chromewebdata/`。开发服务再次报告 `Bootstrap import attempt 5/5 failed TypeError: Failed to fetch dynamically imported module: http://localhost:20220/src/renderer/bootstrap/auth.ts`。恢复后建立 completed 会话，IPC 启动夹具并重选会话；这一步只用于历史呈现，不是 UI 流式验收。
+
+先点“工作了 1ms”，再点“共 4 次工具调用”，可见三条“已思考”和一条“已调用 command”。第二层截图尚未展示 reasoning 正文，不能据此确认 summaryIndex 独立分段。工具文字目前只确认通用 command 标签，未确认具体命令人类可读名称。
+
+UI 路径在已打开会话输入 `R4 UI streaming fixture` 并按 Enter，旁路监听 `ai:runtime:workspace:event`，记录为 `[]`；输入仍留在编辑器，模型控件为“选择模型”。此尝试未完成有效发送，不能认定产品实时流存在缺陷。临时脚本和完整日志保留 /tmp/1165-r4-*，未入库。
+
+interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeError: Cannot read properties of undefined (reading 'screenshot')`。未取得 interrupted 展开截图。
+
+### 四判据结论
+
+| 判据                               | 结论 | 证据与缺口                                                                 |
+| ---------------------------------- | ---- | -------------------------------------------------------------------------- |
+| reasoning 按 summaryIndex 独立呈现 | 未验 | 二层展开可见三条思考活动，正文分段尚缺证据                                 |
+| 工具的人类可读标签                 | 未验 | 可见“已调用 command”，尚缺详情及具体命令标签证据                           |
+| 默认折叠、展开与组头耗时           | 未验 | completed 默认组头及两层展开可操作，显示“工作了 1ms”；interrupted 展开未验 |
+| 流式、结算及历史回放               | 未验 | completed 历史重开成功；UI 发送未建立有效请求，缺逐帧事件与流式结算证据    |
+
+### R4 截图索引
+
+- [r4-profile-access.png](./r4-profile-access.png)：隔离账号入口。
+- [r4-workspace-retry-1.png](./r4-workspace-retry-1.png)：首次工作区加载失败。
+- [r4-before-open.png](./r4-before-open.png)：选择新建会话前。
+- [r4-completed-expanded.png](./r4-completed-expanded.png)：completed 组头展开。
+- [r4-tools-expanded.png](./r4-tools-expanded.png)：第二层活动组展开，三条思考与 command 标签。
+- [r4-workspace-retry-2.png](./r4-workspace-retry-2.png)：completed 展开后的工作区。
+- [r4-workspace-retry-3.png](./r4-workspace-retry-3.png)：第二层展开后的工作区。
+- [r4-ui-send.png](./r4-ui-send.png)：输入后按 Enter，模型尚未选择，未发出有效流式请求。
+- [r4-workspace-retry-ui.png](./r4-workspace-retry-ui.png)：上述 UI 尝试后的工作区。
+
+最后补采尝试计划逐条展开正文、通过模型控件选择 Fixture 后再次 UI 发送，但解锁后再次进入 `chrome-error://chromewebdata/`，未执行到这些步骤；没有产生补充正文或流式事件证据。对应 [r4-workspace-retry-model.png](./r4-workspace-retry-model.png)。后续需要恢复稳定工作区入口，先选定模型并确认发送按钮可用，再记录真实 UI 发送的逐帧事件、结算和重开历史；同时补齐 completed/interrupted 每条详情的截图。此次为缺口交付，四判据均未完整验收。
