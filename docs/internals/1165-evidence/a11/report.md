@@ -15,24 +15,24 @@
 
 ## 截图索引
 
-| 状态 | 浅色 | 深色 |
-| --- | --- | --- |
-| 折叠 | 无 | 无 |
-| 展开 | 无 | 无 |
-| 流式进行中 | 无 | 无 |
-| 中断 | 无 | 无 |
+| 状态       | 浅色 | 深色 |
+| ---------- | ---- | ---- |
+| 折叠       | 无   | 无   |
+| 展开       | 无   | 无   |
+| 流式进行中 | 无   | 无   |
+| 中断       | 无   | 无   |
 
 ## 固定 T3 源码对照
 
 参考仓库 ~/projects/t3code 的固定提交 59c38681cac474c9e627559c501ee8d7d59e6ed5（git cat-file 验证为 commit，未 pull），未运行 T3 应用。以下为源码对照，不能替代双端截图验收。
 
-| 状态/项目 | 对照结论 | 依据与限制 |
-| --- | --- | --- |
-| 折叠 | 符合（源码层） | MemoFlow AIActivityTimeline.vue:36 用 aria-expanded 和向右箭头；T3 MessagesTimeline.browser.test.tsx:443 验证 false。像素结构未验证。 |
-| 展开 | 符合（源码层） | MemoFlow 同按钮向下箭头；T3 同测试 :439 验证 true，:893 验证输出在 toggle button 外。实际详情排列未验证。 |
-| 流式进行中 | 符合（源码层） | MemoFlow :74 working 行和 :86 AITickText；T3 MessagesTimeline.active-tools.test.ts :32 isWorking，browser.test.tsx:562 展开后继续跟随流式 turn。视觉和滚动未验证。 |
-| 中断 | 符合（源码层） | MemoFlow :5 stoppedBadge / :350 interrupted；T3 browser.test.tsx:629、:978 覆盖 interrupted。实际文案形态未验证。 |
-| 主题颜色 | 白名单差异 | MemoFlow 使用自有语义令牌；按 2026-11-28 裁定，颜色不算不符。未取得双主题截图。 |
-| 生产结构不符 | 尚未判定 | 没有足够渲染证据，不能把未验证写成符合，也不能据此认定生产缺陷。 |
+| 状态/项目    | 对照结论       | 依据与限制                                                                                                                                                         |
+| ------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 折叠         | 符合（源码层） | MemoFlow AIActivityTimeline.vue:36 用 aria-expanded 和向右箭头；T3 MessagesTimeline.browser.test.tsx:443 验证 false。像素结构未验证。                              |
+| 展开         | 符合（源码层） | MemoFlow 同按钮向下箭头；T3 同测试 :439 验证 true，:893 验证输出在 toggle button 外。实际详情排列未验证。                                                          |
+| 流式进行中   | 符合（源码层） | MemoFlow :74 working 行和 :86 AITickText；T3 MessagesTimeline.active-tools.test.ts :32 isWorking，browser.test.tsx:562 展开后继续跟随流式 turn。视觉和滚动未验证。 |
+| 中断         | 符合（源码层） | MemoFlow :5 stoppedBadge / :350 interrupted；T3 browser.test.tsx:629、:978 覆盖 interrupted。实际文案形态未验证。                                                  |
+| 主题颜色     | 白名单差异     | MemoFlow 使用自有语义令牌；按 2026-11-28 裁定，颜色不算不符。未取得双主题截图。                                                                                    |
+| 生产结构不符 | 尚未判定       | 没有足够渲染证据，不能把未验证写成符合，也不能据此认定生产缺陷。                                                                                                   |
 
 下一步需要在允许范围内建立可注入真实时间线状态的 fixture，再在现有 spec 扩展八种组合并显式保存实际截图。本报告仅交付通道结果与缺口，A11 仍未验收。
