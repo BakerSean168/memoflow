@@ -1,0 +1,1112 @@
+[
+  'devtools://devtools/bundled/devtools_app.html?remoteBase=https://chrome-devtools-frontend.appspot.com/serve_file/@a2a39e9d73ee31821289f871b319aa572faef0de/&can_dock=&toolbarColor=rgba(223,223,223,1)&textColor=rgba(0,0,0,1)&experiments=true',
+  'http://localhost:20220/#/profile-access'
+]
+GATE 选择账号
+AC
+Acceptance 1165
+RENDERER Autofocus processing was blocked because a document already has a focused element.
+RESULT http://localhost:20220/#/ 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+10:23
+工作了 1ms
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+Fixture
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+SAVE {"ok":true,"data":{"driver":"codex","name":"1165 fixture","executablePath":"/tmp/1165-r2-fixture","enabled":true,"writeScopes":[],"id":"42ad0639-cf89-42b2-90f0-9f8f74c17782","revision":1,"createdAt":1796108939783,"updatedAt":1796108939783}}
+PROBE {"ok":true,"data":{"status":"ready","models":[{"id":"model","name":"Fixture"}],"modelVisibilityContext":"mvc1:28964d10b0ae4b4e6ec7ad0895b7c6dda090fb1def81cd910f1d54542822eb3a","account":{"type":"chatgpt","email":"fixture@example.test","planType":"team"}}}
+CONV {"ok":true,"data":{"connectionId":"42ad0639-cf89-42b2-90f0-9f8f74c17782","modelId":"model","name":"1165 reasoning replay","id":"065bc376-16af-4857-9200-d3421ec0c9da","runtimeKind":"local_agent","driver":"codex","createdAt":1796108939858,"updatedAt":1796108939858}}
+OPEN 065bc376-16af-4857-9200-d3421ec0c9da
+SEND {"ok":true,"data":null}
+REOPEN 065bc376-16af-4857-9200-d3421ec0c9da
+AFTER 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+BUTTONS [
+  '',                      '',                      '',
+  '目标',                  '',                      '任务',
+  '',                      '例程',                  '',
+  '知识',                  '',                      '日程',
+  '',                      '通知',                  '',
+  '',                      '',                      '',
+  '',                      '搜索会话…',             '',
+  '1165 reasoning replay', '',                      '1165 reasoning replay',
+  '',                      '1165 reasoning replay', '',
+  '1165 reasoning replay', '',                      '1165 reasoning replay',
+  '',                      '1165 reasoning replay', '',
+  '1165 reasoning replay', '',                      '1165 reasoning replay',
+  '',                      '1165 reasoning replay', '',
+  '1165 reasoning replay', '',                      '1165 reasoning replay',
+  '',                      '',                      '1165 reasoning replay',
+  '',                      '已归档0',               'AAcceptance 1165',
+  '',                      '',                      '',
+  '',                      '',                      '工作了 1ms',
+  '',                      '选择模型',              '',
+  '',                      '',                      ' 新建目标',
+  ' 快速任务',             '查看全部 ',             '查看全部 ',
+  '查看全部 '
+]
+EXPANDED 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+共 4 次工具调用
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+EDITORS 1
+TOOLS 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+共 4 次工具调用
+已思考
+15:08
+已思考
+15:08
+已调用 pwd
+15:08
+已思考
+15:08
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+DETAILS 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+共 4 次工具调用
+已思考
+15:08
+
+Final summary one
+
+已思考
+15:08
+
+Summary two
+
+已调用 pwd
+15:08
+pwd
+已思考
+15:08
+
+Completion without deltas
+
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+MODELS 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+共 4 次工具调用
+已思考
+15:08
+
+Final summary one
+
+已思考
+15:08
+
+Summary two
+
+已调用 pwd
+15:08
+pwd
+已思考
+15:08
+
+Completion without deltas
+
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+Fixture
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+
+GPT-6.2-Sol
+Codex · Codex
+Ctrl+1
+GPT-6.2-Astra
+Codex · Codex
+Ctrl+2
+GPT-6.1 Terra
+Codex · Codex
+Ctrl+3
+GPT-6.1-Sol
+Codex · Codex
+Ctrl+4
+GPT-6-Astra
+Codex · Codex
+Ctrl+5
+GPT-6-Sol
+Codex · Codex
+Ctrl+6
+GPT-6-Luna
+Codex · Codex
+Ctrl+7
+GPT-5.6-Sol
+Codex · Codex
+Ctrl+8
+GPT-5.6-Terra
+Codex · Codex
+Ctrl+9
+GPT-5.6-Luna
+Codex · Codex
+推理强度
+Fixture
+无可用档位
+需要确认
+INPUTS 1
+SEND_BUTTONS [
+  {
+    text: '',
+    label: '收起',
+    test: 'shell-sidebar-toggle',
+    disabled: false
+  },
+  { text: '', label: '后退', test: null, disabled: false },
+  { text: '', label: '前进', test: null, disabled: false },
+  {
+    text: '目标',
+    label: '目标',
+    test: 'capsule-nav-goal',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览目标',
+    test: 'capsule-preview-goal',
+    disabled: false
+  },
+  {
+    text: '任务',
+    label: '任务',
+    test: 'capsule-nav-task',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览任务',
+    test: 'capsule-preview-task',
+    disabled: false
+  },
+  {
+    text: '例程',
+    label: '例程',
+    test: 'capsule-nav-routine',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览例程',
+    test: 'capsule-preview-routine',
+    disabled: false
+  },
+  {
+    text: '知识',
+    label: '知识',
+    test: 'capsule-nav-note',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览知识',
+    test: 'capsule-preview-note',
+    disabled: false
+  },
+  {
+    text: '日程',
+    label: '日程',
+    test: 'capsule-nav-schedule',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览日程',
+    test: 'capsule-preview-schedule',
+    disabled: false
+  },
+  {
+    text: '通知',
+    label: '通知',
+    test: 'capsule-nav-notification',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '预览通知',
+    test: 'capsule-preview-notification',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '隐藏右侧面板',
+    test: 'shell-right-panel-toggle',
+    disabled: false
+  },
+  { text: '', label: '最小化', test: null, disabled: false },
+  { text: '', label: '最大化', test: null, disabled: false },
+  { text: '', label: '关闭', test: null, disabled: false },
+  {
+    text: '搜索会话…',
+    label: '搜索',
+    test: 'conversation-search-toggle',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '新对话',
+    test: 'shell-new-conversation',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '有新结果',
+    test: 'shell-conversation-status',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '归档',
+    test: 'conversation-archive',
+    disabled: false
+  },
+  {
+    text: '已归档\n0',
+    label: null,
+    test: 'conversation-archived-toggle',
+    disabled: false
+  },
+  {
+    text: 'A\nAcceptance 1165',
+    label: '账户菜单',
+    test: 'shell-account-card',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '设置',
+    test: 'shell-open-settings',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '打开侧栏',
+    test: 'ai-mobile-sidebar-toggle',
+    disabled: false
+  },
+  { text: '', label: '新建会话', test: null, disabled: false },
+  {
+    text: '',
+    label: '复制',
+    test: 'ai-user-message-copy',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '复制提示词链接',
+    test: 'ai-user-message-prompt-link',
+    disabled: false
+  },
+  {
+    text: '工作了 1ms',
+    label: '工作了 1ms',
+    test: 'ai-agent-phase',
+    disabled: false
+  },
+  {
+    text: '共 4 次工具调用',
+    label: null,
+    test: 'ai-work-group-toggle',
+    disabled: false
+  },
+  {
+    text: '已思考\n15:08',
+    label: null,
+    test: 'ai-work-entry',
+    disabled: false
+  },
+  {
+    text: '已思考\n15:08',
+    label: null,
+    test: 'ai-work-entry',
+    disabled: false
+  },
+  {
+    text: '已调用 pwd\n15:08',
+    label: null,
+    test: 'ai-work-entry',
+    disabled: false
+  },
+  {
+    text: '已思考\n15:08',
+    label: null,
+    test: 'ai-work-entry',
+    disabled: false
+  },
+  {
+    text: '滚动到底部',
+    label: null,
+    test: 'ai-scroll-to-end',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '上传文件或图片',
+    test: 'ai-chat-upload-file',
+    disabled: false
+  },
+  {
+    text: 'Fixture',
+    label: '模型',
+    test: 'ai-chat-model-selector',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '发送消息',
+    test: 'ai-chat-send-message',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '今日概览',
+    test: 'business-panel-home',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '专注工作区',
+    test: 'business-panel-focus-toggle',
+    disabled: false
+  },
+  {
+    text: '新建目标',
+    label: null,
+    test: 'today-overview-create-goal',
+    disabled: false
+  },
+  {
+    text: '快速任务',
+    label: null,
+    test: 'today-overview-create-task',
+    disabled: false
+  },
+  {
+    text: '查看全部',
+    label: null,
+    test: 'task-quick-view-all',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-favorites',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'Codex · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:codex',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 6c99cff0-c21f-45f2-bc00-b706a32b6b51 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:6c99cff0-c21f-45f2-bc00-b706a32b6b51',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · ae8833ee-c053-4d31-8352-62db992c6929 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:ae8833ee-c053-4d31-8352-62db992c6929',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 593e0808-feb0-43d7-8cc4-f25ea4f0c6df · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:593e0808-feb0-43d7-8cc4-f25ea4f0c6df',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 60fcfc33-926b-4900-bf6a-b48f507f2402 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:60fcfc33-926b-4900-bf6a-b48f507f2402',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 2cda462e-94b5-45a7-b92d-6e373ccdc863 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:2cda462e-94b5-45a7-b92d-6e373ccdc863',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 19254913-6b35-455e-bbea-96a798f729b9 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:19254913-6b35-455e-bbea-96a798f729b9',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 1937cbb1-cbcd-4c04-b140-2279cc62b0aa · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:1937cbb1-cbcd-4c04-b140-2279cc62b0aa',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · bcd0b75f-d1bd-4fd8-9116-91370ab58b94 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:bcd0b75f-d1bd-4fd8-9116-91370ab58b94',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 62b28303-6f21-4baa-bbdf-a981ce4103bc · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:62b28303-6f21-4baa-bbdf-a981ce4103bc',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · cad97587-9874-45fe-a0fa-1a37d9194e24 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:cad97587-9874-45fe-a0fa-1a37d9194e24',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 0d74d752-42da-4c9f-9ae6-40db530f8331 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:0d74d752-42da-4c9f-9ae6-40db530f8331',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · c451c004-6e58-4923-be78-cc8e5d2a86a9 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:c451c004-6e58-4923-be78-cc8e5d2a86a9',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · b004cdba-a863-4aca-8f7e-e6462f821956 · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:b004cdba-a863-4aca-8f7e-e6462f821956',
+    disabled: false
+  },
+  {
+    text: '',
+    label: '1165 fixture · 42ad0639-cf89-42b2-90f0-9f8f74c17782',
+    test: 'ai-model-picker-agent-local:42ad0639-cf89-42b2-90f0-9f8f74c17782',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'Claude Code · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:claude',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'Pi · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:pi',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'DSH · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:dsh',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'Antigravity (AGY) · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-local:antigravity',
+    disabled: false
+  },
+  {
+    text: '',
+    label: 'Mastra · 当前会话暂不支持切换到此 Agent，请新建会话使用。',
+    test: 'ai-model-picker-agent-agent:mastra',
+    disabled: false
+  },
+  {
+    text: 'GPT-6.2-Sol\nCodex · Codex\nCtrl+1',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6.2-Astra\nCodex · Codex\nCtrl+2',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6.1 Terra\nCodex · Codex\nCtrl+3',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6.1-Sol\nCodex · Codex\nCtrl+4',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6-Astra\nCodex · Codex\nCtrl+5',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6-Sol\nCodex · Codex\nCtrl+6',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-6-Luna\nCodex · Codex\nCtrl+7',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-5.6-Sol\nCodex · Codex\nCtrl+8',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-5.6-Terra\nCodex · Codex\nCtrl+9',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: 'GPT-5.6-Luna\nCodex · Codex',
+    label: null,
+    test: 'ai-model-picker-option',
+    disabled: true
+  },
+  {
+    text: '',
+    label: '收藏模型',
+    test: 'ai-model-picker-toggle-favorite',
+    disabled: false
+  },
+  {
+    text: '需要确认',
+    label: '权限: 需要确认',
+    test: 'ai-model-picker-permissions',
+    disabled: false
+  }
+]
+locator.click: Timeout 3000ms exceeded.
+Call log:
+[2m  - waiting for getByTestId('ai-chat-send-message')[22m
+[2m    - locator resolved to <button disabled title="发送消息" type="button" aria-label="发送消息" data-v-4fc8c38f="" data-testid="ai-chat-send-message" class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-[hsl(var(--primary-hover))] h-8 w-8 shrink-0 rounded-full p-0 shadow-none focus-visible:ring-2 focus-…>…</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    6 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m      - waiting 500ms[22m
+
+    at /tmp/1165-r9-completed.cjs:2:5637 {
+  log: [
+    "  - waiting for getByTestId('ai-chat-send-message')",
+    '    - locator resolved to <button disabled title="发送消息" type="button" aria-label="发送消息" data-v-4fc8c38f="" data-testid="ai-chat-send-message" class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-[hsl(var(--primary-hover))] h-8 w-8 shrink-0 rounded-full p-0 shadow-none focus-visible:ring-2 focus-…>…</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    6 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '      - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
