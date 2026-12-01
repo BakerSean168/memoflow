@@ -327,7 +327,10 @@ import type {
   LocalVaultBindingSnapshotDTO,
   LocalVaultGitChanges,
 } from '@memoflow/repository-contracts';
-import { type KnowledgeDocumentRef } from '@memoflow/repository-contracts';
+import {
+  type KnowledgeDocumentId,
+  type KnowledgeDocumentRef,
+} from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import KnowledgeNoteSettings from '../components/KnowledgeNoteSettings.vue';
 import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
@@ -347,7 +350,10 @@ const settingsOpen = ref(false);
 const notes = computed(() =>
   collection.notes.value.map((note) => ({
     ...note,
-    knowledgeDocumentId: note.documentId,
+    // The collection DTO keeps discovered ids unbranded on purpose (discovery
+    // never adopts). Runtime scans validate every `memoflow_id` marker before an
+    // id reaches this layer, so brand the id at the boundary that needs it.
+    knowledgeDocumentId: note.documentId as KnowledgeDocumentId | null,
   })),
 );
 const git = ref<LocalVaultGitChanges | null>(null);
