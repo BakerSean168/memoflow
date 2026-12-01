@@ -284,3 +284,17 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 本轮修复了可重复的空窗口启动配置问题，但未恢复可操作工作区；三项均不记通过。没有用 IPC 接受返回代替 UI 流式证据，也没有复用旧图声称新修复已通过。
 
 后置检查：docs-check、governance-check 均退出 0；格式终检 1 checked、0 different。PR CI 仍为交付门禁。
+
+## R9：显式 API 地址恢复后的三项补验
+
+基线 origin/main 29f9b8a65cb4c1d53b0ac38d13992437459c887a；分支 docs/1165-a12-r9-evidence。沿用 R8 desktop:serve、MEMOFLOW_API_URL=http://127.0.0.1:20210、独立 /tmp 服务 profile 与隔离测试 profile；未改产品代码或新增测试。共享预览连接拒绝，沿用 Electron 采集。
+
+前两轮均捕获原文 `Bootstrap import attempt 5/5 failed TypeError: Failed to fetch dynamically imported module: http://localhost:20220/src/renderer/bootstrap/auth.ts`；最终账号列表出现，但脚本此前检查控件时 body 为空，未进入工作区。第一轮失败后等待 06:58:50Z–07:01:07Z（137 秒），第二轮后等待 07:06:30Z–07:08:49Z（139 秒）。第三轮等待账号控件再操作，completed 与 interrupted 均进入工作区。抖动轮数为 2；没有把内部 5 次导入重试当作验收通过。
+
+| 项目                       | 结果 | 证据                                                                                                                                                         |
+| -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| completed 展开工具标签 pwd | 通过 | [活动组](./r9-tools-expanded.png)、[详情](./r9-interrupted-details.png)；文件名沿用旧脚本，但内容是 completed，日志 TOOLS/DETAILS 明确显示“已调用 pwd”与 pwd |
+| UI 选模型发送与逐帧流式    | 未验 | 第三轮选择 Fixture、填写正文后，ai-chat-send-message 仍 disabled，点击 3000ms 超时；未发出有效 UI 请求，无逐帧与结算证据，不能认定产品流式缺陷               |
+| interrupted 展开           | 通过 | [展开详情](./r9-interrupted-final.png)、[活动组](./r9-interrupted-tools-expanded.png)；由 interrupted 夹具建立历史并重选展开                                 |
+
+原始日志：[第一轮](./r9-logs/1165-r9-round1.log)、[第二轮](./r9-logs/1165-r9-round2.log)、[第三轮 completed 与 UI 按钮诊断](./r9-logs/1165-r9-round3.log)、[第三轮 interrupted](./r9-logs/1165-r9-round3-interrupted.log)、[等待时间](./r9-logs/1165-r9-waits.log)、[开发服务](./r9-logs/1165-r9-serve.log)。入口失败证据：[第一轮最终入口](./r9-workspace-retry-1.png)、[第二轮最终入口](./r9-interrupted-workspace-retry-2.png)。第三轮没有再出现 bootstrap 失败，不新增恢复轮。UI 流式缺口仍需后续确认发送条件后补验；历史夹具通过 IPC 启动不能替代 UI 发送。
