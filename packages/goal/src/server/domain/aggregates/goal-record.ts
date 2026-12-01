@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 /**
  * GoalRecord 受 Goal 聚合管理的记录实体
  *
@@ -192,7 +193,17 @@ export class GoalRecord extends Entity<GoalRecordId> {
     );
 
     const now = Date.now();
-    const id = params.id ?? GoalRecordId.generate();
+    const id =
+      params.id ??
+      (params.source
+        ? GoalRecordId.of(
+            derivePrefixedId('IGoalRecordId', [
+              params.identityId,
+              params.source.type,
+              params.source.id.trim(),
+            ]),
+          )
+        : GoalRecordId.generate());
 
     return new GoalRecord({
       id,

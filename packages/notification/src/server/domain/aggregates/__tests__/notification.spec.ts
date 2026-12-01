@@ -20,6 +20,10 @@ function createFact() {
 }
 
 describe('Notification Fact aggregate', () => {
+  it('converges independent cloud and desktop facts on their natural identity (#1127)', () => {
+    expect(createFact().id).toBe(createFact().id);
+  });
+
   it('creates an unread user-visible Fact with stable business identity', () => {
     const fact = createFact();
     expect(fact.workflowKey).toBe('task.deadline');

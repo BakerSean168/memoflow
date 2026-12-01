@@ -403,14 +403,12 @@ async function registerBusinessModules(
     calendarRepositories: calendarRepositorySet,
     schedulerRepositories: schedulerRepositorySet,
     handlerRegistry: scheduleOrchestrationModule.handlerRegistry,
-    // A Profile with no cloud access token has no cloud Scheduler peer, so the
-    // local scheduler host stays the executor for every execution domain.
+    // Account profiles keep their cloud executor while offline or refreshing auth.
+    // Token availability must never transfer ownership of replicated cloud work.
     hasCloudExecutor: async () => {
-      try {
-        return (await getCloudAccessToken()) !== null;
-      } catch {
-        return false;
-      }
+      const profile = await mainRuntime?.profileRuntimeManager.getActiveProfileDescriptor();
+      // Unknown ownership fails closed until profile activation finishes.
+      return profile?.profileKind !== 'local';
     },
     shouldExecuteIdentity: (candidateIdentityId) => {
       const identityId = mainRuntime?.profileRuntimeManager.getCurrentIdentityId() ?? null;

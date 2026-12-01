@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type {
   NotificationPreferenceServerDTO,
   NotificationPreferenceClientDTO,
@@ -133,7 +134,9 @@ export class NotificationPreference extends AggregateRoot<NotificationPreference
   static create(params: { identityId: IdentityId }): NotificationPreference {
     const now = new Date();
     return new NotificationPreference({
-      id: NotificationPreferenceId.of(NotificationPreferenceId.generate()),
+      id: NotificationPreferenceId.of(
+        derivePrefixedId('INotificationPreferenceId', [params.identityId]),
+      ),
       identityId: params.identityId,
       globalChannels: new Map(),
       workflowOverrides: new Map(),

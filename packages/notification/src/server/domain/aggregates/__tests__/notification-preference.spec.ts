@@ -7,6 +7,12 @@ import { QuietHours } from '../../value-objects/quiet-hours';
 const identityId = 'identity-pref' as never;
 
 describe('NotificationPreference aggregate', () => {
+  it('uses the same preference id on independent hosts (#1127)', () => {
+    expect(NotificationPreference.create({ identityId }).id).toBe(
+      NotificationPreference.create({ identityId }).id,
+    );
+  });
+
   it('starts with no user overrides so workflow defaults remain authoritative', () => {
     const pref = NotificationPreference.create({ identityId });
     expect(pref.globalChannels.size).toBe(0);

@@ -237,12 +237,8 @@ describe('ScheduledInvocationQueue canonical runtime', () => {
       runAt: 1_000 as ScheduledInvocation['runAt'],
       observability: { name: 'Routine', tags: ['routine', 'execution-domain:cloud'] },
     });
-    let status: 'pending' | 'running' = 'pending';
-    const claimAndStart = vi.fn(async () => {
-      if (status !== 'pending') return null;
-      status = 'running';
-      return claim(item, 1);
-    });
+    // Each host sees a stale pending copy; no shared CAS can hide double execution.
+    const claimAndStart = vi.fn(async () => claim(item, 1));
     const repo = {
       recoverExpiredClaims: vi.fn().mockResolvedValue(0),
       findRunnable: vi.fn().mockResolvedValue([item]),
@@ -276,6 +272,7 @@ describe('ScheduledInvocationQueue canonical runtime', () => {
       },
       timer: desktopTimer,
       executionDomain: 'local',
+      hasPeerExecutor: async () => true,
     });
 
     await cloud.start();

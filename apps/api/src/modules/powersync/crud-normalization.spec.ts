@@ -1,3 +1,4 @@
+import { InvocationAttempt } from '../../../../../packages/scheduler/src/server/domain/entities/invocation-attempt';
 import { executeCrudBatch } from './crud-executor.js';
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeCrudData } from './crud-normalization';
@@ -400,6 +401,51 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     };
   }
 
+  it('converges independent cloud/desktop attempt 1 PUTs and replay without errors (#1127)', async () => {
+    const start = (workerId: string) =>
+      InvocationAttempt.start({
+        identityId: 'identity-1',
+        invocationId: 'invocation-1',
+        attemptNumber: 1,
+        workerId,
+      }).toState();
+    const cloud = start('cloud');
+    const desktop = start('desktop');
+    const rows = new Map<string, Record<string, unknown>>([[cloud.id, cloud]]);
+    const invocationAttempt = {
+      findFirst: vi.fn(async () => ({ id: cloud.id })),
+      update: vi.fn(
+        async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+          rows.set(where.id, { ...rows.get(where.id), ...data });
+        },
+      ),
+      upsert: vi.fn(async () => {
+        throw new Error('duplicate insert');
+      }),
+    };
+    const db = {
+      $transaction: async <T>(
+        work: (tx: { invocationAttempt: typeof invocationAttempt }) => Promise<T>,
+      ) => work({ invocationAttempt }),
+    };
+    const batch = [
+      {
+        ops: [
+          {
+            op: 'PUT' as const,
+            type: 'invocation_attempts',
+            id: desktop.id,
+            data: { ...attemptData, attempt_number: 1 },
+          },
+        ],
+      },
+    ];
+    await executeCrudBatch(db, 'identity-1', batch);
+    await executeCrudBatch(db, 'identity-1', batch);
+    expect(desktop.id).toBe(cloud.id);
+    expect(rows.size).toBe(1);
+    expect(invocationAttempt.upsert).not.toHaveBeenCalled();
+  });
   it('merges an attempt with a different id onto the existing natural-key row', async () => {
     const invocationAttempt = attemptDelegate('server-attempt');
     const db = {

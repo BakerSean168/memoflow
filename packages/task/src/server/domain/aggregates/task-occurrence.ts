@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { Instant, Ymd } from '@memoflow/shared-primitives';
 import type {
   ChecklistItemDefinitionDTO,
@@ -449,7 +450,15 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     );
 
     return new TaskOccurrence({
-      id: TaskOccurrenceId.generate(),
+      id: TaskOccurrenceId.of(
+        derivePrefixedId('ITaskOccurrenceId', [
+          String(params.planId),
+          buildTaskOccurrenceOccurrenceKeyFromDate(
+            String(params.planId),
+            params.scheduleSnapshot.date,
+          ),
+        ]),
+      ),
       planId: params.planId,
       identityId: params.identityId,
       occurrenceKey: buildTaskOccurrenceOccurrenceKeyFromDate(

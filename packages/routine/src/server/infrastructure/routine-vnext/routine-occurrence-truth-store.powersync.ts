@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import {
   ROUTINE_INTERACTION_ACTIONS,
@@ -453,7 +454,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         }
       }
 
-      const id = `RoutineInteraction_${randomUUID()}`;
+      const id = derivePrefixedId('RoutineInteraction', [input.identityId, idempotencyKey]);
       await tx.execute(
         `INSERT INTO routine_interactions (
            id, idempotency_key, identity_id, routine_id, occurrence_key, action,
