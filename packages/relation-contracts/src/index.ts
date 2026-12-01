@@ -7,6 +7,7 @@ import type { Result } from '@memoflow/transport-contracts/result';
 import {
   KnowledgeDocumentIdSchema,
   KnowledgeDocumentRefSchema,
+  KnowledgeNoteBindingCandidateSchema,
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
 
@@ -85,34 +86,18 @@ export type GoalKnowledgeDocumentRef = KnowledgeDocumentRef;
 
 /**
  * One command binds a discovered Vault note to a Goal: the candidate carries the
- * bytes the UI observed, and Main owns the identity marker write.
+ * bytes the UI observed, and Main owns the identity marker write. The candidate
+ * shape lives in repository contracts, which owns path identity.
  */
-export const GoalKnowledgeNoteCandidateSchema = z
-  .object({
-    bindingId: z.string().min(1).max(200),
-    relativePath: z
-      .string()
-      .min(1)
-      .max(1024)
-      .refine((value) => !value.startsWith('/') && !/^[A-Za-z]:/.test(value.replace(/\\/g, '/')), {
-        message: 'Note path must be relative to the Vault root',
-      })
-      .refine((value) => !value.split(/[\\/]/).includes('..'), {
-        message: 'Note path cannot contain traversal segments',
-      })
-      .refine((value) => value.toLowerCase().endsWith('.md'), {
-        message: 'Knowledge notes must use the .md extension',
-      }),
-    contentHash: z.string().regex(/^[0-9a-f]{64}$/i),
-    documentId: KnowledgeDocumentIdSchema.optional(),
-  })
-  .strict();
-export type GoalKnowledgeNoteCandidate = z.infer<typeof GoalKnowledgeNoteCandidateSchema>;
+export {
+  KnowledgeNoteBindingCandidateSchema as GoalKnowledgeNoteCandidateSchema,
+  type KnowledgeNoteBindingCandidate as GoalKnowledgeNoteCandidate,
+} from '@memoflow/repository-contracts';
 
 export const BindGoalKnowledgeNoteReqSchema = z
   .object({
     goalId: brandedId<GoalId>(),
-    candidate: GoalKnowledgeNoteCandidateSchema,
+    candidate: KnowledgeNoteBindingCandidateSchema,
     requestId: z.string().trim().min(1).max(200),
   })
   .strict();

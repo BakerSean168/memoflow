@@ -148,3 +148,19 @@ export const EnsureStableDocumentIdentityResSchema = z
     created: z.boolean(),
   })
   .strict();
+
+/**
+ * A candidate is the repository layer's observation of a discovered note
+ * (binding id, Vault-relative path, content hash, optional resolved document id).
+ * Relation owns only the resolved KnowledgeDocumentId it persists; path identity
+ * never crosses into the relation contracts.
+ */
+export const KnowledgeNoteBindingCandidateSchema = z
+  .object({
+    bindingId: z.string().min(1).max(200),
+    relativePath: vaultRelativeMarkdownPath,
+    contentHash: z.string().regex(/^[0-9a-f]{64}$/i),
+    documentId: KnowledgeDocumentIdSchema.optional(),
+  })
+  .strict();
+export type KnowledgeNoteBindingCandidate = z.infer<typeof KnowledgeNoteBindingCandidateSchema>;
