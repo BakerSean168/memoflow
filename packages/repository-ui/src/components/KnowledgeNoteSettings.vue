@@ -7,27 +7,17 @@
     <p class="break-all text-xs text-muted-foreground">{{ rootPath }}</p>
     <label class="block text-sm"
       >{{ t('repository.collection.included') }}
-      <textarea
-        v-model="included"
-        class="mt-1 block w-full rounded border bg-background p-2"
-        rows="4"
-        :disabled="busy"
-      />
+      <Textarea v-model="included" class="mt-1" rows="4" :disabled="busy" />
     </label>
     <p class="text-xs text-muted-foreground">{{ t('repository.collection.pathHint') }}</p>
     <label class="block text-sm"
       >{{ t('repository.collection.excluded') }}
-      <input
-        :value="protectedNames.join(', ')"
+      <Input
+        :model-value="protectedNames.join(', ')"
         disabled
-        class="my-1 block w-full rounded border bg-muted p-2 text-muted-foreground"
+        class="my-1 bg-muted text-muted-foreground"
       />
-      <textarea
-        v-model="excluded"
-        class="block w-full rounded border bg-background p-2"
-        rows="3"
-        :disabled="busy"
-      />
+      <Textarea v-model="excluded" rows="3" :disabled="busy" />
     </label>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
     <div class="flex gap-2">
@@ -42,7 +32,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { Button, Input, Textarea } from '@memoflow/ui-vue-shadcn';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type { KnowledgeNoteCollectionSettings } from '@memoflow/repository-contracts';
 import { repositoryUiHost } from '../repository-ui-host';
