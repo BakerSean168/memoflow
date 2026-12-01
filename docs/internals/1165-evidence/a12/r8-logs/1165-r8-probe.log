@@ -1,0 +1,147 @@
+STDOUT 2026-12-01T06:46:12.375Z [[32minfo[39m] [IdentityReset]: Identity reset executed {"removedCount":0}
+2026-12-01T06:46:12.376Z [[32minfo[39m] [DesktopMain]: One-shot identity reset applied {"removedCount":0}
+
+STDOUT [Shell] ProfileRegistry initialized
+
+STDOUT 2026-12-01T06:46:12.380Z [[32minfo[39m] [DesktopMain]: Desktop Update shell runtime initialized {"owner":"unsupported","ownershipReason":"development-build","state":"disabled"}
+
+STDOUT [MemoryMonitor] Starting memory monitoring...
+
+STDOUT [MemoryMonitor] IPC handlers registered
+
+STDOUT [IpcCache] Management IPC handlers registered
+
+STDOUT [Shell] Shell runtime initialized in 7.70ms
+
+STDOUT 2026-12-01T06:46:12.381Z [[32minfo[39m] [WindowManager]: Creating Profile Access window 
+
+STDOUT [icons] Resolved window icon path {
+  iconPath: '/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/packages/assets/dist/images/logos/MemoFlow-512.png',
+  exists: true,
+  isPackaged: false,
+  platform: 'linux'
+}
+
+STDOUT [Lifecycle] Desktop Profile access initialized
+
+STDOUT [Desktop Features] Initializing via CapabilityRegistry...
+
+STDOUT [icons] Resolved native image {
+  label: 'tray',
+  iconPath: '/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/packages/assets/dist/images/logos/MemoFlow-32.png',
+  exists: true,
+  empty: false,
+  width: 32,
+  height: 32,
+  appPath: '/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/apps/desktop/dist-electron',
+  execPath: '/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/node_modules/electron/dist/electron',
+  isPackaged: false,
+  platform: 'linux'
+}
+
+STDOUT [Desktop Features] Capability registry initialized
+
+STDOUT [Lifecycle] Notification capability initialized
+
+STDOUT [Lifecycle] System IPC handlers registered
+
+STDOUT [Lifecycle] Desktop features initialized
+
+STDOUT 2026-12-01T06:46:12.897Z [[31merror[39m] [WindowManager]: Window failed to load content {"error":{"windowType":"profile-access","errorCode":-102,"errorDescription":"ERR_CONNECTION_REFUSED","validatedURL":"http://localhost:20220/#/profile-access"}}
+
+STDERR (node:137347) electron: Failed to load URL: http://localhost:20220/#/profile-access with error: ERR_CONNECTION_REFUSED
+(Use `electron --trace-warnings ...` to show where the warning was created)
+
+STDOUT 2026-12-01T06:46:12.911Z [[31merror[39m] [WindowManager]: Failed to load dev URL {"error":{"route":"/profile-access","url":"http://localhost:20220#/profile-access","error":{"name":"Error","message":"ERR_CONNECTION_REFUSED (-102) loading 'http://localhost:20220/#/profile-access'","stack":"Error: ERR_CONNECTION_REFUSED (-102) loading 'http://localhost:20220/#/profile-access'\n    at rejectAndCleanup (node:electron/js2c/browser_init:1:96591)\n    at WebContents.finishListener (node:electron/js2c/browser_init:1:96753)\n    at WebContents.emit (node:events:526:24)"}}}
+
+STDERR (electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+
+STDOUT 2026-12-01T06:46:12.913Z [[32minfo[39m] [WindowManager]: Renderer console message %cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security
+  Policy set or a policy with "unsafe-eval" enabled. This exposes users of
+  this app to unnecessary security risks.
+
+For more information and help, consult
+https://electronjs.org/docs/tutorial/security.
+This warning will not show up
+once the app is packaged. {"windowType":"profile-access","line":1,"sourceId":"node:electron/js2c/renderer_init"}
+
+STDOUT 2026-12-01T06:46:13.167Z [[32minfo[39m] [WindowManager]: Profile Access window shown 
+
+STDERR [137392:1201/144613.172222:ERROR:gpu/command_buffer/service/context_group.cc:140] ContextResult::kFatalFailure: WebGL1 blocklisted
+
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STATE {
+  ready: true,
+  windows: [ { url: 'http://localhost:20220/#/profile-access', visible: true } ],
+  env: {
+    DISPLAY: ':0',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
+    WAYLAND_DISPLAY: undefined
+  }
+}
+STDOUT [Lifecycle] Cleaning up before quit...
+
+STDOUT 2026-12-01T06:46:41.168Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown cleanup acquired {"reason":"normal-quit"}
+
+STDOUT 2026-12-01T06:46:41.168Z [[32minfo[39m] [DesktopMainRuntime]: Disposing DesktopMainRuntime... {"preserveDesktopUpdateForHandoff":false}
+
+STDOUT 2026-12-01T06:46:41.169Z [[32minfo[39m] [DesktopMainRuntime]: DesktopMainRuntime disposed 
+
+STDOUT 2026-12-01T06:46:41.169Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown cleanup settled {"reason":"normal-quit","status":"completed"}
+
+STDOUT 2026-12-01T06:46:41.170Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown terminal exit authorized {"reason":"normal-quit"}
+[Lifecycle] Cleanup completed, quitting...
+
+STDERR Waiting for the debugger to disconnect...
+
+EXIT 0 null
