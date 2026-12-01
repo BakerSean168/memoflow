@@ -86,6 +86,7 @@ const ITEM_NAME_ALIASES: Record<string, string> = {
 
 const toolName = computed(() => {
   const entry = props.entry;
+  if (command.value.trim()) return command.value.trim();
   if (entry.toolTitle?.trim()) return entry.toolTitle.trim();
   const name = entry.label?.trim() ?? '';
   const itemKey = entry.itemType
