@@ -230,3 +230,27 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 ### R6 截图索引
 
 本轮没有生成 r6- 截图：所有尝试均在取得窗口前失败。第三条正文完整截图与 interrupted 展开截图仍缺失；不以旧截图冒充本轮补采。继承工具证据：[r5-completed-details.png](./r5-completed-details.png)。
+
+## R7：工具命令透传修复与补验
+
+基线 origin/main 0057336f8d2e4ea8edd8503094ea60c2619a2f99；分支 fix/1165-a12-tool-label。
+
+### 断点与修复
+
+原始 completed/interrupted NDJSON 的 commandExecution 含 command=pwd 及 commandActions[].command=pwd。第一个丢失点在 CodexDriver.nativeItemDetail：kind=command 被转成 {kind:tool,name:commandExecution}，没有保留 command。local-agent-runtime 的 item 投影与事件持久化透传 detail；ChatItem 的 nativeItems 因而只能携带该通用 tool detail。chat-items-to-timeline 的 detailCommand 仅接收 kind=command，因此 entry.command 为空，逻辑层退回通用标签。AIWorkEntryRow 的 toolName 同时未读取已有 entry.command，是第二个呈现断点。
+
+本轮新增有界 command detail 契约并从驱动保留公开 command 字段，让既有适配器透传 entry.command；行组件优先将命令作为工具名称，沿用 MemoFlow 的状态文案。对照本地 T3 固定 59c38681 的 MessagesTimeline.logic.ts 158–164、258–277 及 packages/client-runtime/src/work-log/commandLabel.ts：上游以 entry.command 优先生成标签。本轮修复优先级和数据缺口；未引入上游完整 shell wrapper 解析器，因此复杂 shell 包装命令的显示简化不在本轮验证范围。
+
+### Electron 补验结果
+
+沿用 /tmp/1165-r6-completed.cjs 与 interrupted.cjs 派生 R7 脚本，使用隔离 /tmp profile、原 Electron IPC 回放通道。首次 completed 启动及恢复一均窗口列表 []，读取 screenshot 报 TypeError。恢复二尝试 interrupted；原始输出留在 /tmp/1165-r7-retry2.log。两轮恢复后停止，不把启动失败视为产品验证通过。
+
+| 项目                   | 结果 | 证据与缺口                                           |
+| ---------------------- | ---- | ---------------------------------------------------- |
+| completed 工具标签 pwd | 未验 | 窗口获取失败，无本轮截图；驱动回归已断言 command=pwd |
+| UI 发送与逐帧流式      | 未验 | 未进入工作区，未选择模型或发出 UI 请求，无逐帧事件   |
+| interrupted 展开       | 未验 | 恢复尝试未取得可操作工作区，无展开截图               |
+
+驱动最近测试：25 passed、1 expected fail（26），单 worker。没有新增测试文件；architecture-review-registry.json 没有 codex-driver.spec.ts 条目，无对应 hash 可更新。此次代码修复不能替代 Electron 呈现验收，三项仍需可用窗口补证。
+
+后置检查：docs-check、governance-check 通过。pnpm check:changed 退出 1：goal-ui:test 的 GoalRecordDialog 提交生命周期断言，以及 setting-ui:test / setting-ui:test:contract 的 AISettings 状态与断开确认断言失败。未认定这些失败的根因，未修改无关模块；完整日志 /tmp/1165-r7-changed.log，Nx run https://nx.app/runs/olvrlvHvDd。相关类型检查未报告错误，不能把整次 changed 检查记为通过。

@@ -68,6 +68,7 @@ export type NativeItemStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 export type NativeItemDetail =
   | { kind: 'search'; query?: string; resultCount: number; truncated?: boolean }
   | { kind: 'tool'; name: string; truncated?: boolean }
+  | { kind: 'command'; command: string }
   | { kind: 'file'; changeCount?: number; truncated?: boolean };
 export interface NativeAgentItem {
   itemId: string;
@@ -241,8 +242,11 @@ function nativeItemDetail(
   }
   if (kind === 'mcp_tool')
     return { kind: 'tool', name: safeToolIdentifier(item.tool as string) ?? 'mcpToolCall' };
-  // A command's raw text can carry secrets, so only its structured kind is public.
-  if (kind === 'command') return { kind: 'tool', name: 'commandExecution' };
+  // Codex's public command line is the work-log label, as in T3 Code.
+  if (kind === 'command') {
+    const command = boundedText(item.command);
+    return command ? { kind: 'command', command } : { kind: 'tool', name: 'commandExecution' };
+  }
   if (kind === 'file_change') {
     const changes = Array.isArray(item.changes) ? item.changes : undefined;
     return {

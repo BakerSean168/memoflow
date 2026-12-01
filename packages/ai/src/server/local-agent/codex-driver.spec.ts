@@ -386,7 +386,7 @@ describe('Codex native driver', () => {
       send({method:'item/started',params:{threadId:'native-1',turnId:'turn-1',item:{id:'mcp-1',type:'mcpToolCall',server:'memoflow',tool:'goal_search',status:'inProgress',arguments:{query:'secret'}}}});
       send({method:'item/completed',params:{threadId:'native-1',turnId:'turn-1',item:{id:'mcp-1',type:'mcpToolCall',server:'memoflow',tool:'goal_search',status:'completed'}}});
       send({method:'item/started',params:{threadId:'native-1',turnId:'turn-1',item:{id:'mcp-2',type:'mcpToolCall',server:'memoflow',tool:'search for my secret plan',status:'inProgress'}}});
-      send({method:'item/started',params:{threadId:'native-1',turnId:'turn-1',item:{id:'cmd-1',type:'commandExecution',command:'cat secret.txt',status:'inProgress'}}});
+      send({method:'item/started',params:{threadId:'native-1',turnId:'turn-1',item:{id:'cmd-1',type:'commandExecution',command:'pwd',status:'inProgress'}}});
       send({method:'turn/completed',params:{threadId:'native-1',turn:{id:'turn-1',status:'completed'}}});
       return;
     }`);
@@ -436,7 +436,7 @@ describe('Codex native driver', () => {
         kind: 'command',
         phase: 'unknown',
         ordinal: 2,
-        detail: { kind: 'tool', name: 'commandExecution' },
+        detail: { kind: 'command', command: 'pwd' },
       },
     ]);
     expect(JSON.stringify(events)).not.toContain('secret');

@@ -430,6 +430,12 @@ export type AssistantToolDetail = z.infer<typeof AssistantToolDetailSchema>;
  * only a sanitized provider kind: a search query, a tool name, or a file count.
  */
 export const AssistantRuntimeItemDetailSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('command'),
+      command: z.string().min(1).max(ASSISTANT_TOOL_DETAIL_MAX_TEXT),
+    })
+    .strict(),
   /** A native web search: the provider-authored query and how many hits came back. */
   z
     .object({
