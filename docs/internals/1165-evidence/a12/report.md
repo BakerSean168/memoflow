@@ -203,3 +203,30 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 - [r5-completed-details.png](./r5-completed-details.png)：正文及工具详情；第三条正文底部裁切。
 - [r5-ui-send.png](./r5-ui-send.png)：Fixture 输入尝试，未有效发送。
 - [r5-workspace-retry-1.png](./r5-workspace-retry-1.png)：第一次恢复采集最终工作区。
+
+## 第六次尝试（R6）
+
+从 origin/main 的 82f92fdd78190e87bf7876ef09b032eac6766fbc 新建 docs/1165-p4-electron-acceptance-r6。先诊断，再尝试补采；未改生产代码或新增测试。
+
+### 诊断
+
+完整读取 t3-reasoning-completed.ndjson 与 t3-reasoning-interrupted.ndjson：工具条目均有 `commandExecution.command: "pwd"`，且 `commandActions` 含 `command: "pwd"`。因此夹具本身有具体命令名，不能把 R5 的通用 command 标签解释为数据缺失。继承 R5 展开截图的“不符”结论，未重复采集工具项。
+
+发送条件链：AIFooterComposerPrimaryActions 的 disabled 为 !canSubmit；AIFooterComposer 要求非 loading、canSend 且有正文或附件。useAIChatView 还要求无聊天加载、附件接收、Goal 加载/恢复/人工交接；local_agent 分支的 useLocalAssistantChoices.canSend 要求连接启用且所选 modelId 在模型列表中。普通模型分支要求模型选择完成、selectedModel 存在及目录模型 ready。代码没有 fixture/回放会话按设计禁发的条件。临时驱动 model/list 返回 id=model、displayName=Fixture；仅选中显示名称不能证明运行时所有条件满足。因本轮入口失败，未取得运行时条件值，R5 disabled:true 的具体根因仍未确认，未强行发送。
+
+### 补采路径与上限
+
+核对 /tmp/1165-r5-interrupted.cjs、/tmp/1165-r3-interrupted-fixture 和 /tmp/1165-r2-fixture 后派生 /tmp/1165-r6-* 脚本，计划以更高视口补齐第三条正文和 interrupted 展开。开发服务 20220 端口在监听。共享 preview_status 初始 available:false，preview_open 可打开开发网页，但该入口不能替代 Electron IPC 回放，已关闭该预览标签。
+
+首次 Electron 启动窗口列表为 `[]`，原文 `TypeError: Cannot read properties of undefined (reading 'screenshot')`。间隔 30 秒后第一次恢复尝试 interrupted，仍为相同错误；再间隔 30 秒，第二次恢复尝试 completed，额外设置独立 XDG_CONFIG_HOME=/tmp/memoflow-1165-r6-config 排除配置争用，仍为相同错误。两次恢复额度耗尽，停止重启。三次进程均退出 1，没有进入工作区，不能认定为产品缺陷，也不能宣称补采成功。原始日志在 /tmp/1165-r6-completed.log、/tmp/1165-r6-retry1.log、/tmp/1165-r6-retry2.log。
+
+| 判据                               | 结论 | 证据与缺口                                                                              |
+| ---------------------------------- | ---- | --------------------------------------------------------------------------------------- |
+| reasoning 正文按 summaryIndex 分段 | 未验 | 继承 R5 三条独立正文可见；第三条完整未裁切截图未取得                                    |
+| 工具具体命令的人类可读标签         | 不符 | 夹具明确含 pwd；R5 展开仍显示通用 command/commandExecution，见 r5-completed-details.png |
+| interrupted 展开                   | 未验 | 本轮窗口列表为空，未取得展开截图                                                        |
+| UI 发送逐帧、结算、重开历史        | 未验 | 代码允许满足条件后发送，但实际禁用根因未确认；无有效 UI 发送与事件序列                  |
+
+### R6 截图索引
+
+本轮没有生成 r6- 截图：所有尝试均在取得窗口前失败。第三条正文完整截图与 interrupted 展开截图仍缺失；不以旧截图冒充本轮补采。继承工具证据：[r5-completed-details.png](./r5-completed-details.png)。
