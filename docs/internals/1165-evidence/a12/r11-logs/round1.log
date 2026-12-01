@@ -1,0 +1,15 @@
+[
+  'devtools://devtools/bundled/devtools_app.html?remoteBase=https://chrome-devtools-frontend.appspot.com/serve_file/@a2a39e9d73ee31821289f871b319aa572faef0de/&can_dock=&toolbarColor=rgba(223,223,223,1)&textColor=rgba(0,0,0,1)&experiments=true',
+  'http://localhost:20220/#/profile-access'
+]
+RENDERER [DesktopRenderer] Bootstrap import attempt 5/5 failed TypeError: Failed to fetch dynamically imported module: http://localhost:20220/src/renderer/bootstrap/auth.ts
+RENDERER %cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security
+  Policy set or a policy with "unsafe-eval" enabled. This exposes users of
+  this app to unnecessary security risks.
+
+For more information and help, consult
+https://electronjs.org/docs/tutorial/security.
+This warning will not show up
+once the app is packaged.
+GATE 
+RESULT chrome-error://chromewebdata/ 
