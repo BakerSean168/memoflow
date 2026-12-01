@@ -25,6 +25,7 @@ function message(
     text?: string;
     streaming?: boolean;
     updatedAtSecond?: number;
+    attachments?: readonly unknown[];
   } = {},
 ): TimelineEntry {
   const time = (value: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, value)).toISOString();
@@ -34,6 +35,7 @@ function message(
     text: options.text ?? id,
     runId: options.runId === undefined ? 'turn-1' : options.runId,
     ...(options.inputIntent ? { inputIntent: options.inputIntent } : {}),
+    ...(options.attachments ? { attachments: options.attachments } : {}),
     createdAt: time(second),
     updatedAt: time(options.updatedAtSecond ?? second),
     streaming: options.streaming ?? false,
@@ -517,5 +519,72 @@ describe('deriveMessagesTimelineRows', () => {
     });
     expect(streamingReply.at(-1)?.id).toBe('assistant');
     expect(streamingReply.some((row) => row.kind === 'thinking')).toBe(false);
+  });
+
+  // Upstream `isCompactionCommandMessage` only accepts a bare, attachment-free user `/compact`.
+  const deriveWithPrompt = (prompt: TimelineEntry) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: [prompt],
+      latestRun: {
+        runId: 'turn-1',
+        status: 'completed',
+        startedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0)).toISOString(),
+        completedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 10)).toISOString(),
+      },
+      isWorking: false,
+      activeTurnStartedAt: null,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+
+  it('treats a bare user /compact prompt as the compaction itself', () => {
+    const rows = deriveWithPrompt(message('compact-prompt', 0, 'user', { text: '/compact' }));
+
+    expect(rows.some((row) => row.kind === 'context-compaction')).toBe(true);
+    expect(rows.some((row) => row.kind === 'message' && row.id === 'compact-prompt')).toBe(false);
+  });
+
+  it('keeps a /compact prompt with trailing arguments as a normal message', () => {
+    const rows = deriveWithPrompt(message('compact-args', 0, 'user', { text: '/compact explain' }));
+
+    expect(rows.some((row) => row.kind === 'context-compaction')).toBe(false);
+    expect(
+      rows.some(
+        (row) =>
+          row.kind === 'message' &&
+          row.id === 'compact-args' &&
+          row.message.text === '/compact explain',
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps an assistant /compact text as a normal message', () => {
+    const rows = deriveWithPrompt(
+      message('compact-assistant', 0, 'assistant', { text: '/compact' }),
+    );
+
+    expect(rows.some((row) => row.kind === 'context-compaction')).toBe(false);
+    expect(
+      rows.some(
+        (row) =>
+          row.kind === 'message' &&
+          row.id === 'compact-assistant' &&
+          row.message.role === 'assistant',
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps a /compact prompt with attachments as a normal message', () => {
+    const rows = deriveWithPrompt(
+      message('compact-attachment', 0, 'user', {
+        text: '/compact',
+        attachments: [{ id: 'attachment-1' }],
+      }),
+    );
+
+    expect(rows.some((row) => row.kind === 'context-compaction')).toBe(false);
+    expect(rows.some((row) => row.kind === 'message' && row.id === 'compact-attachment')).toBe(
+      true,
+    );
   });
 });

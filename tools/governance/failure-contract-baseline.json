@@ -11,15 +11,6 @@
       "reason": "Internal developer surface: error-boundary crash formatting (formatError) displays the underlying crash message to aid in-app diagnostics. NOT a public operation failure; deliberately retained.",
       "status": "permanent"
     },
-    "82ab2fb306a899f7acf8": {
-      "ruleId": "FAILURE_MESSAGE_BRANCH",
-      "file": "packages/ai-ui/src/t3-parity/messages-timeline.logic.ts",
-      "snippet": "/^\\/compact\\b/i.test(message.text.trim())",
-      "owner": "t3-parity-port",
-      "kind": "permitted",
-      "reason": "Ported T3 MessagesTimeline.logic.ts projection logic (fixed SHA 59c38681, #1165): message-equality/compaction branches are upstream row-identity/comparison logic, not MemoFlow failure paths; deliberately retained as a faithful port.",
-      "status": "permanent"
-    },
     "1e9755450d811297aef9": {
       "ruleId": "FAILURE_MESSAGE_BRANCH",
       "file": "packages/ai-ui/src/t3-parity/messages-timeline.logic.ts",

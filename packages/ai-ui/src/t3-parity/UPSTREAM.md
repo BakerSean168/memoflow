@@ -3,7 +3,7 @@
 - Upstream: https://github.com/pingdotgg/t3code
 - Fixed revision: `59c38681cac474c9e627559c501ee8d7d59e6ed5`
 - Ported files:
-  - `apps/web/src/components/chat/MessagesTimeline.logic.ts` → `./MessagesTimeline.logic.ts`
+  - `apps/web/src/components/chat/MessagesTimeline.logic.ts` → `./messages-timeline.logic.ts`
   - `apps/web/src/components/chat/MessagesTimeline.logic.test.ts` → `./MessagesTimeline.logic.parity.spec.ts`
   - `apps/web/src/components/chat/MessagesTimeline.active-tools.test.ts` → `./MessagesTimeline.active-tools.parity.spec.ts`
 - Source hashes (provided with #1165 P3 slice A, verified before editing):

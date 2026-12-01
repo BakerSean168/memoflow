@@ -29,6 +29,8 @@ export interface ChatMessage {
   inputIntent?: TimelineInputIntent;
   /** T3 uses attribution to fold messages sent by another agent. */
   attribution?: unknown | null;
+  /** A compaction command is only recognised on a bare, attachment-free prompt. */
+  attachments?: readonly unknown[];
 }
 
 export type WorkItemType =
