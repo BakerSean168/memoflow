@@ -56,6 +56,13 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.activatedAt instanceof Date ? input.activatedAt.getTime() : Number(input.activatedAt);
   if (!Number.isFinite(activatedAtMs)) return null;
 
+  // An unresolved occurrence owns the reminder across anchor changes, including
+  // completion facts synced from another host. Do not arm a second occurrence
+  // merely because last-satisfied selected a different anchor revision.
+  if (input.occurrences.some((occurrence) => occurrence.resolutionState === 'Open')) {
+    return null;
+  }
+
   const satisfied = [...input.occurrences]
     .filter(
       (occurrence) =>
@@ -87,10 +94,6 @@ export function computeDurableElapsedNextOccurrence(input: {
       } => entry.generation != null && entry.occurrence.occurrenceKey.startsWith(prefix),
     )
     .sort((a, b) => b.generation - a.generation);
-
-  if (matching.some((entry) => entry.occurrence.resolutionState === 'Open')) {
-    return null;
-  }
 
   const latestResolvedAt = matching
     .map((entry) => entry.occurrence.resolvedAt)

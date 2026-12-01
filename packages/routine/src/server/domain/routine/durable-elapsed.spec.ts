@@ -124,6 +124,46 @@ describe('computeDurableElapsedNextOccurrence', () => {
     ).toBeNull();
   });
 
+  it.each(['activation', 'satisfied'])(
+    'blocks a new satisfied anchor while an occurrence on the %s anchor is open',
+    (anchor) => {
+      const trigger = createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' });
+      if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler trigger');
+      const resolvedAt = activatedAt + 120_000;
+      const open = {
+        occurrenceKey: `routine:move:elapsed:${anchor}-${activatedAt}:1`,
+        sourceRevision: '1',
+        resolutionState: 'Open' as const,
+        resolvedAt: null,
+      };
+      const satisfied = {
+        occurrenceKey: 'routine:move:elapsed:other:1',
+        sourceRevision: '1',
+        resolutionState: 'Satisfied' as const,
+        resolvedAt,
+      };
+      expect(
+        computeDurableElapsedNextOccurrence({
+          routineId: 'move',
+          trigger,
+          activatedAt,
+          occurrences: [open, satisfied],
+        }),
+      ).toBeNull();
+      expect(
+        computeDurableElapsedNextOccurrence({
+          routineId: 'move',
+          trigger,
+          activatedAt,
+          occurrences: [{ ...open, resolutionState: 'Expired', resolvedAt }, satisfied],
+        }),
+      ).toMatchObject({
+        occurrenceKey: `routine:move:elapsed:satisfied-${resolvedAt}:1`,
+        dueAt: resolvedAt + 60_000,
+      });
+    },
+  );
+
   it('skips already-past routine-activation boundaries after a late resolution', () => {
     const trigger = createElapsedTrigger({
       durationMs: 50 * 60_000,

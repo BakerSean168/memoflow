@@ -354,6 +354,39 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
     });
   });
 
+  it('does not project a new satisfied anchor over an unresolved activation occurrence', async () => {
+    const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
+    const resolvedAt = activatedAt + 60_000;
+    const source = createSource(
+      createReader({
+        snapshot: {
+          definition: buildFixtureFRoutine({
+            trigger: createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' }),
+            activatedAt: new Date(activatedAt),
+          }),
+          durableProfileGateOpen: true,
+          elapsedOccurrences: [
+            {
+              occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:activation-${activatedAt}:1`,
+              sourceRevision: String(FIXTURE_F.version),
+              resolutionState: 'Open',
+              resolvedAt: null,
+            },
+            {
+              occurrenceKey: 'completed-on-another-host',
+              sourceRevision: String(FIXTURE_F.version),
+              resolutionState: 'Satisfied',
+              resolvedAt,
+            },
+          ],
+        },
+      }),
+    );
+    expect(
+      (await source.buildRoutinePlan(FIXTURE_F.routineId, FIXTURE_F.identityId)).desired,
+    ).toEqual([]);
+  });
+
   it('projects nothing when the snapshot is missing', async () => {
     const source = createSource(createReader({ snapshot: null }));
     const plan = await source.buildRoutinePlan(FIXTURE_F.routineId, FIXTURE_F.identityId);
