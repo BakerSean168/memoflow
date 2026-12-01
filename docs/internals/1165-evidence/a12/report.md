@@ -318,3 +318,29 @@ R9 在进入工作区之后通过 IPC save_connection 新增连接，随后直�
 UI 选择 Fixture、填写正文、点击发送通过。[发送前状态截图](./r10-disabled.png)（文件名沿用诊断用途，此时按钮已启用）、[发送后截图](./r10-ui-send.png)。[完整操作与 props 日志](./r10-logs/ui.log)、[采集脚本](./r10-logs/driver.cjs)。
 
 流式逐帧与结算仍未完整验收：监听 ai:runtime:workspace:event 返回 UIEVENTS=[]，夹具同步输出全部帧，脚本只在发送五秒后截图，未采集到中间帧，也无法以该截图独立证明结算事件。不得将 UI 点击成功或原有历史详情当作流式通过。本轮解决发送阻塞，流式事件采集通道和逐帧采样仍需修正；不认定产品流式缺陷。
+
+## R11：修正采集通道与 UI 流式补验
+
+基线 origin/main a9e45749e7019287852bff4cf144e3d1a1357781，分支 docs/1165-a12-r11-evidence。仅改报告与证据。
+
+### R10 空列表定性
+
+1. R10 driver 先直接 IPC assistant:start replay，等待五秒并重开历史，随后才注册 workspace 监听；但注册在模型选择、填写正文和 UI 点击之前。因此初次 replay 已错过，UI 发送的空列表不能归因于注册晚于点击。
+2. 通道选错。packages/ai/src/electron/handlers/assistant-runtime.ts 的消息分支发送 ai:runtime:assistant:event（约 269 行），载荷为 {streamId,event}；workspace 分支（约 110 行）用于工作区更新，需要 workspace:start 并逐条 ack，不能作为 assistant 消息增量来源。apps/desktop/src/preload/preload.ts 的 on 会去掉 Electron event 参数，因此回调直接接收载荷，使用 on 本身正确。R10 没有证明工作区订阅状态，不能据空列表断言产品未发事件。
+3. /tmp/1165-r2-fixture 的 turn/start 在同步 for 循环中写出全部帧，没有延时；存在协议中间帧，但不足以保证 UI 在独立绘制周期呈现。R11 [夹具](./r11-logs/fixture.cjs) 保留相同帧，每帧前等待 650ms；这是测试侧受控分段，不代表真实模型时延。
+
+### 补验方法与结果：通过
+
+[驱动](./r11-logs/driver.cjs) 在 UI 发送前注册 assistant 事件监听，记录 UTC 时间和完整载荷；点击后每 350ms 读取 DOM，共 14 次（截图开销使实际间隔略大），同时保存三张中间截图。连接通过 IPC 创建后重载工作区，再选择 Fixture、填写正文并点击发送。初始 IPC replay 仅作历史准备，不计入本次 UI 流式事件。
+
+使用 MEMOFLOW_API_URL=http://127.0.0.1:20210、DISPLAY=:0，独立 /tmp/memoflow-1165-r11-service 服务 profile，隔离 /tmp/memoflow-1165-p4-playwright 测试 profile。共享预览无 Electron preload，转用 Electron。首轮原 Vite 服务退出导致 bootstrap 获取失败；第二轮进入账号后工作区未在固定五秒内就绪；两次均等待至少两分钟再试，第三轮改为等待 app-shell 后完成。见 [首轮日志](./r11-logs/round1.log)、[第二轮日志](./r11-logs/round2.log)、[服务日志](./r11-logs/service.log)。
+
+本次 streamId=1b247f0f-b9b5-4359-9141-0895582d5435，runId=34cb58ac-f7a5-4e2d-bc6f-723f4c9cd5df。完整 [UI 操作与 DOM 时间采样](./r11-logs/ui.log)、[事件载荷](./r11-logs/events.json)。
+
+- 07:40:09.706Z 收到 assistant.run.started，sequence=1。
+- 07:40:11.073Z 收到 reasoning.delta “Summary ”，sequence=2；07:40:11.217Z DOM 显示 Summary。
+- 07:40:11.720Z 收到 reasoning.delta “one”，sequence=3；07:40:11.935Z DOM 显示 Summary one，[中间截图](./r11-frame-5.png)。
+- 07:40:12.374Z 收到 reasoning.delta “Summary two”，sequence=4；07:40:12.722Z DOM 显示 Summary two。另见 [早期状态](./r11-frame-2.png)、[工具阶段](./r11-frame-9.png)。
+- 07:40:14.980Z 收到 assistant.run.completed，sequence=10，结算 items 含 Final summary one、Summary two、command 和 Completion without deltas；[发送结算截图](./r11-ui-send.png)。最后一次 DOM 采样在结算事件前 3ms，结算以事件载荷为依据，不以单张截图替代。
+
+结论限定为受控 reasoning fixture 的 Desktop UI 发送、增量呈现与运行结算通过；未据此推断真实外部模型。没有发现需修改产品代码的流式缺陷。
