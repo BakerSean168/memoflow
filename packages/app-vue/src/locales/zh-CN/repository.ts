@@ -184,6 +184,18 @@ export default {
     files: '文件',
     other: '其他',
   },
+  collection: {
+    settings: '知识笔记设置',
+    included: '纳入文件夹（每行一个）',
+    excluded: '排除目录名（每行一个）',
+    pathHint: '输入相对 Vault 的文件夹路径，. 表示全部。上方保护目录不可移除。',
+    invalidPath: '请输入有效的相对路径，不允许绝对路径或 ..。',
+    reset: '恢复默认',
+    incomplete: '笔记集合尚不完整，请继续加载或重试。',
+    loadMore: '加载更多',
+    unknown: '绑定状态未知，请重试',
+    unbound: '未绑定',
+  },
   workspace: {
     configure: '配置知识库',
     all: '全部笔记',

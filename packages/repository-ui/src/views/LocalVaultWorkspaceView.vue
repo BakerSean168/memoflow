@@ -53,6 +53,17 @@
               v-if="snapshot"
               variant="ghost"
               size="sm"
+              class="w-full justify-start"
+              @click="
+                settingsOpen = true;
+                vaultMenuOpen = false;
+              "
+              >{{ t('repository.collection.settings') }}</Button
+            >
+            <Button
+              v-if="snapshot"
+              variant="ghost"
+              size="sm"
               class="w-full justify-start text-destructive"
               :disabled="busy"
               data-testid="local-vault-detach"
@@ -106,6 +117,24 @@
       :aria-label="t('repository.hub.title')"
       :aria-busy="busy"
     >
+      <KnowledgeNoteSettings
+        v-if="settingsOpen && snapshot"
+        :root-path="snapshot.binding.rootPath"
+        @close="settingsOpen = false"
+        @saved="reload"
+      />
+      <p v-if="!collection.complete.value" role="status" class="mb-3 text-sm">
+        {{ t('repository.collection.incomplete') }}
+      </p>
+      <p v-if="collection.error.value" role="alert" class="mb-3 text-sm text-destructive">
+        {{ collection.error.value }}
+      </p>
+      <Button
+        v-if="collection.cursor.value"
+        :disabled="collection.isLoading.value"
+        @click="collection.loadMore()"
+        >{{ t('repository.collection.loadMore') }}</Button
+      >
       <p v-if="error" role="alert" class="mb-4 text-sm text-destructive">{{ error }}</p>
       <ProductSurfaceState
         v-if="!loaded"
@@ -228,6 +257,15 @@
               <p v-if="row.change?.previousPath" class="break-all text-xs text-muted-foreground">
                 {{ t('repository.workspace.renamedFrom', { path: row.change.previousPath }) }}
               </p>
+              <p v-if="!row.links.length" class="text-xs text-muted-foreground">
+                {{
+                  t(
+                    linkFailures.length
+                      ? 'repository.collection.unknown'
+                      : 'repository.collection.unbound',
+                  )
+                }}
+              </p>
               <div v-if="row.links.length" class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span
                   v-for="link in row.links"
@@ -284,6 +322,8 @@ import type {
 } from '@memoflow/repository-contracts';
 import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
+import KnowledgeNoteSettings from '../components/KnowledgeNoteSettings.vue';
+import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 import { buildVaultWorkspaceRows } from '../utils/local-vault-workspace';
 import type { KnowledgeBusinessLink, KnowledgeLinkFailure } from '../repository-ui-host';
 import { repositoryUiHost } from '../repository-ui-host';
@@ -295,7 +335,15 @@ const service = repositoryUiHost.useStrictInject(
   'RepositoryService',
 );
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
-const notes = ref<LocalVaultNoteSummaryDTO[]>([]);
+const collection = useKnowledgeNoteCollection();
+const settingsOpen = ref(false);
+const notes = computed(
+  () =>
+    collection.notes.value.map((note) => ({
+      ...note,
+      knowledgeDocumentId: note.documentId,
+    })) as LocalVaultNoteSummaryDTO[],
+);
 const git = ref<LocalVaultGitChanges | null>(null);
 const links = ref<KnowledgeBusinessLink[]>([]);
 const gitError = ref(false);
@@ -314,11 +362,15 @@ const visibleRows = computed(() =>
       ? row.links.length > 0
       : filter.value === 'changes'
         ? Boolean(row.change)
-        : true,
+        : row.change?.status !== 'deleted',
   ),
 );
 const filters = computed(() => [
-  { value: 'all', label: t('repository.workspace.all'), count: rows.value.length },
+  {
+    value: 'all',
+    label: t('repository.workspace.all'),
+    count: rows.value.filter((row) => row.change?.status !== 'deleted').length,
+  },
   {
     value: 'linked',
     label: t('repository.workspace.linked'),
@@ -376,7 +428,8 @@ async function load() {
   const changedBinding = snapshot.value?.binding.id !== result.data?.binding.id;
   snapshot.value = result.data;
   if (changedBinding || !available.value) {
-    notes.value = [];
+    collection.cancel();
+    collection.notes.value = [];
     links.value = [];
     git.value = null;
     linkFailures.value = [];
@@ -385,19 +438,15 @@ async function load() {
   linkFailures.value = [];
   if (!available.value || !snapshot.value) return;
   const binding = snapshot.value.binding;
-  const catalog = await service.scanLocalVault();
-  if (!catalog.ok) throw unwrapOrThrowError(catalog);
+  await collection.load({ limit: 100 });
   if (readEpoch !== epoch || !active.value) return;
-  if (catalog.data.binding.id !== binding.id)
-    throw new Error(t('repository.workspace.bindingChanged'));
-  const nextNotes = catalog.data.notes;
+  const nextNotes = notes.value;
   // Business links and Git status are independent reads: neither may gate the note list.
   const [changes, business] = await Promise.allSettled([
     service.getLocalVaultGitChanges().then(unwrapOrThrowError),
     readBusinessLinks(documentRefs(nextNotes, binding)),
   ]);
   if (readEpoch !== epoch || !active.value) return;
-  notes.value = nextNotes;
   if (changes.status === 'fulfilled' && changes.value.bindingId === binding.id)
     git.value = changes.value;
   else {
@@ -555,6 +604,12 @@ async function openLinkedNote() {
     await router.replace({ name: 'repository', query });
   });
 }
+watch(
+  () => collection.notes.value,
+  () => {
+    if (available.value && !busy.value) void retryLinks();
+  },
+);
 onMounted(async () => {
   await reload();
   await openLinkedNote();
@@ -572,6 +627,7 @@ onActivated(() => {
 function deactivate() {
   active.value = false;
   epoch += 1;
+  collection.cancel();
   busy.value = false;
   attemptedLink = '';
 }

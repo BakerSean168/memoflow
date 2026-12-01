@@ -197,6 +197,19 @@ export default {
     files: 'Files',
     other: 'Other',
   },
+  collection: {
+    settings: 'Knowledge note settings',
+    included: 'Included folders (one per line)',
+    excluded: 'Excluded directory names (one per line)',
+    pathHint:
+      'Use paths relative to the Vault; . includes all folders. Protected directories cannot be removed.',
+    invalidPath: 'Enter valid relative paths without absolute paths or .. segments.',
+    reset: 'Restore defaults',
+    incomplete: 'The note collection is incomplete. Load more or retry.',
+    loadMore: 'Load more',
+    unknown: 'Binding status unknown; retry',
+    unbound: 'Unbound',
+  },
   workspace: {
     configure: 'Configure vault',
     all: 'All notes',

@@ -24,13 +24,12 @@ export function buildVaultWorkspaceRows(
       ? (byDocument.get(note.knowledgeDocumentId) ?? [])
       : [];
     const change = byPath.get(note.relativePath);
-    if (noteLinks.length || change)
-      rows.set(note.relativePath, {
-        relativePath: note.relativePath,
-        title: note.title,
-        links: noteLinks,
-        change,
-      });
+    rows.set(note.relativePath, {
+      relativePath: note.relativePath,
+      title: note.title,
+      links: noteLinks,
+      change,
+    });
   }
   for (const change of changes) {
     if (!rows.has(change.relativePath))

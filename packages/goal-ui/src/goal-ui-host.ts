@@ -26,7 +26,7 @@ export interface GoalWorkflowReadPort {
  */
 export type GoalKnowledgePort = Pick<
   GoalKnowledgeClientPort,
-  'linkGoalKnowledge' | 'unlinkGoalKnowledge' | 'listGoalKnowledge'
+  'linkGoalKnowledge' | 'unlinkGoalKnowledge' | 'listGoalKnowledge' | 'bindGoalKnowledgeNote'
 >;
 import type { GoalDraftCheckpointStore } from './infrastructure/goal-draft-checkpoint.indexeddb';
 
@@ -81,6 +81,7 @@ export interface GoalUiHost extends PlatformRendererHost {
     Component
   >;
   useTransientFeedback(durationMs?: number): { visible: Ref<boolean>; show(): void; hide(): void };
+  useKnowledgeNoteCollection: typeof import('@memoflow/repository-ui').useKnowledgeNoteCollection;
   useReferenceableKnowledgeNotes(): {
     notes: Ref<Array<{ documentId: string; knowledgeSpaceId: string; title: string }>>;
     isLoading: Ref<boolean>;
