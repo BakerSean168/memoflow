@@ -197,6 +197,21 @@ export default {
     files: 'Files',
     other: 'Other',
   },
+  collection: {
+    stableIdentity: 'Stable reference created',
+    noIdentity: 'No stable reference yet',
+    settings: 'Knowledge note settings',
+    included: 'Included folders (one per line)',
+    excluded: 'Excluded directory names (one per line)',
+    pathHint:
+      'Use paths relative to the Vault; . includes all folders. Protected directories cannot be removed.',
+    invalidPath: 'Enter valid relative paths without absolute paths or .. segments.',
+    reset: 'Restore defaults',
+    incomplete: 'The note collection is incomplete. Load more or retry.',
+    loadMore: 'Load more',
+    unknown: 'Binding status unknown; retry',
+    unbound: 'Unbound',
+  },
   workspace: {
     configure: 'Configure vault',
     all: 'All notes',
@@ -206,7 +221,7 @@ export default {
     unboundTitle: 'Connect your knowledge vault',
     unboundDescription: 'Choose a local Obsidian vault to review business links and Git changes.',
     emptyTitle: 'No matching notes',
-    emptyDescription: 'Linked notes and added, modified, or deleted notes will appear here.',
+    emptyDescription: 'Notes in your included folders will appear here.',
     linksUnavailable: 'Business links could not be loaded.',
     linksPartiallyUnavailable:
       'Some business links could not be read. Links that loaded are still shown.',

@@ -26,12 +26,20 @@ export interface GoalWorkflowReadPort {
  */
 export type GoalKnowledgePort = Pick<
   GoalKnowledgeClientPort,
-  'linkGoalKnowledge' | 'unlinkGoalKnowledge' | 'listGoalKnowledge'
+  'linkGoalKnowledge' | 'unlinkGoalKnowledge' | 'listGoalKnowledge' | 'bindGoalKnowledgeNote'
 >;
 import type { GoalDraftCheckpointStore } from './infrastructure/goal-draft-checkpoint.indexeddb';
 
 /** Label option projection; single declaration lives in the platform contract. */
 export type GoalLabelOption = PlatformLabelOption;
+export interface KnowledgeCollectionCandidate {
+  documentId: string | null;
+  bindingId: string;
+  knowledgeSpaceId: string;
+  relativePath: string;
+  contentHash: string;
+  title: string;
+}
 export interface GoalMenuAction {
   key: string;
   testId?: string;
@@ -81,6 +89,16 @@ export interface GoalUiHost extends PlatformRendererHost {
     Component
   >;
   useTransientFeedback(durationMs?: number): { visible: Ref<boolean>; show(): void; hide(): void };
+  useKnowledgeNoteCollection(): {
+    notes: Ref<KnowledgeCollectionCandidate[]>;
+    isLoading: Ref<boolean>;
+    error: Ref<string | null>;
+    complete: Ref<boolean>;
+    cursor: Ref<string | undefined>;
+    load(options?: { query?: string; limit?: number }): Promise<void>;
+    loadMore(): Promise<void>;
+    cancel(): void;
+  };
   useReferenceableKnowledgeNotes(): {
     notes: Ref<Array<{ documentId: string; knowledgeSpaceId: string; title: string }>>;
     isLoading: Ref<boolean>;

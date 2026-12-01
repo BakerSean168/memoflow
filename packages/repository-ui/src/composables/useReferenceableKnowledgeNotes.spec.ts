@@ -1,3 +1,8 @@
+import { effectScope, nextTick } from 'vue';
+import {
+  useKnowledgeNoteCollection,
+  refreshKnowledgeNoteCollection,
+} from './useKnowledgeNoteCollection';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
 
@@ -169,5 +174,77 @@ describe('useReferenceableKnowledgeNotes', () => {
     await referenceable.load({ query: 'password', limit: 24 });
 
     expect(referenceable.notes.value.map((note) => note.title)).toEqual(['1Password']);
+  });
+  it('pages beyond 24 including notes without stable identity and exposes incompleteness', async () => {
+    const item = (index: number) => ({
+      bindingId: 'vault',
+      documentId: null,
+      knowledgeSpaceId: 'space',
+      relativePath: `${index}.md`,
+      title: `Note ${index}`,
+      contentHash: 'hash',
+      sourceKind: 'local-vault',
+      updatedAt: index,
+    });
+    const listKnowledgeNotes = vi
+      .fn()
+      .mockResolvedValueOnce(
+        ok({
+          items: Array.from({ length: 24 }, (_, i) => item(i)),
+          complete: false,
+          cursor: 'next',
+        }),
+      )
+      .mockResolvedValueOnce(ok({ items: [item(24)], complete: true }));
+    provideMap.set(REPOSITORY_SERVICE_KEY, { listKnowledgeNotes });
+    const scope = effectScope();
+    const collection = scope.run(() => useKnowledgeNoteCollection())!;
+    await collection.load();
+    expect(collection.notes.value).toHaveLength(24);
+    expect(collection.complete.value).toBe(false);
+    await collection.loadMore();
+    expect(listKnowledgeNotes).toHaveBeenLastCalledWith({ limit: 24, cursor: 'next' });
+    expect(collection.notes.value[24].relativePath).toBe('24.md');
+    expect(collection.complete.value).toBe(true);
+    scope.stop();
+  });
+
+  it('ignores an old response after a new collection search', async () => {
+    let finish!: (value: unknown) => void;
+    const listKnowledgeNotes = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(ok({ items: [], complete: true }));
+    provideMap.set(REPOSITORY_SERVICE_KEY, { listKnowledgeNotes });
+    const scope = effectScope();
+    const collection = scope.run(() => useKnowledgeNoteCollection())!;
+    const first = collection.load({ query: 'old' });
+    await collection.load({ query: 'new' });
+    finish(ok({ items: [{ title: 'obsolete' }], complete: false, cursor: 'old' }));
+    await first;
+    expect(collection.notes.value).toEqual([]);
+    expect(collection.cursor.value).toBeUndefined();
+    expect(collection.complete.value).toBe(true);
+    scope.stop();
+  });
+
+  it('refreshes both consumers after collection settings change', async () => {
+    const listKnowledgeNotes = vi.fn(async () => ok({ items: [], complete: true }));
+    provideMap.set(REPOSITORY_SERVICE_KEY, { listKnowledgeNotes });
+    const scope = effectScope();
+    const consumers = scope.run(() => [
+      useKnowledgeNoteCollection(),
+      useKnowledgeNoteCollection(),
+    ])!;
+    await Promise.all(consumers.map((consumer) => consumer.load()));
+    refreshKnowledgeNoteCollection();
+    await nextTick();
+    expect(listKnowledgeNotes).toHaveBeenCalledTimes(4);
+    scope.stop();
   });
 });

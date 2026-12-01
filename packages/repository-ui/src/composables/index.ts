@@ -6,3 +6,7 @@ export type {
   ReferenceableKnowledgeNoteQuery,
 } from './useReferenceableKnowledgeNotes';
 export { useKnowledgeContextNotes, type KnowledgeContextNote } from './useKnowledgeContextNotes';
+export {
+  useKnowledgeNoteCollection,
+  refreshKnowledgeNoteCollection,
+} from './useKnowledgeNoteCollection';

@@ -8,7 +8,10 @@ import {
   GOAL_KNOWLEDGE_SERVICE_KEY,
   GOAL_SERVICE_KEY,
 } from '../di/keys';
-import { useReferenceableKnowledgeNotes } from '@memoflow/repository-ui';
+import {
+  useKnowledgeNoteCollection,
+  useReferenceableKnowledgeNotes,
+} from '@memoflow/repository-ui';
 import { goalHomeQueryKeys } from '../platform/server-state/query-keys';
 import { GOAL_HOME_STALE_TIME_MS } from '../platform/server-state/query-policy';
 import LabelFilterPopover from '../shared/components/LabelFilterPopover.vue';
@@ -56,6 +59,7 @@ export function installGoalUiHost(): void {
     goalHomeQueryKeys,
     subscribeWorkspaceEvents,
     useReferenceableKnowledgeNotes,
+    useKnowledgeNoteCollection,
     useTransientFeedback,
     components: {
       ActionableWrapper,

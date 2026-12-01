@@ -1,0 +1,67 @@
+import { onScopeDispose, ref, watch } from 'vue';
+import type {
+  KnowledgeNoteCollectionItem,
+  ListKnowledgeNotesReq,
+} from '@memoflow/repository-contracts';
+import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
+import { repositoryUiHost } from '../repository-ui-host';
+
+const revision = ref(0);
+export function refreshKnowledgeNoteCollection() {
+  revision.value++;
+}
+
+export function useKnowledgeNoteCollection() {
+  const service = repositoryUiHost.useStrictInject(
+    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+    'RepositoryService',
+  );
+  const notes = ref<KnowledgeNoteCollectionItem[]>([]);
+  const isLoading = ref(false);
+  const error = ref<string | null>(null);
+  const complete = ref(true);
+  const cursor = ref<string>();
+  let generation = 0;
+  let query: ListKnowledgeNotesReq = {};
+  let started = false;
+  function cancel() {
+    generation++;
+    isLoading.value = false;
+  }
+  async function read(append: boolean) {
+    const current = ++generation;
+    isLoading.value = true;
+    error.value = null;
+    try {
+      const page = unwrapOrThrowError(
+        await service.listKnowledgeNotes({ ...query, ...(append ? { cursor: cursor.value } : {}) }),
+      );
+      if (current !== generation) return;
+      notes.value = append ? [...notes.value, ...page.items] : page.items;
+      complete.value = page.complete;
+      cursor.value = page.cursor;
+    } catch (cause) {
+      if (current !== generation) return;
+      error.value = repositoryUiHost.translateResultError(cause, (k) => k, {
+        fallbackKey: 'common.operationFailed',
+      });
+    } finally {
+      if (current === generation) isLoading.value = false;
+    }
+  }
+  async function load(options: ListKnowledgeNotesReq = {}) {
+    started = true;
+    query = { ...options, limit: options.limit ?? 24 };
+    notes.value = [];
+    cursor.value = undefined;
+    await read(false);
+  }
+  async function loadMore() {
+    if (cursor.value && !isLoading.value) await read(true);
+  }
+  watch(revision, () => {
+    if (started) void load(query);
+  });
+  onScopeDispose(cancel);
+  return { notes, isLoading, error, complete, cursor, load, loadMore, cancel };
+}

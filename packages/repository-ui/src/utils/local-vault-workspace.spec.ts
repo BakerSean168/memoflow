@@ -16,7 +16,11 @@ describe('Knowledge workspace rows', () => {
       ],
       [{ documentId: 'doc-1', subjectType: 'goal', subjectId: 'goal-1', title: 'My goal' }],
     );
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((row) => row.relativePath === 'unrelated.md')).toMatchObject({
+      title: 'Unrelated',
+      links: [],
+    });
     expect(rows.find((row) => row.relativePath === 'new-name.md')).toMatchObject({
       title: 'Renamed note',
       links: [{ title: 'My goal' }],

@@ -184,6 +184,22 @@ const repository = {
     ok({ binding: localBinding, health: localHealth, notes: localNotes, scannedAt: stamp }),
   getLocalVaultGitChanges: async () =>
     ok({ bindingId: 'local-1', state: 'ready', changes: localChanges, observedAt: stamp }),
+  // The workspace reads the collection, not the legacy scan; both notes stay
+  // discovery-only (no adopted identity), which is the normal unbound state.
+  listKnowledgeNotes: async () =>
+    ok({
+      items: localNotes.map((note) => ({
+        sourceKind: 'LocalVault',
+        bindingId: localBinding.id,
+        knowledgeSpaceId: localBinding.knowledgeSpaceId,
+        relativePath: note.relativePath,
+        contentHash: note.contentHash,
+        documentId: note.knowledgeDocumentId,
+        title: note.title,
+        updatedAt: note.updatedAt,
+      })),
+      complete: true,
+    }),
   listLocalVaultWrites: async () =>
     ok([
       {

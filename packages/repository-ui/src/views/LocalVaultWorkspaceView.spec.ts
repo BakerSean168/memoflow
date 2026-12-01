@@ -73,6 +73,20 @@ function service(state = 'Available') {
         },
       ]),
     ),
+    listKnowledgeNotes: vi.fn(async () =>
+      ok({
+        items: [
+          {
+            ...note,
+            sourceKind: 'local-vault',
+            bindingId: binding.id,
+            knowledgeSpaceId: binding.knowledgeSpaceId,
+            documentId: note.knowledgeDocumentId,
+          },
+        ],
+        complete: true,
+      }),
+    ),
     scanLocalVault: vi.fn(async () => ok({ binding, health: { state }, notes: [note] })),
     getLocalVaultGitChanges: vi.fn(async () =>
       ok({
@@ -147,7 +161,7 @@ describe('Local Vault connection workspace', () => {
       .trigger('click');
     await flushPromises();
     expect(api.openLocalVaultInObsidian).toHaveBeenCalledWith({ relativePath: 'notes/saved.md' });
-    expect(api.scanLocalVault).toHaveBeenCalledTimes(1);
+    expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
   it('shows Git status without offering an inline diff and without requesting one', async () => {
@@ -159,21 +173,22 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     wrapper.unmount();
   });
-  it('filters linked notes and keeps deleted entries visible without an open action', async () => {
+  it('shows deleted entries only in changes without an open action', async () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
+    expect(wrapper.find('[data-note-path="notes/deleted.md"]').exists()).toBe(false);
+    await wrapper.get('select').setValue('linked');
+    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
+    expect(wrapper.text()).toContain('Build a calmer workspace');
+    await wrapper.get('select').setValue('changes');
+    expect(wrapper.findAll('[data-note-path]')).toHaveLength(2);
     expect(
       wrapper
         .get('[data-note-path="notes/deleted.md"] [data-testid="knowledge-note-open"]')
         .attributes('disabled'),
     ).toBeDefined();
-    await wrapper.get('select').setValue('linked');
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
-    expect(wrapper.text()).toContain('Build a calmer workspace');
-    await wrapper.get('select').setValue('changes');
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(3);
     wrapper.unmount();
   });
   it('retains linked notes when the Git read fails instead of claiming a clean workspace', async () => {
@@ -269,7 +284,7 @@ describe('Local Vault connection workspace', () => {
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
     expect(read).toHaveBeenCalledTimes(1);
-    expect(api.scanLocalVault).toHaveBeenCalledTimes(1);
+    expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     read.mockResolvedValueOnce(
       businessLinks([
         {
@@ -284,7 +299,7 @@ describe('Local Vault connection workspace', () => {
     await flushPromises();
     expect(read).toHaveBeenCalledTimes(2);
     expect(wrapper.find('[data-testid="knowledge-links-error"]').exists()).toBe(false);
-    expect(api.scanLocalVault).toHaveBeenCalledTimes(1);
+    expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     expect(api.getLocalVaultGitChanges).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('Build a calmer workspace');
     wrapper.unmount();
