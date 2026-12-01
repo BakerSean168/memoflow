@@ -901,7 +901,7 @@ export function useAssistantStream(input: {
                 attachments: pendingAttachments.map((attachment) => ({
                   mediaType: attachment.mediaType,
                   ...(attachment.filename ? { filename: attachment.filename } : {}),
-                  // The live turn keeps the picture; persisted history only carries metadata.
+                  // Use the same image representation as persisted native history.
                   ...(attachment.mediaType.startsWith('image/')
                     ? { previewDataUrl: attachment.data }
                     : {}),

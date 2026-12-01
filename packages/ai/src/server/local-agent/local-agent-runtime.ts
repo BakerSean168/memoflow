@@ -60,7 +60,11 @@ import {
 import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
 import { NativeEventQueue } from './native-event-queue';
-import { stageNativeAttachments, nativeAttachmentPrompt } from './native-attachments';
+import {
+  stageNativeAttachments,
+  nativeAttachmentPrompt,
+  restoreNativeAttachmentMessage,
+} from './native-attachments';
 
 const logger = createLogger('LocalAgentRuntime');
 
@@ -1304,9 +1308,13 @@ export class LocalAgentRuntime {
   }
   async listMessages(input: ConversationInput) {
     this.assertActive();
-    return this.persist(() =>
+    const history = await this.persist(() =>
       this.options.store.listMessages(input.identityId, input.conversationId),
     );
+    const messages = [];
+    for (const message of history.messages)
+      messages.push(await restoreNativeAttachmentMessage(message, this.options.cwd));
+    return { ...history, messages };
   }
   async deleteConversation(input: ConversationInput) {
     this.assertActive();
@@ -1436,8 +1444,11 @@ export class LocalAgentRuntime {
             conversationId: conversation.id,
             role: 'user',
             content: input.content,
-            attachments: (input.attachments ?? []).map(({ mediaType, filename }) => ({
+            attachments: (input.attachments ?? []).map(({ mediaType, filename, data }) => ({
               mediaType,
+              ...(['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mediaType)
+                ? { previewDataUrl: data }
+                : {}),
               ...(filename ? { filename } : {}),
             })),
             createdAt: now,

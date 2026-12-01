@@ -25,6 +25,11 @@ import { PermissionLocalRepository } from '../permissions/permission-powersync.r
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
 import { CodexDriver } from './codex-driver';
+import {
+  restoreNativeAttachmentMessage,
+  nativeAttachmentPrompt,
+  stageNativeAttachments,
+} from './native-attachments';
 import { NativeRpcTransport } from './native-rpc-transport';
 
 const ephemeralHomes: string[] = [];
@@ -2482,6 +2487,84 @@ it('stages selected PDF, arbitrary files and images for the driver and cleans th
     conversationId: conversation.id,
   });
   expect(history.messages[0]?.attachments).toHaveLength(3);
-  expect(JSON.stringify(history)).not.toContain('base64');
+  expect(history.messages[0]?.content).toBe('Compare the files');
+  expect(history.messages[0]?.attachments[2]?.previewDataUrl).toBe('data:image/png;base64,AQID');
+  expect(JSON.stringify(history)).not.toContain('.memoflow-attachments-');
+  expect(
+    (await runtime.listMessages({ identityId: 'owner', conversationId: conversation.id })).messages,
+  ).toEqual(history.messages);
+  await runtime.dispose();
+});
+
+it('decodes legacy native attachment envelopes on history reads without hiding ordinary JSON or reading foreign files', async () => {
+  const { store, conversation } = await setup();
+  const cwd = await mkdtemp(join(tmpdir(), 'mf-legacy-attachment-'));
+  ephemeralHomes.push(cwd);
+  const staged = await stageNativeAttachments(cwd, [
+    { mediaType: 'image/png', filename: 'shot.png', data: 'data:image/png;base64,AQID' },
+  ]);
+  const base = {
+    id: 'legacy',
+    conversationId: conversation.id,
+    role: 'user' as const,
+    content: nativeAttachmentPrompt('Look', staged.attachments),
+    attachments: [],
+    createdAt: 1,
+  };
+  await store.saveMessage('owner', base, true);
+  const runtime = new LocalAgentRuntime({ store, cwd });
+  const restored = (
+    await runtime.listMessages({ identityId: 'owner', conversationId: conversation.id })
+  ).messages[0]!;
+  expect(restored).toMatchObject({
+    content: 'Look',
+    attachments: [
+      {
+        filename: 'shot.png',
+        mediaType: 'image/png',
+        previewDataUrl: 'data:image/png;base64,AQID',
+      },
+    ],
+  });
+  expect((await store.listMessages('owner', conversation.id)).messages[0]?.content).toBe(
+    base.content,
+  );
+  const encoded = JSON.stringify(
+    staged.attachments.map(({ path, filename, mediaType }) => ({ path, filename, mediaType })),
+  );
+  await staged.cleanup();
+  expect(await restoreNativeAttachmentMessage({ ...base, content: encoded }, cwd)).toMatchObject({
+    content: '',
+    attachments: [{ filename: 'shot.png', mediaType: 'image/png' }],
+  });
+  expect(
+    (await restoreNativeAttachmentMessage({ ...base, content: encoded }, cwd)).attachments[0]
+      ?.previewDataUrl,
+  ).toBeUndefined();
+  for (const content of [
+    '[{"path":"/tmp/user.png","filename":"user.png","mediaType":"image/png"}]',
+    '[{"answer":42}]',
+    'Explain ' + encoded,
+  ]) {
+    expect(await restoreNativeAttachmentMessage({ ...base, content }, cwd)).toEqual({
+      ...base,
+      content,
+    });
+  }
+  expect(await restoreNativeAttachmentMessage({ ...base, role: 'assistant' }, cwd)).toEqual({
+    ...base,
+    role: 'assistant',
+  });
+  const foreignRoot = await mkdtemp(join(tmpdir(), 'mf-foreign-'));
+  ephemeralHomes.push(foreignRoot);
+  const foreign = await stageNativeAttachments(foreignRoot, [
+    { mediaType: 'image/png', filename: 'foreign.png', data: 'data:image/png;base64,AQID' },
+  ]);
+  const denied = await restoreNativeAttachmentMessage(
+    { ...base, content: nativeAttachmentPrompt('', foreign.attachments) },
+    cwd,
+  );
+  expect(denied.attachments[0]?.previewDataUrl).toBeUndefined();
+  await foreign.cleanup();
   await runtime.dispose();
 });

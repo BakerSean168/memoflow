@@ -391,6 +391,12 @@ export const AssistantRuntimeMessageAttachmentViewSchema = z
   .object({
     mediaType: z.string().trim().min(1).max(120),
     filename: z.string().trim().min(1).max(255).optional(),
+    /** Profile-owned image bytes for replay after native staging files are removed. */
+    previewDataUrl: z
+      .string()
+      .max(NATIVE_MAX_DATA_URL_CHARS)
+      .regex(/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/iu)
+      .optional(),
   })
   .strict();
 export type AssistantRuntimeMessageAttachmentView = z.infer<

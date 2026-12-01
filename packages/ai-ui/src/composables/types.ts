@@ -102,8 +102,7 @@ export type ChatAttachmentView = {
   mediaType: string;
   filename?: string;
   /**
-   * Client-local data URL for the live turn only. Persisted history intentionally
-   * projects attachments down to metadata, so this never survives a reload.
+   * Image data URL from the live turn or profile-owned persisted history.
    */
   previewDataUrl?: string;
 };

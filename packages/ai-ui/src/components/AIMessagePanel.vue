@@ -628,8 +628,7 @@ function assistantStatus(item: ChatItem): { tone: 'destructive' | 'muted'; label
 }
 
 /**
- * T3 Code renders image attachments as media, not as file chips. Only the live
- * turn carries `previewDataUrl`; persisted history has metadata alone.
+ * T3 Code renders image attachments as media, with profile-owned previews on replay.
  */
 function rowImageAttachments(item: ChatItem): ChatAttachmentView[] {
   return (item.attachments ?? []).filter(
