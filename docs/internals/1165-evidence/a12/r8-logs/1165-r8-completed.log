@@ -1,0 +1,6 @@
+[
+  'devtools://devtools/bundled/devtools_app.html?remoteBase=https://chrome-devtools-frontend.appspot.com/serve_file/@a2a39e9d73ee31821289f871b319aa572faef0de/&can_dock=&toolbarColor=rgba(223,223,223,1)&textColor=rgba(0,0,0,1)&experiments=true',
+  'http://localhost:20220/#/profile-access'
+]
+GATE 
+RESULT http://localhost:20220/#/profile-access 

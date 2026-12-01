@@ -1,0 +1,27 @@
+STDOUT [Shell] ProfileRegistry initialized
+
+STDOUT 2026-12-01T06:46:20.905Z [[32minfo[39m] [DesktopMain]: Desktop Update shell runtime initialized {"owner":"unsupported","ownershipReason":"development-build","state":"disabled"}
+
+STDOUT 2026-12-01T06:46:20.905Z [[31merror[39m] [AppLifecycle]: App ready sequence failed {"error":{"message":"Desktop API base URL is not configured. Set MEMOFLOW_API_URL, API_BASE_URL, VITE_API_URL, PROXY_TARGET_URL, or API_DOMAIN.","stack":"Error: Desktop API base URL is not configured. Set MEMOFLOW_API_URL, API_BASE_URL, VITE_API_URL, PROXY_TARGET_URL, or API_DOMAIN.\n    at r8 (/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/apps/desktop/dist-electron/verify-pending-update-install.cjs:3041:10682)\n    at Object.Qgt (/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/apps/desktop/dist-electron/verify-pending-update-install.cjs:3148:40928)\n    at y (/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/apps/desktop/dist-electron/main.cjs:1:11880)\n    at async Iit (/home/baker/.t3/worktrees/memoflow/memoflow-resident-dev-2/apps/desktop/dist-electron/verify-pending-update-install.cjs:3049:30343)","name":"Error"}}
+
+STDOUT [Lifecycle] Cleaning up before quit...
+
+STDOUT 2026-12-01T06:46:20.906Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown cleanup acquired {"reason":"normal-quit"}
+
+STDOUT 2026-12-01T06:46:20.906Z [[32minfo[39m] [DesktopMainRuntime]: Disposing DesktopMainRuntime... {"preserveDesktopUpdateForHandoff":false}
+
+STDOUT 2026-12-01T06:46:20.907Z [[32minfo[39m] [DesktopMainRuntime]: DesktopMainRuntime disposed 
+
+STDOUT 2026-12-01T06:46:20.907Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown cleanup settled {"reason":"normal-quit","status":"completed"}
+
+STDOUT 2026-12-01T06:46:20.907Z [[32minfo[39m] [DesktopShutdownCoordinator]: Desktop shutdown terminal exit authorized {"reason":"normal-quit"}
+
+STDOUT [Lifecycle] Cleanup completed, quitting...
+
+STDERR Waiting for the debugger to disconnect...
+
+EXIT 0 null
+electronApplication.evaluate: Target page, context or browser has been closed
+    at /tmp/1165-r8-control.cjs:2:566 {
+  log: []
+}
