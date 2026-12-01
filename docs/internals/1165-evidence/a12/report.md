@@ -252,3 +252,5 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 | interrupted 展开       | 未验 | 恢复尝试未取得可操作工作区，无展开截图               |
 
 驱动最近测试：25 passed、1 expected fail（26），单 worker。没有新增测试文件；architecture-review-registry.json 没有 codex-driver.spec.ts 条目，无对应 hash 可更新。此次代码修复不能替代 Electron 呈现验收，三项仍需可用窗口补证。
+
+后置检查：docs-check、governance-check 通过。pnpm check:changed 退出 1：goal-ui:test 的 GoalRecordDialog 提交生命周期断言，以及 setting-ui:test / setting-ui:test:contract 的 AISettings 状态与断开确认断言失败。未认定这些失败的根因，未修改无关模块；完整日志 /tmp/1165-r7-changed.log，Nx run https://nx.app/runs/olvrlvHvDd。相关类型检查未报告错误，不能把整次 changed 检查记为通过。
