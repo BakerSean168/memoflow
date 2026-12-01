@@ -32,7 +32,7 @@ export function buildVaultWorkspaceRows(
     });
   }
   for (const change of changes) {
-    if (!rows.has(change.relativePath))
+    if (change.status === 'deleted' && !rows.has(change.relativePath))
       rows.set(change.relativePath, {
         relativePath: change.relativePath,
         title: change.relativePath.split('/').pop()!.replace(/\.md$/i, ''),
