@@ -254,3 +254,31 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 驱动最近测试：25 passed、1 expected fail（26），单 worker。没有新增测试文件；architecture-review-registry.json 没有 codex-driver.spec.ts 条目，无对应 hash 可更新。此次代码修复不能替代 Electron 呈现验收，三项仍需可用窗口补证。
 
 后置检查：docs-check、governance-check 通过。pnpm check:changed 退出 1：goal-ui:test 的 GoalRecordDialog 提交生命周期断言，以及 setting-ui:test / setting-ui:test:contract 的 AISettings 状态与断开确认断言失败。未认定这些失败的根因，未修改无关模块；完整日志 /tmp/1165-r7-changed.log，Nx run https://nx.app/runs/olvrlvHvDd。相关类型检查未报告错误，不能把整次 changed 检查记为通过。
+
+## R8：空窗口原因对照与补验
+
+基线 29648fbf424c99f43b146ddd5f9e1a5aac4118a2；分支 docs/1165-a12-r8-evidence。仅修改测试启动和证据，未修改产品代码。
+
+### 窗口问题定性
+
+本轮受控对照确认：未设置 API 地址会在建窗前失败。主进程原文 `App ready sequence failed`、`Desktop API base URL is not configured. Set MEMOFLOW_API_URL, API_BASE_URL, VITE_API_URL, PROXY_TARGET_URL, or API_DOMAIN.`；随后清理，`EXIT 0 null`。所以空窗口列表不是截图 API 的根因。显式设置 MEMOFLOW_API_URL=http://127.0.0.1:20210 后，主进程记录 Creating Profile Access window / Profile Access window shown，BrowserWindow 列表存在 visible:true 的 profile-access 窗口。对照日志：[缺少地址](./r8-logs/1165-r8-control.log)、[显式地址](./r8-logs/1165-r8-probe.log)。这确认当前环境的可复现原因，历史 R6/R7 未捕获主进程日志，不能追溯证明每次失败均为同一原因。
+
+线程 shell 的 DISPLAY、WAYLAND_DISPLAY 未设置，XDG_RUNTIME_DIR=/run/user/1000、DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus。脚本与 R2–R7 一样显式 DISPLAY=:0；本轮主进程读回相同 runtime/bus、DISPLAY=:0，WAYLAND_DISPLAY 未设置。/tmp/.X11-unix/X0 存在，窗口可建，未发现窗口建到另一个显示会话的证据。桌面合成器在 WSLg 系统侧，未取得它的完整进程环境，不能宣称桌面四项变量全部一致。
+
+启动前进程列表无 Electron；隔离 /tmp/memoflow-1165* 未发现 Singleton*。claimWindowsInstance 仅在 win32 且 packaged 时申请锁，本轮 Linux development 不走该分支，因此排除本轮单实例转发退出。没有删除任何用户目录或锁。
+
+与 R2–R5 对比：DISPLAY=:0、main.cjs、--no-sandbox、原隔离 profile 路径保持一致；R7 新增 XDG_CONFIG_HOME 不能补齐 API 配置。旧脚本没有显式 API 地址，依赖父进程环境；历史未保存环境快照，不能确定丢失时点。WSLg socket 时间为本日 08:52，uptime 约六小时，支持环境曾重启，但不能据此证明 R5/R6 的具体分界。
+
+### 恢复与三项结果
+
+以显式 API 地址、独立 /tmp/memoflow-1165-r8-service profile 启动 desktop:serve（共享非阻塞 heavy lock、NX_TUI=false、stream 输出）；回放仍使用隔离测试 profile。恢复后的新阻塞是 renderer：服务记录 `Bootstrap import attempt 5/5 failed TypeError: Failed to fetch dynamically imported module: http://localhost:20220/src/renderer/bootstrap/auth.ts`。首次探针在服务启动前另记录 ERR_CONNECTION_REFUSED；服务恢复后不能将此旧错误当作当前原因。
+
+| 补验项目                | 结果 | 本轮证据                                                                                                                                    |
+| ----------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| completed 展开显示 pwd  | 未验 | 已取得窗口，Profile Access body 为空，未进入会话；[入口截图](./r8-profile-access.png)、[运行日志](./r8-logs/1165-r8-completed.log)          |
+| UI 选模型发送与逐帧流式 | 未验 | 同一入口阻塞，未选模型、未发送，无流式事件；[最终入口](./r8-workspace-retry-undefined.png)                                                  |
+| interrupted 展开        | 未验 | 独立 interrupted 脚本启动到相同入口，未打开会话；[入口截图](./r8-interrupted-profile-access.png)、[日志](./r8-logs/1165-r8-interrupted.log) |
+
+[开发服务原始日志](./r8-logs/1165-r8-serve.log)。
+
+本轮修复了可重复的空窗口启动配置问题，但未恢复可操作工作区；三项均不记通过。没有用 IPC 接受返回代替 UI 流式证据，也没有复用旧图声称新修复已通过。
