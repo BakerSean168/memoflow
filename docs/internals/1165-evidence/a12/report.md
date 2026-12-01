@@ -4,7 +4,40 @@ Refs #1165
 
 基线：ac72429381449fbdec93dcc03b9f2f4c4513e658。分支：docs/1165-p4-electron-acceptance。
 
-## 结论
+## 第二次尝试（R2）
+
+基线：59bdec5d49b5e1dfecb6375b5bd4260d56523553。分支：docs/1165-p4-electron-acceptance-r2。
+
+本轮未完成四项呈现验收。继承诊断棒结论：引导失败为间歇性网络抖动，不是已确认的代码缺陷；未修改生产代码、未新增测试文件。
+
+| 判据 | 结论 | 本轮证据与缺口 |
+| --- | --- | --- |
+| reasoning 按 summaryIndex 独立呈现 | 未验 | completed 夹具驱动已接入，但未打开对应会话，无分段截图 |
+| 工具的人类可读标签 | 未验 | 未获得工具条目呈现，不能判断标签 |
+| 默认折叠、展开与组头耗时 | 未验 | 未操作会话组头 |
+| 流式、结算及历史回放 | 未验 | 运行时接受消息不等于流式/结算成功；未验证 interrupted 夹具或历史重开 |
+
+### 运行证据
+
+按上文 desktop:serve 命令启动服务，Playwright 使用原始 Electron 参数（仅 --no-sandbox），API 为 http://127.0.0.1:20210，用户数据限定 /tmp/memoflow-1165-p4-playwright。通过真实注册界面创建本地 Acceptance 1165 账号，无真实账号。
+
+首次 Profile Access 成功，注册后工作区空白；启动重试 1 入口空白，重试 2 成功进入工作区。后续夹具接入启动再次工作区空白；间隔 30 秒后执行重试 3 并增加 --log-net-log=/tmp/1165-netlog.json，成功进入工作区。三次用于恢复引导的重试均有至少 30 秒启动间隔；另有正常的夹具接入/发送启动。netlog 已完成写入，net_error=-21（ERR_NETWORK_CHANGED）共 858 条事件（并非请求数），支持继承的环境抖动结论。完整 netlog 保留 /tmp，不纳入仓库。
+
+临时 /tmp/1165-r2-fixture 消费 codex-driver.spec.ts 的 fixtureDriver 协议，从 t3-reasoning-completed.ndjson 读取 emit_inbound 帧。通过真实 electronAPI 的 ai:local-agent 保存 codex 驱动，probe_connection 返回 ready、模型 model / Fixture，create_conversation 成功。第一次发送因旧示例 permissionMode=supervised 被 VALIDATION_ERROR 拒绝；仅修改临时脚本为 full-access 后，ai:runtime:assistant:start 返回 {"ok":true,"data":null}。此返回只证明命令被接受，不证明帧已结算或持久化。
+
+最终截图仍为 Quick Chat；未建立 IPC 创建会话与 UI 选中会话的连接，未捕获运行时事件或验证历史。因此本轮证据不足，不能对生产呈现是否符合 T3 结构下结论。后续需在已打开的 UI 会话中发送两种夹具，捕获流式事件并重开历史后逐项截图。本地脚本和日志均在 /tmp/1165-r2-*，无仓库测试文件。
+
+### R2 截图索引
+
+- [r2-profile-access.png](./r2-profile-access.png)：隔离账号入口（后续启动覆盖为已有隔离账号）。
+- [r2-workspace-entry.png](./r2-workspace-entry.png)：注册后的空白工作区。
+- [r2-workspace-retry-1.png](./r2-workspace-retry-1.png)：第一次重试的空白入口。
+- [r2-workspace-retry-2.png](./r2-workspace-retry-2.png)：第二次重试成功进入 Quick Chat。
+- [r2-workspace-retry-fixture.png](./r2-workspace-retry-fixture.png)：夹具接入启动的空白工作区。
+- [r2-workspace-retry-3-netlog.png](./r2-workspace-retry-3-netlog.png)：第三次重试及驱动探测成功后的工作区。
+- [r2-workspace-retry-replay.png](./r2-workspace-retry-replay.png)：消息接受后仍在 Quick Chat；四判据均无可验收的会话截图。
+
+## 第一棒结论
 
 本次为卡点交付，未完成会话回放，不代表验收通过。未修改生产代码或新增测试。
 
