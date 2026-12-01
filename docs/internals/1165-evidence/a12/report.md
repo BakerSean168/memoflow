@@ -298,3 +298,23 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 | interrupted 展开           | 通过 | [展开详情](./r9-interrupted-final.png)、[活动组](./r9-interrupted-tools-expanded.png)；由 interrupted 夹具建立历史并重选展开                                 |
 
 原始日志：[第一轮](./r9-logs/1165-r9-round1.log)、[第二轮](./r9-logs/1165-r9-round2.log)、[第三轮 completed 与 UI 按钮诊断](./r9-logs/1165-r9-round3.log)、[第三轮 interrupted](./r9-logs/1165-r9-round3-interrupted.log)、[等待时间](./r9-logs/1165-r9-waits.log)、[开发服务](./r9-logs/1165-r9-serve.log)。入口失败证据：[第一轮最终入口](./r9-workspace-retry-1.png)、[第二轮最终入口](./r9-interrupted-workspace-retry-2.png)。第三轮没有再出现 bootstrap 失败，不新增恢复轮。UI 流式缺口仍需后续确认发送条件后补验；历史夹具通过 IPC 启动不能替代 UI 发送。
+
+## R10：发送禁用原因与 UI 发送补验
+
+基线 origin/main 025fa247c9097c0ce5af1d0871c8ac471703895b；分支 docs/1165-a12-r10-evidence。仅调整临时采集脚本并保存证据，未改产品或新增测试。
+
+### 禁用原因定性
+
+AIFooterComposerPrimaryActions 在 loading 时显示停止按钮，否则发送按钮 disabled=!canSubmit。AIFooterComposer 的 canSubmit 要求 !loading、canSend，以及 trim 后正文非空或存在附件。useAIChatView 的 canSendMessage 还要求聊天、附件接收、目标代理加载/恢复/交接均未阻塞；local_agent 分支使用 useLocalAssistantChoices.canSend：当前 connectionId 必须在 renderer connections 快照中且 enabled，所选 modelId 必须在 ready 且可见的 models 列表中。没有针对 fixture 的禁发判断；会话切换约束另行控制模型选择。
+
+R9 在进入工作区之后通过 IPC save_connection 新增连接，随后直接创建并选择该连接会话；没有刷新 renderer connections。useLocalAssistantChoices.refresh 才更新该列表，probe/catalog 事件只更新模型状态。因此新连接缺失于 renderer 配置快照，连接存在性条件不满足。R9 PROBE 已返回 ready/model，界面显示 Fixture，不能把显示名称等同于完整可发送条件。R9 脚本 fill 已完成，但没有保存正文 prop，历史正文状态无法独立追溯；发送按钮存在而非停止按钮，排除当时 composer loading。没有证据支持夹具会话禁止发送或模型列表尚未加载的判断。
+
+本轮在 IPC 创建后 reload 工作区，使配置重新加载，再沿用选模型和 fill 操作；诊断记录 modelValue='R4 UI streaming fixture'、loading=false、canSend=true、canSubmit=true，UI 点击成功。这一受控修正支持测试绕过配置刷新是 R9 阻塞原因。无需修改产品代码。
+
+### 补验结果与限制
+
+共享预览连接 ERR_CONNECTION_REFUSED，沿用 Electron，显式 MEMOFLOW_API_URL=http://127.0.0.1:20210、DISPLAY=:0，独立 /tmp/memoflow-1165-r10-service 服务 profile，隔离 /tmp/memoflow-1165-p4-playwright 测试 profile。首次服务缺 DISPLAY 退出，补齐后进入工作区；不是 bootstrap 抖动重试。
+
+UI 选择 Fixture、填写正文、点击发送通过。[发送前状态截图](./r10-disabled.png)（文件名沿用诊断用途，此时按钮已启用）、[发送后截图](./r10-ui-send.png)。[完整操作与 props 日志](./r10-logs/ui.log)、[采集脚本](./r10-logs/driver.cjs)。
+
+流式逐帧与结算仍未完整验收：监听 ai:runtime:workspace:event 返回 UIEVENTS=[]，夹具同步输出全部帧，脚本只在发送五秒后截图，未采集到中间帧，也无法以该截图独立证明结算事件。不得将 UI 点击成功或原有历史详情当作流式通过。本轮解决发送阻塞，流式事件采集通道和逐帧采样仍需修正；不认定产品流式缺陷。
