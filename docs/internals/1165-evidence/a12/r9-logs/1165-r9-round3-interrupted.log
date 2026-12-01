@@ -1,0 +1,404 @@
+[
+  'devtools://devtools/bundled/devtools_app.html?remoteBase=https://chrome-devtools-frontend.appspot.com/serve_file/@a2a39e9d73ee31821289f871b319aa572faef0de/&can_dock=&toolbarColor=rgba(223,223,223,1)&textColor=rgba(0,0,0,1)&experiments=true',
+  'http://localhost:20220/#/profile-access'
+]
+GATE 选择账号
+AC
+Acceptance 1165
+RENDERER Autofocus processing was blocked because a document already has a focused element.
+RESULT http://localhost:20220/#/ 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+你
+
+Replay fixture
+
+15:08
+工作了 1ms
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+Fixture
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+SAVE {"ok":true,"data":{"driver":"codex","name":"1165 fixture","executablePath":"/tmp/1165-r3-interrupted-fixture","enabled":true,"writeScopes":[],"id":"83bb8f7f-8c2c-4345-b7ca-920f6dedab6b","revision":1,"createdAt":1796108972822,"updatedAt":1796108972822}}
+PROBE {"ok":true,"data":{"status":"ready","models":[{"id":"model","name":"Fixture"}],"modelVisibilityContext":"mvc1:b80f5d770f9f60d282841d373881d5e88ee26bad679598fe9a283d7768a601b0","account":{"type":"chatgpt","email":"fixture@example.test","planType":"team"}}}
+CONV {"ok":true,"data":{"connectionId":"83bb8f7f-8c2c-4345-b7ca-920f6dedab6b","modelId":"model","name":"1165 reasoning replay","id":"cd5d5528-d6fd-40c2-b6ba-f01c58e82bc5","runtimeKind":"local_agent","driver":"codex","createdAt":1796108972895,"updatedAt":1796108972895}}
+OPEN cd5d5528-d6fd-40c2-b6ba-f01c58e82bc5
+SEND {"ok":true,"data":null}
+REOPEN cd5d5528-d6fd-40c2-b6ba-f01c58e82bc5
+AFTER 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+
+这段历史不完整，未完成的操作不会自动重放。
+
+你
+
+Replay fixture
+
+15:09
+你停止了本次回复 · 1ms
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+BUTTONS [
+  '',                      '',                       '',
+  '目标',                  '',                       '任务',
+  '',                      '例程',                   '',
+  '知识',                  '',                       '日程',
+  '',                      '通知',                   '',
+  '',                      '',                       '',
+  '',                      '搜索会话…',              '',
+  '1165 reasoning replay', '',                       '1165 reasoning replay',
+  '',                      '1165 reasoning replay',  '',
+  '1165 reasoning replay', '',                       '1165 reasoning replay',
+  '',                      '1165 reasoning replay',  '',
+  '1165 reasoning replay', '',                       '1165 reasoning replay',
+  '',                      '1165 reasoning replay',  '',
+  '1165 reasoning replay', '',                       '1165 reasoning replay',
+  '',                      '1165 reasoning replay',  '',
+  '',                      '1165 reasoning replay',  '',
+  '已归档0',               'AAcceptance 1165',       '',
+  '',                      '',                       '',
+  '',                      '你停止了本次回复 · 1ms', '',
+  '选择模型',              '',                       '',
+  '',                      ' 新建目标',              ' 快速任务',
+  '查看全部 ',             '查看全部 ',              '查看全部 '
+]
+EXPANDED 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+
+这段历史不完整，未完成的操作不会自动重放。
+
+你
+
+Replay fixture
+
+15:09
+你停止了本次回复 · 1ms
+已取消
+共 3 次工具调用
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+EDITORS 1
+TOOLS 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+
+这段历史不完整，未完成的操作不会自动重放。
+
+你
+
+Replay fixture
+
+15:09
+你停止了本次回复 · 1ms
+已取消
+共 3 次工具调用
+已取消
+已停止思考
+15:09
+已停止思考
+15:09
+已调用 pwd
+15:09
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
+DETAILS 目标
+任务
+例程
+知识
+日程
+通知
+搜索会话…
+
+今天
+
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+1165 reasoning replay
+已归档
+0
+A
+Acceptance 1165
+1165 reasoning replay
+
+这段历史不完整，未完成的操作不会自动重放。
+
+你
+
+Replay fixture
+
+15:09
+你停止了本次回复 · 1ms
+已取消
+共 3 次工具调用
+已取消
+已停止思考
+15:09
+
+Summary one
+
+已停止思考
+15:09
+
+Summary two
+
+已调用 pwd
+15:09
+pwd
+滚动到底部
+输入问题，或用 @ 引用目标、任务和笔记…
+
+
+
+
+选择模型
+今日概览
+
+12月1日周二
+
+新建目标
+快速任务
+
+今天
+
+0/0
+
+今日暂无任务安排
+
+查看全部
+今日例程
+0
+查看全部
+
+今天没有剩余的例程
+
+目标进度
+查看全部
+
+暂无活跃目标
