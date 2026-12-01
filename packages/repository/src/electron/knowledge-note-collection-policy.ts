@@ -12,12 +12,7 @@ import type {
  */
 
 /** Never removable by user configuration. */
-export const HARD_EXCLUDED_DIRECTORY_NAMES = [
-  '.git',
-  '.obsidian',
-  '.trash',
-  '.Trash',
-] as const;
+export const HARD_EXCLUDED_DIRECTORY_NAMES = ['.git', '.obsidian', '.trash', '.Trash'] as const;
 
 export const DEFAULT_EXCLUDED_DIRECTORY_NAMES = [
   ...HARD_EXCLUDED_DIRECTORY_NAMES,
@@ -131,6 +126,12 @@ export function isKnowledgeNoteFileName(name: string): boolean {
   return /\.md$/i.test(name);
 }
 
+/** True when any directory segment of `relativePath` is excluded. */
+export function isRelativePathExcluded(relativePath: string, excluded: readonly string[]): boolean {
+  const segments = relativePath.replace(/\\/g, '/').split('/');
+  return segments.slice(0, -1).some((segment) => isExcludedDirectoryName(segment, excluded));
+}
+
 /** True when `relativePath` sits under one of the included folders. */
 export function isRelativePathIncluded(
   relativePath: string,
@@ -156,9 +157,7 @@ export function shouldDescendIntoFolder(
   return includedFolders.some((folder) => {
     if (folder === ROOT_INCLUDED_FOLDER) return true;
     return (
-      portable === folder ||
-      portable.startsWith(`${folder}/`) ||
-      folder.startsWith(`${portable}/`)
+      portable === folder || portable.startsWith(`${folder}/`) || folder.startsWith(`${portable}/`)
     );
   });
 }
@@ -199,7 +198,10 @@ export function assertPathInsideVault(root: string, candidate: string): void {
 }
 
 /** Resolve a note path inside the Vault, refusing traversal and absolute input. */
-export function resolveVaultNotePath(root: string, relativePath: string): {
+export function resolveVaultNotePath(
+  root: string,
+  relativePath: string,
+): {
   relativePath: string;
   absolutePath: string;
 } {

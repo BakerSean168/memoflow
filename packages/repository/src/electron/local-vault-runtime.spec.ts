@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LocalVaultRuntime,
   LocalVaultRuntimeError,
+  removeIdentityMarker,
   type LocalVaultPlatform,
 } from './local-vault-runtime';
 
@@ -795,5 +797,291 @@ describe('LocalVaultRuntime', () => {
       binding: { detachedAt: number | null };
     };
     expect(persisted.binding.detachedAt).toBe(NOW);
+  });
+});
+
+describe('LocalVaultRuntime note collection and stable identity', () => {
+  let root: string;
+  let vault: string;
+  let settingsFilePath: string;
+  let platform: LocalVaultPlatform;
+  let runtime: LocalVaultRuntime;
+
+  const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+  const DOC_WITH_FRONTMATTER =
+    '---\ntitle: Plain Note\ntags: [alpha]\n---\n\n# Body\n\nKeep every byte.\n';
+
+  beforeEach(async () => {
+    root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'memoflow-collection-'));
+    vault = path.join(root, 'Vault');
+    await fs.promises.mkdir(vault, { recursive: true });
+    settingsFilePath = path.join(root, 'profile', 'local-vault-note-collection.json');
+    platform = {
+      selectDirectory: vi.fn(async () => vault),
+      openExternal: vi.fn(async () => undefined),
+    };
+    runtime = new LocalVaultRuntime({
+      bindingFilePath: path.join(root, 'profile', 'local-vault-binding.json'),
+      writeLedgerFilePath: path.join(root, 'profile', 'local-vault-write-ledger.json'),
+      noteCollectionSettingsFilePath: settingsFilePath,
+      localProfileId: PROFILE_ID,
+      platform,
+      now: () => NOW,
+    });
+    await runtime.selectVault();
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.promises.rm(root, { recursive: true, force: true });
+  });
+
+  async function writeNote(relativePath: string, content: string) {
+    const absolutePath = path.join(vault, relativePath);
+    await fs.promises.mkdir(path.dirname(absolutePath), { recursive: true });
+    await fs.promises.writeFile(absolutePath, content, 'utf8');
+  }
+
+  it('lists marker-less notes with documentId null and never writes to the Vault', async () => {
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+    const before = await fs.promises.readFile(path.join(vault, 'notes/Plain.md'), 'utf8');
+    const directoryBefore = await fs.promises.readdir(vault);
+
+    const result = await runtime.listKnowledgeNotes();
+
+    expect(result.complete).toBe(true);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      sourceKind: 'LocalVault',
+      relativePath: 'notes/Plain.md',
+      documentId: null,
+      title: 'Plain Note',
+      contentHash: sha256(before),
+    });
+    expect(await fs.promises.readFile(path.join(vault, 'notes/Plain.md'), 'utf8')).toBe(before);
+    expect(await fs.promises.readdir(vault)).toEqual(directoryBefore);
+    expect(fs.existsSync(settingsFilePath)).toBe(false);
+  });
+
+  it('filters and paginates the collection before returning items', async () => {
+    await writeNote('notes/Alpha.md', '# Alpha');
+    await writeNote('notes/Beta.md', '# Beta');
+    await writeNote('blogs/Gamma.md', '# Gamma');
+
+    const first = await runtime.listKnowledgeNotes({ limit: 2 });
+    expect(first.items).toHaveLength(2);
+    expect(first.cursor).toBeTruthy();
+    const second = await runtime.listKnowledgeNotes({ limit: 2, cursor: first.cursor });
+    expect(second.items).toHaveLength(1);
+    expect(second.cursor).toBeUndefined();
+
+    const filtered = await runtime.listKnowledgeNotes({ query: 'beta' });
+    expect(filtered.items.map((item) => item.relativePath)).toEqual(['notes/Beta.md']);
+    await expect(runtime.listKnowledgeNotes({ cursor: 'not-a-cursor' })).rejects.toMatchObject<
+      Partial<LocalVaultRuntimeError>
+    >({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('honours included folders and user-excluded directories, and keeps hard protection', async () => {
+    await writeNote('notes/Alpha.md', '# Alpha');
+    await writeNote('blogs/Beta.md', '# Beta');
+    await writeNote('misc/Gamma.md', '# Gamma');
+    await writeNote('drafts/Delta.md', '# Delta');
+
+    const narrowed = await runtime.updateNoteCollectionSettings({
+      settings: { includedFolders: ['notes'], excludedDirectoryNames: ['drafts'] },
+    });
+    expect(narrowed.includedFolders).toEqual(['notes']);
+    expect(narrowed.excludedDirectoryNames).toEqual([
+      '.git',
+      '.obsidian',
+      '.trash',
+      '.Trash',
+      'drafts',
+    ]);
+    expect((await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath)).toEqual([
+      'notes/Alpha.md',
+    ]);
+
+    const withoutHard = await runtime.updateNoteCollectionSettings({
+      settings: { includedFolders: ['.'], excludedDirectoryNames: [] },
+    });
+    expect(withoutHard.excludedDirectoryNames).toEqual(
+      expect.arrayContaining(['.git', '.obsidian', '.trash', '.Trash']),
+    );
+    expect(fs.existsSync(path.join(vault, 'local-vault-note-collection.json'))).toBe(false);
+    expect(
+      JSON.parse(await fs.promises.readFile(settingsFilePath, 'utf8')) as Record<string, unknown>,
+    ).toMatchObject({ version: 1 });
+
+    const reset = await runtime.resetNoteCollectionSettings();
+    expect(reset).toMatchObject({ includedFolders: ['.'] });
+    expect(reset.excludedDirectoryNames).toEqual(
+      expect.arrayContaining(['.git', '.obsidian', '.trash', '.Trash', 'node_modules']),
+    );
+  });
+
+  it('excludes a user-added directory name from the collection', async () => {
+    await writeNote('notes/Alpha.md', '# Alpha');
+    await writeNote('notes/drafts/Inside.md', '# Inside');
+    await runtime.updateNoteCollectionSettings({
+      settings: { includedFolders: ['notes'], excludedDirectoryNames: ['drafts'] },
+    });
+
+    expect((await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath)).toEqual([
+      'notes/Alpha.md',
+    ]);
+  });
+
+  it('writes only the marker line and preserves every other byte', async () => {
+    const filePath = path.join(vault, 'notes/Plain.md');
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+    const beforeBytes = await fs.promises.readFile(filePath);
+
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId: (await runtime.getBinding())!.binding.id,
+      relativePath: 'notes/Plain.md',
+      expectedContentHash: sha256(beforeBytes.toString('utf8')),
+    });
+
+    expect(identity.created).toBe(true);
+    expect(identity.documentId).toMatch(/^kdoc_/);
+    const afterBytes = await fs.promises.readFile(filePath);
+    const expected = Buffer.from(
+      DOC_WITH_FRONTMATTER.replace('---\n', `---\nmemoflow_id: ${identity.documentId}\n`),
+      'utf8',
+    );
+    expect(afterBytes.equals(expected)).toBe(true);
+    expect(afterBytes.length - beforeBytes.length).toBe(
+      `memoflow_id: ${identity.documentId}\n`.length,
+    );
+    expect(identity.contentHash).toBe(sha256(afterBytes.toString('utf8')));
+
+    const repeated = await runtime.ensureStableDocumentIdentity({
+      bindingId: identity.bindingId,
+      relativePath: 'notes/Plain.md',
+      expectedContentHash: identity.contentHash,
+    });
+    expect(repeated).toMatchObject({ documentId: identity.documentId, created: false });
+  });
+
+  it('reuses the winner id for concurrent identity writes and survives a rename', async () => {
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+    const original = await fs.promises.readFile(path.join(vault, 'notes/Plain.md'), 'utf8');
+    const bindingId = (await runtime.getBinding())!.binding.id;
+
+    const [first, second] = await Promise.all([
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/Plain.md',
+        expectedContentHash: sha256(original),
+      }),
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/Plain.md',
+        expectedContentHash: sha256(original),
+      }),
+    ]);
+    expect(first.documentId).toBe(second.documentId);
+    expect([first.created, second.created].sort()).toEqual([false, true]);
+    const patched = await fs.promises.readFile(path.join(vault, 'notes/Plain.md'), 'utf8');
+    expect(patched.match(/memoflow_id:/g)).toHaveLength(1);
+
+    await fs.promises.mkdir(path.join(vault, 'moved'));
+    await fs.promises.rename(
+      path.join(vault, 'notes/Plain.md'),
+      path.join(vault, 'moved/Plain.md'),
+    );
+    const moved = await runtime.ensureStableDocumentIdentity({
+      bindingId,
+      relativePath: 'moved/Plain.md',
+      expectedContentHash: sha256(patched),
+    });
+    expect(moved).toMatchObject({ documentId: first.documentId, created: false });
+  });
+
+  it('adds a frontmatter block only when the note has none, keeping the body intact', async () => {
+    await writeNote('notes/Raw.md', '# Raw body\n\nLine two\n');
+    const bindingId = (await runtime.getBinding())!.binding.id;
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId,
+      relativePath: 'notes/Raw.md',
+      expectedContentHash: sha256('# Raw body\n\nLine two\n'),
+    });
+    const after = await fs.promises.readFile(path.join(vault, 'notes/Raw.md'), 'utf8');
+    expect(after).toBe(`---\nmemoflow_id: ${identity.documentId}\n---\n\n# Raw body\n\nLine two\n`);
+  });
+
+  it('preserves CRLF line endings and a BOM', async () => {
+    const raw = '\uFEFF---\r\ntitle: Windows\r\n---\r\n\r\nBody\r\n';
+    await writeNote('notes/Windows.md', raw);
+    const bindingId = (await runtime.getBinding())!.binding.id;
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId,
+      relativePath: 'notes/Windows.md',
+      expectedContentHash: sha256(raw),
+    });
+    const after = await fs.promises.readFile(path.join(vault, 'notes/Windows.md'), 'utf8');
+    expect(after).toBe(
+      `\uFEFF---\r\nmemoflow_id: ${identity.documentId}\r\ntitle: Windows\r\n---\r\n\r\nBody\r\n`,
+    );
+    expect(removeIdentityMarker(after)).toBe(raw);
+  });
+
+  it('refuses stale hashes, read-only files, links, invalid and duplicate ids', async () => {
+    const bindingId = (await runtime.getBinding())!.binding.id;
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+    const stale = await runtime
+      .ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/Plain.md',
+        expectedContentHash: 'f'.repeat(64),
+      })
+      .catch((error: unknown) => error);
+    expect(stale).toMatchObject({ code: 'CONFLICT' });
+    expect(await fs.promises.readFile(path.join(vault, 'notes/Plain.md'), 'utf8')).toBe(
+      DOC_WITH_FRONTMATTER,
+    );
+
+    await writeNote('notes/ReadOnly.md', '# Read only');
+    await fs.promises.chmod(path.join(vault, 'notes/ReadOnly.md'), 0o444);
+    await expect(
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/ReadOnly.md',
+        expectedContentHash: sha256('# Read only'),
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'FORBIDDEN' });
+
+    const outside = path.join(root, 'outside.md');
+    await fs.promises.writeFile(outside, '# Outside', 'utf8');
+    await fs.promises.symlink(outside, path.join(vault, 'notes/Link.md'));
+    await expect(
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/Link.md',
+        expectedContentHash: sha256('# Outside'),
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'FORBIDDEN' });
+
+    await writeNote('notes/Broken.md', '---\nmemoflow_id: not-an-id\n---\n\n# Broken\n');
+    await expect(
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/Broken.md',
+        expectedContentHash: sha256('---\nmemoflow_id: not-an-id\n---\n\n# Broken\n'),
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
+
+    await writeNote('notes/One.md', `---\nmemoflow_id: ${SECOND_DOCUMENT_ID}\n---\n\n# One\n`);
+    await writeNote('notes/Two.md', `---\nmemoflow_id: ${SECOND_DOCUMENT_ID}\n---\n\n# Two\n`);
+    await expect(
+      runtime.ensureStableDocumentIdentity({
+        bindingId,
+        relativePath: 'notes/One.md',
+        expectedContentHash: sha256(`---\nmemoflow_id: ${SECOND_DOCUMENT_ID}\n---\n\n# One\n`),
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
   });
 });

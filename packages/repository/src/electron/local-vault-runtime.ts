@@ -14,7 +14,13 @@ import {
 import type {
   ConfirmedLocalVaultWriteReq,
   ConfirmedLocalVaultWriteRes,
+  EnsureStableDocumentIdentityReq,
+  EnsureStableDocumentIdentityRes,
+  KnowledgeNoteCollectionItem,
+  KnowledgeNoteCollectionSettings,
   KnowledgeRepositoryContentState,
+  ListKnowledgeNotesReq,
+  ListKnowledgeNotesRes,
   LocalVaultBindingClientDTO,
   LocalVaultBindingSnapshotDTO,
   LocalVaultHealthDTO,
@@ -28,19 +34,34 @@ import type {
   SearchLocalVaultReq,
   SearchLocalVaultRes,
   SelectLocalVaultReq,
+  UpdateKnowledgeNoteCollectionSettingsReq,
 } from '@memoflow/repository-contracts';
 // Residual 957: isMissing/isTemporaryFile duals retired — sole vault-fs-guards.
 import { isMissing, isTemporaryFile } from './vault-fs-guards';
+import {
+  DEFAULT_EXCLUDED_DIRECTORY_NAMES,
+  KnowledgeNoteCollectionPolicyError,
+  ROOT_INCLUDED_FOLDER,
+  assertPathInsideVault,
+  isExcludedDirectoryName,
+  isKnowledgeNoteFileName,
+  isRelativePathExcluded,
+  isRelativePathIncluded,
+  normalizeVaultNoteRelativePath,
+  shouldDescendIntoFolder,
+} from './knowledge-note-collection-policy';
+import { LocalVaultNoteCollectionSettingsStore } from './local-vault-note-collection-settings';
 
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 const MAX_WRITE_BYTES = 1024 * 1024;
 const MAX_SCAN_ENTRIES = 100_000;
 const MAX_SEARCH_RESULTS = 200;
+const DEFAULT_COLLECTION_PAGE_SIZE = 200;
+const MAX_COLLECTION_PAGE_SIZE = 500;
 // Budget serialized payloads at 2x their size to allow for JS string/object overhead.
 const MAX_CACHED_NOTE_BYTES = 128 * 1024 * 1024;
 const NOTE_READ_CONCURRENCY = 8;
-const IGNORED_DIRECTORIES = new Set(['.git', '.obsidian', '.trash', '.Trash', 'node_modules']);
-const SYNC_IGNORED_DIRECTORIES = new Set([...IGNORED_DIRECTORIES, '.memory-flow']);
+const SYNC_IGNORED_DIRECTORIES = new Set([...DEFAULT_EXCLUDED_DIRECTORY_NAMES, '.memory-flow']);
 
 function normalizeSearchValue(value: string): string {
   return value.normalize('NFKC').toLowerCase();
@@ -143,6 +164,8 @@ export interface LocalVaultPlatform {
 export interface LocalVaultRuntimeOptions {
   bindingFilePath: string;
   writeLedgerFilePath: string;
+  /** Per-binding collection settings; defaults to a sibling of the binding file. */
+  noteCollectionSettingsFilePath?: string;
   /** Stable host-owned Desktop profile identity; never a cloud account id. */
   localProfileId: string;
   platform?: LocalVaultPlatform;
@@ -176,6 +199,20 @@ export interface LocalVaultElectronPort {
     options?: { signal?: AbortSignal },
   ): Promise<SearchLocalVaultRes>;
   openInObsidian(request: OpenLocalVaultInObsidianReq): Promise<void>;
+  /** Read-only collection query; never writes to the Vault. */
+  listKnowledgeNotes(request?: ListKnowledgeNotesReq): Promise<ListKnowledgeNotesRes>;
+  getNoteCollectionSettings(): Promise<KnowledgeNoteCollectionSettings>;
+  updateNoteCollectionSettings(
+    request: UpdateKnowledgeNoteCollectionSettingsReq,
+  ): Promise<KnowledgeNoteCollectionSettings>;
+  resetNoteCollectionSettings(): Promise<KnowledgeNoteCollectionSettings>;
+  /**
+   * Reuse or create the stable `memoflow_id` marker with a metadata-only patch.
+   * Conditional on the binding, path and the note bytes the caller observed.
+   */
+  ensureStableDocumentIdentity(
+    request: EnsureStableDocumentIdentityReq,
+  ): Promise<EnsureStableDocumentIdentityRes>;
   writeConfirmedNote(request: ConfirmedLocalVaultWriteReq): Promise<ConfirmedLocalVaultWriteRes>;
   /**
    * Direct agent write. Creates a missing note or replaces an existing one only
@@ -231,32 +268,75 @@ function toPortablePath(value: string): string {
   return value.split(path.sep).join('/');
 }
 
-function normalizeRelativeMarkdownPath(relativePath: string): string {
-  const normalized = relativePath.replace(/\\/g, '/').trim().replace(/^\.\//, '');
-  if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
-    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note path must be relative');
+function rethrowPolicyError(error: unknown): never {
+  if (error instanceof KnowledgeNoteCollectionPolicyError) {
+    throw new LocalVaultRuntimeError(error.code, error.message);
   }
+  throw error;
+}
 
-  const segments = normalized.split('/');
-  if (
-    segments.some(
-      (segment) =>
-        !segment || segment === '.' || segment === '..' || /[\u0000<>:"|?*]/.test(segment),
-    )
-  ) {
-    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note path is invalid');
+function normalizeRelativeMarkdownPath(relativePath: string): string {
+  try {
+    return normalizeVaultNoteRelativePath(relativePath);
+  } catch (error) {
+    rethrowPolicyError(error);
   }
-  if (!/\.md$/i.test(normalized)) {
-    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault notes must use the .md extension');
-  }
-  return segments.join('/');
 }
 
 function assertContained(root: string, candidate: string): void {
-  const relative = path.relative(root, candidate);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new LocalVaultRuntimeError('FORBIDDEN', 'Path escapes the selected Vault');
+  try {
+    assertPathInsideVault(root, candidate);
+  } catch (error) {
+    rethrowPolicyError(error);
   }
+}
+
+const FRONTMATTER_BLOCK = /^(\uFEFF?)---(\r?\n)([\s\S]*?)(\r?\n)---(?=\r?\n|$)/;
+
+/**
+ * Add `memoflow_id` to frontmatter without re-serializing anything else.
+ * Only one line is inserted; body, existing keys, line endings and BOM survive.
+ */
+export function insertIdentityMarker(raw: string, documentId: string): string {
+  const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const content = bom ? raw.slice(1) : raw;
+  const newline = content.startsWith('---\r\n') ? '\r\n' : '\n';
+  if (content.startsWith(`---${newline}`)) {
+    const at = (bom ? 1 : 0) + 3 + newline.length;
+    return `${raw.slice(0, at)}memoflow_id: ${documentId}${newline}${raw.slice(at)}`;
+  }
+  return `${bom}---${newline}memoflow_id: ${documentId}${newline}---${newline}${newline}${content}`;
+}
+
+/**
+ * Exact inverse of `insertIdentityMarker` for the marker line it added.
+ * Used only to recognise a concurrent identity write; returns null when the
+ * note does not carry the shape this runtime writes.
+ */
+export function removeIdentityMarker(raw: string): string | null {
+  const match = FRONTMATTER_BLOCK.exec(raw);
+  if (!match) return null;
+  const [whole, bom, newline, block] = match;
+  const lines = block.split(newline);
+  const markerIndex = lines.findIndex((line) => /^memoflow_id:/.test(line));
+  if (markerIndex < 0) return null;
+  const rest = [...lines.slice(0, markerIndex), ...lines.slice(markerIndex + 1)];
+  const after = raw.slice(whole.length);
+  if (rest.every((line) => !line.trim())) {
+    // The whole block was ours (no other frontmatter keys): drop it and its blank line.
+    const drop = after.startsWith(`${newline}${newline}`) ? newline.length * 2 : newline.length;
+    return `${bom}${after.slice(drop)}`;
+  }
+  return `${bom}---${newline}${rest.join(newline)}${newline}---${after}`;
+}
+
+function readNoteIdentityMarker(raw: string): LocalVaultNoteDTO['knowledgeDocumentId'] {
+  return readStableKnowledgeDocumentId(matter(raw, {}).data as Record<string, unknown>);
+}
+
+function isPermissionError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === 'EACCES' || code === 'EPERM' || code === 'EROFS';
 }
 
 function extractOutgoingLinks(markdown: string): string[] {
@@ -283,6 +363,23 @@ function extractTitle(
 
 function hashContent(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+function encodeCollectionCursor(offset: number): string {
+  return Buffer.from(JSON.stringify({ o: offset }), 'utf8').toString('base64url');
+}
+
+function decodeCollectionCursor(cursor: string | undefined): number {
+  if (!cursor) return 0;
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      o?: unknown;
+    };
+    if (Number.isInteger(parsed.o) && (parsed.o as number) >= 0) return parsed.o as number;
+  } catch {
+    // Fall through to the single rejection below.
+  }
+  throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Collection cursor is invalid');
 }
 
 function readStableKnowledgeDocumentId(
@@ -336,6 +433,7 @@ async function writeJsonAtomically(filePath: string, value: unknown): Promise<vo
 export class LocalVaultRuntime implements LocalVaultElectronPort {
   private readonly platform: LocalVaultPlatform;
   private readonly now: () => number;
+  private readonly noteCollectionSettings: LocalVaultNoteCollectionSettingsStore;
   private generation = 0;
   private disposed = false;
   private mutationTail: Promise<void> = Promise.resolve();
@@ -347,6 +445,10 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   constructor(private readonly options: LocalVaultRuntimeOptions) {
     this.platform = options.platform ?? createElectronLocalVaultPlatform();
     this.now = options.now ?? Date.now;
+    this.noteCollectionSettings = new LocalVaultNoteCollectionSettingsStore(
+      options.noteCollectionSettingsFilePath ??
+        path.join(path.dirname(options.bindingFilePath), 'local-vault-note-collection.json'),
+    );
   }
 
   async getBinding(): Promise<LocalVaultBindingSnapshotDTO | null> {
@@ -472,6 +574,87 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return structuredClone(catalog.scan);
   }
 
+  /**
+   * Read-only collection view over the catalog under the current settings.
+   * Never writes to the Vault; filtering happens before pagination.
+   */
+  async listKnowledgeNotes(request: ListKnowledgeNotesReq = {}): Promise<ListKnowledgeNotesRes> {
+    const catalog = await this.getCatalog();
+    if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
+    this.assertScope(catalog.scope);
+    const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
+    const query = normalizeSearchValue(request.query?.trim() ?? '');
+    const limit = Math.min(
+      Math.max(request.limit ?? DEFAULT_COLLECTION_PAGE_SIZE, 1),
+      MAX_COLLECTION_PAGE_SIZE,
+    );
+    const offset = decodeCollectionCursor(request.cursor);
+
+    const items = catalog.scan.notes
+      .filter(
+        (note) =>
+          isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
+          !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
+      )
+      .filter(
+        (note) =>
+          !query ||
+          normalizeSearchValue(note.title).includes(query) ||
+          normalizeSearchValue(note.relativePath).includes(query),
+      )
+      .map<KnowledgeNoteCollectionItem>((note) => ({
+        sourceKind: 'LocalVault',
+        bindingId: catalog.scope.binding.id,
+        knowledgeSpaceId: catalog.scope.binding.knowledgeSpaceId,
+        relativePath: note.relativePath,
+        contentHash: note.contentHash,
+        documentId: note.knowledgeDocumentId,
+        title: note.title,
+        updatedAt: Number(note.updatedAt),
+      }))
+      .sort(
+        (left, right) =>
+          right.updatedAt - left.updatedAt || left.relativePath.localeCompare(right.relativePath),
+      );
+
+    const page = items.slice(offset, offset + limit);
+    const next = offset + limit;
+    return {
+      items: page,
+      complete: catalog.incomplete === null,
+      ...(next < items.length ? { cursor: encodeCollectionCursor(next) } : {}),
+    };
+  }
+
+  async getNoteCollectionSettings(): Promise<KnowledgeNoteCollectionSettings> {
+    const scope = await this.captureScope();
+    this.assertScope(scope);
+    return this.noteCollectionSettings.read(scope.binding.id);
+  }
+
+  async updateNoteCollectionSettings(
+    request: UpdateKnowledgeNoteCollectionSettingsReq,
+  ): Promise<KnowledgeNoteCollectionSettings> {
+    const scope = await this.captureScope();
+    return this.runMutation(async () => {
+      this.assertScope(scope);
+      const settings = await this.noteCollectionSettings.update(scope.binding.id, request.settings);
+      // The collection projection and every open scan depend on these rules.
+      this.invalidateCatalogProjection();
+      return settings;
+    });
+  }
+
+  async resetNoteCollectionSettings(): Promise<KnowledgeNoteCollectionSettings> {
+    const scope = await this.captureScope();
+    return this.runMutation(async () => {
+      this.assertScope(scope);
+      const settings = await this.noteCollectionSettings.reset(scope.binding.id);
+      this.invalidateCatalogProjection();
+      return settings;
+    });
+  }
+
   private async getCatalog(): Promise<VaultCatalog | null> {
     const generation = this.generation;
     if (this.catalogFlight?.generation === generation) return this.catalogFlight.promise;
@@ -520,8 +703,16 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   private async walkNotes(
     scope: VaultReadScope,
     visit: (note: LocalVaultNoteDTO) => void,
-    requireComplete = false,
+    options: {
+      requireComplete?: boolean;
+      settings?: KnowledgeNoteCollectionSettings;
+      pruneCache?: boolean;
+    } = {},
   ): Promise<LocalVaultRuntimeError | null> {
+    const requireComplete = options.requireComplete ?? false;
+    const excludedDirectoryNames =
+      options.settings?.excludedDirectoryNames ?? DEFAULT_EXCLUDED_DIRECTORY_NAMES;
+    const includedFolders = options.settings?.includedFolders ?? [ROOT_INCLUDED_FOLDER];
     let entryCount = 0;
     const seenPaths = new Set<string>();
     let incomplete: LocalVaultRuntimeError | null = null;
@@ -563,15 +754,17 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         if (entry.isSymbolicLink()) continue;
         const absolutePath = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-          if (!IGNORED_DIRECTORIES.has(entry.name)) {
-            await flush();
-            await walk(absolutePath);
-          }
+          if (isExcludedDirectoryName(entry.name, excludedDirectoryNames)) continue;
+          const relativeFolder = toPortablePath(path.relative(scope.root, absolutePath));
+          if (!shouldDescendIntoFolder(relativeFolder, includedFolders)) continue;
+          await flush();
+          await walk(absolutePath);
           continue;
         }
-        if (!entry.isFile() || !/\.md$/i.test(entry.name)) continue;
+        if (!entry.isFile() || !isKnowledgeNoteFileName(entry.name)) continue;
 
         const relativePath = toPortablePath(path.relative(scope.root, absolutePath));
+        if (!isRelativePathIncluded(relativePath, includedFolders)) continue;
         seenPaths.add(relativePath);
         batch.push(this.readNoteInScope(scope, { relativePath }));
         if (batch.length === NOTE_READ_CONCURRENCY) await flush();
@@ -581,8 +774,10 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
     await walk(scope.root);
     this.assertScope(scope);
-    for (const relativePath of this.noteCache.keys()) {
-      if (!seenPaths.has(relativePath)) this.forgetNote(relativePath);
+    if (options.pruneCache !== false) {
+      for (const relativePath of this.noteCache.keys()) {
+        if (!seenPaths.has(relativePath)) this.forgetNote(relativePath);
+      }
     }
     return incomplete;
   }
@@ -732,6 +927,127 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       this.assertScope(scope);
       return this.writeNoteDirectInScope(scope, request);
     });
+  }
+
+  /**
+   * Reuse or create the stable identity marker with a metadata-only patch.
+   *
+   * The operation is conditional on the active binding, the relative path and
+   * the exact bytes the caller observed. A concurrent identity write is
+   * recognised by stripping exactly the marker line this runtime adds, so the
+   * winner's ID is reused instead of minting a second one.
+   */
+  async ensureStableDocumentIdentity(
+    request: EnsureStableDocumentIdentityReq,
+  ): Promise<EnsureStableDocumentIdentityRes> {
+    const scope = await this.captureScope();
+    return this.runMutation(async () => {
+      this.assertScope(scope);
+      if (request.bindingId !== scope.binding.id) {
+        throw new LocalVaultRuntimeError(
+          'CONFLICT',
+          'The note candidate belongs to another Vault binding',
+        );
+      }
+      const relativePath = normalizeRelativeMarkdownPath(request.relativePath);
+      const candidate = path.resolve(scope.root, relativePath);
+      assertContained(scope.root, candidate);
+      let stat: fs.Stats;
+      try {
+        stat = await fs.promises.lstat(candidate);
+      } catch (error) {
+        if (isMissing(error)) {
+          throw new LocalVaultRuntimeError('NOT_FOUND', 'Vault note was not found');
+        }
+        throw error;
+      }
+      if (stat.isSymbolicLink()) {
+        throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note target is a symbolic link');
+      }
+      if (!stat.isFile() || stat.size > MAX_NOTE_BYTES) {
+        throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note is not editable Markdown');
+      }
+      if ((stat.mode & 0o222) === 0) {
+        throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note is not writable');
+      }
+      const canonicalPath = await fs.promises.realpath(candidate);
+      assertContained(scope.root, canonicalPath);
+      const raw = await fs.promises.readFile(canonicalPath, 'utf8');
+      this.assertScope(scope);
+      const contentHash = hashContent(raw);
+      const existing = readNoteIdentityMarker(raw);
+
+      if (contentHash === request.expectedContentHash) {
+        if (existing) {
+          await this.assertDocumentIdUniqueInVault(scope, existing, relativePath);
+          return {
+            bindingId: scope.binding.id,
+            relativePath,
+            documentId: existing,
+            contentHash,
+            created: false,
+          };
+        }
+        const documentId = `kdoc_${randomUUID()}` as KnowledgeDocumentId;
+        await this.assertDocumentIdUniqueInVault(scope, documentId, relativePath);
+        const patched = insertIdentityMarker(raw, documentId);
+        try {
+          await this.atomicReplace(canonicalPath, patched);
+        } catch (error) {
+          if (isPermissionError(error)) {
+            throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note is not writable');
+          }
+          throw error;
+        }
+        this.invalidateCatalogProjection();
+        return {
+          bindingId: scope.binding.id,
+          relativePath,
+          documentId,
+          contentHash: hashContent(patched),
+          created: true,
+        };
+      }
+
+      // The bytes moved on. Accept only when the sole difference is our marker,
+      // i.e. a concurrent call already won this identity for the same note.
+      if (existing) {
+        const withoutMarker = removeIdentityMarker(raw);
+        if (withoutMarker !== null && hashContent(withoutMarker) === request.expectedContentHash) {
+          await this.assertDocumentIdUniqueInVault(scope, existing, relativePath);
+          return {
+            bindingId: scope.binding.id,
+            relativePath,
+            documentId: existing,
+            contentHash,
+            created: false,
+          };
+        }
+      }
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        'The note changed since it was read; reload before binding',
+      );
+    });
+  }
+
+  private async assertDocumentIdUniqueInVault(
+    scope: VaultReadScope,
+    documentId: KnowledgeDocumentId,
+    ownRelativePath: string,
+  ): Promise<void> {
+    await this.walkNotes(
+      scope,
+      (note) => {
+        if (note.knowledgeDocumentId === documentId && note.relativePath !== ownRelativePath) {
+          throw new LocalVaultRuntimeError(
+            'CONFLICT',
+            'Knowledge document identity already exists in this Vault',
+          );
+        }
+      },
+      { requireComplete: true, pruneCache: false },
+    );
   }
 
   /**
@@ -887,7 +1203,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
             );
           }
         },
-        true,
+        { requireComplete: true, pruneCache: false },
       );
       await this.ensureSafeParent(root, path.dirname(candidate));
     }
@@ -1049,7 +1365,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
           );
         }
       },
-      true,
+      { requireComplete: true, pruneCache: false },
     );
 
     const root = scope.root;
@@ -1208,6 +1524,14 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   private invalidateProjection(): void {
     this.generation++;
+    this.invalidateCatalogProjection();
+  }
+
+  /**
+   * Drop derived scan data without invalidating the binding generation:
+   * settings edits and identity writes change the projection but not the Vault.
+   */
+  private invalidateCatalogProjection(): void {
     this.catalogFlight = null;
     this.noteCache.clear();
     this.cachedNoteBytes = 0;

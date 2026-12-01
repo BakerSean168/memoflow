@@ -82,6 +82,10 @@ describe('storage path derivation', () => {
       avatarPath: path.join(data, 'storage/avatar.png'),
       localVaultBindingPath: path.join(data, 'storage/local-vault-binding.json'),
       localVaultWriteLedgerPath: path.join(data, 'storage/local-vault-write-ledger.json'),
+      localVaultNoteCollectionSettingsPath: path.join(
+        data,
+        'storage/local-vault-note-collection.json',
+      ),
       knowledgeRepositoryAutoSyncStatePath: path.join(
         data,
         'storage/knowledge-repository-auto-sync.json',

@@ -33,6 +33,11 @@ function createLocalVaultPort(): LocalVaultElectronPort {
       },
     })),
     writeConfirmedNote: vi.fn(),
+    listKnowledgeNotes: vi.fn(),
+    getNoteCollectionSettings: vi.fn(),
+    updateNoteCollectionSettings: vi.fn(),
+    resetNoteCollectionSettings: vi.fn(),
+    ensureStableDocumentIdentity: vi.fn(),
     inspectSyncContent: vi.fn(async () => 'NonEmpty'),
   };
 }

@@ -21,9 +21,7 @@ function defaultSettings(): KnowledgeNoteCollectionSettings {
   return {
     version: 1,
     includedFolders: [...DEFAULT_KNOWLEDGE_NOTE_COLLECTION_SETTINGS.includedFolders],
-    excludedDirectoryNames: [
-      ...DEFAULT_KNOWLEDGE_NOTE_COLLECTION_SETTINGS.excludedDirectoryNames,
-    ],
+    excludedDirectoryNames: [...DEFAULT_KNOWLEDGE_NOTE_COLLECTION_SETTINGS.excludedDirectoryNames],
   };
 }
 
@@ -72,9 +70,7 @@ export class LocalVaultNoteCollectionSettingsStore {
     });
   }
 
-  private mutate<T>(
-    apply: (stored: StoredNoteCollectionSettingsFile) => T,
-  ): Promise<T> {
+  private mutate<T>(apply: (stored: StoredNoteCollectionSettingsFile) => T): Promise<T> {
     const task = this.tail.then(async () => {
       const stored = await this.load();
       const result = apply(stored);

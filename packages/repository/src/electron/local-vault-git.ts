@@ -2,9 +2,13 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { LocalVaultGitChange, LocalVaultGitChanges } from '@memoflow/repository-contracts';
+import {
+  DEFAULT_EXCLUDED_DIRECTORY_NAMES,
+  isExcludedDirectoryName,
+  isKnowledgeNoteFileName,
+} from './knowledge-note-collection-policy';
 
 const runFile = promisify(execFile);
-const ignored = new Set(['.git', '.obsidian', '.trash', '.Trash', 'node_modules']);
 
 /** Porcelain -z uses repository-relative paths; rename records put the destination first. */
 export function parseVaultGitStatus(
@@ -23,7 +27,12 @@ export function parseVaultGitStatus(
       path.isAbsolute(relative)
     )
       return null;
-    if (!/\.md$/i.test(relative) || relative.split(path.sep).some((part) => ignored.has(part)))
+    if (
+      !isKnowledgeNoteFileName(relative) ||
+      relative
+        .split(path.sep)
+        .some((part) => isExcludedDirectoryName(part, DEFAULT_EXCLUDED_DIRECTORY_NAMES))
+    )
       return null;
     return relative.split(path.sep).join('/');
   };

@@ -225,6 +225,7 @@ async function registerBusinessModules(
   const localVaultRuntime = createLocalVaultRuntime({
     bindingFilePath: profilePaths.localVaultBindingPath,
     writeLedgerFilePath: profilePaths.localVaultWriteLedgerPath,
+    noteCollectionSettingsFilePath: profilePaths.localVaultNoteCollectionSettingsPath,
     localProfileId: profilePaths.profileId,
     platform: localVaultPlatform,
   });

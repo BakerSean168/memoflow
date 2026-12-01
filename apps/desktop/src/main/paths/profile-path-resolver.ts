@@ -47,6 +47,7 @@ export function createProfilePathResolver(
     avatarPath: path.join(storageDir, 'avatar.png'),
     localVaultBindingPath: path.join(storageDir, 'local-vault-binding.json'),
     localVaultWriteLedgerPath: path.join(storageDir, 'local-vault-write-ledger.json'),
+    localVaultNoteCollectionSettingsPath: path.join(storageDir, 'local-vault-note-collection.json'),
     knowledgeRepositoryAutoSyncStatePath: path.join(
       storageDir,
       'knowledge-repository-auto-sync.json',
