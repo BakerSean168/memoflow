@@ -1166,8 +1166,31 @@ describe('useAIChatSession Mastra-native open chat', () => {
     );
     expect(usage.get).not.toHaveBeenCalled();
     await session.loadConversationList(service as never);
+    runtime.listMessages.mockResolvedValue({
+      conversationId: 'native-chat',
+      messages: [
+        {
+          id: 'saved-image',
+          conversationId: 'native-chat',
+          role: 'user',
+          content: 'Look',
+          attachments: [
+            {
+              mediaType: 'image/png',
+              filename: 'shot.png',
+              previewDataUrl: 'data:image/png;base64,AQID',
+            },
+          ],
+          createdAt: 1,
+        },
+      ],
+      incomplete: false,
+    });
     await session.selectConversation(native, service as never, vi.fn(), () => '');
     expect(runtime.listMessages).toHaveBeenCalledWith('native-chat', 'local_agent');
+    expect(session.chatTimeline.value).toMatchObject([
+      { content: 'Look', attachments: [{ previewDataUrl: 'data:image/png;base64,AQID' }] },
+    ]);
     expect(restoreWorkflowState).not.toHaveBeenCalled();
     await session.deleteConversation('native-chat', service as never, vi.fn(), vi.fn());
     expect(runtime.deleteConversation).toHaveBeenCalledWith('native-chat', 'local_agent');
