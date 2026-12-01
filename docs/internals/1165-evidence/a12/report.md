@@ -108,3 +108,35 @@ const { _electron } = require(process.cwd() + '/node_modules/playwright');
   }
 })();
 ```
+
+## 第三次尝试（R3）
+
+基线 59bdec5d49b5e1dfecb6375b5bd4260d56523553；分支 docs/1165-p4-electron-acceptance-r3。未修改生产代码或新增测试。结论：会话选中已打通，完整视觉验收仍未完成，不代表验收通过。
+
+### 打开会话的方法与实际结果
+
+先读 packages/app-vue/src/layouts/shell/AppShell.vue 的 handleSelectConversation：侧栏查找 summary 后调用 aiRef.selectConversation。packages/ai-ui/src/views/AIChatView.vue 暴露该方法；useConversationProjection.ts 的 selectConversation 设置 runtimeChoice、chatConversationId 并调用 refreshRuntimeHistory/refreshRuntimeUsage。
+
+临时 Playwright Electron 驱动沿用隔离测试目录 /tmp/memoflow-1165-p4-playwright 和真实 electronAPI。通过 DOM 的 __vueParentComponent 查找暴露 selectConversation 的组件，传入 IPC create_conversation 返回的完整 summary。首次遍历遇到 TypeError: object is not iterable；修正数组判断后出现 AIChatView exposed instance not found；补充 DOM 组件引用与 Suspense 分支遍历后成功。没有改应用代码或伪造 UI 数据。
+
+completed 会话 be635e5d-5fdb-416a-a4c7-7da13e4f3e5a：OPEN 与 REOPEN 返回相同 ID，assistant:start 返回 ok:true。发送后重新调用 selectConversation 加载历史，显示 Replay fixture 和“工作了 1ms”。
+interrupted 会话 756265ca-bee1-465d-9de4-6d5d9bca7b99：OPEN、SEND、REOPEN 均成功，历史显示“这段历史不完整，未完成的操作不会自动重放。”和“你停止了本次回复 · 1ms”。
+
+### 四判据
+
+| 判据                                   | 结论 | 实际证据与缺口                                           |
+| -------------------------------------- | ---- | -------------------------------------------------------- |
+| reasoning 按 summaryIndex 分段独立呈现 | 未验 | 仅见折叠组头，未展开检查分段                             |
+| 工具人类可读标签                       | 未验 | 未展开工具明细                                           |
+| 默认折叠、展开与组头耗时               | 未验 | 已见默认组头与 1ms；未验证展开                           |
+| 流式、结算及历史回放                   | 未验 | 两种历史可重开，interrupted 提示正确；未捕获逐帧流式事件 |
+
+尚缺流式事件捕获、展开后的分段与工具标签截图。IPC 直接启动后 UI 未实时呈现消息，重新选择会话可加载历史；本次不能据此认定产品实时流存在缺陷，因为启动没有通过 UI 发送路径建立订阅。诊断脚本与原始日志保留在 /tmp/1165-r3-*，未入库。
+
+### 截图索引
+
+- [r3-profile-access.png](./r3-profile-access.png)：隔离账号入口。
+- [r3-before-open.png](./r3-before-open.png)：最后一轮打开新会话前的工作区。
+- [r3-workspace-retry-3.png](./r3-workspace-retry-3.png)：首次成功选中后直接 IPC 发送的画面。
+- [r3-workspace-retry-history.png](./r3-workspace-retry-history.png)：completed 历史重开。
+- [r3-workspace-retry-interrupted.png](./r3-workspace-retry-interrupted.png)：interrupted 历史重开及不完整历史提示。
