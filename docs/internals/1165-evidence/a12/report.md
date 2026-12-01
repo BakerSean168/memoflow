@@ -8,12 +8,12 @@ Refs #1165
 
 本次为卡点交付，未完成会话回放，不代表验收通过。未修改生产代码或新增测试。
 
-| 判据 | 结论 | 证据 |
-| --- | --- | --- |
-| reasoning 分段独立条目 | 未验 | profile-access.png：工作区入口空白 |
-| 工具的人类可读标签 | 未验 | 同上，未送入工具事件 |
-| 默认折叠、展开与组头耗时 | 未验 | 同上，未进入会话 |
-| 流式、结算及历史回放 | 未验 | 同上，未启动回放 |
+| 判据                     | 结论 | 证据                               |
+| ------------------------ | ---- | ---------------------------------- |
+| reasoning 分段独立条目   | 未验 | profile-access.png：工作区入口空白 |
+| 工具的人类可读标签       | 未验 | 同上，未送入工具事件               |
+| 默认折叠、展开与组头耗时 | 未验 | 同上，未进入会话                   |
+| 流式、结算及历史回放     | 未验 | 同上，未启动回放                   |
 
 ## 复现与卡点
 
@@ -36,7 +36,7 @@ Vite 实际地址 http://localhost:20220/；Electron 主进程完成初始化。
 
 ## 回放来源与下一步
 
-候选现有夹具：packages/ai/src/server/local-agent/__fixtures__/t3-reasoning-completed.ndjson 和 t3-reasoning-interrupted.ndjson，包含 summaryIndex 分段事件。现有消费示例在 packages/ai/src/server/local-agent/codex-driver.spec.ts 的 fixtureDriver，使用模拟子进程协议。此次未把这些事件送入真实应用，亦未验证工具标签。后续应先采集 renderer 失败的传递请求并恢复引导，再配置隔离的夹具驱动，逐条执行四项验收。
+候选现有夹具：packages/ai/src/server/local-agent/**fixtures**/t3-reasoning-completed.ndjson 和 t3-reasoning-interrupted.ndjson，包含 summaryIndex 分段事件。现有消费示例在 packages/ai/src/server/local-agent/codex-driver.spec.ts 的 fixtureDriver，使用模拟子进程协议。此次未把这些事件送入真实应用，亦未验证工具标签。后续应先采集 renderer 失败的传递请求并恢复引导，再配置隔离的夹具驱动，逐条执行四项验收。
 
 ## 截图索引
 
@@ -45,7 +45,33 @@ Vite 实际地址 http://localhost:20220/；Electron 主进程完成初始化。
 ## 临时驱动全文
 
 ```js
-const { _electron } = require(process.cwd()+'/node_modules/playwright');
-(async()=>{let app;try{app=await _electron.launch({args:[process.cwd()+'/apps/desktop/dist-electron/main.cjs','--no-sandbox'],cwd:process.cwd()+'/apps/desktop',env:{...process.env,DISPLAY:':0',NODE_ENV:'development',VITE_DEV_SERVER_URL:'http://localhost:20220',MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT:'/tmp/memoflow-1165-p4-playwright'}});await new Promise(r=>setTimeout(r,30000));const page=app.windows().find(p=>!p.url().startsWith('devtools:'));console.log(app.windows().map(p=>p.url()));await page.screenshot({path:process.cwd()+'/docs/internals/1165-evidence/a12/profile-access.png'}); console.log(await page.locator('body').innerText());}catch(e){console.error(e);process.exitCode=1}finally{if(app)await app.close()}})();
-
+const { _electron } = require(process.cwd() + '/node_modules/playwright');
+(async () => {
+  let app;
+  try {
+    app = await _electron.launch({
+      args: [process.cwd() + '/apps/desktop/dist-electron/main.cjs', '--no-sandbox'],
+      cwd: process.cwd() + '/apps/desktop',
+      env: {
+        ...process.env,
+        DISPLAY: ':0',
+        NODE_ENV: 'development',
+        VITE_DEV_SERVER_URL: 'http://localhost:20220',
+        MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: '/tmp/memoflow-1165-p4-playwright',
+      },
+    });
+    await new Promise((r) => setTimeout(r, 30000));
+    const page = app.windows().find((p) => !p.url().startsWith('devtools:'));
+    console.log(app.windows().map((p) => p.url()));
+    await page.screenshot({
+      path: process.cwd() + '/docs/internals/1165-evidence/a12/profile-access.png',
+    });
+    console.log(await page.locator('body').innerText());
+  } catch (e) {
+    console.error(e);
+    process.exitCode = 1;
+  } finally {
+    if (app) await app.close();
+  }
+})();
 ```
