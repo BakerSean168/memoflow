@@ -7,6 +7,7 @@ import type { Result } from '@memoflow/transport-contracts/result';
 import {
   KnowledgeDocumentIdSchema,
   KnowledgeDocumentRefSchema,
+  KnowledgeNoteBindingCandidateSchema,
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
 
@@ -84,6 +85,38 @@ export type GoalKnowledgeRelation = z.infer<typeof GoalKnowledgeRelationSchema>;
 export type GoalKnowledgeDocumentRef = KnowledgeDocumentRef;
 
 /**
+ * One command binds a discovered Vault note to a Goal: the candidate carries the
+ * bytes the UI observed, and Main owns the identity marker write. The candidate
+ * shape lives in repository contracts, which owns path identity.
+ */
+export {
+  KnowledgeNoteBindingCandidateSchema as GoalKnowledgeNoteCandidateSchema,
+  type KnowledgeNoteBindingCandidate as GoalKnowledgeNoteCandidate,
+} from '@memoflow/repository-contracts';
+
+export const BindGoalKnowledgeNoteReqSchema = z
+  .object({
+    goalId: brandedId<GoalId>(),
+    candidate: KnowledgeNoteBindingCandidateSchema,
+    requestId: z.string().trim().min(1).max(200),
+  })
+  .strict();
+export type BindGoalKnowledgeNoteReq = z.infer<typeof BindGoalKnowledgeNoteReqSchema>;
+
+export const BindGoalKnowledgeNoteResSchema = z
+  .object({
+    status: z.enum(['linked', 'partial']),
+    documentId: KnowledgeDocumentIdSchema,
+    relationId: z.string().min(1).nullable(),
+    markerCreated: z.boolean(),
+    knowledgeDocument: KnowledgeDocumentRefSchema,
+    /** True when the marker exists but the relation edge still needs a retry. */
+    retryable: z.boolean(),
+  })
+  .strict();
+export type BindGoalKnowledgeNoteRes = z.infer<typeof BindGoalKnowledgeNoteResSchema>;
+
+/**
  * Goal↔Knowledge relation port shared by every surface.
  * 跨表面共享的 Goal↔Knowledge 关系端口。
  *
@@ -98,6 +131,10 @@ export interface GoalKnowledgeClientPort {
   unlinkGoalKnowledge(request: GoalKnowledgeLinkReq): Promise<Result<{ unlinked: boolean }>>;
   listGoalKnowledge(request: GoalKnowledgeListReq): Promise<Result<GoalKnowledgeRelation[]>>;
   listGoalsForKnowledge(request: GoalsForKnowledgeReq): Promise<Result<GoalKnowledgeRelation[]>>;
+  /** Create (or reuse) the note identity, then write the relation edge once. */
+  bindGoalKnowledgeNote(
+    request: BindGoalKnowledgeNoteReq,
+  ): Promise<Result<BindGoalKnowledgeNoteRes>>;
 }
 
 export const GoalKnowledgeEdgePageRequestSchema = z

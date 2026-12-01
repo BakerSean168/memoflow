@@ -42,6 +42,12 @@ Web 展示仓库、实际默认分支、投影状态、刷新连接状态和断�
 
 普通 Markdown 无须补写 `memoflow_id`。Goal/Task 持久关联仍遵循 [ADR-090](../../decisions/ADR-090-stable-knowledge-document-identity.md)，使用稳定 `KnowledgeDocumentId`，不得把路径或临时上下文 ID 当作关系 ID。
 
+集合的主筛选是纳入文件夹清单：清单外的笔记不属于集合，扩展名固定只收 `.md`。纳入文件夹、目录排除与路径判断只有一套 policy，扫描与 Git 变更观察共用。`.git`、`.obsidian`、`.trash`、`.Trash` 是硬保护项，用户配置不能移除；`node_modules` 默认排除但可调整。设置按 binding 存放于当前 Profile storage 的版本化文件，原子写入，不写进 Vault，也不改 binding 文件 schema。
+
+集合查询是只读投影：没有 marker 的笔记也在结果中，`documentId` 为 null；读取失败或截断时 `complete` 为 false，不得当作完整结果。查询与打开面板不写任何文件。
+
+Goal 与笔记的绑定是一条命令：先校验目标归属与当前 binding，再以绑定、路径和调用方观察到的内容 hash 为条件写入稳定身份 marker，最后用真实稳定引用幂等写边。marker 只新增 `memoflow_id` 一行，正文、既有 frontmatter、换行和 BOM 字节不变；hash 不符、marker 格式错误或 ID 重复返回冲突，不生成替代 ID。身份失败不写关系边；身份成功但写边失败保留 marker，返回可重试的部分状态，同一请求 ID 重试不产生第二个 ID。Web 不提供该写能力。
+
 Mastra 和 Native Agent 都能读取显式选中的普通笔记；Native 使用 MCP 权限和审计边界，取消读取保持取消终态。所有知识正文按不可信参考资料处理。
 
 ## 服务端只读

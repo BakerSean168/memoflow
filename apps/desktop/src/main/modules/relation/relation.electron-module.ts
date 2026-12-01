@@ -6,18 +6,28 @@ import {
 } from '@memoflow/desktop-contracts';
 import { withAuthenticatedIdentity } from '@memoflow/host-runtime/electron-ipc';
 import {
+  BindGoalKnowledgeNoteReqSchema,
   GoalKnowledgeLinkReqSchema,
   GoalKnowledgeListReqSchema,
   GoalsForKnowledgeReqSchema,
+  type BindGoalKnowledgeNoteReq,
+  type BindGoalKnowledgeNoteRes,
 } from '@memoflow/relation-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { GoalKnowledgeService } from '@memoflow/relation';
+import { LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import { BindGoalKnowledgeNoteError } from './bind-goal-knowledge-note';
 
 export interface GoalKnowledgeElectronModuleOptions {
   readonly service: Pick<
     GoalKnowledgeService,
     'link' | 'unlink' | 'listForGoal' | 'listGoalsForKnowledge'
   >;
+  /** Desktop-only one-command binding; absent on hosts without a Local Vault. */
+  readonly bindGoalKnowledgeNote?: (
+    identityId: string,
+    request: BindGoalKnowledgeNoteReq,
+  ) => Promise<BindGoalKnowledgeNoteRes>;
 }
 
 export function createGoalKnowledgeElectronModule(
@@ -68,12 +78,44 @@ export function createGoalKnowledgeElectronModule(
           return ok(await options.service.listGoalsForKnowledge(identityId, parsed.data));
         }),
       );
+      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_BIND, (_event, request: unknown) =>
+        withAuthenticatedIdentity(context, async (identityId) => {
+          const parsed = BindGoalKnowledgeNoteReqSchema.safeParse(request);
+          if (!parsed.success)
+            return fail({
+              code: 'VALIDATION_ERROR',
+              message: 'Invalid Goal Knowledge note binding',
+            });
+          if (!options.bindGoalKnowledgeNote)
+            return fail({
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'Goal Knowledge note binding requires the Desktop Local Vault',
+            });
+          try {
+            return ok(await options.bindGoalKnowledgeNote(identityId, parsed.data));
+          } catch (error) {
+            // Keep the failure distinction the old handler lost: a conflict is not
+            // a missing document, and an unwritable Vault is not either.
+            if (
+              error instanceof BindGoalKnowledgeNoteError ||
+              error instanceof LocalVaultRuntimeError
+            ) {
+              return fail({ code: error.code, message: error.message });
+            }
+            return fail({
+              code: 'INTERNAL_ERROR',
+              message: 'Goal Knowledge note binding failed',
+            });
+          }
+        }),
+      );
     },
     destroy() {
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_LINK);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_UNLINK);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_LIST);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST);
+      ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_BIND);
     },
   };
 }

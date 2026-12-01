@@ -43,6 +43,10 @@ export const SUPPORTED_REPOSITORY_CHANNELS = [
   RepositoryChannels.LOCAL_VAULT_OPEN_OBSIDIAN,
   RepositoryChannels.LOCAL_VAULT_NOTE_WRITE_CONFIRMED,
   RepositoryChannels.LOCAL_VAULT_NOTE_WRITE,
+  RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST,
+  RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS,
+  RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE,
+  RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET,
 ] as const;
 
 /** Goal↔Knowledge relation transport; every handler is identity-scoped in Main. */
@@ -51,6 +55,7 @@ export const SUPPORTED_RELATION_CHANNELS = [
   RelationChannels.GOAL_KNOWLEDGE_UNLINK,
   RelationChannels.GOAL_KNOWLEDGE_LIST,
   RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST,
+  RelationChannels.GOAL_KNOWLEDGE_BIND,
 ] as const;
 
 export const SUPPORTED_LABEL_CHANNELS = [LabelChannels.LIST, LabelChannels.CREATE] as const;

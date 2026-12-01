@@ -1,6 +1,10 @@
 /** Local Vault IPC lifecycle. The host never manages Git synchronization. */
 import { ipcMain } from 'electron';
 import { RepositoryChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
+import {
+  ListKnowledgeNotesReqSchema,
+  UpdateKnowledgeNoteCollectionSettingsReqSchema,
+} from '@memoflow/repository-contracts';
 import { fail, ok, type Result } from '@memoflow/transport-contracts/result';
 import { createLogger } from '@memoflow/utils/logger';
 import { withAuthenticatedValue } from './authenticated-ipc';
@@ -152,6 +156,43 @@ export function createRepositoryElectronModule(
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.writeNote(request))),
         );
         installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE);
+        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST, (_, request) =>
+          withAuthenticatedValue(ctx, async () => {
+            const parsed = ListKnowledgeNotesReqSchema.safeParse(request ?? {});
+            if (!parsed.success) {
+              return fail({ code: 'VALIDATION_ERROR', message: 'Invalid note collection query' });
+            }
+            return withLocalVault((port) => port.listKnowledgeNotes(parsed.data));
+          }),
+        );
+        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST);
+        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS, (_) =>
+          withAuthenticatedValue(ctx, () =>
+            withLocalVault((port) => port.getNoteCollectionSettings()),
+          ),
+        );
+        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS);
+        ipcMain.handle(
+          RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE,
+          (_, request) =>
+            withAuthenticatedValue(ctx, async () => {
+              const parsed = UpdateKnowledgeNoteCollectionSettingsReqSchema.safeParse(request);
+              if (!parsed.success) {
+                return fail({
+                  code: 'VALIDATION_ERROR',
+                  message: 'Invalid note collection settings',
+                });
+              }
+              return withLocalVault((port) => port.updateNoteCollectionSettings(parsed.data));
+            }),
+        );
+        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE);
+        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET, (_) =>
+          withAuthenticatedValue(ctx, () =>
+            withLocalVault((port) => port.resetNoteCollectionSettings()),
+          ),
+        );
+        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET);
 
         state = 'registered';
         logger.info('Repository module registered');

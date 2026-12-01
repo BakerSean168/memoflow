@@ -39,6 +39,7 @@ export interface ProfilePathResolver {
   readonly avatarPath: string;
   readonly localVaultBindingPath: string;
   readonly localVaultWriteLedgerPath: string;
+  readonly localVaultNoteCollectionSettingsPath: string;
   readonly knowledgeRepositoryAutoSyncStatePath: string;
   readonly uiDir: string;
   readonly mainWindowStatePath: string;
