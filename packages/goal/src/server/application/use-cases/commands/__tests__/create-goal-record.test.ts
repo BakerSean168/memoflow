@@ -500,7 +500,8 @@ describe('CreateGoalRecordUseCase', () => {
     await handler.handle(replacement);
     expect(goalRecordRepository.save).toHaveBeenCalledTimes(2);
     const saved = goalRecordRepository.save.mock.calls[1][0];
-    expect(saved.id).not.toBe(firstId);
+    // The replacement has the same natural source identity on every writer.
+    expect(saved.id).toBe(firstId);
     expect(saved.authorship).toBe('TaskUserMeasurement');
     expect(saved.sourceId).toBe('occurrence-1');
     expect(saved.value).toBe(0);

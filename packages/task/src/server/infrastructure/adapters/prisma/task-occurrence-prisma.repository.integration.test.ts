@@ -61,6 +61,26 @@ describe('TaskOccurrencePrismaRepository canonical integration', () => {
     await cleanTaskTables();
   });
 
+  it('preserves execution truth on deterministic projection replay and rejects stale mutations (#1127)', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const { prisma, plan } = await seedPlan({ identityId });
+    const repository = new TaskOccurrencePrismaRepository(prisma);
+    const input = { planId: plan.id, identityId, date: '2026-09-14' };
+    const original = createOccurrence(input);
+    await repository.save(original);
+    original.complete();
+    await repository.save(original);
+    const replay = createOccurrence(input);
+    expect(replay.id).toBe(original.id);
+    await repository.saveMany([replay]);
+    const stored = await repository.findByIdForIdentity(String(identityId), String(original.id));
+    expect(stored?.status).toBe('Completed');
+    expect(stored?.version).toBe(original.version);
+    replay.start();
+    await expect(repository.saveMany([replay])).rejects.toThrow('version conflict');
+  });
+
   it('persists and loads canonical occurrence truth by identity + id', async () => {
     const identityId = IdentityId.generate();
     await seedAccount({ id: identityId });
