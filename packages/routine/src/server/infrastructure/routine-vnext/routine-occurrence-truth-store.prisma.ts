@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
   ROUTINE_INTERACTION_ACTIONS,
   ROUTINE_OCCURRENCE_RESOLUTION_KINDS,
@@ -307,7 +308,10 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
     return withPrismaTransaction(
       this.prisma,
       async (tx) => {
-        const candidateInteractionId = `RoutineInteraction_${randomUUID()}`;
+        const candidateInteractionId = derivePrefixedId('RoutineInteraction', [
+          input.identityId,
+          idempotencyKey,
+        ]);
         // Prisma's upsert can still race on this unique key with the PostgreSQL
         // adapter, surfacing P2002 instead of converging the losing transaction.
         // createMany(skipDuplicates) maps to INSERT ... ON CONFLICT DO NOTHING:

@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type {
   NotificationServerDTO,
   NotificationActionDTO,
@@ -237,7 +238,9 @@ export class Notification extends AggregateRoot<NotificationId> {
     causationId?: string | null;
     expiresAt?: number | null;
   }): Notification {
-    const id = NotificationId.of(NotificationId.generate());
+    const id = NotificationId.of(
+      derivePrefixedId('INotificationId', [params.identityId, params.idempotencyKey]),
+    );
     const now = new Date();
     const notification = new Notification({
       id,

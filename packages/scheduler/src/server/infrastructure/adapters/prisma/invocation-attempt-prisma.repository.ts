@@ -7,10 +7,13 @@ export class InvocationAttemptPrismaRepository implements IInvocationAttemptRepo
   constructor(private readonly db: PrismaClient) {}
 
   async append(attempt: InvocationAttempt): Promise<void> {
-    await this.db.invocationAttempt.create({
-      data: PrismaInvocationAttemptMapper.toCreate(
-        attempt,
-      ) as Prisma.InvocationAttemptUncheckedCreateInput,
+    await this.db.invocationAttempt.createMany({
+      data: [
+        PrismaInvocationAttemptMapper.toCreate(
+          attempt,
+        ) as Prisma.InvocationAttemptUncheckedCreateInput,
+      ],
+      skipDuplicates: true,
     });
   }
 

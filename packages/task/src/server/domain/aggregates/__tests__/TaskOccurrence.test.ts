@@ -13,6 +13,12 @@ import { TaskPlanId } from '../../../domain/value-objects/task-plan-id';
 import { TaskOccurrenceScheduleSnapshot } from '../../value-objects/task-occurrence-schedule-snapshot';
 import { TaskOccurrence, type TaskOccurrenceState } from '../task-occurrence';
 
+it('converges independently projected occurrences by plan and occurrence key (#1127)', () => {
+  const planId = TaskPlanId.generate();
+  const identityId = IdentityId.generate();
+  expect(makeOccurrence({ planId, identityId }).id).toBe(makeOccurrence({ planId, identityId }).id);
+});
+
 const UTC = createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 });
 const NEW_YORK = createTimeContext({ timeZone: 'America/New_York', weekStartsOn: 0 });
 

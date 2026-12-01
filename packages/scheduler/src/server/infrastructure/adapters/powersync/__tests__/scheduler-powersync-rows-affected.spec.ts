@@ -249,6 +249,27 @@ describe('scheduler stored-state guards on real PowerSync (#709)', () => {
       attemptNumber: 2,
     });
   });
+  it('keeps one local row when a delayed peer writes the same attempt 1 (#1127)', async () => {
+    const local = await repo.claimAndStart(claimInput);
+    expect(local).not.toBeNull();
+    const attemptRepo = new PowerSyncInvocationAttemptRepository(db);
+    // Delayed cloud row has independent ownership but the same logical identity.
+    await attemptRepo.append({ ...local!.attempt, workerId: 'cloud', claimToken: 'cloud-claim' });
+    expect(await attempts()).toHaveLength(1);
+    expect((await attempts())[0]).toMatchObject({
+      id: deriveInvocationAttemptId('inv', 1),
+      attempt_number: 1,
+    });
+  });
+  it('does not reclaim attempt 1 when a legacy random-id row arrives first (#1127)', async () => {
+    await seedRunning();
+    await db.execute(
+      "UPDATE scheduled_invocations SET status = 'pending', attempt_count = 0 WHERE id = 'inv'",
+    );
+    await expect(repo.claimAndStart(claimInput)).resolves.toBeNull();
+    expect(await attempts()).toHaveLength(1);
+    expect((await attempts())[0]).toMatchObject({ id: 'attempt' });
+  });
   it('claims attempt 1 with the deterministic id shared by both hosts (#1125)', async () => {
     const claimed = await repo.claimAndStart(claimInput);
     expect(claimed?.attempt.id).toBe(deriveInvocationAttemptId('inv', 1));

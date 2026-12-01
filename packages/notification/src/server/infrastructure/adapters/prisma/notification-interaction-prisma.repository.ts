@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { Prisma, PrismaClient } from '@memoflow/database';
 import type { NotificationInteractionDTO } from '@memoflow/notification-contracts';
 import type {
@@ -41,7 +41,7 @@ export class NotificationInteractionPrismaRepository implements INotificationInt
     const row = await this.prisma.notificationInteraction.upsert({
       where: { idempotencyKey: input.idempotencyKey },
       create: {
-        id: `NotificationInteraction_${randomUUID()}`,
+        id: derivePrefixedId('NotificationInteraction', [input.identityId, input.idempotencyKey]),
         idempotencyKey: input.idempotencyKey,
         identityId: input.identityId,
         notificationId: input.notificationId,

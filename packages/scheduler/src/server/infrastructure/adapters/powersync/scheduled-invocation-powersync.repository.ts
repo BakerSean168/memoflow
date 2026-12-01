@@ -11,7 +11,6 @@ import type {
   ScheduledInvocationCompleteInput,
 } from '../../../domain/repositories/i-scheduled-invocation-repository';
 import { InvocationAttempt as InvocationAttemptEntity } from '../../../domain/entities/invocation-attempt';
-import { deriveInvocationAttemptId } from '../../../domain/entities/invocation-attempt-id';
 import {
   PowerSyncInvocationAttemptMapper,
   PowerSyncScheduledInvocationMapper,
@@ -210,8 +209,8 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
     // 若该行已通过同步落地（另一宿主已执行过这一轮），本轮认领必须放弃，
     // 而不是无条件插入一条新 attempt —— 这正是双端各执行一次的入口。
     const alreadyRecorded = await this.q.getOptional<{ id: string }>(
-      'SELECT id FROM invocation_attempts WHERE id = ? LIMIT 1',
-      [deriveInvocationAttemptId(input.invocationId, eligible.attempt_count + 1)],
+      'SELECT id FROM invocation_attempts WHERE invocation_id = ? AND attempt_number = ? LIMIT 1',
+      [input.invocationId, eligible.attempt_count + 1],
     );
     if (alreadyRecorded) return null;
     await this.q.execute(

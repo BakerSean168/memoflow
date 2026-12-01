@@ -6,7 +6,12 @@
  * Soft residual 1135: newId (uuid package) vs generateUUID keep-boundary remains.
  */
 
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
+
+/** Versioned natural-key identity for replicated rows; never rewrites loaded ids. */
+export function derivePrefixedId(prefix: string, key: readonly string[]): string {
+  return `${prefix}_${uuidv5(JSON.stringify(['memoflow:natural-key:v1', prefix, ...key]), uuidv5.URL)}`;
+}
 
 /**
  * 使用 uuid 库生成标准 UUID v4

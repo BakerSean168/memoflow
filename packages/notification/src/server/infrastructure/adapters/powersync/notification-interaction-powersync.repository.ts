@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { NotificationInteractionDTO } from '@memoflow/notification-contracts';
 import type {
@@ -79,7 +79,10 @@ export class NotificationInteractionPowerSyncRepository implements INotification
         return toDTO(existing);
       }
 
-      const id = `NotificationInteraction_${randomUUID()}`;
+      const id = derivePrefixedId('NotificationInteraction', [
+        input.identityId,
+        input.idempotencyKey,
+      ]);
       await tx.execute(
         `INSERT INTO notification_interactions (
           id, idempotency_key, identity_id, notification_id, action_key, action_kind,

@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -116,6 +117,9 @@ describe('notification mutations on real PowerSync views', () => {
       occurredAt: 1_000,
     } as const;
     const failed = await interactions.record({ ...input, outcome: 'failed' });
+    expect(failed.id).toBe(
+      derivePrefixedId('NotificationInteraction', [input.identityId, input.idempotencyKey]),
+    );
     const accepted = await interactions.record({
       ...input,
       outcome: 'accepted',

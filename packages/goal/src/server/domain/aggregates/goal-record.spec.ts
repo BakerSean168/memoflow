@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { CreateGoalRecordSchema, UpdateGoalRecordSchema } from '@memoflow/goal-contracts';
 import { GoalRecord } from './goal-record';
 
+it('converges sourced records while manual records keep independent identities (#1127)', () => {
+  const params = {
+    identityId: 'identity' as never,
+    keyResultId: 'kr' as never,
+    value: 1,
+    authorship: 'TaskAutomatic' as never,
+    source: { type: 'TASK_INSTANCE' as const, id: 'occurrence' },
+  };
+  expect(GoalRecord.create(params).id).toBe(GoalRecord.create(params).id);
+  expect(
+    GoalRecord.create({ ...params, authorship: 'Manual' as never, source: undefined }).id,
+  ).not.toBe(GoalRecord.create({ ...params, authorship: 'Manual' as never, source: undefined }).id);
+});
+
 describe('GoalRecord owned entity', () => {
   it('creates records and validates required fields', () => {
     const recordedAt = new Date('2026-04-26T09:00:00.000Z').getTime();

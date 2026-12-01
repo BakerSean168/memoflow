@@ -123,6 +123,20 @@ describe('task mutations on real PowerSync views', () => {
     });
   }
 
+  it('skips fresh projection replay but preserves mutation CAS with the same id (#1127)', async () => {
+    await seedOccurrence();
+    const replay = await loadOccurrence();
+    await db.execute("UPDATE task_occurrences SET status = 'InProgress', version = 3");
+    const repository = new PowerSyncTaskOccurrenceRepository(db);
+    await expect(repository.saveMany([replay])).resolves.toBeUndefined();
+    expect(await db.get('SELECT status, version FROM task_occurrences')).toEqual({
+      status: 'InProgress',
+      version: 3,
+    });
+    replay.start();
+    await expect(repository.saveMany([replay])).rejects.toThrow(OptimisticConcurrencyError);
+  });
+
   it('preserves insert-on-missing and duplicate occurrence-key fallback', async () => {
     await seedOccurrence();
     const occurrence = await loadOccurrence();

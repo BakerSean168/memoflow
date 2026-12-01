@@ -74,7 +74,10 @@ export class TaskOccurrencePrismaRepository
         },
         select: { id: true },
       });
-      if (existing && String(existing.id) !== String(occurrence.id)) continue;
+      // A newly projected occurrence must not overwrite persisted execution truth,
+      // even when deterministic allocation now produces the same primary key.
+      if (existing && (occurrence.version === 1 || String(existing.id) !== String(occurrence.id)))
+        continue;
       await this.persist(occurrence);
     }
   }

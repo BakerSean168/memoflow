@@ -135,7 +135,16 @@ export class PowerSyncTaskOccurrenceRepository
   }
 
   async saveMany(occurrences: TaskOccurrence[]): Promise<void> {
-    for (const occurrence of occurrences) await this.save(occurrence);
+    for (const occurrence of occurrences) {
+      if (occurrence.version === 1) {
+        const existing = await this.db.getOptional<{ id: string }>(
+          'SELECT id FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ? LIMIT 1',
+          [String(occurrence.planId), String(occurrence.identityId), occurrence.occurrenceKey],
+        );
+        if (existing) continue;
+      }
+      await this.save(occurrence);
+    }
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskOccurrence | null> {

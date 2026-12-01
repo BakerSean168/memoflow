@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import type {
@@ -155,6 +156,12 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
         metadata: { surface: 'InterventionWindow' },
       });
 
+      expect(completed.interaction.id).toBe(
+        derivePrefixedId('RoutineInteraction', [
+          'identity-1',
+          `${first.occurrenceKey}:v1:complete`,
+        ]),
+      );
       expect(completed.replayed).toBe(false);
       expect(completed.occurrence).toMatchObject({
         resolutionState: 'Satisfied',

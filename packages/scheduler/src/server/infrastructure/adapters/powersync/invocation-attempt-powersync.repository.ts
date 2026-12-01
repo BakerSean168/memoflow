@@ -13,11 +13,12 @@ export class PowerSyncInvocationAttemptRepository implements IInvocationAttemptR
   async append(attempt: InvocationAttempt): Promise<void> {
     const row = PowerSyncInvocationAttemptMapper.toRow(attempt);
     await this.db.execute(
-      `INSERT INTO invocation_attempts (
+      `INSERT OR IGNORE INTO invocation_attempts (
         id, identity_id, invocation_id, attempt_number, started_at, finished_at,
         outcome, result, failure_code, failure_message, failure_retryable,
         worker_id, claim_token, fencing_token, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM invocation_attempts WHERE invocation_id = ? AND attempt_number = ?)`,
       [
         row.id,
         row.identity_id,
@@ -34,6 +35,8 @@ export class PowerSyncInvocationAttemptRepository implements IInvocationAttemptR
         row.claim_token,
         row.fencing_token,
         row.created_at,
+        row.invocation_id,
+        row.attempt_number,
       ],
     );
   }
