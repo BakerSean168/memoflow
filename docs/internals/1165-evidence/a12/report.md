@@ -177,3 +177,29 @@ interrupted 采集尝试未取得窗口，窗口列表 `[]`，随后报 `TypeErr
 - [r4-workspace-retry-ui.png](./r4-workspace-retry-ui.png)：上述 UI 尝试后的工作区。
 
 最后补采尝试计划逐条展开正文、通过模型控件选择 Fixture 后再次 UI 发送，但解锁后再次进入 `chrome-error://chromewebdata/`，未执行到这些步骤；没有产生补充正文或流式事件证据。对应 [r4-workspace-retry-model.png](./r4-workspace-retry-model.png)。后续需要恢复稳定工作区入口，先选定模型并确认发送按钮可用，再记录真实 UI 发送的逐帧事件、结算和重开历史；同时补齐 completed/interrupted 每条详情的截图。此次为缺口交付，四判据均未完整验收。
+
+## 第五次尝试（R5）
+
+从 origin/main 的 0ab2aa07fd1f557080794b3572b10efb456f7b6f 新建 docs/1165-p4-electron-acceptance-r5。沿用已核对的 R4 临时 Playwright Electron 驱动、隔离账号与 /tmp 配置；未修改生产代码或新增测试。共享预览返回 available:false，沿用 Electron 采集。
+
+| 判据                               | 结论 | 本轮证据与缺口                                                                                                                    |
+| ---------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
+| reasoning 正文按 summaryIndex 分段 | 未验 | 正文层可见 Final summary one、Summary two、Completion without deltas 三个独立条目；第三条截图底部裁切，缺逐条完整截图             |
+| 工具具体命令的人类可读标签         | 不符 | 展开后标签仍为“已调用 command”，详情为 commandExecution，未显示具体命令名称；结论仅限本夹具呈现                                   |
+| interrupted 展开                   | 未验 | 补采进程退出 143，未生成 interrupted 截图                                                                                         |
+| UI 发送逐帧、结算、重开历史        | 未验 | 选择 Fixture 后输入仍留在编辑器；按钮诊断 ai-chat-send-message disabled:true，无有效发送，事件数组 []；不能据此认定产品实时流缺陷 |
+
+初次入口 chrome-error://chromewebdata/，服务原文：`Bootstrap import attempt 5/5 failed TypeError: Failed to fetch dynamically imported module: http://localhost:20220/src/renderer/bootstrap/auth.ts`。间隔 30 秒后第一次恢复重启进入工作区，completed 历史创建、启动和重选成功。第二次采集完成正文展开，发送诊断误用 ai-chat-send 定位导致 `locator.click: Timeout 3000ms exceeded`；实际按钮为 ai-chat-send-message，诊断显示禁用。修正定位后计划第三次补采，等待启动的命令退出 143，未生成 retry3 日志，不能声称该次已启动 Electron。未继续重启。服务另记录 bootstrap/app.ts 动态导入失败，仍按继承的环境抖动处理。
+
+本轮截图会被后续采集覆盖，以下索引以最终落盘内容为准。脚本及原始日志保留 /tmp/1165-r5-*。
+
+### R5 截图索引
+
+- [r5-profile-access.png](./r5-profile-access.png)：隔离账号入口。
+- [r5-workspace-retry-initial.png](./r5-workspace-retry-initial.png)：首次入口失败。
+- [r5-before-open.png](./r5-before-open.png)：创建 completed 会话后、选中前。
+- [r5-completed-expanded.png](./r5-completed-expanded.png)：completed 组头展开。
+- [r5-tools-expanded.png](./r5-tools-expanded.png)：活动组展开。
+- [r5-completed-details.png](./r5-completed-details.png)：正文及工具详情；第三条正文底部裁切。
+- [r5-ui-send.png](./r5-ui-send.png)：Fixture 输入尝试，未有效发送。
+- [r5-workspace-retry-1.png](./r5-workspace-retry-1.png)：第一次恢复采集最终工作区。
