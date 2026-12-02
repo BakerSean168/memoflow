@@ -216,8 +216,10 @@ runs:
         echo "NX_HEAD=$NX_HEAD_VALUE" >> "$GITHUB_ENV"
         echo "Using manifest range NX_BASE=${NX_BASE_VALUE:-<none>} NX_HEAD=$NX_HEAD_VALUE"
 
+    # Changes resolves immutable event SHAs through ensureChangesRange in the
+    # manifest generator; legacy merge-base derivation cannot run in its shallow checkout.
     - name: Derive SHAs for affected
-      if: ${{ inputs.consume-delivery-manifest != 'true' }}
+      if: ${{ inputs.consume-delivery-manifest != 'true' && inputs.changes-only != 'true' }}
       shell: bash
       run: |
         if [ "${{ github.event_name }}" = "pull_request" ]; then
