@@ -134,12 +134,14 @@
               variant="ghost"
               class="h-8 w-full justify-start px-2 text-left font-normal hover:bg-muted/40 motion-reduce:transition-none"
               :disabled="busy || row.change?.status === 'deleted'"
-              :aria-label="t('repository.workspace.openNote', { title: row.title })"
-              :title="t('repository.workspace.openNote', { title: row.title })"
+              :aria-label="
+                t('repository.workspace.openNote', { title: noteFileName(row.relativePath) })
+              "
+              :title="t('repository.workspace.openNote', { title: noteFileName(row.relativePath) })"
               data-testid="knowledge-note-open"
               @click="openObsidian(row.relativePath)"
             >
-              <span class="truncate">{{ row.title }}</span>
+              <span class="truncate">{{ noteFileName(row.relativePath) }}</span>
             </Button>
             <template v-else>
               <span
@@ -147,7 +149,7 @@
                 :class="{
                   'text-muted-foreground line-through': row.change?.status === 'deleted',
                 }"
-                >{{ row.title }}</span
+                >{{ noteFileName(row.relativePath) }}</span
               >
               <span
                 v-if="row.change"
@@ -161,7 +163,9 @@
                 size="icon"
                 class="size-8 shrink-0 text-muted-foreground hover:text-foreground"
                 :disabled="busy || row.change?.status === 'deleted'"
-                :aria-label="t('repository.workspace.openNote', { title: row.title })"
+                :aria-label="
+                  t('repository.workspace.openNote', { title: noteFileName(row.relativePath) })
+                "
                 :title="
                   t(
                     row.change?.status === 'deleted'
@@ -196,7 +200,11 @@ import {
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
-import { buildVaultWorkspaceRows } from '../utils/local-vault-workspace';
+import {
+  buildVaultWorkspaceRows,
+  noteFileName,
+  vaultFolderPaths,
+} from '../utils/local-vault-workspace';
 import type { KnowledgeBusinessLink, KnowledgeLinkFailure } from '../repository-ui-host';
 import { repositoryUiHost } from '../repository-ui-host';
 const { t } = useI18n();
@@ -240,6 +248,18 @@ const visibleRows = computed(() =>
 /** Notes and linked notes render as a plain file tree; workspace changes renders one compact row per change. */
 const plainTree = computed(() => filter.value !== 'changes');
 const collapsed = ref(new Set<string>());
+// A large vault must not render every note on first paint: collapse every folder
+// once, when the tree first has rows. Later refreshes keep the user's state.
+let collapsedInitialised = false;
+watch(
+  rows,
+  (next) => {
+    if (collapsedInitialised || !next.length) return;
+    collapsedInitialised = true;
+    collapsed.value = new Set(vaultFolderPaths(next));
+  },
+  { immediate: true },
+);
 function toggleFolder(path: string) {
   const next = new Set(collapsed.value);
   if (next.has(path)) next.delete(path);
