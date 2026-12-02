@@ -101,7 +101,7 @@
           v-else
           name="vault-note"
           tag="ul"
-          :class="plainTree ? 'space-y-0.5' : 'space-y-2'"
+          class="space-y-0.5"
           data-testid="knowledge-note-list"
         >
           <li
@@ -110,7 +110,7 @@
             :class="
               plainTree
                 ? ''
-                : 'group flex items-start gap-3 rounded-lg border border-border/60 px-3 py-3 transition-colors hover:bg-muted/30 motion-reduce:transition-none'
+                : 'group flex h-8 items-center gap-2 rounded-md px-2 transition-colors hover:bg-muted/40 motion-reduce:transition-none'
             "
             :data-note-path="row.relativePath"
             :style="plainTree ? { paddingInlineStart: `${row.depth * 16}px` } : undefined"
@@ -132,73 +132,30 @@
             <Button
               v-else-if="plainTree"
               variant="ghost"
-              class="h-8 w-full justify-start gap-2 px-2 text-left font-normal hover:bg-muted/40 motion-reduce:transition-none"
+              class="h-8 w-full justify-start px-2 text-left font-normal hover:bg-muted/40 motion-reduce:transition-none"
               :disabled="busy || row.change?.status === 'deleted'"
               :aria-label="t('repository.workspace.openNote', { title: row.title })"
               :title="t('repository.workspace.openNote', { title: row.title })"
               data-testid="knowledge-note-open"
               @click="openObsidian(row.relativePath)"
             >
-              <FileText class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span class="truncate">{{ row.title }}</span>
             </Button>
             <template v-else>
-              <FileText class="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div class="min-w-0 flex-1 space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2
-                    class="min-w-0 break-words text-sm font-medium"
-                    :class="{
-                      'text-muted-foreground line-through': row.change?.status === 'deleted',
-                    }"
-                  >
-                    {{ row.title }}
-                  </h2>
-                  <span
-                    v-if="row.change"
-                    class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors motion-reduce:transition-none"
-                    :class="tones[row.change.status]"
-                    :data-change-status="row.change.status"
-                  >
-                    <GitBranch class="size-3" aria-hidden="true" />{{
-                      t(`repository.workspace.status.${row.change.status}`)
-                    }}
-                  </span>
-                </div>
-                <p class="break-all text-xs leading-5 text-muted-foreground">
-                  {{ row.relativePath }}
-                  ·
-                  {{
-                    t(
-                      row.documentId
-                        ? 'repository.collection.stableIdentity'
-                        : 'repository.collection.noIdentity',
-                    )
-                  }}
-                </p>
-                <p v-if="row.change?.previousPath" class="break-all text-xs text-muted-foreground">
-                  {{ t('repository.workspace.renamedFrom', { path: row.change.previousPath }) }}
-                </p>
-                <p v-if="!row.links.length" class="text-xs text-muted-foreground">
-                  {{
-                    t(
-                      linkFailures.length
-                        ? 'repository.collection.unknown'
-                        : 'repository.collection.unbound',
-                    )
-                  }}
-                </p>
-                <div v-if="row.links.length" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span
-                    v-for="link in row.links"
-                    :key="`${link.subjectType}:${link.subjectId}`"
-                    class="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
-                    ><Link2 class="size-3 shrink-0" aria-hidden="true" />{{
-                      t('repository.workspace.goalLink', { title: link.title })
-                    }}</span
-                  >
-                </div>
-              </div>
+              <span
+                class="min-w-0 flex-1 truncate text-sm"
+                :class="{
+                  'text-muted-foreground line-through': row.change?.status === 'deleted',
+                }"
+                >{{ row.title }}</span
+              >
+              <span
+                v-if="row.change"
+                class="shrink-0 text-xs font-medium"
+                :class="tones[row.change.status]"
+                :data-change-status="row.change.status"
+                >{{ t(`repository.workspace.status.${row.change.status}`) }}</span
+              >
               <Button
                 variant="ghost"
                 size="icon"
@@ -227,7 +184,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronRight, ExternalLink, FileText, FolderOpen, GitBranch, Link2 } from '@lucide/vue';
+import { ChevronRight, ExternalLink, FolderOpen } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type {
   LocalVaultBindingSnapshotDTO,
@@ -280,7 +237,7 @@ const visibleRows = computed(() =>
         : row.change?.status !== 'deleted',
   ),
 );
-/** Notes and linked notes render as a plain file tree; workspace changes keeps its detail cards. */
+/** Notes and linked notes render as a plain file tree; workspace changes renders one compact row per change. */
 const plainTree = computed(() => filter.value !== 'changes');
 const collapsed = ref(new Set<string>());
 function toggleFolder(path: string) {
@@ -339,11 +296,11 @@ const filters = computed(() => [
   },
 ]);
 const tones = {
-  added: 'bg-success/10 text-success',
-  modified: 'bg-info/10 text-info',
-  deleted: 'bg-destructive/10 text-destructive',
-  renamed: 'bg-primary/10 text-primary',
-  conflicted: 'bg-warning/10 text-warning',
+  added: 'text-success',
+  modified: 'text-info',
+  deleted: 'text-destructive',
+  renamed: 'text-primary',
+  conflicted: 'text-warning',
 };
 
 const loaded = ref(false);

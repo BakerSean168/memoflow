@@ -193,6 +193,35 @@ export const WorkspaceChanges: Story = {
     await expect(deleted).toBeDisabled();
   },
 };
+/** One compact row per change: file name, change kind and the Obsidian action. */
+export const WorkspaceChangesRows: Story = {
+  play: async () => {
+    await screen.findByTestId('knowledge-note-list');
+    await userEvent.click(screen.getByTestId('knowledge-note-filter'));
+    await userEvent.click(await screen.findByTestId('knowledge-note-filter-changes'));
+    const expected = [
+      { path: 'Inbox/ai-note.md', status: 'added', name: 'AI 整理的研究笔记' },
+      { path: 'Design/knowledge-panel.md', status: 'renamed', name: '知识面板布局' },
+      { path: 'Archive/obsolete-note.md', status: 'deleted', name: 'obsolete-note' },
+    ];
+    for (const item of expected) {
+      const row = await waitFor(() => {
+        const element = document.querySelector(
+          `[data-note-path="${item.path}"]`,
+        ) as HTMLElement | null;
+        expect(element).not.toBeNull();
+        return element!;
+      });
+      expect(row.querySelector(`[data-change-status="${item.status}"]`)).not.toBeNull();
+      expect(row.textContent).toContain(item.name);
+      expect(row.textContent).not.toContain(item.path);
+      const open = row.querySelector('[data-testid="knowledge-note-open"]');
+      expect(open).not.toBeNull();
+      if (item.status === 'deleted') expect(open).toBeDisabled();
+      else expect(open).not.toBeDisabled();
+    }
+  },
+};
 export const LinkedNotes: Story = {
   play: async () => {
     await screen.findByTestId('knowledge-note-list');
@@ -223,6 +252,8 @@ export const BuiltinExcludedDirectories: Story = {
     expect(plainNote.textContent?.trim()).toBe('每周知识回顾');
     expect(plainNote.querySelector('[data-change-status]')).toBeNull();
     expect(plainNote.textContent).not.toContain('Goals/weekly-review.md');
+    // No leading file icon: the note row is just its name.
+    expect(plainNote.querySelector('svg')).toBeNull();
 
     // Two levels of nesting stay expandable and show only name rows underneath.
     expect(document.querySelector('[data-note-path="Projects/2026"] button')).not.toBeNull();
@@ -231,6 +262,7 @@ export const BuiltinExcludedDirectories: Story = {
     ) as HTMLElement;
     expect(nestedNote).not.toBeNull();
     expect(nestedNote.textContent?.trim()).toBe('年度知识路线图');
+    expect(nestedNote.querySelector('svg')).toBeNull();
 
     const folder = document.querySelector('[data-note-path="Goals"] button');
     expect(folder).not.toBeNull();
