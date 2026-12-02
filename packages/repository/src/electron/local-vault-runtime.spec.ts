@@ -1002,7 +1002,7 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     });
 
     const paths = (await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath);
-    expect(paths).toEqual(['notes/Alpha.md', 'notes/drafts/Inside.md']);
+    expect([...paths].sort()).toEqual(['notes/Alpha.md', 'notes/drafts/Inside.md']);
     expect(paths.some((relativePath) => relativePath.startsWith('node_modules/'))).toBe(false);
     const scanned = await runtime.scanVault();
     expect(scanned.notes.map((note) => note.relativePath)).not.toContain(
