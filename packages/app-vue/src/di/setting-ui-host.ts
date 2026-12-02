@@ -1,3 +1,4 @@
+import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
  *
@@ -103,6 +104,7 @@ export function installSettingUiHost(): void {
     useAppShellStore,
     returnFromSettingsScene,
     components: {
+      KnowledgeSettingsSection,
       SettingsPropertyRow,
       SettingsSection,
       SettingsStatusBlock,

@@ -59,6 +59,7 @@ const DesktopUpdateSettingsSection = defineAsyncComponent(
   () => import('../components/DesktopUpdateSettingsSection.vue'),
 );
 
+const { KnowledgeSettingsSection } = settingUiHost.components;
 const { t } = useI18n();
 
 const props = withDefaults(
@@ -90,6 +91,7 @@ type SettingsGroup =
   | 'ai'
   | 'notifications'
   | 'account'
+  | 'knowledge'
   | 'data'
   | 'startup'
   | 'updates';
@@ -103,6 +105,7 @@ const GROUP_DEFINITIONS: ReadonlyArray<{
   { value: 'ai', labelKey: 'setting.groups.ai' },
   { value: 'notifications', labelKey: 'setting.groups.notifications' },
   { value: 'account', labelKey: 'setting.groups.account' },
+  { value: 'knowledge', labelKey: 'repository.hub.title' },
   { value: 'data', labelKey: 'setting.groups.data' },
   { value: 'startup', labelKey: 'setting.groups.startup' },
   { value: 'updates', labelKey: 'setting.groups.updates' },
@@ -341,6 +344,7 @@ onBeforeUnmount(() => {
               v-else-if="activeTab === 'account'"
               v-model:page="accountPage"
             />
+            <KnowledgeSettingsSection v-else-if="activeTab === 'knowledge'" />
             <DataSettingsSection v-else-if="activeTab === 'data'" />
             <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
             <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />

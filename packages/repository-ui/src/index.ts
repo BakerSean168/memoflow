@@ -27,3 +27,5 @@ export {
   type PanelWidthTier,
   type PanelWidthContext,
 } from './repository-ui-host';
+
+export { default as KnowledgeSettingsSection } from './components/KnowledgeSettingsSection.vue';
