@@ -67,6 +67,7 @@ import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
 
 export interface ComposeAIElectronDependencies {
+  readonly pluginTools?: import('../plugins/plugin-tool-registry').PluginToolRegistry;
   readonly db: IElectronDatabase;
   readonly knowledgeNotePersistence: IKnowledgeNotePersistencePort;
   readonly knowledgeNoteWrite: IKnowledgeNoteWritePort;
@@ -193,6 +194,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
         discoveryPath: dependencies.localAgent.discoveryPath,
       },
       {
+        pluginTools: dependencies.pluginTools,
         notifications: dependencies.notificationInbox,
         schedules: dependencies.scheduleEventApi,
         labels: bindLocalLabelReadPort(dependencies.labelService),

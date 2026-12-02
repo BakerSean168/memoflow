@@ -1,0 +1,103 @@
+import type { PluginInstallation } from './plugin-registry';
+import { PluginRegistry } from './plugin-registry';
+import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
+import { PluginInstaller } from './plugin-installer';
+
+/** Thin host port for local providers, iframe disposal and event subscription cleanup. */
+export interface PluginRuntimeHandle {
+  tools: readonly PluginTool[];
+  dispose(): Promise<void>;
+}
+export interface PluginRuntimeHost {
+  start(installation: Readonly<PluginInstallation>): Promise<PluginRuntimeHandle>;
+  removeCode(installation: Readonly<PluginInstallation>): Promise<void>;
+  deleteData(pluginId: string): Promise<void>;
+  setSourceDisabled(pluginId: string, disabled: boolean): Promise<void>;
+}
+
+/** One supervisor per profile. Stop invalidates handles before awaiting resource teardown. */
+export class PluginRuntimeSupervisor {
+  private readonly handles = new Map<string, PluginRuntimeHandle>();
+  private readonly busy = new Set<string>();
+  constructor(
+    readonly registry: PluginRegistry,
+    readonly tools: PluginToolRegistry,
+    private readonly installer: PluginInstaller,
+    private readonly host: PluginRuntimeHost,
+  ) {}
+  private async exclusive<T>(id: string, action: () => Promise<T>) {
+    if (this.busy.has(id)) throw new Error('CONFLICT');
+    this.busy.add(id);
+    try {
+      return await action();
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+  async install(source: string) {
+    const installed = await this.installer.install(source);
+    if (this.registry.installations.has(installed.manifest.id))
+      throw new Error('ALREADY_INSTALLED');
+    const record: PluginInstallation = { ...installed, state: 'disabled', generation: 1 };
+    await this.registry.save(record);
+    return record;
+  }
+  async enable(id: string) {
+    return this.exclusive(id, async () => {
+      const record = this.registry.installations.get(id);
+      if (!record) throw new Error('NOT_INSTALLED');
+      if (record.state === 'enabled') return;
+      record.generation++;
+      let handle: PluginRuntimeHandle | undefined;
+      try {
+        handle = await this.host.start(record);
+        this.tools.register(
+          record.manifest,
+          record.generation,
+          () => this.registry.installations.get(id)?.generation ?? -1,
+          handle.tools,
+        );
+        await this.host.setSourceDisabled(id, false);
+        await this.registry.save({ ...record, state: 'enabled' });
+        this.handles.set(id, handle);
+      } catch (error) {
+        record.generation++;
+        this.tools.unregister(id);
+        await handle?.dispose();
+        throw error;
+      }
+    });
+  }
+  private async stop(id: string) {
+    const record = this.registry.installations.get(id);
+    if (!record) return;
+    record.generation++;
+    this.tools.unregister(id);
+    const handle = this.handles.get(id);
+    this.handles.delete(id);
+    await this.registry.save({ ...record, state: 'disabled' });
+    await this.host.setSourceDisabled(id, true);
+    await handle?.dispose();
+  }
+  async disable(id: string) {
+    return this.exclusive(id, () => this.stop(id));
+  }
+  async uninstall(id: string) {
+    return this.exclusive(id, async () => {
+      await this.stop(id);
+      const record = this.registry.installations.get(id);
+      if (!record) return;
+      await this.host.removeCode(record);
+      await this.registry.remove(id);
+    });
+  }
+  async deleteData(id: string) {
+    return this.exclusive(id, async () => {
+      await this.stop(id);
+      await this.host.deleteData(id);
+    });
+  }
+  async destroy() {
+    for (const id of this.registry.installations.keys()) await this.disable(id);
+  }
+}

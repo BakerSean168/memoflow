@@ -121,7 +121,10 @@ import { registerGoalPanelPresentation } from './present-goal-panel';
 import type { IDesktopNativePanelBridge } from './desktop-native-panel-bridge';
 import { IdentityId } from '@memoflow/utils/domain';
 
+import type { PluginToolRegistry } from '../../plugins/plugin-tool-registry';
+
 export interface DesktopLocalAgentToolsDomains {
+  readonly pluginTools?: PluginToolRegistry;
   readonly routineQuery?: RoutineConfigurationQueryPort;
   readonly notifications?: NotificationReadPort | NotificationInboxPort;
   readonly schedules?: ScheduleReadPort | ScheduleEventApplicationPort;
@@ -388,6 +391,7 @@ export function createDesktopLocalAgentTools(
       panelBridge?.releaseAllForRun?.(grantInput.conversationId, grantInput.runId);
     },
     async registerTools(server, context: LocalToolContext) {
+      domains?.pluginTools?.registerTools(server, context);
       await registerWorkflowGuides(server);
       // Native runs retain multi-step control; external clients get a bounded presentation/handoff.
       const panels = context.origin === 'client' ? undefined : panelBridge;
