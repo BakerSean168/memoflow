@@ -352,6 +352,31 @@ renderInto(props.content, props.generating);
   padding-left: 1.35rem;
 }
 
+/* Tailwind preflight removes list markers; restore them for assistant replies. */
+.ai-message-content :deep(ul) {
+  list-style: disc outside;
+}
+
+.ai-message-content :deep(ol) {
+  list-style: decimal outside;
+}
+
+.ai-message-content :deep(ul ul) {
+  list-style-type: circle;
+}
+
+.ai-message-content :deep(ul ul ul) {
+  list-style-type: square;
+}
+
+.ai-message-content :deep(ol ol) {
+  list-style-type: lower-alpha;
+}
+
+.ai-message-content :deep(ol ol ol) {
+  list-style-type: lower-roman;
+}
+
 .ai-message-content :deep(li) {
   margin: 0.18rem 0;
 }

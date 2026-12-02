@@ -16,7 +16,8 @@ type Mode =
   | 'loading'
   | 'empty'
   | 'not-git'
-  | 'git-unavailable';
+  | 'git-unavailable'
+  | 'builtin-excluded';
 const documentIds = [
   'kdoc_550e8400-e29b-41d4-a716-446655440101',
   'kdoc_550e8400-e29b-41d4-a716-446655440102',
@@ -50,11 +51,27 @@ const changes: LocalVaultGitChange[] = [
   { relativePath: 'Archive/obsolete-note.md', status: 'deleted' },
   { relativePath: notes[3]!.relativePath, previousPath: 'Design/old-layout.md', status: 'renamed' },
 ];
+const builtinExcludedNotes = [
+  { relativePath: 'node_modules/pkg/readme.md', title: 'Package readme' },
+  { relativePath: '.obsidian/plugins/knowledge.md', title: 'Plugin note' },
+  { relativePath: '.trash/old.md', title: 'Trash note' },
+].map((note) => ({
+  ...note,
+  knowledgeDocumentId: null,
+  excerpt: '',
+  contentHash: note.relativePath,
+  aliases: [],
+  tags: [],
+  outgoingLinks: [],
+  size: 64,
+  updatedAt: 1,
+})) as LocalVaultNoteSummaryDTO[];
 
 function installVaultPort(mode: Mode) {
   const configured = createStoryVaultSnapshot(mode === 'missing' ? 'Missing' : 'Available');
   configured.binding.displayName = 'Thought Forest';
   configured.binding.rootPath = '/Users/baker/Notes/Thought Forest';
+  const visibleNotes = mode === 'builtin-excluded' ? [...notes, ...builtinExcludedNotes] : notes;
   let binding = mode === 'unbound' ? null : configured;
   provide(repositoryUiHost.REPOSITORY_SERVICE_KEY, {
     getLocalVaultBinding: async () => {
@@ -63,11 +80,25 @@ function installVaultPort(mode: Mode) {
         return fail({ code: 'INTERNAL_ERROR', message: '暂时无法读取本地知识库，请刷新重试。' });
       return ok(binding);
     },
+    listKnowledgeNotes: async () =>
+      ok({
+        items: (mode === 'empty' ? [] : visibleNotes).map((note) => ({
+          sourceKind: 'LocalVault',
+          bindingId: configured.binding.id,
+          knowledgeSpaceId: configured.binding.knowledgeSpaceId,
+          relativePath: note.relativePath,
+          contentHash: note.contentHash,
+          documentId: note.knowledgeDocumentId,
+          title: note.title,
+          updatedAt: Number(note.updatedAt),
+        })),
+        complete: true,
+      }),
     scanLocalVault: async () =>
       ok({
         binding: configured.binding,
         health: configured.health,
-        notes: mode === 'empty' ? [] : notes,
+        notes: mode === 'empty' ? [] : visibleNotes,
         scannedAt: 1,
       }),
     getLocalVaultGitChanges: async () =>
@@ -167,5 +198,30 @@ export const LinkedNotes: Story = {
     await userEvent.click(screen.getByTestId('knowledge-note-filter'));
     await userEvent.click(await screen.findByTestId('knowledge-note-filter-linked'));
     await waitFor(() => expect(document.querySelectorAll('[data-note-path]')).toHaveLength(2));
+  },
+};
+
+/** Built-in directories never reach the tree, even when the projection still carries them. */
+export const BuiltinExcludedDirectories: Story = {
+  parameters: { mode: 'builtin-excluded' },
+  play: async () => {
+    await screen.findByTestId('knowledge-note-list');
+    await waitFor(() =>
+      expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).not.toBeNull(),
+    );
+    expect(document.querySelector('[data-note-path^="node_modules"]')).toBeNull();
+    expect(document.querySelector('[data-note-path^=".obsidian"]')).toBeNull();
+    expect(document.querySelector('[data-note-path^=".trash"]')).toBeNull();
+
+    const folder = document.querySelector('[data-note-path="Goals"] button');
+    expect(folder).not.toBeNull();
+    await userEvent.click(folder!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).toBeNull(),
+    );
+    await userEvent.click(folder!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).not.toBeNull(),
+    );
   },
 };

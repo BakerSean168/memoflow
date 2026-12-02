@@ -705,14 +705,13 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     visit: (note: LocalVaultNoteDTO) => void,
     options: {
       requireComplete?: boolean;
-      settings?: KnowledgeNoteCollectionSettings;
       pruneCache?: boolean;
     } = {},
   ): Promise<LocalVaultRuntimeError | null> {
     const requireComplete = options.requireComplete ?? false;
-    const excludedDirectoryNames =
-      options.settings?.excludedDirectoryNames ?? DEFAULT_EXCLUDED_DIRECTORY_NAMES;
-    const includedFolders = options.settings?.includedFolders ?? [ROOT_INCLUDED_FOLDER];
+    // Built-in directories are skipped while walking, before any entry is read.
+    const excludedDirectoryNames = DEFAULT_EXCLUDED_DIRECTORY_NAMES;
+    const includedFolders = [ROOT_INCLUDED_FOLDER];
     let entryCount = 0;
     const seenPaths = new Set<string>();
     let incomplete: LocalVaultRuntimeError | null = null;

@@ -31,4 +31,17 @@ describe('Knowledge workspace rows', () => {
       change: { status: 'deleted' },
     });
   });
+
+  it('drops notes and changes from built-in excluded directories', () => {
+    const notes = [
+      { relativePath: 'notes/kept.md', title: 'Kept', knowledgeDocumentId: null },
+      { relativePath: 'node_modules/pkg/readme.md', title: 'Package', knowledgeDocumentId: null },
+    ] as LocalVaultNoteSummaryDTO[];
+    const rows = buildVaultWorkspaceRows(
+      notes,
+      [{ relativePath: '.trash/old.md', status: 'deleted' }],
+      [],
+    );
+    expect(rows.map((row) => row.relativePath)).toEqual(['notes/kept.md']);
+  });
 });

@@ -883,7 +883,7 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     >({ code: 'VALIDATION_ERROR' });
   });
 
-  it('honours included folders and user-excluded directories, and keeps hard protection', async () => {
+  it('honours included folders and always applies built-in directory exclusions', async () => {
     await writeNote('notes/Alpha.md', '# Alpha');
     await writeNote('blogs/Beta.md', '# Beta');
     await writeNote('misc/Gamma.md', '# Gamma');
@@ -893,12 +893,13 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
       settings: { includedFolders: ['notes'], excludedDirectoryNames: ['drafts'] },
     });
     expect(narrowed.includedFolders).toEqual(['notes']);
+    // Directory exclusion is system policy: user-supplied names are ignored.
     expect(narrowed.excludedDirectoryNames).toEqual([
       '.git',
       '.obsidian',
       '.trash',
       '.Trash',
-      'drafts',
+      'node_modules',
     ]);
     expect((await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath)).toEqual([
       'notes/Alpha.md',
@@ -907,9 +908,13 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     const withoutHard = await runtime.updateNoteCollectionSettings({
       settings: { includedFolders: ['.'], excludedDirectoryNames: [] },
     });
-    expect(withoutHard.excludedDirectoryNames).toEqual(
-      expect.arrayContaining(['.git', '.obsidian', '.trash', '.Trash']),
-    );
+    expect(withoutHard.excludedDirectoryNames).toEqual([
+      '.git',
+      '.obsidian',
+      '.trash',
+      '.Trash',
+      'node_modules',
+    ]);
     expect(fs.existsSync(path.join(vault, 'local-vault-note-collection.json'))).toBe(false);
     expect(
       JSON.parse(await fs.promises.readFile(settingsFilePath, 'utf8')) as Record<string, unknown>,
@@ -917,21 +922,34 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
 
     const reset = await runtime.resetNoteCollectionSettings();
     expect(reset).toMatchObject({ includedFolders: ['.'] });
-    expect(reset.excludedDirectoryNames).toEqual(
-      expect.arrayContaining(['.git', '.obsidian', '.trash', '.Trash', 'node_modules']),
-    );
+    expect(reset.excludedDirectoryNames).toEqual([
+      '.git',
+      '.obsidian',
+      '.trash',
+      '.Trash',
+      'node_modules',
+    ]);
   });
 
-  it('excludes a user-added directory name from the collection', async () => {
+  it('skips built-in directories while enumerating the Vault', async () => {
     await writeNote('notes/Alpha.md', '# Alpha');
     await writeNote('notes/drafts/Inside.md', '# Inside');
+    await writeNote('node_modules/pkg/readme.md', '# Package');
+    await writeNote('.obsidian/plugins/note.md', '# Plugin');
     await runtime.updateNoteCollectionSettings({
       settings: { includedFolders: ['notes'], excludedDirectoryNames: ['drafts'] },
     });
 
-    expect((await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath)).toEqual([
-      'notes/Alpha.md',
-    ]);
+    const paths = (await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath);
+    expect(paths).toEqual(['notes/Alpha.md', 'notes/drafts/Inside.md']);
+    expect(paths.some((relativePath) => relativePath.startsWith('node_modules/'))).toBe(false);
+    const scanned = await runtime.scanVault();
+    expect(scanned.notes.map((note) => note.relativePath)).not.toContain(
+      'node_modules/pkg/readme.md',
+    );
+    expect(scanned.notes.map((note) => note.relativePath)).not.toContain(
+      '.obsidian/plugins/note.md',
+    );
   });
 
   it('writes only the marker line and preserves every other byte', async () => {

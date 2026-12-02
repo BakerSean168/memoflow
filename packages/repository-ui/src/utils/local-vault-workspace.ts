@@ -1,4 +1,7 @@
-import type { LocalVaultGitChange } from '@memoflow/repository-contracts';
+import {
+  isKnowledgePathBuiltinExcluded,
+  type LocalVaultGitChange,
+} from '@memoflow/repository-contracts';
 import type { KnowledgeBusinessLink } from '../repository-ui-host';
 
 export interface VaultWorkspaceRow {
@@ -21,6 +24,9 @@ export function buildVaultWorkspaceRows(
   const byPath = new Map(changes.map((change) => [change.relativePath, change]));
   const rows = new Map<string, VaultWorkspaceRow>();
   for (const note of notes) {
+    // The runtime already skips these while enumerating; a stale projection must
+    // never surface them in the tree either.
+    if (isKnowledgePathBuiltinExcluded(note.relativePath)) continue;
     const noteLinks = note.knowledgeDocumentId
       ? (byDocument.get(note.knowledgeDocumentId) ?? [])
       : [];
@@ -34,13 +40,15 @@ export function buildVaultWorkspaceRows(
     });
   }
   for (const change of changes) {
-    if (change.status === 'deleted' && !rows.has(change.relativePath))
+    if (change.status === 'deleted' && !rows.has(change.relativePath)) {
+      if (isKnowledgePathBuiltinExcluded(change.relativePath)) continue;
       rows.set(change.relativePath, {
         relativePath: change.relativePath,
         title: change.relativePath.split('/').pop()!.replace(/\.md$/i, ''),
         links: [],
         change,
       });
+    }
   }
   return [...rows.values()].sort(
     (a, b) =>

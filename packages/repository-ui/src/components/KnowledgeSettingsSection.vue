@@ -57,19 +57,22 @@ async function detach() {
 onMounted(() => action(load));
 </script>
 <template>
-  <section class="space-y-6" data-testid="knowledge-settings-section">
-    <h2 class="text-lg font-medium">{{ t('repository.hub.title') }}</h2>
-    <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-    <p v-if="snapshot" class="break-all text-sm text-muted-foreground">
-      {{ snapshot.binding.rootPath }}
-    </p>
-    <div class="flex gap-2">
-      <Button :disabled="busy" @click="select">{{
-        t('repository.localVault.selectAction')
-      }}</Button>
-      <Button v-if="snapshot" variant="outline" :disabled="busy" @click="detach">{{
-        t('repository.localVault.detach')
-      }}</Button>
+  <section class="space-y-8" data-testid="knowledge-settings-section">
+    <h2 class="text-lg font-semibold">{{ t('repository.hub.title') }}</h2>
+    <div class="space-y-3">
+      <h3 class="text-sm font-semibold">{{ t('repository.localVault.bindingTitle') }}</h3>
+      <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+      <p v-if="snapshot" class="break-all text-sm text-muted-foreground">
+        {{ snapshot.binding.rootPath }}
+      </p>
+      <div class="flex gap-2">
+        <Button :disabled="busy" @click="select">{{
+          t('repository.localVault.selectAction')
+        }}</Button>
+        <Button v-if="snapshot" variant="outline" :disabled="busy" @click="detach">{{
+          t('repository.localVault.detach')
+        }}</Button>
+      </div>
     </div>
     <KnowledgeNoteSettings
       v-if="snapshot"

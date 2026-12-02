@@ -34,9 +34,39 @@ export interface ListKnowledgeNotesRes {
 }
 
 /**
+ * Directories that are never part of the Knowledge note collection.
+ *
+ * They are excluded in the enumeration layer, never appear in a Vault folder
+ * picker, and are not user-configurable. The Desktop runtime and the
+ * repository UI share this single list.
+ */
+export const KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES = [
+  '.git',
+  '.obsidian',
+  '.trash',
+  '.Trash',
+  'node_modules',
+] as const;
+
+const knowledgeBuiltinExcluded = new Set<string>(KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES);
+
+export function isKnowledgeBuiltinExcludedDirectoryName(name: string): boolean {
+  return knowledgeBuiltinExcluded.has(name);
+}
+
+/** True when any directory segment of a Vault-relative path is built-in excluded. */
+export function isKnowledgePathBuiltinExcluded(relativePath: string): boolean {
+  return relativePath
+    .replace(/\\/g, '/')
+    .split('/')
+    .slice(0, -1)
+    .some(isKnowledgeBuiltinExcludedDirectoryName);
+}
+
+/**
  * Collection settings are relative to the Vault root.
  * `includedFolders: ['.']` means the whole Vault; anything outside the list is
- * ignored. Hard-protected directory names can never be removed.
+ * ignored. Built-in excluded directory names are always applied.
  */
 export interface KnowledgeNoteCollectionSettings {
   version: 1;
