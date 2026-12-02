@@ -62,3 +62,29 @@ describe('RelationService', () => {
     );
   });
 });
+
+describe('external subject identity', () => {
+  it('establishes and queries a goal to external relation without impersonating a note', async () => {
+    const external = SubjectRefSchema.parse({
+      type: 'external',
+      pluginId: 'demo.plugin',
+      datasetId: 'body',
+      objectType: 'assessment',
+      objectId: 'one',
+    });
+    const repo = repository();
+    const service = new RelationService(repo);
+    const edge = await service.add('identity-1', {
+      subject: GOAL_REF,
+      object: external,
+      relationType: 'related',
+    });
+    vi.mocked(repo.findBySubject).mockResolvedValue([edge]);
+    vi.mocked(repo.findByObject).mockResolvedValue([edge]);
+    expect(await service.forward('identity-1', GOAL_REF)).toEqual([edge]);
+    expect(await service.reverse('identity-1', external)).toEqual([edge]);
+    expect(
+      SubjectRefSchema.safeParse({ type: 'note', id: 'plugin://demo.plugin/one' }).success,
+    ).toBe(false);
+  });
+});

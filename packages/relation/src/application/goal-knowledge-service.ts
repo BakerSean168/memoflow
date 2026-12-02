@@ -69,12 +69,14 @@ export class GoalKnowledgeService {
       offset: parsed.offset,
     });
     return GoalKnowledgeEdgePageSchema.parse({
-      items: page.items.map((row) => ({
-        relationId: row.id,
-        goalId: parsed.goalId,
-        documentId: row.object.id,
-        createdAt: row.createdAt,
-      })),
+      items: page.items
+        .filter((row) => row.object.type === 'note')
+        .map((row) => ({
+          relationId: row.id,
+          goalId: parsed.goalId,
+          documentId: row.object.type === 'note' ? row.object.id : undefined,
+          createdAt: row.createdAt,
+        })),
       total: page.total,
       limit: page.limit,
       offset: page.offset,
