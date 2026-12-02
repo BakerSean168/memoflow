@@ -153,7 +153,7 @@ describe('Local Vault connection workspace', () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.text()).toContain('Thought Forest');
+    expect(wrapper.get('[data-note-path="notes"] button').attributes('aria-expanded')).toBe('true');
     expect(wrapper.text()).toContain('Saved note');
     expect(wrapper.find('input').exists()).toBe(false);
     await wrapper
@@ -177,13 +177,13 @@ describe('Local Vault connection workspace', () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
     expect(wrapper.find('[data-note-path="notes/deleted.md"]').exists()).toBe(false);
     await wrapper.get('select').setValue('linked');
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
     expect(wrapper.text()).toContain('Build a calmer workspace');
     await wrapper.get('select').setValue('changes');
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(2);
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(2);
     expect(
       wrapper
         .get('[data-note-path="notes/deleted.md"] [data-testid="knowledge-note-open"]')
@@ -227,7 +227,7 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.find('[data-testid="knowledge-notes-empty"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-testid="knowledge-links-retry"]')).toHaveLength(1);
     await wrapper.get('select').setValue('linked');
-    expect(wrapper.findAll('[data-note-path]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
     expect(
       wrapper.get('[data-testid="knowledge-links-retry"]').attributes('disabled'),
     ).toBeUndefined();
@@ -321,10 +321,9 @@ describe('Local Vault connection workspace', () => {
     const api = service('Missing');
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.get('[data-testid="local-vault-menu"]').attributes('title')).toBe('/vault');
-    expect(
-      wrapper.get('[data-testid="local-vault-open-obsidian"]').attributes('disabled'),
-    ).toBeDefined();
+    expect(wrapper.text()).toContain(repository.hub.localUnavailable);
+    expect(wrapper.find('[data-testid="local-vault-menu"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="knowledge-note-open"]').exists()).toBe(false);
     expect(api.listLocalVaultWrites).not.toHaveBeenCalled();
     wrapper.unmount();
   });
@@ -380,7 +379,7 @@ describe('Local Vault connection workspace', () => {
     show.value = true;
     await flushPromises();
     expect(api.getLocalVaultBinding).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).toContain('Thought Forest');
+    expect(wrapper.text()).toContain('Saved note');
     wrapper.unmount();
   });
   it('does not let a delayed first note navigation consume a newer link', async () => {
