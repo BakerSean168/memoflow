@@ -564,6 +564,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@memoflow/plugin-contracts':
+        specifier: workspace:*
+        version: link:../../packages/plugin-contracts
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.295
         version: 0.3.295(@anthropic-ai/sdk@0.133.0(zod@4.6.5))(@modelcontextprotocol/sdk@1.30.1(supports-color@10.2.2)(zod@4.6.5))(zod@4.6.5)

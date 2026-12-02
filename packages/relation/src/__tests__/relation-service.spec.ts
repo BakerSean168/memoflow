@@ -3,11 +3,11 @@ import { SubjectRefSchema } from '@memoflow/relation-contracts';
 import type { RelationRepository } from '../domain/relation-repository';
 import { RelationService } from '../application/relation-service';
 
-const GOAL_REF = SubjectRefSchema.parse({
+const GOAL_REF = SubjectRefSchema.options[1].parse({
   type: 'goal',
   id: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
 });
-const NOTE_REF = SubjectRefSchema.parse({
+const NOTE_REF = SubjectRefSchema.options[0].parse({
   type: 'note',
   id: 'kdoc_550e8400-e29b-41d4-a716-446655440090',
 });

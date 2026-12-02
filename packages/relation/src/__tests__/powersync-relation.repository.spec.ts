@@ -3,11 +3,11 @@ import { SubjectRefSchema } from '@memoflow/relation-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { PowerSyncRelationRepository } from '../infrastructure/powersync/powersync-relation.repository';
 
-const GOAL_REF = SubjectRefSchema.parse({
+const GOAL_REF = SubjectRefSchema.options[1].parse({
   type: 'goal',
   id: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
 });
-const NOTE_REF = SubjectRefSchema.parse({
+const NOTE_REF = SubjectRefSchema.options[0].parse({
   type: 'note',
   id: 'kdoc_550e8400-e29b-41d4-a716-446655440090',
 });
@@ -138,4 +138,26 @@ describe('PowerSyncRelationRepository', () => {
       ['identity-1', 'goal', GOAL_ID, 'related', 'note'],
     );
   });
+});
+
+it('round trips external identity through the existing typed persistence columns', async () => {
+  const { db, getAll, execute } = createDb(false);
+  const external = SubjectRefSchema.parse({
+    type: 'external',
+    pluginId: 'demo.body',
+    datasetId: 'body',
+    objectType: 'assessment',
+    objectId: 'a/b',
+  });
+  const repository = new PowerSyncRelationRepository(
+    db,
+    () => 'rel-external',
+    () => 1,
+  );
+  await repository.add({ ...input, object: external });
+  const params = execute.mock.calls[0]![1] as unknown[];
+  expect(params[5]).toBe('external');
+  expect(params[6]).toBe(JSON.stringify(['demo.body', 'body', 'assessment', 'a/b']));
+  getAll.mockResolvedValue([{ ...row(), object_type: 'external', object_id: params[6] }]);
+  expect((await repository.findBySubject('identity-1', GOAL_REF))[0]!.object).toEqual(external);
 });

@@ -3,6 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
+      "@memoflow/plugin-contracts": ["../../packages/plugin-contracts/dist/index.d.ts"],
       "@memoflow/cloud-auth-contracts": ["../../packages/cloud-auth-contracts/dist/index.d.ts"],
       "@memoflow/cloud-auth-contracts/*": ["../../packages/cloud-auth-contracts/dist/*.d.ts"],
       "@memoflow/agent-gateway": ["../../packages/agent-gateway/dist/index.d.ts"],
