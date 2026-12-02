@@ -218,6 +218,8 @@ export default {
     linksPartiallyUnavailable: '部分业务关联读取失败，已保留读取成功的关联。',
     gitUnavailable: '暂时无法读取 Git 状态，已保留可用的关联笔记。',
     notGit: '此文件夹未使用 Git，当前仅展示关联笔记。',
+    scanIncomplete: '扫描不完整：部分笔记无法读取，当前列表可能缺少内容。',
+    scanIncompleteCount: '扫描不完整：{count} 篇笔记无法读取，当前列表可能缺少内容。',
     bindingChanged: '知识库已更换，请刷新后重试。',
     renamedFrom: '原路径：{path}',
     goalLink: '目标 · {title}',

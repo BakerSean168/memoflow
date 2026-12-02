@@ -883,6 +883,67 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     >({ code: 'VALIDATION_ERROR' });
   });
 
+  // `?`, `:`, `|` and `"` are legal note-name characters on macOS/Linux, the
+  // platforms Obsidian vaults are enumerated from here. Windows cannot create
+  // such files, so the fixture is skipped there.
+  it.skipIf(process.platform === 'win32')(
+    'enumerates every readable Markdown note in a large Vault with mixed frontmatter',
+    async () => {
+      const variants = [
+        '---\ntitle: "Interview notes: part 2"\naliases: [part-two]\n---\n\nBlog body.\n',
+        '---\ntitle: Multi-line aliases\naliases:\n  - First alias\n  - Second alias\n---\n\nBlog body.\n',
+        '---\ntitle: 中文标题\ntags: [思考, 笔记]\n---\n\n正文。\n',
+        '---\ntitle: Draft post\ndraft: true\ndate: 2024-01-02\n---\n\nBlog body.\n',
+        '# Heading only\n\nNo frontmatter, with [[a link]].\n',
+        '---\r\ntitle: CRLF frontmatter\r\n---\r\n\r\nBlog body.\r\n',
+        '\uFEFF---\ntitle: BOM frontmatter\n---\n\nBlog body.\n',
+        '---\ntitle: Emoji post ✨\ntags: "one, two"\n---\n\nBlog body.\n',
+        '---\ntitle: Nested metadata\nmemoflow:\n  source: import\n  reviewed: false\n---\n\nBlog body.\n',
+        '---\n---\n\nEmpty frontmatter.\n',
+      ];
+      const names = [
+        (index: number) => `blogs/Post ${index}.md`,
+        (index: number) => `blogs/What is it ${index}?.md`,
+        (index: number) => `blogs/10:30 standup ${index}.md`,
+        (index: number) => `blogs/A | B ${index}.md`,
+        (index: number) => `blogs/Quote "x" ${index}.md`,
+      ];
+      for (let index = 0; index < 49; index += 1) {
+        await writeNote(names[index % names.length]!(index), variants[index % variants.length]!);
+      }
+      for (let index = 0; index < 320; index += 1) {
+        await writeNote(`notes/Note ${index}.md`, `# Note ${index}`);
+      }
+
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      do {
+        const page = await runtime.listKnowledgeNotes({
+          limit: 100,
+          ...(cursor ? { cursor } : {}),
+        });
+        seen.push(...page.items.map((item) => item.relativePath));
+        cursor = page.cursor;
+        pages += 1;
+      } while (cursor && pages < 10);
+
+      expect(seen).toHaveLength(369);
+      expect(seen.filter((relativePath) => relativePath.startsWith('blogs/'))).toHaveLength(49);
+      // The fixture name is not rejected on read: the same path the UI shows is openable.
+      await expect(
+        runtime.readNote({ relativePath: 'blogs/What is it 1?.md' }),
+      ).resolves.toMatchObject({ relativePath: 'blogs/What is it 1?.md' });
+
+      // A genuinely unreadable note is counted and must never look complete.
+      await writeNote('blogs/Oversize.md', 'x'.repeat(2 * 1024 * 1024 + 1));
+      const withSkipped = await runtime.listKnowledgeNotes({ limit: 500 });
+      expect(withSkipped.complete).toBe(false);
+      expect(withSkipped.skippedCount).toBe(1);
+      expect(withSkipped.items).toHaveLength(369);
+    },
+  );
+
   it('honours included folders and always applies built-in directory exclusions', async () => {
     await writeNote('notes/Alpha.md', '# Alpha');
     await writeNote('blogs/Beta.md', '# Beta');

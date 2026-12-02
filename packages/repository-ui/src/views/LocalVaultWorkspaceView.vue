@@ -83,6 +83,20 @@
         >
           {{ t('repository.workspace.notGit') }}
         </p>
+        <p
+          v-if="!collection.complete.value"
+          role="status"
+          class="mb-4 text-xs text-muted-foreground"
+          data-testid="knowledge-scan-incomplete"
+        >
+          {{
+            collection.skippedCount.value
+              ? t('repository.workspace.scanIncompleteCount', {
+                  count: collection.skippedCount.value,
+                })
+              : t('repository.workspace.scanIncomplete')
+          }}
+        </p>
         <ProductSurfaceState
           v-if="
             !visibleRows.length &&

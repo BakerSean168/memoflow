@@ -47,6 +47,7 @@ import {
   isKnowledgeNoteFileName,
   isRelativePathExcluded,
   isRelativePathIncluded,
+  normalizeReadableVaultNoteRelativePath,
   normalizeVaultNoteRelativePath,
   shouldDescendIntoFolder,
 } from './knowledge-note-collection-policy';
@@ -125,6 +126,7 @@ interface VaultCatalog {
   scan: ScanLocalVaultRes;
   byId: Map<string, LocalVaultNoteSummaryDTO[]>;
   incomplete: LocalVaultRuntimeError | null;
+  skippedCount: number;
 }
 
 interface WriteLedgerEntry {
@@ -278,6 +280,15 @@ function rethrowPolicyError(error: unknown): never {
 function normalizeRelativeMarkdownPath(relativePath: string): string {
   try {
     return normalizeVaultNoteRelativePath(relativePath);
+  } catch (error) {
+    rethrowPolicyError(error);
+  }
+}
+
+/** Read-only variant: accepts filenames that are legal on the host filesystem. */
+function normalizeReadableMarkdownPath(relativePath: string): string {
+  try {
+    return normalizeReadableVaultNoteRelativePath(relativePath);
   } catch (error) {
     rethrowPolicyError(error);
   }
@@ -622,6 +633,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return {
       items: page,
       complete: catalog.incomplete === null,
+      ...(catalog.skippedCount ? { skippedCount: catalog.skippedCount } : {}),
       ...(next < items.length ? { cursor: encodeCollectionCursor(next) } : {}),
     };
   }
@@ -672,7 +684,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     if (!scope) return null;
     const notes: LocalVaultNoteSummaryDTO[] = [];
     const byId = new Map<string, LocalVaultNoteSummaryDTO[]>();
-    const incomplete = await this.walkNotes(scope, (note) => {
+    const { incomplete, skippedCount } = await this.walkNotes(scope, (note) => {
       const summary = this.toSummary(note);
       notes.push(summary);
       if (summary.knowledgeDocumentId) {
@@ -686,6 +698,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       scope,
       byId,
       incomplete,
+      skippedCount,
       scan: {
         binding: scope.binding,
         health: {
@@ -707,7 +720,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       requireComplete?: boolean;
       pruneCache?: boolean;
     } = {},
-  ): Promise<LocalVaultRuntimeError | null> {
+  ): Promise<{ incomplete: LocalVaultRuntimeError | null; skippedCount: number }> {
     const requireComplete = options.requireComplete ?? false;
     // Built-in directories are skipped while walking, before any entry is read.
     const excludedDirectoryNames = DEFAULT_EXCLUDED_DIRECTORY_NAMES;
@@ -715,6 +728,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     let entryCount = 0;
     const seenPaths = new Set<string>();
     let incomplete: LocalVaultRuntimeError | null = null;
+    let skippedCount = 0;
     const walk = async (directory: string): Promise<void> => {
       const entries = await fs.promises.readdir(directory, { withFileTypes: true });
       this.assertScope(scope);
@@ -745,6 +759,9 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
           ) {
             throw error;
           }
+          // One unreadable file must not remove readable notes, but it also
+          // must not disappear silently: keep a representative error and count.
+          skippedCount += 1;
           incomplete ??= error;
         }
       };
@@ -778,7 +795,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         if (!seenPaths.has(relativePath)) this.forgetNote(relativePath);
       }
     }
-    return incomplete;
+    return { incomplete, skippedCount };
   }
 
   async readNote(request: ReadLocalVaultNoteReq): Promise<LocalVaultNoteDTO> {
@@ -1540,7 +1557,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     scope: VaultReadScope,
     relativePathValue: string,
   ): Promise<string> {
-    const relativePath = normalizeRelativeMarkdownPath(relativePathValue);
+    const relativePath = normalizeReadableMarkdownPath(relativePathValue);
     const root = scope.root;
     const candidate = path.resolve(root, relativePath);
     assertContained(root, candidate);
@@ -1563,7 +1580,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     request: ReadLocalVaultNoteReq,
   ): Promise<LocalVaultNoteDTO> {
     this.assertScope(scope);
-    const relativePath = normalizeRelativeMarkdownPath(request.relativePath);
+    const relativePath = normalizeReadableMarkdownPath(request.relativePath);
     const absolutePath = await this.resolveExistingNotePath(scope, relativePath);
     const stat = await fs.promises.stat(absolutePath);
     this.assertScope(scope);

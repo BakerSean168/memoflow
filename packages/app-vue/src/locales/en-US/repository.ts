@@ -233,6 +233,10 @@ export default {
       'Some business links could not be read. Links that loaded are still shown.',
     gitUnavailable: 'Git status is unavailable. Linked notes are still shown when available.',
     notGit: 'This folder is not a Git repository. Only linked notes are shown.',
+    scanIncomplete:
+      'Scan incomplete: some notes could not be read, so this list may be missing notes.',
+    scanIncompleteCount:
+      'Scan incomplete: {count} notes could not be read, so this list may be missing notes.',
     bindingChanged: 'The selected vault changed. Refresh to try again.',
     renamedFrom: 'Previously: {path}',
     goalLink: 'Goal · {title}',

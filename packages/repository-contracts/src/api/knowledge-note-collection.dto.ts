@@ -30,6 +30,8 @@ export interface ListKnowledgeNotesRes {
   items: KnowledgeNoteCollectionItem[];
   /** False when the scan could not read every candidate note. */
   complete: boolean;
+  /** Number of candidate notes the scan could not read; absent when zero. */
+  skippedCount?: number;
   cursor?: string;
 }
 
