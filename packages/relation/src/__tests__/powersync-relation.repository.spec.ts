@@ -155,7 +155,7 @@ it('round trips external identity through the existing typed persistence columns
     () => 1,
   );
   await repository.add({ ...input, object: external });
-  const params = execute.mock.calls[0]![1] as unknown[];
+  const params = (execute.mock.calls as unknown as unknown[][])[0]![1] as unknown[];
   expect(params[5]).toBe('external');
   expect(params[6]).toBe(JSON.stringify(['demo.body', 'body', 'assessment', 'a/b']));
   getAll.mockResolvedValue([{ ...row(), object_type: 'external', object_id: params[6] }]);
