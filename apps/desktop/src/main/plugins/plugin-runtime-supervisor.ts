@@ -75,9 +75,12 @@ export class PluginRuntimeSupervisor {
     this.tools.unregister(id);
     const handle = this.handles.get(id);
     this.handles.delete(id);
-    await this.registry.save({ ...record, state: 'disabled' });
-    await this.host.setSourceDisabled(id, true);
-    await handle?.dispose();
+    try {
+      await this.registry.save({ ...record, state: 'disabled' });
+      await this.host.setSourceDisabled(id, true);
+    } finally {
+      await handle?.dispose();
+    }
   }
   async disable(id: string) {
     return this.exclusive(id, () => this.stop(id));
