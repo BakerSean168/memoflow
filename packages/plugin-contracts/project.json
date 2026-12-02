@@ -1,0 +1,13 @@
+{
+  "name": "plugin-contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "packages/plugin-contracts/src",
+  "tags": ["scope:shared", "type:lib", "layer:shared"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc --build packages/plugin-contracts/tsconfig.json" }
+    }
+  }
+}
