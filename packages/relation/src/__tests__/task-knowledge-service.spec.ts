@@ -6,7 +6,7 @@ import { TaskKnowledgeService } from '../application/task-knowledge-service';
 describe('TaskKnowledgeService', () => {
   it('reads only related task -> note edges and exposes stable documentId', async () => {
     const taskPlanId = 'ITaskPlanId_550e8400-e29b-41d4-a716-446655440000' as never;
-    const documentId = SubjectRefSchema.parse({
+    const documentId = SubjectRefSchema.options[0].parse({
       type: 'note',
       id: 'kdoc_550e8400-e29b-41d4-a716-446655440001',
     }).id;

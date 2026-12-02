@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SubjectRefSchema } from '@memoflow/relation-contracts';
+import { SubjectRefSchema, subjectStorageId } from '@memoflow/relation-contracts';
 import type { AddRelationInput } from '../../domain/relation-repository';
 import { PowerSyncGoalRelationCleanupCapability } from './powersync-goal-relation-cleanup';
 import { PowerSyncRelationRepository } from './powersync-relation.repository';
@@ -12,11 +12,11 @@ import { PowerSyncRelationRepository } from './powersync-relation.repository';
 let db: PowerSyncDatabase;
 let dbPath: string;
 let repository: PowerSyncRelationRepository;
-const entity = SubjectRefSchema.parse({
+const entity = SubjectRefSchema.options[1].parse({
   type: 'goal',
   id: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
 });
-const note = SubjectRefSchema.parse({
+const note = SubjectRefSchema.options[0].parse({
   type: 'note',
   id: 'kdoc_550e8400-e29b-41d4-a716-446655440090',
 });
@@ -53,10 +53,10 @@ async function seed(id = 'relation', value = input) {
       id,
       value.identityId,
       value.subject.type,
-      value.subject.id,
+      subjectStorageId(value.subject),
       value.relationType,
       value.object.type,
-      value.object.id,
+      subjectStorageId(value.object),
       '2026-10-29T00:00:00.000Z',
       '2026-10-29T00:00:00.000Z',
     ],

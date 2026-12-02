@@ -11,7 +11,7 @@ import {
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
 
-export const SubjectTypes = ['note', 'goal', 'task', 'habit', 'wallet'] as const;
+export const SubjectTypes = ['note', 'goal', 'task', 'habit', 'wallet', 'external'] as const;
 export type SubjectType = (typeof SubjectTypes)[number];
 
 export const RelationTypes = ['references', 'related', 'depends_on', 'contributes_to'] as const;
@@ -20,12 +20,23 @@ export type RelationType = z.infer<typeof RelationTypeSchema>;
 
 const GenericUuidOrPrefixedIdSchema = z.string().min(1);
 
+export const ExternalSubjectRefSchema = z
+  .object({
+    type: z.literal('external'),
+    pluginId: z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/),
+    datasetId: z.string().min(1),
+    objectType: z.string().min(1),
+    objectId: z.string().min(1),
+  })
+  .strict();
+
 export const SubjectRefSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('note'), id: KnowledgeDocumentIdSchema }).strict(),
   z.object({ type: z.literal('goal'), id: brandedId<GoalId>() }).strict(),
   z.object({ type: z.literal('task'), id: brandedId<TaskPlanId>() }).strict(),
   z.object({ type: z.literal('habit'), id: GenericUuidOrPrefixedIdSchema }).strict(),
   z.object({ type: z.literal('wallet'), id: GenericUuidOrPrefixedIdSchema }).strict(),
+  ExternalSubjectRefSchema,
 ]);
 export type SubjectRef = z.infer<typeof SubjectRefSchema>;
 
@@ -194,3 +205,20 @@ export const TaskKnowledgeEdgePageSchema = z
   })
   .strict();
 export type TaskKnowledgeEdgePage = z.infer<typeof TaskKnowledgeEdgePageSchema>;
+
+/** Encode external identity as a tuple in the existing type/id persistence columns. */
+export function subjectStorageId(ref: SubjectRef): string {
+  return ref.type === 'external'
+    ? JSON.stringify([ref.pluginId, ref.datasetId, ref.objectType, ref.objectId])
+    : ref.id;
+}
+
+/** Restore the transport shape; malformed persisted external references fail closed. */
+export function subjectFromStorage(type: string, id: string): SubjectRef {
+  if (type !== 'external') return SubjectRefSchema.parse({ type, id });
+  const tuple: unknown = JSON.parse(id);
+  const [pluginId, datasetId, objectType, objectId] = z
+    .tuple([z.string(), z.string(), z.string(), z.string()])
+    .parse(tuple);
+  return ExternalSubjectRefSchema.parse({ type, pluginId, datasetId, objectType, objectId });
+}

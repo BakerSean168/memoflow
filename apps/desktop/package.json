@@ -7,6 +7,7 @@
   "type": "commonjs",
   "description": "知行 (MemoFlow) desktop application",
   "dependencies": {
+    "@memoflow/plugin-contracts": "workspace:*",
     "file-uri-to-path": "2.0.0",
     "@prisma/adapter-pg": "7.10.0",
     "@memoflow/schedule": "workspace:*",

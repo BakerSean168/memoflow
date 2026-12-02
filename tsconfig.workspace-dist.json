@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@memoflow/plugin-contracts": ["./packages/plugin-contracts/dist/index.d.ts"],
       "@memoflow/account-ui": ["./packages/account-ui/dist/index.d.ts"],
       "@memoflow/account-ui/host": ["./packages/account-ui/dist/account-ui-host.d.ts"],
       "@memoflow/agent-gateway": ["./packages/agent-gateway/dist/index.d.ts"],
