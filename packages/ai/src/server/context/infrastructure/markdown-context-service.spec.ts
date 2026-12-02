@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect } from 'vitest';
@@ -167,6 +167,40 @@ it('keeps chunk line ranges aligned with the source and survives a full rebuild'
     });
   } finally {
     service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('reconciles a stale index with Markdown on restart after an interrupted delete', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-reconcile-'));
+  const files = join(root, 'files');
+  const index = `file:${join(root, 'index.db')}`;
+  const service = new MarkdownContextService(files, index);
+  let reopened: MarkdownContextService | undefined;
+  try {
+    await service.write({
+      document: {
+        datasetId: 'crash',
+        objectType: 'note',
+        objectId: 'one',
+        layer: 'daily',
+        status: 'confirmed',
+        sourceRef: 'note:one',
+        observedAt: '2026-12-03',
+        content: '# Crash\n膝盖 旧块',
+      },
+      expectedRevision: null,
+    });
+    const [hit] = await service.search('旧块', { datasetId: 'crash' });
+    // Simulate a crash between unlinking Markdown and updating the index.
+    await unlink(join(files, hit.path));
+    service.close();
+    reopened = new MarkdownContextService(files, index);
+    expect(await reopened.search('旧块', { datasetId: 'crash' })).toEqual([]);
+    expect(await reopened.stat({ datasetId: 'crash' })).toEqual({ documents: 0, chunks: 0 });
+  } finally {
+    service.close();
+    reopened?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
