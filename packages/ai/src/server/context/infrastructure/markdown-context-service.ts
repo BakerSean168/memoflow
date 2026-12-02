@@ -28,6 +28,7 @@ const metadataSchema = z
 const valid = (s: string) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(s) && s !== '..';
 export class MarkdownContextService implements PlatformContextService {
   private db: Client;
+  private lockDb!: Client;
   private ready: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
   constructor(
@@ -44,6 +45,8 @@ export class MarkdownContextService implements PlatformContextService {
       if ((await fs.lstat(path)).isSymbolicLink()) throw new Error('INVALID_PATH');
       if (dirname(path) === path) break;
     }
+    this.lockDb = createClient({ url: 'file:' + join(this.root, '.context-lock.db') });
+    await this.lockDb.execute('CREATE TABLE IF NOT EXISTS writer_lock (id INTEGER PRIMARY KEY)');
     await this.db
       .executeMultiple(`CREATE TABLE IF NOT EXISTS ai_context_datasets (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS ai_context_documents (path TEXT PRIMARY KEY, dataset TEXT, object_type TEXT, layer TEXT, revision TEXT);
@@ -51,21 +54,24 @@ export class MarkdownContextService implements PlatformContextService {
   }
   close() {
     this.db.close();
+    this.lockDb?.close();
   }
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.queue.then(async () => {
       await this.ready;
-      const lock = join(this.root, '.write-lock');
+      let transaction;
       try {
-        await fs.mkdir(lock);
+        transaction = await this.lockDb.transaction('write');
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('CONFLICT');
+        if (String(error).includes('SQLITE_BUSY')) throw new Error('CONFLICT');
         throw error;
       }
       try {
-        return await fn();
+        const result = await fn();
+        await transaction.commit();
+        return result;
       } finally {
-        await fs.rmdir(lock);
+        transaction.close();
       }
     });
     this.queue = next.catch(() => {});
@@ -165,7 +171,9 @@ export class MarkdownContextService implements PlatformContextService {
   async write(input: ContextWrite) {
     await this.ready;
     return this.serial(async () => {
-      metadataSchema.parse({ ...input.document, revision: 'pending' });
+      metadataSchema
+        .extend({ content: z.string() })
+        .parse({ ...input.document, revision: 'pending' });
       const path = this.path(input.document),
         file = await this.safe(path);
       const old = await this.read(path);
