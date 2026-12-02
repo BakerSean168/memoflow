@@ -15,7 +15,12 @@ export interface PluginRuntimeHost {
   setSourceDisabled(pluginId: string, disabled: boolean): Promise<void>;
 }
 
-/** One supervisor per profile. Stop invalidates handles before awaiting resource teardown. */
+/**
+ * One supervisor per profile. The lifecycle is
+ * not_installed -> installed -> enabling -> enabled -> disabled -> (uninstall),
+ * with `disabled -> enabling` as the only re-entry edge. Stop invalidates
+ * handles before awaiting resource teardown, so late calls fail on generation.
+ */
 export class PluginRuntimeSupervisor {
   private readonly handles = new Map<string, PluginRuntimeHandle>();
   private readonly busy = new Set<string>();
@@ -38,7 +43,11 @@ export class PluginRuntimeSupervisor {
     const installed = await this.installer.install(source);
     if (this.registry.installations.has(installed.manifest.id))
       throw new Error('ALREADY_INSTALLED');
-    const record: PluginInstallation = { ...installed, state: 'disabled', generation: 1 };
+    const record: PluginInstallation = {
+      ...installed,
+      state: 'installed',
+      generation: 1,
+    };
     await this.registry.save(record);
     return record;
   }
@@ -47,7 +56,12 @@ export class PluginRuntimeSupervisor {
       const record = this.registry.installations.get(id);
       if (!record) throw new Error('NOT_INSTALLED');
       if (record.state === 'enabled') return;
+      if (record.state !== 'installed' && record.state !== 'disabled')
+        throw new Error('INVALID_STATE');
+      const previous = record.state;
       record.generation++;
+      record.state = 'enabling';
+      await this.registry.save({ ...record });
       let handle: PluginRuntimeHandle | undefined;
       try {
         handle = await this.host.start(record);
@@ -58,12 +72,15 @@ export class PluginRuntimeSupervisor {
           handle.tools,
         );
         await this.host.setSourceDisabled(id, false);
-        await this.registry.save({ ...record, state: 'enabled' });
+        record.state = 'enabled';
+        await this.registry.save({ ...record });
         this.handles.set(id, handle);
       } catch (error) {
         record.generation++;
         this.tools.unregister(id);
         await handle?.dispose();
+        record.state = previous;
+        await this.registry.save({ ...record });
         throw error;
       }
     });
@@ -71,12 +88,14 @@ export class PluginRuntimeSupervisor {
   private async stop(id: string) {
     const record = this.registry.installations.get(id);
     if (!record) return;
+    if (record.state === 'installed' || record.state === 'disabled') return;
     record.generation++;
     this.tools.unregister(id);
     const handle = this.handles.get(id);
     this.handles.delete(id);
     try {
-      await this.registry.save({ ...record, state: 'disabled' });
+      record.state = 'disabled';
+      await this.registry.save({ ...record });
       await this.host.setSourceDisabled(id, true);
     } finally {
       await handle?.dispose();

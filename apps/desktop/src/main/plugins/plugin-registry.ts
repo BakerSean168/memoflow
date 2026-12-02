@@ -1,13 +1,24 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 
+/**
+ * A missing installation row is the fifth lifecycle state (`not_installed`).
+ * Installed code stays on disk while `installed`/`disabled`; only `enabled`
+ * (and the transient `enabling`) may host a running plugin.
+ */
+export const PLUGIN_LIFECYCLE_STATES = ['installed', 'disabled', 'enabling', 'enabled'] as const;
+export type PluginLifecycleState = (typeof PLUGIN_LIFECYCLE_STATES)[number];
+
 export interface PluginInstallation {
   manifest: PluginManifest;
   repository: string;
   codeDirectory: string;
-  state: 'disabled' | 'enabled';
+  state: PluginLifecycleState;
   generation: number;
 }
+
+const isLifecycleState = (value: unknown): value is PluginLifecycleState =>
+  typeof value === 'string' && (PLUGIN_LIFECYCLE_STATES as readonly string[]).includes(value);
 
 /** Local-only installation metadata. Enabled processes are never restored implicitly. */
 export class PluginRegistry {
@@ -20,14 +31,27 @@ export class PluginRegistry {
     for (const row of rows) {
       const stored = JSON.parse(row.metadata) as PluginInstallation;
       const manifest = PluginManifestSchema.parse(stored.manifest);
-      if (manifest.id !== row.id) throw new Error('INVALID_INSTALLATION');
+      if (manifest.id !== row.id || !isLifecycleState(stored.state))
+        throw new Error('INVALID_INSTALLATION');
       await this.save({
         ...stored,
         manifest,
-        state: 'disabled',
+        // Crash/restart never resurrects a running plugin; an install that was
+        // never enabled keeps its `installed` state.
+        state: stored.state === 'installed' ? 'installed' : 'disabled',
         generation: stored.generation + 1,
       });
     }
+  }
+  /** Dataset ids the host AI may read. Disabled plugins stay readable by default. */
+  readableDatasets() {
+    return [
+      ...new Set(
+        [...this.installations.values()].flatMap((installation) =>
+          installation.manifest.context.datasets.map((dataset) => dataset.id),
+        ),
+      ),
+    ];
   }
   async save(installation: PluginInstallation) {
     await this.db.writeTransaction(async (tx) => {
@@ -41,7 +65,7 @@ export class PluginRegistry {
           [
             installation.manifest.id + ':' + dataset.id,
             installation.manifest.id,
-            JSON.stringify(dataset),
+            JSON.stringify({ ...dataset, sourceDisabled: installation.state !== 'enabled' }),
           ],
         );
       }
