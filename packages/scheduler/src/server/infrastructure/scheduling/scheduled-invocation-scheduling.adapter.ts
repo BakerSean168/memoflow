@@ -9,10 +9,10 @@ import type {
 } from '../../../scheduling';
 import {
   DuplicateSchedulingKeyError,
-  PersistedSchedulingKeyCollisionError,
   SchedulingReconcileError,
   assertSchedulingOwner,
   assertUniqueSchedulingKeys,
+  buildSchedulingKey,
   buildSchedulingOwnerKey,
   withDefaultSchedulerExecutionDomain,
   withDefaultSchedulerExecutionDomainTags,
@@ -118,6 +118,38 @@ function stateFingerprint(invocation: ScheduledInvocationState): string {
   });
 }
 
+const TERMINAL_INVOCATION_STATUSES = new Set<ScheduledInvocationState['status']>([
+  'succeeded',
+  'skipped',
+  'failed',
+  'dead_letter',
+]);
+
+function isTerminalInvocation(invocation: ScheduledInvocationState): boolean {
+  return TERMINAL_INVOCATION_STATUSES.has(invocation.status);
+}
+
+/**
+ * Deterministic replacement identity for a desired intent whose schedulingKey
+ * already reached an execution-terminal state with different semantics.
+ *
+ * ADR-082 forbids reviving a terminal key, so repair must not reuse it. The
+ * business occurrence stays the same (payload is untouched) and is scheduled
+ * under a derived occurrence key instead. Deriving the suffix from the intent
+ * fingerprint makes repeated sweeps converge on the same key rather than
+ * creating one invocation per sweep.
+ */
+function reissuedSchedulingKey(intent: ScheduledIntent): string {
+  const digest = createHash('sha256')
+    .update('memoflow:scheduling-reissue:v1\u0000')
+    .update(intent.schedulingKey)
+    .update('\u0000')
+    .update(fingerprint(intent))
+    .digest('hex')
+    .slice(0, 32);
+  return buildSchedulingKey(intent.schedulingKey, 'reissue', digest);
+}
+
 function deterministicId(owner: SchedulingOwner, schedulingKey: string): string {
   const digest = createHash('sha256')
     .update('memoflow:scheduled-invocation:v1\u0000')
@@ -158,9 +190,6 @@ function reconcileFailureCode(error: unknown): {
 } {
   if (error instanceof DuplicateSchedulingKeyError) {
     return { code: 'DUPLICATE_SCHEDULING_KEY', retryable: false };
-  }
-  if (error instanceof PersistedSchedulingKeyCollisionError) {
-    return { code: 'PERSISTED_KEY_COLLISION', retryable: false };
   }
   if (error instanceof TypeError) return { code: 'INVALID_INTENT', retryable: false };
   return { code: 'TRANSACTION_FAILED', retryable: true };
@@ -254,26 +283,39 @@ export class ScheduledInvocationSchedulingAdapter implements SchedulingPort {
           let createdCount = 0;
           let updatedCount = 0;
           let unchangedCount = 0;
+          // Terminal keys the projector still asks for are kept (not superseded)
+          // so their execution history stays terminal, never resurrected.
+          const keepSchedulingKeys = new Set(desired.map((intent) => intent.schedulingKey));
 
-          for (const intent of desired) {
-            const current = existingByKey.get(intent.schedulingKey);
+          const applyIntent = async (
+            intent: ScheduledIntent,
+            schedulingKey: string,
+            allowReissue: boolean,
+          ): Promise<void> => {
+            const current = existingByKey.get(schedulingKey);
             if (!current) {
-              await repository.save(toState(owner, intent, this.now()));
+              const created = toState(owner, { ...intent, schedulingKey }, this.now());
+              await repository.save(created);
+              existingByKey.set(schedulingKey, created);
               createdCount += 1;
-              continue;
+              return;
             }
             const reappearedAfterSupersede = current.status === 'superseded';
             if (!reappearedAfterSupersede && stateFingerprint(current) === fingerprint(intent)) {
               unchangedCount += 1;
-              continue;
+              return;
             }
-            if (
-              current.status === 'succeeded' ||
-              current.status === 'skipped' ||
-              current.status === 'failed' ||
-              current.status === 'dead_letter'
-            ) {
-              throw new PersistedSchedulingKeyCollisionError(intent.schedulingKey);
+            if (isTerminalInvocation(current)) {
+              if (!allowReissue) {
+                // The reissued occurrence already ran and ended terminal for the
+                // same intent; keep it terminal instead of re-issuing forever.
+                unchangedCount += 1;
+                return;
+              }
+              const reissuedKey = reissuedSchedulingKey(intent);
+              keepSchedulingKeys.add(reissuedKey);
+              await applyIntent(intent, reissuedKey, false);
+              return;
             }
             const updated = ScheduledInvocation.load(current);
             updated.applyDesired({
@@ -291,12 +333,13 @@ export class ScheduledInvocationSchedulingAdapter implements SchedulingPort {
             });
             await repository.save(updated.toState());
             updatedCount += 1;
+          };
+
+          for (const intent of desired) {
+            await applyIntent(intent, intent.schedulingKey, true);
           }
 
-          const deletedCount = await repository.supersedeStale(
-            owner,
-            desired.map((intent) => intent.schedulingKey),
-          );
+          const deletedCount = await repository.supersedeStale(owner, [...keepSchedulingKeys]);
           const receipt: SchedulingReconcileReceipt = {
             operationId,
             owner,
