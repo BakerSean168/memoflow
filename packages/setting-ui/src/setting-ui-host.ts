@@ -399,6 +399,7 @@ export interface SettingUiHost extends PlatformRendererHost {
   ): Promise<unknown>;
 
   components: Record<
+    | 'KnowledgeSettingsSection'
     | 'SettingsPropertyRow'
     | 'SettingsSection'
     | 'SettingsStatusBlock'
