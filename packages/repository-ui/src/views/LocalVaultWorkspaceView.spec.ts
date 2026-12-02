@@ -164,11 +164,29 @@ describe('Local Vault connection workspace', () => {
     expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
+  it('renders notes and linked notes as a plain file tree with names only', async () => {
+    const api = service();
+    const wrapper = mount(LocalVaultWorkspaceView, options(api));
+    await flushPromises();
+    expect(wrapper.get('[data-note-path="notes"]').text()).toBe('notes');
+    const note = wrapper.get('[data-note-path="notes/saved.md"]');
+    expect(note.text()).toBe('Saved note');
+    expect(note.text()).not.toContain('notes/saved.md');
+    expect(note.find('[data-change-status]').exists()).toBe(false);
+    await wrapper.get('select').setValue('linked');
+    const linked = wrapper.get('[data-note-path="notes/saved.md"]');
+    expect(linked.text()).toBe('Saved note');
+    expect(linked.find('[data-change-status]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Build a calmer workspace');
+    wrapper.unmount();
+  });
   it('shows Git status without offering an inline diff and without requesting one', async () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
     expect(wrapper.find('[data-testid^="knowledge-note-diff"]').exists()).toBe(false);
+    expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(false);
+    await wrapper.get('select').setValue('changes');
     expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(true);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     wrapper.unmount();
@@ -181,7 +199,7 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.find('[data-note-path="notes/deleted.md"]').exists()).toBe(false);
     await wrapper.get('select').setValue('linked');
     expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
-    expect(wrapper.text()).toContain('Build a calmer workspace');
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
     await wrapper.get('select').setValue('changes');
     expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(2);
     expect(
@@ -221,7 +239,8 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.get('[data-testid="knowledge-links-error"]').text()).toContain(
       repository.workspace.linksPartiallyUnavailable,
     );
-    expect(wrapper.text()).toContain('Build a calmer workspace');
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
+    await wrapper.get('select').setValue('changes');
     expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(true);
     expect(wrapper.text()).not.toContain(repository.workspace.gitUnavailable);
     expect(wrapper.find('[data-testid="knowledge-notes-empty"]').exists()).toBe(false);
@@ -301,7 +320,7 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.find('[data-testid="knowledge-links-error"]').exists()).toBe(false);
     expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     expect(api.getLocalVaultGitChanges).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain('Build a calmer workspace');
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
     wrapper.unmount();
   });
   it('reports a whole failed link read without dropping the notes and Git marks', async () => {
@@ -313,6 +332,7 @@ describe('Local Vault connection workspace', () => {
       repository.workspace.linksUnavailable,
     );
     expect(wrapper.text()).toContain('Saved note');
+    await wrapper.get('select').setValue('changes');
     expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="knowledge-notes-empty"]').exists()).toBe(false);
     wrapper.unmount();
