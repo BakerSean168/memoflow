@@ -9264,6 +9264,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/plugin-contracts/src/capability-contract.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/plugin-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/powersync-schema/src/index.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14314,6 +14322,13 @@
       "fileCount": 7
     },
     {
+      "id": "packages/plugin-contracts/vitest.config.ts",
+      "type": "primary",
+      "suite": "unit",
+      "runner": "vitest",
+      "fileCount": 1
+    },
+    {
       "id": "packages/powersync-schema/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
@@ -15218,7 +15233,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1257,
+    "unit": 1258,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

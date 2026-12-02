@@ -122,6 +122,7 @@ const WORKSPACE_PACKAGE_DEFINITIONS: readonly WorkspacePackageDefinition[] = [
   { name: 'operations-contracts', main: 'index.ts', deepImport: '$1' },
   { name: 'patterns', main: 'index.ts', deepImport: '$1/index.ts' },
   { name: 'powersync-schema', main: 'index.ts' },
+  { name: 'plugin-contracts', main: 'index.ts' },
   { name: 'relation-contracts', main: 'index.ts', deepImport: '$1' },
   { name: 'reliable-messaging-contracts', main: 'index.ts', deepImport: '$1' },
   { name: 'repository', main: 'index.ts', deepImport: '$1' },
