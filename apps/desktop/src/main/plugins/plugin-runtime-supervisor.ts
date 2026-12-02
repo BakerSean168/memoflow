@@ -1,7 +1,7 @@
 import type { PluginInstallation } from './plugin-registry';
 import { PluginRegistry } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
-import { PluginInstaller } from './plugin-installer';
+import { PluginInstaller, parsePluginSource } from './plugin-installer';
 
 /** Thin host port for local providers, iframe disposal and event subscription cleanup. */
 export interface PluginRuntimeHandle {
@@ -40,6 +40,14 @@ export class PluginRuntimeSupervisor {
     }
   }
   async install(source: string) {
+    // One repository is one plugin: reject a repeat before downloading a second copy.
+    const parsed = parsePluginSource(source);
+    if (
+      [...this.registry.installations.values()].some(
+        (installation) => installation.repository === parsed.repository,
+      )
+    )
+      throw new Error('ALREADY_INSTALLED');
     const installed = await this.installer.install(source);
     if (this.registry.installations.has(installed.manifest.id))
       throw new Error('ALREADY_INSTALLED');

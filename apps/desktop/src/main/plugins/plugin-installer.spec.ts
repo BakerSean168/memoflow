@@ -1,0 +1,181 @@
+import { createHash } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it, vi } from 'vitest';
+import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import { PluginInstaller } from './plugin-installer';
+import { PluginRegistry } from './plugin-registry';
+import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
+import { PluginToolRegistry } from './plugin-tool-registry';
+
+function manifest(version = '1.0.0'): PluginManifest {
+  return PluginManifestSchema.parse({
+    manifestVersion: 1,
+    id: 'demo.body',
+    version,
+    publisher: { id: 'demo' },
+    engines: { memoflowPluginApi: '^1.0.0' },
+    platforms: ['desktop'],
+    artifacts: ['ui/index.html', 'context/schema.json'],
+    ui: { entry: 'ui/index.html', bridge: 1 },
+    capabilities: { imports: [], exports: [] },
+    context: { datasets: [] },
+    contributes: {},
+  });
+}
+
+function tar(entries: Record<string, string>) {
+  const blocks: Buffer[] = [];
+  for (const [name, content] of Object.entries(entries)) {
+    const data = Buffer.from(content);
+    const header = Buffer.alloc(512);
+    header.write(name, 0, 100, 'utf8');
+    header.write(data.length.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii');
+    header.write('0000000\0', 108, 8, 'ascii');
+    header.write('0000000\0', 116, 8, 'ascii');
+    header.write('00000000000\0', 136, 12, 'ascii');
+    header.fill(32, 148, 156);
+    header.write('0', 156, 1, 'ascii');
+    const sum = header.reduce((total, byte) => total + byte, 0);
+    header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
+    blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+function packageArchive(version = '1.0.0', tamper = false) {
+  const files: Record<string, string> = {
+    'manifest.json': JSON.stringify(manifest(version)),
+    'ui/index.html': 'hello',
+    'context/schema.json': '{}',
+  };
+  const checksums = Object.fromEntries(
+    Object.entries(files).map(([path, content]) => [
+      path,
+      {
+        sha256: createHash('sha256').update(content).digest('hex'),
+        size: Buffer.byteLength(content),
+      },
+    ]),
+  );
+  if (tamper) files['ui/index.html'] = 'tampered';
+  files['checksums.json'] = JSON.stringify(checksums);
+  return tar(files);
+}
+
+describe('GitHub direct installation', () => {
+  it('prefers a release asset and records repository, tag and verified code', async () => {
+    const codeRoot = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-code-'));
+    const calls: string[] = [];
+    const request = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/releases/latest'))
+        return new Response(
+          JSON.stringify({
+            tag_name: '1.0.0',
+            assets: [
+              {
+                name: 'plugin.tgz',
+                browser_download_url:
+                  'https://github.com/demo/body/releases/download/1.0.0/plugin.tgz',
+              },
+            ],
+          }),
+        );
+      if (url.endsWith('/plugin.tgz')) return new Response(packageArchive());
+      throw new Error('UNEXPECTED_URL ' + url);
+    });
+    const installer = new PluginInstaller(codeRoot, request as never);
+    const result = await installer.install('https://github.com/demo/body');
+    expect(calls[0]).toContain('/releases/latest');
+    expect(calls[1]).toContain('/plugin.tgz');
+    expect(result).toMatchObject({
+      repository: 'https://github.com/demo/body',
+      tag: '1.0.0',
+    });
+    expect(result.manifest.id).toBe('demo.body');
+    await expect(fs.stat(join(result.codeDirectory, 'manifest.json'))).resolves.toBeTruthy();
+    await fs.rm(codeRoot, { recursive: true, force: true });
+  });
+
+  it('falls back to the tag tarball when the release has no package asset', async () => {
+    const codeRoot = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-code-'));
+    const calls: string[] = [];
+    const request = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/releases/tags/1.2.0')) return new Response('', { status: 404 });
+      if (url.includes('/tarball/1.2.0')) return new Response(packageArchive('1.2.0'));
+      throw new Error('UNEXPECTED_URL ' + url);
+    });
+    const installer = new PluginInstaller(codeRoot, request as never);
+    const result = await installer.install('demo/body@1.2.0');
+    expect(calls.some((url) => url.includes('/tarball/1.2.0'))).toBe(true);
+    expect(result.tag).toBe('1.2.0');
+    await fs.rm(codeRoot, { recursive: true, force: true });
+  });
+
+  it('rejects a tag that disagrees with manifest.version and checksum tampering', async () => {
+    const codeRoot = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-code-'));
+    const mismatch = new PluginInstaller(
+      codeRoot,
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/releases/latest'))
+          return new Response(
+            JSON.stringify({
+              tag_name: '2.0.0',
+              assets: [
+                {
+                  name: 'plugin.tgz',
+                  browser_download_url: 'https://github.com/demo/body/2.0.0.tgz',
+                },
+              ],
+            }),
+          );
+        if (url.endsWith('/2.0.0.tgz')) return new Response(packageArchive('1.0.0'));
+        throw new Error('UNEXPECTED_URL ' + url);
+      }) as never,
+    );
+    await expect(mismatch.install('demo/body')).rejects.toThrow('VERSION_MISMATCH');
+
+    const tampered = new PluginInstaller(
+      codeRoot,
+      vi.fn(async () => new Response(packageArchive('1.0.0', true))) as never,
+    );
+    await expect(tampered.install('demo/body@1.0.0')).rejects.toThrow('CHECKSUM_MISMATCH');
+    await expect(fs.stat(join(codeRoot, 'demo.body'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await fs.rm(codeRoot, { recursive: true, force: true });
+  });
+});
+
+describe('repeat installation', () => {
+  it('rejects the same repository before downloading a second copy', async () => {
+    const db = {
+      getAll: async () => [],
+      execute: vi.fn(async () => ({})),
+      writeTransaction: async (work: (tx: unknown) => unknown) => work(db),
+    };
+    const registry = new PluginRegistry(db as never);
+    registry.installations.set('demo.body', {
+      manifest: manifest(),
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 1,
+    });
+    const installer = { install: vi.fn() };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      {} as never,
+    );
+    await expect(supervisor.install('demo/body@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
+    expect(installer.install).not.toHaveBeenCalled();
+  });
+});
