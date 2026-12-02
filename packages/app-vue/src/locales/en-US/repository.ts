@@ -204,6 +204,8 @@ export default {
     settings: 'Knowledge note settings',
     includedFolders: 'Included folders',
     addFolderPlaceholder: 'Add a folder…',
+    searchFolderPlaceholder: 'Search folder paths…',
+    noFolderResults: 'No matching folders.',
     rootFolder: '.(All)',
     removeFolder: 'Remove {folder}',
     rootProtected: 'Root folder is protected',
@@ -211,7 +213,6 @@ export default {
       'Only notes inside the included folders are shown. Choosing a concrete folder replaces the default root folder.',
     builtinExcludedHint: 'The system always ignores these directories: {names}.',
     invalidPath: 'Keep at least one included folder.',
-    reset: 'Restore defaults',
     incomplete: 'The note collection is incomplete. Load more or retry.',
     loadMore: 'Load more',
     unknown: 'Binding status unknown; retry',
@@ -232,6 +233,10 @@ export default {
       'Some business links could not be read. Links that loaded are still shown.',
     gitUnavailable: 'Git status is unavailable. Linked notes are still shown when available.',
     notGit: 'This folder is not a Git repository. Only linked notes are shown.',
+    scanIncomplete:
+      'Scan incomplete: some notes could not be read, so this list may be missing notes.',
+    scanIncompleteCount:
+      'Scan incomplete: {count} notes could not be read, so this list may be missing notes.',
     bindingChanged: 'The selected vault changed. Refresh to try again.',
     renamedFrom: 'Previously: {path}',
     goalLink: 'Goal · {title}',

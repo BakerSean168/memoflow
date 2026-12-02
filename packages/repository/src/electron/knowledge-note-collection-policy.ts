@@ -171,6 +171,41 @@ export function normalizeVaultNoteRelativePath(relativePath: string): string {
   return segments.join('/');
 }
 
+/**
+ * Normalize a note path that already exists on disk and is being read.
+ *
+ * Obsidian vaults legitimately contain `?`, `:`, `|`, `"`, `<`, `>`, `*` in
+ * note filenames on macOS and Linux. Those characters cannot escape the Vault
+ * and cannot exist on Windows, so rejecting them here only made readable notes
+ * silently disappear from the collection. Traversal, absolute paths and
+ * control characters remain rejected.
+ */
+export function normalizeReadableVaultNoteRelativePath(relativePath: string): string {
+  const normalized = relativePath.replace(/\\/g, '/').trim().replace(/^\.\//, '');
+  if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    throw new KnowledgeNoteCollectionPolicyError(
+      'VALIDATION_ERROR',
+      'Vault note path must be relative',
+    );
+  }
+  const segments = normalized.split('/');
+  if (
+    segments.some(
+      (segment) =>
+        !segment || segment === '.' || segment === '..' || /[\u0000-\u001f]/.test(segment),
+    )
+  ) {
+    throw new KnowledgeNoteCollectionPolicyError('VALIDATION_ERROR', 'Vault note path is invalid');
+  }
+  if (!isKnowledgeNoteFileName(normalized)) {
+    throw new KnowledgeNoteCollectionPolicyError(
+      'VALIDATION_ERROR',
+      'Vault notes must use the .md extension',
+    );
+  }
+  return segments.join('/');
+}
+
 /** Reject a resolved path that escapes the Vault root. */
 export function assertPathInsideVault(root: string, candidate: string): void {
   const relative = path.relative(root, candidate);
