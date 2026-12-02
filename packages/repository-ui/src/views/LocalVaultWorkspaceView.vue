@@ -101,24 +101,46 @@
           v-else
           name="vault-note"
           tag="ul"
-          class="space-y-2"
+          :class="plainTree ? 'space-y-0.5' : 'space-y-2'"
           data-testid="knowledge-note-list"
         >
           <li
             v-for="row in treeRows"
             :key="row.relativePath"
-            class="group flex items-start gap-3 rounded-lg border border-border/60 px-3 py-3 transition-colors hover:bg-muted/30 motion-reduce:transition-none"
+            :class="
+              plainTree
+                ? ''
+                : 'group flex items-start gap-3 rounded-lg border border-border/60 px-3 py-3 transition-colors hover:bg-muted/30 motion-reduce:transition-none'
+            "
             :data-note-path="row.relativePath"
-            :style="{ marginInlineStart: `${row.depth * 20}px` }"
+            :style="plainTree ? { paddingInlineStart: `${row.depth * 16}px` } : undefined"
           >
             <Button
               v-if="row.folder"
               variant="ghost"
-              class="w-full justify-start"
+              class="h-8 w-full justify-start gap-1.5 px-2 font-normal"
               :aria-expanded="!collapsed.has(row.relativePath)"
               @click="toggleFolder(row.relativePath)"
             >
-              <FolderOpen class="size-4" />{{ row.title }}
+              <ChevronRight
+                class="size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none"
+                :class="{ 'rotate-90': !collapsed.has(row.relativePath) }"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ row.title }}</span>
+            </Button>
+            <Button
+              v-else-if="plainTree"
+              variant="ghost"
+              class="h-8 w-full justify-start gap-2 px-2 text-left font-normal hover:bg-muted/40 motion-reduce:transition-none"
+              :disabled="busy || row.change?.status === 'deleted'"
+              :aria-label="t('repository.workspace.openNote', { title: row.title })"
+              :title="t('repository.workspace.openNote', { title: row.title })"
+              data-testid="knowledge-note-open"
+              @click="openObsidian(row.relativePath)"
+            >
+              <FileText class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span class="truncate">{{ row.title }}</span>
             </Button>
             <template v-else>
               <FileText class="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -205,7 +227,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ExternalLink, FileText, FolderOpen, GitBranch, Link2 } from '@lucide/vue';
+import { ChevronRight, ExternalLink, FileText, FolderOpen, GitBranch, Link2 } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type {
   LocalVaultBindingSnapshotDTO,
@@ -258,6 +280,8 @@ const visibleRows = computed(() =>
         : row.change?.status !== 'deleted',
   ),
 );
+/** Notes and linked notes render as a plain file tree; workspace changes keeps its detail cards. */
+const plainTree = computed(() => filter.value !== 'changes');
 const collapsed = ref(new Set<string>());
 function toggleFolder(path: string) {
   const next = new Set(collapsed.value);

@@ -35,6 +35,7 @@ const notes = [
   },
   { relativePath: 'Inbox/ai-note.md', title: 'AI 整理的研究笔记', knowledgeDocumentId: null },
   { relativePath: 'Design/knowledge-panel.md', title: '知识面板布局', knowledgeDocumentId: null },
+  { relativePath: 'Projects/2026/roadmap.md', title: '年度知识路线图', knowledgeDocumentId: null },
 ].map((note) => ({
   ...note,
   excerpt: '',
@@ -197,7 +198,9 @@ export const LinkedNotes: Story = {
     await screen.findByTestId('knowledge-note-list');
     await userEvent.click(screen.getByTestId('knowledge-note-filter'));
     await userEvent.click(await screen.findByTestId('knowledge-note-filter-linked'));
-    await waitFor(() => expect(document.querySelectorAll('[data-note-path]')).toHaveLength(2));
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-note-path$=".md"]')).toHaveLength(2),
+    );
   },
 };
 
@@ -212,6 +215,22 @@ export const BuiltinExcludedDirectories: Story = {
     expect(document.querySelector('[data-note-path^="node_modules"]')).toBeNull();
     expect(document.querySelector('[data-note-path^=".obsidian"]')).toBeNull();
     expect(document.querySelector('[data-note-path^=".trash"]')).toBeNull();
+
+    // Plain tree rows: a note shows its name and nothing else — no card, badge or path.
+    const plainNote = document.querySelector(
+      '[data-note-path="Goals/weekly-review.md"]',
+    ) as HTMLElement;
+    expect(plainNote.textContent?.trim()).toBe('每周知识回顾');
+    expect(plainNote.querySelector('[data-change-status]')).toBeNull();
+    expect(plainNote.textContent).not.toContain('Goals/weekly-review.md');
+
+    // Two levels of nesting stay expandable and show only name rows underneath.
+    expect(document.querySelector('[data-note-path="Projects/2026"] button')).not.toBeNull();
+    const nestedNote = document.querySelector(
+      '[data-note-path="Projects/2026/roadmap.md"]',
+    ) as HTMLElement;
+    expect(nestedNote).not.toBeNull();
+    expect(nestedNote.textContent?.trim()).toBe('年度知识路线图');
 
     const folder = document.querySelector('[data-note-path="Goals"] button');
     expect(folder).not.toBeNull();
