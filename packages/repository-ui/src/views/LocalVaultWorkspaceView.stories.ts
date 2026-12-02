@@ -228,7 +228,12 @@ export const LinkedNotes: Story = {
     await userEvent.click(screen.getByTestId('knowledge-note-filter'));
     await userEvent.click(await screen.findByTestId('knowledge-note-filter-linked'));
     // Folders start collapsed, so open both before counting the linked notes.
-    await userEvent.click(document.querySelector('[data-note-path="Goals"] button')!);
+    const goals = await waitFor(() => {
+      const button = document.querySelector('[data-note-path="Goals"] button');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    await userEvent.click(goals);
     await userEvent.click(document.querySelector('[data-note-path="Projects"] button')!);
     await waitFor(() =>
       expect(document.querySelectorAll('[data-note-path$=".md"]')).toHaveLength(2),

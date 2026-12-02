@@ -189,6 +189,26 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.text()).not.toContain('Build a calmer workspace');
     wrapper.unmount();
   });
+  it('keeps the folders the user opened when the collection reloads', async () => {
+    const api = service();
+    const show = ref(true);
+    const Host = defineComponent({
+      setup: () => () =>
+        h(KeepAlive, null, { default: () => (show.value ? h(LocalVaultWorkspaceView) : null) }),
+    });
+    const wrapper = mount(Host, options(api));
+    await flushPromises();
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
+    show.value = false;
+    await flushPromises();
+    show.value = true;
+    await flushPromises();
+    expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(2);
+    // The refreshed tree starts from the user's state, not from all-collapsed.
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
   it('shows Git status without offering an inline diff and without requesting one', async () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
