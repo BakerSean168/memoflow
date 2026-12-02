@@ -120,8 +120,15 @@ export const MultipleIncludedFolders: Story = {
     );
     await userEvent.click(await screen.findByTestId('knowledge-folder-select'));
     await userEvent.type(await screen.findByTestId('knowledge-folder-search'), 'interview');
-    await expect(
+    await userEvent.click(
       await screen.findByText('.agents/skills/thought-forest-interview-note-intake'),
-    ).toBeVisible();
+    );
+    await waitFor(async () =>
+      expect(await screen.findByTestId('knowledge-included-folders')).toHaveTextContent(
+        'thought-forest-interview-note-intake',
+      ),
+    );
+    // Adding a folder persists immediately: no save/cancel controls remain.
+    await expect(screen.queryByRole('button', { name: /保存|Save/ })).not.toBeInTheDocument();
   },
 };

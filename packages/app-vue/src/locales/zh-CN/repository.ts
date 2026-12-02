@@ -199,7 +199,6 @@ export default {
     folderHint: '只显示纳入文件夹内的笔记；选择具体文件夹会替换默认的根目录。',
     builtinExcludedHint: '以下目录由系统自动忽略：{names}。',
     invalidPath: '至少需要保留一个纳入文件夹。',
-    reset: '恢复默认',
     incomplete: '笔记集合尚不完整，请继续加载或重试。',
     loadMore: '加载更多',
     unknown: '绑定状态未知，请重试',

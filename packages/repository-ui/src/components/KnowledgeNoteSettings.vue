@@ -62,6 +62,7 @@
             variant="ghost"
             size="icon"
             class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+            :disabled="busy"
             :aria-label="t('repository.collection.removeFolder', { folder: folderLabel(folder) })"
             data-testid="knowledge-folder-remove"
             @click="removeFolder(folder)"
@@ -79,13 +80,6 @@
       {{ t('repository.collection.builtinExcludedHint', { names: builtinExcluded.join('、') }) }}
     </p>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-    <div class="flex gap-2">
-      <Button size="sm" :disabled="busy || !loaded" @click="save">{{ t('common.save') }}</Button>
-      <Button size="sm" variant="outline" :disabled="busy || !loaded" @click="reset">{{
-        t('repository.collection.reset')
-      }}</Button>
-      <Button size="sm" variant="ghost" @click="$emit('close')">{{ t('common.cancel') }}</Button>
-    </div>
   </section>
 </template>
 <script setup lang="ts">
@@ -113,7 +107,6 @@ import {
 import { repositoryUiHost } from '../repository-ui-host';
 import { refreshKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 defineProps<{ rootPath: string }>();
-const emit = defineEmits<{ close: []; saved: [] }>();
 const { t } = useI18n();
 const service = repositoryUiHost.useStrictInject(
   repositoryUiHost.REPOSITORY_SERVICE_KEY,
@@ -164,15 +157,39 @@ function addFolder(folder: unknown) {
   const value = typeof folder === 'string' ? folder : '';
   pendingFolder.value = '';
   folderPickerOpen.value = false;
-  if (!value || included.value.includes(value)) return;
+  if (busy.value || !value || included.value.includes(value)) return;
   // The root means "the whole Vault": picking a concrete folder narrows it, and
   // picking the root again collapses the list back to the default.
-  if (value === ROOT_FOLDER) included.value = [ROOT_FOLDER];
-  else included.value = included.value.includes(ROOT_FOLDER) ? [value] : [...included.value, value];
+  const next =
+    value === ROOT_FOLDER
+      ? [ROOT_FOLDER]
+      : included.value.includes(ROOT_FOLDER)
+        ? [value]
+        : [...included.value, value];
+  return persist(next);
 }
 function removeFolder(folder: string) {
-  if (!canRemove(folder)) return;
-  included.value = included.value.filter((candidate) => candidate !== folder);
+  if (busy.value || !canRemove(folder)) return;
+  return persist(included.value.filter((candidate) => candidate !== folder));
+}
+function persist(next: string[]) {
+  if (!next.length) {
+    error.value = t('repository.collection.invalidPath');
+    return;
+  }
+  return perform(async () => {
+    show(
+      unwrapOrThrowError(
+        await service.updateNoteCollectionSettings({
+          settings: {
+            includedFolders: next,
+            excludedDirectoryNames: [...builtinExcluded],
+          },
+        }),
+      ),
+    );
+    refreshKnowledgeNoteCollection();
+  });
 }
 async function perform(work: () => Promise<void>) {
   if (busy.value) return;
@@ -187,33 +204,6 @@ async function perform(work: () => Promise<void>) {
   } finally {
     busy.value = false;
   }
-}
-function save() {
-  return perform(async () => {
-    if (!included.value.length) {
-      error.value = t('repository.collection.invalidPath');
-      return;
-    }
-    show(
-      unwrapOrThrowError(
-        await service.updateNoteCollectionSettings({
-          settings: {
-            includedFolders: [...included.value],
-            excludedDirectoryNames: [...builtinExcluded],
-          },
-        }),
-      ),
-    );
-    refreshKnowledgeNoteCollection();
-    emit('saved');
-  });
-}
-function reset() {
-  return perform(async () => {
-    show(unwrapOrThrowError(await service.resetNoteCollectionSettings()));
-    refreshKnowledgeNoteCollection();
-    emit('saved');
-  });
 }
 onMounted(() =>
   perform(async () => {

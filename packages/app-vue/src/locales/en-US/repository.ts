@@ -213,7 +213,6 @@ export default {
       'Only notes inside the included folders are shown. Choosing a concrete folder replaces the default root folder.',
     builtinExcludedHint: 'The system always ignores these directories: {names}.',
     invalidPath: 'Keep at least one included folder.',
-    reset: 'Restore defaults',
     incomplete: 'The note collection is incomplete. Load more or retry.',
     loadMore: 'Load more',
     unknown: 'Binding status unknown; retry',
