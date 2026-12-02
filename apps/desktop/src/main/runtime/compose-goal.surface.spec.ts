@@ -272,3 +272,34 @@ describe('plugin lifecycle teardown', () => {
     expect(host.deleteData).toHaveBeenCalledOnce();
   });
 });
+
+describe('plugin archive extraction', () => {
+  it('accepts a snapshot root and rejects traversal, symlinks and corrupt tar headers', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const { unpackPluginArchive } = await import('../plugins/plugin-installer');
+    function archive(name: string, type = '0') {
+      const header = Buffer.alloc(512);
+      header.write(name, 0, 100, 'utf8');
+      header.write('00000000002\0', 124, 12, 'ascii');
+      header.fill(32, 148, 156);
+      header.write(type, 156, 1, 'ascii');
+      const sum = header.reduce((total, byte) => total + byte, 0);
+      header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
+      return gzipSync(
+        Buffer.concat([header, Buffer.from('{}'), Buffer.alloc(510), Buffer.alloc(1024)]),
+      );
+    }
+    expect(
+      unpackPluginArchive(archive('demo-body/manifest.json')).get('manifest.json')?.toString(),
+    ).toBe('{}');
+    expect(() => unpackPluginArchive(archive('../manifest.json'))).toThrow('INVALID_PATH');
+    expect(() => unpackPluginArchive(archive('/manifest.json'))).toThrow('INVALID_PATH');
+    expect(() => unpackPluginArchive(archive('manifest.json', '2'))).toThrow(
+      'UNSUPPORTED_ARCHIVE_ENTRY',
+    );
+    const { gunzipSync } = await import('node:zlib');
+    const corrupted = gunzipSync(archive('manifest.json'));
+    corrupted[0]++;
+    expect(() => unpackPluginArchive(gzipSync(corrupted))).toThrow('INVALID_ARCHIVE');
+  });
+});
