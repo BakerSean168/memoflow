@@ -41,3 +41,48 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('persists both layers across restart and counts every block beyond the search bound', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-layers-'));
+  const files = join(root, 'files');
+  const index = `file:${join(root, 'index.db')}`;
+  let service = new MarkdownContextService(files, index);
+  try {
+    const document = {
+      datasetId: 'example',
+      objectType: 'note',
+      objectId: 'one',
+      layer: 'daily' as const,
+      status: 'confirmed',
+      sourceRef: 'note:one',
+      observedAt: '2026-12-03',
+      content: Array.from({ length: 110 }, (_, i) => `# Block ${i}\ncontent`).join('\n'),
+    };
+    await service.write({ document, expectedRevision: null });
+    await service.write({
+      document: { ...document, layer: 'digest', content: '# Digest\nsummary' },
+      expectedRevision: null,
+    });
+    expect(await service.stat({ datasetId: 'example' })).toEqual({ documents: 2, chunks: 111 });
+    service.close();
+    service = new MarkdownContextService(files, index);
+    expect(await service.list({ datasetId: 'example', layer: 'digest' })).toHaveLength(1);
+    const hits = await service.search('summary', {
+      datasetId: 'example',
+      objectType: 'note',
+      layer: 'digest',
+    });
+    expect(hits).toHaveLength(1);
+    await service.rebuildIndex();
+    expect(await service.search('summary', { datasetId: 'example', layer: 'digest' })).toEqual(
+      hits,
+    );
+    await expect(
+      service.edit(hits[0].path, { ...hits[0], revision: 'stale' }, 'wrong'),
+    ).rejects.toThrow('CONFLICT');
+    await expect(service.delete(hits[0].path, 'stale')).rejects.toThrow('CONFLICT');
+  } finally {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

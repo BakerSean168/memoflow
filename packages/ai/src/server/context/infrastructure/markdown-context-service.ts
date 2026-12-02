@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
 import { createClient, type Client } from '@libsql/client';
 import { chunkMarkdown } from '../application/chunker';
 import type {
@@ -12,6 +13,18 @@ import type {
 } from '../application/platform-context-service';
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+const metadataSchema = z
+  .object({
+    datasetId: z.string().min(1),
+    objectType: z.string().min(1),
+    objectId: z.string().min(1),
+    layer: z.enum(['daily', 'digest']),
+    status: z.string().min(1),
+    sourceRef: z.string().min(1),
+    observedAt: z.string().min(1),
+    revision: z.string().min(1),
+  })
+  .strict();
 const valid = (s: string) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(s) && s !== '..';
 export class MarkdownContextService implements PlatformContextService {
   private db: Client;
@@ -21,11 +34,16 @@ export class MarkdownContextService implements PlatformContextService {
     private root: string,
     indexUrl: string,
   ) {
+    this.root = resolve(root);
     this.db = createClient({ url: indexUrl });
     this.ready = this.initialize();
   }
   private async initialize() {
     await fs.mkdir(this.root, { recursive: true });
+    for (let path = this.root; ; path = dirname(path)) {
+      if ((await fs.lstat(path)).isSymbolicLink()) throw new Error('INVALID_PATH');
+      if (dirname(path) === path) break;
+    }
     await this.db
       .executeMultiple(`CREATE TABLE IF NOT EXISTS ai_context_datasets (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS ai_context_documents (path TEXT PRIMARY KEY, dataset TEXT, object_type TEXT, layer TEXT, revision TEXT);
@@ -35,7 +53,21 @@ export class MarkdownContextService implements PlatformContextService {
     this.db.close();
   }
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn);
+    const next = this.queue.then(async () => {
+      await this.ready;
+      const lock = join(this.root, '.write-lock');
+      try {
+        await fs.mkdir(lock);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('CONFLICT');
+        throw error;
+      }
+      try {
+        return await fn();
+      } finally {
+        await fs.rmdir(lock);
+      }
+    });
     this.queue = next.catch(() => {});
     return next;
   }
@@ -60,7 +92,7 @@ export class MarkdownContextService implements PlatformContextService {
       !['daily', 'digest'].includes(d.layer)
     )
       throw new Error('INVALID_PATH');
-    return `${d.datasetId}/${d.layer}/${encodeURIComponent(d.objectType)}--${encodeURIComponent(d.objectId)}.md`;
+    return `${d.datasetId}/${d.layer}/${hash(JSON.stringify([d.objectType, d.objectId]))}.md`;
   }
   private encode(d: ContextDocument) {
     const { content, ...metadata } = d;
@@ -73,9 +105,10 @@ export class MarkdownContextService implements PlatformContextService {
       const match = source.match(/^---\n([^\n]+)\n---\n/);
       if (!match) throw new Error('INVALID_DOCUMENT');
       const d = {
-        ...JSON.parse(match[1]),
+        ...metadataSchema.parse(JSON.parse(match[1])),
         content: source.slice(match[0].length),
       } as ContextDocument;
+      if (this.path(d) !== path) throw new Error('INVALID_DOCUMENT');
       // Hash the complete source, including manually edited metadata.
       d.revision = hash(source);
       return { d, source };
@@ -132,6 +165,7 @@ export class MarkdownContextService implements PlatformContextService {
   async write(input: ContextWrite) {
     await this.ready;
     return this.serial(async () => {
+      metadataSchema.parse({ ...input.document, revision: 'pending' });
       const path = this.path(input.document),
         file = await this.safe(path);
       const old = await this.read(path);
@@ -158,6 +192,7 @@ export class MarkdownContextService implements PlatformContextService {
     });
   }
   async edit(path: string, chunk: ContextChunk, content: string) {
+    await this.ready;
     const item = await this.read(path);
     if (!item || chunk.path !== path || item.d.revision !== chunk.revision)
       throw new Error('CONFLICT');
@@ -218,7 +253,11 @@ export class MarkdownContextService implements PlatformContextService {
   }
   async stat(filter: ContextFilter) {
     const docs = await this.list(filter);
-    const chunks = await this.search('', filter, 100);
-    return { documents: docs.length, chunks: chunks.length };
+    let chunks = 0;
+    for (const document of docs) {
+      const item = await this.read(this.path(document));
+      if (item) chunks += chunkMarkdown(this.path(document), item.source, item.d.revision).length;
+    }
+    return { documents: docs.length, chunks };
   }
 }
