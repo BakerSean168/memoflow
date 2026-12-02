@@ -54,7 +54,8 @@ export function unpackPluginArchive(archive: Uint8Array): Map<string, Buffer> {
     if (!Number.isSafeInteger(size) || size < 0 || offset + 512 + size > tar.length)
       throw new Error('INVALID_ARCHIVE');
     const type = String.fromCharCode(header[156]);
-    if (type !== '0' && type !== '\0' && type !== '5') throw new Error('UNSUPPORTED_ARCHIVE_ENTRY');
+    if (type !== '0' && type !== '\0' && type !== '5' && type !== 'g')
+      throw new Error('UNSUPPORTED_ARCHIVE_ENTRY');
     if (type !== '5')
       entries.push({ name, content: tar.subarray(offset + 512, offset + 512 + size) });
     offset += 512 + Math.ceil(size / 512) * 512;
@@ -137,10 +138,16 @@ export class PluginInstaller {
   async install(source: string) {
     const parsed = parsePluginSource(source);
     const api = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/${parsed.tag ? 'tags/' + encodeURIComponent(parsed.tag) : 'latest'}`;
-    const release = JSON.parse((await this.download(api)).toString('utf8')) as {
+    let release: {
       tag_name: string;
       assets: Array<{ name: string; browser_download_url: string }>;
     };
+    try {
+      release = JSON.parse((await this.download(api)).toString('utf8'));
+    } catch (error) {
+      if (!parsed.tag) throw error;
+      release = { tag_name: parsed.tag, assets: [] };
+    }
     const tag = parsed.tag ?? release.tag_name;
     if (!tag || release.tag_name !== tag) throw new Error('VERSION_MISMATCH');
     const asset = release.assets.find((item) => /(?:\.tar\.gz|\.tgz)$/.test(item.name));
