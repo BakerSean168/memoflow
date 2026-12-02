@@ -219,7 +219,7 @@ export const BuiltinExcludedDirectories: Story = {
     await waitFor(() =>
       expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).toBeNull(),
     );
-    await userEvent.click(folder!);
+    await userEvent.click(document.querySelector('[data-note-path="Goals"] button')!);
     await waitFor(() =>
       expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).not.toBeNull(),
     );
