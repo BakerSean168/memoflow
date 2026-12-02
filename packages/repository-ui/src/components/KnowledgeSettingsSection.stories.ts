@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
-import { expect, screen, waitFor } from 'storybook/test';
+import { expect, screen, userEvent, waitFor } from 'storybook/test';
 import { ok } from '@memoflow/transport-contracts/result';
 import {
   KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
@@ -18,6 +18,7 @@ const notes = [
   'blogs/AI notes.md',
   'projects/MemoFlow workflow.md',
   'drafts/Idea.md',
+  '.agents/skills/thought-forest-interview-note-intake/SKILL.md',
 ].map((relativePath) => ({
   relativePath,
   title: relativePath.split('/').pop()!.replace(/\.md$/i, ''),
@@ -117,6 +118,10 @@ export const MultipleIncludedFolders: Story = {
     await waitFor(async () =>
       expect((await screen.findAllByTestId('knowledge-folder-remove')).length).toBe(2),
     );
-    await screen.findByTestId('knowledge-folder-select');
+    await userEvent.click(await screen.findByTestId('knowledge-folder-select'));
+    await userEvent.type(await screen.findByTestId('knowledge-folder-search'), 'interview');
+    await expect(
+      await screen.findByText('.agents/skills/thought-forest-interview-note-intake'),
+    ).toBeVisible();
   },
 };

@@ -191,6 +191,8 @@ export default {
     settings: '知识笔记设置',
     includedFolders: '纳入文件夹',
     addFolderPlaceholder: '添加一个文件夹…',
+    searchFolderPlaceholder: '搜索文件夹路径…',
+    noFolderResults: '没有匹配的文件夹。',
     rootFolder: '.（全部）',
     removeFolder: '移除 {folder}',
     rootProtected: '根目录受保护',

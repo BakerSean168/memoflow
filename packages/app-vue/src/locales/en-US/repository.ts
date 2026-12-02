@@ -204,6 +204,8 @@ export default {
     settings: 'Knowledge note settings',
     includedFolders: 'Included folders',
     addFolderPlaceholder: 'Add a folder…',
+    searchFolderPlaceholder: 'Search folder paths…',
+    noFolderResults: 'No matching folders.',
     rootFolder: '.(All)',
     removeFolder: 'Remove {folder}',
     rootProtected: 'Root folder is protected',
