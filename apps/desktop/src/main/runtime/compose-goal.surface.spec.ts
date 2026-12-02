@@ -56,3 +56,93 @@ describe('goal desktop runtime composer surface', () => {
     expect(composer).not.toMatch(/@memoflow\/goal\/infrastructure/);
   });
 });
+
+describe('plugin business capability consumer', () => {
+  it('reads Goal, proposes Task and reads Knowledge only through catalogued facades', async () => {
+    const { BusinessCapabilityCatalog } = await import('../plugins/business-capability-catalog');
+    const { createPluginCapabilityProxy } = await import('../plugins/plugin-capability-proxy');
+    const { createGoalCapabilityFacade } = await import('../plugins/goal-capability-facade');
+    const { createTaskCapabilityFacade } = await import('../plugins/task-capability-facade');
+    const { createKnowledgeCapabilityFacade } =
+      await import('../plugins/knowledge-capability-facade');
+    const catalog = new BusinessCapabilityCatalog();
+    const ids = new Set(catalog.list().map((entry) => entry.id));
+    let generation = 1;
+    const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
+    const note = {
+      relativePath: 'training.md',
+      knowledgeDocumentId: null,
+      excerpt: '',
+      contentHash: 'abc',
+      aliases: [],
+      title: 'Training',
+      contentMarkdown: '# Training',
+      frontmatter: {},
+      size: 10,
+      updatedAt: 1,
+      outgoingLinks: [],
+      tags: [],
+    };
+    const goalFacade = createGoalCapabilityFacade(
+      { getGoal: async () => goal as never },
+      'profile-1',
+      new Set(['goal-1']),
+    );
+    const knowledgeFacade = createKnowledgeCapabilityFacade(
+      { readNote: async () => note as never },
+      new Set(['training.md']),
+    );
+    const taskFacade = createTaskCapabilityFacade();
+    const bindings = {
+      'memoflow.goal.read:selected': goalFacade.readSelected,
+      'memoflow.task.propose': taskFacade.propose,
+      'memoflow.knowledge.read:selected': knowledgeFacade.readSelected,
+    };
+    const session = {
+      pluginId: 'test.consumer',
+      declared: ids,
+      granted: ids,
+      generation: 1,
+      currentGeneration: () => generation,
+      enabled: () => true,
+    };
+    const capabilities = createPluginCapabilityProxy(catalog, bindings, session);
+    expect(catalog.list()).toHaveLength(3);
+    expect(await capabilities.require('memoflow.goal.read:selected')('goal-1')).toEqual(goal);
+    await expect(
+      capabilities.require('memoflow.goal.read:selected')('other-goal'),
+    ).rejects.toMatchObject({ code: 'NOT_AUTHORIZED' });
+    const input = {
+      name: 'Train',
+      importance: 'Moderate',
+      schedule: { kind: 'OneTime', date: '2026-12-03', timing: { kind: 'AllDay' } },
+    };
+    await expect(
+      capabilities.require('memoflow.task.propose')(input as never),
+    ).resolves.toMatchObject({ name: 'Train' });
+    await expect(
+      capabilities.require('memoflow.knowledge.read:selected')({ relativePath: 'training.md' }),
+    ).resolves.toMatchObject({ contentMarkdown: '# Training' });
+    const foreign = createPluginCapabilityProxy(catalog, bindings, {
+      ...session,
+      granted: new Set(),
+    });
+    expect(() => foreign.require('memoflow.knowledge.read:selected')).toThrow(
+      expect.objectContaining({ code: 'NOT_AUTHORIZED' }),
+    );
+    const undeclared = createPluginCapabilityProxy(catalog, bindings, {
+      ...session,
+      declared: new Set(),
+    });
+    expect(() => undeclared.require('memoflow.task.propose')).toThrow(
+      expect.objectContaining({ code: 'NOT_DECLARED' }),
+    );
+    const handle = capabilities.require('memoflow.goal.read:selected');
+    generation++;
+    await expect(handle('goal-1')).rejects.toMatchObject({ code: 'STALE_HANDLE' });
+    expect(Object.keys(goalFacade)).toEqual(['readSelected']);
+    expect(() => new BusinessCapabilityCatalog([...catalog.list(), catalog.list()[0]!])).toThrow(
+      expect.objectContaining({ code: 'DUPLICATE_CAPABILITY' }),
+    );
+  });
+});
