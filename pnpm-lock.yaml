@@ -2934,8 +2934,8 @@ importers:
   packages/plugin-contracts:
     dependencies:
       zod:
-        specifier: 4.4.3
-        version: 4.4.3
+        specifier: 4.6.5
+        version: 4.6.5
 
   packages/powersync-schema:
     dependencies:
