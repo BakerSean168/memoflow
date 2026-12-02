@@ -127,7 +127,6 @@
                 :class="{ 'rotate-90': !collapsed.has(row.relativePath) }"
                 aria-hidden="true"
               />
-              <FolderOpen class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span class="truncate">{{ row.title }}</span>
             </Button>
             <button
