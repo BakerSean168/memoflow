@@ -8,7 +8,16 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
   const root = await mkdtemp(join(tmpdir(), 'context-'));
   const service = new MarkdownContextService(join(root, 'files'), `file:${join(root, 'index.db')}`);
   try {
-    const document = { datasetId: 'bodysense.body', objectType: 'assessment', objectId: 'one', layer: 'daily' as const, status: 'confirmed', sourceRef: 'assessment:one', observedAt: '2026-12-03', content: '# Assessment\n膝盖 不痛\n## Training\n| 器材 | 重量 |\n| 哑铃 | 5kg |' };
+    const document = {
+      datasetId: 'bodysense.body',
+      objectType: 'assessment',
+      objectId: 'one',
+      layer: 'daily' as const,
+      status: 'confirmed',
+      sourceRef: 'assessment:one',
+      observedAt: '2026-12-03',
+      content: '# Assessment\n膝盖 不痛\n## Training\n| 器材 | 重量 |\n| 哑铃 | 5kg |',
+    };
     const first = await service.write({ document, expectedRevision: null });
     const hits = await service.search('哑铃', { datasetId: document.datasetId });
     expect(hits).toHaveLength(1);
@@ -16,11 +25,19 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
     await service.rebuildIndex();
     expect(await service.search('哑铃', { datasetId: document.datasetId })).toEqual(hits);
     const updated = await service.edit(hits[0].path, hits[0], '## Training\n哑铃 6kg');
-    await expect(service.write({ document, expectedRevision: first.revision })).rejects.toThrow('CONFLICT');
+    await expect(service.write({ document, expectedRevision: first.revision })).rejects.toThrow(
+      'CONFLICT',
+    );
     await expect(service.get('../outside')).rejects.toThrow('INVALID_PATH');
     await service.delete(hits[0].path, updated.revision);
     expect(await service.search('哑铃', { datasetId: document.datasetId })).toEqual([]);
     await service.rebuildIndex();
-    expect(await service.stat({ datasetId: document.datasetId })).toEqual({ documents: 0, chunks: 0 });
-  } finally { service.close(); await rm(root, { recursive: true, force: true }); }
+    expect(await service.stat({ datasetId: document.datasetId })).toEqual({
+      documents: 0,
+      chunks: 0,
+    });
+  } finally {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
