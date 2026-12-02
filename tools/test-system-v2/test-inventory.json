@@ -1808,6 +1808,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-runtime-composition.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/profile/DesktopProfileRuntimeManager.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14093,7 +14101,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 116
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15260,7 +15268,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1261,
+    "unit": 1262,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

@@ -99,6 +99,7 @@ import { composeSchedule } from './runtime/compose-schedule';
 import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
+import { composePlugins } from './runtime/compose-plugins';
 import { PluginRegistry } from './plugins/plugin-registry';
 import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
@@ -774,6 +775,22 @@ async function registerBusinessModules(
     },
   });
 
+  // Plugins compose after AI: the registry already belongs to the single MCP
+  // server and the context service is shared, so activation only fills tools.
+  const pluginComposed = composePlugins({
+    db,
+    paths: {
+      pluginCodeRoot: profilePaths.pluginCodeRoot,
+      pluginDataRoot: profilePaths.pluginDataRoot,
+    },
+    registry: pluginRegistry,
+    tools: pluginTools,
+    capabilitySources: {
+      goals: goalComposed.applicationPort,
+      knowledge: localVaultRuntime,
+    },
+  });
+
   const dataPortabilityElectronModule = composeDataPortability({
     portableCapabilities: [
       accountComposed.portableCapability,
@@ -816,6 +833,7 @@ async function registerBusinessModules(
     .register(interventionWindowElectronModule)
     .register(focusWindowElectronModule)
     .register(aiComposed.module)
+    .register(pluginComposed.module)
     .register(repositoryElectronModule);
 
   const initTime = performance.now() - startTime;

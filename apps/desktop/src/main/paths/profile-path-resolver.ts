@@ -52,6 +52,8 @@ export function createProfilePathResolver(
       storageDir,
       'knowledge-repository-auto-sync.json',
     ),
+    pluginDataRoot: path.join(storageDir, 'plugins'),
+    pluginCodeRoot: path.join(roots.dataRoot, 'plugins', 'code'),
 
     uiDir,
     mainWindowStatePath: path.join(uiDir, 'main-window-state.json'),

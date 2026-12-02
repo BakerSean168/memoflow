@@ -1,0 +1,126 @@
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import type { GoalApplicationPort } from '@memoflow/goal';
+import type { LocalVaultElectronPort } from '@memoflow/repository/electron';
+import type { CapabilityId } from '@memoflow/plugin-contracts';
+import { BusinessCapabilityCatalog } from '../plugins/business-capability-catalog';
+import { createGoalCapabilityFacade } from '../plugins/goal-capability-facade';
+import { createKnowledgeCapabilityFacade } from '../plugins/knowledge-capability-facade';
+import { createTaskCapabilityFacade } from '../plugins/task-capability-facade';
+import {
+  createPluginCapabilityProxy,
+  type BusinessCapabilityBindings,
+  type PluginCapabilitySession,
+} from '../plugins/plugin-capability-proxy';
+import type { PluginInstallation } from '../plugins/plugin-registry';
+import { PluginRegistry } from '../plugins/plugin-registry';
+import { PluginInstaller } from '../plugins/plugin-installer';
+import { DesktopPluginHost } from '../plugins/plugin-host';
+import { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
+import type { PluginTool } from '../plugins/plugin-tool-registry';
+import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
+import { createPluginElectronModule } from '../plugins/plugin.electron-module';
+
+export interface PluginCapabilitySources {
+  readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
+  readonly knowledge?: Pick<LocalVaultElectronPort, 'readNote'>;
+}
+
+/** Host-owned selection; a plugin can never substitute its own identity or scope. */
+export interface PluginCapabilitySelection {
+  readonly identityId?: string;
+  readonly selectedGoalIds?: ReadonlySet<string>;
+  readonly selectedKnowledgePaths?: ReadonlySet<string>;
+}
+
+export interface ComposePluginsDependencies {
+  readonly db: IElectronDatabase;
+  readonly paths: {
+    readonly pluginCodeRoot: string;
+    readonly pluginDataRoot: string;
+  };
+  readonly registry: PluginRegistry;
+  readonly tools: PluginToolRegistry;
+  readonly capabilitySources?: PluginCapabilitySources;
+  readonly toolsFor?: (
+    installation: Readonly<PluginInstallation>,
+  ) => readonly PluginTool[] | Promise<readonly PluginTool[]>;
+  readonly installer?: PluginInstaller;
+}
+
+/**
+ * Per-profile plugin composition root. Runs after composeAI so the mutable
+ * tool registry already belongs to the single MCP server; activation fills it.
+ */
+export function composePlugins(dependencies: ComposePluginsDependencies) {
+  const catalog = new BusinessCapabilityCatalog();
+  const installer =
+    dependencies.installer ?? new PluginInstaller(dependencies.paths.pluginCodeRoot);
+  const host = new DesktopPluginHost(
+    dependencies.paths.pluginCodeRoot,
+    dependencies.paths.pluginDataRoot,
+    dependencies.db,
+    dependencies.toolsFor,
+  );
+  const supervisor = new PluginRuntimeSupervisor(
+    dependencies.registry,
+    dependencies.tools,
+    installer,
+    host,
+  );
+
+  function capabilityBindings(
+    selection: PluginCapabilitySelection,
+  ): Partial<BusinessCapabilityBindings> {
+    const task = createTaskCapabilityFacade();
+    const bindings: Partial<BusinessCapabilityBindings> = {
+      'memoflow.task.propose': task.propose,
+    };
+    if (dependencies.capabilitySources?.goals && selection.identityId) {
+      const goal = createGoalCapabilityFacade(
+        dependencies.capabilitySources.goals,
+        selection.identityId,
+        selection.selectedGoalIds ?? new Set(),
+      );
+      bindings['memoflow.goal.read:selected'] = goal.readSelected;
+    }
+    if (dependencies.capabilitySources?.knowledge) {
+      const knowledge = createKnowledgeCapabilityFacade(
+        dependencies.capabilitySources.knowledge,
+        selection.selectedKnowledgePaths ?? new Set(),
+      );
+      bindings['memoflow.knowledge.read:selected'] = knowledge.readSelected;
+    }
+    return bindings;
+  }
+
+  /**
+   * Builds one bounded capability facade for an active plugin generation.
+   * Declared imports are the manifest contract; first-party grants default to
+   * the same set until the grants UI writes an explicit subset.
+   */
+  function createCapabilityProxy(
+    installation: Readonly<PluginInstallation>,
+    selection: PluginCapabilitySelection = {},
+  ) {
+    const declared = new Set<CapabilityId>(installation.manifest.capabilities.imports as CapabilityId[]);
+    const session: PluginCapabilitySession = {
+      pluginId: installation.manifest.id,
+      declared,
+      granted: declared,
+      generation: installation.generation,
+      currentGeneration: () =>
+        dependencies.registry.installations.get(installation.manifest.id)?.generation ?? -1,
+      enabled: () =>
+        dependencies.registry.installations.get(installation.manifest.id)?.state === 'enabled',
+    };
+    return createPluginCapabilityProxy(catalog, capabilityBindings(selection), session);
+  }
+
+  return {
+    module: createPluginElectronModule(supervisor),
+    supervisor,
+    installer,
+    catalog,
+    createCapabilityProxy,
+  };
+}
