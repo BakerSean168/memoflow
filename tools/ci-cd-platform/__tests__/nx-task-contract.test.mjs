@@ -493,6 +493,7 @@ test('Unit/Contract aliases come from exact Nx execution configuration, not proj
     'notification-contracts',
     'notification-ui',
     'operations-contracts',
+    'plugin-contracts',
     'relation-contracts',
     'reliable-messaging-contracts',
     'repository-client',
