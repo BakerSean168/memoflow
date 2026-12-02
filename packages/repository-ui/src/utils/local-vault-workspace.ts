@@ -12,6 +12,22 @@ export interface VaultWorkspaceRow {
   change?: LocalVaultGitChange;
 }
 
+/** Row label for a note: the file name Obsidian shows, without the `.md` suffix. */
+export function noteFileName(relativePath: string): string {
+  return (relativePath.split('/').pop() ?? relativePath).replace(/\.md$/i, '');
+}
+
+/** Every ancestor folder path the tree needs so each folder row can start collapsed. */
+export function vaultFolderPaths(rows: ReadonlyArray<{ relativePath: string }>): string[] {
+  const paths = new Set<string>();
+  for (const row of rows) {
+    const parts = row.relativePath.split('/');
+    for (let depth = 0; depth < parts.length - 1; depth++)
+      paths.add(parts.slice(0, depth + 1).join('/'));
+  }
+  return [...paths];
+}
+
 /** Union by current path; stable document IDs keep business links intact across renames. */
 export function buildVaultWorkspaceRows(
   notes: Array<{ relativePath: string; title: string; knowledgeDocumentId: string | null }>,
@@ -44,7 +60,7 @@ export function buildVaultWorkspaceRows(
       if (isKnowledgePathBuiltinExcluded(change.relativePath)) continue;
       rows.set(change.relativePath, {
         relativePath: change.relativePath,
-        title: change.relativePath.split('/').pop()!.replace(/\.md$/i, ''),
+        title: noteFileName(change.relativePath),
         links: [],
         change,
       });

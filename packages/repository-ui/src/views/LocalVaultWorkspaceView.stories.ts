@@ -200,8 +200,8 @@ export const WorkspaceChangesRows: Story = {
     await userEvent.click(screen.getByTestId('knowledge-note-filter'));
     await userEvent.click(await screen.findByTestId('knowledge-note-filter-changes'));
     const expected = [
-      { path: 'Inbox/ai-note.md', status: 'added', name: 'AI 整理的研究笔记' },
-      { path: 'Design/knowledge-panel.md', status: 'renamed', name: '知识面板布局' },
+      { path: 'Inbox/ai-note.md', status: 'added', name: 'ai-note' },
+      { path: 'Design/knowledge-panel.md', status: 'renamed', name: 'knowledge-panel' },
       { path: 'Archive/obsolete-note.md', status: 'deleted', name: 'obsolete-note' },
     ];
     for (const item of expected) {
@@ -227,6 +227,9 @@ export const LinkedNotes: Story = {
     await screen.findByTestId('knowledge-note-list');
     await userEvent.click(screen.getByTestId('knowledge-note-filter'));
     await userEvent.click(await screen.findByTestId('knowledge-note-filter-linked'));
+    // Folders start collapsed, so open both before counting the linked notes.
+    await userEvent.click(document.querySelector('[data-note-path="Goals"] button')!);
+    await userEvent.click(document.querySelector('[data-note-path="Projects"] button')!);
     await waitFor(() =>
       expect(document.querySelectorAll('[data-note-path$=".md"]')).toHaveLength(2),
     );
@@ -238,30 +241,44 @@ export const BuiltinExcludedDirectories: Story = {
   parameters: { mode: 'builtin-excluded' },
   play: async () => {
     await screen.findByTestId('knowledge-note-list');
-    await waitFor(() =>
-      expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).not.toBeNull(),
-    );
+    // Folders start collapsed: only the four top-level folders render at first.
+    await waitFor(() => expect(document.querySelector('[data-note-path="Goals"]')).not.toBeNull());
+    expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).toBeNull();
     expect(document.querySelector('[data-note-path^="node_modules"]')).toBeNull();
     expect(document.querySelector('[data-note-path^=".obsidian"]')).toBeNull();
     expect(document.querySelector('[data-note-path^=".trash"]')).toBeNull();
 
-    // Plain tree rows: a note shows its name and nothing else — no card, badge or path.
+    // Open a folder to reveal its notes; the sample's title differs from its file name.
+    await userEvent.click(document.querySelector('[data-note-path="Goals"] button')!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-note-path="Goals/weekly-review.md"]')).not.toBeNull(),
+    );
+    // Plain tree rows: a note shows its file name and nothing else — no card, badge or path.
     const plainNote = document.querySelector(
       '[data-note-path="Goals/weekly-review.md"]',
     ) as HTMLElement;
-    expect(plainNote.textContent?.trim()).toBe('每周知识回顾');
+    expect(plainNote.textContent?.trim()).toBe('weekly-review');
+    expect(plainNote.textContent).not.toContain('每周知识回顾');
     expect(plainNote.querySelector('[data-change-status]')).toBeNull();
     expect(plainNote.textContent).not.toContain('Goals/weekly-review.md');
     // No leading file icon: the note row is just its name.
     expect(plainNote.querySelector('svg')).toBeNull();
 
-    // Two levels of nesting stay expandable and show only name rows underneath.
-    expect(document.querySelector('[data-note-path="Projects/2026"] button')).not.toBeNull();
-    const nestedNote = document.querySelector(
-      '[data-note-path="Projects/2026/roadmap.md"]',
-    ) as HTMLElement;
-    expect(nestedNote).not.toBeNull();
-    expect(nestedNote.textContent?.trim()).toBe('年度知识路线图');
+    // Two levels of nesting stay expandable and show only file-name rows underneath.
+    await userEvent.click(document.querySelector('[data-note-path="Projects"] button')!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-note-path="Projects/2026"] button')).not.toBeNull(),
+    );
+    await userEvent.click(document.querySelector('[data-note-path="Projects/2026"] button')!);
+    const nestedNote = await waitFor(() => {
+      const element = document.querySelector(
+        '[data-note-path="Projects/2026/roadmap.md"]',
+      ) as HTMLElement | null;
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(nestedNote.textContent?.trim()).toBe('roadmap');
+    expect(nestedNote.textContent).not.toContain('年度知识路线图');
     expect(nestedNote.querySelector('svg')).toBeNull();
 
     const folder = document.querySelector('[data-note-path="Goals"] button');

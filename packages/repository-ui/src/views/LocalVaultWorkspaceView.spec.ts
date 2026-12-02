@@ -153,8 +153,13 @@ describe('Local Vault connection workspace', () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.get('[data-note-path="notes"] button').attributes('aria-expanded')).toBe('true');
-    expect(wrapper.text()).toContain('Saved note');
+    expect(wrapper.get('[data-note-path="notes"] button').attributes('aria-expanded')).toBe(
+      'false',
+    );
+    expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(false);
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
+    expect(wrapper.text()).toContain('saved');
+    expect(wrapper.text()).not.toContain('Saved note');
     expect(wrapper.find('input').exists()).toBe(false);
     await wrapper
       .get('[data-note-path="notes/saved.md"] [data-testid="knowledge-note-open"]')
@@ -169,13 +174,17 @@ describe('Local Vault connection workspace', () => {
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
     expect(wrapper.get('[data-note-path="notes"]').text()).toBe('notes');
+    // Folders start collapsed, so no note row is in the DOM until it is opened.
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(0);
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
     const note = wrapper.get('[data-note-path="notes/saved.md"]');
-    expect(note.text()).toBe('Saved note');
+    expect(note.text()).toBe('saved');
+    expect(note.text()).not.toContain('Saved note');
     expect(note.text()).not.toContain('notes/saved.md');
     expect(note.find('[data-change-status]').exists()).toBe(false);
     await wrapper.get('select').setValue('linked');
     const linked = wrapper.get('[data-note-path="notes/saved.md"]');
-    expect(linked.text()).toBe('Saved note');
+    expect(linked.text()).toBe('saved');
     expect(linked.find('[data-change-status]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Build a calmer workspace');
     wrapper.unmount();
@@ -195,8 +204,10 @@ describe('Local Vault connection workspace', () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(0);
     expect(wrapper.find('[data-note-path="notes/deleted.md"]').exists()).toBe(false);
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
+    expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
     await wrapper.get('select').setValue('linked');
     expect(wrapper.findAll('[data-note-path$=".md"]')).toHaveLength(1);
     expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
@@ -216,7 +227,8 @@ describe('Local Vault connection workspace', () => {
     );
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
-    expect(wrapper.text()).toContain('Saved note');
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
+    expect(wrapper.text()).toContain('saved');
     expect(wrapper.text()).toContain(repository.workspace.gitUnavailable);
     expect(wrapper.find('[data-testid="knowledge-notes-empty"]').exists()).toBe(false);
     wrapper.unmount();
@@ -239,6 +251,7 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.get('[data-testid="knowledge-links-error"]').text()).toContain(
       repository.workspace.linksPartiallyUnavailable,
     );
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
     expect(wrapper.find('[data-note-path="notes/saved.md"]').exists()).toBe(true);
     await wrapper.get('select').setValue('changes');
     expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(true);
@@ -302,6 +315,7 @@ describe('Local Vault connection workspace', () => {
     );
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
     expect(read).toHaveBeenCalledTimes(1);
     expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     read.mockResolvedValueOnce(
@@ -331,7 +345,8 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.get('[data-testid="knowledge-links-error"]').text()).toContain(
       repository.workspace.linksUnavailable,
     );
-    expect(wrapper.text()).toContain('Saved note');
+    await wrapper.get('[data-note-path="notes"] button').trigger('click');
+    expect(wrapper.text()).toContain('saved');
     await wrapper.get('select').setValue('changes');
     expect(wrapper.find('[data-change-status="modified"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="knowledge-notes-empty"]').exists()).toBe(false);
@@ -399,7 +414,7 @@ describe('Local Vault connection workspace', () => {
     show.value = true;
     await flushPromises();
     expect(api.getLocalVaultBinding).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).toContain('Saved note');
+    expect(wrapper.find('[data-note-path="notes"]').exists()).toBe(true);
     wrapper.unmount();
   });
   it('does not let a delayed first note navigation consume a newer link', async () => {
