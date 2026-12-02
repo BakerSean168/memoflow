@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@memoflow/plugin-contracts": ["./packages/plugin-contracts/src/index.ts"],
       "@memoflow/account-ui": ["./packages/account-ui/src/index.ts"],
       "@memoflow/account-ui/host": ["./packages/account-ui/src/account-ui-host.ts"],
       "@memoflow/cloud-auth-contracts": ["./packages/cloud-auth-contracts/src/index.ts"],

@@ -153,6 +153,14 @@ test('Changes uses a lean install but retains the identical Nx task-level select
   assert.equal(setup.with['setup-python'], 'false');
   assert.equal(setup.with['setup-uv'], 'false');
   const scope = changes.steps.find((step) => step.id === 'scope');
+  const legacyRange = action.runs.steps.find((step) => step.name === 'Derive SHAs for affected');
+  assert.match(
+    legacyRange.if,
+    /changes-only != 'true'/u,
+    'Changes must reach its exact-SHA hydration before any legacy merge-base',
+  );
+  assert.match(scope.env.NX_BASE, /github.event.pull_request.base.sha/u);
+  assert.match(scope.env.NX_HEAD, /github.sha/u);
   assert.match(scope.run, /prepare-ci-manifest.mjs/u);
   const lite = action.runs.steps.find((step) => step.name === 'Install Nx planner dependencies');
   const ordinary = action.runs.steps.find((step) => step.name === 'Install dependencies');

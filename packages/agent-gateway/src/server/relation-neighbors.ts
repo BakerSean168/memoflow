@@ -10,7 +10,7 @@ import type {
 /** Structural owner edge; RelationService rows satisfy this shape. */
 export interface RelationGatewayNode {
   readonly type: string;
-  readonly id: string;
+  readonly id?: string;
 }
 export interface RelationGatewayEdge {
   readonly id: string;
@@ -141,6 +141,7 @@ export function createRelationNeighborsReader(
       // 5. Omit edges whose peer is not visible to this owner.
       const visible: ExternalRelationNeighbor[] = [];
       for (const edge of filtered) {
+        if (edge.target.type === 'external' || typeof edge.target.id !== 'string') continue;
         const targetNodeRef: RelationNodeRef = {
           type:
             edge.target.type === 'note'

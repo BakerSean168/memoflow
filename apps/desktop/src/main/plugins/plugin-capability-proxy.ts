@@ -1,0 +1,64 @@
+import type { CapabilityId } from '@memoflow/plugin-contracts';
+import { BusinessCapabilityCatalog, BusinessCapabilityError } from './business-capability-catalog';
+import type { createGoalCapabilityFacade } from './goal-capability-facade';
+import type { createTaskCapabilityFacade } from './task-capability-facade';
+import type { createKnowledgeCapabilityFacade } from './knowledge-capability-facade';
+
+export interface BusinessCapabilityBindings {
+  'memoflow.goal.read:selected': ReturnType<typeof createGoalCapabilityFacade>['readSelected'];
+  'memoflow.task.propose': ReturnType<typeof createTaskCapabilityFacade>['propose'];
+  'memoflow.knowledge.read:selected': ReturnType<
+    typeof createKnowledgeCapabilityFacade
+  >['readSelected'];
+}
+
+/** Host-owned session. Never accept identity, grants or generation from a plugin request. */
+export interface PluginCapabilitySession {
+  readonly pluginId: string;
+  readonly declared: ReadonlySet<CapabilityId>;
+  readonly granted: ReadonlySet<CapabilityId>;
+  readonly generation: number;
+  readonly currentGeneration: () => number;
+  readonly enabled: () => boolean;
+}
+
+/** Binds only catalogued facade functions; repository and database handles never escape. */
+export function createPluginCapabilityProxy(
+  catalog: BusinessCapabilityCatalog,
+  bindings: Partial<BusinessCapabilityBindings>,
+  session: PluginCapabilitySession,
+) {
+  const declared = new Set(session.declared);
+  const granted = new Set(session.granted);
+  function guard(id: keyof BusinessCapabilityBindings) {
+    if (!session.enabled() || session.currentGeneration() !== session.generation) {
+      throw new BusinessCapabilityError('STALE_HANDLE', session.pluginId);
+    }
+    if (!declared.has(id)) throw new BusinessCapabilityError('NOT_DECLARED', id);
+    if (!granted.has(id)) throw new BusinessCapabilityError('NOT_AUTHORIZED', id);
+    if (!catalog.get(id) || !bindings[id]) throw new BusinessCapabilityError('UNAVAILABLE', id);
+  }
+  function requireCapability<K extends keyof BusinessCapabilityBindings>(
+    id: K,
+  ): BusinessCapabilityBindings[K] {
+    guard(id);
+    // The index preserves the input/output correlation at the public API boundary.
+    return (async (...args: Parameters<BusinessCapabilityBindings[K]>) => {
+      guard(id);
+      const call = bindings[id] as (...input: Parameters<BusinessCapabilityBindings[K]>) => unknown;
+      const result = await call(...args);
+      guard(id);
+      return result;
+    }) as BusinessCapabilityBindings[K];
+  }
+  return Object.freeze({
+    require: requireCapability,
+    optional<K extends keyof BusinessCapabilityBindings>(
+      id: K,
+    ): BusinessCapabilityBindings[K] | undefined {
+      if (!declared.has(id) || !granted.has(id) || !catalog.get(id) || !bindings[id])
+        return undefined;
+      return requireCapability(id);
+    },
+  });
+}

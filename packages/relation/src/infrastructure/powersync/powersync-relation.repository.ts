@@ -1,5 +1,11 @@
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
-import { RelationDTOSchema, type RelationDTO, type SubjectRef } from '@memoflow/relation-contracts';
+import {
+  subjectStorageId,
+  subjectFromStorage,
+  RelationDTOSchema,
+  type RelationDTO,
+  type SubjectRef,
+} from '@memoflow/relation-contracts';
 import type {
   AddRelationInput,
   RelationPage,
@@ -40,10 +46,10 @@ export class PowerSyncRelationRepository implements RelationRepository {
           id,
           input.identityId,
           input.subject.type,
-          input.subject.id,
+          subjectStorageId(input.subject),
           input.relationType,
           input.object.type,
-          input.object.id,
+          subjectStorageId(input.object),
           timestamp,
           timestamp,
         ],
@@ -98,13 +104,13 @@ export class PowerSyncRelationRepository implements RelationRepository {
         `SELECT COUNT(*) as count FROM relations
        WHERE identity_id = ?
          AND ((subject_type = ? AND subject_id = ?) OR (object_type = ? AND object_id = ?))`,
-        [identityId, entity.type, entity.id, entity.type, entity.id],
+        [identityId, entity.type, subjectStorageId(entity), entity.type, subjectStorageId(entity)],
       );
       await tx.execute(
         `DELETE FROM relations
        WHERE identity_id = ?
          AND ((subject_type = ? AND subject_id = ?) OR (object_type = ? AND object_id = ?))`,
-        [identityId, entity.type, entity.id, entity.type, entity.id],
+        [identityId, entity.type, subjectStorageId(entity), entity.type, subjectStorageId(entity)],
       );
       return Number(count);
     });
@@ -115,14 +121,18 @@ export class PowerSyncRelationRepository implements RelationRepository {
       `SELECT * FROM relations
        WHERE identity_id = ? AND subject_type = ? AND subject_id = ?
        ORDER BY created_at ASC, id ASC`,
-      [identityId, subject.type, subject.id],
+      [identityId, subject.type, subjectStorageId(subject)],
     );
     return rows.map(fromRow);
   }
 
   async findPageBySubject(query: RelationSubjectPageQuery): Promise<RelationPage> {
     const clauses = ['identity_id = ?', 'subject_type = ?', 'subject_id = ?'];
-    const params: unknown[] = [query.identityId, query.subject.type, query.subject.id];
+    const params: unknown[] = [
+      query.identityId,
+      query.subject.type,
+      subjectStorageId(query.subject),
+    ];
     if (query.relationType) {
       clauses.push('relation_type = ?');
       params.push(query.relationType);
@@ -158,7 +168,7 @@ export class PowerSyncRelationRepository implements RelationRepository {
       `SELECT * FROM relations
        WHERE identity_id = ? AND object_type = ? AND object_id = ?
        ORDER BY created_at ASC, id ASC`,
-      [identityId, object.type, object.id],
+      [identityId, object.type, subjectStorageId(object)],
     );
     return rows.map(fromRow);
   }
@@ -168,10 +178,10 @@ function relationParams(input: AddRelationInput): unknown[] {
   return [
     input.identityId,
     input.subject.type,
-    input.subject.id,
+    subjectStorageId(input.subject),
     input.relationType,
     input.object.type,
-    input.object.id,
+    subjectStorageId(input.object),
   ];
 }
 
@@ -193,9 +203,9 @@ function fromRow(row: RelationRow): RelationDTO {
     throw new TypeError('Persisted Relation created_at must be valid.');
   return RelationDTOSchema.parse({
     id: row.id,
-    subject: { type: row.subject_type, id: row.subject_id },
+    subject: subjectFromStorage(row.subject_type, row.subject_id),
     relationType: row.relation_type,
-    object: { type: row.object_type, id: row.object_id },
+    object: subjectFromStorage(row.object_type, row.object_id),
     createdAt,
   });
 }

@@ -87,6 +87,7 @@
     "desktop-contracts": "runtime-lib",
     "host-runtime": "runtime-lib",
     "relation-contracts": "runtime-lib",
+    "plugin-contracts": "runtime-lib",
     "reliable-messaging-contracts": "runtime-lib",
     "operations-contracts": "runtime-lib",
     "task-contracts": "runtime-lib",
