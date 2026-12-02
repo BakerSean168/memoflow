@@ -146,3 +146,79 @@ describe('plugin business capability consumer', () => {
     );
   });
 });
+
+describe('plugin runtime package and tool boundaries', () => {
+  async function fixture() {
+    const { PluginManifestSchema } = await import('@memoflow/plugin-contracts');
+    return PluginManifestSchema.parse({
+      manifestVersion: 1,
+      id: 'demo.body',
+      version: '1.0.0',
+      publisher: { id: 'demo' },
+      engines: { memoflowPluginApi: '^1.0.0' },
+      platforms: ['desktop'],
+      artifacts: ['ui/index.html', 'context/schema.json'],
+      ui: { entry: 'ui/index.html', bridge: 1 },
+      capabilities: { imports: [], exports: ['plugin.demo.body.summary'] },
+      context: { datasets: [] },
+      contributes: {},
+    });
+  }
+  it('validates version and every package checksum, and accepts repository shorthand', async () => {
+    const { createHash } = await import('node:crypto');
+    const { parsePluginSource, validatePluginPackage } =
+      await import('../plugins/plugin-installer');
+    expect(parsePluginSource('https://github.com/demo/body.git@1.0.0')).toMatchObject({
+      owner: 'demo',
+      repo: 'body',
+      tag: '1.0.0',
+    });
+    expect(parsePluginSource('demo/body')).toMatchObject({ tag: undefined });
+    expect(() => parsePluginSource('https://evil.example/demo/body')).toThrow('INVALID_SOURCE');
+    const manifest = await fixture();
+    const files = new Map([
+      ['manifest.json', Buffer.from(JSON.stringify(manifest))],
+      ['ui/index.html', Buffer.from('hello')],
+      ['context/schema.json', Buffer.from('{}')],
+    ]);
+    const checksums = Object.fromEntries(
+      [...files].map(([path, bytes]) => [
+        path,
+        { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length },
+      ]),
+    );
+    files.set('checksums.json', Buffer.from(JSON.stringify(checksums)));
+    expect(validatePluginPackage(files, '1.0.0').id).toBe('demo.body');
+    expect(() => validatePluginPackage(files, '2.0.0')).toThrow('VERSION_MISMATCH');
+    files.set('ui/index.html', Buffer.from('tampered'));
+    expect(() => validatePluginPackage(files, '1.0.0')).toThrow('CHECKSUM_MISMATCH');
+  });
+  it('prefixes tool names, rejects collisions and limits, removes tools on disable', async () => {
+    const { z } = await import('zod');
+    const { PluginToolRegistry } = await import('../plugins/plugin-tool-registry');
+    const registry = new PluginToolRegistry();
+    const manifest = await fixture();
+    const tool = {
+      name: 'plugin.demo.body.summary',
+      description: 'summary',
+      inputSchema: z.object({}),
+      outputSchema: z.object({}),
+      effect: 'read' as const,
+      requiredScope: 'knowledge:read',
+      timeoutMs: 1000,
+      idempotency: 'none' as const,
+      execute: async () => ({}),
+    };
+    registry.register(manifest, 1, () => 1, [tool]);
+    expect(registry.list()).toEqual(['plugin_demo_body_summary']);
+    expect(() => registry.register(manifest, 1, () => 1, [tool])).toThrow('DUPLICATE_TOOL');
+    expect(() => registry.register(manifest, 1, () => 1, Array(11).fill(tool))).toThrow(
+      'TOOL_LIMIT',
+    );
+    expect(() =>
+      new PluginToolRegistry().register(manifest, 1, () => 1, [{ ...tool, name: 'other_tool' }]),
+    ).toThrow('NOT_DECLARED');
+    registry.unregister('demo.body');
+    expect(registry.list()).toEqual([]);
+  });
+});
