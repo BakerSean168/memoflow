@@ -30,10 +30,26 @@ export class PluginRegistry {
     }
   }
   async save(installation: PluginInstallation) {
-    await this.db.execute(
-      'INSERT OR REPLACE INTO plugin_installations (id, metadata) VALUES (?, ?)',
-      [installation.manifest.id, JSON.stringify(installation)],
-    );
+    await this.db.writeTransaction(async (tx) => {
+      await tx.execute('INSERT OR REPLACE INTO plugin_installations (id, metadata) VALUES (?, ?)', [
+        installation.manifest.id,
+        JSON.stringify(installation),
+      ]);
+      for (const dataset of installation.manifest.context.datasets) {
+        await tx.execute(
+          'INSERT OR REPLACE INTO plugin_datasets (id, plugin_id, metadata) VALUES (?, ?, ?)',
+          [
+            installation.manifest.id + ':' + dataset.id,
+            installation.manifest.id,
+            JSON.stringify(dataset),
+          ],
+        );
+      }
+      await tx.execute(
+        'INSERT INTO plugin_audit (id, plugin_id, action, created_at) VALUES (?, ?, ?, ?)',
+        [globalThis.crypto.randomUUID(), installation.manifest.id, installation.state, Date.now()],
+      );
+    });
     this.installations.set(installation.manifest.id, installation);
   }
   async remove(id: string) {

@@ -222,3 +222,53 @@ describe('plugin runtime package and tool boundaries', () => {
     expect(registry.list()).toEqual([]);
   });
 });
+
+describe('plugin lifecycle teardown', () => {
+  it('revokes tools and releases providers on disable while retaining installation and data', async () => {
+    const { PluginRuntimeSupervisor } = await import('../plugins/plugin-runtime-supervisor');
+    const { PluginRegistry } = await import('../plugins/plugin-registry');
+    const { PluginToolRegistry } = await import('../plugins/plugin-tool-registry');
+    const { PluginInstaller } = await import('../plugins/plugin-installer');
+    const { vi } = await import('vitest');
+    const db = {
+      execute: vi.fn(async () => ({})),
+      writeTransaction: vi.fn(async (work: (tx: unknown) => unknown) => work(db)),
+    };
+    const registry = new PluginRegistry(db as never);
+    const tools = new PluginToolRegistry();
+    const dispose = vi.fn(async () => {});
+    const host = {
+      start: async () => ({ tools: [], dispose }),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      new PluginInstaller('/unused'),
+      host,
+    );
+    const record = {
+      manifest: { id: 'demo.body', context: { datasets: [] }, capabilities: { exports: [] } },
+      state: 'disabled',
+      generation: 1,
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/unused/demo.body/1.0.0',
+    };
+    registry.installations.set('demo.body', record as never);
+    await supervisor.enable('demo.body');
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+    await supervisor.disable('demo.body');
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(registry.installations.get('demo.body')?.state).toBe('disabled');
+    expect(host.deleteData).not.toHaveBeenCalled();
+    expect(host.removeCode).not.toHaveBeenCalled();
+    await supervisor.uninstall('demo.body');
+    expect(host.removeCode).toHaveBeenCalledOnce();
+    expect(registry.installations.has('demo.body')).toBe(false);
+    expect(host.deleteData).not.toHaveBeenCalled();
+    await supervisor.deleteData('demo.body');
+    expect(host.deleteData).toHaveBeenCalledOnce();
+  });
+});

@@ -10,6 +10,7 @@ export function registerContextTools(
   server: McpServer,
   context: LocalToolContext,
   service: PlatformContextService,
+  readableDatasets: () => readonly string[],
 ) {
   server.registerTool(
     'context_search',
@@ -19,7 +20,7 @@ export function registerContextTools(
       inputSchema: z
         .object({
           query: z.string().max(500),
-          datasetId: z.string().min(1),
+          datasetId: z.string().min(1).optional(),
           objectType: z.string().optional(),
           layer: z.enum(['daily', 'digest']).optional(),
           limit: z.number().int().min(1).max(100).default(20),
@@ -28,7 +29,17 @@ export function registerContextTools(
     },
     async ({ query, limit, ...filter }) => {
       await context.authorize('knowledge:read');
-      const chunks = await service.search(query, filter, limit);
+      const allowed = readableDatasets();
+      if (filter.datasetId && !allowed.includes(filter.datasetId))
+        throw new Error('NOT_AUTHORIZED');
+      const datasets = filter.datasetId ? [filter.datasetId] : allowed;
+      const chunks = (
+        await Promise.all(
+          datasets.map((datasetId) => service.search(query, { ...filter, datasetId }, limit)),
+        )
+      )
+        .flat()
+        .slice(0, limit);
       return { content: [{ type: 'text' as const, text: JSON.stringify(chunks) }] };
     },
   );
@@ -41,6 +52,8 @@ export function registerContextTools(
     async ({ path }) => {
       await context.authorize('knowledge:read');
       const document = await service.get(path);
+      if (document && !readableDatasets().includes(document.datasetId))
+        throw new Error('NOT_AUTHORIZED');
       return { content: [{ type: 'text' as const, text: JSON.stringify(document) }] };
     },
   );
