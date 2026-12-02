@@ -1800,6 +1800,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-mcp-aggregation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/profile/DesktopProfileRuntimeManager.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14085,7 +14093,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 114
+      "fileCount": 115
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15252,7 +15260,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1260,
+    "unit": 1261,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

@@ -99,6 +99,8 @@ import { composeSchedule } from './runtime/compose-schedule';
 import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
+import { PluginRegistry } from './plugins/plugin-registry';
+import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
 import { composeRepository } from './runtime/compose-repository';
 import { DesktopAnalyticsReadAdapter } from './modules/ai/desktop-analytics-read.adapter';
@@ -724,8 +726,15 @@ async function registerBusinessModules(
   });
 
   const knowledgeNoteAdapter = new DesktopKnowledgeNotePersistenceAdapter(localVaultRuntime);
+  // Plugin runtime metadata and the mutable tool registry exist before composeAI:
+  // AI composes first, then plugin activation fills the same registry.
+  const pluginRegistry = new PluginRegistry(db);
+  const pluginTools = new PluginToolRegistry();
   const aiComposed = composeAI({
     db,
+    pluginTools,
+    contextRoot: path.join(profilePaths.storageDir, 'context'),
+    readableDatasets: () => pluginRegistry.readableDatasets(),
     localAgent: {
       cwd: path.join(profilePaths.storageDir, 'local-agents'),
       discoveryPath: path.join(profilePaths.storageDir, 'local-mcp', 'endpoint.json'),

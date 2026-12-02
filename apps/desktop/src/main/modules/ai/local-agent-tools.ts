@@ -16,6 +16,7 @@ import {
   type IKnowledgeNotePersistencePort,
   type IKnowledgeNoteWritePort,
   type LocalToolContext,
+  type PlatformContextService,
 } from '@memoflow/ai';
 import type { IKnowledgeSourcePort, KnowledgeSourceNote } from '@memoflow/ai/ports';
 import {
@@ -122,9 +123,15 @@ import type { IDesktopNativePanelBridge } from './desktop-native-panel-bridge';
 import { IdentityId } from '@memoflow/utils/domain';
 
 import type { PluginToolRegistry } from '../../plugins/plugin-tool-registry';
+import { registerContextTools } from '../../plugins/plugin-mcp-aggregation';
 
 export interface DesktopLocalAgentToolsDomains {
   readonly pluginTools?: PluginToolRegistry;
+  /** Host-owned context read seam; joined into the one MemoFlow MCP server. */
+  readonly context?: {
+    readonly service: PlatformContextService;
+    readonly readableDatasets: () => readonly string[];
+  };
   readonly routineQuery?: RoutineConfigurationQueryPort;
   readonly notifications?: NotificationReadPort | NotificationInboxPort;
   readonly schedules?: ScheduleReadPort | ScheduleEventApplicationPort;
@@ -392,6 +399,14 @@ export function createDesktopLocalAgentTools(
     },
     async registerTools(server, context: LocalToolContext) {
       domains?.pluginTools?.registerTools(server, context);
+      if (domains?.context) {
+        registerContextTools(
+          server,
+          context,
+          domains.context.service,
+          domains.context.readableDatasets,
+        );
+      }
       await registerWorkflowGuides(server);
       // Native runs retain multi-step control; external clients get a bounded presentation/handoff.
       const panels = context.origin === 'client' ? undefined : panelBridge;

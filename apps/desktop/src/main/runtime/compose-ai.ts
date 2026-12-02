@@ -16,6 +16,8 @@
  */
 
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { GoalApplicationPort } from '@memoflow/goal';
 import type { RoutineCoachCommandPort } from '@memoflow/routine/routine-runtime';
 import type { ScheduleEventApplicationPort } from '@memoflow/schedule';
@@ -37,6 +39,7 @@ import {
   createMastraStorage,
   ConversationShellSource,
   KnowledgeCapturePersistenceAdapter,
+  MarkdownContextService,
   MastraAIRuntime,
   PermissionLocalRepository,
   AiGoalSurfaceLeasePowerSyncRepository,
@@ -53,6 +56,7 @@ import {
   type IKnowledgeNoteWritePort,
   type IKnowledgeSourcePort,
   type AIModuleInstance,
+  type PlatformContextService,
 } from '@memoflow/ai';
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
 import { createDesktopLocalAgentTools } from '../modules/ai/local-agent-tools';
@@ -68,6 +72,9 @@ import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.
 
 export interface ComposeAIElectronDependencies {
   readonly pluginTools?: import('../plugins/plugin-tool-registry').PluginToolRegistry;
+  /** Profile-owned Markdown context root; when present its tools join the single MCP server. */
+  readonly contextRoot?: string;
+  readonly readableDatasets?: () => readonly string[];
   readonly db: IElectronDatabase;
   readonly knowledgeNotePersistence: IKnowledgeNotePersistencePort;
   readonly knowledgeNoteWrite: IKnowledgeNoteWritePort;
@@ -104,9 +111,18 @@ export interface ComposedAIElectron {
   readonly module: AIElectronModuleDef;
   /** AI-owned Conversation shell portability capability for host registration. */
   readonly portableCapability: AIModuleInstance['portableCapability'];
+  /** Shared with the plugin runtime for dataset-scoped context tools. */
+  readonly contextService?: PlatformContextService;
 }
 
 export function composeAI(dependencies: ComposeAIElectronDependencies): ComposedAIElectron {
+  const contextService = dependencies.contextRoot
+    ? new MarkdownContextService(
+        dependencies.contextRoot,
+        pathToFileURL(join(dependencies.contextRoot, 'context-index.db')).href,
+      )
+    : undefined;
+  const readableDatasets = dependencies.readableDatasets ?? (() => []);
   const {
     conversationRepository,
     providerConfigRepository,
@@ -195,6 +211,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       },
       {
         pluginTools: dependencies.pluginTools,
+        ...(contextService ? { context: { service: contextService, readableDatasets } } : {}),
         notifications: dependencies.notificationInbox,
         schedules: dependencies.scheduleEventApi,
         labels: bindLocalLabelReadPort(dependencies.labelService),
@@ -232,5 +249,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   return {
     module: createAIElectronModule({ instance }),
     portableCapability: instance.portableCapability,
+    contextService,
   };
 }
