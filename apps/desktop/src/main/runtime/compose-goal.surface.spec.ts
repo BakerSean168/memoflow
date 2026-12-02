@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PluginManifestSchema } from '@memoflow/plugin-contracts';
 
 /**
  * Goal desktop runtime composer surface.
@@ -149,7 +150,6 @@ describe('plugin business capability consumer', () => {
 
 describe('plugin runtime package and tool boundaries', () => {
   async function fixture() {
-    const { PluginManifestSchema } = await import('@memoflow/plugin-contracts');
     return PluginManifestSchema.parse({
       manifestVersion: 1,
       id: 'demo.body',
