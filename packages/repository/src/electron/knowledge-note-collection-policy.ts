@@ -1,23 +1,23 @@
 import path from 'node:path';
-import type {
-  KnowledgeNoteCollectionSettings,
-  KnowledgeNoteCollectionSettingsInput,
+import {
+  KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
+  type KnowledgeNoteCollectionSettings,
+  type KnowledgeNoteCollectionSettingsInput,
 } from '@memoflow/repository-contracts';
 
 /**
  * Single policy for what counts as a Knowledge note in a Local Vault.
  *
  * Both the runtime scan and the Git change projection use these helpers so the
- * extension, included-folder and excluded-directory rules can never drift.
+ * extension, included-folder and built-in excluded-directory rules can never
+ * drift. The excluded names live in `repository-contracts` so the UI applies
+ * the same list.
  */
 
-/** Never removable by user configuration. */
-export const HARD_EXCLUDED_DIRECTORY_NAMES = ['.git', '.obsidian', '.trash', '.Trash'] as const;
+/** Never configurable: the enumeration layer skips these directories. */
+export const HARD_EXCLUDED_DIRECTORY_NAMES = KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES;
 
-export const DEFAULT_EXCLUDED_DIRECTORY_NAMES = [
-  ...HARD_EXCLUDED_DIRECTORY_NAMES,
-  'node_modules',
-] as const;
+export const DEFAULT_EXCLUDED_DIRECTORY_NAMES = HARD_EXCLUDED_DIRECTORY_NAMES;
 
 export const KNOWLEDGE_NOTE_EXTENSION = '.md';
 
@@ -69,8 +69,9 @@ export function normalizeIncludedFolder(value: string): string {
 }
 
 /**
- * Normalize user settings: dedupe folders, keep every hard-protected directory
- * name even when the caller dropped it, and preserve any extra user entries.
+ * Normalize user settings: dedupe folders and always apply the built-in
+ * excluded directory names. Extra excluded names sent by older clients are
+ * ignored — directory exclusion is system policy, not user configuration.
  */
 export function normalizeCollectionSettings(
   input: KnowledgeNoteCollectionSettingsInput,
@@ -82,22 +83,6 @@ export function normalizeCollectionSettings(
       'At least one included folder is required',
     );
   }
-  const excludedDirectoryNames = [
-    ...new Set([
-      ...HARD_EXCLUDED_DIRECTORY_NAMES,
-      ...input.excludedDirectoryNames.map((name) => name.trim()).filter(Boolean),
-    ]),
-  ];
-  for (const name of excludedDirectoryNames) {
-    if (/[\\/]/.test(name) || name === '.' || name === '..') {
-      throw new KnowledgeNoteCollectionPolicyError(
-        'VALIDATION_ERROR',
-        'Excluded directory names must be single path segments',
-      );
-    }
-  }
-  const ordered = excludedDirectoryNames.sort((left, right) => left.localeCompare(right));
-  // Hard protection is not user configuration: report them first in stable order.
   return {
     version: 1,
     includedFolders: includedFolders.sort((left, right) =>
@@ -107,10 +92,7 @@ export function normalizeCollectionSettings(
           ? 1
           : left.localeCompare(right),
     ),
-    excludedDirectoryNames: [
-      ...HARD_EXCLUDED_DIRECTORY_NAMES,
-      ...ordered.filter((name) => !hardExcluded.has(name)),
-    ],
+    excludedDirectoryNames: [...HARD_EXCLUDED_DIRECTORY_NAMES],
   };
 }
 

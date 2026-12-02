@@ -115,6 +115,45 @@ Footnote reference[^1].
   },
 };
 
+/** Unordered, ordered, nested and task lists keep their visible markers. */
+export const ListMarkers: Story = {
+  args: {
+    content: `## List markers
+
+- First bullet
+- Second bullet
+  - Nested bullet
+    - Deeper bullet
+
+1. First step
+2. Second step
+   1. Nested step
+   2. Another nested step
+
+- [x] Completed task
+- [ ] Pending task
+`,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    const content = await page.findByTestId('ai-message-markdown');
+    const bullet = content.querySelector('ul');
+    const ordered = content.querySelector('ol');
+    const nestedBullet = content.querySelector('ul ul');
+    const nestedOrdered = content.querySelector('ol ol');
+    await expect(getComputedStyle(bullet!).listStyleType).toBe('disc');
+    await expect(getComputedStyle(ordered!).listStyleType).toBe('decimal');
+    await expect(getComputedStyle(nestedBullet!).listStyleType).toBe('circle');
+    await expect(getComputedStyle(nestedOrdered!).listStyleType).toBe('lower-alpha');
+    await expect(
+      content.querySelectorAll('li.ai-chat-task-item input[type="checkbox"]'),
+    ).toHaveLength(2);
+    await expect(
+      getComputedStyle(content.querySelector('li.ai-chat-task-item')!).listStyleType,
+    ).toBe('none');
+  },
+};
+
 /** Muted text is the secondary voice (for example an inline reasoning note). */
 export const Muted: Story = {
   args: {

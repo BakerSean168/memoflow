@@ -1,24 +1,64 @@
 <template>
   <section
-    class="space-y-3 rounded-lg border p-4"
+    class="space-y-4"
     :aria-label="t('repository.collection.settings')"
+    data-testid="knowledge-note-settings"
   >
-    <h2 class="text-sm font-medium">{{ t('repository.collection.settings') }}</h2>
-    <p class="break-all text-xs text-muted-foreground">{{ rootPath }}</p>
-    <label class="block text-sm"
-      >{{ t('repository.collection.included') }}
-      <Textarea v-model="included" class="mt-1" rows="4" :disabled="busy" />
-    </label>
-    <p class="text-xs text-muted-foreground">{{ t('repository.collection.pathHint') }}</p>
-    <label class="block text-sm"
-      >{{ t('repository.collection.excluded') }}
-      <Input
-        :model-value="protectedNames.join(', ')"
-        disabled
-        class="my-1 bg-muted text-muted-foreground"
-      />
-      <Textarea v-model="excluded" rows="3" :disabled="busy" />
-    </label>
+    <div class="space-y-1">
+      <h3 class="text-sm font-semibold">{{ t('repository.collection.settings') }}</h3>
+      <p class="break-all text-xs text-muted-foreground">{{ rootPath }}</p>
+    </div>
+    <div class="space-y-2">
+      <label class="block text-sm font-medium" for="knowledge-included-folder-select">
+        {{ t('repository.collection.includedFolders') }}
+      </label>
+      <Select
+        :model-value="pendingFolder"
+        :disabled="busy || !loaded || !addableFolders.length"
+        @update:model-value="addFolder"
+      >
+        <SelectTrigger
+          id="knowledge-included-folder-select"
+          class="w-full"
+          data-testid="knowledge-folder-select"
+        >
+          <SelectValue :placeholder="t('repository.collection.addFolderPlaceholder')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="folder in addableFolders" :key="folder" :value="folder">{{
+            folderLabel(folder)
+          }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <ul class="divide-y divide-border/60" data-testid="knowledge-included-folders">
+        <li
+          v-for="folder in included"
+          :key="folder"
+          class="flex items-center justify-between gap-2 py-2"
+          :data-folder="folder"
+        >
+          <span class="min-w-0 break-all text-sm">{{ folderLabel(folder) }}</span>
+          <Button
+            v-if="canRemove(folder)"
+            variant="ghost"
+            size="icon"
+            class="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+            :aria-label="t('repository.collection.removeFolder', { folder: folderLabel(folder) })"
+            data-testid="knowledge-folder-remove"
+            @click="removeFolder(folder)"
+          >
+            <X class="size-3.5" aria-hidden="true" />
+          </Button>
+          <span v-else class="shrink-0 text-xs text-muted-foreground">{{
+            t('repository.collection.rootProtected')
+          }}</span>
+        </li>
+      </ul>
+      <p class="text-xs text-muted-foreground">{{ t('repository.collection.folderHint') }}</p>
+    </div>
+    <p class="text-xs text-muted-foreground">
+      {{ t('repository.collection.builtinExcludedHint', { names: builtinExcluded.join('、') }) }}
+    </p>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
     <div class="flex gap-2">
       <Button size="sm" :disabled="busy || !loaded" @click="save">{{ t('common.save') }}</Button>
@@ -30,11 +70,23 @@
   </section>
 </template>
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button, Input, Textarea } from '@memoflow/ui-vue-shadcn';
+import { X } from '@lucide/vue';
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@memoflow/ui-vue-shadcn';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import type { KnowledgeNoteCollectionSettings } from '@memoflow/repository-contracts';
+import {
+  KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
+  isKnowledgeBuiltinExcludedDirectoryName,
+  type KnowledgeNoteCollectionSettings,
+} from '@memoflow/repository-contracts';
 import { repositoryUiHost } from '../repository-ui-host';
 import { refreshKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 defineProps<{ rootPath: string }>();
@@ -44,27 +96,58 @@ const service = repositoryUiHost.useStrictInject(
   repositoryUiHost.REPOSITORY_SERVICE_KEY,
   'RepositoryService',
 );
-const protectedNames = ['.git', '.obsidian', '.trash', '.Trash'];
-const included = ref('');
-const excluded = ref('');
+const ROOT_FOLDER = '.';
+const builtinExcluded = KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES;
+const included = ref<string[]>([ROOT_FOLDER]);
+const availableFolders = ref<string[]>([ROOT_FOLDER]);
+const pendingFolder = ref('');
 const busy = ref(false);
 const loaded = ref(false);
 const error = ref('');
-function show(settings: KnowledgeNoteCollectionSettings) {
-  included.value = settings.includedFolders.join('\n');
-  excluded.value = settings.excludedDirectoryNames
-    .filter((name) => !protectedNames.includes(name))
-    .join('\n');
+const addableFolders = computed(() =>
+  availableFolders.value.filter((folder) => !included.value.includes(folder)),
+);
+function folderLabel(folder: string) {
+  return folder === ROOT_FOLDER ? t('repository.collection.rootFolder') : folder;
 }
-function lines(value: string) {
-  return [
-    ...new Set(
-      value
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
-  ];
+function canRemove(folder: string) {
+  return folder !== ROOT_FOLDER || included.value.length > 1;
+}
+function collectFolders(notes: Array<{ relativePath: string }>): string[] {
+  const folders = new Set<string>([ROOT_FOLDER]);
+  for (const note of notes) {
+    const segments = note.relativePath.replace(/\\/g, '/').split('/').filter(Boolean);
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const ancestors = segments.slice(0, depth);
+      if (ancestors.some(isKnowledgeBuiltinExcludedDirectoryName)) continue;
+      folders.add(ancestors.join('/'));
+    }
+  }
+  return [...folders].sort((left, right) =>
+    left === ROOT_FOLDER ? -1 : right === ROOT_FOLDER ? 1 : left.localeCompare(right),
+  );
+}
+function mergeOptions(folders: string[]) {
+  availableFolders.value = [...new Set([...folders, ...included.value])].sort((left, right) =>
+    left === ROOT_FOLDER ? -1 : right === ROOT_FOLDER ? 1 : left.localeCompare(right),
+  );
+}
+function show(settings: KnowledgeNoteCollectionSettings) {
+  included.value = settings.includedFolders.length ? [...settings.includedFolders] : [ROOT_FOLDER];
+  mergeOptions(availableFolders.value);
+}
+function addFolder(folder: unknown) {
+  const value = typeof folder === 'string' ? folder : '';
+  pendingFolder.value = '';
+  if (!value || included.value.includes(value)) return;
+  // The root means "the whole Vault": picking a concrete folder narrows it, and
+  // picking the root again collapses the list back to the default.
+  if (value === ROOT_FOLDER) included.value = [ROOT_FOLDER];
+  else included.value = included.value.includes(ROOT_FOLDER) ? [value] : [...included.value, value];
+}
+function removeFolder(folder: string) {
+  if (!canRemove(folder)) return;
+  included.value = included.value.filter((candidate) => candidate !== folder);
 }
 async function perform(work: () => Promise<void>) {
   if (busy.value) return;
@@ -82,19 +165,7 @@ async function perform(work: () => Promise<void>) {
 }
 function save() {
   return perform(async () => {
-    const folders = lines(included.value);
-    const directories = lines(excluded.value);
-    if (
-      folders.some(
-        (path) =>
-          path !== '.' &&
-          (path.startsWith('/') ||
-            path.includes('\\') ||
-            /^[a-z]:/i.test(path) ||
-            path.split('/').some((segment) => !segment || segment === '..' || segment === '.')),
-      ) ||
-      directories.some((name) => /[/\\]/.test(name) || name === '.' || name === '..')
-    ) {
+    if (!included.value.length) {
       error.value = t('repository.collection.invalidPath');
       return;
     }
@@ -102,8 +173,8 @@ function save() {
       unwrapOrThrowError(
         await service.updateNoteCollectionSettings({
           settings: {
-            includedFolders: folders,
-            excludedDirectoryNames: [...protectedNames, ...directories],
+            includedFolders: [...included.value],
+            excludedDirectoryNames: [...builtinExcluded],
           },
         }),
       ),
@@ -123,6 +194,12 @@ onMounted(() =>
   perform(async () => {
     show(unwrapOrThrowError(await service.getNoteCollectionSettings()));
     loaded.value = true;
+    try {
+      const scan = unwrapOrThrowError(await service.scanLocalVault());
+      mergeOptions(collectFolders(scan.notes));
+    } catch {
+      // Folder discovery is best effort: the current inclusions remain editable.
+    }
   }),
 );
 </script>

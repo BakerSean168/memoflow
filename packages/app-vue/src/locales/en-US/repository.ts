@@ -169,6 +169,7 @@ export default {
     selectDescription:
       'Notes remain in the folder you select and are not uploaded while GitHub is disconnected.',
     selectAction: 'Select Vault folder',
+    bindingTitle: 'Vault binding',
     rescan: 'Rescan',
     openRoot: 'Open Vault in Obsidian',
     openNote: 'Open in Obsidian',
@@ -201,11 +202,15 @@ export default {
     stableIdentity: 'Stable reference created',
     noIdentity: 'No stable reference yet',
     settings: 'Knowledge note settings',
-    included: 'Included folders (one per line)',
-    excluded: 'Excluded directory names (one per line)',
-    pathHint:
-      'Use paths relative to the Vault; . includes all folders. Protected directories cannot be removed.',
-    invalidPath: 'Enter valid relative paths without absolute paths or .. segments.',
+    includedFolders: 'Included folders',
+    addFolderPlaceholder: 'Add a folder…',
+    rootFolder: '.(All)',
+    removeFolder: 'Remove {folder}',
+    rootProtected: 'Root folder is protected',
+    folderHint:
+      'Only notes inside the included folders are shown. Choosing a concrete folder replaces the default root folder.',
+    builtinExcludedHint: 'The system always ignores these directories: {names}.',
+    invalidPath: 'Keep at least one included folder.',
     reset: 'Restore defaults',
     incomplete: 'The note collection is incomplete. Load more or retry.',
     loadMore: 'Load more',
