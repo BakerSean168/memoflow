@@ -43,7 +43,11 @@ export class DesktopPluginHost implements PluginRuntimeHost {
   }
 
   async removeCode(installation: Readonly<PluginInstallation>): Promise<void> {
-    if (!within(this.codeRoot, installation.codeDirectory)) throw new Error('INVALID_PATH');
+    if (
+      !within(this.codeRoot, installation.codeDirectory) ||
+      resolve(installation.codeDirectory) === resolve(this.codeRoot)
+    )
+      throw new Error('INVALID_PATH');
     await fs.rm(installation.codeDirectory, { recursive: true, force: true });
   }
 

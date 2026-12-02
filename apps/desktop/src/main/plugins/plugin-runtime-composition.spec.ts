@@ -187,6 +187,9 @@ describe('desktop plugin hosting skeleton', () => {
     await expect(
       host.removeCode({ ...record, codeDirectory: join(root, 'outside') }),
     ).rejects.toThrow('INVALID_PATH');
+    await expect(host.removeCode({ ...record, codeDirectory: codeRoot })).rejects.toThrow(
+      'INVALID_PATH',
+    );
     await fs.rm(root, { recursive: true, force: true });
   });
 });
