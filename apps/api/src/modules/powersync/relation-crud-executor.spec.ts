@@ -106,3 +106,29 @@ describe('Relation PowerSync CRUD executor', () => {
     expect(store.relation.create).not.toHaveBeenCalled();
   });
 });
+
+it('validates external tuple identity during uplink and preserves idempotent replay', async () => {
+  const store = db();
+  const externalId = JSON.stringify(['demo.body', 'assessments', 'assessment', 'one']);
+  const operation = {
+    op: 'PUT' as const,
+    type: 'relations',
+    id: 'external-edge',
+    data: { ...DATA, object_type: 'external', object_id: externalId },
+  };
+  await executeRelationCrudOperation(store, 'identity-1', operation);
+  await executeRelationCrudOperation(store, 'identity-1', operation);
+  expect(store.relation.create).toHaveBeenCalledOnce();
+  expect(store.rows[0]).toMatchObject({
+    objectType: 'external',
+    objectId: externalId,
+    identityId: 'identity-1',
+  });
+  await expect(
+    executeRelationCrudOperation(store, 'identity-1', {
+      ...operation,
+      id: 'bad',
+      data: { ...operation.data, object_id: '["forged"]' },
+    }),
+  ).rejects.toThrow();
+});
