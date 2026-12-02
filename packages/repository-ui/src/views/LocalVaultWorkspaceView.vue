@@ -5,74 +5,6 @@
   >
     <ModuleHeader data-testid="knowledge-workspace-toolbar">
       <template #leading>
-        <Popover v-model:open="vaultMenuOpen">
-          <PopoverTrigger as-child>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="min-w-0 max-w-48 shrink gap-1.5 px-2"
-              data-testid="local-vault-menu"
-              :disabled="busy"
-              :title="snapshot?.binding.rootPath"
-            >
-              <FolderOpen class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="min-w-0 truncate">{{
-                snapshot?.binding.displayName ?? t('repository.workspace.configure')
-              }}</span>
-              <ChevronDown class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <ProductPopoverSurface
-            recipe="property"
-            content-class="w-80 max-w-xs"
-            data-testid="local-vault-menu-content"
-          >
-            <div v-if="snapshot" class="space-y-1 border-b border-border pb-3">
-              <p class="text-sm font-medium">{{ snapshot.binding.displayName }}</p>
-              <p class="break-all text-xs leading-5 text-muted-foreground">
-                {{ snapshot.binding.rootPath }}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="w-full justify-start"
-              :disabled="busy"
-              data-testid="local-vault-select"
-              @click="select"
-            >
-              <FolderOpen class="size-4" aria-hidden="true" />{{
-                t(
-                  snapshot
-                    ? 'repository.localVault.changeVault'
-                    : 'repository.localVault.selectAction',
-                )
-              }}
-            </Button>
-            <Button
-              v-if="snapshot"
-              variant="ghost"
-              size="sm"
-              class="w-full justify-start"
-              @click="
-                settingsOpen = true;
-                vaultMenuOpen = false;
-              "
-              >{{ t('repository.collection.settings') }}</Button
-            >
-            <Button
-              v-if="snapshot"
-              variant="ghost"
-              size="sm"
-              class="w-full justify-start text-destructive"
-              :disabled="busy"
-              data-testid="local-vault-detach"
-              @click="detach"
-            >
-              <Unplug class="size-4" aria-hidden="true" />{{ t('repository.localVault.detach') }}
-            </Button>
-          </ProductPopoverSurface>
-        </Popover>
         <ProductSingleSelectFilter
           v-model="filter"
           :options="filters"
@@ -82,34 +14,6 @@
           trigger-class="max-w-32"
         />
       </template>
-      <template #actions>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="size-8"
-          :disabled="busy"
-          :aria-label="t('repository.hub.refresh')"
-          :title="t('repository.hub.refresh')"
-          data-testid="local-vault-refresh"
-          @click="reload"
-        >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" aria-hidden="true" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-8 gap-1.5 px-2"
-          :disabled="busy || !available"
-          data-testid="local-vault-open-obsidian"
-          :aria-label="t('repository.hub.openObsidian')"
-          :title="t('repository.hub.openObsidian')"
-          @click="openObsidian()"
-        >
-          <ExternalLink class="size-4" aria-hidden="true" /><span class="hidden sm:inline">{{
-            t('repository.hub.openObsidian')
-          }}</span>
-        </Button>
-      </template>
     </ModuleHeader>
     <section
       class="min-h-0 flex-1 scrollbar-gutter-stable overflow-y-auto px-3 py-4 sm:px-5"
@@ -117,24 +21,6 @@
       :aria-label="t('repository.hub.title')"
       :aria-busy="busy"
     >
-      <KnowledgeNoteSettings
-        v-if="settingsOpen && snapshot"
-        :root-path="snapshot.binding.rootPath"
-        @close="settingsOpen = false"
-        @saved="reload"
-      />
-      <p v-if="!collection.complete.value" role="status" class="mb-3 text-sm">
-        {{ t('repository.collection.incomplete') }}
-      </p>
-      <p v-if="collection.error.value" role="alert" class="mb-3 text-sm text-destructive">
-        {{ collection.error.value }}
-      </p>
-      <Button
-        v-if="collection.cursor.value"
-        :disabled="collection.isLoading.value"
-        @click="collection.loadMore()"
-        >{{ t('repository.collection.loadMore') }}</Button
-      >
       <p v-if="error" role="alert" class="mb-4 text-sm text-destructive">{{ error }}</p>
       <ProductSurfaceState
         v-if="!loaded"
@@ -151,11 +37,6 @@
         test-id="local-vault-empty"
       >
         <template #icon><FolderOpen class="size-8 text-muted-foreground" /></template>
-        <template #actions
-          ><Button size="sm" data-testid="local-vault-configure" @click="select">{{
-            t('repository.localVault.selectAction')
-          }}</Button></template
-        >
       </ProductSurfaceState>
       <ProductSurfaceState
         v-else-if="snapshot && !available"
@@ -224,84 +105,96 @@
           data-testid="knowledge-note-list"
         >
           <li
-            v-for="row in visibleRows"
+            v-for="row in treeRows"
             :key="row.relativePath"
             class="group flex items-start gap-3 rounded-lg border border-border/60 px-3 py-3 transition-colors hover:bg-muted/30 motion-reduce:transition-none"
             :data-note-path="row.relativePath"
+            :style="{ marginInlineStart: `${row.depth * 20}px` }"
           >
-            <FileText class="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div class="min-w-0 flex-1 space-y-1.5">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2
-                  class="min-w-0 break-words text-sm font-medium"
-                  :class="{
-                    'text-muted-foreground line-through': row.change?.status === 'deleted',
-                  }"
-                >
-                  {{ row.title }}
-                </h2>
-                <span
-                  v-if="row.change"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors motion-reduce:transition-none"
-                  :class="tones[row.change.status]"
-                  :data-change-status="row.change.status"
-                >
-                  <GitBranch class="size-3" aria-hidden="true" />{{
-                    t(`repository.workspace.status.${row.change.status}`)
-                  }}
-                </span>
-              </div>
-              <p class="break-all text-xs leading-5 text-muted-foreground">
-                {{ row.relativePath }}
-                ·
-                {{
-                  t(
-                    row.documentId
-                      ? 'repository.collection.stableIdentity'
-                      : 'repository.collection.noIdentity',
-                  )
-                }}
-              </p>
-              <p v-if="row.change?.previousPath" class="break-all text-xs text-muted-foreground">
-                {{ t('repository.workspace.renamedFrom', { path: row.change.previousPath }) }}
-              </p>
-              <p v-if="!row.links.length" class="text-xs text-muted-foreground">
-                {{
-                  t(
-                    linkFailures.length
-                      ? 'repository.collection.unknown'
-                      : 'repository.collection.unbound',
-                  )
-                }}
-              </p>
-              <div v-if="row.links.length" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span
-                  v-for="link in row.links"
-                  :key="`${link.subjectType}:${link.subjectId}`"
-                  class="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
-                  ><Link2 class="size-3 shrink-0" aria-hidden="true" />{{
-                    t('repository.workspace.goalLink', { title: link.title })
-                  }}</span
-                >
-              </div>
-            </div>
             <Button
+              v-if="row.folder"
               variant="ghost"
-              size="icon"
-              class="size-8 shrink-0 text-muted-foreground hover:text-foreground"
-              :disabled="busy || row.change?.status === 'deleted'"
-              :aria-label="t('repository.workspace.openNote', { title: row.title })"
-              :title="
-                t(
-                  row.change?.status === 'deleted'
-                    ? 'repository.workspace.deletedNote'
-                    : 'repository.hub.openObsidian',
-                )
-              "
-              data-testid="knowledge-note-open"
-              @click="openObsidian(row.relativePath)"
-              ><ExternalLink class="size-4" aria-hidden="true"
-            /></Button>
+              class="w-full justify-start"
+              :aria-expanded="!collapsed.has(row.relativePath)"
+              @click="toggleFolder(row.relativePath)"
+            >
+              <FolderOpen class="size-4" />{{ row.title }}
+            </Button>
+            <template v-else>
+              <FileText class="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2
+                    class="min-w-0 break-words text-sm font-medium"
+                    :class="{
+                      'text-muted-foreground line-through': row.change?.status === 'deleted',
+                    }"
+                  >
+                    {{ row.title }}
+                  </h2>
+                  <span
+                    v-if="row.change"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors motion-reduce:transition-none"
+                    :class="tones[row.change.status]"
+                    :data-change-status="row.change.status"
+                  >
+                    <GitBranch class="size-3" aria-hidden="true" />{{
+                      t(`repository.workspace.status.${row.change.status}`)
+                    }}
+                  </span>
+                </div>
+                <p class="break-all text-xs leading-5 text-muted-foreground">
+                  {{ row.relativePath }}
+                  ·
+                  {{
+                    t(
+                      row.documentId
+                        ? 'repository.collection.stableIdentity'
+                        : 'repository.collection.noIdentity',
+                    )
+                  }}
+                </p>
+                <p v-if="row.change?.previousPath" class="break-all text-xs text-muted-foreground">
+                  {{ t('repository.workspace.renamedFrom', { path: row.change.previousPath }) }}
+                </p>
+                <p v-if="!row.links.length" class="text-xs text-muted-foreground">
+                  {{
+                    t(
+                      linkFailures.length
+                        ? 'repository.collection.unknown'
+                        : 'repository.collection.unbound',
+                    )
+                  }}
+                </p>
+                <div v-if="row.links.length" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span
+                    v-for="link in row.links"
+                    :key="`${link.subjectType}:${link.subjectId}`"
+                    class="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                    ><Link2 class="size-3 shrink-0" aria-hidden="true" />{{
+                      t('repository.workspace.goalLink', { title: link.title })
+                    }}</span
+                  >
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                :disabled="busy || row.change?.status === 'deleted'"
+                :aria-label="t('repository.workspace.openNote', { title: row.title })"
+                :title="
+                  t(
+                    row.change?.status === 'deleted'
+                      ? 'repository.workspace.deletedNote'
+                      : 'repository.hub.openObsidian',
+                  )
+                "
+                data-testid="knowledge-note-open"
+                @click="openObsidian(row.relativePath)"
+                ><ExternalLink class="size-4" aria-hidden="true"
+              /></Button>
+            </template>
           </li>
         </TransitionGroup>
       </template>
@@ -312,17 +205,8 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import {
-  ChevronDown,
-  ExternalLink,
-  FileText,
-  FolderOpen,
-  GitBranch,
-  Link2,
-  RefreshCw,
-  Unplug,
-} from '@lucide/vue';
-import { Button, Popover, PopoverTrigger, useConfirm } from '@memoflow/ui-vue-shadcn';
+import { ExternalLink, FileText, FolderOpen, GitBranch, Link2 } from '@lucide/vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import type {
   LocalVaultBindingSnapshotDTO,
   LocalVaultGitChanges,
@@ -332,7 +216,6 @@ import {
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import KnowledgeNoteSettings from '../components/KnowledgeNoteSettings.vue';
 import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 import { buildVaultWorkspaceRows } from '../utils/local-vault-workspace';
 import type { KnowledgeBusinessLink, KnowledgeLinkFailure } from '../repository-ui-host';
@@ -346,7 +229,6 @@ const service = repositoryUiHost.useStrictInject(
 );
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
 const collection = useKnowledgeNoteCollection();
-const settingsOpen = ref(false);
 const notes = computed(() =>
   collection.notes.value.map((note) => ({
     ...note,
@@ -361,8 +243,7 @@ const links = ref<KnowledgeBusinessLink[]>([]);
 const gitError = ref(false);
 const linkFailures = ref<KnowledgeLinkFailure[]>([]);
 const filter = ref('all');
-const vaultMenuOpen = ref(false);
-const { ModuleHeader, ProductSingleSelectFilter, ProductPopoverSurface, ProductSurfaceState } =
+const { ModuleHeader, ProductSingleSelectFilter, ProductSurfaceState } =
   repositoryUiHost.components;
 const readBusinessLinks = repositoryUiHost.useKnowledgeBusinessLinks();
 const rows = computed(() =>
@@ -371,12 +252,51 @@ const rows = computed(() =>
 const visibleRows = computed(() =>
   rows.value.filter((row) =>
     filter.value === 'linked'
-      ? row.links.length > 0
+      ? row.links.length > 0 && row.change?.status !== 'deleted'
       : filter.value === 'changes'
         ? Boolean(row.change)
         : row.change?.status !== 'deleted',
   ),
 );
+const collapsed = ref(new Set<string>());
+function toggleFolder(path: string) {
+  const next = new Set(collapsed.value);
+  if (next.has(path)) next.delete(path);
+  else next.add(path);
+  collapsed.value = next;
+}
+const treeRows = computed(() => {
+  const entries = visibleRows.value.map((row) => ({ ...row, folder: false, depth: 0 }));
+  if (filter.value === 'changes') return entries;
+  const folders = new Map<string, (typeof entries)[number]>();
+  for (const row of entries) {
+    const parts = row.relativePath.split('/');
+    row.depth = parts.length - 1;
+    for (let depth = 0; depth < parts.length - 1; depth++) {
+      const path = parts.slice(0, depth + 1).join('/');
+      if (!folders.has(path))
+        folders.set(path, { ...row, relativePath: path, title: parts[depth], folder: true, depth });
+    }
+  }
+  return [...entries, ...folders.values()]
+    .filter((row) => {
+      const parts = row.relativePath.split('/');
+      return !parts
+        .slice(0, -1)
+        .some((_, index) => collapsed.value.has(parts.slice(0, index + 1).join('/')));
+    })
+    .sort((a, b) => {
+      const left = a.relativePath.split('/');
+      const right = b.relativePath.split('/');
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        if (left[i] === right[i]) continue;
+        const af = i < left.length - 1 || a.folder;
+        const bf = i < right.length - 1 || b.folder;
+        return af !== bf ? (af ? -1 : 1) : left[i].localeCompare(right[i]);
+      }
+      return left.length - right.length;
+    });
+});
 const filters = computed(() => [
   {
     value: 'all',
@@ -451,6 +371,14 @@ async function load() {
   if (!available.value || !snapshot.value) return;
   const binding = snapshot.value.binding;
   await collection.load({ limit: 100 });
+  while (
+    collection.cursor.value &&
+    !collection.error.value &&
+    readEpoch === epoch &&
+    active.value
+  ) {
+    await collection.loadMore();
+  }
   if (readEpoch !== epoch || !active.value) return;
   const nextNotes = notes.value;
   // Business links and Git status are independent reads: neither may gate the note list.
@@ -537,31 +465,6 @@ async function retryLinks() {
 function reload() {
   attemptedLink = '';
   return action(load);
-}
-function select() {
-  vaultMenuOpen.value = false;
-  return action(async () => {
-    const result = await service.selectLocalVault();
-    if (!result.ok) throw unwrapOrThrowError(result);
-    await load();
-  });
-}
-async function detach() {
-  vaultMenuOpen.value = false;
-  if (
-    !(await useConfirm({
-      title: t('repository.localVault.detachTitle'),
-      description: t('repository.localVault.detachDescription'),
-      confirmText: t('repository.localVault.detach'),
-      cancelText: t('common.cancel'),
-    }))
-  )
-    return;
-  await action(async () => {
-    const result = await service.detachLocalVault();
-    if (!result.ok) throw unwrapOrThrowError(result);
-    await load();
-  });
 }
 function openObsidian(relativePath?: string) {
   return action(async () => {
