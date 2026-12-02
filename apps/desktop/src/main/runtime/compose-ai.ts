@@ -246,8 +246,21 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     analyticsReadPort: dependencies.analyticsReadPort,
   });
 
+  const module = createAIElectronModule({ instance });
+  if (!contextService) {
+    return { module, portableCapability: instance.portableCapability };
+  }
+  // The context index owns a libsql handle; closing it with the module avoids
+  // leaking one writer per Profile switch.
+  const destroy = module.destroy;
   return {
-    module: createAIElectronModule({ instance }),
+    module: {
+      ...module,
+      async destroy() {
+        await destroy?.call(module);
+        contextService.close();
+      },
+    },
     portableCapability: instance.portableCapability,
     contextService,
   };

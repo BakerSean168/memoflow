@@ -49,6 +49,49 @@ describe('single MCP context aggregation', () => {
     );
   });
 
+  it('exposes a registered plugin tool on the same server under its MCP name', async () => {
+    const { z } = await import('zod');
+    const { PluginManifestSchema } = await import('@memoflow/plugin-contracts');
+    const { PluginToolRegistry } = await import('./plugin-tool-registry');
+    const manifest = PluginManifestSchema.parse({
+      manifestVersion: 1,
+      id: 'demo.body',
+      version: '1.0.0',
+      publisher: { id: 'demo' },
+      engines: { memoflowPluginApi: '^1.0.0' },
+      platforms: ['desktop'],
+      artifacts: ['ui/index.html', 'context/schema.json'],
+      ui: { entry: 'ui/index.html', bridge: 1 },
+      capabilities: { imports: [], exports: ['plugin.demo.body.summary'] },
+      context: { datasets: [] },
+      contributes: {},
+    });
+    const server = fakeServer();
+    const registry = new PluginToolRegistry();
+    registry.register(manifest, 1, () => 1, [
+      {
+        name: 'plugin.demo.body.summary',
+        description: 'summary',
+        inputSchema: z.object({}),
+        outputSchema: z.object({ ok: z.boolean() }),
+        effect: 'read',
+        requiredScope: 'knowledge:read',
+        timeoutMs: 1000,
+        idempotency: 'none',
+        execute: async () => ({ ok: true }),
+      },
+    ]);
+    const controller = new AbortController();
+    registry.registerTools(server as never, {
+      authorize: async () => {},
+      signal: controller.signal,
+      track: async <T>(work: () => Promise<T>) => work(),
+    } as never);
+    expect(server.tools.has('plugin_demo_body_summary')).toBe(true);
+    const result = await server.tools.get('plugin_demo_body_summary')!({});
+    expect(result.content[0]?.text).toBe('{"ok":true}');
+  });
+
   it('wires the registry and context tools into the desktop single bridge', () => {
     const root = process.cwd();
     const tools = readFileSync(
