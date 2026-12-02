@@ -129,10 +129,10 @@
               />
               <span class="truncate">{{ row.title }}</span>
             </Button>
-            <button
+            <Button
               v-else-if="plainTree"
-              type="button"
-              class="flex h-8 w-full items-center gap-2 rounded px-2 text-left text-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+              variant="ghost"
+              class="h-8 w-full justify-start gap-2 px-2 text-left font-normal hover:bg-muted/40 motion-reduce:transition-none"
               :disabled="busy || row.change?.status === 'deleted'"
               :aria-label="t('repository.workspace.openNote', { title: row.title })"
               :title="t('repository.workspace.openNote', { title: row.title })"
@@ -141,7 +141,7 @@
             >
               <FileText class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span class="truncate">{{ row.title }}</span>
-            </button>
+            </Button>
             <template v-else>
               <FileText class="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div class="min-w-0 flex-1 space-y-1.5">
