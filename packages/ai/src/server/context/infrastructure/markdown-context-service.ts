@@ -248,17 +248,35 @@ export class MarkdownContextService implements PlatformContextService {
       ],
     });
     const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    return rows.rows
-      .map((r) => JSON.parse(String(r.payload)) as ContextChunk)
-      .map((c) => ({
-        c,
-        score: terms.reduce((n, t) => n + c.content.toLocaleLowerCase().split(t).length - 1, 0),
+    const chunks = rows.rows.map((row) => JSON.parse(String(row.payload)) as ContextChunk);
+    const averageLength =
+      chunks.reduce((sum, chunk) => sum + chunk.content.length, 0) / Math.max(chunks.length, 1);
+    const frequency = (content: string, term: string) =>
+      content.toLocaleLowerCase().split(term).length - 1;
+    const documentFrequency = terms.map(
+      (term) => chunks.filter((chunk) => frequency(chunk.content, term) > 0).length,
+    );
+    // BM25 with source-character length normalization preserves Chinese substring terms.
+    return chunks
+      .map((chunk) => ({
+        chunk,
+        score: terms.reduce((score, term, index) => {
+          const tf = frequency(chunk.content, term);
+          const df = documentFrequency[index];
+          const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
+          return (
+            score +
+            (idf * tf * 2.2) /
+              (tf + 1.2 * (0.25 + (0.75 * chunk.content.length) / Math.max(averageLength, 1)))
+          );
+        }, 0),
       }))
-      .filter((x) => !terms.length || x.score > 0)
+      .filter((item) => !terms.length || item.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, Math.max(0, Math.min(limit, 100)))
-      .map((x) => x.c);
+      .map((item) => item.chunk);
   }
+
   async stat(filter: ContextFilter) {
     const docs = await this.list(filter);
     let chunks = 0;
