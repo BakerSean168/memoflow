@@ -44,3 +44,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## BYOA slice 1 fixed baseline
+
+Future §4 ports use T3 Code `dfba2c3b056816d0817fc9bfa2203689fa6b4469`
+and `@agentclientprotocol/sdk` **1.9.0** (stable v1, resolved from npm).
+This records a baseline only; no SDK dependency or upstream implementation is
+introduced in this slice. Existing adapter provenance above remains applicable.
+The public Promise/AsyncIterable boundary is `provider-core/driver.ts`; existing
+instance ownership, bridge grants and driver routing remain authoritative.
+
+Offline differential replay uses the existing sanitized `t3-*.ndjson` protocol
+captures and real Codex transport in `codex-driver.spec.ts`. Comparison removes
+session/account identity and canonicalizes item/request IDs by encounter order;
+text, phase, ordinal, completion snapshots and request semantics remain intact.
+Fixtures contain synthetic IDs and no live credentials or user profiles. Raw
+thought is intentionally excluded by the existing driver regression assertions.

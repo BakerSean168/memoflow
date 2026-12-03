@@ -1,3 +1,4 @@
+import { driverEvents } from './provider-core/driver';
 import { describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -725,4 +726,44 @@ it('sends staged image paths as native Codex input blocks without embedding file
   }))
     events.push(event);
   expect(events.at(-1)).toEqual({ type: 'completed' });
+});
+
+// Offline replay: both paths receive the same recorded protocol, never business grants.
+describe('public driver differential replay', () => {
+  for (const fixture of [
+    't3-reasoning-completed.ndjson',
+    't3-reasoning-interrupted.ndjson',
+    't3-original-web-search.ndjson',
+  ]) {
+    it(fixture, async () => {
+      const replay = () => fixtureDriver(fixture).run({ modelId: 'model', content: 'fixture' });
+      const collect = async (stream: AsyncIterable<import('./codex-driver').NativeAgentEvent>) => {
+        const ids = new Map<string, string>();
+        const events = [];
+        for await (const event of stream) {
+          if (event.type === 'session') continue;
+          events.push(
+            JSON.parse(
+              JSON.stringify(event, (key, value) => {
+                if (
+                  ['itemId', 'turnId', 'requestId', 'toolCallId'].includes(key) &&
+                  typeof value === 'string'
+                ) {
+                  if (!ids.has(value)) ids.set(value, `id-${ids.size}`);
+                  return ids.get(value);
+                }
+                return value;
+              }),
+            ),
+          );
+        }
+        return events;
+      };
+      const legacy = await collect(replay());
+      const port = await collect(driverEvents(replay()));
+      expect(port.length).toBeGreaterThan(1);
+      expect(port).toEqual(legacy);
+      expect(JSON.stringify(port)).not.toContain('raw thought');
+    });
+  }
 });
