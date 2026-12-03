@@ -46,8 +46,8 @@ import {
 import { createCodexDriver, type CodexDriver } from './codex/driver';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import { buildNativeAdditionalContext } from './native-context';
-import { ClaudeDriver } from './claude-driver';
-import { PiDriver } from './pi-driver';
+import { createClaudeDriver } from './claude/driver';
+import { createPiDriver } from './pi/driver';
 import { AcpDriver } from './acp-driver';
 import { createValidatedAcpDriver } from './built-in-drivers';
 import { AntigravityLoginManager } from './antigravity-login';
@@ -564,8 +564,8 @@ export class LocalAgentRuntime {
   private driver(connection: LocalAgentConnection): Driver {
     if (this.options.createDriver) return this.options.createDriver(connection, this.options.cwd);
     if (connection.driver === 'codex') return createCodexDriver(connection, this.options.cwd);
-    if (connection.driver === 'claude') return new ClaudeDriver(connection, this.options.cwd);
-    if (connection.driver === 'pi') return new PiDriver(connection, this.options.cwd);
+    if (connection.driver === 'claude') return createClaudeDriver(connection, this.options.cwd);
+    if (connection.driver === 'pi') return createPiDriver(connection, this.options.cwd);
     if (connection.driver === 'dsh' || connection.driver === 'antigravity')
       return new AcpDriver(connection, this.options.cwd);
     const acp = createValidatedAcpDriver(connection, this.options.cwd);

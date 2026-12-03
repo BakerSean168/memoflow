@@ -1,23 +1,45 @@
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { createLogger } from '@memoflow/utils/logger';
-import type { Options, PermissionResult, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Options, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type {
   AIChatPermissionMode,
   LocalAgentConnection,
-  LocalAgentRequest,
   LocalAgentRequestResponse,
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentRunInput } from './native-events';
-import { formatNativeAdditionalContext } from './native-context';
-import { LocalAgentError } from '../../shared/local-agent-error';
-import { NativeItemStream } from './native-item-stream';
-import { probeNativeVersion, resolveNativeExecutable } from './native-executable';
-import { nativeFailure } from './native-failure';
-import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
+import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
+import { formatNativeAdditionalContext } from '../native-context';
+import { LocalAgentError } from '../../../shared/local-agent-error';
+import { probeNativeVersion, resolveNativeExecutable } from '../native-executable';
+import { nativeFailure } from '../native-failure';
+import { nativeIdentity, nativeModelVisibilityContext } from '../native-identity';
+import { ClaudeTurnAdapter } from './adapter';
+
 const logger = createLogger('ClaudeLocalDriver');
+
+/**
+ * Port of T3 `apps/server/src/provider/Drivers/ClaudeDriver.ts` for the
+ * MemoFlow provider boundary.
+ *
+ * Preserved: the user-installed Claude CLI through the official Agent SDK,
+ * per-run process, `settingSources`, identity/resume validation, model/effort
+ * discovery and the scoped MemoFlow MCP declaration with a runtime bearer.
+ *
+ * Not ported: T3's provider snapshot/usage/maintenance Effect services and
+ * orchestration DB. Those are platform concerns already owned by
+ * AgentInstanceRegistry and LocalToolBridge.
+ */
+
+export const CLAUDE_DRIVER_KIND = 'claude' as const;
+
+export const claudeProviderMetadata = {
+  kind: CLAUDE_DRIVER_KIND,
+  displayName: 'Claude Code',
+  transport: 'official-agent-sdk' as const,
+  supportsResume: true,
+  supportsImages: true,
+};
 
 const CLAUDE_RUNTIME_POLICY = {
   'approval-required': 'default',
@@ -28,15 +50,6 @@ const CLAUDE_RUNTIME_POLICY = {
 
 const memoFlowToolPrefix = 'mcp__memoflow__';
 
-interface ClaudeQuery extends AsyncIterable<unknown> {
-  initializationResult(): Promise<unknown>;
-  interrupt(): Promise<unknown>;
-  close(): void;
-}
-export type ClaudeQueryFactory = (args: {
-  prompt: AsyncIterable<SDKUserMessage>;
-  options: Options;
-}) => ClaudeQuery | Promise<ClaudeQuery>;
 const initialization = z.object({
   account: z.object({
     email: z.string().optional(),
@@ -59,43 +72,24 @@ const initialization = z.object({
     )
     .max(2000),
 });
-const frameSchema = z
-  .object({
-    type: z.string(),
-    session_id: z.string().optional(),
-    parent_tool_use_id: z.string().nullable().optional(),
-  })
-  .passthrough();
-const questionsSchema = z.object({
-  questions: z
-    .array(
-      z.object({
-        question: z.string().min(1).max(4000),
-        options: z
-          .array(z.object({ label: z.string().max(1000) }))
-          .max(20)
-          .optional(),
-      }),
-    )
-    .min(1)
-    .max(10),
-});
+
+interface ClaudeQuery extends AsyncIterable<unknown> {
+  initializationResult(): Promise<unknown>;
+  interrupt(): Promise<unknown>;
+  close(): void;
+}
+export type ClaudeQueryFactory = (args: {
+  prompt: AsyncIterable<SDKUserMessage>;
+  options: Options;
+}) => ClaudeQuery | Promise<ClaudeQuery>;
 
 /** Claude's SDK owns tools, history and inference; this adapter only translates its protocol. */
 export class ClaudeDriver {
   private query?: ClaudeQuery;
   private readonly abort = new AbortController();
-  private readonly queue = new NativeItemStream();
-  private readonly requests = new Map<
-    string,
-    {
-      request: LocalAgentRequest;
-      answer: (response: LocalAgentRequestResponse['response'] | null) => void;
-    }
-  >();
+  private readonly adapter = new ClaudeTurnAdapter();
   private releasePrompt?: () => void;
   private cancelled = false;
-  private sessionId?: string;
   constructor(
     private readonly connection: LocalAgentConnection,
     private readonly cwd: string,
@@ -214,7 +208,8 @@ export class ClaudeDriver {
               ...(input.nativeSessionId ? { resume: input.nativeSessionId } : {}),
             }
           : { settings: { disableAllHooks: true } }),
-        canUseTool: (name, args, options) => this.permission(name, args, options.signal),
+        canUseTool: (name, args, options) =>
+          this.adapter.permission(name, args, options.signal),
         stderr: () => {},
       },
     });
@@ -331,18 +326,18 @@ export class ClaudeDriver {
         return;
       }
       this.releasePrompt?.();
-      void this.consume(input, init.fingerprint).catch((error) => {
+      void this.adapter.consume(this.query!, input, init.fingerprint).catch((error) => {
         if (error instanceof z.ZodError)
           logger.warn('Native protocol shape rejected', {
             issues: error.issues.map((issue) => ({ path: issue.path, code: issue.code })),
           });
-        this.queue.fail(
+        this.adapter.queue.fail(
           error instanceof LocalAgentError
             ? error
             : new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR'),
         );
       });
-      yield* this.queue;
+      yield* this.adapter.queue;
     } catch (error) {
       if (this.cancelled || input.signal?.aborted) yield { type: 'cancelled' };
       else
@@ -354,215 +349,29 @@ export class ClaudeDriver {
       await this.close();
     }
   }
-  private async consume(input: NativeAgentRunInput, fingerprint: string) {
-    let streamed = false;
-    for await (const raw of this.query!) {
-      if (this.cancelled) return;
-      const frame = frameSchema.parse(raw);
-      if (frame.session_id) {
-        if (
-          (input.nativeSessionId && frame.session_id !== input.nativeSessionId) ||
-          (this.sessionId && this.sessionId !== frame.session_id)
-        )
-          throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
-        if (!this.sessionId) {
-          this.sessionId = frame.session_id;
-          this.queue.push({
-            type: 'session',
-            nativeSessionId: frame.session_id,
-            accountFingerprint: fingerprint,
-          });
-        }
-      }
-      if (frame.parent_tool_use_id) continue;
-      if (frame.type === 'stream_event') {
-        const kind = z.object({ type: z.string() }).parse(frame.event).type;
-        // message_delta carries stop/usage fields, not a content-block delta.
-        if (kind !== 'content_block_delta' && kind !== 'content_block_start') continue;
-        const event = z
-          .object({
-            type: z.string(),
-            delta: z
-              .object({ type: z.string(), text: z.string().max(200_000).optional() })
-              .optional(),
-            content_block: z
-              .object({
-                type: z.string(),
-                id: z.string().optional(),
-                name: z.string().max(500).optional(),
-              })
-              .optional(),
-          })
-          .parse(frame.event);
-        if (
-          event.type === 'content_block_delta' &&
-          event.delta?.type === 'text_delta' &&
-          event.delta.text
-        ) {
-          streamed = true;
-          this.queue.push({ type: 'delta', content: event.delta.text });
-        }
-        if (
-          event.type === 'content_block_start' &&
-          event.content_block?.type === 'tool_use' &&
-          event.content_block.id
-        )
-          this.queue.push({
-            type: 'activity',
-            toolCallId: event.content_block.id,
-            label: event.content_block.name ?? 'Claude tool',
-            state: 'running',
-          });
-      } else if (frame.type === 'assistant') {
-        if (typeof frame.error === 'string') throw nativeFailure(frame.error);
-        const message = z
-          .object({
-            content: z.array(
-              z.object({ type: z.string(), text: z.string().max(200_000).optional() }),
-            ),
-          })
-          .parse(frame.message);
-        if (!streamed)
-          for (const block of message.content)
-            if (block.type === 'text' && block.text)
-              this.queue.push({ type: 'delta', content: block.text });
-        streamed = false;
-        this.queue.finishText();
-      } else if (frame.type === 'user') {
-        const message = z.object({ content: z.unknown() }).parse(frame.message);
-        const blocks = z
-          .array(
-            z.object({
-              type: z.string(),
-              tool_use_id: z.string().optional(),
-              is_error: z.boolean().optional(),
-            }),
-          )
-          .safeParse(message.content);
-        if (blocks.success)
-          for (const block of blocks.data)
-            if (block.type === 'tool_result' && block.tool_use_id)
-              this.queue.push({
-                type: 'activity',
-                toolCallId: block.tool_use_id,
-                label: 'Claude tool',
-                state: block.is_error ? 'failed' : 'completed',
-              });
-      } else if (frame.type === 'result') {
-        if (frame.subtype !== 'success' || frame.is_error === true)
-          throw nativeFailure(
-            Array.isArray(frame.errors)
-              ? frame.errors.filter((value) => typeof value === 'string').join('\n')
-              : frame.subtype,
-          );
-        if (!this.sessionId) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
-        this.queue.push({ type: 'completed' });
-        return;
-      }
-    }
-    if (!this.cancelled) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
-  }
-  private async permission(
-    name: string,
-    args: Record<string, unknown>,
-    signal: AbortSignal,
-  ): Promise<PermissionResult> {
-    if (this.cancelled || signal.aborted || this.requests.size >= 16)
-      return { behavior: 'deny', message: 'Request unavailable' };
-    const requestId = randomUUID();
-    let request: LocalAgentRequest;
-    if (name === 'AskUserQuestion') {
-      const parsed = questionsSchema.safeParse(args);
-      if (!parsed.success) return { behavior: 'deny', message: 'Unsupported question' };
-      request = {
-        type: 'user_input',
-        requestId,
-        questions: parsed.data.questions.map((question, index) => ({
-          id: String(index),
-          prompt: question.question,
-          options: question.options?.map((option) => option.label) ?? [],
-        })),
-      };
-    } else
-      request = {
-        type: 'permission',
-        operation: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)
-          ? 'edit'
-          : name === 'Bash'
-            ? 'command'
-            : 'other',
-        requestId,
-        title: `${name}: ${JSON.stringify(args)}`.slice(0, 500),
-      };
-    let listener!: () => void;
-    const response = await new Promise<LocalAgentRequestResponse['response'] | null>((resolve) => {
-      listener = () => resolve(null);
-      signal.addEventListener('abort', listener, { once: true });
-      this.requests.set(requestId, { request, answer: resolve });
-      this.queue.push({ type: 'request', request });
-    });
-    signal.removeEventListener('abort', listener);
-    this.requests.delete(requestId);
-    this.queue.push({
-      type: 'request_resolved',
-      requestId,
-      resolution: response && !this.cancelled ? 'answered' : 'cancelled',
-    });
-    if (!response || this.cancelled) return { behavior: 'deny', message: 'Request cancelled' };
-    if (response.type === 'permission')
-      return response.decision === 'approve_once'
-        ? { behavior: 'allow', updatedInput: args }
-        : { behavior: 'deny', message: 'User declined' };
-    if (request.type !== 'user_input') return { behavior: 'deny', message: 'Invalid response' };
-    return {
-      behavior: 'allow',
-      updatedInput: {
-        ...args,
-        answers: Object.fromEntries(
-          request.questions.map((question) => [
-            question.prompt,
-            response.answers
-              .find((answer) => answer.questionId === question.id)
-              ?.values.join(', ') ?? '',
-          ]),
-        ),
-      },
-    };
-  }
   respond(id: string, response: LocalAgentRequestResponse['response']): boolean {
-    const pending = this.requests.get(id);
-    if (!pending || this.cancelled || pending.request.type !== response.type) return false;
-    if (
-      response.type === 'user_input' &&
-      pending.request.type === 'user_input' &&
-      (response.answers.length !== pending.request.questions.length ||
-        new Set(response.answers.map((answer) => answer.questionId)).size !==
-          response.answers.length ||
-        response.answers.some(
-          (answer) =>
-            pending.request.type !== 'user_input' ||
-            !pending.request.questions.some((question) => question.id === answer.questionId),
-        ))
-    )
-      return false;
-    this.requests.delete(id);
-    pending.answer(response);
-    return true;
+    return this.adapter.respond(id, response);
   }
   cancel() {
     this.cancelled = true;
-    for (const pending of this.requests.values()) pending.answer(null);
-    this.requests.clear();
-    this.queue.push({ type: 'cancelled' });
+    this.adapter.cancel();
     void this.query?.interrupt().catch(() => undefined);
     this.abort.abort();
     this.query?.close();
   }
   async close() {
-    for (const pending of this.requests.values()) pending.answer(null);
-    this.requests.clear();
+    this.adapter.close();
     this.abort.abort();
     this.releasePrompt?.();
     this.query?.close();
   }
+}
+
+/** Provider factory: the runtime's Claude branch delegates here. */
+export function createClaudeDriver(
+  connection: LocalAgentConnection,
+  cwd: string,
+  factory?: ClaudeQueryFactory,
+): ClaudeDriver {
+  return new ClaudeDriver(connection, cwd, factory);
 }

@@ -4,13 +4,13 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
-import { PiDriver } from './pi-driver';
-import { NativeRpcTransport } from './native-rpc-transport';
-import { LocalAgentError } from '../../shared/local-agent-error';
-import { probeNativeVersion } from './native-executable';
+import { PiDriver } from './driver';
+import { NativeRpcTransport } from '../native-rpc-transport';
+import { LocalAgentError } from '../../../shared/local-agent-error';
+import { probeNativeVersion } from '../native-executable';
 
-vi.mock('./native-executable', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./native-executable')>()),
+vi.mock('../native-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../native-executable')>()),
   probeNativeVersion: vi.fn(async () => undefined),
 }));
 

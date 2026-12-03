@@ -2,16 +2,16 @@ import { expect, it, vi } from 'vitest';
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
-import { ClaudeDriver, type ClaudeQueryFactory } from './claude-driver';
-import { nativeIdentity } from './native-identity';
+import { ClaudeDriver, type ClaudeQueryFactory } from './driver';
+import { nativeIdentity } from '../native-identity';
 
-import { probeNativeVersion } from './native-executable';
+import { probeNativeVersion } from '../native-executable';
 
 const privacyLogs = vi.hoisted(() => ({ warn: vi.fn() }));
 vi.mock('@memoflow/utils/logger', () => ({ createLogger: () => privacyLogs }));
 
-vi.mock('./native-executable', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./native-executable')>()),
+vi.mock('../native-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../native-executable')>()),
   probeNativeVersion: vi.fn(async () => undefined),
 }));
 

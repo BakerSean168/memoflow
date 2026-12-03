@@ -5012,7 +5012,7 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/local-agent/claude-driver.spec.ts",
+      "path": "packages/ai/src/server/local-agent/claude/driver.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -5142,7 +5142,7 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/local-agent/pi-driver.spec.ts",
+      "path": "packages/ai/src/server/local-agent/pi/driver.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -14884,7 +14884,7 @@
       "packages/ai/src/server/local-agent/antigravity-driver.spec.ts",
       "packages/ai/src/server/local-agent/antigravity-login-process.spec.ts",
       "packages/ai/src/server/local-agent/antigravity-login.spec.ts",
-      "packages/ai/src/server/local-agent/claude-driver.spec.ts",
+      "packages/ai/src/server/local-agent/claude/driver.spec.ts",
       "packages/ai/src/server/local-agent/codex-app-server-transport.spec.ts",
       "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
       "packages/ai/src/server/local-agent/codex/driver.spec.ts",
@@ -14897,7 +14897,7 @@
       "packages/ai/src/server/local-agent/native-failure.spec.ts",
       "packages/ai/src/server/local-agent/native-identity.spec.ts",
       "packages/ai/src/server/local-agent/native-rpc-transport-acp.spec.ts",
-      "packages/ai/src/server/local-agent/pi-driver.spec.ts",
+      "packages/ai/src/server/local-agent/pi/driver.spec.ts",
       "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
       "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
