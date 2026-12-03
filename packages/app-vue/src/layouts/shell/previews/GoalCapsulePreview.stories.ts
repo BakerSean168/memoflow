@@ -26,19 +26,34 @@ const meta = {
       const runtime = goalUiHost.useServerStateRuntime();
       const key = goalUiHost.goalHomeQueryKeys.summary(goalUiHost.useServerStateIdentityScope()());
       runtime.queryClient.removeQueries({ queryKey: key });
-      const data = parameters.boundaries ? { activeCount: 2, goals: summary.goals.slice(0, 2).map((g, i) => ({ ...g, progress: i * 100, keyResultCount: 0 })) } : parameters.long ? { ...summary, goals: summary.goals.map(g => ({ ...g, name: g.name.repeat(15) })) } : summary;
-      if (parameters.mode === 'cached') runtime.queryClient.setQueryData(key, data, { updatedAt: 1 });
+      const data = parameters.boundaries
+        ? {
+            activeCount: 2,
+            goals: summary.goals
+              .slice(0, 2)
+              .map((g, i) => ({ ...g, progress: i * 100, keyResultCount: 0 })),
+          }
+        : parameters.long
+          ? { ...summary, goals: summary.goals.map((g) => ({ ...g, name: g.name.repeat(15) })) }
+          : summary;
+      if (parameters.mode === 'cached')
+        runtime.queryClient.setQueryData(key, data, { updatedAt: 1 });
       let reads = 0;
       provide(goalUiHost.GOAL_SERVICE_KEY, {
         getHomeSummary: async () => {
           if (parameters.mode === 'loading') return new Promise(() => {});
-          if (parameters.mode === 'cached' || (parameters.mode === 'error' && reads++ === 0)) return { ok: false, error: { code: 'OFFLINE', message: '无法读取目标，请重试' } };
-          return { ok: true, data: parameters.mode === 'empty' ? { activeCount: 0, goals: [] } : data };
+          if (parameters.mode === 'cached' || (parameters.mode === 'error' && reads++ === 0))
+            return { ok: false, error: { code: 'OFFLINE', message: '无法读取目标，请重试' } };
+          return {
+            ok: true,
+            data: parameters.mode === 'empty' ? { activeCount: 0, goals: [] } : data,
+          };
         },
       } as unknown as GoalClientPort);
       return { width: parameters.long ? '304px' : '448px' };
     },
-    template: '<div :style="{ width, maxWidth: `100vw`, padding: `16px` }"><GoalCapsulePreview /></div>',
+    template:
+      '<div :style="{ width, maxWidth: `100vw`, padding: `16px` }"><GoalCapsulePreview /></div>',
   }),
 } satisfies Meta<typeof GoalCapsulePreview>;
 export default meta;
