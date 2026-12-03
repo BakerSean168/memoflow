@@ -102,7 +102,9 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     installation: Readonly<PluginInstallation>,
     selection: PluginCapabilitySelection = {},
   ) {
-    const declared = new Set<CapabilityId>(installation.manifest.capabilities.imports as CapabilityId[]);
+    const declared = new Set<CapabilityId>(
+      installation.manifest.capabilities.imports as CapabilityId[],
+    );
     const session: PluginCapabilitySession = {
       pluginId: installation.manifest.id,
       declared,

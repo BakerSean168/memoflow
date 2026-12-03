@@ -29,7 +29,8 @@ export class DesktopPluginHost implements PluginRuntimeHost {
 
   private pluginDataDir(pluginId: string) {
     const dir = resolve(this.dataRoot, pluginId);
-    if (!within(this.dataRoot, dir) || dir === resolve(this.dataRoot)) throw new Error('INVALID_PATH');
+    if (!within(this.dataRoot, dir) || dir === resolve(this.dataRoot))
+      throw new Error('INVALID_PATH');
     return dir;
   }
 
