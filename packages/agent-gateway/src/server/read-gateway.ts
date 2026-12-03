@@ -12,7 +12,6 @@ import {
   assistedToolDescriptors,
   type GatewayAssistedToolName,
 } from '../assisted-tool-descriptors';
-import { registerAssistedTools } from './register-assisted-tools';
 import type { GatewayAssistedPort, GatewayWritePort } from '../ports';
 import { registerReadTools } from './register-read-tools';
 import { readToolDescriptors, type GatewayReadToolName } from '../read-tool-descriptors';
@@ -274,7 +273,7 @@ export function createReadGateway(options: Options) {
               }
               if (
                 ((isWriteToolName(name) || name === 'goal_plan_apply') && !options.writes) ||
-                (isAssistedToolName(name) && !options.assisted) ||
+                isAssistedToolName(name) ||
                 // Scope already gated this call; the switch hides write tools
                 // from OAuth credentials when EAG_OAUTH_WRITE_ENABLED=0.
                 ((isWriteToolName(name) ||
@@ -482,8 +481,6 @@ export function createReadGateway(options: Options) {
                   scopeDecision = 'denied';
               },
             );
-            if (options.assisted && mayWrite)
-              registerAssistedTools(server, options.assisted, context, authority, call);
 
             return server;
           },
