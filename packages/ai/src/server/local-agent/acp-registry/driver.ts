@@ -41,7 +41,13 @@ export class AcpRegistryDriver {
   }
 
   async probe(): Promise<LocalAgentStatus> {
-    const status = await probeAcpProvider(this.connection, this.cwd, this.openStream);
+    const adapter = acpRegistryAdapter(this.connection.driver);
+    if (!adapter)
+      return {
+        status: 'unavailable',
+        message: new LocalAgentError('LOCAL_AGENT_UNAVAILABLE').message,
+      };
+    const status = await probeAcpProvider(this.connection, this.cwd, this.openStream, adapter.args);
     if (status.status !== 'ready') return status;
     const fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
     return {

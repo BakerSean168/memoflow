@@ -18,12 +18,13 @@ export async function probeAcpProvider(
   connection: LocalAgentConnection,
   cwd: string,
   openStream?: AcpStreamOpener,
+  args: readonly string[] = [],
 ): Promise<LocalAgentStatus> {
   const runtime = new AcpSessionRuntime({
     connection,
     cwd,
     emit: () => undefined,
-    args: [],
+    args,
     ...(openStream ? { openStream } : {}),
   });
   try {
