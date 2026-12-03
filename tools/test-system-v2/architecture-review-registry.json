@@ -1403,7 +1403,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3fc5d31418268bd39adcd285f8981916b9ba96c5c8c5149c1044620ab86ce879"
+      "sourceSha256": "f2e7f115f6de909df7ae580bcc59e9b2580cea71ecf02414b7d7614fe1bf99d1"
     },
     {
       "path": "packages/desktop-contracts/src/intervention-window.spec.ts",
