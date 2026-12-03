@@ -544,7 +544,9 @@ test('UI-9002 capsule keyboard focus and computed reduced motion', async ({ page
   );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await content.evaluate((element) => getComputedStyle(element).animationName)).toBe('none');
-  await expect(content.getByRole('button').first()).toBeFocused();
+  await expect
+    .poll(() => content.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
   await page.keyboard.press('Escape');
   await expect(content).toBeHidden();
   await expect(preview).toBeFocused();

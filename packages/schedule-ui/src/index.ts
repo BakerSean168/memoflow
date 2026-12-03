@@ -12,6 +12,7 @@ export type { ScheduleStoreType } from './stores/schedule-store';
 export { useSchedule } from './composables';
 export {
   calendarEventSourceLabel,
+  deriveScheduleCapsuleGroups,
   formatCapsuleTime,
   formatScheduleCapsuleLabel,
   resolveScheduleCapsule,
@@ -19,6 +20,9 @@ export {
   toLocalDateKey,
   useCalendarView,
   type CalendarEventItem,
+  type ScheduleCapsuleGroup,
+  type ScheduleCapsuleGroupKind,
+  type ScheduleCapsuleGroupRow,
   type ScheduleCapsuleSnapshot,
 } from './composables/useCalendarView';
 

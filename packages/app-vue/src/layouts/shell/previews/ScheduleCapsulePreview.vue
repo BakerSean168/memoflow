@@ -1,92 +1,116 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, CalendarDays } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import {
   calendarEventSourceLabel,
+  deriveScheduleCapsuleGroups,
   formatCapsuleTime,
   toLocalDateKey,
   type CalendarEventItem,
-  type ScheduleCapsuleSnapshot,
+  type ScheduleCapsuleGroupKind,
+  type ScheduleCapsuleGroupRow,
   useCalendarView,
 } from '@memoflow/schedule-ui';
 import {
-  CapsulePreviewFooter,
   CapsulePreviewHeader,
   CapsulePreviewShell,
   CapsulePreviewState,
 } from '../../../shared/components';
 
 const emit = defineEmits<{
-  'view-all': [];
   select: [event: CalendarEventItem];
 }>();
 
 const { t } = useI18n();
 const calendar = useCalendarView();
-const isLoading = ref(false);
-const snapshot = ref<ScheduleCapsuleSnapshot>({
-  kind: 'empty',
-  event: null,
-  minutesUntilStart: null,
-});
+const {
+  accessDenied,
+  hasLoaded,
+  hasReadError,
+  isRefreshing,
+  noIdentity,
+  partialFailure,
+  sourceLimitReached,
+} = calendar;
+const requested = ref(false);
+const nowMs = ref(Date.now());
 
-const UPCOMING_DISPLAY_LIMIT = 4;
+const GROUP_TITLE_KEYS: Record<ScheduleCapsuleGroupKind, string> = {
+  'all-day': 'shell.schedule.groupAllDay',
+  'in-progress': 'shell.schedule.groupInProgress',
+  upcoming: 'shell.schedule.groupUpcoming',
+};
 
-const primaryEvent = computed(() => snapshot.value.event);
-const primaryTitle = computed(() =>
-  snapshot.value.kind === 'current'
-    ? t('shell.schedule.currentTitle')
-    : t('shell.schedule.nextTitle'),
+const groups = computed(() =>
+  deriveScheduleCapsuleGroups(
+    calendar.projections.value,
+    calendar.capsuleEvents.value,
+    nowMs.value,
+  ).map((group) => ({ ...group, title: t(GROUP_TITLE_KEYS[group.kind]) })),
+);
+const loadedCount = computed(() =>
+  groups.value.reduce((count, group) => count + group.rows.length, 0),
+);
+const todayKey = computed(() => toLocalDateKey(nowMs.value));
+const initialLoading = computed(
+  () => !hasLoaded.value && (!requested.value || calendar.isLoading.value),
+);
+const unavailable = computed(
+  () => !hasLoaded.value && hasReadError.value && !calendar.isLoading.value,
+);
+const showsEmpty = computed(
+  () => hasLoaded.value && !loadedCount.value && !hasReadError.value && !sourceLimitReached.value,
 );
 
-const primaryTime = computed(() => {
-  const event = primaryEvent.value;
-  if (!event) return '';
-  if (event.displayMode === 'all-day') return t('shell.preview.allDay');
-  return `${formatCapsuleTime(event.startTime)}–${formatCapsuleTime(event.endTime)}`;
-});
+function timeLines(row: ScheduleCapsuleGroupRow): string[] {
+  const { projection } = row;
+  if (projection.allDay) return [t('shell.schedule.groupAllDay')];
 
-const upcomingEvents = computed(() => {
-  const now = Date.now();
-  const todayKey = toLocalDateKey(now);
-  const focusStart = primaryEvent.value?.startTime ?? now;
+  const start = Number(projection.start);
+  const startKey = toLocalDateKey(start);
+  const startLabel =
+    startKey < todayKey.value
+      ? `${t('shell.schedule.yesterday')} ${formatCapsuleTime(start)}`
+      : formatCapsuleTime(start);
+  if (projection.end == null) return [startLabel];
 
-  return calendar.capsuleEvents.value
-    .filter(
-      (event) =>
-        toLocalDateKey(event.startTime) === todayKey &&
-        event.startTime > focusStart &&
-        event.id !== primaryEvent.value?.id &&
-        event.displayMode !== 'all-day',
-    )
-    .sort((a, b) => a.startTime - b.startTime);
-});
+  const end = Number(projection.end);
+  const endKey = toLocalDateKey(end);
+  const endLabel =
+    endKey > todayKey.value
+      ? `${t('shell.schedule.tomorrow')} ${formatCapsuleTime(end)}`
+      : formatCapsuleTime(end);
 
-const upcomingList = computed(() => upcomingEvents.value.slice(0, UPCOMING_DISPLAY_LIMIT));
-const upcomingRemaining = computed(() =>
-  Math.max(0, upcomingEvents.value.length - UPCOMING_DISPLAY_LIMIT),
-);
-
-async function load(): Promise<void> {
-  isLoading.value = true;
-  try {
-    await calendar.ensureTodayLoaded();
-    snapshot.value = calendar.getScheduleCapsuleSnapshot();
-  } finally {
-    isLoading.value = false;
+  // Cross-day intervals keep the day marker on its own line so the 80 px column fits.
+  if (startKey !== todayKey.value || endKey !== todayKey.value) {
+    return [startLabel, endLabel];
   }
+  return [`${startLabel}–${endLabel}`];
 }
 
-// Owner reads (incl. Routine markers) refresh through the server-state authority; keep the
-// copied capsule snapshot in sync instead of waiting for the next mount.
-watch(
-  () => calendar.capsuleEvents.value,
-  () => {
-    snapshot.value = calendar.getScheduleCapsuleSnapshot();
-  },
-);
+function rowMeta(row: ScheduleCapsuleGroupRow, groupKind: ScheduleCapsuleGroupKind): string {
+  const parts = [calendarEventSourceLabel(row.event.source, t)];
+  if (row.event.hasConflict) parts.push(t('shell.schedule.conflict'));
+  if (groupKind === 'upcoming' && row.isNext) parts.push(t('shell.schedule.nextItem'));
+  return parts.join(' · ');
+}
+
+async function load(): Promise<void> {
+  requested.value = true;
+  nowMs.value = Date.now();
+  await calendar.ensureTodayLoaded(nowMs.value);
+}
+
+async function retry(): Promise<void> {
+  requested.value = true;
+  nowMs.value = Date.now();
+  try {
+    await calendar.retryCurrentRange(nowMs.value);
+  } catch {
+    // The read state already carries the failure; retry stays available.
+  }
+}
 
 onMounted(() => {
   void load();
@@ -95,110 +119,140 @@ onMounted(() => {
 
 <template>
   <CapsulePreviewShell
-    max-height="30rem"
+    max-height="min(528px, calc(var(--reka-popover-content-available-height, 100vh) - 40px))"
     data-testid="schedule-capsule-preview"
     data-capsule-workspace="schedule"
   >
     <CapsulePreviewHeader :title="t('nav.schedule')" :subtitle="t('shell.schedule.today')">
       <template #actions>
-        <CalendarDays class="h-4 w-4 text-muted-foreground/70" />
+        <span v-if="hasLoaded" class="text-xs tabular-nums" data-testid="schedule-capsule-count">
+          {{ t('shell.schedule.loadedCount', { count: loadedCount }) }}
+        </span>
+        <span
+          v-else
+          class="text-xs tabular-nums text-muted-foreground/60"
+          data-testid="schedule-capsule-count"
+          aria-hidden="true"
+        >
+          —
+        </span>
       </template>
     </CapsulePreviewHeader>
 
-    <CapsulePreviewState v-if="isLoading" kind="loading" data-testid="schedule-capsule-loading">
-      <div class="h-14 animate-pulse rounded-lg bg-muted/70" />
-      <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
-      <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
-    </CapsulePreviewState>
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <CapsulePreviewState v-if="noIdentity" kind="info" data-testid="schedule-capsule-no-identity">
+        <p class="text-xs text-muted-foreground">{{ t('shell.schedule.loginToView') }}</p>
+      </CapsulePreviewState>
 
-    <CapsulePreviewState
-      v-else-if="!primaryEvent"
-      kind="empty"
-      data-testid="schedule-capsule-empty"
-    >
-      <CalendarDays class="h-6 w-6 text-muted-foreground/45" />
-      <p class="text-[11px] text-muted-foreground">{{ t('shell.schedule.empty') }}</p>
-    </CapsulePreviewState>
-
-    <template v-else>
-      <div class="py-2" data-testid="schedule-capsule-summary">
-        <p class="px-1 text-[10px] font-medium text-muted-foreground">{{ primaryTitle }}</p>
-        <button
-          type="button"
-          class="mt-1 w-full rounded-lg bg-accent/45 px-2 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
-          data-testid="schedule-capsule-primary"
-          @click="primaryEvent && emit('select', primaryEvent)"
-        >
-          <span class="flex min-w-0 items-center justify-between gap-3">
-            <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-              {{ primaryEvent.title }}
-            </span>
-            <span class="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
-              {{ primaryTime }}
-            </span>
-          </span>
-          <span
-            class="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground"
-          >
-            <span>{{ calendarEventSourceLabel(primaryEvent.source, t) }}</span>
-            <span v-if="snapshot.kind === 'upcoming' && snapshot.minutesUntilStart != null">
-              {{ t('shell.schedule.startsIn', { minutes: snapshot.minutesUntilStart }) }}
-            </span>
-          </span>
-        </button>
-      </div>
-
-      <div
-        v-if="upcomingList.length"
-        class="min-h-0 flex-1 border-t border-border/40 pt-2"
-        data-testid="schedule-capsule-upcoming"
+      <CapsulePreviewState
+        v-else-if="accessDenied"
+        kind="info"
+        data-testid="schedule-capsule-access-denied"
       >
-        <p class="px-1 text-[10px] font-medium text-muted-foreground">
-          {{ t('shell.schedule.upcomingTitle') }}
-        </p>
-        <div class="mt-1 space-y-0.5">
-          <button
-            v-for="event in upcomingList"
-            :key="event.id"
-            type="button"
-            class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
-            :data-testid="`schedule-capsule-event-${event.id}`"
-            :data-keyboard-item="String(event.id)"
-            @click="emit('select', event)"
-          >
-            <span class="w-10 shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
-              {{ formatCapsuleTime(event.startTime) }}
-            </span>
-            <span class="min-w-0 flex-1 truncate text-[11px] text-foreground">
-              {{ event.title }}
-            </span>
-            <span class="shrink-0 text-[9px] text-muted-foreground/70">
-              {{ calendarEventSourceLabel(event.source, t) }}
-            </span>
-          </button>
+        <p class="text-xs text-muted-foreground">{{ t('shell.schedule.noPermission') }}</p>
+      </CapsulePreviewState>
+
+      <CapsulePreviewState
+        v-else-if="initialLoading"
+        kind="loading"
+        data-testid="schedule-capsule-loading"
+      >
+        <div class="h-10 animate-pulse rounded-lg bg-muted/70" />
+        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
+        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
+        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
+      </CapsulePreviewState>
+
+      <CapsulePreviewState
+        v-else-if="unavailable || !hasLoaded"
+        kind="error"
+        data-testid="schedule-capsule-unavailable"
+      >
+        <p class="text-xs text-muted-foreground">{{ t('shell.schedule.unavailable') }}</p>
+        <Button size="xs" variant="ghost" data-testid="schedule-capsule-retry" @click="retry">
+          {{ t('common.retry') }}
+        </Button>
+      </CapsulePreviewState>
+
+      <template v-else>
+        <div
+          v-if="isRefreshing"
+          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
+          role="status"
+          data-testid="schedule-capsule-refreshing"
+        >
+          {{ t('shell.schedule.refreshing') }}
+        </div>
+        <div
+          v-else-if="partialFailure"
+          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
+          role="alert"
+          data-testid="schedule-capsule-partial-error"
+        >
+          <span>{{ t('shell.schedule.partialSourcesFailed') }}</span>
+          <Button size="xs" variant="ghost" data-testid="schedule-capsule-retry" @click="retry">
+            {{ t('common.retry') }}
+          </Button>
+        </div>
+        <div
+          v-else-if="hasReadError"
+          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
+          role="alert"
+          data-testid="schedule-capsule-refresh-error"
+        >
+          <span>{{ t('shell.schedule.refreshFailed') }}</span>
+          <Button size="xs" variant="ghost" data-testid="schedule-capsule-retry" @click="retry">
+            {{ t('common.retry') }}
+          </Button>
+        </div>
+        <div
+          v-if="sourceLimitReached"
+          class="px-2 py-1 text-xs text-muted-foreground"
+          role="status"
+          data-testid="schedule-capsule-limit"
+        >
+          {{ t('shell.schedule.sourceLimit') }}
         </div>
 
-        <p
-          v-if="upcomingRemaining > 0"
-          class="mt-1 px-2 text-[10px] text-muted-foreground"
-          data-testid="schedule-capsule-more"
-        >
-          {{ t('shell.schedule.moreCount', { count: upcomingRemaining }) }}
-        </p>
-      </div>
-    </template>
+        <CapsulePreviewState v-if="showsEmpty" kind="empty" data-testid="schedule-capsule-empty">
+          <p class="text-xs text-muted-foreground">{{ t('shell.schedule.emptyToday') }}</p>
+        </CapsulePreviewState>
 
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-        data-testid="schedule-capsule-view-all"
-        @click="$emit('view-all')"
-      >
-        {{ t('shell.openSchedule') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
+        <div v-else-if="loadedCount" class="space-y-3 p-1">
+          <section
+            v-for="group in groups"
+            :key="group.kind"
+            :data-testid="`schedule-capsule-group-${group.kind}`"
+          >
+            <p class="px-1 text-xs text-muted-foreground">
+              {{ group.title }} {{ group.rows.length }}
+            </p>
+            <button
+              v-for="row in group.rows"
+              :key="row.event.id"
+              type="button"
+              class="flex w-full items-center gap-2 rounded-lg p-2 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
+              :data-testid="`schedule-capsule-event-${row.event.id}`"
+              :data-keyboard-item="row.event.id"
+              :title="row.event.title"
+              @click="emit('select', row.event)"
+            >
+              <span
+                class="w-20 shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+                data-testid="schedule-capsule-time"
+              >
+                <span v-for="line in timeLines(row)" :key="line" class="block">{{ line }}</span>
+              </span>
+              <span class="min-w-0 flex-1 truncate text-sm text-foreground">
+                {{ row.event.title }}
+              </span>
+              <span class="shrink-0 text-xs text-muted-foreground">
+                {{ rowMeta(row, group.kind) }}
+              </span>
+            </button>
+          </section>
+        </div>
+      </template>
+    </div>
   </CapsulePreviewShell>
 </template>

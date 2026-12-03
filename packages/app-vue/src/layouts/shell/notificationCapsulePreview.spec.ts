@@ -84,11 +84,12 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     expect(ownerPreview()).not.toBeNull();
     expect(findNotifications).toHaveBeenCalledExactlyOnceWith({
       page: 1,
-      limit: 5,
+      limit: 8,
       needsAttention: true,
+      archiveState: 'active',
     });
     expect(getAttentionCount).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     expect(wrapper.emitted('open')).toHaveLength(1);
 
     await preview.trigger('click');
@@ -106,28 +107,25 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     await preview.trigger('click', { detail: 0 });
     await flushPromises();
     expect(findNotifications).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     release();
     await flushPromises();
     await vi.advanceTimersByTimeAsync(0);
-    expect(ownerPreview()?.textContent).toContain('No notifications');
+    expect(ownerPreview()?.textContent).toContain('暂无待处理通知');
 
-    const footer = document.querySelector<HTMLButtonElement>(
-      '[data-testid="notification-capsule-view-all"]',
-    )!;
-    expect(document.activeElement).toBe(footer);
-    footer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    ownerPreview()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flushPromises();
     expect(preview.attributes('aria-expanded')).toBe('false');
     expect(ownerPreview()).toBeNull();
+    // Escape returns focus to the trigger even when the preview has no focusable controls.
     expect(document.activeElement).toBe(preview.element);
 
     // A fresh-cache remount renders the real owner without another list/unread fetch.
     await preview.trigger('click', { detail: 0 });
     await flushPromises();
-    expect(ownerPreview()?.textContent).toContain('No notifications');
+    expect(ownerPreview()?.textContent).toContain('暂无待处理通知');
     expect(findNotifications).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     expect(wrapper.emitted('open')).toHaveLength(2);
   } finally {
     wrapper.unmount();

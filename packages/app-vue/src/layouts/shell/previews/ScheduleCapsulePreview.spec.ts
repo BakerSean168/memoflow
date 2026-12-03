@@ -8,16 +8,43 @@ import { setProductTimePreferences } from '../../../shared/utils/product-time';
 import { installScheduleUiHost } from '../../../di/schedule-ui-host';
 
 installScheduleUiHost();
-import type { CalendarEventItem, ScheduleCapsuleSnapshot } from '@memoflow/schedule-ui';
+import type {
+  CalendarEventItem,
+  CalendarEventProjection,
+  PlannerSourceType,
+} from '@memoflow/schedule-ui';
 import ScheduleCapsulePreview from './ScheduleCapsulePreview.vue';
 
+const projections = ref<CalendarEventProjection[]>([]);
 const capsuleEvents = ref<CalendarEventItem[]>([]);
 const ensureTodayLoaded = vi.fn();
-const getScheduleCapsuleSnapshot = vi.fn<() => ScheduleCapsuleSnapshot>();
+const retryCurrentRange = vi.fn();
+const isLoading = ref(false);
+const hasLoaded = ref(false);
+const isRefreshing = ref(false);
+const hasReadError = ref(false);
+const partialFailure = ref(false);
+const accessDenied = ref(false);
+const noIdentity = ref(false);
+const sourceLimitReached = ref(false);
+
 const useCalendarView = vi.fn(() => ({
+  projections,
   capsuleEvents,
   ensureTodayLoaded,
-  getScheduleCapsuleSnapshot,
+  retryCurrentRange,
+  isLoading,
+  hasLoaded,
+  isRefreshing,
+  hasReadError,
+  partialFailure,
+  accessDenied,
+  noIdentity,
+  sourceLimitReached,
+  sourceReadState: ref({}),
+  fetchForRange: vi.fn(),
+  windowStart: ref(0),
+  windowEnd: ref(0),
 }));
 
 vi.mock('@memoflow/schedule-ui', async (importOriginal) => ({
@@ -32,18 +59,28 @@ const i18n = createI18n({
     'en-US': {
       nav: { schedule: 'Schedule' },
       shell: {
-        openSchedule: 'Open schedule',
         preview: { allDay: 'All day' },
         schedule: {
           today: 'Today',
-          currentTitle: 'Current event',
-          nextTitle: 'Next event',
-          empty: 'Nothing scheduled today',
-          startsIn: 'Starts in {minutes} minutes',
-          upcomingTitle: 'Upcoming today',
-          moreCount: '{count} more events',
+          emptyToday: 'Nothing left on today’s schedule',
+          loadedCount: 'Loaded {count} today',
+          groupAllDay: 'All day',
+          groupInProgress: 'In progress',
+          groupUpcoming: 'Upcoming',
+          nextItem: 'Next up',
+          conflict: 'Overlaps',
+          yesterday: 'Yesterday',
+          tomorrow: 'Tomorrow',
+          refreshing: 'Updating…',
+          refreshFailed: 'Update failed',
+          partialSourcesFailed: 'Some sources didn’t update',
+          sourceLimit: 'Some sources may be incomplete',
+          unavailable: 'Schedule is unavailable',
+          loginToView: 'Sign in to view your schedule',
+          noPermission: 'No permission to view this schedule',
         },
       },
+      common: { retry: 'Retry' },
       schedule: {
         source: { schedule: 'Schedule', task: 'Task', goal: 'Goal', routine: 'Routine' },
       },
@@ -51,31 +88,99 @@ const i18n = createI18n({
   },
 });
 
-const now = Date.UTC(2026, 8, 28, 9);
+const now = Date.UTC(2026, 11, 3, 12, 0);
 const minute = 60_000;
+const hour = 60 * minute;
+const today = '2026-12-03';
+const tomorrow = '2026-12-04';
+const yesterday = '2026-12-02';
 
-function event(
-  id: string,
-  offsetMinutes: number,
-  overrides: Partial<CalendarEventItem> = {},
-): CalendarEventItem {
-  return {
-    id,
-    originalId: `owner-${id}`,
-    title: `Event ${id}`,
-    startTime: now + offsetMinutes * minute,
-    endTime: now + (offsetMinutes + 30) * minute,
-    source: 'schedule',
-    displayMode: 'timed',
-    ...overrides,
+interface RowOptions {
+  source?: PlannerSourceType;
+  id: string;
+  title?: string;
+  start: number | string;
+  end?: number | string | null;
+  allDay?: boolean;
+  status?: string;
+  conflict?: boolean;
+}
+
+function ymdToMs(ymd: string): number {
+  const [year, month, day] = ymd.split('-').map(Number);
+  return Date.UTC(year!, month! - 1, day!);
+}
+
+function row(options: RowOptions): {
+  projection: CalendarEventProjection;
+  event: CalendarEventItem;
+} {
+  const source = options.source ?? 'schedule';
+  const allDay = options.allDay ?? typeof options.start === 'string';
+  const startTime = allDay ? ymdToMs(String(options.start)) : Number(options.start);
+  const endTime = allDay
+    ? ymdToMs(String(options.end ?? options.start)) + 24 * hour - 1
+    : Number(options.end ?? startTime + 30 * minute);
+  const projection = {
+    identityId: 'identity-1',
+    sourceType: source,
+    sourceId: options.id,
+    title: options.title ?? `Event ${options.id}`,
+    allDay,
+    start: allDay ? String(options.start) : startTime,
+    end: options.end == null ? null : allDay ? String(options.end) : Number(options.end),
+    occupancy: source === 'schedule' && !allDay ? 'blocking' : 'marker',
+    displayMetadata: {
+      semantic:
+        source === 'schedule'
+          ? 'calendar-entry'
+          : source === 'task'
+            ? 'task-occurrence'
+            : source === 'goal'
+              ? 'goal-target'
+              : 'routine-wall-clock',
+      subtitle: null,
+      tone: 'default',
+      status: options.status ?? null,
+    },
+    editableCapabilities: { move: false, resize: false },
+    ownerCommandTarget: {
+      ownerType:
+        source === 'schedule'
+          ? 'schedule.calendar-entry'
+          : source === 'task'
+            ? 'task.occurrence'
+            : source === 'goal'
+              ? 'goal.goal'
+              : 'routine.routine',
+      ownerId: options.id,
+    },
+    revision: 1,
+  } as unknown as CalendarEventProjection;
+  const event: CalendarEventItem = {
+    id: `${source}-${options.id}`,
+    title: options.title ?? `Event ${options.id}`,
+    startTime,
+    endTime,
+    displayMode: allDay ? 'all-day' : 'timed',
+    source,
+    originalId: options.id,
+    sourceId: options.id,
+    hasConflict: options.conflict,
   };
+  return { projection, event };
+}
+
+function setRows(rows: Array<{ projection: CalendarEventProjection; event: CalendarEventItem }>) {
+  projections.value = rows.map((item) => item.projection);
+  capsuleEvents.value = rows.map((item) => item.event);
 }
 
 function mountPreview() {
   return mount(ScheduleCapsulePreview, { global: { plugins: [i18n] } });
 }
 
-describe('ScheduleCapsulePreview owner workspace', () => {
+describe('ScheduleCapsulePreview grouped schedule', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
@@ -84,12 +189,19 @@ describe('ScheduleCapsulePreview owner workspace', () => {
       ...profile,
       regional: { ...profile.regional, timeZone: 'UTC' },
     });
+    projections.value = [];
     capsuleEvents.value = [];
-    ensureTodayLoaded.mockResolvedValue(undefined);
-    getScheduleCapsuleSnapshot.mockReturnValue({
-      kind: 'empty',
-      event: null,
-      minutesUntilStart: null,
+    isLoading.value = false;
+    hasLoaded.value = false;
+    isRefreshing.value = false;
+    hasReadError.value = false;
+    partialFailure.value = false;
+    accessDenied.value = false;
+    noIdentity.value = false;
+    sourceLimitReached.value = false;
+    retryCurrentRange.mockResolvedValue(undefined);
+    ensureTodayLoaded.mockImplementation(async () => {
+      hasLoaded.value = true;
     });
   });
 
@@ -99,180 +211,392 @@ describe('ScheduleCapsulePreview owner workspace', () => {
     setProductTimePreferences(createDefaultUserPreferenceProfile());
   });
 
-  it('waits for the Calendar owner before taking a snapshot and preserves loading/empty identity', async () => {
-    let finishLoading!: () => void;
-    ensureTodayLoaded.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        finishLoading = resolve;
+  it('renders all-day, in-progress and upcoming groups from canonical projections', async () => {
+    setRows([
+      row({ id: 'allday', title: 'Team offsite', start: today, allDay: true, source: 'goal' }),
+      row({
+        id: 'running',
+        title: 'Design review',
+        start: now - 30 * minute,
+        end: now + 30 * minute,
       }),
-    );
+      row({ id: 'next', title: 'Standup', start: now + 60 * minute, end: now + 90 * minute }),
+      row({
+        id: 'later',
+        title: 'Submit review',
+        start: now + 4 * hour,
+        source: 'task',
+        status: 'Pending',
+      }),
+      row({ id: 'ended', title: 'Morning sync', start: now - 3 * hour, end: now - 2 * hour }),
+      row({ id: 'point-past', title: 'Past check-in', start: now - hour, source: 'routine' }),
+      row({ id: 'tomorrow', title: 'Tomorrow plan', start: now + 24 * hour }),
+    ]);
     const wrapper = mountPreview();
-    await wrapper.vm.$nextTick();
-
-    expect(useCalendarView).toHaveBeenCalledTimes(1);
-    expect(ensureTodayLoaded).toHaveBeenCalledTimes(1);
-    expect(getScheduleCapsuleSnapshot).not.toHaveBeenCalled();
-    const shell = wrapper.get('[data-testid="schedule-capsule-preview"]');
-    expect(shell.attributes('data-capsule-workspace')).toBe('schedule');
-    expect(shell.attributes('data-capsule-preview-shell')).toBe('');
-    expect(shell.attributes('style')).toContain('max-height: 30rem');
-    expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Schedule');
-    expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Today');
-    const loading = wrapper.get('[data-testid="schedule-capsule-loading"]');
-    expect(loading.attributes('aria-busy')).toBe('true');
-    expect(loading.findAll('.animate-pulse')).toHaveLength(3);
-    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="schedule-capsule-view-all"]').trigger('click');
-    expect(wrapper.emitted('view-all')).toEqual([[]]);
-
-    finishLoading();
     await flushPromises();
-    expect(getScheduleCapsuleSnapshot).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-testid="schedule-capsule-loading"]').exists()).toBe(false);
-    const empty = wrapper.get('[data-testid="schedule-capsule-empty"]');
-    expect(empty.attributes('data-capsule-preview-state')).toBe('empty');
-    expect(empty.text()).toBe('Nothing scheduled today');
-    expect(empty.find('svg').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="schedule-capsule-primary"]').exists()).toBe(false);
-    await wrapper.get('[data-capsule-preview-footer] button').trigger('click');
-    expect(wrapper.emitted('view-all')).toEqual([[], []]);
+
+    expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Schedule');
+    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('Loaded 4 today');
+    expect(wrapper.get('[data-testid="schedule-capsule-group-all-day"]').text()).toContain(
+      'All day 1',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-group-in-progress"]').text()).toContain(
+      'In progress 1',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Upcoming 2',
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-ended"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-event-routine-point-past"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-tomorrow"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-event-schedule-next"]').text()).toContain(
+      'Next up',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-event-task-later"]').text()).not.toContain(
+      'Next up',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-event-goal-allday"]').text()).toContain(
+      'All day',
+    );
     wrapper.unmount();
   });
 
-  it.each([
-    {
-      kind: 'current' as const,
-      displayMode: 'timed' as const,
-      title: 'Current event',
-      time: '08:50–09:20',
-      minutes: null,
-    },
-    {
-      kind: 'upcoming' as const,
-      displayMode: 'timed' as const,
-      title: 'Next event',
-      time: '09:25–09:55',
-      minutes: 25,
-    },
-    {
-      kind: 'current' as const,
-      displayMode: 'all-day' as const,
-      title: 'Current event',
-      time: 'All day',
-      minutes: null,
-    },
-  ])(
-    'preserves $kind / $displayMode primary display and owner selection',
-    async ({ kind, displayMode, title, time, minutes }) => {
-      const primary = event('primary', kind === 'current' ? -10 : 25, {
-        displayMode,
-        source: 'task',
-        taskPlanId: 'plan-1',
-      });
-      getScheduleCapsuleSnapshot.mockReturnValue({
-        kind,
-        event: primary,
-        minutesUntilStart: minutes,
-      });
-      const wrapper = mountPreview();
-      await flushPromises();
-
-      expect(wrapper.get('[data-testid="schedule-capsule-summary"]').text()).toContain(title);
-      const button = wrapper.get('[data-testid="schedule-capsule-primary"]');
-      expect(button.text()).toContain(primary.title);
-      expect(button.text()).toContain(time);
-      expect(button.text()).toContain('Task');
-      if (minutes === null) expect(button.text()).not.toContain('Starts in');
-      else expect(button.text()).toContain('Starts in 25 minutes');
-      await button.trigger('click');
-      expect(wrapper.emitted('select')).toEqual([[primary]]);
-      await wrapper.get('[data-testid="schedule-capsule-view-all"]').trigger('click');
-      expect(wrapper.emitted('view-all')).toEqual([[]]);
-      wrapper.unmount();
-    },
-  );
-
-  it('uses Product Time for event times and the upcoming day boundary', async () => {
-    const profile = createDefaultUserPreferenceProfile();
-    setProductTimePreferences({
-      ...profile,
-      regional: { ...profile.regional, timeZone: 'Asia/Tokyo' },
-    });
-    const primary = event('primary', 25);
-    const sameProductDay = event('same-product-day', 5 * 60);
-    const nextProductDay = event('next-product-day', 6 * 60);
-    capsuleEvents.value = [nextProductDay, sameProductDay, primary];
-    getScheduleCapsuleSnapshot.mockReturnValue({
-      kind: 'upcoming',
-      event: primary,
-      minutesUntilStart: 25,
-    });
+  it('keeps equal starts and overlapping events instead of de-duplicating by title', async () => {
+    setRows([
+      row({
+        id: 'a',
+        title: 'Joint session',
+        start: now - 10 * minute,
+        end: now + 50 * minute,
+        conflict: true,
+      }),
+      row({
+        id: 'b',
+        title: 'Joint session',
+        start: now - 5 * minute,
+        end: now + 40 * minute,
+        conflict: true,
+      }),
+      row({ id: 'c', title: 'Joint session', start: now + 2 * hour, end: now + 3 * hour }),
+      row({ id: 'd', title: 'Joint session', start: now + 2 * hour, end: now + 3 * hour }),
+    ]);
     const wrapper = mountPreview();
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="schedule-capsule-primary"]').text()).toContain('18:25–18:55');
-    expect(wrapper.get('[data-testid="schedule-capsule-event-same-product-day"]').text()).toContain(
-      '23:00',
+    const progress = wrapper.get('[data-testid="schedule-capsule-group-in-progress"]');
+    expect(progress.findAll('button')).toHaveLength(2);
+    expect(progress.text()).toContain('Overlaps');
+    const upcoming = wrapper.get('[data-testid="schedule-capsule-group-upcoming"]');
+    expect(upcoming.findAll('button')).toHaveLength(2);
+    expect(upcoming.findAll('button').map((button) => button.attributes('data-testid'))).toEqual([
+      'schedule-capsule-event-schedule-c',
+      'schedule-capsule-event-schedule-d',
+    ]);
+    wrapper.unmount();
+  });
+
+  it('shows every loaded upcoming row without a display limit', async () => {
+    setRows(
+      Array.from({ length: 9 }, (_, index) =>
+        row({
+          id: `item-${index}`,
+          title: `Item ${index}`,
+          start: now + (index + 1) * 15 * minute,
+          end: now + (index + 2) * 15 * minute,
+        }),
+      ),
     );
-    expect(wrapper.find('[data-testid="schedule-capsule-event-next-product-day"]').exists()).toBe(
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').findAll('button'),
+    ).toHaveLength(9);
+    expect(wrapper.text()).not.toContain('more');
+    wrapper.unmount();
+  });
+
+  it('never fabricates a duration for point markers and drops terminal task occurrences', async () => {
+    setRows([
+      row({
+        id: 'task-at',
+        title: 'Submit report',
+        start: now + 90 * minute,
+        source: 'task',
+        status: 'Pending',
+      }),
+      row({ id: 'routine-marker', title: 'Stand up', start: now + 2 * hour, source: 'routine' }),
+      row({
+        id: 'task-done',
+        title: 'Done task',
+        start: now + 3 * hour,
+        source: 'task',
+        status: 'Completed',
+      }),
+      row({
+        id: 'task-skipped',
+        title: 'Skipped task',
+        start: now + 4 * hour,
+        source: 'task',
+        status: 'Skipped',
+      }),
+      row({
+        id: 'task-missed',
+        title: 'Missed task',
+        start: now + 5 * hour,
+        source: 'task',
+        status: 'Missed',
+      }),
+    ]);
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    const at = wrapper.get('[data-testid="schedule-capsule-event-task-task-at"]');
+    expect(at.find('[data-testid="schedule-capsule-time"]').text()).toBe('13:30');
+    expect(at.text()).not.toContain('–');
+    expect(
+      wrapper.get('[data-testid="schedule-capsule-event-routine-routine-marker"]').exists(),
+    ).toBe(true);
+    expect(wrapper.find('[data-testid="schedule-capsule-event-task-task-done"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-event-task-task-skipped"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-event-task-task-missed"]').exists()).toBe(
       false,
     );
     wrapper.unmount();
   });
 
-  it('filters to later timed events today, orders and limits them, and selects the owner event', async () => {
-    const primary = event('primary', 25);
-    const later = [
-      event('one', 40, { source: 'goal' }),
-      event('two', 50, { source: 'routine' }),
-      event('three', 60, { source: 'task' }),
-      event('four', 70),
-      event('five', 80),
-      event('six', 90),
-    ];
-    capsuleEvents.value = [
-      ...later.toReversed(),
-      primary,
-      event('duplicate', 100, { id: primary.id }),
-      event('earlier', 10),
-      event('same-start', 25),
-      event('all-day', 110, { displayMode: 'all-day' }),
-      event('tomorrow', 24 * 60),
-      event('yesterday', -24 * 60),
-    ];
-    getScheduleCapsuleSnapshot.mockReturnValue({
-      kind: 'upcoming',
-      event: primary,
-      minutesUntilStart: 25,
-    });
+  it('keeps cross-midnight intervals and labels yesterday/tomorrow day parts', async () => {
+    setRows([
+      row({
+        id: 'overnight',
+        title: 'Overnight deployment',
+        start: Date.UTC(2026, 11, 2, 23),
+        end: Date.UTC(2026, 11, 3, 13),
+      }),
+      row({
+        id: 'late',
+        title: 'Late review',
+        start: Date.UTC(2026, 11, 3, 23),
+        end: Date.UTC(2026, 11, 4, 2),
+      }),
+      row({
+        id: 'multi',
+        title: 'Multi-day offsite',
+        start: yesterday,
+        end: tomorrow,
+        allDay: true,
+      }),
+    ]);
     const wrapper = mountPreview();
     await flushPromises();
 
-    const upcoming = wrapper.get('[data-testid="schedule-capsule-upcoming"]');
-    expect(upcoming.findAll('button').map((button) => button.attributes('data-testid'))).toEqual([
-      'schedule-capsule-event-one',
-      'schedule-capsule-event-two',
-      'schedule-capsule-event-three',
-      'schedule-capsule-event-four',
-    ]);
-    expect(upcoming.text()).toContain('Upcoming today');
-    expect(wrapper.get('[data-testid="schedule-capsule-more"]').text()).toBe('2 more events');
-    const first = wrapper.get('[data-testid="schedule-capsule-event-one"]');
-    expect(first.text()).toContain('09:40');
-    expect(first.text()).toContain('Event one');
-    expect(first.text()).toContain('Goal');
-    expect(upcoming.text()).toContain('Routine');
-    expect(upcoming.text()).toContain('Task');
-    expect(upcoming.text()).toContain('Schedule');
-    await first.trigger('click');
-    expect(wrapper.emitted('select')).toEqual([[later[0]]]);
+    const overnight = wrapper.get('[data-testid="schedule-capsule-event-schedule-overnight"]');
+    const overnightTime = overnight.get('[data-testid="schedule-capsule-time"]').text();
+    expect(overnightTime).toContain('Yesterday 23:00');
+    expect(overnightTime).toContain('13:00');
+    const late = wrapper.get('[data-testid="schedule-capsule-event-schedule-late"]');
+    const lateTime = late.get('[data-testid="schedule-capsule-time"]').text();
+    expect(lateTime).toContain('23:00');
+    expect(lateTime).toContain('Tomorrow 02:00');
+    expect(wrapper.get('[data-testid="schedule-capsule-event-schedule-multi"]').exists()).toBe(
+      true,
+    );
+    wrapper.unmount();
+  });
 
-    capsuleEvents.value = [primary, later[0]!];
+  it('supports an all-day-only day without requiring a current timed event', async () => {
+    setRows([
+      row({ id: 'goal-start', title: 'Kickoff', start: today, allDay: true, source: 'goal' }),
+      row({ id: 'goal-target', title: 'Milestone', start: today, allDay: true, source: 'goal' }),
+    ]);
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    const allDay = wrapper.get('[data-testid="schedule-capsule-group-all-day"]');
+    expect(allDay.findAll('button')).toHaveLength(2);
+    expect(wrapper.find('[data-testid="schedule-capsule-group-in-progress"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="schedule-capsule-group-upcoming"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    expect(allDay.get('[data-testid="schedule-capsule-time"]').text()).toBe('All day');
+    wrapper.unmount();
+  });
+
+  it('shows a successful empty state when every loaded item has elapsed', async () => {
+    setRows([row({ id: 'ended', title: 'Finished', start: now - 2 * hour, end: now - hour })]);
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    const empty = wrapper.get('[data-testid="schedule-capsule-empty"]');
+    expect(empty.text()).toBe('Nothing left on today’s schedule');
+    expect(wrapper.find('[data-testid="schedule-capsule-loading"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the loading skeleton until the owner read settles', async () => {
+    let finish!: () => void;
+    isLoading.value = true;
+    ensureTodayLoaded.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = () => {
+          hasLoaded.value = true;
+          isLoading.value = false;
+          resolve();
+        };
+      }),
+    );
+    const wrapper = mountPreview();
     await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-testid="schedule-capsule-more"]').exists()).toBe(false);
-    capsuleEvents.value = [primary];
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-testid="schedule-capsule-upcoming"]').exists()).toBe(false);
+
+    const loading = wrapper.get('[data-testid="schedule-capsule-loading"]');
+    expect(loading.attributes('aria-busy')).toBe('true');
+    expect(loading.findAll('.animate-pulse')).toHaveLength(4);
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
+
+    finish();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="schedule-capsule-loading"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-empty"]').text()).toBe(
+      'Nothing left on today’s schedule',
+    );
+    wrapper.unmount();
+  });
+
+  it('emits the owner event on row selection', async () => {
+    const target = row({ id: 'pick', title: 'Pick me', start: now + hour, end: now + 2 * hour });
+    setRows([target]);
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    await wrapper.get('[data-testid="schedule-capsule-event-schedule-pick"]').trigger('click');
+    expect(wrapper.emitted('select')).toEqual([[target.event]]);
+    wrapper.unmount();
+  });
+
+  it('shows info states for no identity and denied access instead of an empty result', async () => {
+    ensureTodayLoaded.mockImplementation(async () => undefined);
+    noIdentity.value = true;
+    const anonymous = mountPreview();
+    await flushPromises();
+    expect(anonymous.get('[data-testid="schedule-capsule-no-identity"]').text()).toBe(
+      'Sign in to view your schedule',
+    );
+    expect(anonymous.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    anonymous.unmount();
+
+    noIdentity.value = false;
+    accessDenied.value = true;
+    const denied = mountPreview();
+    await flushPromises();
+    expect(denied.get('[data-testid="schedule-capsule-access-denied"]').text()).toBe(
+      'No permission to view this schedule',
+    );
+    expect(denied.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    denied.unmount();
+  });
+
+  it('shows an unavailable error with retry when the first read fails without cache', async () => {
+    ensureTodayLoaded.mockImplementation(async () => undefined);
+    hasReadError.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-unavailable"]').text()).toContain(
+      'Schedule is unavailable',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="schedule-capsule-retry"]').trigger('click');
+    await flushPromises();
+    expect(retryCurrentRange).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('keeps cached rows visible and offers retry when a refresh fails', async () => {
+    setRows([row({ id: 'keep', title: 'Keep me', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Keep me',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-refresh-error"]').text()).toContain(
+      'Update failed',
+    );
+    await wrapper.get('[data-testid="schedule-capsule-retry"]').trigger('click');
+    await flushPromises();
+    expect(retryCurrentRange).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('marks partial source failures without hiding available rows', async () => {
+    setRows([row({ id: 'available', title: 'Available', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    partialFailure.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-partial-error"]').text()).toContain(
+      'Some sources didn’t update',
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-refresh-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Available',
+    );
+    wrapper.unmount();
+  });
+
+  it('does not turn a failed empty read into the successful empty state', async () => {
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    partialFailure.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-partial-error"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('separates refreshing from the initial skeleton', async () => {
+    setRows([row({ id: 'cached', title: 'Cached row', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    isRefreshing.value = true;
+    isLoading.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="schedule-capsule-loading"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-refreshing"]').text()).toBe('Updating…');
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Cached row',
+    );
+    wrapper.unmount();
+  });
+
+  it('surfaces the source-limit notice without claiming a complete result', async () => {
+    hasLoaded.value = true;
+    sourceLimitReached.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-limit"]').text()).toBe(
+      'Some sources may be incomplete',
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

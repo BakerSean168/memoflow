@@ -1,16 +1,19 @@
 /** @vitest-environment jsdom */
 
 import { computed, nextTick, ref } from 'vue';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
+import { notificationUiHost } from '../notification-ui-host';
 import NotificationCapsulePreview from './NotificationCapsulePreview.vue';
 
 const notificationsRef = ref<NotificationClientDTO[]>([]);
 const unreadCountRef = ref(0);
 const attentionCountRef = ref(0);
 const isLoadingRef = ref(false);
+const queryError = ref<{ code: string } | null>(null);
 
 const markAsRead = vi.fn().mockResolvedValue(undefined);
 const markAllAsRead = vi.fn().mockResolvedValue(undefined);
@@ -22,6 +25,9 @@ vi.mock('../composables/useNotificationListQuery', () => ({
   useNotificationListQuery: () => ({
     notifications: computed(() => notificationsRef.value),
     isLoading: computed(() => isLoadingRef.value),
+    isFetching: ref(false),
+    isError: ref(false),
+    query: { data: ref({ notifications: [] }), error: queryError },
     refetch: vi.fn(),
   }),
 }));
@@ -29,6 +35,7 @@ vi.mock('../composables/useNotificationListQuery', () => ({
 vi.mock('../composables/useNotificationAttentionQuery', () => ({
   useNotificationAttentionQuery: () => ({
     attentionCount: computed(() => attentionCountRef.value),
+    query: { isSuccess: ref(true), isError: ref(false), refetch: vi.fn() },
   }),
 }));
 
@@ -138,21 +145,78 @@ function createNotification(overrides: Partial<NotificationClientDTO> = {}): Not
   } as NotificationClientDTO;
 }
 
+const identity = ref('u-1');
+const client = new QueryClient();
 function mountPreview() {
+  vi.spyOn(notificationUiHost, 'useServerStateIdentityScope').mockReturnValue(() => identity.value);
   return mount(NotificationCapsulePreview, {
     global: {
-      plugins: [i18n],
+      plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
     },
   });
 }
 
 describe('NotificationCapsulePreview (V2 §6.5)', () => {
+  beforeEach(() => {
+    queryError.value = null;
+    identity.value = 'u-1';
+    client.clear();
+    vi.spyOn(notificationUiHost, 'useServerStateIdentityScope').mockReturnValue(
+      () => identity.value,
+    );
+  });
   afterEach(() => {
     notificationsRef.value = [];
     unreadCountRef.value = 0;
     attentionCountRef.value = 0;
     isLoadingRef.value = false;
     vi.clearAllMocks();
+  });
+
+  it('clears denied identity results and shows permission info', async () => {
+    const key = notificationUiHost.notificationQueryKeys.attention('u-1');
+    client.setQueryData(key, { count: 7 });
+    const wrapper = mountPreview();
+    queryError.value = { code: 'FORBIDDEN' };
+    await nextTick();
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(wrapper.text()).toContain('暂无查看权限');
+    wrapper.unmount();
+  });
+
+  it('clears old identity results on logout and shows info', async () => {
+    const key = notificationUiHost.notificationQueryKeys.attention('u-1');
+    client.setQueryData(key, { count: 7 });
+    const wrapper = mountPreview();
+    identity.value = '';
+    await nextTick();
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(wrapper.text()).toContain('登录后查看通知');
+    wrapper.unmount();
+  });
+
+  it('isolates late old responses after identity switch', async () => {
+    const oldKey = notificationUiHost.notificationQueryKeys.attention('u-1');
+    const newKey = notificationUiHost.notificationQueryKeys.attention('u-2');
+    let resolve!: (value: number) => void;
+    const pending = client
+      .fetchQuery({
+        queryKey: oldKey,
+        queryFn: () =>
+          new Promise<number>((done) => {
+            resolve = done;
+          }),
+      })
+      .catch(() => undefined);
+    const wrapper = mountPreview();
+    identity.value = 'u-2';
+    await nextTick();
+    client.setQueryData(newKey, 2);
+    resolve(99);
+    await pending;
+    expect(client.getQueryData(oldKey)).toBeUndefined();
+    expect(client.getQueryData(newKey)).toBe(2);
+    wrapper.unmount();
   });
 
   it('loads recent notifications on mount and shows mark-all when unread', async () => {
@@ -172,18 +236,10 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     await nextTick();
 
     expect(wrapper.find('[data-testid="notification-capsule-preview"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="notification-capsule-mark-all-read"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="notification-capsule-view-all"]').text()).toContain(
-      'View all notifications',
-    );
     expect(wrapper.findAll('[data-testid^="notification-capsule-item-"]')).toHaveLength(2);
     const firstItemAction = wrapper.get('[data-testid="notification-capsule-item-n-1"] button');
     expect(firstItemAction.attributes('type')).toBe('button');
-    expect(firstItemAction.attributes('aria-label')).toBe('A');
-
-    await wrapper.get('[data-testid="notification-capsule-mark-all-read"]').trigger('click');
-    await nextTick();
-    expect(markAllAsRead).toHaveBeenCalled();
+    expect(firstItemAction.attributes('aria-label')).toBe('未读：A');
 
     wrapper.unmount();
   });
@@ -246,8 +302,10 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     const wrapper = mountPreview();
     await nextTick();
 
-    await wrapper.get('[data-testid="notification-capsule-view-all"]').trigger('click');
-    expect(wrapper.emitted('view-all')).toBeTruthy();
+    expect(wrapper.find('[data-testid="notification-capsule-view-all"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="notification-capsule-empty"]').text()).toContain(
+      '暂无待处理通知',
+    );
     wrapper.unmount();
   });
 
@@ -271,11 +329,69 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     ]);
     wrapper.unmount();
   });
+  it('blocks conflicting actions while marking read and restores retry after failure', async () => {
+    let reject!: (reason: Error) => void;
+    markAsRead.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    notificationsRef.value = [createNotification()];
+    const wrapper = mountPreview();
+    const item = wrapper.findComponent({ name: 'NotificationItem' });
+    item.vm.$emit('mark-read', 'n-1');
+    item.vm.$emit('click', notificationsRef.value[0]);
+    await nextTick();
+    expect(markAsRead).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('处理中');
+    reject(new Error('failed'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    item.vm.$emit('mark-read', 'n-1');
+    await nextTick();
+    expect(markAsRead).toHaveBeenCalledTimes(2);
+    expect(wrapper.emitted('navigate')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it.each([
+    { removed: 1, target: 'n-3' },
+    { removed: 2, target: 'n-2' },
+    { removed: 0, target: null },
+  ])('restores focus after removing row $removed to $target', async ({ removed, target }) => {
+    notificationsRef.value = (target ? ['n-1', 'n-2', 'n-3'] : ['n-1']).map((id) =>
+      createNotification({ id }),
+    );
+    const wrapper = mount(NotificationCapsulePreview, {
+      attachTo: document.body,
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+    });
+    try {
+      const id = notificationsRef.value[removed]!.id;
+      const button = wrapper.get(`[data-testid="notification-capsule-item-${id}"] button`);
+      (button.element as HTMLButtonElement).focus();
+      expect(document.activeElement).toBe(button.element);
+      notificationsRef.value = notificationsRef.value.filter((item) => item.id !== id);
+      await nextTick();
+      await nextTick();
+      if (target) {
+        expect(document.activeElement?.getAttribute('data-notification-id')).toBe(target);
+      } else {
+        expect(document.activeElement).toBe(wrapper.get('[tabindex="-1"]').element);
+      }
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('shows full attention count even when all visible reminders are read', async () => {
     notificationsRef.value = [createNotification({ isRead: true, needsAttention: true })];
     attentionCountRef.value = 25;
     const wrapper = mountPreview();
-    expect(wrapper.get('[data-testid="notification-capsule-attention-count"]').text()).toBe('25');
+    expect(wrapper.get('[data-testid="notification-capsule-attention-count"]').text()).toBe(
+      '待处理 25',
+    );
     expect(wrapper.find('[data-testid="notification-capsule-mark-all-read"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-testid^="notification-capsule-item-"]')).toHaveLength(1);
     wrapper.unmount();

@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +48,7 @@ function mountSchedule(
   runtime: ServerStateRuntime,
   pinia: ReturnType<typeof createTestPinia>,
   service: { getSchedulesByAccount: ReturnType<typeof vi.fn> },
+  resolveIdentityScope: () => string = () => 'identity-1',
 ) {
   let api!: ReturnType<typeof useSchedule>;
   const Host = defineComponent({
@@ -63,7 +64,7 @@ function mountSchedule(
       provide: {
         [SCHEDULE_SERVICE_KEY as symbol]: service,
         [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
-        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'identity-1',
+        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: resolveIdentityScope,
       },
     },
   });
@@ -181,6 +182,37 @@ describe('useScheduleCalendar shared owner cache', () => {
     await api.fetchCalendarEntries(start, end, { force: true });
     expect(service.getSchedulesByAccount).toHaveBeenCalledTimes(2);
     expect(api.calendarEntries.value[0]?.version).toBe(2);
+    wrapper.unmount();
+    runtime.dispose();
+  });
+
+  it('ignores a late response from the previous identity scope', async () => {
+    const runtime = createTestServerStateRuntime();
+    const scope = ref('identity-1');
+    let releaseStale!: () => void;
+    const service = {
+      getSchedulesByAccount: vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              releaseStale = () => resolve(ok([scheduleEntry()]));
+            }),
+        )
+        .mockResolvedValueOnce(ok([{ ...scheduleEntry(), id: 'schedule-2', title: 'Identity 2' }])),
+    };
+    const { wrapper, api } = mountSchedule(runtime, createTestPinia(), service, () => scope.value);
+    const start = Date.UTC(2026, 8, 28);
+    const end = Date.UTC(2026, 8, 29);
+
+    const staleRead = api.fetchCalendarEntries(start, end);
+    scope.value = 'identity-2';
+    const freshEntries = await api.fetchCalendarEntries(start, end);
+    expect(freshEntries.map((entry) => entry.id)).toEqual(['schedule-2']);
+
+    releaseStale();
+    await expect(staleRead).resolves.toEqual([]);
+    expect(api.calendarEntries.value.map((entry) => entry.id)).toEqual(['schedule-2']);
     wrapper.unmount();
     runtime.dispose();
   });

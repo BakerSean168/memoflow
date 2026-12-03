@@ -1,88 +1,75 @@
 <template>
   <CapsulePreviewShell
-    max-height="30rem"
+    max-height="40rem"
     data-testid="notification-capsule-preview"
     data-capsule-workspace="notification"
   >
     <CapsulePreviewHeader :title="t('notification.drawer.title')">
       <template #badge>
         <span
-          v-if="attentionCount > 0"
           class="rounded-full bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-primary"
           data-testid="notification-capsule-attention-count"
         >
-          {{ attentionCount }}
+          待处理 {{ !identityInfo && attentionQuery.isSuccess.value ? attentionCount : '—' }}
         </span>
-      </template>
-      <template #actions>
-        <Button
-          v-if="hasUnread"
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="h-7 px-2 text-[11px]"
-          data-testid="notification-capsule-mark-all-read"
-          :disabled="isMarkingAll"
-          @click="handleMarkAllRead"
-        >
-          {{ t('notification.action.markAllRead') }}
-        </Button>
       </template>
     </CapsulePreviewHeader>
 
-    <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading">
-      <div v-for="i in 3" :key="i" class="space-y-1">
-        <div class="h-3 w-3/4 animate-pulse rounded bg-muted" />
-        <div class="h-2.5 w-1/2 animate-pulse rounded bg-muted" />
-      </div>
-    </CapsulePreviewState>
-
-    <CapsulePreviewState
-      v-else-if="recentItems.length === 0"
-      kind="empty"
-      data-testid="notification-capsule-empty"
-    >
-      <p class="text-[11px] text-muted-foreground">
-        {{ t('notification.empty') }}
+    <CapsulePreviewState v-if="identityInfo" kind="info">{{ identityInfo }}</CapsulePreviewState>
+    <template v-else>
+      <p ref="focusFallback" tabindex="-1" class="text-xs text-muted-foreground">最近 8 条待处理</p>
+      <p v-if="busy" role="status">处理中</p>
+      <p v-if="attentionQuery.isError.value" class="text-xs" role="status">
+        计数暂不可用 <Button type="button" @click="attentionQuery.refetch()">重试</Button>
       </p>
-    </CapsulePreviewState>
+      <p v-if="isFetching && query.data.value !== undefined" role="status" class="text-xs">
+        更新中
+      </p>
+      <p v-if="isError" role="alert" class="text-xs">
+        {{ query.data.value !== undefined ? '更新失败' : '通知暂不可用' }}
+        <Button type="button" @click="refetch()">重试</Button>
+      </p>
+      <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading">
+        <div v-for="i in 4" :key="i" class="space-y-1">
+          <div class="h-3 w-3/4 animate-pulse rounded bg-muted" />
+          <div class="h-2.5 w-1/2 animate-pulse rounded bg-muted" />
+        </div>
+      </CapsulePreviewState>
 
-    <ul
-      v-else
-      class="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
-      data-testid="notification-capsule-list"
-    >
-      <li
-        v-for="item in recentItems"
-        :key="item.id"
-        class="relative rounded-lg"
-        :data-testid="`notification-capsule-item-${item.id}`"
-        :data-read-state="item.isRead ? 'read' : 'unread'"
+      <CapsulePreviewState
+        v-else-if="recentItems.length === 0 && query.data.value !== undefined"
+        kind="empty"
+        data-testid="notification-capsule-empty"
       >
-        <NotificationItem
-          :notification="item"
-          density="compact"
-          :test-id-prefix="`notification-capsule-action-${item.id}`"
-          :actions-test-id="`notification-capsule-actions-${item.id}`"
-          @click="handleItemClick"
-          @mark-read="markAsRead.mutateAsync($event)"
-          @execute-action="handleExecuteAction(item, $event.actionKey, $event.snoozeDurationMs)"
-        />
-      </li>
-    </ul>
+        <p class="text-[11px] text-muted-foreground">暂无待处理通知</p>
+      </CapsulePreviewState>
 
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
-        data-testid="notification-capsule-view-all"
-        @click="$emit('view-all')"
+      <ul
+        v-else-if="recentItems.length > 0"
+        class="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+        data-testid="notification-capsule-list"
       >
-        {{ t('notification.drawer.viewAll') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
+        <li
+          v-for="item in recentItems"
+          :key="item.id"
+          class="relative rounded-lg"
+          :data-testid="`notification-capsule-item-${item.id}`"
+          :inert="busy || undefined"
+          :aria-busy="busy"
+          :data-read-state="item.isRead ? 'read' : 'unread'"
+        >
+          <NotificationItem
+            :notification="item"
+            density="compact"
+            :test-id-prefix="`notification-capsule-action-${item.id}`"
+            :actions-test-id="`notification-capsule-actions-${item.id}`"
+            @click="handleItemClick"
+            @mark-read="handleMarkRead"
+            @execute-action="handleExecuteAction(item, $event.actionKey, $event.snoozeDurationMs)"
+          />
+        </li>
+      </ul>
+    </template>
   </CapsulePreviewShell>
 </template>
 
@@ -95,57 +82,103 @@
  * 不再覆盖共享 list；unread 与 Shell/页面共享同一 key。组件不做 imperative mount refresh，
  * mutation 成功后由 invalidation 收敛。
  */
+import { Button } from '@memoflow/ui-vue-shadcn';
 import NotificationItem from './NotificationItem.vue';
-import { computed } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
+import { computed, ref, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { ArrowRight } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
 import { notificationUiHost } from '../notification-ui-host';
 import { resolveNotificationDestination } from '../notification-destination';
 import { useNotificationListQuery } from '../composables/useNotificationListQuery';
 import { useNotificationAttentionQuery } from '../composables/useNotificationAttentionQuery';
-import { useNotificationUnreadQuery } from '../composables/useNotificationUnreadQuery';
 import { useNotificationMutations } from '../composables/useNotificationMutations';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 
-const RECENT_LIMIT = 5;
+const RECENT_LIMIT = 8;
 
-const CapsulePreviewFooter = notificationUiHost.components.CapsulePreviewFooter;
 const CapsulePreviewHeader = notificationUiHost.components.CapsulePreviewHeader;
 const CapsulePreviewShell = notificationUiHost.components.CapsulePreviewShell;
 const CapsulePreviewState = notificationUiHost.components.CapsulePreviewState;
 
 const emit = defineEmits<{
-  'view-all': [];
   navigate: [destination: { path: string; query?: Record<string, string> }];
 }>();
 
 const { t } = useI18n();
-const { notifications, isLoading } = useNotificationListQuery({
+const { notifications, isLoading, isFetching, isError, refetch, query } = useNotificationListQuery({
   page: 1,
   limit: RECENT_LIMIT,
   filter: 'attention',
+  archiveState: 'active',
 });
-const { hasUnread } = useNotificationUnreadQuery();
-const { attentionCount } = useNotificationAttentionQuery();
-const { markAsRead, markAllAsRead, executeAction } = useNotificationMutations();
+const { attentionCount, query: attentionQuery } = useNotificationAttentionQuery();
+const { markAsRead, executeAction } = useNotificationMutations();
 
-const isMarkingAll = computed(() => markAllAsRead.isPending.value);
+const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();
+const identityScope = computed(() => resolveIdentityScope());
+const identityInfo = computed(() => {
+  if (!identityScope.value) return '登录后查看通知';
+  const code = String((query.error?.value as { code?: string } | null)?.code ?? '');
+  return ['UNAUTHORIZED', 'FORBIDDEN', 'EAG_UNAUTHORIZED', 'EAG_FORBIDDEN'].includes(code)
+    ? '暂无查看权限'
+    : '';
+});
+const queryClient = useQueryClient();
+watch(
+  [identityScope, identityInfo],
+  ([scope, info], previous) => {
+    const oldScope = previous?.[0];
+    if (oldScope && oldScope !== scope) {
+      queryClient.removeQueries({
+        queryKey: notificationUiHost.notificationQueryKeys.identity(oldScope),
+      });
+    }
+    if (info) {
+      queryClient.removeQueries({
+        queryKey: notificationUiHost.notificationQueryKeys.all,
+        predicate: (entry) => !scope || entry.queryKey[2] === scope,
+      });
+    }
+  },
+  { immediate: true, flush: 'sync' },
+);
+const recentItems = computed(() =>
+  identityInfo.value ? [] : notifications.value.slice(0, RECENT_LIMIT),
+);
 
-const recentItems = computed(() => notifications.value.slice(0, RECENT_LIMIT));
-
-async function handleMarkAllRead() {
-  if (!hasUnread.value || isMarkingAll.value) return;
-  await markAllAsRead.mutateAsync();
-  toast.success(t('notification.toast.allMarkedRead'));
-}
+const busy = ref(false);
+const focusFallback = ref<HTMLElement>();
+watch(
+  recentItems,
+  async (items, previous) => {
+    const active = document.activeElement as HTMLElement | null;
+    const row = active?.closest('[data-read-state][data-testid^="notification-capsule-item-"]');
+    const index = previous.findIndex(
+      (item) => row?.getAttribute('data-testid') === `notification-capsule-item-${item.id}`,
+    );
+    if (index < 0 || items.some((item) => item.id === previous[index]?.id)) return;
+    await nextTick();
+    const target = items[Math.min(index, items.length - 1)];
+    const buttons =
+      focusFallback.value?.parentElement?.querySelectorAll<HTMLButtonElement>(
+        '[data-notification-id]',
+      );
+    const button = Array.from(buttons ?? []).find(
+      (node) => node.dataset.notificationId === target?.id,
+    );
+    (button ?? focusFallback.value)?.focus();
+  },
+  { flush: 'pre' },
+);
 
 async function handleExecuteAction(
   item: NotificationClientDTO,
   actionKey: string,
   snoozeDurationMs?: number,
 ) {
+  if (busy.value) return;
+  busy.value = true;
   try {
     const result = await executeAction.mutateAsync({
       notificationId: item.id,
@@ -165,17 +198,39 @@ async function handleExecuteAction(
     }
   } catch {
     // useNotificationMutations owns translated error reporting.
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function handleMarkRead(id: string) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await markAsRead.mutateAsync(id);
+  } catch {
+    // The mutation reports the translated error and leaves the item retryable.
+  } finally {
+    busy.value = false;
   }
 }
 
 async function handleItemClick(item: NotificationClientDTO) {
-  if (!item.isRead) {
-    await markAsRead.mutateAsync(item.id);
-  }
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    if (!item.isRead) {
+      await markAsRead.mutateAsync(item.id);
+    }
 
-  const destination = resolveNotificationDestination(item);
-  if (destination.path !== '/notifications') {
-    emit('navigate', destination);
+    const destination = resolveNotificationDestination(item);
+    if (destination.path !== '/notifications') {
+      emit('navigate', destination);
+    }
+  } catch {
+    // A failed read must not navigate away from the retained notification.
+  } finally {
+    busy.value = false;
   }
 }
 </script>

@@ -14,7 +14,7 @@
       :data-notification-type="notification.type"
       :data-density="density === 'compact' ? 'compact' : 'normal'"
       class="col-start-1 row-start-1 flex w-full min-w-0 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      :aria-label="notification.title"
+      :aria-label="notification.isRead ? notification.title : `未读：${notification.title}`"
       @click="$emit('click', notification)"
     >
       <span class="mt-2 flex w-2 shrink-0 justify-center" aria-hidden="true">
@@ -38,8 +38,8 @@
               !notification.isRead
                 ? 'font-semibold text-foreground'
                 : emphasized
-                  ? 'font-medium text-foreground'
-                  : 'font-medium text-muted-foreground',
+                  ? 'font-normal text-foreground'
+                  : 'font-normal text-muted-foreground',
             ]"
             >{{ notification.title }}</span
           >
@@ -78,7 +78,7 @@
             t('notification.item.remindAt', { time: reminderTime })
           }}</span>
           <span v-else-if="pending" class="text-primary">{{
-            t('notification.filter.attention')
+            notification.isRead ? '已读仍待处理' : t('notification.filter.attention')
           }}</span>
           <span
             v-if="hasExternalDestination && density !== 'compact'"
