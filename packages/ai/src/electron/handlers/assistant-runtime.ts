@@ -10,7 +10,6 @@ import {
   AssistantAttentionListResponseSchema,
   AssistantAttentionAckRequestSchema,
   AssistantAttentionAckResponseSchema,
-  AssistantRuntimeApprovalResultSchema,
   AssistantRuntimeToolAnswerCommandSchema,
   AssistantRuntimeToolAnswerResultSchema,
   AssistantRuntimeCancelResultSchema,
@@ -19,8 +18,6 @@ import {
   AssistantRuntimeEventSchema,
   AssistantRuntimeHistoryClientRequestSchema,
   AssistantRuntimeHistoryViewSchema,
-  AIRuntimeUsageQueryClientRequestSchema,
-  AIRuntimeUsageSummarySchema,
   WorkspaceStreamRequestSchema,
   WorkspaceStreamAckSchema,
   WorkspaceStreamStopSchema,
@@ -217,9 +214,7 @@ export function registerAssistantRuntimeHandlers(
 
       const messageCommand = parsed.data;
       const runtime =
-        messageCommand.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : aiModule.mastraRuntime;
+        messageCommand.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -245,18 +240,13 @@ export function registerAssistantRuntimeHandlers(
         try {
           for await (const runtimeEvent of runtime.dispatchMessage({
             identityId: requestContext.identityId,
-            context: requestContext,
             conversationId: messageCommand.conversationId,
             content: messageCommand.content,
-            providerId: messageCommand.providerId,
             modelId: messageCommand.modelId,
-            agentInstanceId: messageCommand.agentInstanceId,
-            conversationBusinessPreset: messageCommand.conversationBusinessPreset,
             permissionMode: messageCommand.permissionMode,
             ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
               ? { modelOptions: messageCommand.nativeModelOptions }
               : {}),
-            locale: messageCommand.locale,
             attachments: messageCommand.attachments,
             selectedEntities: messageCommand.selectedEntities,
             signal: abortController.signal,
@@ -296,8 +286,6 @@ export function registerAssistantRuntimeHandlers(
   installed.push(AIChannels.RUNTIME_ASSISTANT_START);
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_ANSWER, async (_, command) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
-      if (!aiModule.mastraRuntime)
-        return fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' });
       const parsed = AssistantRuntimeToolAnswerCommandSchema.safeParse(command);
       if (!parsed.success)
         return fail({ code: 'VALIDATION_ERROR', message: 'Invalid ask-user response' });
@@ -309,10 +297,7 @@ export function registerAssistantRuntimeHandlers(
                   identityId: requestContext.identityId,
                   command: parsed.data,
                 })) ?? false)
-              : await aiModule.mastraRuntime.answerToolSuspension({
-                  context: requestContext,
-                  command: parsed.data,
-                }),
+              : false,
         }),
       );
     }),
@@ -320,8 +305,6 @@ export function registerAssistantRuntimeHandlers(
   installed.push(AIChannels.RUNTIME_ASSISTANT_ANSWER);
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_ASK_USER_PENDING, async (_, request) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
-      if (!aiModule.mastraRuntime)
-        return fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' });
       const parsed = AssistantRuntimeHistoryClientRequestSchema.safeParse(request);
       if (!parsed.success)
         return fail({ code: 'VALIDATION_ERROR', message: 'Invalid conversation reference' });
@@ -331,19 +314,14 @@ export function registerAssistantRuntimeHandlers(
               identityId: requestContext.identityId,
               conversationId: parsed.data.conversationId,
             })) ?? [])
-          : await aiModule.mastraRuntime.listAskUserSuspensions({
-              identityId: requestContext.identityId,
-              conversationId: parsed.data.conversationId,
-            }),
+          : [],
       );
     }),
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_ASK_USER_PENDING);
 
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_APPROVAL, async (_, command) =>
-    withAuthenticatedValue(ctx, async (requestContext) => {
-      if (!aiModule.mastraRuntime)
-        return fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' });
+    withAuthenticatedValue(ctx, async () => {
       const parsed = AssistantRuntimeApprovalCommandSchema.safeParse(command);
       if (!parsed.success)
         return fail({
@@ -351,11 +329,8 @@ export function registerAssistantRuntimeHandlers(
           message: 'Invalid runtime assistant approval command',
           details: formatZodErrors(parsed.error.issues),
         });
-      const accepted = await aiModule.mastraRuntime.decideToolApproval({
-        context: requestContext,
-        command: parsed.data,
-      });
-      return ok(AssistantRuntimeApprovalResultSchema.parse({ accepted }));
+      // Native Agent approvals travel through the Local Agent response channel.
+      return fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' });
     }),
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_APPROVAL);
@@ -378,9 +353,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : aiModule.mastraRuntime;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -405,9 +378,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : aiModule.mastraRuntime;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -455,9 +426,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : aiModule.mastraRuntime;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -550,41 +519,10 @@ export function registerAssistantRuntimeHandlers(
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_ATTENTION_ACK);
 
-  ipcMain.handle(AIChannels.RUNTIME_USAGE_GET, async (_, request) =>
-    withAuthenticatedValue(ctx, async (requestContext) => {
-      if (!aiModule.mastraRuntime) {
-        return fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' });
-      }
-      const parsed = AIRuntimeUsageQueryClientRequestSchema.safeParse(request);
-      if (!parsed.success) {
-        return fail({
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid runtime usage request',
-          details: formatZodErrors(parsed.error.issues),
-        });
-      }
-      try {
-        const summary = AIRuntimeUsageSummarySchema.parse(
-          await aiModule.mastraRuntime.summarizeUsage({
-            identityId: requestContext.identityId,
-            ...(parsed.data.conversationId ? { conversationId: parsed.data.conversationId } : {}),
-            ...(parsed.data.runId ? { runId: parsed.data.runId } : {}),
-          }),
-        );
-        return ok(summary);
-      } catch (error) {
-        const failure = toAITransportFailure(error, {
-          fallbackCode: 'AI_RUNTIME_ERROR',
-          fallbackMessage: 'AI runtime request failed',
-        });
-        return fail({
-          code: failure.code,
-          message: failure.message,
-          context: failure.context,
-          failure: failure.failure,
-        });
-      }
-    }),
+  ipcMain.handle(AIChannels.RUNTIME_USAGE_GET, async (_, _request) =>
+    withAuthenticatedValue(ctx, async () =>
+      fail({ code: 'SERVICE_UNAVAILABLE', message: 'AI runtime unavailable' }),
+    ),
   );
   installed.push(AIChannels.RUNTIME_USAGE_GET);
 }

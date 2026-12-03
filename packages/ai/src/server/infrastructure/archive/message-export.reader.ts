@@ -1,35 +1,21 @@
-import type { ArchiveManifest } from '@memoflow/data-portability-contracts';
 import {
   computeArchiveManifest,
   computeThreadManifestEntry,
   type ArchiveLineV1,
   type ArchiveMessageLineV1,
 } from '@memoflow/ai-contracts/portable-messages-archive';
-import type { AiMessageStore } from './message-store.prisma';
+import type { AiMessageStore } from './message-store';
 
-export interface AiMessageArchiveView {
-  readonly manifest: ArchiveManifest;
-  /** Thread line followed by that thread's message lines, refs sorted. */
-  readonly lines: readonly ArchiveLineV1[];
-  readonly threadIds: readonly string[];
-}
-
-export interface AiMessageArchiveReadOptions {
-  /**
-   * `auto` is the export path; `readback` is the commit-time L3 path and fails
-   * unless at least one imported conversation reference is bound.
-   */
-  readonly mode?: 'auto' | 'readback';
-  readonly resolveExportReference: (threadId: string) => string;
-  readonly isImportedThread: (threadId: string, ref: string) => boolean;
-}
-
-export interface AiMessageExportReader {
-  readArchive(
-    identityId: string,
-    options: AiMessageArchiveReadOptions,
-  ): Promise<AiMessageArchiveView>;
-}
+import type {
+  AiMessageArchiveView,
+  AiMessageArchiveReadOptions,
+  AiMessageExportReader,
+} from '../../application/ports/ai-message-archive.port';
+export type {
+  AiMessageArchiveView,
+  AiMessageArchiveReadOptions,
+  AiMessageExportReader,
+} from '../../application/ports/ai-message-archive.port';
 
 export function createAiMessageExportReader(store: AiMessageStore): AiMessageExportReader {
   return {

@@ -368,9 +368,6 @@ export function useAIModelSelection(options: UseAIModelSelectionOptions) {
             snapshot?.instances.some(
               (instance) => instance.instanceId === instanceId && instance.enabled,
             ) &&
-            snapshot.bindings.some(
-              (binding) => binding.instanceId === instanceId && binding.connectionId === providerId,
-            ) &&
             (catalog === undefined || catalog.models.some((model) => model.modelId === modelId));
           selectedAgentId.value = pending ? instanceId : (selection?.agentInstanceId ?? '');
           if (!pending && selection?.providerId && selection.modelId) {

@@ -6,16 +6,17 @@ import type {
   AIWorkflowStartClientRequest,
 } from '@memoflow/ai-contracts';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
-import type { GoalWorkflowEventSource } from '../../application/ports/goal-workflow-events.port';
+import type { GoalWorkflowEventSource } from './goal-workflow-events.port';
 
 /**
  * Stable MemoFlow workflow runtime seam.
  *
- * Mastra workflow implementations stay behind this port so HTTP/IPC transports
+ * Durable workflow implementations stay behind this port so HTTP/IPC transports
  * never depend on framework-private snapshots, run handles, or suspend payloads.
+ * The BYOA-only runtime composes no implementation, so transports fail closed.
  */
 export type ExternalTaskApply = (
-  input: import('../workflows/task-plan-mutation.port').ApplyTaskPlanInput,
+  input: import('./task-plan-mutation.port').ApplyTaskPlanInput,
 ) => Promise<import('@memoflow/ai-contracts').TaskPlanExecutionReceipt>;
 
 export interface ExternalWorkflowInvocation {

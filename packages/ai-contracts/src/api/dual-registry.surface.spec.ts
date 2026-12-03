@@ -18,8 +18,12 @@ import { describe, expect, it } from 'vitest';
       resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
       'utf8',
     );
-    const runtimeRoutes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-runtime.routes.ts'),
+    const streamRoutes = readFileSync(
+      resolve(apiDir, '../../../ai/src/api/routes/ai-assistant-stream.routes.ts'),
+      'utf8',
+    );
+    const runtimeHandlers = readFileSync(
+      resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
       'utf8',
     );
 
@@ -38,8 +42,9 @@ import { describe, expect, it } from 'vitest';
     it('keeps runtime message history behind AssistantRuntimeHistoryView', () => {
       expect(chatRoutes).toContain('ConversationListResSchema');
       expect(chatRoutes).not.toContain('MessageListResSchema');
-      expect(runtimeRoutes).toContain('AssistantRuntimeHistoryViewSchema');
-      expect(runtimeRoutes).toContain("router.post('/assistant/history'");
+      // The BYOA cutover moved HTTP history to fail closed; Desktop IPC still owns the view.
+      expect(streamRoutes).toContain("'/assistant/history'");
+      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
     });
   });
 }
@@ -216,7 +221,7 @@ import { describe, expect, it } from 'vitest';
       expect(note).not.toMatch(/export interface CreateKnowledgeNoteRes\b/);
     });
 
-    it('OpenAPI AI routes reference the shared response schemas', () => {
+    it('AI transports reference the shared response schemas', () => {
       const chatRoutes = readFileSync(
         resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
         'utf8',
@@ -233,13 +238,14 @@ import { describe, expect, it } from 'vitest';
         resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
         'utf8',
       );
-      const runtimeRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-runtime.routes.ts'),
+      const runtimeHandlers = readFileSync(
+        resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
         'utf8',
       );
 
       expect(chatRoutes).not.toContain('SendMessageResSchema');
-      expect(runtimeRoutes).toContain('AssistantRuntimeHistoryViewSchema');
+      // Desktop IPC is the remaining consumer of the runtime history view schema.
+      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
       expect(providerRoutes).toContain('ListAIProviderConfigsResSchema');
       expect(analyticsRoutes).toContain('QueryAnalyticsResSchema');
       expect(knowledgeRoutes).toContain('QueryKnowledgeResSchema');

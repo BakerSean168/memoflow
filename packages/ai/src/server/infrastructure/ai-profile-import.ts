@@ -7,8 +7,8 @@ import {
 } from '../application/ai-conversation-messages-portability';
 import { createAIConversationPortableCapability } from '../application/ai-conversation-portability';
 import { AIConversationPrismaRepository } from './adapters/prisma/ai-conversation-prisma.repository';
-import { createAiMessageExportReader } from '../mastra/runtime/message-export.reader';
-import { createAiMessageImportPort } from '../mastra/runtime/message-import.port';
+import { createAiMessageExportReader } from './archive/message-export.reader';
+import { createAiMessageImportPort } from './archive/message-import.port';
 
 export function createAiPrismaPortableCapability(tx: Prisma.TransactionClient) {
   return createAIConversationPortableCapability(new AIConversationPrismaRepository(tx));

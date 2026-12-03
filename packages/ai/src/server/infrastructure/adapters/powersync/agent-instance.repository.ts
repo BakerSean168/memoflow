@@ -8,7 +8,6 @@ import {
   AgentInstanceSchema,
   AgentInstanceModelBindingSchema,
   type AgentInstance,
-  type AgentInstanceModelBinding,
   type AgentRegistrySnapshot,
   type LocalAgentConnection,
 } from '@memoflow/ai-contracts';
@@ -33,6 +32,10 @@ function key(owner: string, id: string, extra = ''): string {
     .update(JSON.stringify([owner, id, extra]))
     .digest('hex');
 }
+/** Rows written by the retired built-in runtime stay historical, never executable. */
+function isRetiredBuiltinDriver(driver: string): boolean {
+  return driver === 'mastra';
+}
 function fromLegacy(connection: LocalAgentConnection): AgentInstance {
   return AgentInstanceSchema.parse({
     instanceId:
@@ -56,7 +59,7 @@ function fromLegacy(connection: LocalAgentConnection): AgentInstance {
   });
 }
 
-/** Owner-bound Profile-local Registry; legacy native UUIDs remain usable by old conversations. */
+/** Owner-bound Profile-local Registry for external Agents; legacy native UUIDs remain usable by old conversations. */
 export class AgentInstancePowerSyncRepository implements IAgentInstanceRepository {
   private readonly local: LocalAgentRepository;
   constructor(private readonly db: IElectronDatabase) {
@@ -74,7 +77,12 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       ),
       this.local.listConnections(owner),
     ]);
-    const instances = rows.map((row) => AgentInstanceSchema.parse(JSON.parse(recordRow(row))));
+    const instances = rows
+      .map((row) => JSON.parse(recordRow(row)) as { driver?: string })
+      .filter(
+        (record) => typeof record.driver !== 'string' || !isRetiredBuiltinDriver(record.driver),
+      )
+      .map((record) => AgentInstanceSchema.parse(record));
     // Persist the mapping, not a second native configuration. Removing a competing
     // default later must never change another connection's published identity.
     if (legacy.length) {
@@ -323,73 +331,6 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         [owner, connectionId],
       ),
     );
-  }
-  async bind(
-    owner: string,
-    instance: AgentInstance,
-    expectedRevision: number,
-    binding: AgentInstanceModelBinding,
-    remove: boolean,
-    verifiedProviderVersion?: number,
-  ): Promise<AgentInstance> {
-    const next = AgentInstanceSchema.parse(instance);
-    return this.db.writeTransaction(async (tx) => {
-      const prior = await this.getSaved(tx, owner, next.instanceId);
-      if (!prior && expectedRevision !== 0) throw new AgentRegistryError('NOT_FOUND');
-      if (prior && prior.revision !== expectedRevision) throw new AgentRegistryError('CONFLICT');
-      if (!remove) {
-        const connection = await tx.getOptional<{
-          default_model: string | null;
-          available_models: string | null;
-          version: number;
-        }>(
-          'SELECT default_model, available_models, version FROM ai_provider_configs WHERE id = ? AND identity_id = ? AND deleted_at IS NULL AND is_active = 1',
-          [binding.connectionId, owner],
-        );
-        if (!connection) throw new AgentRegistryError('NOT_FOUND');
-        if (verifiedProviderVersion !== undefined && connection.version !== verifiedProviderVersion)
-          throw new AgentRegistryError('CONFLICT');
-        const models: Array<{ id: string }> = connection.available_models
-          ? JSON.parse(connection.available_models)
-          : [];
-        if (
-          verifiedProviderVersion === undefined &&
-          binding.modelId !== connection.default_model &&
-          !models.some((model) => model.id === binding.modelId)
-        )
-          throw new AgentRegistryError('VALIDATION_ERROR');
-      }
-      if (prior) {
-        await tx.execute(
-          'UPDATE ai_agent_instances SET record_json = ? WHERE id = ? AND identity_id = ?',
-          [JSON.stringify(next), key(owner, next.instanceId), owner],
-        );
-      } else {
-        await tx.execute(
-          'INSERT INTO ai_agent_instances (id, identity_id, record_json) VALUES (?, ?, ?)',
-          [key(owner, next.instanceId), owner, JSON.stringify(next)],
-        );
-      }
-      if (remove) {
-        await tx.execute(
-          'DELETE FROM ai_agent_instance_bindings WHERE id = ? AND identity_id = ?',
-          [key(owner, binding.instanceId, binding.connectionId), owner],
-        );
-      } else {
-        const parsed = AgentInstanceModelBindingSchema.parse(binding);
-        await tx.execute(
-          'INSERT OR REPLACE INTO ai_agent_instance_bindings (id, identity_id, instance_id, connection_id, record_json) VALUES (?, ?, ?, ?, ?)',
-          [
-            key(owner, parsed.instanceId, parsed.connectionId),
-            owner,
-            parsed.instanceId,
-            parsed.connectionId,
-            JSON.stringify(parsed),
-          ],
-        );
-      }
-      return next;
-    });
   }
   private async getSaved(
     tx: IElectronDatabaseTransaction,

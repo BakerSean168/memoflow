@@ -13,24 +13,6 @@ vi.mock('@memoflow/ai', async (importOriginal) => {
     }),
     createAIModule: vi.fn(),
     createAIPrismaRepositories: vi.fn(),
-    createMastraStorage: vi.fn(() => ({ tag: 'mastra-storage' })),
-    ConversationShellSource: vi.fn(function ConversationShellSourceMock() {
-      return { tag: 'conversation-shell-source' };
-    }),
-    KnowledgeCapturePersistenceAdapter: vi.fn(function KnowledgeCapturePersistenceAdapterMock(
-      persistence: unknown,
-    ) {
-      return { tag: 'knowledge-capture-mutation', persistence };
-    }),
-    MastraModelResolver: vi.fn(function MastraModelResolverMock() {
-      return { tag: 'mastra-model-resolver' };
-    }),
-    ProviderWebResearchAdapter: vi.fn(function ProviderWebResearchAdapterMock(...args: unknown[]) {
-      return { tag: 'web-research', args };
-    }),
-    MastraAIRuntime: vi.fn(function MastraAIRuntimeMock(input: unknown) {
-      return { tag: 'mastra-runtime', input };
-    }),
   };
 });
 
@@ -39,71 +21,12 @@ vi.mock('@memoflow/ai/api', async (importOriginal) => {
   return { ...actual, createAIApiModule: vi.fn() };
 });
 
-vi.mock('../modules/ai/repository-knowledge-source.adapter', () => ({
-  RepositoryKnowledgeSourceAdapter: vi.fn(function RepositoryKnowledgeSourceAdapterMock(
-    ...args: unknown[]
-  ) {
-    return { tag: 'knowledge-source', args };
-  }),
-}));
-vi.mock('../modules/ai/controlled-analytics-read.adapter', () => ({
-  ControlledAnalyticsReadAdapter: vi.fn(function ControlledAnalyticsReadAdapterMock(db: unknown) {
-    return { tag: 'analytics-read', db };
-  }),
-}));
-vi.mock('../modules/ai/goal-plan-mutation.adapter', () => ({
-  GoalPlanMutationAdapter: vi.fn(function GoalPlanMutationAdapterMock(...args: unknown[]) {
-    return { tag: 'goal-plan-mutation', args };
-  }),
-}));
-vi.mock('../modules/ai/task-plan-mutation.adapter', () => ({
-  TaskPlanMutationAdapter: vi.fn(function TaskPlanMutationAdapterMock(task: unknown) {
-    return { tag: 'task-plan-mutation', task };
-  }),
-}));
-vi.mock('../modules/ai/routine-command.adapter', () => ({
-  RoutineAICommandAdapter: vi.fn(function RoutineAICommandAdapterMock(...args: unknown[]) {
-    return { tag: 'routine-command', args };
-  }),
-}));
-vi.mock('../modules/ai/planner-read.adapter', () => ({
-  PlannerAIReadAdapter: vi.fn(function PlannerAIReadAdapterMock(...args: unknown[]) {
-    return { tag: 'planner-read', args };
-  }),
-}));
-vi.mock('../modules/ai/notification-read.adapter', () => ({
-  NotificationAIReadAdapter: vi.fn(function NotificationAIReadAdapterMock(inbox: unknown) {
-    return { tag: 'notification-read', inbox };
-  }),
-}));
-vi.mock('../modules/ai/selected-entity-context-read.adapter', () => ({
-  SelectedEntityContextAIReadAdapter: vi.fn(function SelectedEntityContextAIReadAdapterMock(
-    ...args: unknown[]
-  ) {
-    return { tag: 'selected-entity-context-read', args };
-  }),
-}));
-
 import {
   AIEvaluationReportFileAdapter,
   createAIModule,
   createAIPrismaRepositories,
-  createMastraStorage,
-  ConversationShellSource,
-  KnowledgeCapturePersistenceAdapter,
-  MastraAIRuntime,
-  MastraModelResolver,
-  ProviderWebResearchAdapter,
 } from '@memoflow/ai';
 import { createAIApiModule } from '@memoflow/ai/api';
-import { ControlledAnalyticsReadAdapter } from '../modules/ai/controlled-analytics-read.adapter';
-import { GoalPlanMutationAdapter } from '../modules/ai/goal-plan-mutation.adapter';
-import { RepositoryKnowledgeSourceAdapter } from '../modules/ai/repository-knowledge-source.adapter';
-import { TaskPlanMutationAdapter } from '../modules/ai/task-plan-mutation.adapter';
-import { RoutineAICommandAdapter } from '../modules/ai/routine-command.adapter';
-import { PlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
-import { NotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
-import { SelectedEntityContextAIReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
 import { composeAI } from './compose-ai';
 
 const fakeDb = { tag: 'fake-db' } as unknown as PrismaClient;
@@ -126,10 +49,6 @@ const labelService = { tag: 'label-service' } as never;
 const goalKnowledgeService = { tag: 'goal-knowledge-service' } as never;
 const knowledgeDocumentRefResolver = { tag: 'knowledge-ref-resolver' } as never;
 const repositoryStorageBaseDir = '/tmp/memoflow-ai-compose-test';
-const mastraStorage = {
-  kind: 'postgres' as const,
-  connectionString: 'postgresql://memoflow:test@127.0.0.1:5432/memoflow_test',
-};
 const dependencies = {
   db: fakeDb,
   repositoryApiPort,
@@ -145,7 +64,6 @@ const dependencies = {
   labelService,
   goalKnowledgeService,
   knowledgeDocumentRefResolver,
-  mastraStorage,
 };
 
 const repositories = {
@@ -167,7 +85,6 @@ beforeEach(() => {
     assistantConversation: {},
     knowledge: {},
     evaluationOperations: {},
-    mastraRuntime: null,
     workflowRuntime: null,
     start: vi.fn(),
     dispose: vi.fn(),
@@ -177,20 +94,14 @@ beforeEach(() => {
     register: vi.fn(),
     destroy: vi.fn(),
   });
+  expect(AIEvaluationReportFileAdapter).toBeDefined();
 });
 
-describe('API composeAI Web unavailable ownership', () => {
-  it('does not provision Mastra storage or runtime sessions for Web', () => {
-    composeAI(dependencies);
-
-    expect(createAIPrismaRepositories).toHaveBeenCalledWith(fakeDb);
-    expect(MastraAIRuntime).not.toHaveBeenCalled();
-    expect(createMastraStorage).not.toHaveBeenCalled();
-  });
-
+describe('API composeAI BYOA-only ownership', () => {
   it('passes the canonical repositories and host capability ports into one transport-neutral AI module', () => {
     composeAI(dependencies);
 
+    expect(createAIPrismaRepositories).toHaveBeenCalledWith(fakeDb);
     const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
     expect(moduleInput.conversationRepository).toBe(repositories.conversationRepository);
     expect(moduleInput.providerConfigRepository).toBe(repositories.providerConfigRepository);
@@ -200,25 +111,26 @@ describe('API composeAI Web unavailable ownership', () => {
     expect(moduleInput.knowledgeNotePersistence).toBeUndefined();
   });
 
-  it('omits execution runtimes and binds the module instance to HTTP', () => {
+  it('composes no execution runtime on the Web host', () => {
     composeAI(dependencies);
 
-    const runtime = undefined;
-    const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
-    expect(moduleInput.mastraRuntime).toBe(runtime);
-    expect(moduleInput.workflowRuntime).toBe(runtime);
+    const moduleInput = vi.mocked(createAIModule).mock.calls[0][0] as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(moduleInput.workflowRuntime).toBeUndefined();
+    expect(moduleInput).not.toHaveProperty('mastraRuntime');
+    expect(moduleInput).not.toHaveProperty('mastraStorage');
 
-    const instance = vi.mocked(createAIModule).mock.results[0].value;
+    const instance = vi.mocked(createAIModule).mock.results[0]!.value;
     expect(createAIApiModule).toHaveBeenCalledTimes(1);
     expect(createAIApiModule).toHaveBeenCalledWith({ instance });
   });
 
   it('exposes the assembled assistantConversation port unchanged for host consumers', () => {
     const composed = composeAI(dependencies);
-    const instance = vi.mocked(createAIModule).mock.results[0].value;
+    const instance = vi.mocked(createAIModule).mock.results[0]!.value;
 
-    // The seam only re-exposes the instance the API module is bound to, so the
-    // owner-scoped behavior proven for that instance applies unchanged here.
     expect(composed.assistantConversation).toBe(instance.assistantConversation);
     expect(composed.portableCapability).toBe(instance.portableCapability);
     expect(composed.workflowRuntime).toBe(instance.workflowRuntime);
@@ -232,8 +144,6 @@ describe('API composeAI Web unavailable ownership', () => {
     expect(typeof composed.assistantConversationExternal.readConversation).toBe('function');
     expect(typeof composed.agentInstanceRead.list).toBe('function');
     expect(typeof composed.agentInstanceRead.get).toBe('function');
-    // The projection reads AI-owned shells and transcripts; the gateway never
-    // receives the repository or the Mastra runtime.
     expect(composed.assistantConversationExternal).not.toHaveProperty('conversationRepository');
   });
 

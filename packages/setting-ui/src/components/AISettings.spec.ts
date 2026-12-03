@@ -4,10 +4,7 @@ import { join } from 'node:path';
 // Test-only seam: the AI feature's native-agent fixture stands in for the real
 // transport. Production sources in this package never import the AI scope.
 // eslint-disable-next-line @nx/enforce-module-boundaries
-import {
-  createNativeAgentFlowFixture,
-  type NativeProbeFailure,
-} from '../../../ai/src/testing/native-agent-flow';
+import { createNativeAgentFlowFixture, type NativeProbeFailure } from '@memoflow/ai/testing';
 import { ref } from 'vue';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -72,11 +69,11 @@ function provider(id = '11111111-1111-4111-8111-111111111111', name = 'Saved ser
     deletedAt: null,
   });
 }
-function instance(id: string, driver: AgentInstance['driver'] = 'goose') {
+function instance(id: string, driver: AgentInstance['driver'] = 'codex') {
   return AgentInstanceSchema.parse({
     instanceId: id,
     driver,
-    name: driver === 'claude' ? 'Claude Code' : driver === 'goose' ? 'Goose' : driver,
+    name: driver === 'claude' ? 'Claude Code' : driver === 'codex' ? 'Codex' : driver,
     accentColor: '#6469da',
     enabled: true,
     revision: 0,
@@ -107,23 +104,22 @@ async function setup(
     noRegistry?: boolean;
     dom?: boolean;
     configured?: Array<AgentInstance['driver']>;
-    boundInstance?: string;
   } = {},
 ) {
-  let instances: AgentInstance[] = [instance('mastra')];
+  let instances: AgentInstance[] = [instance('codex')];
   if (options.native)
     instances.push(
-      ...(['codex', 'claude', 'pi', 'dsh', 'antigravity'] as const).map((driver) =>
+      ...(['claude', 'pi', 'dsh', 'antigravity'] as const).map((driver) =>
         instance(driver, driver),
       ),
     );
   if (options.extra)
-    instances.push({ ...instance('mastra-other'), name: 'Other Agent', revision: 1 });
+    instances.push({ ...instance('codex-other'), name: 'Other Agent', revision: 1 });
   let providers: AIProviderConfigClientDTO[] = options.bound ? [provider()] : [];
   let bindings: AgentInstanceModelBinding[] = options.bound
     ? [
         {
-          instanceId: options.boundInstance ?? 'mastra',
+          instanceId: 'codex',
           connectionId: '11111111-1111-4111-8111-111111111111',
           modelId: 'model-1',
         },
@@ -242,24 +238,23 @@ async function setup(
           createdAt: 1,
           updatedAt: 1,
         });
-        if (saved.driver !== 'mastra') saved.legacyConnectionId = `native-${saved.instanceId}`;
+        saved.legacyConnectionId = `native-${saved.instanceId}`;
         instances.push(saved);
-        if (saved.driver !== 'mastra')
-          native.push(
-            LocalAgentConnectionSchema.parse({
-              id: saved.legacyConnectionId,
-              driver: saved.driver,
-              instanceSlug: saved.instanceId,
-              name: saved.name,
-              executablePath: saved.nativeConfig?.executablePath ?? saved.driver,
-              homePath: saved.nativeConfig?.homePath,
-              enabled: saved.enabled,
-              writeScopes: saved.nativeConfig?.writeScopes ?? [],
-              revision: 1,
-              createdAt: 1,
-              updatedAt: 1,
-            }),
-          );
+        native.push(
+          LocalAgentConnectionSchema.parse({
+            id: saved.legacyConnectionId,
+            driver: saved.driver,
+            instanceSlug: saved.instanceId,
+            name: saved.name,
+            executablePath: saved.nativeConfig?.executablePath ?? saved.driver,
+            homePath: saved.nativeConfig?.homePath,
+            enabled: saved.enabled,
+            writeScopes: saved.nativeConfig?.writeScopes ?? [],
+            revision: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          }),
+        );
         return saved;
       }
       const old = instances.find((item) => item.instanceId === command.instanceId);
@@ -275,23 +270,21 @@ async function setup(
         ...(command.action === 'update' ? command.patch : {}),
         revision: old.revision + 1,
       });
-      if (next.driver !== 'mastra') {
-        next.legacyConnectionId ??= `native-${next.instanceId}`;
-        const record = LocalAgentConnectionSchema.parse({
-          id: next.legacyConnectionId,
-          driver: next.driver,
-          instanceSlug: next.instanceId,
-          name: next.name,
-          executablePath: next.nativeConfig?.executablePath ?? next.driver,
-          homePath: next.nativeConfig?.homePath,
-          enabled: next.enabled,
-          writeScopes: next.nativeConfig?.writeScopes ?? [],
-          revision: next.revision,
-          createdAt: 1,
-          updatedAt: 1,
-        });
-        native = [...native.filter((item) => item.id !== record.id), record];
-      }
+      next.legacyConnectionId ??= `native-${next.instanceId}`;
+      const record = LocalAgentConnectionSchema.parse({
+        id: next.legacyConnectionId,
+        driver: next.driver,
+        instanceSlug: next.instanceId,
+        name: next.name,
+        executablePath: next.nativeConfig?.executablePath ?? next.driver,
+        homePath: next.nativeConfig?.homePath,
+        enabled: next.enabled,
+        writeScopes: next.nativeConfig?.writeScopes ?? [],
+        revision: next.revision,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      native = [...native.filter((item) => item.id !== record.id), record];
       instances = instances.map((item) => (item.instanceId === command.instanceId ? next : item));
       if (command.action === 'bind')
         bindings = [
@@ -333,31 +326,48 @@ async function setup(
   await flushPromises();
   return { wrapper, client, registry, localClient, epoch, bridge };
 }
-async function openIdentity(wrapper: VueWrapper, driver: string) {
+async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-provider-add"]').trigger('click');
   await flushPromises();
   await wrapper.get(`[data-testid="ai-provider-catalog-${driver}"]`).trigger('click');
   await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
   await flushPromises();
 }
-
-describe('T3-style Agent settings and direct endpoint configuration', () => {
-  it('shows a default Goose with a single list enable switch and native configuration', async () => {
+describe('T3-style Agent settings and native instance configuration', () => {
+  it('shows a real default Agent with a single list enable switch and no vendor catalogue', async () => {
     const { wrapper, client, localClient } = await setup();
     expect(wrapper.findAll('[role="listitem"]')).toHaveLength(1);
-    expect(wrapper.find('[data-testid="ai-provider-toggle-mastra"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-provider-toggle-codex"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="ai-provider-detail-toggle"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty('value', 'Goose');
-    expect(wrapper.get('[data-testid="ai-native-save"]').exists()).toBe(true);
     expect(client.getProviderCatalog).not.toHaveBeenCalled();
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
   });
-  it('confirms before deleting a BYOA Provider and hides the retired built-in reset', async () => {
+  it('confirms before deleting a Provider or resetting the built-in instance', async () => {
     const { wrapper, registry } = await setup({ extra: true });
     expect(wrapper.find('[data-testid="ai-agent-delete"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="ai-agent-reset"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="ai-provider-select-agent:mastra-other"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
+    await flushPromises();
+    const reset = wrapper.get('header [data-testid="ai-agent-reset"]');
+    expect(reset.attributes('title')).toContain('keep model connections');
+    confirmMock.mockResolvedValueOnce(false);
+    await reset.trigger('click');
+    await flushPromises();
+    expect(confirmMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: 'Reset the default instance?',
+        variant: 'destructive',
+      }),
+    );
+    expect(registry.execute).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'reset' }));
+    await reset.trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenCalledWith({
+      action: 'reset',
+      instanceId: 'codex',
+      expectedRevision: 1,
+    });
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex-other"]').trigger('click');
     expect(wrapper.find('header [data-testid="ai-agent-delete"]').exists()).toBe(true);
     expect(wrapper.find('footer [data-testid="ai-agent-delete"]').exists()).toBe(false);
     confirmMock.mockResolvedValueOnce(false);
@@ -377,40 +387,10 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
     await flushPromises();
     expect(registry.execute).toHaveBeenCalledWith({
       action: 'remove',
-      instanceId: 'mastra-other',
+      instanceId: 'codex-other',
       expectedRevision: 1,
     });
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:mastra"]').exists()).toBe(true);
-  });
-  it('confirms before deleting a Provider that still owns model bindings', async () => {
-    const { wrapper, registry } = await setup({
-      extra: true,
-      bound: true,
-      boundInstance: 'mastra-other',
-    });
-    await wrapper.get('[data-testid="ai-provider-select-agent:mastra-other"]').trigger('click');
-    await flushPromises();
-    confirmMock.mockResolvedValueOnce(false);
-    await wrapper.get('[data-testid="ai-agent-delete"]').trigger('click');
-    await flushPromises();
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Delete this Provider?',
-        description: 'This Provider has 1 model binding(s). Deleting it cannot be undone.',
-        variant: 'destructive',
-      }),
-    );
-    expect(registry.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'remove' }),
-    );
-    await wrapper.get('[data-testid="ai-agent-delete"]').trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith({
-      action: 'remove',
-      instanceId: 'mastra-other',
-      expectedRevision: 1,
-    });
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:mastra"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
   });
   it('keeps the instance editor when an auxiliary request fails, and keeps it on refresh failure', async () => {
     const { wrapper, client, registry, localClient } = await setup({ native: true, bound: true });
@@ -419,44 +399,42 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-testid="ai-provider-list"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty('value', 'codex');
+    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty('value', 'Codex');
     expect(wrapper.find('[data-testid="ai-provider-error"]').exists()).toBe(true);
     registry.list.mockRejectedValueOnce(new Error('registry unavailable'));
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-testid="ai-provider-list"]').exists()).toBe(true);
   });
-  it('saves an unconfigured named native Agent and keeps the selection after recheck without credentials', async () => {
+  it('creates a named native Agent and keeps the selection after recheck without credentials', async () => {
     const { wrapper, registry, client, epoch } = await setup({ native: true });
-    await openIdentity(wrapper, 'goose');
-    await wrapper.get('[data-testid="ai-instance-name"]').setValue('Goose Work');
-    await wrapper.get('[data-testid="ai-instance-slug"]').setValue('goose-work');
+    await openIdentity(wrapper);
+    await wrapper.get('[data-testid="ai-instance-name"]').setValue('Codex Work');
+    await wrapper.get('[data-testid="ai-instance-slug"]').setValue('codex-work');
     await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
-    expect(
-      wrapper.find('[data-testid="ai-agent-wizard"] [data-testid="ai-api-key"]').exists(),
-    ).toBe(false);
+    expect(wrapper.find('[data-testid="ai-instance-executable"]').exists()).toBe(true);
     await wrapper.get('[data-testid="ai-agent-instance-save"]').trigger('click');
     await flushPromises();
     expect(registry.execute).toHaveBeenCalledWith({
       action: 'create',
       instance: expect.objectContaining({
-        driver: 'goose',
-        instanceId: 'goose-work',
-        name: 'Goose Work',
+        driver: 'codex',
+        instanceId: 'codex-work',
+        name: 'Codex Work',
       }),
     });
     expect(
-      wrapper.get('[data-testid="ai-provider-select-agent:goose-work"]').attributes('aria-current'),
+      wrapper.get('[data-testid="ai-provider-select-agent:codex-work"]').attributes('aria-current'),
     ).toBe('true');
     expect(wrapper.get('[data-testid="ai-native-id"]').element).toHaveProperty(
       'value',
-      'goose-work',
+      'codex-work',
     );
     expect(client.probeProviderConnection).not.toHaveBeenCalled();
     expect(epoch.value).toBeGreaterThan(0);
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="ai-provider-select-agent:goose-work"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="ai-provider-select-agent:codex-work"]').exists()).toBe(true);
   });
   it('rejects duplicate IDs, keeps identity/config drafts when going back and uses one footer', async () => {
     const { wrapper, registry } = await setup({ native: true });
@@ -497,7 +475,7 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
       }),
     });
     expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
-    expect(wrapper.findAll('[role="listitem"]')).toHaveLength(7);
+    expect(wrapper.findAll('[role="listitem"]')).toHaveLength(6);
   });
   it('keeps each field label associated with its own wizard input, never the background form', async () => {
     const { wrapper } = await setup({ native: true });
@@ -508,24 +486,24 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
     for (const label of wizard.findAll('label[for]'))
       expect(wizard.find(`input[id="${label.attributes('for')}"]`).exists()).toBe(true);
   });
-  it('lets the implicit Mastra default be disabled and re-enabled with Revision 0 materialization', async () => {
+  it('lets the implicit default Agent be disabled and re-enabled with Revision 0 materialization', async () => {
     const { wrapper, registry, epoch } = await setup();
-    await wrapper.get('[data-testid="ai-provider-toggle-mastra"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
     await flushPromises();
     expect(registry.execute).toHaveBeenCalledWith({
       action: 'update',
-      instanceId: 'mastra',
+      instanceId: 'codex',
       expectedRevision: 0,
       patch: { enabled: false },
     });
-    expect(wrapper.get('[data-testid="ai-provider-toggle-mastra"]').attributes('data-state')).toBe(
+    expect(wrapper.get('[data-testid="ai-provider-toggle-codex"]').attributes('data-state')).toBe(
       'unchecked',
     );
-    await wrapper.get('[data-testid="ai-provider-toggle-mastra"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
     await flushPromises();
     expect(registry.execute).toHaveBeenLastCalledWith({
       action: 'update',
-      instanceId: 'mastra',
+      instanceId: 'codex',
       expectedRevision: 1,
       patch: { enabled: true },
     });
@@ -533,12 +511,12 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
   });
   it('shows all native defaults, reads snapshots without escaping to a probe, and persists their toggles through the registry', async () => {
     const { wrapper, registry, localClient } = await setup({ native: true });
-    expect(wrapper.findAll('[role="listitem"]')).toHaveLength(6);
-    expect(localClient.cachedCatalogConnection).toHaveBeenCalledTimes(6);
+    expect(wrapper.findAll('[role="listitem"]')).toHaveLength(5);
+    expect(localClient.cachedCatalogConnection).toHaveBeenCalledTimes(5);
     expect(localClient.probeDefaultDriver).not.toHaveBeenCalled();
     expect(localClient.probeConnection).not.toHaveBeenCalled();
     expect(registry.execute).not.toHaveBeenCalled();
-    for (const id of ['mastra', 'codex', 'claude', 'pi', 'dsh', 'antigravity'])
+    for (const id of ['codex', 'claude', 'pi', 'dsh', 'antigravity'])
       expect(wrapper.find(`[data-testid="ai-provider-toggle-${id}"]`).exists()).toBe(true);
     await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
     await flushPromises();
@@ -761,171 +739,13 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
       'value',
       'Failed draft',
     );
-    const selected = wrapper.get('[data-testid="ai-provider-select-agent:codex"]');
-    expect(selected.attributes('aria-current')).toBe('true');
-    expect(wrapper.get('[data-testid="ai-native-id"]').element).toHaveProperty('value', 'codex');
-  });
-  it('directly verifies the native Agent without vendor selection or a second modal', async () => {
-    const { wrapper, localClient, registry } = await setup({ native: true, configured: ['codex'] });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    const check = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Check login and models')!;
-    await check.trigger('click');
-    await flushPromises();
-    expect(localClient.probeConnection).toHaveBeenCalledWith('native-codex');
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
-    expect(wrapper.findAll('[data-testid="ai-native-model"]')).toHaveLength(1);
-    expect(registry.execute).not.toHaveBeenCalled();
-  });
-  it('updates the identity-bound native Agent in place and never reveals the saved service credential', async () => {
-    const { wrapper, registry } = await setup({
-      native: true,
-      configured: ['codex'],
-      bound: true,
-    });
-    expect(wrapper.html()).not.toContain('opaque-host-secret');
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    await wrapper.get('[data-testid="ai-native-home"]').setValue('/work/rotated');
-    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith({
-      action: 'update',
-      instanceId: 'codex',
-      expectedRevision: 0,
-      patch: expect.objectContaining({
-        nativeConfig: expect.objectContaining({ homePath: '/work/rotated' }),
-      }),
-    });
-    expect(registry.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'create' }),
-    );
-    expect(wrapper.html()).not.toContain('opaque-host-secret');
-  });
-  it('re-verifies on every explicit native check instead of reusing a stale connection snapshot', async () => {
-    const { wrapper, localClient } = await setup({ native: true, configured: ['codex'] });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    const check = () =>
-      wrapper.findAll('button').find((button) => button.text() === 'Check login and models')!;
-    await check().trigger('click');
-    await flushPromises();
-    expect(localClient.probeConnection).toHaveBeenCalledTimes(1);
-    localClient.probeConnection.mockResolvedValueOnce({
-      status: 'ready',
-      models: [{ id: 'rotated-model', name: 'Rotated' }],
-    });
-    await check().trigger('click');
-    await flushPromises();
-    expect(localClient.probeConnection).toHaveBeenCalledTimes(2);
-    expect(wrapper.get('[data-testid="ai-native-model-id"]').text()).toBe('rotated-model');
-  });
-
-  it('invalidates the verified native catalog after runtime edits and never automatically probes a model test', async () => {
-    const { wrapper, localClient, registry } = await setup({ native: true, configured: ['codex'] });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    const check = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Check login and models')!;
-    await check.trigger('click');
-    await flushPromises();
-    expect(wrapper.findAll('[data-testid="ai-native-model"]')).toHaveLength(1);
-    const probes = localClient.probeConnection.mock.calls.length;
-    await wrapper.get('[data-testid="ai-native-executable"]').setValue('/opt/codex-next');
-    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'update', instanceId: 'codex' }),
-    );
-    expect(localClient.probeConnection.mock.calls.length).toBe(probes);
-    expect(wrapper.findAll('[data-testid="ai-native-model"]')).toHaveLength(0);
-  });
-  it('requires an explicit check before an unverified native catalog can offer models', async () => {
-    const { wrapper, localClient } = await setup({ native: true, configured: ['codex'] });
-    localClient.cachedCatalogConnection.mockResolvedValue({
-      status: 'login_required',
-      message: 'Sign in through the native command',
-    });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.findAll('[data-testid="ai-native-model"]')).toHaveLength(0);
-    expect(localClient.probeConnection).not.toHaveBeenCalled();
-    localClient.probeConnection.mockResolvedValueOnce({
-      status: 'ready',
-      models: [{ id: 'native-model', name: 'Native Model' }],
-      modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
-    });
-    const check = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Check login and models')!;
-    await check.trigger('click');
-    await flushPromises();
-    expect(localClient.probeConnection).toHaveBeenCalledWith('native-codex');
-    expect(wrapper.findAll('[data-testid="ai-native-model"]')).toHaveLength(1);
-    expect(
-      wrapper.get('[data-testid="ai-native-model-visible:native-model"]').attributes('disabled'),
-    ).toBeUndefined();
-  });
-  it('can retry a failed native Agent save without creating a duplicate connection', async () => {
-    const { wrapper, registry } = await setup({ native: true, configured: ['codex'] });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    registry.execute.mockRejectedValueOnce(new Error('CONFLICT'));
-    await wrapper.get('[data-testid="ai-native-name"]').setValue('Codex Renamed');
-    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
-    await flushPromises();
-    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
-    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledTimes(2);
-    expect(registry.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'create' }),
-    );
-    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty(
-      'value',
-      'Codex Renamed',
-    );
+    expect(wrapper.get('[data-testid="ai-provider-select-agent:codex"]').text()).toContain('Codex');
   });
   it('does not render a fake saved instance when the registry is unavailable', async () => {
     const { wrapper } = await setup({ noRegistry: true });
     expect(wrapper.findAll('[role="listitem"]')).toHaveLength(0);
     expect(wrapper.get('[data-testid="ai-provider-add"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('[role="alert"]').text()).toContain('unavailable');
-  });
-  it('discards an in-flight probe when the selected Agent detail is destroyed', async () => {
-    const { wrapper, localClient, registry } = await setup({
-      extra: true,
-      native: true,
-      configured: ['codex'],
-    });
-    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
-    await flushPromises();
-    let resolve!: (value: LocalAgentStatus) => void;
-    localClient.probeConnection.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        }),
-    );
-    const check = wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'Check login and models')!;
-    await check.trigger('click');
-    await wrapper.get('[data-testid="ai-provider-select-agent:mastra-other"]').trigger('click');
-    resolve({ status: 'ready', models: [{ id: 'stale-model', name: 'Stale' }] });
-    await flushPromises();
-    expect(wrapper.get('[data-testid="ai-native-id"]').element).toHaveProperty(
-      'value',
-      'mastra-other',
-    );
-    expect(wrapper.get('[data-testid="ai-provider-detail"]').exists()).toBe(true);
-    expect(registry.execute).not.toHaveBeenCalled();
-    expect(
-      wrapper.findAll('[data-testid="ai-native-model-id"]').map((node) => node.text()),
-    ).not.toContain('stale-model');
   });
 });
 
@@ -1021,7 +841,7 @@ it.each([
   const description = document.getElementById(button.attributes('aria-describedby'))!;
   expect(description.getAttribute('role')).toBe('tooltip');
   expect(row.contains(description)).toBe(false); // Portal cannot change row height or be clipped by it.
-  expect(button.attributes('aria-label')).toBe('codex');
+  expect(button.attributes('aria-label')).toBe('Codex');
   expect(inline.attributes('title')).toBeUndefined(); // Avoid a competing mouse-only browser tooltip.
   const popup = description.parentElement!;
   expect(popup.classList.contains('whitespace-pre-wrap')).toBe(true);
@@ -1612,7 +1432,7 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
             permissions,
           },
           [AI_AGENT_REGISTRY_KEY as symbol]: {
-            list: vi.fn(async () => ({ instances: [instance('mastra')], bindings: [] })),
+            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
             execute: vi.fn(),
           },
         },

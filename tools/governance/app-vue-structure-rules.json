@@ -509,51 +509,6 @@
       ]
     },
     {
-      "id": "rule-aisettings-provider-onboarding-v2-167",
-      "contract": "AISettings.provider-onboarding-v2",
-      "reason": "AISettings.provider-onboarding-v2: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/components/MastraAgentSettings.vue",
-      "forbidElements": [
-        {
-          "name": "Dialog",
-          "attrs": {}
-        }
-      ],
-      "forbidIdentifiers": ["getProviderCatalog", "localStorage"],
-      "forbidExpressionPatterns": [
-        {
-          "pattern": "apiKey: connection\\.value"
-        }
-      ],
-      "forbidObjectProperties": [
-        {
-          "name": "credentialRef"
-        }
-      ],
-      "forbidCalls": ["updateProvider"],
-      "forbidClassTokens": ["ai-provider-detail-toggle"],
-      "requireExpressionPatterns": [
-        {
-          "pattern": "catalogId: 'custom'"
-        }
-      ],
-      "requireIdentifiers": [
-        "probeProviderConnection",
-        "testProviderOnboardingModel",
-        "commitProviderOnboarding",
-        "expiresAt",
-        "onBeforeUnmount",
-        "invalidateProbe",
-        "committedConnection"
-      ],
-      "requireObjectPropertyTexts": ["onboardingId: probe.value.onboardingId"],
-      "requireExpressions": [
-        "probe.value = null",
-        "ai.probeProviderReplacement(String(currentId), input)"
-      ],
-      "requireMemberPaths": ["ai.commitProviderReplacement"]
-    },
-    {
       "id": "rule-use-data-portability-171",
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",

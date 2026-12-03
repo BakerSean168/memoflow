@@ -79,36 +79,6 @@
       ]
     },
     {
-      "id": "AISettings.provider-onboarding-v2",
-      "decision": "#502 triaged: structural parts moved to app-vue-structure-rules.json; residual text locks keep a reason.",
-      "origin": "packages/setting-ui/src/components/AISettings.provider-onboarding-v2.surface.spec.ts",
-      "locks": [
-        {
-          "file": "packages/setting-ui/src/components/MastraAgentSettings.vue",
-          "region": {
-            "start": "async function verifyConnection",
-            "end": "async function refreshModels"
-          },
-          "require": ["apiKey.value = ''"],
-          "reason": "AISettings.provider-onboarding-v2: residual source-order/region/count assertion (1 matcher(s)) not expressible as AST; structural coverage: rule-aisettings-provider-onboarding-v2-167."
-        },
-        {
-          "file": "packages/setting-ui/src/components/MastraAgentSettings.vue",
-          "region": {
-            "start": "async function verifyConnection",
-            "end": "async function refreshModels"
-          },
-          "order": [
-            {
-              "tokens": ["await ai.probeProviderConnection", "apiKey.value = ''"],
-              "chained": false
-            }
-          ],
-          "reason": "AISettings.provider-onboarding-v2: residual source-order/region/count assertion (1 matcher(s)) not expressible as AST; structural coverage: rule-aisettings-provider-onboarding-v2-167."
-        }
-      ]
-    },
-    {
       "id": "use-data-portability",
       "decision": "#502 triaged: structural parts moved to app-vue-structure-rules.json; residual text locks keep a reason.",
       "origin": "packages/setting-ui/src/composables/use-data-portability.surface.spec.ts",

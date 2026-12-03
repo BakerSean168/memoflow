@@ -24,11 +24,7 @@ const UI_ROOTS = [
   'apps/desktop/src/renderer/',
   'apps/web/src/',
 ];
-const AI_PRODUCT_TOOL_ROOTS = [
-  'packages/ai/src/server/mastra/tools/',
-  'apps/api/src/modules/ai/',
-  'apps/desktop/src/main/modules/ai/',
-];
+const AI_PRODUCT_TOOL_ROOTS = ['apps/api/src/modules/ai/', 'apps/desktop/src/main/modules/ai/'];
 
 export const FEATURE_SCHEDULER_IMPORT_PATTERN =
   /['"`](@memoflow\/scheduler(?:\/[a-zA-Z0-9_.\/-]*)?)['"`]/;
@@ -100,9 +96,6 @@ const GOAL_TIME_OWNER_FILES = new Set([
   'packages/app-react/src/hooks/useGoals.ts',
   'packages/database/prisma/schema/goal.prisma',
   'packages/ai-contracts/src/api/ai-goal-create-workflow.dto.ts',
-  'packages/ai/src/server/mastra/agents/goal-planner.worker.ts',
-  'packages/ai/src/server/mastra/workflows/apply-goal-plan.service.ts',
-  'packages/ai/src/server/mastra/workflows/goal-create.workflow.ts',
   'apps/api/src/modules/ai/goal-plan-mutation.adapter.ts',
   'apps/desktop/src/main/modules/ai/goal-plan-mutation.adapter.ts',
   'packages/ai-ui/src/composables/types.ts',
@@ -130,8 +123,6 @@ const KR_MEASUREMENT_OWNER_FILES = new Set([
   'packages/data-portability/src/server/infrastructure/powersync/powersync-import-store.ts',
   'packages/task-ui/src/composables/useTaskGoalBindingOptions.ts',
   'packages/ai-contracts/src/api/ai-goal-create-workflow.dto.ts',
-  'packages/ai/src/server/mastra/agents/goal-planner.worker.ts',
-  'packages/ai/src/server/mastra/workflows/apply-goal-plan.service.ts',
   'apps/api/src/modules/ai/goal-plan-mutation.adapter.ts',
   'apps/desktop/src/main/modules/ai/goal-plan-mutation.adapter.ts',
   'packages/ai-ui/src/composables/types.ts',

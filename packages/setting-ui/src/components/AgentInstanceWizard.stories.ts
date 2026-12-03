@@ -46,12 +46,12 @@ export const NativeConfigStep: Story = {
 
 /** A slug already used by another instance blocks the step with inline validation. */
 export const DuplicateSlug: Story = {
-  args: { existingSlugs: ['mastra'] },
+  args: { existingSlugs: ['codex'] },
   play: async () => {
     await continueToIdentity();
     const slug = screen.getByTestId('ai-instance-slug');
     await userEvent.clear(slug);
-    await userEvent.type(slug, 'mastra');
+    await userEvent.type(slug, 'codex');
     await userEvent.click(screen.getByRole('button', { name: 'Config' }));
     await waitFor(() => {
       const field = screen.getByTestId('ai-instance-slug');

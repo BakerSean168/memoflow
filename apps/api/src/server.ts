@@ -392,9 +392,6 @@ async function bootstrap(): Promise<void> {
     knowledgeRelationReadPort: goalKnowledgeService,
     knowledgeContextReadPort: repositoryApiModule.knowledgeDocumentWorkspaceResolver,
   });
-  if (!env.DATABASE_URL) {
-    throw new Error('AI Mastra runtime requires DATABASE_URL after environment normalization');
-  }
   const aiComposed = composeAI({
     db: prisma,
     repositoryApiPort: repositoryApiModule.getApplicationPort(),
@@ -410,8 +407,7 @@ async function bootstrap(): Promise<void> {
     scheduleRepository: scheduleApiModule.repositories.scheduleRepository,
     userTimeContextPort: settingApiModule.userTimeContextPort,
     labelService,
-    mastraStorage: { kind: 'postgres', connectionString: env.DATABASE_URL },
-    workspaceEventsDatabase: { connectionString: env.DATABASE_URL },
+    workspaceEventsDatabase: env.DATABASE_URL ? { connectionString: env.DATABASE_URL } : undefined,
   });
   const dataPortabilityApiModule = composeDataPortability({
     db: prisma,

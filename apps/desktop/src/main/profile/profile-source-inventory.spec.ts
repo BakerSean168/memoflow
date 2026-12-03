@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, it } from 'vitest';
-import { Memory } from '@mastra/memory';
-import { LibSQLStore } from '@mastra/libsql';
 import {
   computeArchiveManifest,
   computeThreadManifestEntry,
@@ -187,38 +185,36 @@ it('retains real Assistant Memory messages rather than treating conversation she
   mkdirSync(path.join(dir, 'storage'));
   const filename = path.join(dir, 'db/powersync.sqlite');
   const writer = new Database(filename);
-  const storage = new LibSQLStore({
-    id: 'inventory-regression',
-    url: `file:${path.join(dir, 'storage/mastra.db')}`,
-  });
+  const archive = new Database(path.join(dir, 'storage/mastra.db'));
   try {
-    await storage.init();
-    const memory = new Memory({ storage });
-    await memory.createThread({
-      threadId: 'source-conversation',
-      resourceId: 'source-owner',
-      title: 'Real local conversation',
-    });
-    await memory.saveMessages({
-      messages: [
-        {
-          id: 'user-865',
-          threadId: 'source-conversation',
-          resourceId: 'source-owner',
-          role: 'user',
-          createdAt: new Date(),
-          type: 'text',
-          content: {
-            format: 2,
-            parts: [{ type: 'text', text: 'Keep this authoritative message' }],
-          },
-        },
-      ],
-    });
-    await memory.settled();
-    expect(
-      (await memory.recall({ threadId: 'source-conversation', perPage: false })).messages,
-    ).toEqual([expect.objectContaining({ role: 'user' })]);
+    archive.exec(`
+      CREATE TABLE mastra_threads (
+        id TEXT PRIMARY KEY,
+        resourceId TEXT,
+        title TEXT,
+        metadata TEXT,
+        createdAt TEXT,
+        updatedAt TEXT
+      );
+      CREATE TABLE mastra_messages (
+        id TEXT PRIMARY KEY,
+        thread_id TEXT,
+        content TEXT,
+        role TEXT,
+        type TEXT,
+        createdAt TEXT,
+        resourceId TEXT
+      );
+      CREATE TABLE mastra_resources (id TEXT PRIMARY KEY, snapshot TEXT);
+      CREATE TABLE mastra_workflow_snapshot (workflow_name TEXT, run_id TEXT, snapshot TEXT);
+      INSERT INTO mastra_threads (id, resourceId, title, metadata, createdAt, updatedAt)
+        VALUES ('source-conversation', 'source-owner', 'Real local conversation', NULL,
+          '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.100Z');
+      INSERT INTO mastra_messages (id, thread_id, content, role, type, createdAt, resourceId)
+        VALUES ('user-865', 'source-conversation',
+          '{"format":2,"parts":[{"type":"text","text":"Keep this authoritative message"}]}',
+          'user', 'text', '2026-01-01T00:00:01.000Z', 'source-owner');
+    `);
     const result = await readProfileSqliteSnapshot(filename, (db) => inspectProfileSource(db, dir));
     expect(result.blockers).toContainEqual({
       capability: 'local-source',
@@ -226,7 +222,7 @@ it('retains real Assistant Memory messages rather than treating conversation she
       reason: 'storage/mastra.db:orphan-thread',
     });
   } finally {
-    await storage.close();
+    archive.close();
     writer.close();
     rmSync(dir, { recursive: true, force: true });
   }

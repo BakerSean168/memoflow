@@ -39,39 +39,35 @@ export interface AgentInstanceNativeLifecycle {
   /** Stop work that still holds the pre-change connection revision. */
   cancelConnection(owner: string, connectionId: string): void;
 }
-/** Identity/configuration authority only. Runtime sessions remain owned by their existing drivers. */
+/**
+ * Identity/configuration authority only for external Agents.
+ *
+ * BYOA is the only execution direction: the registry never lists or accepts a
+ * retired built-in execution driver. Web composes no Agent execution at all.
+ */
 export class AgentInstanceRegistry {
   constructor(
     private readonly repository: IAgentInstanceRepository,
     private readonly host: 'web' | 'desktop',
-    private readonly verifyBindingModel?: (
-      owner: string,
-      providerId: string,
-      modelId: string,
-    ) => Promise<number>,
     private readonly nativeLifecycle?: AgentInstanceNativeLifecycle,
   ) {}
   async list(owner: string): Promise<AgentRegistrySnapshot> {
+    if (this.host === 'web') return { instances: [], bindings: [] };
     const snapshot = AgentRegistrySnapshotSchema.parse(await this.repository.list(owner));
-    const drivers: AgentDriverKind[] =
-      this.host === 'web'
-        ? []
-        : [
-            'codex',
-            'claude',
-            'pi',
-            'dsh',
-            'antigravity',
-            // Only providers with slice-2 acceptance evidence appear here.
-            ...validatedAcpDrivers(),
-          ];
+    const drivers: AgentDriverKind[] = [
+      'codex',
+      'claude',
+      'pi',
+      'dsh',
+      'antigravity',
+      // Only providers with slice-2 acceptance evidence appear here.
+      ...validatedAcpDrivers(),
+    ];
     // A named instance never suppresses a driver's implicit default.
     for (const driver of drivers) {
       if (!snapshot.instances.some((instance) => instance.instanceId === driver))
         snapshot.instances.push(defaultAgentInstance(driver));
     }
-    if (this.host === 'web' && snapshot.instances.length > 0)
-      throw new AgentRegistryError('FORBIDDEN');
     return snapshot;
   }
   async execute(
@@ -82,6 +78,7 @@ export class AgentInstanceRegistry {
     if (input.action === 'list') return this.list(owner);
     if (input.action === 'conversation_selection')
       return this.repository.getConversationSelection(owner, input.conversationId);
+    if (this.host === 'web') throw new AgentRegistryError('FORBIDDEN');
     if (input.action === 'create') {
       this.assertDriver(input.instance.driver);
       if (
@@ -208,7 +205,8 @@ export class AgentInstanceRegistry {
     );
   }
 
-  private assertDriver(_driver: AgentDriverKind) {
+  private assertDriver(driver: AgentDriverKind) {
     if (this.host === 'web') throw new AgentRegistryError('FORBIDDEN');
+    if (!(driver in names)) throw new AgentRegistryError('VALIDATION_ERROR');
   }
 }

@@ -16,7 +16,6 @@ import {
 import type {
   AgentInstance,
   AgentRegistrySnapshot,
-  CreateAgentInstance,
   LocalAgentConnection,
   LocalAgentConnectionInput,
   LocalAgentStatus,
@@ -284,15 +283,6 @@ async function toggle(instance: AgentInstance, enabled: boolean) {
       expectedRevision: instance.revision,
       patch: { enabled },
     }),
-  );
-}
-async function createMastra(instance: CreateAgentInstance) {
-  await mutate(
-    () => registry!.execute({ action: 'create', instance }),
-    () => {
-      selectedId.value = instance.instanceId;
-      wizardOpen.value = false;
-    },
   );
 }
 async function createNative(input: LocalAgentConnectionInput) {
@@ -741,7 +731,6 @@ onBeforeUnmount(() => {
           :busy="busy"
           :error="Boolean(failure)"
           @close="wizardOpen = false"
-          @create-mastra="createMastra"
           @save-local="createNative"
         />
       </template>

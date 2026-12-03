@@ -37,13 +37,13 @@ afterEach(() => {
 
 function instance(
   id: string,
-  driver: AgentInstance['driver'] = 'goose',
+  driver: AgentInstance['driver'] = 'claude',
   overrides: Partial<AgentInstance> = {},
 ): AgentInstance {
   return AgentInstanceSchema.parse({
     instanceId: id,
     driver,
-    name: driver === 'goose' ? 'Goose' : 'Claude Code',
+    name: 'Claude Code',
     accentColor: '#6469da',
     enabled: true,
     legacyConnectionId: `native-${id}`,
@@ -61,21 +61,13 @@ function setup(
     nativeStatus?: LocalAgentStatus | null;
   } = {},
 ) {
-  const cachedCatalogConnection = vi.fn(async (): Promise<LocalAgentStatus | null> =>
-    options.nativeStatus === undefined
-      ? LocalAgentStatusSchema.parse({
-          status: 'ready',
-          version: '1',
-          models: [{ id: 'model-1', name: 'model-1' }],
-        })
-      : options.nativeStatus,
+  const cachedCatalogConnection = vi.fn(
+    async (): Promise<LocalAgentStatus | null> => options.nativeStatus ?? null,
   );
   const wrapper = mount(NewSessionDefaultSettings, {
     props: {
-      instances: options.instances ?? [instance('goose')],
-      bindings: options.bindings ?? [
-        { instanceId: 'goose', connectionId: 'provider-1', modelId: 'model-1' },
-      ],
+      instances: options.instances ?? [instance('claude')],
+      bindings: options.bindings ?? [],
       providers: [{ id: 'provider-1', name: 'AnyRouter' } as unknown as AIProviderConfigClientDTO],
     },
     global: {
@@ -136,25 +128,32 @@ describe('new conversation default settings', () => {
         enabled: true,
         selection: {
           runtimeKind: 'local_agent',
-          connectionId: 'native-goose',
-          modelId: 'model-1',
+          connectionId: 'native-claude',
+          modelId: 'sonnet',
         },
       }),
     );
-    const { wrapper } = setup({ instances: [instance('goose'), instance('claude', 'claude')] });
+    const { wrapper } = setup({ instances: [instance('claude')] });
     await flushPromises();
     expect(wrapper.get('[data-testid="ai-new-session-default-summary"]').text()).toBe(
-      'Enabled · Goose · model-1',
+      'Enabled · Claude Code · sonnet',
     );
   });
 
   it('shows the saved status summary after saving', async () => {
-    const { wrapper } = setup({ instances: [instance('goose'), instance('claude', 'claude')] });
+    const { wrapper } = setup({
+      instances: [instance('claude')],
+      nativeStatus: LocalAgentStatusSchema.parse({
+        status: 'ready',
+        version: '2.0',
+        models: [{ id: 'sonnet', name: 'Sonnet' }],
+      }),
+    });
     await flushPromises();
     await expand(wrapper);
-    await selectAt(wrapper, 0).vm.$emit('update:modelValue', 'goose');
+    await selectAt(wrapper, 0).vm.$emit('update:modelValue', 'claude');
     await flushPromises();
-    await selectAt(wrapper, 1).vm.$emit('update:modelValue', 'model-1');
+    await selectAt(wrapper, 1).vm.$emit('update:modelValue', 'sonnet');
     await flushPromises();
     await wrapper.get('[data-testid="ai-new-session-default-enabled"]').trigger('click');
     expect(wrapper.find('[data-testid="ai-new-session-default-summary-unsaved"]').exists()).toBe(
@@ -162,7 +161,7 @@ describe('new conversation default settings', () => {
     );
     await wrapper.get('[data-testid="ai-new-session-default-save"]').trigger('click');
     expect(wrapper.get('[data-testid="ai-new-session-default-summary"]').text()).toBe(
-      'Enabled · Goose · model-1',
+      'Enabled · Claude Code · sonnet',
     );
     expect(wrapper.find('[data-testid="ai-new-session-default-summary-unsaved"]').exists()).toBe(
       false,
@@ -179,22 +178,30 @@ describe('new conversation default settings', () => {
     expect(wrapper.find('[data-testid="ai-new-session-default-agent"]').exists()).toBe(false);
   });
 
-  it('saves the Agent, model and runtime permission of a Goose Agent', async () => {
-    const { wrapper } = setup({ instances: [instance('goose'), instance('claude', 'claude')] });
+  it('saves the Agent, model and runtime permission of a native Agent', async () => {
+    const { wrapper } = setup({
+      instances: [instance('claude')],
+      nativeStatus: LocalAgentStatusSchema.parse({
+        status: 'ready',
+        version: '2.0',
+        models: [{ id: 'sonnet', name: 'Sonnet' }],
+      }),
+    });
     await flushPromises();
     await expand(wrapper);
-    await selectAt(wrapper, 0).vm.$emit('update:modelValue', 'goose');
+    await selectAt(wrapper, 0).vm.$emit('update:modelValue', 'claude');
     await flushPromises();
-    await selectAt(wrapper, 1).vm.$emit('update:modelValue', 'model-1');
+    await selectAt(wrapper, 1).vm.$emit('update:modelValue', 'sonnet');
     await flushPromises();
     await wrapper.get('[data-testid="ai-new-session-default-enabled"]').trigger('click');
+    await flushPromises();
     await wrapper.get('[data-testid="ai-new-session-default-save"]').trigger('click');
     expect(storedDefault()).toEqual({
       enabled: true,
       selection: {
         runtimeKind: 'local_agent',
-        connectionId: 'native-goose',
-        modelId: 'model-1',
+        connectionId: 'native-claude',
+        modelId: 'sonnet',
         permissionMode: 'approval-required',
       },
     });
@@ -252,12 +259,12 @@ describe('new conversation default settings', () => {
         enabled: true,
         selection: {
           runtimeKind: 'local_agent',
-          connectionId: 'native-goose',
-          modelId: 'model-1',
+          connectionId: 'native-claude',
+          modelId: 'sonnet',
         },
       }),
     );
-    const { wrapper } = setup({ instances: [instance('goose', 'goose', { enabled: false })] });
+    const { wrapper } = setup({ instances: [instance('claude', 'claude', { enabled: false })] });
     await flushPromises();
     expect(wrapper.get('[data-testid="ai-new-session-default-summary"]').text()).toBe(
       'Enabled · Agent unavailable',

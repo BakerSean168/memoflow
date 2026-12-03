@@ -5,12 +5,11 @@ import type { CreateTaskPlanReq } from '@memoflow/task-contracts';
 import type { TaskPlanMutationResult } from './goal-plan-mutation.port';
 
 /**
- * Narrow host binding consumed by the Mastra task.create workflow.
+ * Narrow host binding for Task plan mutation drafts.
  *
- * Mirrors `GoalPlanMutationPort`: the AI package owns orchestration and request
- * mapping; the API/Desktop host binds these calls to the already-composed Task
- * application port. Domain writes stay behind the canonical application port and
- * are never performed directly by the Mastra agent/workflow.
+ * Mirrors `GoalPlanMutationPort`: the API/Desktop host binds these calls to the
+ * already-composed Task application port. Domain writes stay behind the
+ * canonical application port.
  */
 export interface TaskPlanMutationPort {
   /** Canonical identity-scoped owner truth, before replay resolves labels. */

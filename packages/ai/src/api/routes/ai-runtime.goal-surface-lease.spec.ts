@@ -16,7 +16,6 @@ describe('Goal native surface lease authenticated HTTP transport', () => {
     app.use(
       '/ai/runtime',
       registerAIRuntimeRoutes(
-        null,
         {
           auth: (req, _res, next) => {
             if (identityId)

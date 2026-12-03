@@ -1098,7 +1098,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "f5b6648958503350a242f35f27344eedb066def5e390d5bbbbde181f9b5467f6"
+      "sourceSha256": "ab040250b77f54597ea3f3dc31d6068f4d9c98eb0646b8615a512b56208ff227"
     },
     {
       "path": "apps/api/src/__tests__/integration/label-owner-lifecycle.integration.test.ts",
@@ -1262,24 +1262,7 @@
       },
       "sourceSha256": "ba397bac3ca0c2f2157ef40fd7e61390d01a6082faf2917250c32e010ee6aad4"
     },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-history.postgres.integration.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": "integration",
-        "testRole": "behavior"
-      },
-      "decision": "retain",
-      "behavior": "Mastra History PostgreSQL 跨重启消息顺序、同毫秒 Timestamp/Clock Regression、竞争者原子写和工具失败持久化",
-      "assertionEvidence": ["assistant-history"],
-      "reason": "实际 Postgres 存储与 workflow 事件时序；不能将本地 LibSQL 测试作为等价替代。 本轮只检查源码和代表性断言，未执行依赖 PostgreSQL/Redis 的测试。",
-      "confirmedDependencies": ["database"],
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "aeb55f13b621560744baa9ed838e4ae310f94c9d98fb740d1825d216b05d2136"
-    },
+
     {
       "path": "packages/database/src/schema/ai-agent-registry.integration.test.ts",
       "reviewScope": "representative-assertions",

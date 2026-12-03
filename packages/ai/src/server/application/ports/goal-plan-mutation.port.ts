@@ -34,11 +34,11 @@ export interface GoalPlanKnowledgeCreateMutationRequest {
 }
 
 /**
- * Narrow host binding consumed by the Mastra goal.create Workflow.
+ * Narrow host binding for Goal plan mutation drafts.
  *
- * AI owns durable orchestration only. The API/Desktop host binds these calls to
- * the already-composed Goal, Task, Knowledge and Shared Relation owner ports;
- * no owner repository or cross-module transaction leaks into the AI package.
+ * The API/Desktop host binds these calls to the already-composed Goal, Task,
+ * Knowledge and Shared Relation owner ports; no owner repository or
+ * cross-module transaction leaks into the AI package.
  */
 export interface GoalPlanMutationPort {
   readGoal(goalId: string, context: ExecutionContext): Promise<Result<GoalMutationResult>>;

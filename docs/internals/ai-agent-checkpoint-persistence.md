@@ -36,7 +36,7 @@ API lane 的 Mastra storage 使用 PostgreSQL；Desktop profile 使用 local Lib
 - UI 读取 framework checkpoint/node 作为产品状态；
 - MemoFlow product DB 复制 Mastra private snapshot 字段。
 
-反回退由 `ai-vnext-no-legacy.surface.spec.ts` 与 `AI_MASTRA_RUNTIME_AUTHORITY` governance rule 共同锁定。
+反回退由 `ai-vnext-no-legacy.surface.spec.ts` 与 `AI_BYOA_RUNTIME_AUTHORITY` governance rule 共同锁定。
 
 ## 相关
 

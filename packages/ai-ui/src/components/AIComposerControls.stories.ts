@@ -19,7 +19,7 @@ const agents: ComposerAgentOption[] = [
   {
     id: 'agent:mastra-main',
     name: 'MemoFlow AI',
-    driver: 'mastra',
+    driver: 'codex',
     enabled: true,
     configured: true,
   },

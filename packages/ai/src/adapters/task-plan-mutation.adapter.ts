@@ -1,7 +1,7 @@
 import type { CreateTaskPlanReq, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { error, ok } from '@memoflow/transport-contracts/result';
-import type { TaskPlanMutationPort } from '../server/mastra/workflows/task-plan-mutation.port';
+import type { TaskPlanMutationPort } from '../server/application/ports/task-plan-mutation.port';
 
 /** Task owner capabilities used by the `task.create` workflow binding. */
 export interface TaskPlanMutationAdapterDeps {

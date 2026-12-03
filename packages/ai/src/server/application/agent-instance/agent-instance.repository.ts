@@ -1,7 +1,6 @@
 import type {
   AgentConversationSelection,
   AgentInstance,
-  AgentInstanceModelBinding,
   AgentRegistrySnapshot,
 } from '@memoflow/ai-contracts';
 
@@ -11,15 +10,6 @@ export interface IAgentInstanceRepository {
   create(owner: string, instance: AgentInstance): Promise<AgentInstance>;
   replace(owner: string, instance: AgentInstance, expectedRevision: number): Promise<AgentInstance>;
   remove(owner: string, instanceId: string, expectedRevision: number): Promise<void>;
-  bind(
-    owner: string,
-    instance: AgentInstance,
-    expectedRevision: number,
-    binding: AgentInstanceModelBinding,
-    remove: boolean,
-    /** Trusted host validation; fenced against provider revision before committing. */
-    verifiedProviderVersion?: number,
-  ): Promise<AgentInstance>;
   hasConnectionBindings(owner: string, connectionId: string): Promise<boolean>;
   hasConversationBindings(owner: string, instanceId: string): Promise<boolean>;
   /** Last accepted owner-scoped turn binding, null for historical/legacy conversations. */
@@ -28,7 +18,7 @@ export interface IAgentInstanceRepository {
     owner: string,
     conversationId: string,
   ): Promise<AgentConversationSelection | null>;
-  /** Atomically selects an enabled Mastra instance; native targets and foreign bindings fail closed. */
+  /** Atomically selects an enabled local Agent instance; native targets and foreign bindings fail closed. */
   claimConversationInstance(
     owner: string,
     conversationId: string,
@@ -51,7 +41,7 @@ export class AgentRegistryError extends Error {
         NOT_FOUND: 'Agent instance or model service not found',
         CONFLICT: 'Agent registry changed; reload before saving',
         VALIDATION_ERROR: 'Invalid Agent configuration or model binding',
-        FORBIDDEN: 'This host only supports Mastra',
+        FORBIDDEN: 'This host does not support Agent execution',
         AI_CONFIGURATION_REQUIRED: 'The selected Agent needs configuration',
       }[code],
     );

@@ -257,6 +257,32 @@ describe('Agent registry with real SQLite persistence', () => {
     ]);
   });
 
+  it('rejects retired drivers without writing execution configuration', async () => {
+    const { db, registry } = setup();
+    await expect(
+      registry.execute('a', {
+        action: 'create',
+        instance: { ...instance, driver: 'mastra' },
+      } as never),
+    ).rejects.toThrow();
+    expect(await db.getAll('SELECT * FROM ai_agent_instances')).toEqual([]);
+    expect(await new LocalAgentRepository(db).listConnections('a')).toEqual([]);
+  });
+  it('rejects provider binding on an external instance without changing its revision', async () => {
+    const { registry } = setup();
+    await expect(
+      registry.execute('a', {
+        action: 'bind',
+        instanceId: 'codex',
+        expectedRevision: 0,
+        connectionId: 'provider',
+        modelId: 'model',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(
+      (await registry.list('a')).instances.find((entry) => entry.instanceId === 'codex'),
+    ).toMatchObject({ revision: 0 });
+  });
   it('projects legacy default-slug connection as canonical default rather than duplicating it', async () => {
     const { db, registry } = setup();
     const legacyStore = new LocalAgentRepository(db);
@@ -509,12 +535,9 @@ it('stops a live native turn once disabling its instance through the Registry co
       },
     }),
   });
-  const registry = new AgentInstanceRegistry(
-    new AgentInstancePowerSyncRepository(db),
-    'desktop',
-    undefined,
-    { cancelConnection: (owner, id) => runtime.cancelConnection(owner, id) },
-  );
+  const registry = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop', {
+    cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
+  });
   const stream = runtime.dispatchMessage({
     identityId: 'owner',
     conversationId: conversation.id,
@@ -586,7 +609,7 @@ it('keeps a live native turn running when a stale Registry write loses the revis
     await repository.replace(owner, { ...next, name: 'Concurrent' }, expectedRevision);
     return repository.replace(owner, next, expectedRevision);
   };
-  const registry = new AgentInstanceRegistry(racing, 'desktop', undefined, {
+  const registry = new AgentInstanceRegistry(racing, 'desktop', {
     cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
   });
   const stream = runtime.dispatchMessage({

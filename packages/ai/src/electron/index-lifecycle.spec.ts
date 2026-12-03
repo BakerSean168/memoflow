@@ -102,15 +102,6 @@ function createFakeInstance() {
     queryAnalytics: vi.fn(async () => ok(null as never)),
     getEvaluationOverview: vi.fn(async () => ok(null as never)),
   };
-  const summarizeUsage = vi.fn(async () => ({
-    executionCount: 1,
-    promptTokens: 100,
-    completionTokens: 25,
-    totalTokens: 125,
-    estimatedCost: 0.0000375,
-  }));
-  const decideToolApproval = vi.fn(async () => false);
-  const answerToolSuspension = vi.fn(async () => true);
   const attentionPort = {
     list: vi.fn(async () => []),
     acknowledge: vi.fn(async () => true),
@@ -128,7 +119,6 @@ function createFakeInstance() {
     assistantConversation,
     knowledge,
     evaluationOperations,
-    mastraRuntime: { summarizeUsage, decideToolApproval, answerToolSuspension } as never,
     conversationAttentionPort: attentionPort,
     workflowRuntime: null,
     start,
@@ -140,9 +130,6 @@ function createFakeInstance() {
     assistantConversation,
     knowledge,
     evaluationOperations,
-    summarizeUsage,
-    decideToolApproval,
-    answerToolSuspension,
     attentionPort,
     start,
     dispose,
@@ -258,9 +245,12 @@ describe('createAIElectronModule lifecycle', () => {
   });
 
   it('awaits native ask_user reply over Desktop IPC before serializing accepted', async () => {
+    const answerToolSuspension = vi.fn(async () => true);
+    Object.assign(fake.instance, { localAgentRuntime: { answerToolSuspension } });
     await moduleDef.register(createFakeContext());
     const command = {
       type: 'tool_answer',
+      runtimeKind: 'local_agent',
       action: 'answer',
       conversationId: 'conversation-1',
       runId: 'run-1',
@@ -271,12 +261,10 @@ describe('createAIElectronModule lifecycle', () => {
       undefined,
       command,
     );
-    expect(fake.answerToolSuspension).toHaveBeenCalledWith(
-      expect.objectContaining({
-        context: expect.objectContaining({ identityId: 'identity-1' }),
-        command,
-      }),
-    );
+    expect(answerToolSuspension).toHaveBeenCalledWith({
+      identityId: 'identity-1',
+      command,
+    });
     expect(result).toEqual(ok({ accepted: true }));
   });
 
@@ -461,7 +449,7 @@ describe('createAIElectronModule lifecycle', () => {
     );
   });
 
-  it('binds tool approval IPC to host identity and validates the same strict command as HTTP', async () => {
+  it('validates the same strict approval command as HTTP and fails closed', async () => {
     const ctx = createFakeContext();
     await moduleDef.register(ctx);
     const handler = mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_APPROVAL)!;
@@ -472,13 +460,10 @@ describe('createAIElectronModule lifecycle', () => {
       toolCallId: 't',
       decision: 'decline',
     };
+    // Native approvals travel through the Local Agent response channel after Mastra retirement.
     expect(await handler(undefined, command)).toMatchObject({
-      ok: true,
-      data: { accepted: false },
-    });
-    expect(fake.decideToolApproval).toHaveBeenCalledWith({
-      context: expect.objectContaining({ identityId: 'identity-1' }),
-      command,
+      ok: false,
+      error: { code: 'SERVICE_UNAVAILABLE' },
     });
     expect(await handler(undefined, { ...command, identityId: 'foreign' })).toMatchObject({
       ok: false,
@@ -487,29 +472,25 @@ describe('createAIElectronModule lifecycle', () => {
     expect(
       await handler(undefined, { ...command, decision: 'always_allow_category' }),
     ).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
-    expect(fake.decideToolApproval).toHaveBeenCalledTimes(1);
     vi.mocked(ctx.auth.requireRequestContext).mockRejectedValueOnce(new Error('unauthorized'));
     expect(await handler(undefined, command)).toMatchObject({ ok: false });
-    expect(fake.decideToolApproval).toHaveBeenCalledTimes(1);
   });
 
-  it('queries runtime usage through authenticated IPC identity and rejects identity injection', async () => {
-    await moduleDef.register(createFakeContext());
+  it('serves runtime usage fail-closed through the authenticated IPC wrapper', async () => {
+    const ctx = createFakeContext();
+    await moduleDef.register(ctx);
     const handler = mocks.handlers.get(AIChannels.RUNTIME_USAGE_GET)!;
 
-    const result = await handler(undefined, { conversationId: 'conversation-1' });
-    expect(result).toMatchObject({ ok: true, data: { executionCount: 1, totalTokens: 125 } });
-    expect(fake.summarizeUsage).toHaveBeenCalledWith({
-      identityId: 'identity-1',
-      conversationId: 'conversation-1',
+    // Built-in usage retired with the BYOA-only cutover; Desktop fails closed too.
+    expect(await handler(undefined, { conversationId: 'conversation-1' })).toMatchObject({
+      ok: false,
+      error: { code: 'SERVICE_UNAVAILABLE' },
     });
 
-    const rejected = await handler(undefined, {
-      conversationId: 'conversation-1',
-      identityId: 'attacker-controlled',
+    vi.mocked(ctx.auth.requireRequestContext).mockRejectedValueOnce(new Error('unauthorized'));
+    expect(await handler(undefined, { conversationId: 'conversation-1' })).toMatchObject({
+      ok: false,
     });
-    expect(rejected).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
-    expect(fake.summarizeUsage).toHaveBeenCalledTimes(1);
   });
 
   it('maps runtime provider failures to the same stable public code as HTTP', async () => {

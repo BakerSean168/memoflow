@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@memoflow/database';
 import { AgentInstanceRegistry, createAIPrismaRepositories } from '@memoflow/ai';
+import type { AgentInstance } from '@memoflow/ai-contracts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 const databaseName = `memoflow_agent_registry_integration_${randomUUID().replaceAll('-', '')}`;
@@ -16,7 +17,17 @@ url.pathname = `/${databaseName}`;
 const sql = new Client({ connectionString: url.toString() });
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString() }) });
 const repository = createAIPrismaRepositories(prisma).agentInstanceRepository;
-const registry = new AgentInstanceRegistry(repository, 'desktop');
+const registry = new AgentInstanceRegistry(repository, 'web');
+const executableInstance: AgentInstance = {
+  instanceId: 'codex-work',
+  driver: 'codex',
+  name: 'Codex Work',
+  accentColor: '#6469da',
+  enabled: true,
+  revision: 1,
+  createdAt: 1,
+  updatedAt: 1,
+};
 let created = false;
 beforeAll(async () => {
   await admin.connect();
@@ -45,12 +56,18 @@ beforeAll(async () => {
       'utf8',
     ),
   );
-  // This fixture exercises the Desktop registry with Prisma persistence. The
-  // production migration above targets Web and deliberately forbids native
-  // drivers; remove only that surface guard from this isolated test database.
-  await sql.query(
-    'ALTER TABLE ai_agent_instances DROP CONSTRAINT ai_agent_instances_web_driver_check',
-  );
+  // Retired built-in rows stay in the shared database as historical
+  // configuration; the current Web archive must never expose them as Agents.
+  await sql.query(`
+    INSERT INTO ai_agent_instances (id, identity_id, instance_id, driver, name, accent_color, enabled, revision)
+    VALUES ('instance-owner', 'owner', 'mastra-work', 'mastra', 'Archived', '#6469da', TRUE, 3),
+           ('instance-other', 'other', 'mastra-other', 'mastra', 'Other', '#6469da', TRUE, 1);
+    INSERT INTO ai_agent_instance_bindings (id, identity_id, instance_id, connection_id, model_id)
+    VALUES ('binding-owner', 'owner', 'mastra-work', 'provider', 'model');
+    INSERT INTO ai_agent_conversation_bindings
+      (id, identity_id, conversation_id, provider_id, model_id, instance_id)
+    VALUES ('conversation-binding', 'owner', 'conversation', 'provider', 'model', 'mastra-work');
+  `);
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -59,110 +76,69 @@ afterAll(async () => {
   await admin.end();
 });
 
-it('uses real Prisma transactions for Owner/CAS, mutable conversation selection, restart and deletion protection', async () => {
-  for (const instanceId of ['codex-one', 'codex-two']) {
-    await registry.execute('owner', {
-      action: 'create',
-      instance: {
-        instanceId,
-        driver: 'codex',
-        name: instanceId,
-        accentColor: '#6469da',
-        enabled: true,
-      },
-    });
-  }
-  await expect(
-    registry.execute('other', {
-      action: 'update',
-      instanceId: 'codex-one',
-      expectedRevision: 1,
-      patch: { name: 'Intruder' },
-    }),
-  ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  const saves = await Promise.allSettled(
-    ['First', 'Second'].map((name) =>
-      registry.execute('owner', {
-        action: 'update',
-        instanceId: 'codex-one',
-        expectedRevision: 1,
-        patch: { name },
-      }),
-    ),
-  );
-  expect(saves.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-  const failedSave = saves.find((result) => result.status === 'rejected');
-  expect(failedSave).toMatchObject({ reason: { code: 'CONFLICT' } });
-  expect(
-    (await registry.list('owner')).instances.find((row) => row.instanceId === 'codex-one')
-      ?.revision,
-  ).toBe(2);
-  const claims = await Promise.allSettled(
-    ['codex-one', 'codex-two'].map((agentInstanceId) =>
-      registry.assertTurnSelection({
-        owner: 'owner',
-        conversationId: 'conversation',
-        agentInstanceId,
-        providerId: 'provider',
-        modelId: 'model',
-      }),
-    ),
-  );
-  // Agent configuration updates still use CAS above. A conversation selection
-  // is now mutable between turns: both valid selections can commit, with exactly
-  // one current binding. Runtime turn reservations prevent overlapping execution.
-  expect(claims).toEqual([
-    { status: 'fulfilled', value: undefined },
-    { status: 'fulfilled', value: undefined },
-  ]);
-  const concurrentSelection = await repository.getConversationSelection('owner', 'conversation');
-  expect(['codex-one', 'codex-two']).toContain(concurrentSelection?.agentInstanceId);
-  expect(concurrentSelection).toMatchObject({ providerId: 'provider', modelId: 'model' });
-  expect(
-    (await sql.query('SELECT COUNT(*)::int AS count FROM ai_agent_conversation_bindings')).rows,
-  ).toEqual([{ count: 1 }]);
+it('reads the owner-scoped archive without exposing retired built-in instances', async () => {
+  expect(await repository.list('owner')).toEqual({
+    instances: [],
+    bindings: [{ instanceId: 'mastra-work', connectionId: 'provider', modelId: 'model' }],
+  });
+  expect(await repository.list('other')).toEqual({
+    instances: [],
+    bindings: [],
+  });
+  expect(await repository.hasConversationBindings('owner', 'mastra-work')).toBe(true);
+  expect(await repository.hasConversationBindings('other', 'mastra-work')).toBe(false);
+  expect(await repository.hasConnectionBindings('owner', 'provider')).toBe(true);
+  expect(await repository.hasConnectionBindings('other', 'provider')).toBe(false);
+});
 
-  // Deterministic next-turn selection must survive process/repository recreation
-  // without creating a second conversation or modifying Provider defaults.
-  const agentInstanceId =
-    concurrentSelection?.agentInstanceId === 'codex-one' ? 'codex-two' : 'codex-one';
-  await registry.assertTurnSelection({
-    owner: 'owner',
-    conversationId: 'conversation',
-    agentInstanceId,
+it('returns only the caller-owned conversation selection from the shared archive', async () => {
+  expect(await repository.getConversationSelection('owner', 'conversation')).toEqual({
+    agentInstanceId: 'mastra-work',
     providerId: 'provider',
     modelId: 'model',
   });
-  const reloaded = new AgentInstanceRegistry(
-    createAIPrismaRepositories(prisma).agentInstanceRepository,
-    'desktop',
-  );
+  expect(await repository.getConversationSelection('other', 'conversation')).toBeNull();
   expect(
-    await reloaded.execute('owner', {
+    await registry.execute('owner', {
       action: 'conversation_selection',
       conversationId: 'conversation',
     }),
-  ).toEqual({ agentInstanceId, providerId: 'provider', modelId: 'model' });
+  ).toEqual({ agentInstanceId: 'mastra-work', providerId: 'provider', modelId: 'model' });
   expect(
-    await reloaded.execute('other', {
+    await registry.execute('other', {
       action: 'conversation_selection',
       conversationId: 'conversation',
     }),
   ).toBeNull();
-  await expect(
-    reloaded.assertTurnSelection({ owner: 'owner', conversationId: 'conversation' }),
-  ).rejects.toMatchObject({ code: 'AI_CONFIGURATION_REQUIRED' });
+});
+
+it('keeps the Prisma/Web host a read-only archive for every execution mutation', async () => {
+  expect(await registry.list('owner')).toEqual({ instances: [], bindings: [] });
+  await expect(repository.create('owner', executableInstance)).rejects.toMatchObject({
+    code: 'FORBIDDEN',
+  });
+  await expect(repository.replace('owner', executableInstance, 1)).rejects.toMatchObject({
+    code: 'FORBIDDEN',
+  });
+  await expect(repository.remove('owner', 'mastra-work', 3)).rejects.toMatchObject({
+    code: 'FORBIDDEN',
+  });
   await expect(
     registry.execute('owner', {
-      action: 'remove',
-      instanceId: agentInstanceId,
-      expectedRevision: agentInstanceId === 'codex-one' ? 2 : 1,
+      action: 'create',
+      instance: {
+        instanceId: 'codex-work',
+        driver: 'codex',
+        name: 'Codex Work',
+        accentColor: '#6469da',
+        enabled: true,
+      },
     }),
-  ).rejects.toMatchObject({ code: 'CONFLICT' });
+  ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   expect(
-    (await sql.query('SELECT credential_ref,default_model FROM ai_provider_configs')).rows,
-  ).toEqual([{ credential_ref: 'opaque-original-ref', default_model: 'model' }]);
-  expect((await sql.query('SELECT id,identity_id FROM ai_conversations')).rows).toEqual([
-    { id: 'conversation', identity_id: 'owner' },
+    (await sql.query('SELECT instance_id, driver FROM ai_agent_instances ORDER BY id')).rows,
+  ).toEqual([
+    { instance_id: 'mastra-other', driver: 'mastra' },
+    { instance_id: 'mastra-work', driver: 'mastra' },
   ]);
 });

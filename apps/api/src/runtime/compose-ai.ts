@@ -10,7 +10,6 @@ import {
   type AssistantConversationExternalReadPort,
   type IAgentInstanceReadPort,
   type IAITaskDashboardReadPort,
-  type MastraStorageConfig,
   type AIModuleInstance,
 } from '@memoflow/ai';
 import { createAIApiModule, type AIApiModuleDef } from '@memoflow/ai/api';
@@ -73,8 +72,6 @@ export interface ComposeAIDependencies {
   readonly notificationInbox: NotificationInboxPort;
   readonly scheduleRepository: IScheduleRepository;
   readonly userTimeContextPort: UserTimeContextPort;
-  /** Host-selected persistent Mastra storage; API uses PostgreSQL. */
-  readonly mastraStorage: MastraStorageConfig;
   /** Primary business database used for atomic Conversation/Attention change capture. */
   readonly workspaceEventsDatabase?: {
     connectionString: string;

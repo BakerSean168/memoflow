@@ -22,8 +22,6 @@ export const AGENT_SUPPORTED_RUNTIME_MODES = {
   gemini: ['approval-required', 'full-access'],
   opencode: ['approval-required', 'full-access'],
   goose: ['approval-required', 'full-access'],
-  // Mastra currently exposes business tools only, no machine execution tools.
-  mastra: [],
 } as const satisfies Record<string, readonly AIChatPermissionMode[]>;
 
 export function resolveCompatibleRuntimeMode(
