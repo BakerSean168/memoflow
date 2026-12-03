@@ -25,7 +25,8 @@ const provider = {
 };
 const instance = (id: string, enabled = true) => ({
   instanceId: id,
-  driver: 'mastra' as const,
+  driver: 'goose' as const,
+  legacyConnectionId: 'provider-1',
   name: id,
   accentColor: '#6469da',
   enabled,
@@ -50,15 +51,15 @@ function mounted(input: {
   const providers = ref([provider]);
   const registry = ref(
     AgentRegistrySnapshotSchema.parse({
-      instances: input.instances ?? [instance('mastra'), instance('mastra-anyrouter')],
+      instances: input.instances ?? [instance('goose'), instance('goose-anyrouter')],
       bindings: input.bindings ?? [
         {
-          instanceId: 'mastra',
+          instanceId: 'goose',
           connectionId: 'provider-1',
           modelId: 'model-default',
         },
         {
-          instanceId: 'mastra-anyrouter',
+          instanceId: 'goose-anyrouter',
           connectionId: 'provider-1',
           modelId: 'model-custom',
         },
@@ -75,7 +76,7 @@ function mounted(input: {
   );
   const modelCatalog = computed<ModelCatalog>(() =>
     Object.fromEntries(
-      (input.instances ?? [instance('mastra'), instance('mastra-anyrouter')]).map((entry) => [
+      (input.instances ?? [instance('goose'), instance('goose-anyrouter')]).map((entry) => [
         entry.instanceId,
         {
           instanceId: entry.instanceId,
@@ -86,12 +87,12 @@ function mounted(input: {
               (
                 input.bindings ?? [
                   {
-                    instanceId: 'mastra',
+                    instanceId: 'goose',
                     connectionId: 'provider-1',
                     modelId: 'model-default',
                   },
                   {
-                    instanceId: 'mastra-anyrouter',
+                    instanceId: 'goose-anyrouter',
                     connectionId: 'provider-1',
                     modelId: 'model-custom',
                   },
@@ -103,12 +104,12 @@ function mounted(input: {
               const binding = (
                 input.bindings ?? [
                   {
-                    instanceId: 'mastra',
+                    instanceId: 'goose',
                     connectionId: 'provider-1',
                     modelId: 'model-default',
                   },
                   {
-                    instanceId: 'mastra-anyrouter',
+                    instanceId: 'goose-anyrouter',
                     connectionId: 'provider-1',
                     modelId: 'model-custom',
                   },
@@ -168,9 +169,9 @@ function mounted(input: {
   };
 }
 
-describe('model selection bound to explicit Mastra Agent instances', () => {
+describe('model selection bound to explicit BYOA Agent instances', () => {
   it('preserves an explicit non-default preference until the live directory arrives', async () => {
-    const key = 'agent:mastra::provider-1::model-custom';
+    const key = 'agent:goose::provider-1::model-custom';
     localStorage.setItem('ai:last-model-key', key);
     const { wrapper, selection, catalogs } = mounted({ initialCatalogs: {} });
     expect(localStorage.getItem('ai:model-preference:v1:profile-a')).toBe(key);
@@ -188,7 +189,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
   });
 
   it('adopts the legacy global preference once into only the active profile', () => {
-    const key = 'agent:mastra-anyrouter::provider-1::model-custom';
+    const key = 'agent:goose-anyrouter::provider-1::model-custom';
     localStorage.setItem('ai:last-model-key', key);
     const { wrapper, selection } = mounted({ identity: 'profile-a' });
     expect(selection.selectedModelKey.value).toBe(key);
@@ -204,7 +205,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     );
     const { wrapper, selection } = mounted({});
     await nextTick();
-    expect(selection.selectedModelKey.value).toBe('agent:mastra::provider-1::model-default');
+    expect(selection.selectedModelKey.value).toBe('agent:goose::provider-1::model-default');
     wrapper.unmount();
   });
 
@@ -235,15 +236,15 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     const providers = ref([provider]);
     const registry = ref(
       AgentRegistrySnapshotSchema.parse({
-        instances: [instance('mastra'), instance('mastra-anyrouter')],
+        instances: [instance('goose'), instance('goose-anyrouter')],
         bindings: [
           {
-            instanceId: 'mastra',
+            instanceId: 'goose',
             connectionId: 'provider-1',
             modelId: 'model-default',
           },
           {
-            instanceId: 'mastra-anyrouter',
+            instanceId: 'goose-anyrouter',
             connectionId: 'provider-1',
             modelId: 'model-custom',
           },
@@ -251,15 +252,15 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
       }),
     );
     const modelCatalog = computed<ModelCatalog>(() => ({
-      mastra: {
-        instanceId: 'mastra',
-        agentKey: 'agent:mastra',
+      goose: {
+        instanceId: 'goose',
+        agentKey: 'agent:goose',
         status: 'ready',
         models: [
           {
-            key: 'agent:mastra::provider-1::model-default',
-            agentInstanceId: 'mastra',
-            agentKey: 'agent:mastra',
+            key: 'agent:goose::provider-1::model-default',
+            agentInstanceId: 'goose',
+            agentKey: 'agent:goose',
             providerId: 'provider-1',
             providerName: 'AnyRouter',
             modelId: 'model-default',
@@ -267,15 +268,15 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
           },
         ],
       },
-      'mastra-anyrouter': {
-        instanceId: 'mastra-anyrouter',
-        agentKey: 'agent:mastra-anyrouter',
+      'goose-anyrouter': {
+        instanceId: 'goose-anyrouter',
+        agentKey: 'agent:goose-anyrouter',
         status: 'ready',
         models: [
           {
-            key: 'agent:mastra-anyrouter::provider-1::model-custom',
-            agentInstanceId: 'mastra-anyrouter',
-            agentKey: 'agent:mastra-anyrouter',
+            key: 'agent:goose-anyrouter::provider-1::model-custom',
+            agentInstanceId: 'goose-anyrouter',
+            agentKey: 'agent:goose-anyrouter',
             providerId: 'provider-1',
             providerName: 'AnyRouter',
             modelId: 'model-custom',
@@ -310,21 +311,21 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
         },
       },
     );
-    const first = 'agent:mastra-anyrouter::provider-1::model-custom';
+    const first = 'agent:goose-anyrouter::provider-1::model-custom';
     expect(selection.selectModel(first)).toBe('selected');
     profile.value = 'profile-b';
     await nextTick();
-    expect(selection.selectedModelKey.value).toBe('agent:mastra::provider-1::model-default');
+    expect(selection.selectedModelKey.value).toBe('agent:goose::provider-1::model-default');
     expect(localStorage.getItem('ai:model-preference:v1:profile-a')).toBe(first);
     expect(localStorage.getItem('ai:model-preference:v1:profile-b')).toBe(
-      'agent:mastra::provider-1::model-default',
+      'agent:goose::provider-1::model-default',
     );
     wrapper.unmount();
   });
 
   it('keeps the selected tuple and preference when a browse refresh loses directory eligibility', async () => {
     const { wrapper, selection, catalogs } = mounted({});
-    const key = 'agent:mastra::provider-1::model-custom';
+    const key = 'agent:goose::provider-1::model-custom';
     expect(selection.selectModel(key)).toBe('selected');
     catalogs.value = { 'provider-1': [] };
     await nextTick();
@@ -341,10 +342,10 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
 
   it('selects an empty Agent independently and never silently switches to a configured one', async () => {
     const { wrapper, selection } = mounted({
-      instances: [instance('mastra'), instance('work')],
+      instances: [instance('goose'), instance('work')],
       bindings: [
         {
-          instanceId: 'mastra',
+          instanceId: 'goose',
           connectionId: 'provider-1',
           modelId: 'model-default',
         },
@@ -353,7 +354,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     expect(selection.selectAgent('work')).toBe('selected');
     expect(selection.selectedAgentId.value).toBe('work');
     expect(selection.selectedModelKey.value).toBe('');
-    selection.syncSelectedModel('agent:mastra::provider-1::model-default');
+    selection.syncSelectedModel('agent:goose::provider-1::model-default');
     expect(selection.selectedModelKey.value).toBe('');
     expect(selection.canSendMessage.value).toBe(false);
     wrapper.unmount();
@@ -378,51 +379,51 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
       ],
     };
     await nextTick();
-    selection.selectAgent('mastra-anyrouter');
+    selection.selectAgent('goose-anyrouter');
     expect(selection.selectedAgentModels.value.map((model) => model.modelId)).toEqual([
       'model-custom',
       'model-default',
     ]);
     expect(
       selection.selectedAgentModels.value.every(
-        (model) => model.agentInstanceId === 'mastra-anyrouter',
+        (model) => model.agentInstanceId === 'goose-anyrouter',
       ),
     ).toBe(true);
-    expect(selection.selectModel('agent:mastra-anyrouter::provider-1::model-default')).toBe(
+    expect(selection.selectModel('agent:goose-anyrouter::provider-1::model-default')).toBe(
       'selected',
     );
-    expect(selection.selectedAgentId.value).toBe('mastra-anyrouter');
+    expect(selection.selectedAgentId.value).toBe('goose-anyrouter');
     wrapper.unmount();
   });
 
   it('groups only allowed models by Agent identity and never exposes unbound provider models', async () => {
     const { wrapper, selection, registry } = mounted({});
     expect(selection.allModelOptions.value.map((item) => item.key)).toEqual([
-      'agent:mastra::provider-1::model-default',
-      'agent:mastra::provider-1::model-custom',
-      'agent:mastra-anyrouter::provider-1::model-custom',
-      'agent:mastra-anyrouter::provider-1::model-default',
+      'agent:goose::provider-1::model-default',
+      'agent:goose::provider-1::model-custom',
+      'agent:goose-anyrouter::provider-1::model-custom',
+      'agent:goose-anyrouter::provider-1::model-default',
     ]);
     expect(selection.modelGroups.value.map((group) => group.providerName)).toEqual([
-      'mastra · AnyRouter',
-      'mastra-anyrouter · AnyRouter',
+      'goose',
+      'goose-anyrouter',
     ]);
-    selection.selectModel('agent:mastra-anyrouter::provider-1::model-custom');
+    selection.selectModel('agent:goose-anyrouter::provider-1::model-custom');
     expect(selection.selectedModel.value).toMatchObject({
-      agentInstanceId: 'mastra-anyrouter',
+      agentInstanceId: 'goose-anyrouter',
       providerId: 'provider-1',
       modelId: 'model-custom',
     });
     registry.value = AgentRegistrySnapshotSchema.parse({
-      instances: [instance('mastra'), instance('mastra-anyrouter', false)],
+      instances: [instance('goose'), instance('goose-anyrouter', false)],
       bindings: [
         {
-          instanceId: 'mastra',
+          instanceId: 'goose',
           connectionId: 'provider-1',
           modelId: 'model-default',
         },
         {
-          instanceId: 'mastra-anyrouter',
+          instanceId: 'goose-anyrouter',
           connectionId: 'provider-1',
           modelId: 'model-custom',
         },
@@ -430,13 +431,13 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     });
     await nextTick();
     expect(selection.allModelOptions.value).toHaveLength(2);
-    expect(selection.selectedModel.value?.agentInstanceId).not.toBe('mastra-anyrouter');
+    expect(selection.selectedModel.value?.agentInstanceId).not.toBe('goose-anyrouter');
     wrapper.unmount();
   });
 
   it('hides a disabled selection without deleting its model preference and restores it on re-enable', async () => {
     const { wrapper, selection, registry } = mounted({});
-    const key = 'agent:mastra-anyrouter::provider-1::model-custom';
+    const key = 'agent:goose-anyrouter::provider-1::model-custom';
     expect(selection.selectModel(key)).toBe('selected');
     const preference = localStorage.getItem('ai:model-preference:v1:profile-a');
     registry.value.instances[1]!.enabled = false;
@@ -461,7 +462,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     );
     const { wrapper, selection, chatConversationId } = mounted({
       currentConversation: 'old-chat',
-      instances: [instance('mastra')],
+      instances: [instance('goose')],
       bindings: [],
     });
     expect(selection.allModelOptions.value).toEqual([
@@ -504,16 +505,16 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
   it('selects another Mastra instance in the same conversation and remembers its next-turn model', () => {
     localStorage.setItem(
       'ai:conversation-model-map:profile-a',
-      JSON.stringify({ bound: 'agent:mastra::provider-1::model-default' }),
+      JSON.stringify({ bound: 'agent:goose::provider-1::model-default' }),
     );
     const { wrapper, selection } = mounted({ currentConversation: 'bound' });
-    expect(selection.selectModel('agent:mastra-anyrouter::provider-1::model-custom')).toBe(
+    expect(selection.selectModel('agent:goose-anyrouter::provider-1::model-custom')).toBe(
       'selected',
     );
-    expect(selection.selectedModel.value?.agentInstanceId).toBe('mastra-anyrouter');
+    expect(selection.selectedModel.value?.agentInstanceId).toBe('goose-anyrouter');
     expect(
       JSON.parse(localStorage.getItem('ai:conversation-model-map:profile-a') || '{}').bound,
-    ).toBe('agent:mastra-anyrouter::provider-1::model-custom');
+    ).toBe('agent:goose-anyrouter::provider-1::model-custom');
     expect(selection.selectModel('unknown')).toBe('unavailable');
     wrapper.unmount();
   });
@@ -521,20 +522,20 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     const { wrapper, selection } = mounted({
       currentConversation: 'restored',
       readConversationSelection: async () => ({
-        agentInstanceId: 'mastra-anyrouter',
+        agentInstanceId: 'goose-anyrouter',
         providerId: 'provider-1',
         modelId: 'model-custom',
       }),
     });
     expect(selection.canSendMessage.value).toBe(false);
-    expect(selection.selectModel('agent:mastra::provider-1::model-default')).toBe('unavailable');
+    expect(selection.selectModel('agent:goose::provider-1::model-default')).toBe('unavailable');
     await nextTick();
     expect(selection.selectedModel.value).toMatchObject({
-      agentInstanceId: 'mastra-anyrouter',
+      agentInstanceId: 'goose-anyrouter',
       modelId: 'model-custom',
     });
     expect(selection.canSendMessage.value).toBe(true);
-    expect(selection.selectModel('agent:mastra::provider-1::model-default')).toBe('selected');
+    expect(selection.selectModel('agent:goose::provider-1::model-default')).toBe('selected');
     wrapper.unmount();
   });
 
@@ -542,19 +543,19 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     localStorage.setItem(
       'ai:conversation-model-map:profile-a',
       JSON.stringify({
-        bound: 'agent:mastra-anyrouter::provider-1::model-custom',
+        bound: 'agent:goose-anyrouter::provider-1::model-custom',
       }),
     );
     const { wrapper, selection, catalogs } = mounted({
       currentConversation: 'bound',
       readConversationSelection: async () => ({
-        agentInstanceId: 'mastra',
+        agentInstanceId: 'goose',
         providerId: 'provider-1',
         modelId: 'model-default',
       }),
     });
     await nextTick();
-    expect(selection.selectedModel.value?.agentInstanceId).toBe('mastra-anyrouter');
+    expect(selection.selectedModel.value?.agentInstanceId).toBe('goose-anyrouter');
     catalogs.value = {
       'provider-1': [
         { id: 'model-custom', name: 'Custom' },
@@ -562,7 +563,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
       ],
     };
     await nextTick();
-    expect(selection.selectedModel.value?.agentInstanceId).toBe('mastra-anyrouter');
+    expect(selection.selectedModel.value?.agentInstanceId).toBe('goose-anyrouter');
     expect(selection.canSendMessage.value).toBe(true);
     wrapper.unmount();
   });
@@ -573,7 +574,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
       readConversationSelection: async () => null,
     });
     await nextTick();
-    expect(selection.selectModel('agent:mastra-anyrouter::provider-1::model-custom')).toBe(
+    expect(selection.selectModel('agent:goose-anyrouter::provider-1::model-custom')).toBe(
       'selected',
     );
     expect(chatConversationId.value).toBe('empty-shell');
@@ -584,7 +585,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
   it('disables sends if the host selection cannot be loaded even with a valid local model cache', async () => {
     localStorage.setItem(
       'ai:conversation-model-map:profile-a',
-      JSON.stringify({ restored: 'agent:mastra::provider-1::model-default' }),
+      JSON.stringify({ restored: 'agent:goose::provider-1::model-default' }),
     );
     const { wrapper, selection } = mounted({
       currentConversation: 'restored',
@@ -594,7 +595,7 @@ describe('model selection bound to explicit Mastra Agent instances', () => {
     });
     await nextTick();
     expect(selection.canSendMessage.value).toBe(false);
-    expect(selection.selectModel('agent:mastra::provider-1::model-default')).toBe('unavailable');
+    expect(selection.selectModel('agent:goose::provider-1::model-default')).toBe('unavailable');
     wrapper.unmount();
   });
 });
