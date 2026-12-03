@@ -161,7 +161,7 @@ export class AIKnowledgeIndexPowerSyncRepository implements IKnowledgeIndexRepos
          id, identity_id, repository_id, knowledge_space_id, knowledge_document_id, source_path, title,
          mime_type, source_content_hash, source_version, status, summary, keywords_json, embedding_json,
          chunks_json, metadata_json, error, indexed_at, last_requested_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'indexed', ?, ?, ?, ?, NULL, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'indexed', ?, ?, ?, ?, ?, NULL, ?, ?)`,
       [
         localIndexId(resource.identityId, resource.knowledgeSpaceId, resource.knowledgeDocumentId),
         resource.identityId,
@@ -212,7 +212,7 @@ export class AIKnowledgeIndexPowerSyncRepository implements IKnowledgeIndexRepos
          id, identity_id, repository_id, knowledge_space_id, knowledge_document_id, source_path, title,
          mime_type, source_content_hash, source_version, status, summary, keywords_json, embedding_json,
          chunks_json, metadata_json, error, indexed_at, last_requested_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', NULL, '[]', '[]', '[]', ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', NULL, '[]', '[]', '[]', ?, ?, ?, ?)`,
       [
         localIndexId(record.identityId, record.knowledgeSpaceId, record.knowledgeDocumentId),
         record.identityId,
