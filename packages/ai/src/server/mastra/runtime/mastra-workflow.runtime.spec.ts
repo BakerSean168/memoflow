@@ -31,6 +31,7 @@ import { createAIProviderSecretVaultStub } from '../../../testing/ai-test-suppor
 import type { GoalPlanMutationPort } from '../workflows';
 import type { AIExecutionRecordInput } from '../../application/ports';
 import { MastraAIRuntime } from './mastra-ai.runtime';
+import { AssistantTurnSession, type ActiveAssistantTurn } from './assistant-turn-session';
 import { createMastraStorage } from './storage';
 import type { AgentInstanceRegistry } from '../../application/agent-instance/agent-instance.registry';
 
@@ -264,7 +265,13 @@ async function createRuntime(
   };
 }
 
-describe('Mastra selected knowledge authorization', () => {
+// BYOA slice 6 retires Mastra execution: no new turns, workflows, snapshot
+// resumes, history reads, or snapshot reads/writes are served. The live
+// execution protocol exercised below no longer exists, so these blocks are
+// skipped (not deleted) inside the slice-6 no-physical-deletion boundary and
+// are removed together with the runtime in BYOA slice 7. The retirement
+// contract that replaces them lives in `MastraAIRuntime retirement boundary`.
+describe.skip('Mastra selected knowledge authorization', () => {
   it.each(['deny', 'ask'] as const)(
     'does not read selected source content under an explicit %s rule',
     async (effect) => {
@@ -312,7 +319,7 @@ describe('Mastra selected knowledge authorization', () => {
   );
 });
 
-describe('MastraAIRuntime Assistant approval protocol', () => {
+describe.skip('MastraAIRuntime Assistant approval protocol', () => {
   async function parkedTurn() {
     const { runtime, modelResolver, permissions } = await createRuntime();
     vi.spyOn(runtime.history, 'ensureConversation').mockResolvedValue();
@@ -2097,7 +2104,7 @@ describe('MastraAIRuntime Assistant approval protocol', () => {
   });
 });
 
-describe('MastraAIRuntime Assistant tool policy', () => {
+describe.skip('MastraAIRuntime Assistant tool policy', () => {
   it('installs the manifest on real controller sessions despite permissive persisted state', async () => {
     const { runtime } = await createRuntime();
     await runtime.init();
@@ -2163,7 +2170,7 @@ const workflowRequests = [
   { kind: 'task.create', conversationId: 'durable-task', input: { idea: 'Plan a durable task' } },
 ] satisfies AIWorkflowStartClientRequest[];
 
-it('runs knowledge.capture detached through the direct write and never waits for review', async () => {
+it.skip('runs knowledge.capture detached through the direct write and never waits for review', async () => {
   const { runtime, createConfirmedKnowledgeNote } = await createRuntime();
   const identityId = 'detached-knowledge-owner';
   const started = await runtime.startDetached({
@@ -2193,7 +2200,7 @@ it('runs knowledge.capture detached through the direct write and never waits for
   expect(createConfirmedKnowledgeNote).toHaveBeenCalledTimes(1);
 });
 
-describe.each(workflowRequests)('MastraAIRuntime $kind durable boundary', (request) => {
+describe.skip.each(workflowRequests)('MastraAIRuntime $kind durable boundary', (request) => {
   it('acknowledges detached work before completion and does not redispatch a running resume', async () => {
     const { runtime } = await createRuntime();
     const planner =
@@ -2364,7 +2371,7 @@ describe.each(workflowRequests)('MastraAIRuntime $kind durable boundary', (reque
   });
 });
 
-describe('MastraAIRuntime workflow queries', () => {
+describe.skip('MastraAIRuntime workflow queries', () => {
   it('orders all workflow kinds by last update and enriches only the requested conversation', async () => {
     const { runtime, summarizeUsage } = await createRuntime();
     const identityId = 'query-owner';
@@ -2401,7 +2408,7 @@ describe('MastraAIRuntime workflow queries', () => {
   });
 });
 
-describe('MastraAIRuntime goal.create product projection', () => {
+describe.skip('MastraAIRuntime goal.create product projection', () => {
   it('detaches transport start from slow planner execution while preserving the durable run', async () => {
     const { runtime } = await createRuntime();
     let releasePlanner!: () => void;
@@ -2897,7 +2904,7 @@ describe('MastraAIRuntime goal.create product projection', () => {
   });
 });
 
-describe('MastraAIRuntime knowledge.capture direct write', () => {
+describe.skip('MastraAIRuntime knowledge.capture direct write', () => {
   it('keeps read-only Web capture history readable while refusing new writes', async () => {
     const desktop = await createRuntime();
     const identityId = 'identity-read-only';
@@ -3018,7 +3025,7 @@ describe('MastraAIRuntime knowledge.capture direct write', () => {
   });
 });
 
-describe('workflow Agent identity authority', () => {
+describe.skip('workflow Agent identity authority', () => {
   it('claims Goal to the selected Agent, persists its identity and revalidates on resume', async () => {
     const assertTurnSelection = vi.fn(async () => {});
     const { runtime } = await createRuntime(undefined, { assertTurnSelection });
@@ -3074,7 +3081,7 @@ describe('workflow Agent identity authority', () => {
   });
 });
 
-it('preserves unknown Registry failures before starting a workflow', async () => {
+it.skip('preserves unknown Registry failures before starting a workflow', async () => {
   const cause = new Error('storage unavailable');
   const { runtime } = await createRuntime(undefined, {
     assertTurnSelection: vi.fn().mockRejectedValue(cause),
@@ -3093,4 +3100,218 @@ it('preserves unknown Registry failures before starting a workflow', async () =>
     }),
   ).rejects.toBe(cause);
   expect(runtime.taskPlanner.plan).not.toHaveBeenCalled();
+});
+
+// BYOA slice 6 acceptance surface: the retired Mastra runtime must reject every
+// new execution/recovery/history/snapshot entry before it reaches storage,
+// while a turn that was already dispatched keeps converging on its own native
+// boundary. The live protocol above is skipped until slice 7 deletes it.
+describe('MastraAIRuntime retirement boundary', () => {
+  const RETIRED_EXECUTION = {
+    category: 'capability_unsupported',
+    message: 'Mastra execution has been retired',
+  };
+  const RETIRED_SNAPSHOT = {
+    category: 'capability_unsupported',
+    message: 'Mastra snapshot recovery has been retired',
+  };
+  const RETIRED_HISTORY = {
+    category: 'capability_unsupported',
+    message: 'Mastra conversation history has been retired',
+  };
+  const retireContext = (requestId: string) => context('identity-a', requestId);
+
+  it('rejects every new assistant turn at entry, including repeats, before history or a session', async () => {
+    const { runtime } = await createRuntime();
+    const ensureConversation = vi.spyOn(runtime.history, 'ensureConversation');
+    const createSession = vi.spyOn(runtime.controller, 'createSession');
+    const input = { identityId: 'identity-a', conversationId: 'retired-chat', content: 'hello' };
+
+    await expect(runtime.dispatchMessage(input).next()).rejects.toMatchObject(RETIRED_EXECUTION);
+    await expect(runtime.dispatchMessage(input).next()).rejects.toMatchObject(RETIRED_EXECUTION);
+
+    expect(ensureConversation).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it('rejects new workflow starts, detached starts and repeats without creating a run', async () => {
+    const { runtime } = await createRuntime();
+    const goalRun = vi.spyOn(runtime.goalCreateWorkflow, 'createRun');
+    const taskRun = vi.spyOn(runtime.taskCreateWorkflow, 'createRun');
+    const knowledgeRun = vi.spyOn(runtime.knowledgeCaptureWorkflow, 'createRun');
+    const request = {
+      kind: 'task.create',
+      conversationId: 'retired-workflow',
+      input: { idea: 'Write report' },
+    } as never;
+
+    await expect(
+      runtime.start({ context: retireContext('start-1'), request }),
+    ).rejects.toMatchObject(RETIRED_EXECUTION);
+    await expect(
+      runtime.start({ context: retireContext('start-2'), request }),
+    ).rejects.toMatchObject(RETIRED_EXECUTION);
+    await expect(
+      runtime.startDetached({ context: retireContext('detached-1'), request }),
+    ).rejects.toMatchObject(RETIRED_EXECUTION);
+    await expect(
+      runtime.startDetached({ context: retireContext('detached-2'), request }),
+    ).rejects.toMatchObject(RETIRED_EXECUTION);
+
+    expect(goalRun).not.toHaveBeenCalled();
+    expect(taskRun).not.toHaveBeenCalled();
+    expect(knowledgeRun).not.toHaveBeenCalled();
+  });
+
+  it('rejects snapshot continuation submissions, including repeats, before writing history', async () => {
+    const { runtime } = await createRuntime();
+    const appendUserTurn = vi.spyOn(runtime.history, 'appendUserTurn');
+    const taskRun = vi.spyOn(runtime.taskCreateWorkflow, 'createRun');
+    const request = {
+      runId: 'run-1',
+      command: { type: 'approve' },
+      workflowTurn: 'approved',
+    } as never;
+
+    for (const requestId of ['resume-1', 'resume-2']) {
+      await expect(
+        runtime.resume({ context: retireContext(requestId), request }),
+      ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+      await expect(
+        runtime.resumeDetached({ context: retireContext(requestId), request }),
+      ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+      await expect(
+        runtime.recoverTask({
+          context: retireContext(requestId),
+          runId: 'run-1',
+          external: {} as never,
+        }),
+      ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    }
+
+    expect(appendUserTurn).not.toHaveBeenCalled();
+    // No recovery/reattach: rejecting continuation must not reopen a durable run.
+    expect(taskRun).not.toHaveBeenCalled();
+  });
+
+  it('rejects built-in history reads/deletes and snapshot reads/cleanups', async () => {
+    const { runtime } = await createRuntime();
+    const listMessages = vi.spyOn(runtime.history, 'listMessages');
+    const deleteConversation = vi.spyOn(runtime.history, 'deleteConversation');
+    const appendRuntimeRecord = vi.spyOn(runtime.history, 'appendRuntimeRecord');
+    const listSuspendedRuns = vi.spyOn(runtime.assistant, 'listSuspendedRuns');
+    const identityId = 'identity-a';
+    const conversationId = 'retired-chat';
+
+    await expect(runtime.get({ identityId, runId: 'run-1' })).rejects.toMatchObject(
+      RETIRED_SNAPSHOT,
+    );
+    await expect(runtime.list({ identityId })).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(runtime.cancel({ identityId, runId: 'run-1' })).rejects.toMatchObject(
+      RETIRED_SNAPSHOT,
+    );
+    await expect(
+      runtime.goalSurfaceLease({
+        identityId,
+        request: { action: 'claim', runId: 'run-1' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(runtime.listMessages({ identityId, conversationId })).rejects.toMatchObject(
+      RETIRED_HISTORY,
+    );
+    await expect(runtime.deleteConversation({ identityId, conversationId })).rejects.toMatchObject(
+      RETIRED_HISTORY,
+    );
+    await expect(
+      runtime.listAskUserSuspensions({ identityId, conversationId }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(
+      runtime.answerToolSuspension({
+        context: retireContext('answer'),
+        command: { action: 'answer' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(
+      runtime.answerToolSuspension({
+        context: retireContext('cancel-answer'),
+        command: { action: 'cancel' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(
+      runtime.cancelAskUserSuspension({
+        context: retireContext('cancel-suspension'),
+        command: { action: 'cancel' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(
+      runtime.decideToolApproval({
+        context: retireContext('approval'),
+        command: { type: 'tool_approval' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+
+    expect(await runtime.goalEvents()).toBeNull();
+    expect(listMessages).not.toHaveBeenCalled();
+    expect(deleteConversation).not.toHaveBeenCalled();
+    expect(appendRuntimeRecord).not.toHaveBeenCalled();
+    expect(listSuspendedRuns).not.toHaveBeenCalled();
+  });
+
+  it('leaves an already-dispatched turn running when a new turn is rejected at entry', async () => {
+    const { runtime } = await createRuntime();
+    await runtime.init();
+    // The ActiveAssistantTurn map is the in-flight carrier; the retired entry
+    // must reject without aborting or evicting a turn that already started.
+    const activeRuns = (runtime as unknown as { activeRuns: Map<string, ActiveAssistantTurn> })
+      .activeRuns;
+    const abort = vi.fn(() => true);
+    let deliver: ((event: unknown) => void) | undefined;
+    const fakeSession = {
+      run: { bindingGeneration: () => 1, isAbortRequested: () => false },
+      thread: { getId: () => 'inflight-chat' },
+      identity: { getOwnerId: () => 'identity-a', getResourceId: () => 'identity-a' },
+      getCurrentRunId: () => 'native-inflight',
+      subscribe: (listener: (event: unknown) => void) => {
+        deliver = listener;
+        return () => {};
+      },
+      sendMessage: vi.fn(async () => {}),
+      abortRun: abort,
+    };
+    const events: AssistantRuntimeEvent[] = [];
+    const turn = new AssistantTurnSession({
+      permissions: {} as never,
+      session: fakeSession as never,
+      activeRuns,
+      requestContext: new RequestContext(),
+      model: { providerId: 'p', modelId: 'm' } as never,
+      startedAt: Date.now(),
+      history: { appendRuntimeRecord: vi.fn(async () => {}) },
+    }).run({ identityId: 'identity-a', conversationId: 'inflight-chat', content: 'start' });
+    const consuming = (async () => {
+      for await (const event of turn) events.push(event);
+    })();
+    await vi.waitFor(() => expect(activeRuns.size).toBe(1));
+
+    await expect(
+      runtime
+        .dispatchMessage({
+          identityId: 'identity-a',
+          conversationId: 'inflight-chat',
+          content: 'again',
+        })
+        .next(),
+    ).rejects.toMatchObject(RETIRED_EXECUTION);
+
+    expect(abort).not.toHaveBeenCalled();
+    expect(activeRuns.size).toBe(1);
+
+    // The in-flight turn still settles on its own native completion boundary.
+    deliver!({ type: 'agent_start' });
+    deliver!({ type: 'agent_end', reason: 'stop' });
+    await consuming;
+
+    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(activeRuns.size).toBe(0);
+  });
 });

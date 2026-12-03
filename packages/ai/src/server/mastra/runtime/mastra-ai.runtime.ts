@@ -89,7 +89,6 @@ import {
 } from './assistant-history.service';
 import type { AssistantConversationShellSource } from './assistant-conversation-shell.port';
 import type { AIWorkflowRuntimePort } from './workflow-runtime.port';
-import { getGoalWorkflowEventSource } from './goal-workflow-events.registry';
 import { createLogger } from '@memoflow/utils/logger';
 
 const logger = createLogger('MastraAIRuntime');
@@ -280,8 +279,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
   }
 
   async goalEvents() {
-    await this.init();
-    return getGoalWorkflowEventSource(this.deps.storage) ?? null;
+    // BYOA slice 6 retires built-in Goal workflow event reads. The persisted
+    // journal is left untouched for slice 7; no Mastra execution can produce
+    // new events, so this surface no longer exposes the retired source.
+    return null;
   }
 
   async init(): Promise<void> {
@@ -314,6 +315,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     request: AIGoalSurfaceLeaseRequest;
   }): Promise<AIGoalSurfaceLeaseResponse> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     return this.durableWorkflows.goalSurfaceLease(input);
   }
@@ -449,6 +454,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
   }
 
   async get(input: { identityId: string; runId: string }): Promise<AIWorkflowRunView | null> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     return this.durableWorkflows.get(input);
   }
@@ -457,11 +466,19 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     conversationId?: string;
   }): Promise<readonly AIWorkflowRunView[]> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     return this.durableWorkflows.list(input);
   }
 
   async cancel(input: { identityId: string; runId: string }): Promise<AIWorkflowRunView | null> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     return this.durableWorkflows.cancel(input);
   }
@@ -486,6 +503,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     conversationId: string;
   }): Promise<AssistantRuntimeHistoryView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra conversation history has been retired',
+    );
     await this.init();
     return this.history.listMessages(input);
   }
@@ -494,6 +515,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     conversationId: string;
   }): Promise<boolean> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra conversation history has been retired',
+    );
     await this.init();
     return this.history.deleteConversation(input);
   }
@@ -798,6 +823,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     conversationId: string;
   }): Promise<readonly AssistantRuntimeAskUserSuspension[]> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     const suspended = await this.assistant.listSuspendedRuns({
       threadId: input.conversationId,
@@ -885,6 +914,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     context: ExecutionContext;
     command: import('@memoflow/ai-contracts').AssistantRuntimeToolAnswerCommand;
   }): Promise<boolean> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     if (input.command.action !== 'cancel' || !input.context.identityId || input.command.identityId)
       return false;
     const runs = await this.assistant.listSuspendedRuns({
@@ -972,6 +1005,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     context: ExecutionContext;
     command: import('@memoflow/ai-contracts').AssistantRuntimeToolAnswerCommand;
   }): Promise<boolean> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     if (input.command.action === 'cancel') return this.cancelAskUserSuspension(input);
     if (!input.context.identityId || input.command.identityId) return false;
     const active = this.activeRuns.get(input.command.runId);
@@ -1046,6 +1083,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     context: ExecutionContext;
     command: AssistantRuntimeApprovalCommand;
   }): Promise<boolean> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     if (!input.context.identityId || input.command.identityId) return false;
     const active = this.activeRuns.get(input.command.runId);
     if (active) {
