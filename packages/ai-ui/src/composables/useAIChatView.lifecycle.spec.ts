@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ok } from '@memoflow/transport-contracts/result';
-import { createNativeAgentFlowFixture } from '@memoflow/ai/testing';
+import { createNativeAgentFlowFixture } from '../../../ai/src/testing/native-agent-flow';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
