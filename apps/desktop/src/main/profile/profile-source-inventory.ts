@@ -10,8 +10,20 @@ import {
   computeThreadManifestEntry,
   type ArchiveMessageLineV1,
 } from '@memoflow/ai-contracts/portable-messages-archive';
-import { mastraTimestampToMs } from './desktop-message-archive';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
+
+/** Legacy `mastra.db` keeps timestamps as ISO text; tolerates older numeric rows. */
+function legacyTimestampToMs(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'string') {
+    const numeric = Number(value);
+    if (value.trim().length > 0 && Number.isFinite(numeric)) return Math.trunc(numeric);
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  throw new Error('UNSUPPORTED_LEGACY_TIMESTAMP');
+}
 
 // Reviewed owner facts represented by V3. Everything else is retained by default.
 const portableTables = new Set([
@@ -143,7 +155,7 @@ function readMastraMessage(row: Record<string, unknown>): MastraMessageInput | n
   )
     return null;
   try {
-    return { id, role, type, content, createdAt: mastraTimestampToMs(row.createdAt) };
+    return { id, role, type, content, createdAt: legacyTimestampToMs(row.createdAt) };
   } catch {
     return null;
   }

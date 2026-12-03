@@ -1888,14 +1888,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "apps/desktop/src/main/profile/desktop-message-archive.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "apps/desktop/src/main/profile/desktop-profile-import-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13909,7 +13901,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 116
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15056,7 +15048,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1245,
+    "unit": 1244,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
