@@ -561,7 +561,13 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
   const knowledgeQueryPort =
     dependencies.knowledgeQueryPort ??
-    new OpenAICompatibleKnowledgeQueryAdapter(openAICompatibleGateway);
+    new OpenAICompatibleKnowledgeQueryAdapter(
+      openAICompatibleGateway,
+      dependencies.localAgentRuntime
+        ? (identityId, prompt) =>
+            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
+        : undefined,
+    );
   const hasKnowledgeIndexStack = Boolean(
     dependencies.knowledgeIndexRepository && dependencies.knowledgeSourcePort,
   );
@@ -689,7 +695,13 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
 
   const analyticsQueryPort =
     dependencies.analyticsQueryPort ??
-    new OpenAICompatibleAnalyticsQueryAdapter(openAICompatibleGateway);
+    new OpenAICompatibleAnalyticsQueryAdapter(
+      openAICompatibleGateway,
+      dependencies.localAgentRuntime
+        ? (identityId, prompt) =>
+            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
+        : undefined,
+    );
   const analyticsQueryService: AIAnalyticsQueryService = dependencies.analyticsReadPort
     ? {
         isAvailable: true,

@@ -30,10 +30,30 @@ function parseAnswer(content: string): { answer: string; highlights: string[] } 
 
 /** Provider-backed analytics synthesis over a host-built, identity-scoped context snapshot. */
 export class OpenAICompatibleAnalyticsQueryAdapter implements IAnalyticsQueryPort {
-  constructor(private readonly gateway: OpenAICompatibleGateway) {}
+  constructor(
+    private readonly gateway: OpenAICompatibleGateway,
+    private readonly execute?: (identityId: string, prompt: string) => Promise<string>,
+  ) {}
+
+  private async complete(
+    identityId: string,
+    request: Parameters<OpenAICompatibleGateway['complete']>[0],
+  ) {
+    if (!this.execute) return this.gateway.complete(request);
+    try {
+      const content = await this.execute(identityId, JSON.stringify(request.messages));
+      if (!content.trim()) throw new Error('Empty external answer');
+      return { content, usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 } };
+    } catch {
+      return {
+        content: 'Unable to synthesize an answer. Please retry.',
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      };
+    }
+  }
 
   async query(input: AnalyticsQueryInput): Promise<AnalyticsQueryResult> {
-    const completion = await this.gateway.complete({
+    const completion = await this.complete(input.identityId, {
       baseUrl: input.providerConfig.baseUrl ?? 'https://api.openai.com/v1',
       apiKey: input.providerConfig.apiKey,
       model: input.providerConfig.model,

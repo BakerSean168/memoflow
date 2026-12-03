@@ -107,12 +107,33 @@ function providerRequest(
  * only to synthesize an answer from explicitly supplied untrusted note text.
  */
 export class OpenAICompatibleKnowledgeQueryAdapter implements IKnowledgeQueryPort {
-  constructor(private readonly gateway: OpenAICompatibleGateway) {}
+  constructor(
+    private readonly gateway: OpenAICompatibleGateway,
+    private readonly execute?: (identityId: string, prompt: string) => Promise<string>,
+  ) {}
+
+  private async complete(
+    identityId: string,
+    request: Parameters<OpenAICompatibleGateway['complete']>[0],
+  ) {
+    if (!this.execute) return this.gateway.complete(request);
+    try {
+      const content = await this.execute(identityId, JSON.stringify(request.messages));
+      if (!content.trim()) throw new Error('Empty external answer');
+      return { content, usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 } };
+    } catch {
+      return {
+        content: 'Unable to synthesize an answer. Please retry.',
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      };
+    }
+  }
 
   async query(input: KnowledgeQueryInput): Promise<KnowledgeQueryResult> {
     const ranked = selectChunks(input.indexedNotes, input.question, input.maxCitations ?? 3);
     const citations = citationsFromRanked(ranked);
-    const completion = await this.gateway.complete(
+    const completion = await this.complete(
+      input.identityId,
       providerRequest(input.providerConfig, [
         {
           role: 'system',
@@ -132,7 +153,8 @@ export class OpenAICompatibleKnowledgeQueryAdapter implements IKnowledgeQueryPor
     const retrievalQuestion = [input.instruction, input.currentContent ?? ''].join('\n');
     const ranked = selectChunks(input.indexedNotes, retrievalQuestion, input.maxCitations ?? 4);
     const citations = citationsFromRanked(ranked);
-    const completion = await this.gateway.complete(
+    const completion = await this.complete(
+      input.identityId,
       providerRequest(input.providerConfig, [
         {
           role: 'system',

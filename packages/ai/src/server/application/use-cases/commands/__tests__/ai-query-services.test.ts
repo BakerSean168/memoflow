@@ -1027,3 +1027,43 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
     expect(query).not.toHaveBeenCalled();
   },
 );
+
+describe('External Agent query sidepaths', () => {
+  it.each(['success', 'failure'])(
+    'routes knowledge query/expand and analytics through offline executor: %s',
+    async (outcome) => {
+      const { OpenAICompatibleKnowledgeQueryAdapter } =
+        await import('../../../../infrastructure/adapters/openai-compatible-knowledge-query.adapter');
+      const { OpenAICompatibleAnalyticsQueryAdapter } =
+        await import('../../../../infrastructure/adapters/openai-compatible-analytics-query.adapter');
+      const { OpenAICompatibleGateway } =
+        await import('../../../../infrastructure/gateways/openai-compatible.gateway');
+      const gateway = Object.create(OpenAICompatibleGateway.prototype);
+      gateway.complete = vi.fn(() => {
+        throw new Error('Legacy synthesis must not run');
+      });
+      const execute = vi.fn(async () => {
+        if (outcome === 'failure') throw new Error('offline executor failed');
+        return 'External answer';
+      });
+      const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(gateway, execute);
+      const analytics = new OpenAICompatibleAnalyticsQueryAdapter(gateway, execute);
+      const base = {
+        identityId: 'owner',
+        providerConfig: {} as never,
+        indexedNotes: [],
+        question: 'Question',
+      };
+      const query = await knowledge.query(base);
+      const expanded = await knowledge.expand({ ...base, instruction: 'Expand' });
+      const analyzed = await analytics.query({ ...base, context: {} as never });
+      const expected =
+        outcome === 'success' ? 'External answer' : 'Unable to synthesize an answer. Please retry.';
+      expect(query.answer).toBe(expected);
+      expect(expanded.expandedContent).toBe(expected);
+      expect(analyzed.answer).toBe(expected);
+      expect(execute).toHaveBeenCalledTimes(3);
+      expect(gateway.complete).not.toHaveBeenCalled();
+    },
+  );
+});
