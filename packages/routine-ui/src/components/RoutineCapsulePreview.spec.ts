@@ -307,9 +307,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('Keep me');
-    expect(wrapper.get('[data-testid="routine-capsule-refresh-error"]').text()).toContain(
-      'offline',
-    );
+    expect(wrapper.get('[role="alert"]').text()).toContain('更新失败');
     wrapper.unmount();
   });
 });
