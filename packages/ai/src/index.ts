@@ -168,6 +168,10 @@ export type {
   IAgentInstanceReadPort,
   AgentInstanceProjection,
 } from './ports';
+// Durable Goal/Task plan host bindings. The behaviour lives in
+// `@memoflow/ai/adapters`; hosts still type their bindings against the port.
+export type { GoalPlanMutationPort } from './server/application/ports/goal-plan-mutation.port';
+export type { TaskPlanMutationPort } from './server/application/ports/task-plan-mutation.port';
 
 export {
   LocalAgentToolBridge,

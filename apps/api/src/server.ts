@@ -407,7 +407,7 @@ async function bootstrap(): Promise<void> {
     scheduleRepository: scheduleApiModule.repositories.scheduleRepository,
     userTimeContextPort: settingApiModule.userTimeContextPort,
     labelService,
-    workspaceEventsDatabase: { connectionString: env.DATABASE_URL },
+    workspaceEventsDatabase: env.DATABASE_URL ? { connectionString: env.DATABASE_URL } : undefined,
   });
   const dataPortabilityApiModule = composeDataPortability({
     db: prisma,
