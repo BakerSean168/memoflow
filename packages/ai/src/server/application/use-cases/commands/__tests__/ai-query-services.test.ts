@@ -1029,7 +1029,7 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
 );
 
 describe('External Agent query sidepaths', () => {
-  it.each(['success', 'failure'])(
+  it.each(['success', 'failure', 'unconfigured'])(
     'routes knowledge query/expand and analytics through offline executor: %s',
     async (outcome) => {
       const { OpenAICompatibleKnowledgeQueryAdapter } =
@@ -1046,8 +1046,14 @@ describe('External Agent query sidepaths', () => {
         if (outcome === 'failure') throw new Error('offline executor failed');
         return 'External answer';
       });
-      const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(gateway, execute);
-      const analytics = new OpenAICompatibleAnalyticsQueryAdapter(gateway, execute);
+      const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(
+        gateway,
+        outcome === 'unconfigured' ? undefined : execute,
+      );
+      const analytics = new OpenAICompatibleAnalyticsQueryAdapter(
+        gateway,
+        outcome === 'unconfigured' ? undefined : execute,
+      );
       const base = {
         identityId: 'owner',
         providerConfig: {} as never,
@@ -1062,7 +1068,7 @@ describe('External Agent query sidepaths', () => {
       expect(query.answer).toBe(expected);
       expect(expanded.expandedContent).toBe(expected);
       expect(analyzed.answer).toBe(expected);
-      expect(execute).toHaveBeenCalledTimes(3);
+      expect(execute).toHaveBeenCalledTimes(outcome === 'unconfigured' ? 0 : 3);
       expect(gateway.complete).not.toHaveBeenCalled();
     },
   );

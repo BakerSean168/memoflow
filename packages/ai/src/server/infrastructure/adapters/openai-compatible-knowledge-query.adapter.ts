@@ -116,8 +116,8 @@ export class OpenAICompatibleKnowledgeQueryAdapter implements IKnowledgeQueryPor
     identityId: string,
     request: Parameters<OpenAICompatibleGateway['complete']>[0],
   ) {
-    if (!this.execute) return this.gateway.complete(request);
     try {
+      if (!this.execute) throw new Error('Local Agent is not configured');
       const content = await this.execute(identityId, JSON.stringify(request.messages));
       if (!content.trim()) throw new Error('Empty external answer');
       return { content, usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 } };
