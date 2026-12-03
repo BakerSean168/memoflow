@@ -60,7 +60,7 @@ import {
   resolveEffectiveExecutable,
 } from './snapshot-cheap-check';
 import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
-import { verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
+import { callLocalAgentOwnerDraftTool, verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
 import { NativeEventQueue } from './native-event-queue';
 import {
   stageNativeAttachments,
@@ -2090,6 +2090,27 @@ export class LocalAgentRuntime {
     this.assertActive();
     if (!this.options.bridge?.revokeMcpClient) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
     return this.options.bridge.revokeMcpClient(owner, id);
+  }
+
+  /** Project owner drafts through the exact live run grant, with no storage fallback. */
+  async callOwnerDraftTool(
+    identityId: string,
+    input: { conversationId: string; runId: string; connectionId: string },
+    name: Parameters<typeof callLocalAgentOwnerDraftTool>[1],
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    this.assertActive();
+    const run = this.runs.get(input.runId);
+    if (
+      !run ||
+      run.identityId !== identityId ||
+      run.conversationId !== input.conversationId ||
+      run.connectionId !== input.connectionId ||
+      run.abort.signal.aborted ||
+      !run.grant
+    )
+      throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
+    return callLocalAgentOwnerDraftTool(run.grant, name, args, run.abort.signal);
   }
 
   async listGatewayAudit(owner: string, limit?: number): Promise<LocalGatewayAuditRecord[]> {

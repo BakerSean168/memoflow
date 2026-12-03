@@ -2420,6 +2420,14 @@ it('keeps the local runtime available when its optional MCP listener cannot star
   try {
     await expect(runtime.start()).resolves.toBeUndefined();
     await expect(runtime.listMcpClients('owner')).resolves.toEqual([]);
+    await expect(
+      runtime.callOwnerDraftTool(
+        'owner',
+        { conversationId: 'missing', runId: 'missing', connectionId: 'missing' },
+        'task_draft_list',
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'LOCAL_AGENT_PERMISSION_DENIED' });
   } finally {
     await runtime.dispose();
   }
