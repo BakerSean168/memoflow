@@ -19,6 +19,9 @@ const verifiedPathPrefixes: Record<string, string> = {
   dsh: 'M23.748 4.482',
   mastra: 'M14.74 9.977',
   antigravity: 'M21.751 22.607',
+  gemini: 'M20.616 10.835',
+  opencode: 'M16 6H8v12h8V6z',
+  goose: 'M21.595 23.61',
 };
 
 /** Where each glyph's verbatim asset must come from. */
@@ -29,6 +32,9 @@ const verifiedSources: Record<string, RegExp> = {
   antigravity: /@lobehub\/icons@5\.23\.1.*Antigravity\/components\/Mono\.mjs/,
   dsh: /@lobehub\/icons@5\.23\.1.*DeepSeek\/components\/Mono\.mjs/,
   mastra: /@lobehub\/icons@5\.23\.1.*Mastra\/components\/Mono\.mjs/,
+  gemini: /@lobehub\/icons@5\.23\.1.*Gemini\/components\/Mono\.mjs/,
+  opencode: /@lobehub\/icons@5\.23\.1.*OpenCode\/components\/Mono\.mjs/,
+  goose: /@lobehub\/icons@5\.23\.1.*Goose\/components\/Mono\.mjs/,
 };
 
 function mountIcon(driver: string, attrs: Record<string, unknown> = {}) {
