@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,8 +168,10 @@ describe('Desktop side-write interruption recovery on disk', () => {
         sql.close();
         sql = new DatabaseSync(filename);
       };
+      const statements: Array<[string, SQLInputValue[]]> = [];
       const db = {
         async execute(query: string, params: SQLInputValue[] = []) {
+          statements.push([query, params]);
           sql.prepare(query).run(...params);
         },
         async getAll(query: string, params: SQLInputValue[] = []) {
@@ -191,11 +195,43 @@ describe('Desktop side-write interruption recovery on disk', () => {
         );`);
         const note = indexedNote();
         const record = { identityId: note.identityId, operation, outcome: 'success' } as const;
-        // Closing with an open transaction models loss of the writer before commit.
-        // SQLite rolls back the uncommitted disk journal on connection loss.
+        // Capture real adapter SQL, then execute it in a disposable writer process.
         sql.exec('BEGIN IMMEDIATE');
         await new AIKnowledgeIndexPowerSyncRepository(db).upsert(note);
         await new AIExecutionRecordPowerSyncAdapter(db).record(record as never);
+        sql.exec('ROLLBACK');
+        const writer = spawn(
+          process.execPath,
+          [
+            '--input-type=module',
+            '-e',
+            `
+          import { DatabaseSync } from 'node:sqlite';
+          const db = new DatabaseSync(process.argv[1]);
+          db.exec('BEGIN IMMEDIATE');
+          for (const [query, params] of JSON.parse(process.argv[2])) {
+            db.prepare(query).run(...params);
+          }
+          process.stdout.write('ready');
+          setInterval(() => {}, 1000);
+        `,
+            filename,
+            JSON.stringify(statements),
+          ],
+          { stdio: ['ignore', 'pipe', 'pipe'] },
+        );
+        try {
+          await new Promise<void>((resolve, reject) => {
+            writer.stdout.once('data', () => resolve());
+            writer.once('error', reject);
+            writer.once('exit', (code) => reject(new Error(`Writer exited early: ${code}`)));
+          });
+          const exited = once(writer, 'exit');
+          writer.kill('SIGKILL');
+          expect(await exited).toEqual([null, 'SIGKILL']);
+        } finally {
+          writer.kill('SIGKILL');
+        }
         reopen();
         expect(
           await new AIKnowledgeIndexPowerSyncRepository(db).findRelevantNotes(
