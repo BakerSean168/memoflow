@@ -1080,7 +1080,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3dad1d6aceaadc962041631a2ebfad082a439f977caf3816f281fb8e80720573"
+      "sourceSha256": "ab040250b77f54597ea3f3dc31d6068f4d9c98eb0646b8615a512b56208ff227"
     },
     {
       "path": "apps/api/src/__tests__/integration/agent-instance-registry.integration.test.ts",

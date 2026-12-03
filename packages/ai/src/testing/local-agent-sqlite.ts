@@ -1,5 +1,9 @@
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+
+// Vite's client environments cannot bundle builtins. Resolve the builtin at
+// runtime so DOM-environment tests can still use this Node-only fixture.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 
 export function createLocalAgentSqlite(path = ':memory:'): IElectronDatabase & {
   close(): void;
