@@ -52,7 +52,8 @@ export class UpdateConversationUseCase {
         try {
           // Never choose another provider/model on behalf of the user, or retry inference.
           name =
-            generation.providerId && generation.modelId && this.generateTitle
+            (generation.agentInstanceId || (generation.providerId && generation.modelId)) &&
+            this.generateTitle
               ? sanitizeConversationTitle(await this.generateTitle(identityId, generation))
               : '';
         } catch {
