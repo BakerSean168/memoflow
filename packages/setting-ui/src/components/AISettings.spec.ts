@@ -70,11 +70,11 @@ function provider(id = '11111111-1111-4111-8111-111111111111', name = 'Saved ser
     deletedAt: null,
   });
 }
-function instance(id: string, driver: AgentInstance['driver'] = 'mastra') {
+function instance(id: string, driver: AgentInstance['driver'] = 'goose') {
   return AgentInstanceSchema.parse({
     instanceId: id,
     driver,
-    name: driver === 'claude' ? 'Claude Code' : driver === 'mastra' ? 'Mastra' : driver,
+    name: driver === 'claude' ? 'Claude Code' : driver === 'goose' ? 'Goose' : driver,
     accentColor: '#6469da',
     enabled: true,
     revision: 0,
