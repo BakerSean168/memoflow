@@ -46,6 +46,7 @@ describe('Agent registry with real SQLite persistence', () => {
       'antigravity',
       'gemini',
       'opencode',
+      'goose',
     ]);
     await registry.execute('a', {
       action: 'create',

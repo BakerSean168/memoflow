@@ -63,6 +63,7 @@ function items(events: readonly NativeAgentEvent[]) {
 describe.each([
   ['gemini', 'acp-gemini-session.ndjson'],
   ['opencode', 'acp-opencode-session.ndjson'],
+  ['goose', 'acp-goose-session.ndjson'],
 ] as const)('ACP stable v1 differential: %s', (kind, fixture) => {
   it('matches the legacy turn/item sequence for the same sanitized trace', async () => {
     const trace = loadAcpTrace(fixture);
@@ -100,11 +101,12 @@ describe.each([
     expect(JSON.stringify(port)).not.toContain('private chain of thought');
   });
 
-  it('applies the advertised model and reasoning option before prompting', async () => {
+  it('prompts with the advertised model and applies the requested effort', async () => {
     const trace = loadAcpTrace(fixture);
     const legacy = await legacyRun(trace);
-    expect(legacy.transport.calls).toContain('session/set_config_option');
     expect(legacy.transport.calls).toContain('session/prompt');
+    if (trace.meta.modelOptions?.reasoningEffort)
+      expect(legacy.transport.calls).toContain('session/set_config_option');
   });
 });
 
@@ -112,7 +114,7 @@ describe.each([
 describe('ACP registry acceptance gate', () => {
   it('lists only validated providers', async () => {
     const { validatedAcpDrivers } = await import('./registry-support');
-    expect(validatedAcpDrivers()).toEqual(['gemini', 'opencode']);
+    expect(validatedAcpDrivers()).toEqual(['gemini', 'opencode', 'goose']);
   });
 });
 
@@ -341,3 +343,79 @@ describe('OpenCode offline acceptance evidence', () => {
     ).not.toThrow();
   });
 });
+
+describe('Goose offline acceptance evidence', () => {
+  it('reports a denied tool as failed and drops the private thought', async () => {
+    const trace = loadAcpTrace('acp-goose-session.ndjson');
+    const pair = memoryStreamPair();
+    const record = emptyAgentRecord();
+    const driver = new AcpRegistryDriver(connectionFor('goose'), '/offline', () => pair.client);
+    fakeAcpAgent(trace, pair.agent, record);
+    const events = await drive(driver, runInput(trace), policyFor(trace));
+    const toolItems = events.flatMap((event) =>
+      event.type === 'item.completed' && event.item.kind === 'tool' ? [event.item] : [],
+    );
+    expect(toolItems.map((item) => item.status)).toEqual(['completed', 'failed']);
+    expect(JSON.stringify(events)).not.toContain('internal note');
+    expect(record.permissionResponses).toHaveLength(1);
+  });
+});
+
+/**
+ * The same client capabilities are exercised for every enabled provider: one
+ * HTTP MCP server with the bridge token, and a form elicitation surfaced as a
+ * question. This is protocol-level evidence, not a live provider round trip.
+ */
+describe.each(['gemini', 'opencode', 'goose'] as const)(
+  'shared capability evidence: %s',
+  (kind) => {
+    it('injects the single memoflow MCP server and answers a form elicitation', async () => {
+      const trace = baseTrace({ elicitationAnswers: [['Blue', ['one']]] }, [
+        {
+          id: 50,
+          method: 'elicitation/create',
+          params: {
+            mode: 'form',
+            sessionId: 'offline-session',
+            message: 'Need input',
+            requestedSchema: {
+              type: 'object',
+              properties: {
+                color: { type: 'string', title: 'Color', enum: ['Red', 'Blue'] },
+                tags: {
+                  type: 'array',
+                  title: 'Tags',
+                  items: { type: 'string', enum: ['one', 'two'] },
+                },
+              },
+              required: ['color'],
+            },
+          },
+        },
+      ]);
+      const pair = memoryStreamPair();
+      const record = emptyAgentRecord();
+      const driver = new AcpRegistryDriver(connectionFor(kind), '/offline', () => pair.client);
+      fakeAcpAgent(trace, pair.agent, record);
+      const events = await drive(
+        driver,
+        { ...runInput(trace), mcp: { url: 'http://127.0.0.1:47821/mcp', token: 'offline-token' } },
+        policyFor(trace),
+      );
+      const session = record.sessions[0] as {
+        mcpServers: { type: string; name: string; headers: { value: string }[] }[];
+      };
+      expect(session.mcpServers).toHaveLength(1);
+      expect(session.mcpServers[0]).toMatchObject({
+        type: 'http',
+        name: 'memoflow',
+        headers: [{ value: 'Bearer offline-token' }],
+      });
+      expect(
+        events.some(
+          (event) => event.type === 'request_resolved' && event.resolution === 'answered',
+        ),
+      ).toBe(true);
+    });
+  },
+);

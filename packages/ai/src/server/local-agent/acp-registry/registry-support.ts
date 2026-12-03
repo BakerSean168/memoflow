@@ -46,6 +46,15 @@ const PROVIDERS: Partial<Record<LocalAgentDriver, AcpProviderMetadata>> = {
     license: 'MIT',
     homepage: 'https://github.com/sst/opencode',
   },
+  goose: {
+    kind: 'goose',
+    label: 'Goose',
+    command: 'goose',
+    args: ['acp'],
+    validatedVersion: '1.61.1',
+    license: 'Apache-2.0',
+    homepage: 'https://github.com/block/goose',
+  },
 };
 
 export function acpProviderMetadata(kind: LocalAgentDriver): AcpProviderMetadata | undefined {
