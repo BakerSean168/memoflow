@@ -125,7 +125,7 @@ describe('GoalPanel DTO and IPC schemas', () => {
   });
 });
 
-it('accepts a bounded external presentation without inventing a conversation or submission authority', () => {
+it('accepts a bounded external presentation without inventing a conversation', () => {
   const request = {
     requestId: 'external-request',
     identityId: 'owner',
@@ -136,7 +136,7 @@ it('accepts a bounded external presentation without inventing a conversation or 
   expect(NativePanelIpcRequestSchema.safeParse(request).success).toBe(true);
   expect(
     NativePanelIpcRequestSchema.safeParse({ ...request, command: { action: 'submit' } }).success,
-  ).toBe(false);
+  ).toBe(true);
   expect(
     NativePanelIpcRequestSchema.safeParse({ ...request, sessionBinding: undefined }).success,
   ).toBe(false);

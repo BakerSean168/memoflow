@@ -1,6 +1,6 @@
 import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it } from 'vitest';
 import { AIWorkflowRunViewSchema } from '@memoflow/ai-contracts';
@@ -64,6 +64,28 @@ const i18n = createI18n({
   },
 });
 describe('AITaskWorkflowPanel', () => {
+  it('ignores a draft response from a previous connection', async () => {
+    let resolveOld!: (value: unknown) => void;
+    const oldTools = () =>
+      new Promise<unknown>((resolve) => {
+        resolveOld = resolve;
+      });
+    const wrapper = mount(AITaskWorkflowPanel, {
+      global: { plugins: [i18n] },
+      props: { toolMode: 'task-create', taskWorkflowRun: null, ownerDraftTools: oldTools },
+    });
+    await wrapper.setProps({ ownerDraftTools: async () => ({ drafts: [] }) });
+    await flushPromises();
+    resolveOld({
+      drafts: [
+        { draftId: 'other-connection', revision: 1, input: { plan: { title: 'private draft' } } },
+      ],
+    });
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="task-owner-draft"]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('renders task draft title, status, and revision', () => {
     const wrapper = mount(AITaskWorkflowPanel, {
       global: { plugins: [i18n] },

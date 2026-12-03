@@ -745,6 +745,26 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       scrollMessagesToBottom: chatSession.scrollMessagesToBottom,
     },
     localAssistant: {
+      ownerDraftTools: computed(() => {
+        const choice = chatSession.runtimeChoice.value;
+        const conversationId = chatSession.chatConversationId.value;
+        const runId = chatSession.activeRuntimeRunId.value;
+        if (!localAgent || choice.runtimeKind !== 'local_agent' || !conversationId || !runId)
+          return undefined;
+        const connectionId = choice.connectionId;
+        return (
+          name: 'task_draft_list' | 'task_draft_apply' | 'task_draft_discard',
+          args: Record<string, unknown>,
+        ) =>
+          localAgent.callOwnerDraftTool({
+            action: 'owner_draft_tool',
+            conversationId,
+            runId,
+            connectionId,
+            name,
+            args,
+          });
+      }),
       ...localChoices,
       executionFailureMessage: computed(() =>
         getNativeAgentExecutionFailureMessage(localChoices.lastExecutionFailure.value, t),

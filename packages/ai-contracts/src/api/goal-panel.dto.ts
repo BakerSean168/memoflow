@@ -195,9 +195,7 @@ export const NativePanelIpcRequestSchema = z.union([
   NativePanelRequestBase.extend({
     clientId: z.string().min(1),
     sessionBinding: z.string().min(1),
-    command: GoalPanelCommandSchema.refine((command) => command.action !== 'submit', {
-      message: 'External presentation cannot submit a native form.',
-    }),
+    command: GoalPanelCommandSchema,
   }).strict(),
 ]);
 export type NativePanelIpcRequest = z.infer<typeof NativePanelIpcRequestSchema>;

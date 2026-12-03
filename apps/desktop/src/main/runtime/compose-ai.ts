@@ -230,6 +230,8 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   const instance = createAIModule({
     agentInstanceRepository,
     localAgentRuntime,
+    conversationTitleGenerator: (identityId, input) =>
+      localAgentRuntime.generateConversationTitle(identityId, input),
     conversationRepository,
     providerConfigRepository,
     providerSecretVault,

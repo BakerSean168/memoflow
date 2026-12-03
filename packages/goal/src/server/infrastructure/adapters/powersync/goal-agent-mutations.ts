@@ -117,6 +117,67 @@ export function createGoalPowerSyncAgentMutations(
     };
   }
   return {
+    async listDrafts(cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        const rows = await tx.getAll<{ id: string; input_json: string }>(
+          'SELECT id, input_json FROM goal_agent_drafts WHERE identity_id = ? AND connection_id = ? ORDER BY id',
+          [cx.identityId, authority.connectionId],
+        );
+        return rows.map((row) => ({
+          draftId: row.id,
+          revision: 1,
+          input: GoalAgentCreateSchema.parse(JSON.parse(row.input_json)),
+        }));
+      });
+    },
+    async discardDraft(
+      input: { draftId: string; expectedRevision: number },
+      cx: ExecutionContext,
+      authority: GoalAgentMutationAuthority,
+    ) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        if (input.expectedRevision !== 1) throw new GoalAgentMutationError('CONFLICT');
+        await tx.execute(
+          'DELETE FROM goal_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
+          [input.draftId, cx.identityId, authority.connectionId],
+        );
+      });
+    },
+    async saveDraft(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
+      const parsed = GoalAgentCreateSchema.parse(input);
+      const id = hash([cx.identityId, authority.connectionId, parsed.idempotencyKey]);
+      await db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        const existing = await tx.getOptional<{ input_json: string }>(
+          'SELECT input_json FROM goal_agent_drafts WHERE id = ?',
+          [id],
+        );
+        if (existing && existing.input_json !== JSON.stringify(parsed))
+          throw new GoalAgentMutationError('CONFLICT');
+        if (!existing)
+          await tx.execute(
+            'INSERT INTO goal_agent_drafts (id, identity_id, connection_id, input_json) VALUES (?,?,?,?)',
+            [id, cx.identityId, authority.connectionId, JSON.stringify(parsed)],
+          );
+      });
+      return { draftId: id, revision: 1 };
+    },
+    async applyDraft(
+      input: { draftId: string; expectedRevision: number },
+      cx: ExecutionContext,
+      authority: GoalAgentMutationAuthority,
+    ): Promise<GoalAgentReceipt> {
+      if (input.expectedRevision !== 1) throw new GoalAgentMutationError('CONFLICT');
+      const row = await db.getOptional<{ input_json: string }>(
+        'SELECT input_json FROM goal_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
+        [input.draftId, cx.identityId, authority.connectionId],
+      );
+      if (!row) throw new GoalAgentMutationError('NOT_FOUND');
+      const parsed = GoalAgentCreateSchema.parse(JSON.parse(row.input_json));
+      return this.create(parsed, cx, authority);
+    },
     createKeyResult(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
       const parsed = GoalAgentKeyResultCreateSchema.parse(input);
       const { calculationMethod, ...keyResult } = parsed.keyResult;

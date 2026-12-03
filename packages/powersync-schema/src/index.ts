@@ -848,6 +848,16 @@ const ai_knowledge_index_entries_local = new Table(
   { localOnly: true },
 );
 
+const task_agent_drafts = new Table(
+  { identity_id: column.text, connection_id: column.text, input_json: column.text },
+  { localOnly: true },
+);
+
+const goal_agent_drafts = new Table(
+  { identity_id: column.text, connection_id: column.text, input_json: column.text },
+  { localOnly: true },
+);
+
 const task_agent_mutation_receipts = new Table(
   {
     identity_id: column.text,
@@ -1011,6 +1021,8 @@ export const PowerSyncAppSchema = new Schema({
   task_occurrences,
   task_plan_history,
   task_agent_mutation_receipts,
+  task_agent_drafts,
+  goal_agent_drafts,
   // Schedule
   schedules,
   scheduling_reconcile_operations,

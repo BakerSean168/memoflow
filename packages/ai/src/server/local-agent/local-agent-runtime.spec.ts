@@ -2420,6 +2420,14 @@ it('keeps the local runtime available when its optional MCP listener cannot star
   try {
     await expect(runtime.start()).resolves.toBeUndefined();
     await expect(runtime.listMcpClients('owner')).resolves.toEqual([]);
+    await expect(
+      runtime.callOwnerDraftTool(
+        'owner',
+        { conversationId: 'missing', runId: 'missing', connectionId: 'missing' },
+        'task_draft_list',
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'LOCAL_AGENT_PERMISSION_DENIED' });
   } finally {
     await runtime.dispose();
   }
@@ -2567,4 +2575,58 @@ it('decodes legacy native attachment envelopes on history reads without hiding o
   expect(denied.attachments[0]?.previewDataUrl).toBeUndefined();
   await foreign.cleanup();
   await runtime.dispose();
+});
+
+it('safely retries interrupted read-only title execution after closing and reopening SQLite', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'mf-title-recovery-'));
+  ephemeralHomes.push(home);
+  const filename = join(home, 'agent.sqlite');
+  let db = createLocalAgentSqlite(filename);
+  let store = new LocalAgentRepository(db);
+  const connection = await store.createConnection('owner', {
+    driver: 'codex',
+    name: 'Offline',
+    executablePath: '/unused',
+    homePath: home,
+    enabled: true,
+    writeScopes: [],
+  });
+  const makeRuntime = () => {
+    const runtime = new LocalAgentRuntime({ store, cwd: home });
+    vi.spyOn(runtime, 'getDefaultChoice').mockResolvedValue({
+      runtimeKind: 'local_agent',
+      connectionId: connection.id,
+      modelId: 'model',
+    } as any);
+    return runtime;
+  };
+  const first = makeRuntime();
+  vi.spyOn(first as any, 'driver').mockReturnValue({
+    async *run() {
+      yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Partial' } };
+      throw new Error('Offline executor terminated abruptly');
+    },
+    close: async () => {},
+  });
+  await expect(first.generateConversationTitle('owner', { content: 'Topic' })).rejects.toThrow(
+    'terminated abruptly',
+  );
+  // Discard the runtime and its partial output, then reopen the actual disk database.
+  await first.dispose();
+  db.close();
+  db = createLocalAgentSqlite(filename);
+  databases.push(db);
+  store = new LocalAgentRepository(db);
+  expect(await store.getConnection('owner', connection.id)).toMatchObject({ writeScopes: [] });
+  const second = makeRuntime();
+  const run = vi.fn(async function* (_input: NativeAgentRunInput) {
+    yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Recovered title' } };
+  });
+  vi.spyOn(second as any, 'driver').mockReturnValue({ run, close: async () => {} });
+  await expect(second.generateConversationTitle('owner', { content: 'Topic' })).resolves.toBe(
+    'Recovered title',
+  );
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0]?.[0]).toMatchObject({ runtimeMode: 'approval-required' });
+  await second.dispose();
 });

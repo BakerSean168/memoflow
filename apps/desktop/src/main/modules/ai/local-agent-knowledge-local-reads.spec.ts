@@ -311,30 +311,41 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
       expect.arrayContaining(['knowledge_draft_create', 'knowledge_draft_deliver']),
     );
 
-    const created = payload(
-      await callMcp(externalGrant, 'tools/call', {
-        name: 'knowledge_draft_create',
-        arguments: {
-          title: 'External Note',
-          topic: 'External note',
-          markdown: '# External Note\n\nFrom ChatGPT.',
-        },
-      }),
-    ).draft;
-    const delivered = payload(
-      await callMcp(externalGrant, 'tools/call', {
-        name: 'knowledge_draft_deliver',
-        arguments: { id: created.id, expectedRevision: 1 },
-      }),
-    );
-    expect(delivered.noteId).toBe(created.knowledgeDocumentId);
-    const readBack = payload(
-      await callMcp(native, 'tools/call', {
-        name: 'knowledge_get',
-        arguments: { documentId: created.knowledgeDocumentId },
-      }),
-    );
-    expect(readBack.note.content).toContain('From ChatGPT.');
+    for (const [route, grant] of [
+      ['external', externalGrant],
+      ['internal', native],
+    ] as const) {
+      const created = payload(
+        await callMcp(grant, 'tools/call', {
+          name: 'knowledge_draft_create',
+          arguments: {
+            title: `${route} Note`,
+            markdown: `# ${route} Note\n\nAuthorized agent write.`,
+          },
+        }),
+      ).draft;
+      const review = { id: created.id, expectedRevision: 1 };
+      const deliver = () =>
+        callMcp(grant, 'tools/call', {
+          name: 'knowledge_draft_deliver',
+          arguments: review,
+        });
+      const deliveredResponse = await deliver();
+      expect(deliveredResponse.result.isError).not.toBe(true);
+      const delivered = payload(deliveredResponse);
+      expect(delivered.noteId).toBe(created.knowledgeDocumentId);
+      expect(payload(await deliver())).toEqual(delivered);
+      expect(await fs.promises.readFile(path.join(vault, delivered.notePath), 'utf8')).toContain(
+        'Authorized agent write.',
+      );
+      const readBack = payload(
+        await callMcp(native, 'tools/call', {
+          name: 'knowledge_get',
+          arguments: { documentId: created.knowledgeDocumentId },
+        }),
+      );
+      expect(readBack.note.content).toContain('Authorized agent write.');
+    }
 
     const reader = await bridge.createMcpClient(identityId, {
       name: 'External Knowledge Reader',

@@ -25,7 +25,7 @@ vi.mock('@memoflow/ai', async (importOriginal) => {
       return { tag: 'desktop-web-research', args };
     }),
     MastraAIRuntime: vi.fn(function MastraAIRuntimeMock(input: unknown) {
-      return { tag: 'desktop-mastra-runtime', input };
+      return { tag: 'desktop-mastra-runtime', input, assertModelSelection: async () => {} };
     }),
   };
 });
@@ -95,6 +95,14 @@ import { DesktopRoutineAICommandAdapter } from '../modules/ai/routine-command.ad
 import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
 import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
+import { AIConversation, OpenAICompatibleGateway } from '@memoflow/ai/testing';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { PowerSyncAIConversationRepository } from '@memoflow/ai/testing';
+import { UpdateConversationUseCase } from '@memoflow/ai/testing';
 import { composeAI } from './compose-ai';
 
 const db = { tag: 'desktop-db' } as never;
@@ -297,6 +305,263 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     expect(createAIElectronModule).toHaveBeenCalledTimes(1);
     expect(createAIElectronModule).toHaveBeenCalledWith({ instance });
   });
+
+  it('forwards the host external title executor to the AI module', async () => {
+    const conversationTitleGenerator = vi.fn(async () => 'External title');
+    composeAI(dependencies);
+    const runtime = vi.mocked(createAIModule).mock.calls[0][0].localAgentRuntime!;
+    vi.spyOn(runtime, 'generateConversationTitle').mockImplementation(conversationTitleGenerator);
+    const input = vi.mocked(createAIModule).mock.calls[0][0];
+    expect(
+      await input.conversationTitleGenerator?.('owner', { content: 'Topic', automatic: true }),
+    ).toBe('External title');
+    expect(conversationTitleGenerator).toHaveBeenCalledWith('owner', {
+      content: 'Topic',
+      automatic: true,
+    });
+  });
+
+  it('rejects an unconfigured title Agent before external execution', async () => {
+    composeAI(dependencies);
+    const input = vi.mocked(createAIModule).mock.calls[0][0];
+    const runtime = input.localAgentRuntime!;
+    vi.spyOn(runtime, 'getDefaultChoice').mockResolvedValue({ runtimeKind: 'builtin' } as never);
+    const driver = vi.spyOn(runtime as any, 'driver');
+    await expect(
+      input.conversationTitleGenerator!('owner', { content: 'Topic', automatic: true }),
+    ).rejects.toThrow();
+    expect(driver).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure', 'timeout'] as const)(
+    'Desktop production title disk persistence and DTO echo: %s, reopen and safely retry',
+    async (outcome) => {
+      const actual = await vi.importActual<typeof import('@memoflow/ai')>('@memoflow/ai');
+      vi.mocked(createAIModule).mockImplementationOnce(actual.createAIModule);
+      composeAI(dependencies);
+      const input = vi.mocked(createAIModule).mock.calls[0][0];
+      const runtime = input.localAgentRuntime!;
+      vi.spyOn(runtime, 'getDefaultChoice').mockResolvedValue({
+        runtimeKind: 'local_agent',
+        connectionId: 'offline',
+        modelId: 'fixture',
+      } as never);
+      const store = (runtime as any).options.store;
+      vi.spyOn(store, 'getConnection').mockResolvedValue({ driver: 'codex' });
+      const close = vi.fn(async () => {});
+      const run = vi.fn(async function* (request: any) {
+        expect(request.sessionId).toBeUndefined();
+        expect(request.runtimeMode).toBe('approval-required');
+        if (outcome === 'failure') throw new Error('offline failure');
+        if (outcome === 'timeout') {
+          await new Promise<void>((resolve) =>
+            request.signal.addEventListener('abort', () => resolve()),
+          );
+          yield { type: 'cancelled' };
+          return;
+        }
+        yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Offline title' } };
+      });
+      vi.spyOn(runtime as any, 'driver').mockReturnValue({ run, close });
+      const directory = mkdtempSync(join(tmpdir(), 'memoflow-title-'));
+      const filename = join(directory, 'conversations.sqlite');
+      let sql = new DatabaseSync(filename);
+      sql.exec(`CREATE TABLE ai_conversations (
+        id TEXT PRIMARY KEY, identity_id TEXT, name TEXT, status TEXT, version INTEGER,
+        created_at TEXT, updated_at TEXT, deleted_at TEXT
+      )`);
+      const diskDb = {
+        async execute(q: string, p: SQLInputValue[] = []) {
+          return { rowsAffected: Number(sql.prepare(q).run(...p).changes) };
+        },
+        async getOptional(q: string, p: SQLInputValue[] = []) {
+          return sql.prepare(q).get(...p) ?? null;
+        },
+        async writeTransaction(work: (tx: unknown) => Promise<unknown>) {
+          sql.exec('BEGIN');
+          try {
+            const result = await work(diskDb);
+            sql.exec('COMMIT');
+            return result;
+          } catch (error) {
+            sql.exec('ROLLBACK');
+            throw error;
+          }
+        },
+      } as unknown as IElectronDatabase;
+      vi.useFakeTimers();
+      try {
+        const result = input.conversationTitleGenerator!('owner', {
+          content: 'Topic',
+          automatic: true,
+        });
+        if (outcome === 'success') expect(await result).toBe('Offline title');
+        else {
+          const rejection = expect(result).rejects.toThrow();
+          if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
+          await rejection;
+        }
+        expect(close).toHaveBeenCalledTimes(1);
+        const execute = (owner: string, prompt: string) => runtime.executeReadOnly(owner, prompt);
+        // Exercise the public capability through composeAI's real module factory.
+        vi.mocked(createAIPowerSyncRepositories).mockReturnValueOnce({
+          ...repositorySet,
+          providerConfigRepository: {
+            findDefaultByIdentityId: async () => ({
+              id: 'fixture',
+              isActive: true,
+              deletedAt: null,
+              defaultModel: 'fixture',
+              baseUrl: 'https://invalid.example',
+            }),
+          },
+          providerSecretVault: { resolve: async () => ({ value: 'fixture' }) },
+          knowledgeIndexRepository: {
+            findRelevantNotes: async () => [],
+            findByDocumentRefs: async () => [],
+            upsert: async () => {},
+            markRequested: async () => {},
+          },
+          executionRecordPort: { record: vi.fn(async () => {}) },
+        } as unknown as ReturnType<typeof createAIPowerSyncRepositories>);
+        vi.mocked(createAIModule).mockImplementationOnce(actual.createAIModule);
+        composeAI({
+          ...dependencies,
+          knowledgeSourcePort: {
+            listRelevantNotes: async () => [
+              {
+                identityId: 'owner',
+                knowledgeSpaceId: 'KnowledgeSpaceId_00000000-0000-4000-8000-000000000001',
+                knowledgeDocumentId: 'kdoc_00000000-0000-4000-8000-000000000002',
+                sourceContentHash: '',
+                title: 'Fixture',
+                content: 'Fixture content',
+                sourcePath: 'fixture.md',
+              },
+            ],
+            listIndexableNotes: async () => [],
+          } as never,
+          analyticsReadPort: { buildContext: async () => ({}) } as never,
+        });
+        const analyticsInput = vi.mocked(createAIModule).mock.calls.at(-1)![0];
+        vi.spyOn(analyticsInput.localAgentRuntime!, 'executeReadOnly').mockImplementation(execute);
+        const analyticsModule = vi.mocked(createAIModule).mock.results.at(-1)!.value;
+        const legacyComplete = vi.spyOn(OpenAICompatibleGateway.prototype, 'complete');
+        const cx = { identityId: 'owner' } as never;
+        for (const operation of [
+          () =>
+            analyticsModule.knowledge.queryKnowledge({ query: 'Question' }, cx).then((value) => {
+              expect(value.ok).toBe(true);
+              return value.ok ? value.data.answer : '';
+            }),
+          () =>
+            analyticsModule.knowledge
+              .expandKnowledge({ instruction: 'Expand' }, cx)
+              .then((value) => {
+                expect(value.ok).toBe(true);
+                return value.ok ? value.data.expandedContent : '';
+              }),
+          () =>
+            analyticsModule.evaluationOperations
+              .queryAnalytics({ query: 'Question' }, { identityId: 'owner' } as never)
+              .then((value) => {
+                expect(value.ok).toBe(true);
+                return value.ok ? value.data.answer : '';
+              }),
+        ]) {
+          const pending = operation();
+          if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
+          expect(await pending).toBe(
+            outcome === 'success'
+              ? 'Offline title'
+              : 'Unable to synthesize an answer. Please retry.',
+          );
+        }
+        expect(legacyComplete).not.toHaveBeenCalled();
+        close.mockClear();
+
+        run.mockImplementationOnce(async function* () {
+          yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Retry title' } };
+        });
+        expect(
+          await input.conversationTitleGenerator!('owner', { content: 'Retry', automatic: true }),
+        ).toBe('Retry title');
+        expect(close).toHaveBeenCalledTimes(1);
+        const repository = new PowerSyncAIConversationRepository(diskDb);
+        const conversation = AIConversation.create({ identityId: 'owner', name: 'Quick chat' });
+        await repository.save(conversation);
+        const instance = actual.createAIModule({ ...input, conversationRepository: repository });
+        const update = {
+          execute: (
+            identityId: string,
+            id: string,
+            request: Parameters<UpdateConversationUseCase['execute']>[2],
+          ) =>
+            instance.assistantConversation.updateConversation(id, request, { identityId } as never),
+        };
+        run.mockImplementationOnce(async function* () {
+          if (outcome !== 'success') throw new Error('interrupted offline execution');
+          yield {
+            type: 'item.completed',
+            item: { kind: 'assistant_text', text: 'Persisted title' },
+          };
+        });
+        const id = String(conversation.id);
+        const response = await update.execute('owner', id, {
+          generateTitle: { content: 'Fallback topic', automatic: true, agentInstanceId: 'offline' },
+        });
+        const title = outcome === 'success' ? 'Persisted title' : 'Fallback topic';
+        expect(response).toMatchObject({
+          ok: true,
+          data: {
+            name: title,
+            version: 2,
+            titleGenerationOutcome: outcome === 'success' ? 'model' : 'fallback',
+          },
+        });
+        expect((await repository.findByIdForIdentity('owner', id))?.name).toBe(title);
+        // Close the SQLite handle: recovery must read disk, not retained aggregates.
+        sql.close();
+        sql = new DatabaseSync(filename);
+        const reopened = new PowerSyncAIConversationRepository(diskDb);
+        expect((await reopened.findByIdForIdentity('owner', id))?.name).toBe(title);
+        const resumed = new UpdateConversationUseCase(reopened, input.conversationTitleGenerator);
+        run.mockClear();
+        expect(
+          await resumed.execute('owner', id, {
+            expectedVersion: 1,
+            generateTitle: { content: 'Duplicate', automatic: true, agentInstanceId: 'offline' },
+          }),
+        ).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+        expect(run).not.toHaveBeenCalled();
+        expect((await reopened.findByIdForIdentity('owner', id))?.version).toBe(2);
+
+        run.mockImplementationOnce(async function* () {
+          yield {
+            type: 'item.completed',
+            item: { kind: 'assistant_text', text: 'Recovered title' },
+          };
+        });
+        expect(
+          await resumed.execute('owner', id, {
+            expectedVersion: 2,
+            generateTitle: { content: 'Retry', automatic: false, agentInstanceId: 'offline' },
+          }),
+        ).toMatchObject({ ok: true, data: { name: 'Recovered title', version: 3 } });
+        sql.close();
+        sql = new DatabaseSync(filename);
+        expect(
+          (await new PowerSyncAIConversationRepository(diskDb).findByIdForIdentity('owner', id))
+            ?.name,
+        ).toBe('Recovered title');
+      } finally {
+        sql.close();
+        rmSync(directory, { recursive: true, force: true });
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    },
+  );
 
   it('does not compose any retired Python/AgentHost/checkpoint service port', () => {
     composeAI(dependencies);

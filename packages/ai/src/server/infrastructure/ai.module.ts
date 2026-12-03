@@ -174,6 +174,8 @@ export interface AIModuleDependencies {
    */
   readonly mastraRuntime?: MastraAIRuntime;
   readonly localAgentRuntime?: LocalAgentRuntime;
+  /** Host-selected external Agent title execution; never falls back to Mastra. */
+  readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
   /**
    * Canonical vNext Workflow runtime seam. Batch C provides the first concrete
    * Mastra implementation; transports already fail closed when it is absent.
@@ -551,10 +553,7 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     deleteConversation: new DeleteConversationUseCase(conversationRepository),
     updateConversation: new UpdateConversationUseCase(
       conversationRepository,
-      dependencies.mastraRuntime
-        ? (identityId, input) =>
-            dependencies.mastraRuntime!.generateConversationTitle(identityId, input)
-        : undefined,
+      dependencies.conversationTitleGenerator,
     ),
   };
 
@@ -562,7 +561,13 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
   const knowledgeQueryPort =
     dependencies.knowledgeQueryPort ??
-    new OpenAICompatibleKnowledgeQueryAdapter(openAICompatibleGateway);
+    new OpenAICompatibleKnowledgeQueryAdapter(
+      openAICompatibleGateway,
+      dependencies.localAgentRuntime
+        ? (identityId, prompt) =>
+            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
+        : undefined,
+    );
   const hasKnowledgeIndexStack = Boolean(
     dependencies.knowledgeIndexRepository && dependencies.knowledgeSourcePort,
   );
@@ -690,7 +695,13 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
 
   const analyticsQueryPort =
     dependencies.analyticsQueryPort ??
-    new OpenAICompatibleAnalyticsQueryAdapter(openAICompatibleGateway);
+    new OpenAICompatibleAnalyticsQueryAdapter(
+      openAICompatibleGateway,
+      dependencies.localAgentRuntime
+        ? (identityId, prompt) =>
+            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
+        : undefined,
+    );
   const analyticsQueryService: AIAnalyticsQueryService = dependencies.analyticsReadPort
     ? {
         isAvailable: true,

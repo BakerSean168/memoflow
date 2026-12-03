@@ -36,14 +36,16 @@ describe('Mastra vNext native AI adapters', () => {
     expect(indexed.embedding.some((value) => value !== 0)).toBe(true);
   });
 
-  it('answers knowledge queries from selected indexed chunks through the BYOK gateway', async () => {
+  it('answers knowledge queries from selected indexed chunks through the Local Agent', async () => {
     const complete = vi.fn(async () => ({
       content: 'Mastra is the single runtime.',
       usage: { promptTokens: 10, completionTokens: 6, totalTokens: 16 },
     }));
-    const adapter = new OpenAICompatibleKnowledgeQueryAdapter({
-      complete,
-    } as unknown as OpenAICompatibleGateway);
+    const execute = vi.fn(async () => 'Mastra is the single runtime.');
+    const adapter = new OpenAICompatibleKnowledgeQueryAdapter(
+      { complete } as unknown as OpenAICompatibleGateway,
+      execute,
+    );
     const result = await adapter.query({
       identityId: 'identity-1',
       providerConfig: provider,
@@ -85,8 +87,9 @@ describe('Mastra vNext native AI adapters', () => {
       knowledgeSpaceId: 'KnowledgeSpaceId_550e8400-e29b-41d4-a716-446655440011',
       documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440012',
     });
-    expect(complete).toHaveBeenCalledTimes(1);
-    const request = complete.mock.calls[0]?.[0];
+    expect(complete).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledWith('identity-1', expect.stringContaining('architecture.md'));
+    const request = execute.mock.calls[0];
     expect(JSON.stringify(request)).not.toContain('Authorization');
   });
 
@@ -95,9 +98,13 @@ describe('Mastra vNext native AI adapters', () => {
       content: JSON.stringify({ answer: 'Three tasks remain.', highlights: ['3 open tasks'] }),
       usage: { promptTokens: 8, completionTokens: 5, totalTokens: 13 },
     }));
-    const adapter = new OpenAICompatibleAnalyticsQueryAdapter({
-      complete,
-    } as unknown as OpenAICompatibleGateway);
+    const execute = vi.fn(async () =>
+      JSON.stringify({ answer: 'Three tasks remain.', highlights: ['3 open tasks'] }),
+    );
+    const adapter = new OpenAICompatibleAnalyticsQueryAdapter(
+      { complete } as unknown as OpenAICompatibleGateway,
+      execute,
+    );
     const result = await adapter.query({
       identityId: 'identity-1',
       providerConfig: provider,
@@ -125,6 +132,8 @@ describe('Mastra vNext native AI adapters', () => {
     });
     expect(result.answer).toBe('Three tasks remain.');
     expect(result.highlights).toEqual(['3 open tasks']);
-    expect(result.usage.totalTokens).toBe(13);
+    expect(result.usage.totalTokens).toBe(0);
+    expect(complete).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledWith('identity-1', expect.stringContaining('ownerReads'));
   });
 });

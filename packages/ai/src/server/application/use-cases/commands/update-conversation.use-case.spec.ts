@@ -53,6 +53,19 @@ describe('bounded title generation', () => {
     providerId: 'selected',
     modelId: 'selected-model',
   };
+  it('generates through the selected external instance without model-service selection', async () => {
+    const calls: unknown[] = [];
+    const { id, update } = await setup(async (owner, input) => {
+      calls.push({ owner, input });
+      return 'External title';
+    });
+    const input = { content: 'Topic', automatic: true, agentInstanceId: 'external-instance' };
+    expect(await update.execute('owner', id, { generateTitle: input })).toMatchObject({
+      ok: true,
+      data: { name: 'External title', titleGenerationOutcome: 'model' },
+    });
+    expect(calls).toEqual([{ owner: 'owner', input }]);
+  });
   it('rejects a late model result and duplicate generation without overwriting a manual title', async () => {
     let resolve!: (value: string) => void;
     const calls: string[] = [];

@@ -1,4 +1,32 @@
 <template>
+  <section
+    v-if="ownerDraftTools"
+    data-testid="goal-owner-drafts"
+    class="space-y-4 rounded-3xl border bg-card p-5"
+  >
+    <Button :disabled="ownerBusy" @click="refreshOwnerDrafts">{{ t('common.refresh') }}</Button>
+    <p v-if="ownerError" role="alert">{{ ownerError }}</p>
+    <article v-for="draft in ownerDrafts" :key="draft.draftId" data-testid="goal-owner-draft">
+      <h2>{{ draft.input.goal.name }}</h2>
+      <span>rev {{ draft.revision }}</span>
+      <Button
+        :disabled="ownerBusy"
+        data-testid="goal-owner-apply"
+        @click="mutateOwnerDraft('goal_draft_apply', draft)"
+        >{{ t('aiAssistant.dialogs.automation.confirm') }}</Button
+      >
+      <Button
+        :disabled="ownerBusy"
+        data-testid="goal-owner-discard"
+        @click="mutateOwnerDraft('goal_draft_discard', draft)"
+        >{{ t('common.cancel') }}</Button
+      >
+    </article>
+    <output v-if="ownerReceipt" data-testid="goal-owner-receipt">{{
+      JSON.stringify(ownerReceipt)
+    }}</output>
+  </section>
+
   <!-- Goal clarification -->
   <section
     v-if="toolMode === 'goal-create' && goalClarification"
@@ -438,7 +466,7 @@
 
 <script setup lang="ts">
 import type { AIWorkflowExecutionFailure, AIWorkflowRunView } from '@memoflow/ai-contracts';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import AIRuntimeUsageBadge from './AIRuntimeUsageBadge.vue';
@@ -454,6 +482,10 @@ import type {
 } from '../composables';
 
 const props = defineProps<{
+  ownerDraftTools?: (
+    name: 'goal_draft_list' | 'goal_draft_apply' | 'goal_draft_discard',
+    input: Record<string, unknown>,
+  ) => Promise<unknown>;
   toolMode: WorkflowMode;
   goalClarification: GoalClarificationView | null;
   goalWorkflowRun: Extract<AIWorkflowRunView, { kind: 'goal.create' }> | null;
@@ -485,6 +517,58 @@ const publicFailureMessage = (failure: AIWorkflowExecutionFailure) =>
 const failureDiagnostic = (failure: AIWorkflowExecutionFailure) =>
   `${failure.operation} · ${failure.code}`;
 type KnowledgeRelatedNote = NonNullable<KnowledgeAnswer['relatedNotes']>[number];
+
+type OwnerDraft = { draftId: string; revision: number; input: { goal: { name: string } } };
+const ownerDrafts = ref<OwnerDraft[]>([]);
+const ownerBusy = ref(false);
+const ownerError = ref('');
+const ownerReceipt = ref<unknown>(null);
+async function refreshOwnerDrafts() {
+  if (!props.ownerDraftTools || ownerBusy.value) return;
+  const tools = props.ownerDraftTools;
+  ownerBusy.value = true;
+  ownerError.value = '';
+  try {
+    const result = (await tools('goal_draft_list', {})) as { drafts: OwnerDraft[] };
+    if (tools === props.ownerDraftTools) ownerDrafts.value = result.drafts;
+  } catch (error) {
+    if (tools === props.ownerDraftTools) ownerError.value = String(error);
+  } finally {
+    if (tools === props.ownerDraftTools) ownerBusy.value = false;
+  }
+}
+async function mutateOwnerDraft(
+  name: 'goal_draft_apply' | 'goal_draft_discard',
+  draft: OwnerDraft,
+) {
+  if (!props.ownerDraftTools || ownerBusy.value) return;
+  const tools = props.ownerDraftTools;
+  ownerBusy.value = true;
+  ownerError.value = '';
+  try {
+    const result = await tools(name, {
+      draftId: draft.draftId,
+      expectedRevision: draft.revision,
+    });
+    if (tools === props.ownerDraftTools && name === 'goal_draft_apply') ownerReceipt.value = result;
+  } catch (error) {
+    if (tools === props.ownerDraftTools) ownerError.value = String(error);
+  } finally {
+    if (tools === props.ownerDraftTools) ownerBusy.value = false;
+  }
+  if (tools === props.ownerDraftTools) await refreshOwnerDrafts();
+}
+watch(
+  () => props.ownerDraftTools,
+  () => {
+    ownerBusy.value = false;
+    ownerError.value = '';
+    ownerDrafts.value = [];
+    ownerReceipt.value = null;
+    void refreshOwnerDrafts();
+  },
+  { immediate: true },
+);
 
 const goalReviewDraft = computed(() => {
   const suspension = props.goalWorkflowRun?.suspension;

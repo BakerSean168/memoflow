@@ -1,3 +1,12 @@
+// @vitest-environment happy-dom
+import { installAiUiHost } from '@memoflow/app-vue/di';
+import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+import AIGoalWorkflowPanel from '@memoflow/ai-ui/components/AIGoalWorkflowPanel.vue';
+import AITaskWorkflowPanel from '@memoflow/ai-ui/components/AITaskWorkflowPanel.vue';
+installAiUiHost();
+import { createRequire } from 'node:module';
+const { fetch } = createRequire(import.meta.url)('undici') as { fetch: typeof globalThis.fetch };
 import { expect, it, vi } from 'vitest';
 import type { IDesktopNativePanelBridge } from './desktop-native-panel-bridge';
 import type { GoalPanelSnapshot } from '@memoflow/ai-contracts';
@@ -37,7 +46,7 @@ function plan() {
     },
   };
 }
-async function fixture(panels?: IDesktopNativePanelBridge) {
+async function fixture(panels?: IDesktopNativePanelBridge, internal = false) {
   const f = createPowerSyncSqliteFixture();
   const permissions = new PermissionLocalRepository(f.db);
   const bridge = createDesktopLocalAgentTools(
@@ -53,13 +62,33 @@ async function fixture(panels?: IDesktopNativePanelBridge) {
     name: 'External fixture',
     writeScopes: ['goals:write', 'tasks:write'],
   });
+  if (internal)
+    await permissions.saveSettings(owner, { preset: 'full_auto', agentPresets: {}, revision: 1 });
+  const connection = internal
+    ? await new LocalAgentRepository(f.db).createConnection(owner, {
+        driver: 'codex',
+        name: 'Internal fixture',
+        executablePath: 'codex',
+        enabled: true,
+        writeScopes: ['tasks:write', 'goals:write'],
+      })
+    : null;
+  const grant = connection
+    ? await bridge.open({
+        permissionMode: 'auto-approve',
+        identityId: owner,
+        connectionId: connection.id,
+        conversationId: 'task-http-fixture',
+        runId: 'task-http-run',
+      })
+    : null;
   async function call(
     name: string,
     args: unknown,
-    token = credential.token,
+    token = grant?.token ?? credential.token,
     method = 'tools/call',
   ) {
-    const response = await fetch(credential.endpoint.url, {
+    const response = await fetch(grant?.url ?? credential.endpoint.url, {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + token,
@@ -321,9 +350,14 @@ it('presents a Goal/KR draft through external MCP and hands it to the user witho
       (tool: { name: string }) => tool.name,
     );
     expect(listed).toContain('goal_panel_present');
-    expect(listed).not.toContain('goal_panel_submit');
-    const submit = await f.call('goal_panel_submit', {});
-    expect(submit.body).toMatchObject({ error: { code: -32602 } });
+    for (const name of [
+      'goal_panel_open',
+      'goal_panel_snapshot',
+      'goal_panel_patch',
+      'goal_panel_submit',
+    ]) {
+      expect(listed).toContain(name);
+    }
   } finally {
     await f.close();
   }
@@ -384,3 +418,271 @@ it('releases a presentation when its external credential is revoked between pane
     await f.close();
   }
 });
+
+it.each([false, true])(
+  'persists a Task owner receipt over MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const input = { idempotencyKey: 'standalone-task-http', plan: task };
+      const response = await f.call('task_plan_create', input);
+      expect(response.status).toBe(200);
+      const result = response.body.result;
+      expect(result, JSON.stringify(result)).not.toHaveProperty('isError', true);
+      const receipt = result.structuredContent;
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(receipt.result.kind).toBe('plan');
+      expect(
+        f.sql
+          .prepare('SELECT id, version FROM task_plans WHERE id = ?')
+          .get(receipt.result.plan.id),
+      ).toMatchObject(receipt.result.plan);
+      expect((await f.call('task_plan_create', input)).body.result.structuredContent).toEqual(
+        receipt,
+      );
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it('rejects changed Task payloads under a committed HTTP idempotency key', async () => {
+  const f = await fixture();
+  try {
+    const input = { idempotencyKey: 'task-payload-fence', plan: task };
+    const first = (await f.call('task_plan_create', input)).body.result;
+    expect(first).not.toHaveProperty('isError', true);
+    const changed = await f.call('task_plan_create', {
+      ...input,
+      plan: { ...task, name: 'Must not overwrite committed plan' },
+    });
+    expect(changed.body.result.isError).toBe(true);
+    expect(JSON.stringify(changed.body.result)).toContain('CONFLICT');
+    expect((await f.call('task_plan_create', input)).body.result).toEqual(first);
+    expect(f.sql.prepare('SELECT name FROM task_plans').all()).toEqual([{ name: task.name }]);
+  } finally {
+    await f.close();
+  }
+});
+
+it.each([false, true])(
+  'persists and applies a Task draft over HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const draft = (
+        await f.call('task_draft_create', { idempotencyKey: 'draft-http', plan: task })
+      ).body.result.structuredContent;
+      expect(draft).toMatchObject({ revision: 1 });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_agent_drafts').get()).toEqual({ n: 1 });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toEqual({ n: 0 });
+      expect((await f.call('task_draft_list', {})).body.result.structuredContent.drafts).toEqual([
+        { ...draft, input: { idempotencyKey: 'draft-http', plan: task } },
+      ]);
+      // A separately pending draft must survive re-reading and be discardable
+      // without creating a Task or invalidating the reviewed draft.
+      const pending = (
+        await f.call('task_draft_create', {
+          idempotencyKey: 'pending-http',
+          plan: { ...task, name: 'Discard before apply' },
+        })
+      ).body.result.structuredContent;
+      expect(
+        (await f.call('task_draft_list', {})).body.result.structuredContent.drafts,
+      ).toHaveLength(2);
+      expect(
+        (
+          await f.call('task_draft_discard', {
+            draftId: pending.draftId,
+            expectedRevision: pending.revision,
+          })
+        ).body.result.structuredContent,
+      ).toEqual({ discarded: true });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toEqual({ n: 0 });
+      expect(
+        (await f.call('task_draft_list', {})).body.result.structuredContent.drafts,
+      ).toHaveLength(1);
+      const input = { draftId: draft.draftId, expectedRevision: 1 };
+      const receipt = (await f.call('task_draft_apply', input)).body.result.structuredContent;
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM task_plans').get()).toEqual({
+        id: receipt.result.plan.id,
+      });
+      expect((await f.call('task_draft_apply', input)).body.result.structuredContent).toEqual(
+        receipt,
+      );
+      expect(
+        (await f.call('task_draft_discard', { ...input, expectedRevision: 2 })).body.result.isError,
+      ).toBe(true);
+      expect((await f.call('task_draft_discard', input)).body.result.structuredContent).toEqual({
+        discarded: true,
+      });
+      expect((await f.call('task_draft_list', {})).body.result.structuredContent).toEqual({
+        drafts: [],
+      });
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'mounts Task review through real MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const response = (await f.call(name, input)).body.result;
+      expect(response.isError).not.toBe(true);
+      return response.structuredContent;
+    };
+    let wrapper: ReturnType<typeof mount> | undefined;
+    try {
+      const draft = await call('task_draft_create', { idempotencyKey: 'mounted', plan: task });
+      wrapper = mount(AITaskWorkflowPanel, {
+        global: {
+          plugins: [
+            createI18n({
+              legacy: false,
+              locale: 'en',
+              messages: { en: {} },
+              missingWarn: false,
+              fallbackWarn: false,
+            }),
+          ],
+        },
+        props: { toolMode: 'task-create', taskWorkflowRun: null, ownerDraftTools: call },
+      });
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="task-owner-draft"]')).toHaveLength(1),
+      );
+      await wrapper.get('[data-testid="task-owner-apply"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="task-owner-receipt"]').exists()).toBe(true),
+      );
+      const receipt = JSON.parse(wrapper.get('[data-testid="task-owner-receipt"]').text());
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM task_plans').get()).toEqual({
+        id: receipt.result.plan.id,
+      });
+      expect(
+        await call('task_draft_apply', {
+          draftId: draft.draftId,
+          expectedRevision: draft.revision,
+        }),
+      ).toEqual(receipt);
+      await vi.waitFor(() =>
+        expect(
+          wrapper!.get('[data-testid="task-owner-discard"]').attributes('disabled'),
+        ).toBeUndefined(),
+      );
+      await wrapper.get('[data-testid="task-owner-discard"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="task-owner-draft"]')).toHaveLength(0),
+      );
+      expect(await call('task_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
+      wrapper?.unmount();
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'applies Goal owner drafts over real MCP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const call = async (name: string, input: unknown) => {
+        const response = (await f.call(name, input)).body.result;
+        expect(response.isError).not.toBe(true);
+        return response.structuredContent;
+      };
+      const input = { idempotencyKey: 'goal-owner-draft', goal: { name: 'Reviewed goal' } };
+      const draft = await call('goal_draft_create', input);
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [{ ...draft, input }] });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 0 });
+      const review = { draftId: draft.draftId, expectedRevision: 1 };
+      const receipt = await call('goal_draft_apply', review);
+      expect(await call('goal_draft_apply', review)).toEqual(receipt);
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 1 });
+      await call('goal_draft_discard', review);
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'mounts Goal review through real MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const response = (await f.call(name, input)).body.result;
+      expect(response.isError).not.toBe(true);
+      return response.structuredContent;
+    };
+    let wrapper: ReturnType<typeof mount> | undefined;
+    try {
+      const draft = await call('goal_draft_create', {
+        idempotencyKey: 'mounted-goal',
+        goal: { name: 'Mounted Goal' },
+      });
+      wrapper = mount(AIGoalWorkflowPanel, {
+        global: {
+          plugins: [
+            createI18n({
+              legacy: false,
+              locale: 'en',
+              messages: { en: {} },
+              missingWarn: false,
+              fallbackWarn: false,
+            }),
+          ],
+        },
+        props: {
+          toolMode: 'goal-create',
+          goalClarification: null,
+          goalWorkflowRun: null,
+          editableGoal: { name: '' },
+          editableKeyResults: [],
+          editableTasks: [],
+          editableKnowledge: [],
+          knowledgeAnswer: null,
+          formatExecutionOutcome: (status: string) => status,
+          ownerDraftTools: call,
+        },
+      });
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(1),
+      );
+      await wrapper.get('[data-testid="goal-owner-apply"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="goal-owner-receipt"]').exists()).toBe(true),
+      );
+      const receipt = JSON.parse(wrapper.get('[data-testid="goal-owner-receipt"]').text());
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM goals').get()).toEqual({ id: receipt.result.goalId });
+      expect(
+        await call('goal_draft_apply', {
+          draftId: draft.draftId,
+          expectedRevision: draft.revision,
+        }),
+      ).toEqual(receipt);
+      await vi.waitFor(() =>
+        expect(
+          wrapper!.get('[data-testid="goal-owner-discard"]').attributes('disabled'),
+        ).toBeUndefined(),
+      );
+      await wrapper.get('[data-testid="goal-owner-discard"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(0),
+      );
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
+      wrapper?.unmount();
+      await f.close();
+    }
+  },
+);

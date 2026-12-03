@@ -40,6 +40,10 @@ const desktopTestWorkspaceEntries = [
   ['@memoflow/setting/electron', 'packages/setting/src/electron/index.ts'],
   ['@memoflow/data-portability/client', 'packages/data-portability/src/client/index.ts'],
   ['@memoflow/data-portability/electron', 'packages/data-portability/src/electron/index.ts'],
+  // Resolve native-agent subpaths before the package entrypoint alias.
+  ['@memoflow/ai-client/local-agent', 'packages/ai-client/src/local-agent.ts'],
+  ['@memoflow/ai-client/agent-instance', 'packages/ai-client/src/agent-instance.ts'],
+  ['@memoflow/ai-client/runtime-assistant', 'packages/ai-client/src/runtime-assistant.ts'],
   ['@memoflow/ai-client', 'packages/ai-client/src/index.ts'],
   ['@memoflow/ai/electron', 'packages/ai/src/electron/index.ts'],
   ['@memoflow/ipc-client', 'packages/ipc-client/src/index.ts'],
