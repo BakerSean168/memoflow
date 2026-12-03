@@ -321,6 +321,18 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     });
   });
 
+  it('rejects an unconfigured title Agent before external execution', async () => {
+    composeAI(dependencies);
+    const input = vi.mocked(createAIModule).mock.calls[0][0];
+    const runtime = input.localAgentRuntime!;
+    vi.spyOn(runtime, 'getDefaultChoice').mockResolvedValue({ runtimeKind: 'builtin' } as never);
+    const driver = vi.spyOn(runtime as any, 'driver');
+    await expect(
+      input.conversationTitleGenerator!('owner', { content: 'Topic', automatic: true }),
+    ).rejects.toThrow();
+    expect(driver).not.toHaveBeenCalled();
+  });
+
   it.each(['success', 'failure', 'timeout'] as const)(
     'Desktop production title disk persistence and DTO echo: %s, reopen and safely retry',
     async (outcome) => {
@@ -388,13 +400,50 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           await rejection;
         }
         expect(close).toHaveBeenCalledTimes(1);
+        const { OpenAICompatibleKnowledgeQueryAdapter } =
+          await import('../../../../../packages/ai/src/server/infrastructure/adapters/openai-compatible-knowledge-query.adapter');
+        const { OpenAICompatibleAnalyticsQueryAdapter } =
+          await import('../../../../../packages/ai/src/server/infrastructure/adapters/openai-compatible-analytics-query.adapter');
+        const gateway = {
+          complete: vi.fn(() => {
+            throw new Error('Legacy gateway forbidden');
+          }),
+        };
+        const execute = (owner: string, prompt: string) => runtime.executeReadOnly(owner, prompt);
+        const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(gateway as never, execute);
+        const analytics = new OpenAICompatibleAnalyticsQueryAdapter(gateway as never, execute);
+        const base = {
+          identityId: 'owner',
+          providerConfig: {} as never,
+          indexedNotes: [],
+          question: 'Question',
+        };
+        for (const operation of [
+          () => knowledge.query(base).then((value) => value.answer),
+          () =>
+            knowledge
+              .expand({ ...base, instruction: 'Expand' })
+              .then((value) => value.expandedContent),
+          () => analytics.query({ ...base, context: {} as never }).then((value) => value.answer),
+        ]) {
+          const pending = operation();
+          if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
+          expect(await pending).toBe(
+            outcome === 'success'
+              ? 'Offline title'
+              : 'Unable to synthesize an answer. Please retry.',
+          );
+        }
+        expect(gateway.complete).not.toHaveBeenCalled();
+        close.mockClear();
+
         run.mockImplementationOnce(async function* () {
           yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Retry title' } };
         });
         expect(
           await input.conversationTitleGenerator!('owner', { content: 'Retry', automatic: true }),
         ).toBe('Retry title');
-        expect(close).toHaveBeenCalledTimes(2);
+        expect(close).toHaveBeenCalledTimes(1);
         const repository = new PowerSyncAIConversationRepository(diskDb);
         const conversation = AIConversation.create({ identityId: 'owner', name: 'Quick chat' });
         await repository.save(conversation);
