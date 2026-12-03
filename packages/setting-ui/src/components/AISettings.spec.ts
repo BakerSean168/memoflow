@@ -561,7 +561,7 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
   it('shows all native defaults, reads snapshots without escaping to a probe, and persists their toggles through the registry', async () => {
     const { wrapper, registry, localClient } = await setup({ native: true });
     expect(wrapper.findAll('[role="listitem"]')).toHaveLength(6);
-    expect(localClient.cachedCatalogConnection).toHaveBeenCalledTimes(5);
+    expect(localClient.cachedCatalogConnection).toHaveBeenCalledTimes(6);
     expect(localClient.probeDefaultDriver).not.toHaveBeenCalled();
     expect(localClient.probeConnection).not.toHaveBeenCalled();
     expect(registry.execute).not.toHaveBeenCalled();
