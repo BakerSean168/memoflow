@@ -1,5 +1,9 @@
 import { request as httpRequest } from 'node:http';
-import { LocalAgentRepository } from '@memoflow/ai';
+import {
+  LocalMcpClientRepository,
+  PermissionLocalRepository,
+  LocalAgentRepository,
+} from '@memoflow/ai';
 import { createDesktopLocalAgentTools } from '../../../../apps/desktop/src/main/modules/ai/local-agent-tools';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createGoalPowerSyncModule } from '@memoflow/goal';
@@ -812,13 +816,24 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
             renderer.handleCommand({
               requestId: context.requestId,
               identityId: context.identityId,
-              conversationId: context.conversationId,
-              runId: context.runId,
+              ...(context.origin === 'client'
+                ? { clientId: context.connectionId }
+                : { conversationId: context.conversationId, runId: context.runId }),
               sessionBinding: 'profile-window-connection-conversation',
               command,
             }),
         },
+        { clients: new LocalMcpClientRepository(fixture.db) },
       );
+      await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
+        preset: 'full_auto',
+        agentPresets: {},
+        revision: 2,
+      });
+      const external = await transport.createMcpClient(identityId, {
+        name: 'External HTTP owner',
+        writeScopes: ['goals:write'],
+      });
       const connection = await store.createConnection(identityId, {
         driver: 'codex',
         name: 'HTTP owner acceptance',
@@ -831,12 +846,14 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
       const bridge = {
         handleCommand: async (input: Parameters<typeof renderer.handleCommand>[0]) => {
           if (
-            origin === 'external' ||
             (input.command.action === 'submit' && input.command.expectedRevision === 0) ||
             input.sessionBinding !== 'profile-window-connection-conversation'
           )
             return renderer.handleCommand(input);
-          let grant = grants.get(input.runId!);
+          let grant =
+            origin === 'external'
+              ? { url: external.endpoint.url, token: external.token }
+              : grants.get(input.runId!);
           if (!grant) {
             grant = await transport.open({
               identityId,
@@ -880,12 +897,14 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
               }),
             );
           });
-          const envelope = JSON.parse(
-            body
-              .split('\n')
-              .find((line) => line.startsWith('data: '))!
-              .slice(6),
-          );
+          const envelope = body.startsWith('{')
+            ? JSON.parse(body)
+            : JSON.parse(
+                body
+                  .split('\n')
+                  .find((line) => line.startsWith('data: '))!
+                  .slice(6),
+              );
           const result = envelope.result;
           if (result.isError && !result.structuredContent) throw new Error(JSON.stringify(result));
           return { requestId: input.requestId, ok: !result.isError, ...result.structuredContent };
