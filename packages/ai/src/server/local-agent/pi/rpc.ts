@@ -83,14 +83,6 @@ export class PiRpcSession {
     return { state, models, fingerprint };
   }
 
-  setFailureHandler(handler: (error: LocalAgentError) => void): void {
-    if (this.transport) this.transport.onFailure = handler;
-  }
-
-  setNotificationHandler(handler: (type: string, value: unknown) => void): void {
-    if (this.transport) this.transport.onNotification = handler;
-  }
-
   request(method: string, params: unknown): Promise<unknown> {
     return this.transport!.request(method, params);
   }
