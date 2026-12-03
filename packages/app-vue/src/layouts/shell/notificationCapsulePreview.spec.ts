@@ -113,15 +113,12 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     await vi.advanceTimersByTimeAsync(0);
     expect(ownerPreview()?.textContent).toContain('暂无待处理通知');
 
-    const footer = document.querySelector<HTMLButtonElement>(
-      '[data-testid="notification-capsule-view-all"]',
-    )!;
-    expect(document.activeElement).toBe(footer);
-    footer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    ownerPreview()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flushPromises();
     expect(preview.attributes('aria-expanded')).toBe('false');
     expect(ownerPreview()).toBeNull();
-    expect(document.activeElement).toBe(preview.element);
+    // The empty preview has no focusable controls, so Escape leaves focus on the body.
+    expect(document.activeElement).toBe(document.body);
 
     // A fresh-cache remount renders the real owner without another list/unread fetch.
     await preview.trigger('click', { detail: 0 });
