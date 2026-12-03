@@ -172,6 +172,7 @@ const config: StorybookConfig = {
             ['@memoflow/repository-ui', 'packages/repository-ui/src/index.ts'],
             ['@memoflow/schedule-ui/host', 'packages/schedule-ui/src/schedule-ui-host.ts'],
             ['@memoflow/schedule-ui', 'packages/schedule-ui/src/index.ts'],
+            ['@memoflow/schedule-client', 'packages/schedule-client/src/index.ts'],
             ['@memoflow/task-ui/host', 'packages/task-ui/src/task-ui-host.ts'],
             ['@memoflow/task-ui', 'packages/task-ui/src'],
             ['@memoflow/goal-ui', 'packages/goal-ui/src/index.ts'],

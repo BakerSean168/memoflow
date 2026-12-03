@@ -718,6 +718,10 @@ describe('AI conversation restoration and business navigation', () => {
         agentKey: 'local:codex',
       }),
     ]);
+    // Discovering the native model must not passively adopt an instance that has
+    // no materialized Connection: only an explicit selection may trade builtin
+    // for a local_agent route, and only once that route is sendable.
+    expect(fixture.session.runtimeChoice.value).toEqual({ runtimeKind: 'builtin' });
     fixture.session.chatMessage.value = 'Preserve the draft';
     registry.execute.mockRejectedValueOnce(new Error('Recoverable materialization failure'));
     await wrapper.vm.selectComposerModel('real-codex-model', 'local:codex');
