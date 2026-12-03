@@ -13,11 +13,22 @@ describe('Agent registry contracts', () => {
       }),
     ).toMatchObject({ success: false });
   });
+  it('accepts an empty native Agent instance without a credential or model', () => {
+    expect(
+      CreateAgentInstanceSchema.parse({
+        instanceId: 'codex-work',
+        driver: 'codex',
+        name: 'Codex Work',
+        accentColor: '#6469da',
+        enabled: true,
+      }),
+    ).toMatchObject({ driver: 'codex' });
+  });
   it('rejects secrets, mutable identity, invalid slugs and missing CAS', () => {
     const input = {
-      instanceId: 'codex-anyrouter',
+      instanceId: 'codex-work',
       driver: 'codex',
-      name: 'AnyRouter',
+      name: 'Codex Work',
       accentColor: '#6469da',
       enabled: true,
     };
@@ -31,14 +42,14 @@ describe('Agent registry contracts', () => {
     expect(
       AgentRegistryCommandSchema.safeParse({
         action: 'update',
-        instanceId: 'mastra',
+        instanceId: 'codex',
         patch: { name: 'New' },
       }).success,
     ).toBe(false);
     expect(
       AgentRegistryCommandSchema.safeParse({
         action: 'update',
-        instanceId: 'mastra',
+        instanceId: 'codex',
         expectedRevision: 0,
         patch: { driver: 'codex' },
       }).success,
