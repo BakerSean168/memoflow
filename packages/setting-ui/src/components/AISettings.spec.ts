@@ -359,30 +359,10 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
   });
-  it('confirms before deleting a Provider or resetting the built-in instance', async () => {
+  it('confirms before deleting a BYOA Provider and hides the retired built-in reset', async () => {
     const { wrapper, registry } = await setup({ extra: true });
     expect(wrapper.find('[data-testid="ai-agent-delete"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="ai-provider-toggle-mastra"]').trigger('click');
-    await flushPromises();
-    const reset = wrapper.get('header [data-testid="ai-agent-reset"]');
-    expect(reset.attributes('title')).toContain('keep model connections');
-    confirmMock.mockResolvedValueOnce(false);
-    await reset.trigger('click');
-    await flushPromises();
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Reset the default instance?',
-        variant: 'destructive',
-      }),
-    );
-    expect(registry.execute).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'reset' }));
-    await reset.trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith({
-      action: 'reset',
-      instanceId: 'mastra',
-      expectedRevision: 1,
-    });
+    expect(wrapper.find('[data-testid="ai-agent-reset"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-provider-select-agent:mastra-other"]').trigger('click');
     expect(wrapper.find('header [data-testid="ai-agent-delete"]').exists()).toBe(true);
     expect(wrapper.find('footer [data-testid="ai-agent-delete"]').exists()).toBe(false);
