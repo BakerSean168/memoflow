@@ -5060,6 +5060,16 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13604,7 +13614,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 140
+      "fileCount": 141
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14154,7 +14164,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 140
+      "fileCount": 141
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14780,6 +14790,7 @@
       "packages/ai/src/server/local-agent/native-rpc-transport-acp.spec.ts",
       "packages/ai/src/server/local-agent/pi-driver.spec.ts",
       "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
+      "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
       "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
       "packages/ai/src/server/mastra/agents/goal-planner.worker.spec.ts",
@@ -15244,7 +15255,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1259,
+    "unit": 1260,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,
