@@ -124,7 +124,7 @@ function focusPreviewContent(): void {
   const target = content?.querySelector<HTMLElement>(
     'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([data-keyboard-list])',
   );
-  target?.focus({ preventScroll: true });
+  (target ?? content)?.focus({ preventScroll: true });
 }
 
 function togglePinned(event: MouseEvent): void {
@@ -232,6 +232,7 @@ onBeforeUnmount(() => {
       align="start"
       :side-offset="8"
       :data-capsule-preview-content="id"
+      tabindex="-1"
       @mouseenter="keepHoverPreviewOpen"
       @mouseleave="scheduleClose"
       @focusin="keepHoverPreviewOpen"

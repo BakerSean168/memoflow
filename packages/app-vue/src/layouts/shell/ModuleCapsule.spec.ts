@@ -286,4 +286,24 @@ it('returns keyboard Escape focus to the named preview action without reopening 
   wrapper.unmount();
 });
 
+it('focuses the dialog when preview content has no focusable controls', async () => {
+  const wrapper = mount(ModuleCapsule, {
+    attachTo: document.body,
+    props: { id: 'goal', label: 'Goals', route: '/goals', icon: Target },
+    slots: { default: '<p>No items</p>' },
+    global: { plugins: [i18n] },
+  });
+  const preview = wrapper.get('[data-testid="capsule-preview-goal"]');
+  preview.element.focus();
+  await preview.trigger('click', { detail: 0 });
+  await flushPromises();
+  const content = document.querySelector<HTMLElement>('[data-capsule-preview-content="goal"]')!;
+  expect(document.activeElement).toBe(content);
+  content.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await flushPromises();
+  expect(preview.attributes('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(preview.element);
+  wrapper.unmount();
+});
+
 installGoalUiHost();
