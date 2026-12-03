@@ -85,6 +85,7 @@ export class LegacyAcpTransport {
   onRequest?: (frame: { id: string | number; method: string; params?: unknown }) => void;
   onFailure?: (error: unknown) => void;
   readonly calls: string[] = [];
+  readonly requestLog: { method: string; params: unknown }[] = [];
   readonly responses: unknown[] = [];
   private readonly pending = new Map<string | number, (value: unknown) => void>();
   private promptResolve?: (value: unknown) => void;
@@ -93,6 +94,7 @@ export class LegacyAcpTransport {
 
   async request(method: string, params?: unknown): Promise<unknown> {
     this.calls.push(method);
+    this.requestLog.push({ method, params });
     const { meta } = this.trace;
     if (method === 'initialize')
       return {
@@ -101,6 +103,7 @@ export class LegacyAcpTransport {
         agentInfo: { name: 'fixture', version: '1.0.0' },
       };
     if (method === 'session/new' || method === 'session/resume') return meta.session;
+    if (method === 'authenticate') return {};
     if (method === 'session/set_mode' || method === 'session/close') return {};
     if (method === 'session/set_config_option') {
       const input = params as { configId: string; value: string };
