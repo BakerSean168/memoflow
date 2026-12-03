@@ -267,7 +267,6 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       if (
         !instance ||
         !instance.enabled ||
-        !instance.legacyConnectionId ||
         chatSession.runtimeChoice.value.runtimeKind !== 'builtin'
       )
         return;
