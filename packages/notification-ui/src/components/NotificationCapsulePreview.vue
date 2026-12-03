@@ -1,35 +1,22 @@
 <template>
   <CapsulePreviewShell
-    max-height="30rem"
+    max-height="40rem"
     data-testid="notification-capsule-preview"
     data-capsule-workspace="notification"
   >
     <CapsulePreviewHeader :title="t('notification.drawer.title')">
       <template #badge>
         <span
-          v-if="attentionCount > 0"
           class="rounded-full bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-primary"
           data-testid="notification-capsule-attention-count"
         >
-          {{ attentionCount }}
+          待处理 {{ attentionQuery.isSuccess.value ? attentionCount : '—' }}
         </span>
-      </template>
-      <template #actions>
-        <Button
-          v-if="hasUnread"
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="h-7 px-2 text-[11px]"
-          data-testid="notification-capsule-mark-all-read"
-          :disabled="isMarkingAll"
-          @click="handleMarkAllRead"
-        >
-          {{ t('notification.action.markAllRead') }}
-        </Button>
       </template>
     </CapsulePreviewHeader>
 
+    <p class="text-xs text-muted-foreground">最近 8 条待处理</p>
+    <p v-if="attentionQuery.isError.value" class="text-xs">计数暂不可用</p>
     <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading">
       <div v-for="i in 3" :key="i" class="space-y-1">
         <div class="h-3 w-3/4 animate-pulse rounded bg-muted" />
@@ -70,19 +57,6 @@
         />
       </li>
     </ul>
-
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
-        data-testid="notification-capsule-view-all"
-        @click="$emit('view-all')"
-      >
-        {{ t('notification.drawer.viewAll') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
   </CapsulePreviewShell>
 </template>
 
@@ -99,25 +73,20 @@ import NotificationItem from './NotificationItem.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { ArrowRight } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
 import { notificationUiHost } from '../notification-ui-host';
 import { resolveNotificationDestination } from '../notification-destination';
 import { useNotificationListQuery } from '../composables/useNotificationListQuery';
 import { useNotificationAttentionQuery } from '../composables/useNotificationAttentionQuery';
-import { useNotificationUnreadQuery } from '../composables/useNotificationUnreadQuery';
 import { useNotificationMutations } from '../composables/useNotificationMutations';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 
-const RECENT_LIMIT = 5;
+const RECENT_LIMIT = 8;
 
-const CapsulePreviewFooter = notificationUiHost.components.CapsulePreviewFooter;
 const CapsulePreviewHeader = notificationUiHost.components.CapsulePreviewHeader;
 const CapsulePreviewShell = notificationUiHost.components.CapsulePreviewShell;
 const CapsulePreviewState = notificationUiHost.components.CapsulePreviewState;
 
 const emit = defineEmits<{
-  'view-all': [];
   navigate: [destination: { path: string; query?: Record<string, string> }];
 }>();
 
@@ -126,20 +95,12 @@ const { notifications, isLoading } = useNotificationListQuery({
   page: 1,
   limit: RECENT_LIMIT,
   filter: 'attention',
+  archiveState: 'active',
 });
-const { hasUnread } = useNotificationUnreadQuery();
-const { attentionCount } = useNotificationAttentionQuery();
-const { markAsRead, markAllAsRead, executeAction } = useNotificationMutations();
-
-const isMarkingAll = computed(() => markAllAsRead.isPending.value);
+const { attentionCount, query: attentionQuery } = useNotificationAttentionQuery();
+const { markAsRead, executeAction } = useNotificationMutations();
 
 const recentItems = computed(() => notifications.value.slice(0, RECENT_LIMIT));
-
-async function handleMarkAllRead() {
-  if (!hasUnread.value || isMarkingAll.value) return;
-  await markAllAsRead.mutateAsync();
-  toast.success(t('notification.toast.allMarkedRead'));
-}
 
 async function handleExecuteAction(
   item: NotificationClientDTO,

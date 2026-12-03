@@ -808,12 +808,6 @@ onBeforeUnmount(() => {
       </template>
       <template #capsule-preview-notification="{ closePreview }">
         <NotificationCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'notification',
-              route: '/notifications',
-            })
-          "
           @navigate="openHeaderNotificationDestination(closePreview, $event)"
         />
       </template>
