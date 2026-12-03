@@ -456,3 +456,29 @@ it('rejects changed Task payloads under a committed HTTP idempotency key', async
     await f.close();
   }
 });
+
+it.each([false, true])(
+  'persists and applies a Task draft over HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const draft = (
+        await f.call('task_draft_create', { idempotencyKey: 'draft-http', plan: task })
+      ).body.result.structuredContent;
+      expect(draft).toMatchObject({ revision: 1 });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_agent_drafts').get()).toEqual({ n: 1 });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toEqual({ n: 0 });
+      const input = { draftId: draft.draftId, expectedRevision: 1 };
+      const receipt = (await f.call('task_draft_apply', input)).body.result.structuredContent;
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM task_plans').get()).toEqual({
+        id: receipt.result.plan.id,
+      });
+      expect((await f.call('task_draft_apply', input)).body.result.structuredContent).toEqual(
+        receipt,
+      );
+    } finally {
+      await f.close();
+    }
+  },
+);

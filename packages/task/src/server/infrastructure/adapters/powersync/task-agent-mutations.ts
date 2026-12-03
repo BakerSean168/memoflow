@@ -28,6 +28,7 @@ import {
 
 export interface TaskAgentMutationAuthority {
   readonly connectionId: string;
+  readonly goalWriteAllowed?: boolean;
   authorize(tx: IElectronDatabaseTransaction): Promise<void>;
 }
 export class TaskAgentMutationError extends Error {
@@ -132,6 +133,43 @@ export function createTaskPowerSyncAgentMutations(
     };
   }
   return {
+    async saveDraft(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
+      const parsed = TaskAgentCreateSchema.parse(input);
+      if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
+        throw new TaskAgentMutationError('FORBIDDEN');
+      const id = hash([cx.identityId, authority.connectionId, parsed.idempotencyKey]);
+      await db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        const existing = await tx.getOptional<{ input_json: string }>(
+          'SELECT input_json FROM task_agent_drafts WHERE id = ?',
+          [id],
+        );
+        if (existing && existing.input_json !== JSON.stringify(parsed))
+          throw new TaskAgentMutationError('CONFLICT');
+        if (!existing)
+          await tx.execute(
+            'INSERT INTO task_agent_drafts (id, identity_id, connection_id, input_json) VALUES (?,?,?,?)',
+            [id, cx.identityId, authority.connectionId, JSON.stringify(parsed)],
+          );
+      });
+      return { draftId: id, revision: 1 };
+    },
+    async applyDraft(
+      input: { draftId: string; expectedRevision: number },
+      cx: ExecutionContext,
+      authority: TaskAgentMutationAuthority,
+    ): Promise<TaskAgentReceipt> {
+      if (input.expectedRevision !== 1) throw new TaskAgentMutationError('CONFLICT');
+      const row = await db.getOptional<{ input_json: string }>(
+        'SELECT input_json FROM task_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
+        [input.draftId, cx.identityId, authority.connectionId],
+      );
+      if (!row) throw new TaskAgentMutationError('NOT_FOUND');
+      const parsed = TaskAgentCreateSchema.parse(JSON.parse(row.input_json));
+      if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
+        throw new TaskAgentMutationError('FORBIDDEN');
+      return this.create(parsed, cx, authority);
+    },
     create(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
       const parsed = TaskAgentCreateSchema.parse(input);
       return mutate(parsed, 'task.plan.create.v1', cx, authority, async (owner, identityId) => {

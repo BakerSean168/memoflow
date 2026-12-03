@@ -847,6 +847,7 @@ export function createDesktopLocalAgentTools(
       };
       type OwnerMutationAuthority = {
         connectionId: string;
+        goalWriteAllowed: boolean;
         authorize(tx: IElectronDatabaseTransaction): Promise<void>;
       };
       // Notification lifecycle calls have no owner transaction boundary in the
@@ -871,6 +872,51 @@ export function createDesktopLocalAgentTools(
         await context.authorize('schedules:write');
         return ownerResult(await invoke());
       };
+      server.registerTool(
+        'task_draft_create',
+        {
+          inputSchema: GatewayTaskCreateSchema,
+          description: 'Persist an immutable Task owner draft for review before apply.',
+        },
+        (input) =>
+          writeCall('task_plan_create', 'tasks:write', () =>
+            taskWrites.saveDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('tasks:write'),
+            ),
+          ),
+      );
+      server.registerTool(
+        'task_draft_apply',
+        {
+          inputSchema: z
+            .object({ draftId: z.string().min(1), expectedRevision: z.number().int().positive() })
+            .strict(),
+          description:
+            'Confirm and apply a reviewed Task draft revision through the Task owner; replay returns its receipt.',
+        },
+        (input) =>
+          writeCall('task_plan_create', 'tasks:write', () =>
+            taskWrites.applyDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('tasks:write'),
+            ),
+          ),
+      );
       const scheduleReceipt = (dto: unknown) => {
         const row = dto as Record<string, unknown>;
         return ScheduleWriteReceiptSchema.parse({
@@ -885,6 +931,7 @@ export function createDesktopLocalAgentTools(
         scope: 'goals:write' | 'tasks:write' | 'routines:write',
       ): OwnerMutationAuthority => ({
         connectionId: context.connectionId,
+        goalWriteAllowed: context.writeScopes.includes('goals:write'),
         authorize: (tx) => context.authorize(scope, tx),
       });
       const writes: GatewayWritePort = {
