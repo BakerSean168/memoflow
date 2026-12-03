@@ -33,7 +33,6 @@ export type AIActivityTab = 'mcp' | 'permissions';
 const { SettingsSection, SettingsStatusBlock, AgentDriverIcon } = settingUiHost.components;
 import AgentInstanceWizard from './AgentInstanceWizard.vue';
 import LocalAgentSettings from './LocalAgentSettings.vue';
-import MastraAgentSettings from './MastraAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
@@ -52,7 +51,7 @@ const snapshot = ref<AgentRegistrySnapshot | null>(null);
 const nativeConnections = ref<LocalAgentConnection[]>([]);
 const statuses = ref<Record<string, LocalAgentStatus>>({});
 const checking = ref<Record<string, boolean>>({});
-const selectedId = ref('mastra');
+const selectedId = ref('');
 const wizardOpen = ref(false);
 const busy = ref(false);
 const loading = ref(false);
@@ -157,10 +156,6 @@ function failureMessage(error: unknown) {
 function statusLabel(instance: AgentInstance) {
   if (!instance.enabled) return t('setting.ai.inactiveProvider');
   if (checking.value[instance.instanceId]) return t('aiAssistant.local.checking');
-  if (instance.driver === 'mastra')
-    return snapshot.value?.bindings.some((binding) => binding.instanceId === instance.instanceId)
-      ? t('setting.agentInstances.connectionReady')
-      : t('setting.agentInstances.needsConfig');
   const status = statuses.value[instance.instanceId];
   if (status?.status === 'ready')
     return (
@@ -340,7 +335,7 @@ async function rename(name: string) {
 }
 async function saveNative(input: LocalAgentConnectionInput) {
   const current = selected.value;
-  if (!current || current.driver === 'mastra' || !local) return;
+  if (!current || !local) return;
   await mutate(() =>
     registry!.execute({
       action: 'update',
@@ -411,14 +406,7 @@ function applyVerifiedModels(instanceId: string, status: LocalAgentStatus) {
   checking.value[instanceId] = false;
 }
 async function probe(instance: AgentInstance, fresh = false) {
-  if (
-    !local ||
-    instance.driver === 'mastra' ||
-    !instance.enabled ||
-    loading.value ||
-    checking.value[instance.instanceId]
-  )
-    return;
+  if (!local || !instance.enabled || loading.value || checking.value[instance.instanceId]) return;
   const epoch = generation;
   const probeId = (probeEpochs.get(instance.instanceId) ?? 0) + 1;
   probeEpochs.set(instance.instanceId, probeId);
@@ -459,7 +447,7 @@ async function probe(instance: AgentInstance, fresh = false) {
 async function recheck(fresh = false) {
   await refresh();
   const candidates = instances.value
-    .filter((item) => item.driver !== 'mastra' && item.enabled)
+    .filter((item) => item.enabled)
     // Let the cheap AGY snapshot hydrate before unrelated CLI checks.
     .sort((a, b) => Number(b.driver === 'antigravity') - Number(a.driver === 'antigravity'));
   for (let index = 0; index < candidates.length && !disposed; index += 2)
@@ -476,9 +464,6 @@ async function recheck(fresh = false) {
 function select(instance: AgentInstance) {
   selectedId.value = instance.instanceId;
   if (!statuses.value[instance.instanceId]) void probe(instance);
-}
-async function configured() {
-  await refresh();
 }
 
 watch(page, async (value, previous) => {
@@ -639,21 +624,8 @@ onBeforeUnmount(() => {
             </div>
           </TooltipProvider>
           <div class="min-w-0 py-4 lg:pl-6">
-            <MastraAgentSettings
-              v-if="selected?.driver === 'mastra'"
-              :key="selected.instanceId"
-              :instance="selected"
-              :providers="ai.providers.value"
-              :bindings="bindings"
-              :all-bindings="snapshot?.bindings ?? []"
-              :busy="busy"
-              @changed="configured"
-              @rename="rename"
-              @remove="removeSelected"
-              @reset="resetSelected"
-            />
             <LocalAgentSettings
-              v-else-if="selected"
+              v-if="selected"
               :key="selected.instanceId"
               :connection="selectedNative"
               :driver="selected.driver"

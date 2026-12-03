@@ -57,10 +57,6 @@
       ],
       "injections": [
         {
-          "file": "apps/api/src/runtime/compose-ai.ts",
-          "refs": ["new ControlledAnalyticsReadAdapter(", "analyticsReadPort"]
-        },
-        {
           "file": "apps/desktop/src/main/runtime/compose-ai.ts",
           "refs": ["analyticsReadPort", "IAnalyticsReadPort"]
         },
@@ -88,10 +84,6 @@
         }
       ],
       "injections": [
-        {
-          "file": "apps/api/src/runtime/compose-ai.ts",
-          "refs": ["new RepositoryKnowledgeSourceAdapter(", "knowledgeSourcePort"]
-        },
         {
           "file": "apps/desktop/src/main/runtime/compose-ai.ts",
           "refs": ["knowledgeSourcePort", "IKnowledgeSourcePort"]
@@ -135,15 +127,6 @@
       ]
     },
     "compositions": [
-      {
-        "file": "apps/api/src/runtime/compose-ai.ts",
-        "requiredRefs": [
-          "mastraRuntime = new MastraAIRuntime({",
-          "mastraRuntime,",
-          "workflowRuntime: mastraRuntime",
-          "usageReadPort: repositorySet.executionRecordPort"
-        ]
-      },
       {
         "file": "apps/desktop/src/main/runtime/compose-ai.ts",
         "requiredRefs": [

@@ -27,10 +27,7 @@ export const CreateAgentInstanceSchema = z
     ...identity,
     nativeConfig: AgentNativeConfigSchema.optional(),
   })
-  .strict()
-  .refine((value) => value.driver !== 'mastra' || value.nativeConfig === undefined, {
-    message: 'Mastra does not accept native configuration',
-  });
+  .strict();
 export type CreateAgentInstance = z.infer<typeof CreateAgentInstanceSchema>;
 export const UpdateAgentInstanceSchema = z
   .object({
