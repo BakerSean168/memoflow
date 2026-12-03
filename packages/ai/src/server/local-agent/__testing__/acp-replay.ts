@@ -31,6 +31,7 @@ export interface AcpTraceMeta {
   sessionId: string;
   model: string;
   modelOptions?: LocalAgentModelOptions;
+  runtimeMode?: string;
   permissions?: string[];
   /** One entry per elicitation; one value (string) or multi values (string[]) per question. */
   elicitationAnswers?: (string | string[])[][];
@@ -106,9 +107,10 @@ export class LegacyAcpTransport {
       return updateConfig(meta.session, input.configId, input.value);
     }
     if (method === 'session/prompt') {
-      void this.play();
       return new Promise((resolve) => {
         this.promptResolve = resolve;
+        // Start after the caller has the promise: an empty frame list must still settle.
+        queueMicrotask(() => void this.play());
       });
     }
     throw new Error(`unexpected legacy ACP request ${method}`);
@@ -171,11 +173,12 @@ export interface AcpAgentRecord {
   calls: string[];
   sessions: unknown[];
   prompts: unknown[];
+  permissionResponses: unknown[];
   cancellations: number;
 }
 
 export function emptyAgentRecord(): AcpAgentRecord {
-  return { calls: [], sessions: [], prompts: [], cancellations: 0 };
+  return { calls: [], sessions: [], prompts: [], permissionResponses: [], cancellations: 0 };
 }
 
 /** Agent side of the same trace, served through the official SDK. */
@@ -231,10 +234,11 @@ export function fakeAcpAgent(
           continue;
         }
         if (frame.method === 'session/request_permission') {
-          await context.client.request(
+          const response = await context.client.request(
             'session/request_permission',
             frame.params as schema.RequestPermissionRequest,
           );
+          record?.permissionResponses.push(response);
           continue;
         }
         if (frame.method === 'elicitation/create') {

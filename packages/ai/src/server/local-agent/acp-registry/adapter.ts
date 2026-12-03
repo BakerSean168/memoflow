@@ -1,5 +1,6 @@
 import type { LocalAgentDriver } from '@memoflow/ai-contracts';
 import type { AcpSessionInfo } from '../acp/session-runtime';
+import { opencodeAcpFlavor } from './opencode-acp';
 import { acpProviderMetadata, type AcpProviderMetadata } from './registry-support';
 
 /**
@@ -15,7 +16,9 @@ export interface AcpRegistryFlavor {
   afterSession?(info: AcpSessionInfo): void;
 }
 
-const FLAVORS: Partial<Record<LocalAgentDriver, AcpRegistryFlavor>> = {};
+const FLAVORS: Partial<Record<LocalAgentDriver, AcpRegistryFlavor>> = {
+  opencode: opencodeAcpFlavor,
+};
 
 export interface AcpRegistryAdapter {
   readonly metadata: AcpProviderMetadata;

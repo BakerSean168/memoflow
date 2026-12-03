@@ -37,6 +37,15 @@ const PROVIDERS: Partial<Record<LocalAgentDriver, AcpProviderMetadata>> = {
     license: 'Apache-2.0',
     homepage: 'https://github.com/google-gemini/gemini-cli',
   },
+  opencode: {
+    kind: 'opencode',
+    label: 'OpenCode',
+    command: 'opencode',
+    args: ['acp'],
+    validatedVersion: '2.4.3',
+    license: 'MIT',
+    homepage: 'https://github.com/sst/opencode',
+  },
 };
 
 export function acpProviderMetadata(kind: LocalAgentDriver): AcpProviderMetadata | undefined {

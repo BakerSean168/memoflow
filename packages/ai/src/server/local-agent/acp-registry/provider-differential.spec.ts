@@ -28,6 +28,14 @@ import { probeAcpProvider } from './probe';
  * the named capabilities, and are not evidence of a live provider round trip.
  */
 
+function runInput(trace: AcpTrace) {
+  return {
+    modelId: trace.meta.model,
+    ...(trace.meta.modelOptions ? { modelOptions: trace.meta.modelOptions } : {}),
+    ...(trace.meta.runtimeMode ? { runtimeMode: trace.meta.runtimeMode } : {}),
+  };
+}
+
 async function legacyRun(trace: AcpTrace) {
   const transport = new LegacyAcpTransport(trace);
   const driver = new AcpDriver(
@@ -35,14 +43,7 @@ async function legacyRun(trace: AcpTrace) {
     '/offline',
     () => transport as unknown as NativeRpcTransport,
   );
-  const events = await drive(
-    driver,
-    {
-      modelId: trace.meta.model,
-      ...(trace.meta.modelOptions ? { modelOptions: trace.meta.modelOptions } : {}),
-    },
-    policyFor(trace),
-  );
+  const events = await drive(driver, runInput(trace), policyFor(trace));
   return { events, transport };
 }
 
@@ -50,15 +51,7 @@ async function portRun(trace: AcpTrace, kind: 'gemini' | 'opencode' | 'goose') {
   const pair = memoryStreamPair();
   const driver = new AcpRegistryDriver(connectionFor(kind), '/offline', () => pair.client);
   fakeAcpAgent(trace, pair.agent);
-  const events = await drive(
-    driver,
-    {
-      modelId: trace.meta.model,
-      ...(trace.meta.modelOptions ? { modelOptions: trace.meta.modelOptions } : {}),
-    },
-    policyFor(trace),
-  );
-  return events;
+  return drive(driver, runInput(trace), policyFor(trace));
 }
 
 function items(events: readonly NativeAgentEvent[]) {
@@ -67,59 +60,59 @@ function items(events: readonly NativeAgentEvent[]) {
   );
 }
 
-describe.each([['gemini', 'acp-gemini-session.ndjson']] as const)(
-  'ACP stable v1 differential: %s',
-  (kind, fixture) => {
-    it('matches the legacy turn/item sequence for the same sanitized trace', async () => {
-      const trace = loadAcpTrace(fixture);
-      const legacy = await legacyRun(trace);
-      const port = await portRun(trace, kind);
+describe.each([
+  ['gemini', 'acp-gemini-session.ndjson'],
+  ['opencode', 'acp-opencode-session.ndjson'],
+] as const)('ACP stable v1 differential: %s', (kind, fixture) => {
+  it('matches the legacy turn/item sequence for the same sanitized trace', async () => {
+    const trace = loadAcpTrace(fixture);
+    const legacy = await legacyRun(trace);
+    const port = await portRun(trace, kind);
 
-      expect(normalizedSequence(port)).toEqual(normalizedSequence(legacy.events));
-      expect(port.length).toBeGreaterThan(3);
-      expect(JSON.stringify(port)).not.toContain('/tmp/');
-      expect(JSON.stringify(port)).not.toContain(`${kind}-session`);
-    });
+    expect(normalizedSequence(port)).toEqual(normalizedSequence(legacy.events));
+    expect(port.length).toBeGreaterThan(3);
+    expect(JSON.stringify(port)).not.toContain('/tmp/');
+    expect(JSON.stringify(port)).not.toContain(`${kind}-session`);
+  });
 
-    it('preserves the deliberate identity and item-id differences', async () => {
-      const trace = loadAcpTrace(fixture);
-      const legacy = await legacyRun(trace);
-      const port = await portRun(trace, kind);
-      const legacyItems = items(legacy.events);
-      const portItems = items(port);
+  it('preserves the deliberate identity and item-id differences', async () => {
+    const trace = loadAcpTrace(fixture);
+    const legacy = await legacyRun(trace);
+    const port = await portRun(trace, kind);
+    const legacyItems = items(legacy.events);
+    const portItems = items(port);
 
-      expect(legacyItems.every((item) => item.turnId === undefined)).toBe(true);
-      expect(portItems.every((item) => item.turnId?.startsWith('acp:'))).toBe(true);
-      expect(portItems.every((item) => /^acp:.+:text:\d+$|^acp-tool:.+$/u.test(item.itemId))).toBe(
-        true,
-      );
-      expect(
-        legacyItems.some((item) =>
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(item.itemId),
-        ),
-      ).toBe(true);
-    });
+    expect(legacyItems.every((item) => item.turnId === undefined)).toBe(true);
+    expect(portItems.every((item) => item.turnId?.startsWith('acp:'))).toBe(true);
+    expect(portItems.every((item) => /^acp:.+:text:\d+$|^acp-tool:.+$/u.test(item.itemId))).toBe(
+      true,
+    );
+    expect(
+      legacyItems.some((item) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(item.itemId),
+      ),
+    ).toBe(true);
+  });
 
-    it('drops raw thought chunks on both paths', async () => {
-      const trace = loadAcpTrace(fixture);
-      const port = await portRun(trace, kind);
-      expect(JSON.stringify(port)).not.toContain('private chain of thought');
-    });
+  it('drops raw thought chunks on both paths', async () => {
+    const trace = loadAcpTrace(fixture);
+    const port = await portRun(trace, kind);
+    expect(JSON.stringify(port)).not.toContain('private chain of thought');
+  });
 
-    it('applies the advertised model and reasoning option before prompting', async () => {
-      const trace = loadAcpTrace(fixture);
-      const legacy = await legacyRun(trace);
-      expect(legacy.transport.calls).toContain('session/set_config_option');
-      expect(legacy.transport.calls).toContain('session/prompt');
-    });
-  },
-);
+  it('applies the advertised model and reasoning option before prompting', async () => {
+    const trace = loadAcpTrace(fixture);
+    const legacy = await legacyRun(trace);
+    expect(legacy.transport.calls).toContain('session/set_config_option');
+    expect(legacy.transport.calls).toContain('session/prompt');
+  });
+});
 
 /** Registry metadata is the gate: no metadata, no enablement. */
 describe('ACP registry acceptance gate', () => {
   it('lists only validated providers', async () => {
     const { validatedAcpDrivers } = await import('./registry-support');
-    expect(validatedAcpDrivers()).toEqual(['gemini']);
+    expect(validatedAcpDrivers()).toEqual(['gemini', 'opencode']);
   });
 });
 
@@ -262,5 +255,89 @@ describe('Gemini offline acceptance evidence', () => {
     expect(record.calls).toContain('session/new');
     expect(record.calls).not.toContain('session/prompt');
     expect(record.calls).not.toContain('session/set_config_option');
+  });
+});
+
+describe('OpenCode offline acceptance evidence', () => {
+  it('selects the advertised persistent option on the SDK path', async () => {
+    const trace = loadAcpTrace('acp-opencode-session.ndjson');
+    const pair = memoryStreamPair();
+    const record = emptyAgentRecord();
+    const driver = new AcpRegistryDriver(connectionFor('opencode'), '/offline', () => pair.client);
+    fakeAcpAgent(trace, pair.agent, record);
+    await drive(driver, runInput(trace), policyFor(trace));
+    const permission = trace.frames.find((frame) => frame.method === 'session/request_permission');
+    const options = permission?.params?.options as { optionId: string; kind: string }[];
+    const allowAlways = options.find((option) => option.kind === 'allow_always');
+    const allowOnce = options.find((option) => option.kind === 'allow_once');
+    const rejectOnce = options.find((option) => option.kind === 'reject_once');
+    expect(record.permissionResponses).toEqual([
+      { outcome: { outcome: 'selected', optionId: allowAlways?.optionId } },
+    ]);
+    expect(allowAlways?.optionId).not.toBe(allowOnce?.optionId);
+
+    // Deliberate difference: the legacy path collapses approve_always onto reject_once.
+    const legacy = await legacyRun(trace);
+    expect(legacy.transport.responses).toContainEqual({
+      outcome: { outcome: 'selected', optionId: rejectOnce?.optionId },
+    });
+    expect(rejectOnce?.optionId).not.toBe(allowAlways?.optionId);
+  });
+
+  it('switches to the advertised unrestricted mode when full access is requested', async () => {
+    const trace = baseTrace({
+      runtimeMode: 'full-access',
+      session: {
+        sessionId: 'offline-session',
+        configOptions: [
+          {
+            id: 'model',
+            category: 'model',
+            type: 'select',
+            currentValue: 'offline-model',
+            options: [{ value: 'offline-model', name: 'Offline Model' }],
+          },
+        ],
+        modes: {
+          currentModeId: 'default',
+          availableModes: [{ id: 'default' }, { id: 'yolo' }],
+        },
+      },
+    });
+    const pair = memoryStreamPair();
+    const record = emptyAgentRecord();
+    const driver = new AcpRegistryDriver(connectionFor('opencode'), '/offline', () => pair.client);
+    fakeAcpAgent(trace, pair.agent, record);
+    await drive(driver, runInput(trace), policyFor(trace));
+    expect(record.calls).toContain('session/set_mode');
+
+    const legacy = await legacyRun(trace);
+    expect(legacy.transport.calls).toContain('session/set_mode');
+  });
+
+  it('refuses a flat model catalog that stable v1 cannot switch', async () => {
+    const { acpRegistryAdapter, applyAcpFlavor } = await import('./adapter');
+    const adapter = acpRegistryAdapter('opencode');
+    if (!adapter) throw new Error('expected adapter');
+    const info = {
+      sessionId: 's',
+      config: {
+        models: [{ id: 'a', name: 'A' }],
+        currentModelId: 'a',
+        selection: 'models' as const,
+      },
+      supportsImages: false,
+    };
+    expect(() => applyAcpFlavor(adapter, info)).toThrowError(/selected model is not available/iu);
+    expect(() =>
+      applyAcpFlavor(adapter, {
+        ...info,
+        config: {
+          models: [{ id: 'a', name: 'A' }],
+          currentModelId: 'a',
+          selection: 'config' as const,
+        },
+      }),
+    ).not.toThrow();
   });
 });
