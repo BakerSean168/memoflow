@@ -89,7 +89,7 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
       archiveState: 'active',
     });
     expect(getAttentionCount).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     expect(wrapper.emitted('open')).toHaveLength(1);
 
     await preview.trigger('click');
@@ -107,7 +107,7 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     await preview.trigger('click', { detail: 0 });
     await flushPromises();
     expect(findNotifications).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     release();
     await flushPromises();
     await vi.advanceTimersByTimeAsync(0);
@@ -128,7 +128,7 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     await flushPromises();
     expect(ownerPreview()?.textContent).toContain('No notifications');
     expect(findNotifications).toHaveBeenCalledTimes(1);
-    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(getUnreadCount).not.toHaveBeenCalled();
     expect(wrapper.emitted('open')).toHaveLength(2);
   } finally {
     wrapper.unmount();
