@@ -48,7 +48,7 @@ for (const host of ['web', 'desktop'] as const) {
           await expect(page.getByTestId('shell-settings-dialog')).toBeVisible();
           await expect(page.getByTestId('settings-tab-ai')).toBeVisible();
           await page.getByTestId('settings-tab-ai').click();
-          await expect(page.getByTestId('ai-mastra-agent-name')).toBeVisible();
+          await expect(page.getByTestId('ai-settings-panel')).toBeVisible();
         }
         await page.setViewportSize({ width, height: 1800 });
         const scroll =
@@ -64,7 +64,7 @@ for (const host of ['web', 'desktop'] as const) {
           await page.getByTestId('shell-right-panel-toggle').click();
         }
         if (surface === 'providers')
-          await expect(page.getByTestId('ai-mastra-agent-name')).toBeVisible();
+          await expect(page.getByTestId('ai-settings-panel')).toBeVisible();
         await expect(scroll).toBeVisible();
         await waitForVisualLayout(page);
         expect(await scroll.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');

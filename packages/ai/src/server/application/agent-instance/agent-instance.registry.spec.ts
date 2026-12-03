@@ -16,38 +16,46 @@ function setup(host: 'desktop' | 'web' = 'desktop') {
   };
 }
 const instance = {
-  instanceId: 'mastra-anyrouter',
-  driver: 'mastra' as const,
+  instanceId: 'codex-anyrouter',
+  driver: 'codex' as const,
   name: 'AnyRouter',
   accentColor: '#6469da',
   enabled: true,
 };
+const defaultInstanceIds = [
+  'codex',
+  'claude',
+  'pi',
+  'dsh',
+  'antigravity',
+  'gemini',
+  'opencode',
+  'goose',
+];
 describe('Agent registry with real SQLite persistence', () => {
-  it('synthesizes defaults without writes and persists empty Mastra across repository reload', async () => {
-    const { db, registry } = setup('web');
-    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(['mastra']);
+  it('synthesizes the local defaults without writes and persists a created instance across reload', async () => {
+    const { db, registry } = setup();
+    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(
+      defaultInstanceIds,
+    );
     expect(await db.getAll('SELECT * FROM ai_agent_instances')).toEqual([]);
     await registry.execute('a', { action: 'create', instance });
-    const reloaded = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'web');
+    const reloaded = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
     expect((await reloaded.list('a')).instances).toContainEqual(expect.objectContaining(instance));
-    expect((await reloaded.list('b')).instances.map((item) => item.instanceId)).toEqual(['mastra']);
-    await expect(
-      registry.execute('a', { action: 'create', instance: { ...instance, driver: 'codex' } }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await reloaded.list('b')).instances.map((item) => item.instanceId)).toEqual(
+      defaultInstanceIds,
+    );
+    const web = setup('web').registry;
+    expect((await web.list('a')).instances).toEqual([]);
+    await expect(web.execute('a', { action: 'create', instance })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
   it('keeps all default identities and uses CAS 0 to edit an implicit default', async () => {
     const { db, registry } = setup();
-    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual([
-      'mastra',
-      'codex',
-      'claude',
-      'pi',
-      'dsh',
-      'antigravity',
-      'gemini',
-      'opencode',
-      'goose',
-    ]);
+    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(
+      defaultInstanceIds,
+    );
     await registry.execute('a', {
       action: 'create',
       instance: { ...instance, instanceId: 'codex-work', driver: 'codex' },
@@ -107,119 +115,6 @@ describe('Agent registry with real SQLite persistence', () => {
       (await registry.list('a')).instances.find((item) => item.instanceId === 'codex')?.revision,
     ).toBe(2);
   });
-  it('resets the built-in instance without deleting its model, secrets or existing conversation binding', async () => {
-    const { db, registry } = setup('web');
-    await db.execute(
-      'INSERT INTO ai_provider_configs (id, identity_id, default_model, available_models, is_active) VALUES (?, ?, ?, ?, ?)',
-      ['service', 'a', 'model', '[{"id":"model"}]', 1],
-    );
-    await registry.execute('a', {
-      action: 'bind',
-      instanceId: 'mastra',
-      expectedRevision: 0,
-      connectionId: 'service',
-      modelId: 'model',
-    });
-    await registry.execute('a', {
-      action: 'update',
-      instanceId: 'mastra',
-      expectedRevision: 1,
-      patch: { name: 'Custom', enabled: false, accentColor: '#ffffff' },
-    });
-    await db.execute(
-      'INSERT INTO ai_agent_conversation_bindings (id, identity_id, conversation_id, instance_id) VALUES (?, ?, ?, ?)',
-      ['history', 'a', 'chat', 'mastra'],
-    );
-    await expect(
-      registry.execute('a', { action: 'remove', instanceId: 'mastra', expectedRevision: 2 }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-    await registry.execute('a', { action: 'reset', instanceId: 'mastra', expectedRevision: 2 });
-    const result = await registry.list('a');
-    expect(result.instances[0]).toMatchObject({
-      instanceId: 'mastra',
-      name: 'Mastra',
-      enabled: true,
-      accentColor: '#6469da',
-      revision: 3,
-    });
-    expect(result.bindings).toEqual([
-      { instanceId: 'mastra', connectionId: 'service', modelId: 'model' },
-    ]);
-    expect(await db.getAll('SELECT id FROM ai_provider_configs')).toEqual([{ id: 'service' }]);
-    expect(await db.getAll('SELECT id FROM ai_agent_conversation_bindings')).toEqual([
-      { id: 'history' },
-    ]);
-    await expect(
-      registry.execute('a', { action: 'reset', instanceId: 'mastra', expectedRevision: 2 }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-  });
-  it('binds a verified model service with owner checks, revision CAS and no key storage', async () => {
-    const { db, registry } = setup('desktop');
-    const id = 'connection-1';
-    await db.execute(
-      'INSERT INTO ai_provider_configs (id, identity_id, default_model, available_models, is_active) VALUES (?, ?, ?, ?, ?)',
-      [id, 'owner-a', 'model-1', '[{"id":"model-1"},{"id":"model-2"}]', 1],
-    );
-    await expect(
-      registry.execute('owner-b', {
-        action: 'bind',
-        instanceId: 'mastra',
-        expectedRevision: 0,
-        connectionId: id,
-        modelId: 'model-1',
-      }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(
-      registry.execute('owner-a', {
-        action: 'bind',
-        instanceId: 'mastra',
-        expectedRevision: 0,
-        connectionId: id,
-        modelId: 'unknown-model',
-      }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
-    const saved = await registry.execute('owner-a', {
-      action: 'bind',
-      instanceId: 'mastra',
-      expectedRevision: 0,
-      connectionId: id,
-      modelId: 'model-1',
-    });
-    expect(saved).toMatchObject({ instanceId: 'mastra', revision: 1 });
-    await expect(
-      registry.assertModelBinding('owner-a', 'mastra', id, 'model-2'),
-    ).resolves.toBeUndefined();
-    await expect(
-      registry.assertModelBinding('owner-a', 'mastra', 'never-bound-connection', 'model-2'),
-    ).rejects.toMatchObject({ code: 'AI_CONFIGURATION_REQUIRED' });
-    await expect(
-      registry.assertModelBinding('owner-b', 'mastra', id, 'model-2'),
-    ).rejects.toMatchObject({ code: 'AI_CONFIGURATION_REQUIRED' });
-
-    const reloaded = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
-    expect((await reloaded.list('owner-a')).bindings).toEqual([
-      { instanceId: 'mastra', connectionId: id, modelId: 'model-1' },
-    ]);
-    expect((await reloaded.list('owner-b')).bindings).toEqual([]);
-    expect(await db.getAll('SELECT record_json FROM ai_agent_instances')).toEqual([
-      expect.objectContaining({ record_json: expect.not.stringContaining('apiKey') }),
-    ]);
-    await expect(
-      registry.execute('owner-a', {
-        action: 'unbind',
-        instanceId: 'mastra',
-        expectedRevision: 0,
-        connectionId: id,
-      }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-    await registry.execute('owner-a', {
-      action: 'unbind',
-      instanceId: 'mastra',
-      expectedRevision: 1,
-      connectionId: id,
-    });
-    expect((await reloaded.list('owner-a')).bindings).toEqual([]);
-  });
   it('protects a claim committed after the deletion precheck', async () => {
     const { db, registry } = setup();
     const repository = new AgentInstancePowerSyncRepository(db);
@@ -247,7 +142,7 @@ describe('Agent registry with real SQLite persistence', () => {
     expect(await repository.getConversationInstance('owner', 'racing-chat')).toBeNull();
   });
 
-  it('switches validated Mastra instances within one conversation and rejects invalid targets without changing selection', async () => {
+  it('switches enabled local instances within one conversation and rejects invalid targets without changing selection', async () => {
     const { db, registry } = setup('desktop');
     const repository = new AgentInstancePowerSyncRepository(db);
     await db.execute(
@@ -256,13 +151,6 @@ describe('Agent registry with real SQLite persistence', () => {
     );
     for (const instanceId of ['first', 'second']) {
       await registry.execute('owner', { action: 'create', instance: { ...instance, instanceId } });
-      await registry.execute('owner', {
-        action: 'bind',
-        instanceId,
-        expectedRevision: 1,
-        connectionId: 'provider-1',
-        modelId: 'model-1',
-      });
     }
     const selection = {
       owner: 'owner',
@@ -288,20 +176,13 @@ describe('Agent registry with real SQLite persistence', () => {
     expect(await repository.getConversationInstance('other-owner', 'same-chat')).toBeNull();
   });
 
-  it('claims a new conversation to one enabled Mastra instance and refuses cross-agent fallback', async () => {
+  it('claims a new conversation to one enabled local instance and refuses cross-agent fallback', async () => {
     const { db, registry } = setup('desktop');
     await db.execute(
       'INSERT INTO ai_provider_configs (id, identity_id, default_model, available_models, is_active) VALUES (?, ?, ?, ?, ?)',
       ['provider-1', 'owner', 'model-1', '[{"id":"model-1"}]', 1],
     );
     await registry.execute('owner', { action: 'create', instance });
-    await registry.execute('owner', {
-      action: 'bind',
-      instanceId: 'mastra-anyrouter',
-      expectedRevision: 1,
-      connectionId: 'provider-1',
-      modelId: 'model-1',
-    });
     await registry.assertTurnSelection({ owner: 'owner', conversationId: 'legacy' });
     expect(
       await new AgentInstancePowerSyncRepository(db).getConversationInstance('owner', 'legacy'),
@@ -309,7 +190,7 @@ describe('Agent registry with real SQLite persistence', () => {
     const valid = {
       owner: 'owner',
       conversationId: 'new',
-      agentInstanceId: 'mastra-anyrouter',
+      agentInstanceId: 'codex-anyrouter',
       providerId: 'provider-1',
       modelId: 'model-1',
     };
@@ -327,7 +208,7 @@ describe('Agent registry with real SQLite persistence', () => {
     expect(
       await registry.execute('owner', { action: 'conversation_selection', conversationId: 'new' }),
     ).toEqual({
-      agentInstanceId: 'mastra-anyrouter',
+      agentInstanceId: 'codex-anyrouter',
       providerId: 'provider-1',
       modelId: 'model-1',
     });
@@ -340,7 +221,7 @@ describe('Agent registry with real SQLite persistence', () => {
     const reopened = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
     expect(
       await new AgentInstancePowerSyncRepository(db).getConversationInstance('owner', 'new'),
-    ).toBe('mastra-anyrouter');
+    ).toBe('codex-anyrouter');
     expect(
       await new AgentInstancePowerSyncRepository(db).getConversationInstance('someone', 'new'),
     ).toBeNull();
@@ -351,7 +232,7 @@ describe('Agent registry with real SQLite persistence', () => {
       reopened.assertTurnSelection({ ...valid, agentInstanceId: 'mastra' }),
     ).rejects.toMatchObject({ code: 'AI_CONFIGURATION_REQUIRED' });
     const snapshot = await registry.list('owner');
-    const agent = snapshot.instances.find((value) => value.instanceId === 'mastra-anyrouter')!;
+    const agent = snapshot.instances.find((value) => value.instanceId === 'codex-anyrouter')!;
     await registry.execute('owner', {
       action: 'update',
       instanceId: agent.instanceId,
@@ -362,7 +243,7 @@ describe('Agent registry with real SQLite persistence', () => {
       code: 'AI_CONFIGURATION_REQUIRED',
     });
     const current = (await registry.list('owner')).instances.find(
-      (entry) => entry.instanceId === 'mastra-anyrouter',
+      (entry) => entry.instanceId === 'codex-anyrouter',
     )!;
     await expect(
       registry.execute('owner', {
@@ -372,55 +253,8 @@ describe('Agent registry with real SQLite persistence', () => {
       }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(await db.getAll('SELECT instance_id FROM ai_agent_conversation_bindings')).toEqual([
-      { instance_id: 'mastra-anyrouter' },
+      { instance_id: 'codex-anyrouter' },
     ]);
-  });
-
-  it('changes an instance default using trusted live validation without changing shared Provider state', async () => {
-    const { db } = setup('desktop');
-    await db.execute(
-      'INSERT INTO ai_provider_configs (id, identity_id, default_model, available_models, is_active, version) VALUES (?, ?, ?, ?, ?, ?)',
-      ['live-service', 'owner', 'model-1', '[]', 1, 1],
-    );
-    const validated = new AgentInstanceRegistry(
-      new AgentInstancePowerSyncRepository(db),
-      'desktop',
-      async (_owner, _providerId, modelId) => {
-        if (modelId !== 'model-2') throw new Error('Model is not in the live catalogue');
-        return 1;
-      },
-    );
-    await validated.execute('owner', {
-      action: 'bind',
-      instanceId: 'mastra',
-      expectedRevision: 0,
-      connectionId: 'live-service',
-      modelId: 'model-2',
-    });
-    expect((await validated.list('owner')).bindings).toContainEqual({
-      instanceId: 'mastra',
-      connectionId: 'live-service',
-      modelId: 'model-2',
-    });
-    expect(
-      await db.getOptional('SELECT default_model, version FROM ai_provider_configs WHERE id = ?', [
-        'live-service',
-      ]),
-    ).toEqual({ default_model: 'model-1', version: 1 });
-    await db.execute('UPDATE ai_provider_configs SET version = 2 WHERE id = ?', ['live-service']);
-    await expect(
-      validated.execute('owner', {
-        action: 'bind',
-        instanceId: 'mastra',
-        expectedRevision: 1,
-        connectionId: 'live-service',
-        modelId: 'model-2',
-      }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-    expect(
-      (await validated.list('owner')).instances.find((entry) => entry.instanceId === 'mastra')
-        ?.revision,
-    ).toBe(1);
   });
 
   it('projects legacy default-slug connection as canonical default rather than duplicating it', async () => {
@@ -583,34 +417,6 @@ describe('Agent registry with real SQLite persistence', () => {
         (entry) => entry.legacyConnectionId === second.id,
       )?.instanceId,
     ).toBe(secondIdentity);
-  });
-
-  it('imports late-synced legacy Mastra services once without changing old providers or conversations', async () => {
-    const { db, registry } = setup();
-    await registry.list('owner');
-    await db.execute(
-      'INSERT INTO ai_provider_configs (id, identity_id, name, default_model, is_default) VALUES (?, ?, ?, ?, ?)',
-      ['old-provider', 'owner', 'Original', 'old-model', 1],
-    );
-    const imported = await registry.list('owner');
-    expect(imported.instances.find((entry) => entry.instanceId === 'mastra')).toMatchObject({
-      revision: 1,
-    });
-    expect(imported.bindings).toEqual([
-      { instanceId: 'mastra', connectionId: 'old-provider', modelId: 'old-model' },
-    ]);
-    await registry.execute('owner', {
-      action: 'unbind',
-      instanceId: 'mastra',
-      expectedRevision: 1,
-      connectionId: 'old-provider',
-    });
-    expect((await registry.list('owner')).bindings).toEqual([]);
-    expect((await registry.list('someone')).bindings).toEqual([]);
-    expect(await db.getAll('SELECT id,name,default_model FROM ai_provider_configs')).toEqual([
-      { id: 'old-provider', name: 'Original', default_model: 'old-model' },
-    ]);
-    expect(await db.getAll('SELECT * FROM ai_agent_conversation_bindings')).toEqual([]);
   });
 });
 

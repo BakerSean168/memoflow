@@ -414,7 +414,7 @@ describe('AI hosted read capability', () => {
   };
   const agent = {
     instanceId: 'instance-1',
-    driver: 'mastra' as const,
+    driver: 'codex' as const,
     name: 'Archive entry',
     enabled: true,
     createdAt: 1,

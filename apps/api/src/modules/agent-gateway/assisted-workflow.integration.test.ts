@@ -626,7 +626,7 @@ it('preserves committed partial facts on cancellation after an owner lost acknow
   expect(await prisma.externalMutationReceipt.count({ where: { identityId: owner } })).toBe(1);
 });
 
-it('serves the assisted start → review → approve lifecycle through the real gateway compose and checkpoint', async () => {
+it('does not expose retired assisted workflow tools through the real gateway compose', async () => {
   const f = await fixture();
   const app = express();
   app.use(createRequestContextMiddleware({ observer: { complete() {} } }));
@@ -684,52 +684,12 @@ it('serves the assisted start → review → approve lifecycle through the real 
         requestInit: { headers: { authorization: `Bearer ${pat.secret}` } },
       }),
     );
-    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
-      'workflow_guide_get',
-      'goal_plan_validate',
-      'assisted_workflow_start',
-      'assisted_workflow_get',
-      'assisted_workflow_review',
-      'assisted_workflow_resume',
-      'assisted_workflow_cancel',
-    ]);
-    const started = await client.callTool({
-      name: 'assisted_workflow_start',
-      arguments: startInput(),
-    });
-    const view = started.structuredContent as AssistedView;
-    expect(view.run).toMatchObject({
-      status: 'suspended',
-      suspension: { type: 'task_draft_review' },
-    });
-    const reviewed = await client.callTool({
-      name: 'assisted_workflow_review',
-      arguments: handleInput(view),
-    });
-    expect((reviewed.structuredContent as AssistedView).reviewToken).toBe(view.reviewToken);
-    const applied = await client.callTool({
-      name: 'assisted_workflow_resume',
-      arguments: approve(view),
-    });
-    expect((applied.structuredContent as AssistedView).run.status).toBe('completed');
-    expect(await prisma.taskPlan.count({ where: { identityId: owner } })).toBe(1);
-    // The checkpoint allowed the registered PAT writes and the gateway audited the credential.
-    expect(audit).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          tool: 'assisted_workflow_start',
-          credentialId: pat.id,
-          scopeDecision: 'allowed',
-          outcome: 'OK',
-        }),
-        expect.objectContaining({
-          tool: 'assisted_workflow_resume',
-          credentialId: pat.id,
-          scopeDecision: 'allowed',
-          outcome: 'OK',
-        }),
-      ]),
-    );
+    // Slice 5 retired the assisted mode: the gateway keeps deterministic hosted
+    // tools only and never registers assisted workflow entry points.
+    const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(toolNames).toEqual(['workflow_guide_get', 'goal_plan_validate']);
+    expect(toolNames).not.toContain('assisted_workflow_start');
+    expect(audit).toEqual([]);
   } finally {
     await client.close();
     server.closeAllConnections();

@@ -14,10 +14,6 @@ import {
   createAIProviderSecretVaultStub,
 } from '../../../testing/ai-test-support';
 import { AgentRegistryError } from '../../application/agent-instance/agent-instance.repository';
-import {
-  AgentInstanceRegistry,
-  defaultAgentInstance,
-} from '../../application/agent-instance/agent-instance.registry';
 import { MastraModelResolver } from './model-resolver';
 import { normalizeOpenAICompatibleModelId } from '../../shared/openai-compatible-normalize';
 
@@ -197,26 +193,24 @@ describe('MastraModelResolver', () => {
       identityId: 'identity-1' as never,
       defaultModel: 'default-model',
     });
-    const registry = new AgentInstanceRegistry(
-      {
-        list: async () => ({
-          instances: [defaultAgentInstance('mastra')],
-          bindings: [
-            { instanceId: 'mastra', connectionId: 'provider-selected', modelId: 'default-model' },
-          ],
-        }),
-      } as never,
-      'web',
+    const assertModelBinding = vi.fn(
+      async (_owner: string, _instanceId: string, providerId?: string | null) => {
+        if (providerId !== 'provider-selected')
+          throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
+      },
     );
     const resolver = new MastraModelResolver(
       createAIProviderConfigRepositoryStub({ findByIdForIdentity: async () => provider }),
       createAIProviderSecretVaultStub(),
       inertFetch,
-      { modelCatalog: catalogPort(['default-model', 'allowed-model']), agentRegistry: registry },
+      {
+        modelCatalog: catalogPort(['default-model', 'allowed-model']),
+        agentRegistry: { assertModelBinding },
+      },
     );
     const input = {
       identityId: 'identity-1',
-      agentInstanceId: 'mastra',
+      agentInstanceId: 'codex-anyrouter',
       providerId: 'provider-selected',
       modelId: 'allowed-model',
     };

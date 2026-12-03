@@ -485,7 +485,7 @@
           "pattern": "instance\\.instanceId !== 'mastra'"
         }
       ],
-      "requireElements": ["MastraAgentSettings"],
+      "requireElements": ["LocalAgentSettings"],
       "requireObjectProperties": [
         {
           "name": "action",

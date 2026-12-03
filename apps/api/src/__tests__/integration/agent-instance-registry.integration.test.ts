@@ -16,7 +16,7 @@ url.pathname = `/${databaseName}`;
 const sql = new Client({ connectionString: url.toString() });
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString() }) });
 const repository = createAIPrismaRepositories(prisma).agentInstanceRepository;
-const registry = new AgentInstanceRegistry(repository, 'web');
+const registry = new AgentInstanceRegistry(repository, 'desktop');
 let created = false;
 beforeAll(async () => {
   await admin.connect();
@@ -54,40 +54,32 @@ afterAll(async () => {
 });
 
 it('uses real Prisma transactions for Owner/CAS, mutable conversation selection, restart and deletion protection', async () => {
-  for (const instanceId of ['mastra-one', 'mastra-two']) {
+  for (const instanceId of ['codex-one', 'codex-two']) {
     await registry.execute('owner', {
       action: 'create',
       instance: {
         instanceId,
-        driver: 'mastra',
+        driver: 'codex',
         name: instanceId,
         accentColor: '#6469da',
         enabled: true,
       },
     });
-    await registry.execute('owner', {
-      action: 'bind',
-      instanceId,
-      expectedRevision: 1,
-      connectionId: 'provider',
-      modelId: 'model',
-    });
   }
   await expect(
     registry.execute('other', {
-      action: 'bind',
-      instanceId: 'mastra',
-      expectedRevision: 0,
-      connectionId: 'provider',
-      modelId: 'model',
+      action: 'update',
+      instanceId: 'codex-one',
+      expectedRevision: 1,
+      patch: { name: 'Intruder' },
     }),
   ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   const saves = await Promise.allSettled(
     ['First', 'Second'].map((name) =>
       registry.execute('owner', {
         action: 'update',
-        instanceId: 'mastra-one',
-        expectedRevision: 2,
+        instanceId: 'codex-one',
+        expectedRevision: 1,
         patch: { name },
       }),
     ),
@@ -96,11 +88,11 @@ it('uses real Prisma transactions for Owner/CAS, mutable conversation selection,
   const failedSave = saves.find((result) => result.status === 'rejected');
   expect(failedSave).toMatchObject({ reason: { code: 'CONFLICT' } });
   expect(
-    (await registry.list('owner')).instances.find((row) => row.instanceId === 'mastra-one')
+    (await registry.list('owner')).instances.find((row) => row.instanceId === 'codex-one')
       ?.revision,
-  ).toBe(3);
+  ).toBe(2);
   const claims = await Promise.allSettled(
-    ['mastra-one', 'mastra-two'].map((agentInstanceId) =>
+    ['codex-one', 'codex-two'].map((agentInstanceId) =>
       registry.assertTurnSelection({
         owner: 'owner',
         conversationId: 'conversation',
@@ -118,7 +110,7 @@ it('uses real Prisma transactions for Owner/CAS, mutable conversation selection,
     { status: 'fulfilled', value: undefined },
   ]);
   const concurrentSelection = await repository.getConversationSelection('owner', 'conversation');
-  expect(['mastra-one', 'mastra-two']).toContain(concurrentSelection?.agentInstanceId);
+  expect(['codex-one', 'codex-two']).toContain(concurrentSelection?.agentInstanceId);
   expect(concurrentSelection).toMatchObject({ providerId: 'provider', modelId: 'model' });
   expect(
     (await sql.query('SELECT COUNT(*)::int AS count FROM ai_agent_conversation_bindings')).rows,
@@ -127,7 +119,7 @@ it('uses real Prisma transactions for Owner/CAS, mutable conversation selection,
   // Deterministic next-turn selection must survive process/repository recreation
   // without creating a second conversation or modifying Provider defaults.
   const agentInstanceId =
-    concurrentSelection?.agentInstanceId === 'mastra-one' ? 'mastra-two' : 'mastra-one';
+    concurrentSelection?.agentInstanceId === 'codex-one' ? 'codex-two' : 'codex-one';
   await registry.assertTurnSelection({
     owner: 'owner',
     conversationId: 'conversation',
@@ -137,7 +129,7 @@ it('uses real Prisma transactions for Owner/CAS, mutable conversation selection,
   });
   const reloaded = new AgentInstanceRegistry(
     createAIPrismaRepositories(prisma).agentInstanceRepository,
-    'web',
+    'desktop',
   );
   expect(
     await reloaded.execute('owner', {
@@ -155,7 +147,11 @@ it('uses real Prisma transactions for Owner/CAS, mutable conversation selection,
     reloaded.assertTurnSelection({ owner: 'owner', conversationId: 'conversation' }),
   ).rejects.toMatchObject({ code: 'AI_CONFIGURATION_REQUIRED' });
   await expect(
-    repository.remove('owner', agentInstanceId, agentInstanceId === 'mastra-one' ? 3 : 2),
+    registry.execute('owner', {
+      action: 'remove',
+      instanceId: agentInstanceId,
+      expectedRevision: agentInstanceId === 'codex-one' ? 2 : 1,
+    }),
   ).rejects.toMatchObject({ code: 'CONFLICT' });
   expect(
     (await sql.query('SELECT credential_ref,default_model FROM ai_provider_configs')).rows,

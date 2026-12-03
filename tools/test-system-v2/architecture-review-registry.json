@@ -510,7 +510,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3ecb70bea7cf4874ec0dd0a18308dd7b8fe651a135ccc160383dd9a2cb1e88c5"
+      "sourceSha256": "aeb841ae0d21a21f1b920232f95e37e2b3319dfb3e1e79ac21020786737f6d0d"
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-goal.surface.spec.ts",
@@ -1098,7 +1098,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7c729c5585b5b2378a1580e9d40705d33383af52cf0ae90ded8845d0532dda15"
+      "sourceSha256": "47d162c36841b17b42b8e18aa3bf137616962546cada0dba82d7093fe14aece2"
     },
     {
       "path": "apps/api/src/__tests__/integration/label-owner-lifecycle.integration.test.ts",

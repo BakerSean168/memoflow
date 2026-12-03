@@ -13,13 +13,6 @@ import {
   type IAgentInstanceRepository,
 } from '../../../application/agent-instance/agent-instance.repository';
 
-const webDriver = 'mastra';
-
-function assertMastra(instance: AgentInstance): void {
-  if (instance.driver !== webDriver || instance.nativeConfig || instance.legacyConnectionId)
-    throw new AgentRegistryError('FORBIDDEN');
-}
-
 function fromRow(row: PrismaAgent): AgentInstance {
   return AgentInstanceSchema.parse({
     instanceId: row.instanceId,
@@ -95,7 +88,6 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
 
   async create(owner: string, instance: AgentInstance): Promise<AgentInstance> {
     const parsed = AgentInstanceSchema.parse(instance);
-    assertMastra(parsed);
     try {
       const row = await this.prisma.aiAgentInstance.create({
         data: {
@@ -123,19 +115,20 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
     expectedRevision: number,
   ): Promise<AgentInstance> {
     const parsed = AgentInstanceSchema.parse(instance);
-    assertMastra(parsed);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const record = await tx.aiAgentInstance.findUnique({
           where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
         });
-        if (!record && expectedRevision === 0 && parsed.instanceId === 'mastra') {
+        if (!record) {
+          if (expectedRevision !== 0 || parsed.instanceId !== parsed.driver)
+            throw new AgentRegistryError('NOT_FOUND');
           return fromRow(
             await tx.aiAgentInstance.create({
               data: {
                 identityId: owner,
-                instanceId: 'mastra',
-                driver: 'mastra',
+                instanceId: parsed.instanceId,
+                driver: parsed.driver,
                 name: parsed.name,
                 accentColor: parsed.accentColor,
                 enabled: parsed.enabled,
@@ -144,7 +137,6 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
             }),
           );
         }
-        if (!record) throw new AgentRegistryError('NOT_FOUND');
         if (record.revision !== expectedRevision) throw new AgentRegistryError('CONFLICT');
         const updated = await tx.aiAgentInstance.updateMany({
           where: { identityId: owner, instanceId: parsed.instanceId, revision: expectedRevision },
@@ -223,17 +215,13 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
         where: { identityId_instanceId: { identityId: owner, instanceId } },
       });
       if (!instance) throw new AgentRegistryError('NOT_FOUND');
-      if (instance.driver !== 'mastra' || !instance.enabled)
-        throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
+      if (!instance.enabled) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
       if (providerId && modelId) {
-        const binding = await tx.aiAgentInstanceBinding.findFirst({
-          where: { identityId: owner, instanceId, connectionId: providerId },
-        });
         const provider = await tx.aiProviderConfig.findFirst({
           where: { id: providerId, identityId: owner, deletedAt: null, isActive: true },
           select: { id: true },
         });
-        if (!binding || !provider) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
+        if (!provider) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
       }
       const selection = { instanceId, providerId: providerId ?? null, modelId: modelId ?? null };
       await tx.aiAgentConversationBinding.upsert({
@@ -262,7 +250,6 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
   ): Promise<AgentInstance> {
     const parsed = AgentInstanceSchema.parse(instance);
     const parsedBinding = remove ? binding : AgentInstanceModelBindingSchema.parse(binding);
-    assertMastra(parsed);
     if (parsedBinding.instanceId !== parsed.instanceId)
       throw new AgentRegistryError('VALIDATION_ERROR');
     try {
@@ -279,13 +266,13 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
           where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
         });
         if (!record) {
-          if (expectedRevision !== 0 || parsed.instanceId !== 'mastra')
+          if (expectedRevision !== 0 || parsed.instanceId !== parsed.driver)
             throw new AgentRegistryError('NOT_FOUND');
           await tx.aiAgentInstance.create({
             data: {
               identityId: owner,
-              instanceId: 'mastra',
-              driver: 'mastra',
+              instanceId: parsed.instanceId,
+              driver: parsed.driver,
               name: parsed.name,
               accentColor: parsed.accentColor,
               enabled: parsed.enabled,
