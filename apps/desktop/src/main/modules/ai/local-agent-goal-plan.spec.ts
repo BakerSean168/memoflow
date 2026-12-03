@@ -37,7 +37,7 @@ function plan() {
     },
   };
 }
-async function fixture(panels?: IDesktopNativePanelBridge) {
+async function fixture(panels?: IDesktopNativePanelBridge, internal = false) {
   const f = createPowerSyncSqliteFixture();
   const permissions = new PermissionLocalRepository(f.db);
   const bridge = createDesktopLocalAgentTools(
@@ -53,13 +53,33 @@ async function fixture(panels?: IDesktopNativePanelBridge) {
     name: 'External fixture',
     writeScopes: ['goals:write', 'tasks:write'],
   });
+  if (internal)
+    await permissions.saveSettings(owner, { preset: 'full_auto', agentPresets: {}, revision: 1 });
+  const connection = internal
+    ? await new LocalAgentRepository(f.db).createConnection(owner, {
+        driver: 'codex',
+        name: 'Internal fixture',
+        executablePath: 'codex',
+        enabled: true,
+        writeScopes: ['tasks:write'],
+      })
+    : null;
+  const grant = connection
+    ? await bridge.open({
+        permissionMode: 'auto-approve',
+        identityId: owner,
+        connectionId: connection.id,
+        conversationId: 'task-http-fixture',
+        runId: 'task-http-run',
+      })
+    : null;
   async function call(
     name: string,
     args: unknown,
-    token = credential.token,
+    token = grant?.token ?? credential.token,
     method = 'tools/call',
   ) {
-    const response = await fetch(credential.endpoint.url, {
+    const response = await fetch(grant?.url ?? credential.endpoint.url, {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + token,
@@ -390,28 +410,33 @@ it('releases a presentation when its external credential is revoked between pane
   }
 });
 
-it('persists a standalone Task owner receipt over MCP HTTP and replays without duplication', async () => {
-  const f = await fixture();
-  try {
-    const input = { idempotencyKey: 'standalone-task-http', plan: task };
-    const response = await f.call('task_plan_create', input);
-    expect(response.status).toBe(200);
-    const result = response.body.result;
-    expect(result, JSON.stringify(result)).not.toHaveProperty('isError', true);
-    const receipt = result.structuredContent;
-    expect(receipt.receiptId).toEqual(expect.any(String));
-    expect(receipt.result.kind).toBe('plan');
-    expect(
-      f.sql.prepare('SELECT id, version FROM task_plans WHERE id = ?').get(receipt.result.plan.id),
-    ).toMatchObject(receipt.result.plan);
-    expect((await f.call('task_plan_create', input)).body.result.structuredContent).toEqual(
-      receipt,
-    );
-    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
-  } finally {
-    await f.close();
-  }
-});
+it.each([false, true])(
+  'persists a Task owner receipt over MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const input = { idempotencyKey: 'standalone-task-http', plan: task };
+      const response = await f.call('task_plan_create', input);
+      expect(response.status).toBe(200);
+      const result = response.body.result;
+      expect(result, JSON.stringify(result)).not.toHaveProperty('isError', true);
+      const receipt = result.structuredContent;
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(receipt.result.kind).toBe('plan');
+      expect(
+        f.sql
+          .prepare('SELECT id, version FROM task_plans WHERE id = ?')
+          .get(receipt.result.plan.id),
+      ).toMatchObject(receipt.result.plan);
+      expect((await f.call('task_plan_create', input)).body.result.structuredContent).toEqual(
+        receipt,
+      );
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 it('rejects changed Task payloads under a committed HTTP idempotency key', async () => {
   const f = await fixture();
