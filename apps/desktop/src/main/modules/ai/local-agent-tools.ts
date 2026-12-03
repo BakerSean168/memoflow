@@ -894,6 +894,50 @@ export function createDesktopLocalAgentTools(
           ),
       );
       server.registerTool(
+        'task_draft_list',
+        {
+          inputSchema: z.object({}).strict(),
+          description: 'List Task owner drafts for this connection.',
+        },
+        () =>
+          writeCall('task_plan_create', 'tasks:write', async () => ({
+            drafts: await taskWrites.listDrafts(
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('tasks:write'),
+            ),
+          })),
+      );
+      server.registerTool(
+        'task_draft_discard',
+        {
+          inputSchema: z
+            .object({ draftId: z.string().min(1), expectedRevision: z.number().int().positive() })
+            .strict(),
+          description: 'Discard the reviewed revision of a Task owner draft.',
+        },
+        (input) =>
+          writeCall('task_plan_create', 'tasks:write', async () => {
+            await taskWrites.discardDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('tasks:write'),
+            );
+            return { discarded: true };
+          }),
+      );
+      server.registerTool(
         'task_draft_apply',
         {
           inputSchema: z

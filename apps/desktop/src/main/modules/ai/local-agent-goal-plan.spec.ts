@@ -468,6 +468,9 @@ it.each([false, true])(
       expect(draft).toMatchObject({ revision: 1 });
       expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_agent_drafts').get()).toEqual({ n: 1 });
       expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toEqual({ n: 0 });
+      expect((await f.call('task_draft_list', {})).body.result.structuredContent.drafts).toEqual([
+        { ...draft, input: { idempotencyKey: 'draft-http', plan: task } },
+      ]);
       const input = { draftId: draft.draftId, expectedRevision: 1 };
       const receipt = (await f.call('task_draft_apply', input)).body.result.structuredContent;
       expect(receipt.receiptId).toEqual(expect.any(String));
@@ -477,6 +480,15 @@ it.each([false, true])(
       expect((await f.call('task_draft_apply', input)).body.result.structuredContent).toEqual(
         receipt,
       );
+      expect(
+        (await f.call('task_draft_discard', { ...input, expectedRevision: 2 })).body.result.isError,
+      ).toBe(true);
+      expect((await f.call('task_draft_discard', input)).body.result.structuredContent).toEqual({
+        discarded: true,
+      });
+      expect((await f.call('task_draft_list', {})).body.result.structuredContent).toEqual({
+        drafts: [],
+      });
     } finally {
       await f.close();
     }
