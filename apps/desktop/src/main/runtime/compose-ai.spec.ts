@@ -475,6 +475,16 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         const reopened = new PowerSyncAIConversationRepository(diskDb);
         expect((await reopened.findByIdForIdentity('owner', id))?.name).toBe(title);
         const resumed = new UpdateConversationUseCase(reopened, input.conversationTitleGenerator);
+        run.mockClear();
+        expect(
+          await resumed.execute('owner', id, {
+            expectedVersion: 1,
+            generateTitle: { content: 'Duplicate', automatic: true, agentInstanceId: 'offline' },
+          }),
+        ).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+        expect(run).not.toHaveBeenCalled();
+        expect((await reopened.findByIdForIdentity('owner', id))?.version).toBe(2);
+
         run.mockImplementationOnce(async function* () {
           yield {
             type: 'item.completed',
