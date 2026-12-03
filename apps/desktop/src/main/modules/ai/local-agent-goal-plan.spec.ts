@@ -1,3 +1,11 @@
+// @vitest-environment happy-dom
+import { installAiUiHost } from '../../../../../../packages/app-vue/src/di/ai-ui-host';
+import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+import AITaskWorkflowPanel from '../../../../../../packages/ai-ui/src/components/AITaskWorkflowPanel.vue';
+installAiUiHost();
+import { createRequire } from 'node:module';
+const { fetch } = createRequire(import.meta.url)('undici') as { fetch: typeof globalThis.fetch };
 import { expect, it, vi } from 'vitest';
 import type { IDesktopNativePanelBridge } from './desktop-native-panel-bridge';
 import type { GoalPanelSnapshot } from '@memoflow/ai-contracts';
@@ -513,6 +521,67 @@ it.each([false, true])(
         drafts: [],
       });
     } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'mounts Task review through real MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const response = (await f.call(name, input)).body.result;
+      expect(response.isError).not.toBe(true);
+      return response.structuredContent;
+    };
+    let wrapper: ReturnType<typeof mount> | undefined;
+    try {
+      const draft = await call('task_draft_create', { idempotencyKey: 'mounted', plan: task });
+      wrapper = mount(AITaskWorkflowPanel, {
+        global: {
+          plugins: [
+            createI18n({
+              legacy: false,
+              locale: 'en',
+              messages: { en: {} },
+              missingWarn: false,
+              fallbackWarn: false,
+            }),
+          ],
+        },
+        props: { toolMode: 'task-create', taskWorkflowRun: null, ownerDraftTools: call },
+      });
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="task-owner-draft"]')).toHaveLength(1),
+      );
+      await wrapper.get('[data-testid="task-owner-apply"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="task-owner-receipt"]').exists()).toBe(true),
+      );
+      const receipt = JSON.parse(wrapper.get('[data-testid="task-owner-receipt"]').text());
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM task_plans').get()).toEqual({
+        id: receipt.result.plan.id,
+      });
+      expect(
+        await call('task_draft_apply', {
+          draftId: draft.draftId,
+          expectedRevision: draft.revision,
+        }),
+      ).toEqual(receipt);
+      await vi.waitFor(() =>
+        expect(
+          wrapper!.get('[data-testid="task-owner-discard"]').attributes('disabled'),
+        ).toBeUndefined(),
+      );
+      await wrapper.get('[data-testid="task-owner-discard"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="task-owner-draft"]')).toHaveLength(0),
+      );
+      expect(await call('task_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
+      wrapper?.unmount();
       await f.close();
     }
   },
