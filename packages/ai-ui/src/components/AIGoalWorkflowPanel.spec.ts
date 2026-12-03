@@ -2,7 +2,7 @@ import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AIWorkflowRunView } from '@memoflow/ai-contracts';
 import AIGoalWorkflowPanel from './AIGoalWorkflowPanel.vue';
 
@@ -460,4 +460,39 @@ describe('AIGoalWorkflowPanel — ADR-052 goal.create projection', () => {
     expect(wrapper.emitted('update-task')).toBeUndefined();
     expect(wrapper.emitted('update-knowledge')).toBeUndefined();
   });
+});
+
+it('loads Goal owner drafts, applies the reviewed revision and discards it', async () => {
+  const draft = { draftId: 'goal-review', revision: 1, input: { goal: { name: 'Reviewed Goal' } } };
+  const receipt = { receiptId: 'goal-receipt' };
+  let drafts = [draft];
+  const tools = vi.fn(async (name: string, input: Record<string, unknown>) => {
+    if (name === 'goal_draft_list') return { drafts };
+    expect(input).toEqual({ draftId: draft.draftId, expectedRevision: 1 });
+    if (name === 'goal_draft_apply') return receipt;
+    drafts = [];
+    return { discarded: true };
+  });
+  const wrapper = mountPanel({ ownerDraftTools: tools });
+  try {
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(1),
+    );
+    expect(wrapper.text()).toContain('Reviewed Goal');
+    await wrapper.get('[data-testid="goal-owner-apply"]').trigger('click');
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="goal-owner-receipt"]').text()).toContain('goal-receipt'),
+    );
+    await vi.waitFor(() =>
+      expect(
+        wrapper.get('[data-testid="goal-owner-discard"]').attributes('disabled'),
+      ).toBeUndefined(),
+    );
+    await wrapper.get('[data-testid="goal-owner-discard"]').trigger('click');
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(0),
+    );
+  } finally {
+    wrapper.unmount();
+  }
 });
