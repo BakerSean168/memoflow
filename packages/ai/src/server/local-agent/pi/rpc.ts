@@ -7,10 +7,7 @@ import { NativeRpcTransport, type NativeProcessOptions } from '../native-rpc-tra
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { nativeIdentity } from '../native-identity';
 import { piMcpInjection } from './mcp-injection';
-import {
-  PI_MCP_EXTENSION_FILENAME,
-  PI_MCP_EXTENSION_SOURCE,
-} from './mcp-extension-source';
+import { PI_MCP_EXTENSION_FILENAME, PI_MCP_EXTENSION_SOURCE } from './mcp-extension-source';
 import { piModelsSchema, type PiModel } from './model-capabilities';
 
 /**
@@ -48,10 +45,7 @@ export class PiRpcSession {
       new NativeRpcTransport(options),
   ) {}
 
-  async connect(
-    input?: NativeAgentRunInput,
-    handlers?: PiRpcHandlers,
-  ): Promise<PiConnectionState> {
+  async connect(input?: NativeAgentRunInput, handlers?: PiRpcHandlers): Promise<PiConnectionState> {
     const fingerprint = await nativeIdentity('pi', this.connection.homePath);
     if (input?.accountFingerprint && input.accountFingerprint !== fingerprint)
       throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
@@ -97,7 +91,8 @@ export class PiRpcSession {
     if (this.transport) this.transport.onNotification = handler;
   }
 
-  request(method: string, params: unknown): Promise<unknown> {    return this.transport!.request(method, params);
+  request(method: string, params: unknown): Promise<unknown> {
+    return this.transport!.request(method, params);
   }
 
   notify(method: string, value: unknown): void {

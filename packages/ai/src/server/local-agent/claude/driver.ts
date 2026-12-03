@@ -208,8 +208,7 @@ export class ClaudeDriver {
               ...(input.nativeSessionId ? { resume: input.nativeSessionId } : {}),
             }
           : { settings: { disableAllHooks: true } }),
-        canUseTool: (name, args, options) =>
-          this.adapter.permission(name, args, options.signal),
+        canUseTool: (name, args, options) => this.adapter.permission(name, args, options.signal),
         stderr: () => {},
       },
     });

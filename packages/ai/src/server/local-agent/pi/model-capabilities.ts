@@ -11,8 +11,7 @@ import type { LocalAgentModel } from '@memoflow/ai-contracts';
 export const piModelCapabilities = {
   discoversModels: true,
   supportsModelOptions: false,
-  reason:
-    'Pi reports provider/model id and display name only; no effort or service-tier options',
+  reason: 'Pi reports provider/model id and display name only; no effort or service-tier options',
 } as const;
 
 export const piModelsSchema = z.object({

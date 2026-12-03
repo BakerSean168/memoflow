@@ -142,11 +142,7 @@ export class PiTurnAdapter {
     }
   }
 
-  respond(
-    id: string,
-    response: LocalAgentRequestResponse['response'],
-    port: PiEventPort,
-  ): boolean {
+  respond(id: string, response: LocalAgentRequestResponse['response'], port: PiEventPort): boolean {
     const pending = this.requests.get(id);
     if (!pending || this.cancelled) return false;
     const request = pending.request;
