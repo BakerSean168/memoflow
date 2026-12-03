@@ -46,7 +46,7 @@ it('rejects retired durable starts before accessing storage', async () => {
   const getStore = vi.fn();
   const runtime = new MastraDurableWorkflowRuntime({ storage: { getStore } } as never);
   await expect(runtime.start({} as never)).rejects.toMatchObject({
-    code: 'capability_unsupported',
+    category: 'capability_unsupported',
     message: 'Mastra execution has been retired',
   });
   expect(getStore).not.toHaveBeenCalled();
