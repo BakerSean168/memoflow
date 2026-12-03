@@ -95,7 +95,7 @@ export function nativeHome(driver: LocalAgentDriver, home?: string): string {
             : driver === 'gemini'
               ? (process.env.GEMINI_CLI_HOME ?? join(homedir(), '.gemini'))
               : driver === 'opencode'
-                ? (process.env.OPENCODE_HOME ?? join(homedir(), '.opencode'))
+                ? (process.env.OPENCODE_HOME ?? join(homedir(), '.local', 'share', 'opencode'))
                 : driver === 'goose'
                   ? (process.env.GOOSE_HOME ?? join(homedir(), '.goose'))
                   : (process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')))
