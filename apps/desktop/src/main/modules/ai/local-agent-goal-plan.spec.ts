@@ -2,6 +2,7 @@
 import { installAiUiHost } from '../../../../../../packages/app-vue/src/di/ai-ui-host';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
+import AIGoalWorkflowPanel from '../../../../../../packages/ai-ui/src/components/AIGoalWorkflowPanel.vue';
 import AITaskWorkflowPanel from '../../../../../../packages/ai-ui/src/components/AITaskWorkflowPanel.vue';
 installAiUiHost();
 import { createRequire } from 'node:module';
@@ -608,6 +609,79 @@ it.each([false, true])(
       await call('goal_draft_discard', review);
       expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
     } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'mounts Goal review through real MCP HTTP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const response = (await f.call(name, input)).body.result;
+      expect(response.isError).not.toBe(true);
+      return response.structuredContent;
+    };
+    let wrapper: ReturnType<typeof mount> | undefined;
+    try {
+      const draft = await call('goal_draft_create', {
+        idempotencyKey: 'mounted-goal',
+        goal: { name: 'Mounted Goal' },
+      });
+      wrapper = mount(AIGoalWorkflowPanel, {
+        global: {
+          plugins: [
+            createI18n({
+              legacy: false,
+              locale: 'en',
+              messages: { en: {} },
+              missingWarn: false,
+              fallbackWarn: false,
+            }),
+          ],
+        },
+        props: {
+          toolMode: 'goal-create',
+          goalClarification: null,
+          goalWorkflowRun: null,
+          editableGoal: { name: '' },
+          editableKeyResults: [],
+          editableTasks: [],
+          editableKnowledge: [],
+          knowledgeAnswer: null,
+          formatExecutionOutcome: (status: string) => status,
+          ownerDraftTools: call,
+        },
+      });
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(1),
+      );
+      await wrapper.get('[data-testid="goal-owner-apply"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.find('[data-testid="goal-owner-receipt"]').exists()).toBe(true),
+      );
+      const receipt = JSON.parse(wrapper.get('[data-testid="goal-owner-receipt"]').text());
+      expect(receipt.receiptId).toEqual(expect.any(String));
+      expect(f.sql.prepare('SELECT id FROM goals').get()).toEqual({ id: receipt.result.goalId });
+      expect(
+        await call('goal_draft_apply', {
+          draftId: draft.draftId,
+          expectedRevision: draft.revision,
+        }),
+      ).toEqual(receipt);
+      await vi.waitFor(() =>
+        expect(
+          wrapper!.get('[data-testid="goal-owner-discard"]').attributes('disabled'),
+        ).toBeUndefined(),
+      );
+      await wrapper.get('[data-testid="goal-owner-discard"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(wrapper!.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(0),
+      );
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
+      wrapper?.unmount();
       await f.close();
     }
   },
