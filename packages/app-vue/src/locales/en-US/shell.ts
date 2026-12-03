@@ -59,6 +59,13 @@ export default {
     conflict: 'Overlaps',
     yesterday: 'Yesterday',
     tomorrow: 'Tomorrow',
+    refreshing: 'Updating…',
+    refreshFailed: 'Update failed',
+    partialSourcesFailed: 'Some sources didn’t update',
+    sourceLimit: 'Some sources may be incomplete',
+    unavailable: 'Schedule is unavailable',
+    loginToView: 'Sign in to view your schedule',
+    noPermission: 'No permission to view this schedule',
   },
   conversation: {
     rename: 'Rename',

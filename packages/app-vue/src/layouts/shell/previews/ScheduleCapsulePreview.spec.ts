@@ -18,11 +18,33 @@ import ScheduleCapsulePreview from './ScheduleCapsulePreview.vue';
 const projections = ref<CalendarEventProjection[]>([]);
 const capsuleEvents = ref<CalendarEventItem[]>([]);
 const ensureTodayLoaded = vi.fn();
+const retryCurrentRange = vi.fn();
+const isLoading = ref(false);
+const hasLoaded = ref(false);
+const isRefreshing = ref(false);
+const hasReadError = ref(false);
+const partialFailure = ref(false);
+const accessDenied = ref(false);
+const noIdentity = ref(false);
+const sourceLimitReached = ref(false);
 
 const useCalendarView = vi.fn(() => ({
   projections,
   capsuleEvents,
   ensureTodayLoaded,
+  retryCurrentRange,
+  isLoading,
+  hasLoaded,
+  isRefreshing,
+  hasReadError,
+  partialFailure,
+  accessDenied,
+  noIdentity,
+  sourceLimitReached,
+  sourceReadState: ref({}),
+  fetchForRange: vi.fn(),
+  windowStart: ref(0),
+  windowEnd: ref(0),
 }));
 
 vi.mock('@memoflow/schedule-ui', async (importOriginal) => ({
@@ -49,8 +71,16 @@ const i18n = createI18n({
           conflict: 'Overlaps',
           yesterday: 'Yesterday',
           tomorrow: 'Tomorrow',
+          refreshing: 'Updating…',
+          refreshFailed: 'Update failed',
+          partialSourcesFailed: 'Some sources didn’t update',
+          sourceLimit: 'Some sources may be incomplete',
+          unavailable: 'Schedule is unavailable',
+          loginToView: 'Sign in to view your schedule',
+          noPermission: 'No permission to view this schedule',
         },
       },
+      common: { retry: 'Retry' },
       schedule: {
         source: { schedule: 'Schedule', task: 'Task', goal: 'Goal', routine: 'Routine' },
       },
@@ -161,7 +191,18 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     });
     projections.value = [];
     capsuleEvents.value = [];
-    ensureTodayLoaded.mockResolvedValue(undefined);
+    isLoading.value = false;
+    hasLoaded.value = false;
+    isRefreshing.value = false;
+    hasReadError.value = false;
+    partialFailure.value = false;
+    accessDenied.value = false;
+    noIdentity.value = false;
+    sourceLimitReached.value = false;
+    retryCurrentRange.mockResolvedValue(undefined);
+    ensureTodayLoaded.mockImplementation(async () => {
+      hasLoaded.value = true;
+    });
   });
 
   afterEach(() => {
@@ -403,9 +444,14 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
 
   it('keeps the loading skeleton until the owner read settles', async () => {
     let finish!: () => void;
+    isLoading.value = true;
     ensureTodayLoaded.mockReturnValueOnce(
       new Promise<void>((resolve) => {
-        finish = resolve;
+        finish = () => {
+          hasLoaded.value = true;
+          isLoading.value = false;
+          resolve();
+        };
       }),
     );
     const wrapper = mountPreview();
@@ -415,6 +461,7 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(loading.attributes('aria-busy')).toBe('true');
     expect(loading.findAll('.animate-pulse')).toHaveLength(4);
     expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
 
     finish();
     await flushPromises();
@@ -433,6 +480,123 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
 
     await wrapper.get('[data-testid="schedule-capsule-event-schedule-pick"]').trigger('click');
     expect(wrapper.emitted('select')).toEqual([[target.event]]);
+    wrapper.unmount();
+  });
+
+  it('shows info states for no identity and denied access instead of an empty result', async () => {
+    ensureTodayLoaded.mockImplementation(async () => undefined);
+    noIdentity.value = true;
+    const anonymous = mountPreview();
+    await flushPromises();
+    expect(anonymous.get('[data-testid="schedule-capsule-no-identity"]').text()).toBe(
+      'Sign in to view your schedule',
+    );
+    expect(anonymous.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    anonymous.unmount();
+
+    noIdentity.value = false;
+    accessDenied.value = true;
+    const denied = mountPreview();
+    await flushPromises();
+    expect(denied.get('[data-testid="schedule-capsule-access-denied"]').text()).toBe(
+      'No permission to view this schedule',
+    );
+    expect(denied.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    denied.unmount();
+  });
+
+  it('shows an unavailable error with retry when the first read fails without cache', async () => {
+    ensureTodayLoaded.mockImplementation(async () => undefined);
+    hasReadError.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-unavailable"]').text()).toContain(
+      'Schedule is unavailable',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="schedule-capsule-retry"]').trigger('click');
+    await flushPromises();
+    expect(retryCurrentRange).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('keeps cached rows visible and offers retry when a refresh fails', async () => {
+    setRows([row({ id: 'keep', title: 'Keep me', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Keep me',
+    );
+    expect(wrapper.get('[data-testid="schedule-capsule-refresh-error"]').text()).toContain(
+      'Update failed',
+    );
+    await wrapper.get('[data-testid="schedule-capsule-retry"]').trigger('click');
+    await flushPromises();
+    expect(retryCurrentRange).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('marks partial source failures without hiding available rows', async () => {
+    setRows([row({ id: 'available', title: 'Available', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    partialFailure.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-partial-error"]').text()).toContain(
+      'Some sources didn’t update',
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-refresh-error"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Available',
+    );
+    wrapper.unmount();
+  });
+
+  it('does not turn a failed empty read into the successful empty state', async () => {
+    hasLoaded.value = true;
+    hasReadError.value = true;
+    partialFailure.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-partial-error"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('separates refreshing from the initial skeleton', async () => {
+    setRows([row({ id: 'cached', title: 'Cached row', start: now + hour, end: now + 2 * hour })]);
+    hasLoaded.value = true;
+    isRefreshing.value = true;
+    isLoading.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="schedule-capsule-loading"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-refreshing"]').text()).toBe('Updating…');
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
+      'Cached row',
+    );
+    wrapper.unmount();
+  });
+
+  it('surfaces the source-limit notice without claiming a complete result', async () => {
+    hasLoaded.value = true;
+    sourceLimitReached.value = true;
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="schedule-capsule-limit"]').text()).toBe(
+      'Some sources may be incomplete',
+    );
+    expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

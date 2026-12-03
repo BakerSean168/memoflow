@@ -5,7 +5,7 @@
  * 统一转换为内部 CalendarEventItem 类型后提供给日历组件渲染。
  */
 
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useSchedule } from './useSchedule';
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type {
@@ -315,6 +315,35 @@ export function taskOccurrencesToEvents(
 
 // ============ Composable ============
 
+/** Per-source read outcome surfaced to the capsule state matrix. */
+export type CalendarReadStatus = 'idle' | 'ok' | 'error';
+
+export interface CalendarSourceReadState {
+  schedule: CalendarReadStatus;
+  taskOccurrences: CalendarReadStatus;
+  taskPlans: CalendarReadStatus;
+  goals: CalendarReadStatus;
+  routines: CalendarReadStatus;
+}
+
+const IDLE_SOURCE_READ_STATE: CalendarSourceReadState = {
+  schedule: 'idle',
+  taskOccurrences: 'idle',
+  taskPlans: 'idle',
+  goals: 'idle',
+  routines: 'idle',
+};
+
+function isAccessDeniedError(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null)?.code ?? '');
+  return (
+    code === 'UNAUTHORIZED' ||
+    code === 'FORBIDDEN' ||
+    code === 'EAG_UNAUTHORIZED' ||
+    code === 'EAG_FORBIDDEN'
+  );
+}
+
 export function useCalendarView() {
   const schedule = useSchedule();
   const task = scheduleUiHost.useTask();
@@ -337,6 +366,23 @@ export function useCalendarView() {
   const plannerOwnerReadsError = ref<string | null>(null);
   let ownerReadGeneration = 0;
   let ownerReadPending = 0;
+  let readGeneration = 0;
+
+  /**
+   * Reactive identity scope. Fails closed while empty and lets the surface clear
+   * copied owner facts before a new identity's data can be written back.
+   */
+  const identityScope = computed(() => resolveIdentityScope());
+  /** Scope whose successful read currently backs `projections`; null while loading/switching. */
+  const dataScope = ref<string | null>(null);
+  const sourceReadState = ref<CalendarSourceReadState>({ ...IDLE_SOURCE_READ_STATE });
+  const accessDenied = ref(false);
+  const routineLimitReached = ref(false);
+  const taskPlanLimitReached = ref(false);
+  const sourceLimitReached = computed(
+    () => routineLimitReached.value || taskPlanLimitReached.value,
+  );
+  const wholeDayWindow = ref(false);
 
   /** Currently displayed time window (set when calendar navigation changes) */
   const windowStart = ref<number>(0);
@@ -347,8 +393,12 @@ export function useCalendarView() {
    * Goal dates and the current Routine occurrence marker feed are composed here;
    * raw Scheduler invocation persistence never enters this value. R4-2201B may
    * later replace the Routine marker source without changing Planner semantics.
+   *
+   * A read only becomes visible for the identity scope it was read under, so a
+   * superseded identity response can never repaint another account's capsule.
    */
   const projections = computed<CalendarEventProjection[]>(() => {
+    if (dataScope.value !== identityScope.value) return [];
     const entriesRaw = schedule.calendarEntries.value;
     const instancesRaw = task.instances.value;
     const templatesRaw = task.templates.value;
@@ -416,6 +466,20 @@ export function useCalendarView() {
     () => schedule.isLoading.value || task.isLoading.value || plannerOwnerReadsLoading.value,
   );
 
+  /** True once a read for the current identity scope produced facts or a cached snapshot. */
+  const hasLoaded = computed(
+    () => dataScope.value !== null && dataScope.value === identityScope.value,
+  );
+  const isRefreshing = computed(() => hasLoaded.value && isLoading.value);
+  const hasReadError = computed(() =>
+    Object.values(sourceReadState.value).some((status) => status === 'error'),
+  );
+  const partialFailure = computed(() => {
+    const statuses = Object.values(sourceReadState.value);
+    return statuses.includes('error') && statuses.includes('ok');
+  });
+  const noIdentity = computed(() => identityScope.value === '');
+
   function beginOwnerRead(): void {
     ownerReadPending += 1;
     plannerOwnerReadsLoading.value = true;
@@ -468,16 +532,27 @@ export function useCalendarView() {
     });
   }
 
-  async function fetchPlannerOwnerMarkers(startTime: number, endTime: number, force = false) {
+  interface PlannerOwnerReadOutcome {
+    goalsError: unknown;
+    routinesError: unknown;
+    routineCount: number;
+    superseded: boolean;
+  }
+
+  async function fetchPlannerOwnerMarkers(
+    startTime: number,
+    endTime: number,
+    force = false,
+  ): Promise<PlannerOwnerReadOutcome> {
     const generation = ++ownerReadGeneration;
-    const identityScope = resolveIdentityScope();
+    const identityScopeAtRead = resolveIdentityScope();
     beginOwnerRead();
     try {
       const [goalsResult, routinesResult] = await Promise.allSettled([
-        fetchPlannerGoals(force, identityScope),
+        fetchPlannerGoals(force, identityScopeAtRead),
         scheduleUiHost.fetchRoutineUpcomingCached({
           queryClient: runtime.queryClient,
-          identityScope,
+          identityScope: identityScopeAtRead,
           service: routineService,
           start: startTime,
           end: endTime,
@@ -487,21 +562,35 @@ export function useCalendarView() {
       ]);
 
       // A superseded read must never overwrite the newer range/revision.
-      if (generation !== ownerReadGeneration) return;
-
-      plannerGoals.value =
-        goalsResult.status === 'fulfilled' ? goalsResult.value : force ? plannerGoals.value : [];
-      plannerRoutineOccurrences.value =
-        routinesResult.status === 'fulfilled'
-          ? toPlannerRoutineOccurrences(routinesResult.value)
-          : force
-            ? plannerRoutineOccurrences.value
-            : [];
-      const failed = goalsResult.status === 'rejected' || routinesResult.status === 'rejected';
-      plannerOwnerReadsError.value = failed ? 'Planner canonical marker refresh failed' : null;
-      if (force && failed) {
-        throw new Error('Planner canonical marker refresh failed');
+      if (generation !== ownerReadGeneration) {
+        return {
+          goalsError: null,
+          routinesError: null,
+          routineCount: plannerRoutineOccurrences.value.length,
+          superseded: true,
+        };
       }
+
+      const goalsError = goalsResult.status === 'rejected' ? goalsResult.reason : null;
+      const routinesError = routinesResult.status === 'rejected' ? routinesResult.reason : null;
+      // Keep the previous source facts on failure; a successful empty result is authoritative.
+      if (goalsResult.status === 'fulfilled') plannerGoals.value = goalsResult.value;
+      if (routinesResult.status === 'fulfilled') {
+        plannerRoutineOccurrences.value = toPlannerRoutineOccurrences(routinesResult.value);
+      }
+      plannerOwnerReadsError.value =
+        goalsError != null || routinesError != null
+          ? 'Planner canonical marker refresh failed'
+          : null;
+      return {
+        goalsError,
+        routinesError,
+        routineCount:
+          routinesResult.status === 'fulfilled'
+            ? routinesResult.value.length
+            : plannerRoutineOccurrences.value.length,
+        superseded: false,
+      };
     } finally {
       endOwnerRead();
     }
@@ -531,14 +620,45 @@ export function useCalendarView() {
       if (generation !== ownerReadGeneration) return;
       plannerRoutineOccurrences.value = toPlannerRoutineOccurrences(occurrences);
       plannerOwnerReadsError.value = null;
+      sourceReadState.value = { ...sourceReadState.value, routines: 'ok' };
+      routineLimitReached.value = occurrences.length >= 500;
     } catch (cause) {
       if (generation !== ownerReadGeneration) return;
       // Keep the last projection visible and surface the failure to the surface.
       plannerOwnerReadsError.value =
         cause instanceof Error ? cause.message : 'Planner canonical marker refresh failed';
+      sourceReadState.value = { ...sourceReadState.value, routines: 'error' };
+      if (isAccessDeniedError(cause)) accessDenied.value = true;
     } finally {
       endOwnerRead();
     }
+  }
+
+  function hasCachedRead(scope: string): boolean {
+    return (
+      runtime.queryClient.getQueryData(scheduleUiHost.scheduleCalendarQueryKeys.entries(scope)) !==
+        undefined ||
+      runtime.queryClient.getQueryData(scheduleUiHost.plannerOwnerQueryKeys.goals(scope)) !==
+        undefined
+    );
+  }
+
+  function resetScopeState(): void {
+    readGeneration += 1;
+    ownerReadGeneration += 1;
+    ownerReadPending = 0;
+    plannerOwnerReadsLoading.value = false;
+    plannerOwnerReadsError.value = null;
+    plannerGoals.value = [];
+    plannerRoutineOccurrences.value = [];
+    sourceReadState.value = { ...IDLE_SOURCE_READ_STATE };
+    accessDenied.value = false;
+    routineLimitReached.value = false;
+    taskPlanLimitReached.value = false;
+    dataScope.value = null;
+    wholeDayWindow.value = false;
+    windowStart.value = 0;
+    windowEnd.value = 0;
   }
 
   /** Fetch all owner facts for the given Planner time window. */
@@ -547,15 +667,79 @@ export function useCalendarView() {
     endTime: number,
     options: { force?: boolean } = {},
   ) {
+    const generation = ++readGeneration;
+    const scopeAtRead = identityScope.value;
     windowStart.value = startTime;
     windowEnd.value = endTime;
+    wholeDayWindow.value =
+      startTime === scheduleUiHost.startOfDayMs(startTime) &&
+      endTime === scheduleUiHost.endOfDayMs(startTime);
 
-    await Promise.all([
+    // Fail closed without an identity: no cache is read or written for the empty scope.
+    if (!scopeAtRead) {
+      sourceReadState.value = { ...IDLE_SOURCE_READ_STATE };
+      dataScope.value = null;
+      accessDenied.value = false;
+      return;
+    }
+
+    const hadCache = hasLoaded.value || hasCachedRead(scopeAtRead);
+    // A cached snapshot stays visible while its refresh is in flight.
+    if (hadCache) dataScope.value = scopeAtRead;
+    const [ownerRead] = await Promise.all([
+      fetchPlannerOwnerMarkers(startTime, endTime, options.force),
       schedule.fetchCalendarEntries(startTime, endTime, options),
       task.fetchInstancesByDateRange(startTime, endTime, options),
       task.fetchTemplates({ page: 1, limit: PLANNER_TASK_PLAN_LIMIT }),
-      fetchPlannerOwnerMarkers(startTime, endTime, options.force),
     ]);
+
+    // Stale window/identity responses never write back.
+    if (generation !== readGeneration || scopeAtRead !== identityScope.value) return;
+
+    const scheduleQueryError =
+      runtime.queryClient.getQueryState(
+        scheduleUiHost.scheduleCalendarQueryKeys.entries(scopeAtRead),
+      )?.error ?? null;
+    const scheduleStoreError = (schedule as { error?: { value: string | null } }).error?.value;
+    const taskError = (task as { error?: { value: unknown } }).error?.value ?? null;
+    const scheduleFailed = scheduleQueryError != null || scheduleStoreError != null;
+    const taskFailed = taskError != null;
+    const previous = sourceReadState.value;
+    sourceReadState.value = {
+      schedule: scheduleFailed ? 'error' : 'ok',
+      taskOccurrences: taskFailed ? 'error' : 'ok',
+      taskPlans: taskFailed ? 'error' : 'ok',
+      goals: ownerRead.superseded ? previous.goals : ownerRead.goalsError != null ? 'error' : 'ok',
+      routines: ownerRead.superseded
+        ? previous.routines
+        : ownerRead.routinesError != null
+          ? 'error'
+          : 'ok',
+    };
+    accessDenied.value = [
+      scheduleQueryError,
+      taskError,
+      ownerRead.goalsError,
+      ownerRead.routinesError,
+    ].some(isAccessDeniedError);
+
+    const taskPlanCount = task.templates.value?.length ?? 0;
+    taskPlanLimitReached.value = taskPlanCount >= PLANNER_TASK_PLAN_LIMIT;
+    routineLimitReached.value = ownerRead.routineCount >= 500;
+
+    const statuses = Object.values(sourceReadState.value);
+    if (statuses.includes('ok') || hadCache) dataScope.value = scopeAtRead;
+
+    if (options.force && (ownerRead.goalsError != null || ownerRead.routinesError != null)) {
+      throw new Error('Planner canonical marker refresh failed');
+    }
+  }
+
+  /** Retry the currently displayed range (or today) through a forced owner read. */
+  async function retryCurrentRange(nowMs: number = Date.now()): Promise<void> {
+    const start = windowStart.value > 0 ? windowStart.value : scheduleUiHost.startOfDayMs(nowMs);
+    const end = windowEnd.value > 0 ? windowEnd.value : scheduleUiHost.endOfDayMs(nowMs);
+    await fetchForRange(start, end, { force: true });
   }
 
   /** Ensure today's events are loaded (shell capsule). */
@@ -582,6 +766,32 @@ export function useCalendarView() {
   });
   onScopeDispose(stopRoutineInvalidation);
 
+  // Identity switch: drop copied owner facts immediately; a late response from the
+  // previous identity cannot pass the scope guard in `fetchForRange`.
+  watch(identityScope, (next, previous) => {
+    if (previous === undefined) return;
+    resetScopeState();
+    if (!next) return;
+    void fetchForRange(
+      scheduleUiHost.startOfDayMs(Date.now()),
+      scheduleUiHost.endOfDayMs(Date.now()),
+    );
+  });
+
+  // Session date/time-zone change: rebuild a whole-day window instead of reusing
+  // yesterday's cached range as today's.
+  watch(
+    () => scheduleUiHost.productTimeRevision.value,
+    () => {
+      if (!hasLoaded.value || !wholeDayWindow.value) return;
+      const start = scheduleUiHost.startOfDayMs(Date.now());
+      const end = scheduleUiHost.endOfDayMs(Date.now());
+      if (start === windowStart.value && end === windowEnd.value) return;
+      dataScope.value = null;
+      void fetchForRange(start, end, { force: true });
+    },
+  );
+
   return {
     projections,
     conflicts,
@@ -589,10 +799,19 @@ export function useCalendarView() {
     capsuleEvents,
     isLoading,
     ownerReadError: plannerOwnerReadsError,
+    sourceReadState,
+    hasLoaded,
+    isRefreshing,
+    hasReadError,
+    partialFailure,
+    accessDenied,
+    noIdentity,
+    sourceLimitReached,
     windowStart,
     windowEnd,
     fetchForRange,
     ensureTodayLoaded,
+    retryCurrentRange,
     getScheduleCapsuleSnapshot,
   };
 }

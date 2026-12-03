@@ -59,6 +59,13 @@ export default {
     conflict: '时间重叠',
     yesterday: '昨日',
     tomorrow: '明日',
+    refreshing: '更新中…',
+    refreshFailed: '更新失败',
+    partialSourcesFailed: '部分来源未更新',
+    sourceLimit: '部分来源可能未完整载入',
+    unavailable: '日程暂不可用',
+    loginToView: '登录后查看日程',
+    noPermission: '暂无查看权限',
   },
   conversation: {
     rename: '重命名',
