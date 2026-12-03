@@ -174,12 +174,6 @@
       "reason": "The notification row is the click target; its actions stay separate."
     },
     {
-      "path": "packages/routine-ui/src/components/RoutineCapsulePreview.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Routine occurrence rows are the interaction surface of the routine capsule."
-    },
-    {
       "path": "packages/routine-ui/src/components/WallClockTriggerEditor.vue",
       "native": ["button"],
       "category": "custom-control",
