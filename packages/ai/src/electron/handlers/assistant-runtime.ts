@@ -214,9 +214,7 @@ export function registerAssistantRuntimeHandlers(
 
       const messageCommand = parsed.data;
       const runtime =
-        messageCommand.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : undefined;
+        messageCommand.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -360,9 +358,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : undefined;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -387,9 +383,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : undefined;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',
@@ -437,9 +431,7 @@ export function registerAssistantRuntimeHandlers(
         });
       }
       const runtime =
-        parsed.data.runtimeKind === 'local_agent'
-          ? aiModule.localAgentRuntime
-          : undefined;
+        parsed.data.runtimeKind === 'local_agent' ? aiModule.localAgentRuntime : undefined;
       if (!runtime)
         return fail({
           code: 'SERVICE_UNAVAILABLE',

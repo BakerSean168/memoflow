@@ -158,14 +158,6 @@
       ]
     },
     {
-      "path": "apps/api/src/modules/agent-gateway/assisted-workflow.integration.test.ts",
-      "primarySuite": "integration",
-      "collectors": [
-        "apps/api/vitest.integration.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "apps/api/src/modules/agent-gateway/audit.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4132,27 +4124,7 @@
       ]
     },
     {
-      "path": "packages/ai/src/api/routes/ai-runtime.routes.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/assistant-sse.http.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4168,16 +4140,6 @@
         "packages/ai/vitest.integration.config.ts"
       ],
       "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
     },
     {
       "path": "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
@@ -4501,16 +4463,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-mastra-lifecycle.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4890,16 +4842,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/migrations/conversation-shell.source.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5200,264 +5142,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/mastra/agents/goal-planner.worker.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/agents/planner-observability.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/agents/user-time-context.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/context/ai-context-assembler.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/context/assistant-selected-context-hydrator.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/models/model-resolver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-approval-boundary.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-history.persistence.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-history.postgres.integration.spec.ts",
-      "primarySuite": "integration",
-      "collectors": [
-        "packages/ai/vitest.integration.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-history.service.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/assistant-observability.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/conversation-title.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/goal-workflow-events.persistence.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/goal-workflow-events.postgres.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/mastra-goal-surface-lease.runtime.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/mastra-workflow.runtime.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/message-store.postgres.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/ordered-memory.shared.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/runtime/workflow-run-projection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/tools/product-tool-checkpoint.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/tools/product-tools.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/workflows/apply-goal-plan.service.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/workflows/deterministic-entity-id.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/workflows/goal-create.workflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/workflows/knowledge-capture-persistence.adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/mastra/workflows/task-create.workflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/permissions/authorize.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5538,6 +5222,16 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5549,16 +5243,6 @@
     },
     {
       "path": "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/transport/workspace-event-stream.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13742,7 +13426,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 148
+      "fileCount": 118
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14096,7 +13780,7 @@
       "type": "primary",
       "suite": "integration",
       "runner": "vitest",
-      "fileCount": 26
+      "fileCount": 25
     },
     {
       "id": "packages/account/vitest.integration.config.ts",
@@ -14110,7 +13794,7 @@
       "type": "primary",
       "suite": "integration",
       "runner": "vitest",
-      "fileCount": 2
+      "fileCount": 1
     },
     {
       "id": "packages/database/vitest.integration.config.ts",
@@ -14292,7 +13976,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 148
+      "fileCount": 118
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14822,10 +14506,7 @@
       "packages/ai/src/api/routes/ai-chat.routes.spec.ts",
       "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
       "packages/ai/src/api/routes/ai-runtime.goal-surface-lease.spec.ts",
-      "packages/ai/src/api/routes/ai-runtime.routes.test.ts",
       "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "packages/ai/src/api/routes/assistant-sse.http.spec.ts",
-      "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
       "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "packages/ai/src/electron/index-lifecycle.spec.ts",
       "packages/ai/src/evals/eval-runner.spec.ts",
@@ -14859,7 +14540,6 @@
       "packages/ai/src/server/domain/value-objects/__tests__/ai-value-objects.spec.ts",
       "packages/ai/src/server/domain/value-objects/__tests__/token-usage.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
-      "packages/ai/src/server/infrastructure/__tests__/ai-module-mastra-lifecycle.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-module-partial-start.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-provider-secret-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-repositories.surface.spec.ts",
@@ -14897,7 +14577,6 @@
       "packages/ai/src/server/infrastructure/ai-profile-import.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible-model-catalog.gateway.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway.spec.ts",
-      "packages/ai/src/server/infrastructure/migrations/conversation-shell.source.spec.ts",
       "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-endpoint-policy.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-safe-fetch.spec.ts",
@@ -14928,31 +14607,6 @@
       "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
       "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
-      "packages/ai/src/server/mastra/agents/goal-planner.worker.spec.ts",
-      "packages/ai/src/server/mastra/agents/planner-observability.spec.ts",
-      "packages/ai/src/server/mastra/agents/user-time-context.spec.ts",
-      "packages/ai/src/server/mastra/context/ai-context-assembler.spec.ts",
-      "packages/ai/src/server/mastra/context/assistant-selected-context-hydrator.spec.ts",
-      "packages/ai/src/server/mastra/models/model-resolver.spec.ts",
-      "packages/ai/src/server/mastra/runtime/assistant-approval-boundary.spec.ts",
-      "packages/ai/src/server/mastra/runtime/assistant-history.persistence.spec.ts",
-      "packages/ai/src/server/mastra/runtime/assistant-history.service.spec.ts",
-      "packages/ai/src/server/mastra/runtime/assistant-observability.spec.ts",
-      "packages/ai/src/server/mastra/runtime/conversation-title.spec.ts",
-      "packages/ai/src/server/mastra/runtime/goal-workflow-events.persistence.spec.ts",
-      "packages/ai/src/server/mastra/runtime/goal-workflow-events.postgres.spec.ts",
-      "packages/ai/src/server/mastra/runtime/mastra-goal-surface-lease.runtime.spec.ts",
-      "packages/ai/src/server/mastra/runtime/mastra-workflow.runtime.spec.ts",
-      "packages/ai/src/server/mastra/runtime/message-store.postgres.spec.ts",
-      "packages/ai/src/server/mastra/runtime/ordered-memory.shared.spec.ts",
-      "packages/ai/src/server/mastra/runtime/workflow-run-projection.spec.ts",
-      "packages/ai/src/server/mastra/tools/product-tool-checkpoint.spec.ts",
-      "packages/ai/src/server/mastra/tools/product-tools.spec.ts",
-      "packages/ai/src/server/mastra/workflows/apply-goal-plan.service.spec.ts",
-      "packages/ai/src/server/mastra/workflows/deterministic-entity-id.spec.ts",
-      "packages/ai/src/server/mastra/workflows/goal-create.workflow.spec.ts",
-      "packages/ai/src/server/mastra/workflows/knowledge-capture-persistence.adapter.spec.ts",
-      "packages/ai/src/server/mastra/workflows/task-create.workflow.spec.ts",
       "packages/ai/src/server/permissions/authorize.spec.ts",
       "packages/ai/src/server/permissions/gateway-permission-checkpoint.spec.ts",
       "packages/ai/src/server/permissions/permission-grants.spec.ts",
@@ -14961,9 +14615,9 @@
       "packages/ai/src/server/permissions/permission-powersync.repository.spec.ts",
       "packages/ai/src/server/permissions/permission-prisma.repository.spec.ts",
       "packages/ai/src/server/shared/__tests__/assemble-capabilities.spec.ts",
+      "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
       "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
       "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
-      "packages/ai/src/server/transport/workspace-event-stream.spec.ts",
       "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "packages/app-vue/src/components/shared/ModuleHeader.spec.ts",
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
@@ -15391,8 +15045,8 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1274,
-    "integration": 63,
+    "unit": 1244,
+    "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
     "boundary-main": 18,

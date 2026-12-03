@@ -79,7 +79,9 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
     ]);
     const instances = rows
       .map((row) => JSON.parse(recordRow(row)) as { driver?: string })
-      .filter((record) => typeof record.driver !== 'string' || !isRetiredBuiltinDriver(record.driver))
+      .filter(
+        (record) => typeof record.driver !== 'string' || !isRetiredBuiltinDriver(record.driver),
+      )
       .map((record) => AgentInstanceSchema.parse(record));
     // Persist the mapping, not a second native configuration. Removing a competing
     // default later must never change another connection's published identity.

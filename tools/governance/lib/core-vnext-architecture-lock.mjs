@@ -24,10 +24,7 @@ const UI_ROOTS = [
   'apps/desktop/src/renderer/',
   'apps/web/src/',
 ];
-const AI_PRODUCT_TOOL_ROOTS = [
-  'apps/api/src/modules/ai/',
-  'apps/desktop/src/main/modules/ai/',
-];
+const AI_PRODUCT_TOOL_ROOTS = ['apps/api/src/modules/ai/', 'apps/desktop/src/main/modules/ai/'];
 
 export const FEATURE_SCHEDULER_IMPORT_PATTERN =
   /['"`](@memoflow\/scheduler(?:\/[a-zA-Z0-9_.\/-]*)?)['"`]/;
