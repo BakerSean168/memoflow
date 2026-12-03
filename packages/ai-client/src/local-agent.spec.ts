@@ -1,3 +1,4 @@
+import { ok } from '@memoflow/transport-contracts/result';
 import { describe, expect, it, vi } from 'vitest';
 import { AIStreamChannels } from '@memoflow/desktop-contracts';
 import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
@@ -73,4 +74,24 @@ describe('local Agent catalog subscription', () => {
     expect(() => unsubscribe()).not.toThrow();
     expect(listener).not.toHaveBeenCalled();
   });
+});
+
+it('forwards owner draft scope and rejects unsupported tools before IPC', async () => {
+  const port = ipc();
+  vi.mocked(port.invoke).mockResolvedValue(ok({ drafts: [] }));
+  const client = createLocalAgentIpcClient(port);
+  const input = {
+    action: 'owner_draft_tool' as const,
+    conversationId: 'conversation-1',
+    runId: 'run-1',
+    connectionId: 'connection-1',
+    name: 'task_draft_list' as const,
+    args: {},
+  };
+  expect(await client.callOwnerDraftTool(input)).toEqual({ drafts: [] });
+  expect(port.invoke).toHaveBeenCalledWith(expect.any(String), input);
+  await expect(
+    client.callOwnerDraftTool({ ...input, name: 'task_create' as never }),
+  ).rejects.toThrow();
+  expect(port.invoke).toHaveBeenCalledTimes(1);
 });

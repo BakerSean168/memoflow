@@ -530,6 +530,16 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('revoke_mcp_client'), id }).strict(),
+  z
+    .object({
+      action: z.literal('owner_draft_tool'),
+      conversationId: id,
+      runId: id,
+      connectionId: id,
+      name: z.enum(['task_draft_list', 'task_draft_apply', 'task_draft_discard']),
+      args: z.record(z.string(), z.unknown()),
+    })
+    .strict(),
   /** Most recent local MCP tool-call audit rows for the current Profile. */
   z
     .object({

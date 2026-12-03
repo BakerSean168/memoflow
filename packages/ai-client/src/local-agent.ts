@@ -91,6 +91,9 @@ export interface LocalAgentClient {
   /** Loopback endpoint of the current Profile MCP host; null when unavailable. */
   getMcpEndpoint(): Promise<LocalMcpEndpoint | null>;
   /** Most recent local MCP tool-call audit rows for the current Profile. */
+  callOwnerDraftTool(
+    input: Extract<LocalAgentClientCommand, { action: 'owner_draft_tool' }>,
+  ): Promise<unknown>;
   listGatewayAudit(limit?: number): Promise<LocalGatewayAuditRecord[]>;
 }
 
@@ -172,6 +175,7 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'create_mcp_client', client }, LocalMcpClientCredentialSchema),
     revokeMcpClient: (id) => invoke({ action: 'revoke_mcp_client', id }, LocalMcpClientSchema),
     getMcpEndpoint: () => invoke({ action: 'mcp_endpoint' }, LocalMcpEndpointSchema.nullable()),
+    callOwnerDraftTool: (input) => invoke(input, z.unknown()),
     listGatewayAudit: (limit) =>
       invoke(
         { action: 'list_gateway_audit', limit },
