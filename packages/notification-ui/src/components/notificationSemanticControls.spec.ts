@@ -77,7 +77,9 @@ describe('notification semantic controls', () => {
 
   it('uses the plain title for a read notification', () => {
     const wrapper = mountItem({ isRead: true });
-    expect(wrapper.get('[data-testid="notification-item"]').attributes('aria-label')).toBe('Build finished');
+    expect(wrapper.get('[data-testid="notification-item"]').attributes('aria-label')).toBe(
+      'Build finished',
+    );
     wrapper.unmount();
   });
 
