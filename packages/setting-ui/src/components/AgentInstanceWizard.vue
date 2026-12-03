@@ -304,7 +304,7 @@ watch(
               </p>
             </div>
           </div>
-          <template>
+          <div>
             <SettingsPropertyRow
               :label="t('aiAssistant.local.executable')"
               :description="
@@ -341,7 +341,7 @@ watch(
                 class="h-8 rounded-lg bg-background"
                 :disabled="busy"
             /></SettingsPropertyRow>
-          </template>
+          </div>
           <p v-if="error" role="alert" class="text-xs text-destructive">
             {{ t('setting.agentInstances.instanceSaveError') }}
           </p>
