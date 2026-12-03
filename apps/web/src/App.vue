@@ -26,6 +26,7 @@ usePresentationBootstrap();
 
 <template>
   <TooltipProvider :delay-duration="300">
+    <p role="status" class="p-3 text-center">Web AI 不可用，请使用桌面端 BYOA。</p>
     <!-- Progress bar — always on top -->
     <GlobalProgressBar />
 

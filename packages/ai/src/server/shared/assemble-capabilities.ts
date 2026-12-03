@@ -12,7 +12,7 @@ export interface CapabilityAssemblyInput {
   supportsEvaluationReports?: boolean;
 }
 
-/** Build the product capability projection for the single Mastra runtime. */
+/** Build the product capability projection for the host runtime. */
 export function assembleCapabilities(
   runtimeMode: AIRuntimeMode,
   input: CapabilityAssemblyInput = {},
@@ -41,6 +41,10 @@ export function assembleCapabilities(
     supportsAssistantRuntime,
     supportsWorkflowRuntime,
     supportsEvaluationReports,
-    advancedFeaturesReason: allOptionalAvailable ? undefined : ADVANCED_AI_REASON,
+    advancedFeaturesReason: !supportsAssistantRuntime
+      ? 'AI 不可用：当前宿主不提供 BYOA 运行时，请使用桌面端。'
+      : allOptionalAvailable
+        ? undefined
+        : ADVANCED_AI_REASON,
   };
 }

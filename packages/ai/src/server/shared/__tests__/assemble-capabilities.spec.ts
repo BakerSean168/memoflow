@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADVANCED_AI_REASON, assembleCapabilities } from '../assemble-capabilities';
+import { assembleCapabilities } from '../assemble-capabilities';
 
 describe('assembleCapabilities single-runtime projection', () => {
   it('projects the canonical BYOA mode and fails optional capabilities closed', () => {
@@ -13,7 +13,7 @@ describe('assembleCapabilities single-runtime projection', () => {
     expect(caps.supportsAssistantRuntime).toBe(false);
     expect(caps.supportsWorkflowRuntime).toBe(false);
     expect(caps.supportsEvaluationReports).toBe(false);
-    expect(caps.advancedFeaturesReason).toBe(ADVANCED_AI_REASON);
+    expect(caps.advancedFeaturesReason).toContain('AI 不可用');
   });
 
   it('clears the optional-feature reason when the host supplies every capability', () => {
