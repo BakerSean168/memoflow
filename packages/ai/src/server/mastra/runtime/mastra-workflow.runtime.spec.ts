@@ -506,7 +506,13 @@ describe.skip('MastraAIRuntime Assistant approval protocol', () => {
         await finished;
         expect(events.some((event) => event.type === 'assistant.approval.required')).toBe(false);
         expect(createRoutine).toHaveBeenCalledTimes(decision === 'deny' ? 0 : 1);
-        expect(events.at(-1)?.type).toBe('assistant.run.completed');
+        expect(events.at(-1)?.type).toBe(
+          reason === 'stop'
+            ? 'assistant.run.completed'
+            : reason === 'error'
+              ? 'assistant.run.failed'
+              : 'assistant.run.cancelled',
+        );
         return;
       }
       if (decision === 'read') {
@@ -528,7 +534,13 @@ describe.skip('MastraAIRuntime Assistant approval protocol', () => {
         expect(
           JSON.stringify(events.filter((event) => event.type === 'assistant.activity')),
         ).not.toContain('PRIVATE_QUERY');
-        expect(events.at(-1)?.type).toBe('assistant.run.completed');
+        expect(events.at(-1)?.type).toBe(
+          reason === 'stop'
+            ? 'assistant.run.completed'
+            : reason === 'error'
+              ? 'assistant.run.failed'
+              : 'assistant.run.cancelled',
+        );
         const records = recordExecution.mock.calls.map(([record]) => record);
         expect(records.map((record) => record.operation)).toEqual(
           expect.arrayContaining([
@@ -872,7 +884,13 @@ describe.skip('MastraAIRuntime Assistant approval protocol', () => {
         context: context('owner', modelId),
       }))
         events.push(event);
-      expect(events.at(-1)?.type).toBe('assistant.run.completed');
+      expect(events.at(-1)?.type).toBe(
+        reason === 'stop'
+          ? 'assistant.run.completed'
+          : reason === 'error'
+            ? 'assistant.run.failed'
+            : 'assistant.run.cancelled',
+      );
       expect(events).toContainEqual(
         expect.objectContaining({
           type: 'assistant.run.started',
@@ -2015,7 +2033,13 @@ describe.skip('MastraAIRuntime Assistant approval protocol', () => {
       context: context('identity-a', 'native-detail'),
     }))
       events.push(event);
-    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(events.at(-1)?.type).toBe(
+      reason === 'stop'
+        ? 'assistant.run.completed'
+        : reason === 'error'
+          ? 'assistant.run.failed'
+          : 'assistant.run.cancelled',
+    );
     expect(
       events
         .filter((event) => event.type === 'assistant.reasoning.delta')
@@ -2101,7 +2125,13 @@ describe.skip('MastraAIRuntime Assistant approval protocol', () => {
     }))
       events.push(event);
     expect(events.some((event) => event.type === 'assistant.reasoning.delta')).toBe(false);
-    expect(events.at(-1)?.type).toBe('assistant.run.completed');
+    expect(events.at(-1)?.type).toBe(
+      reason === 'stop'
+        ? 'assistant.run.completed'
+        : reason === 'error'
+          ? 'assistant.run.failed'
+          : 'assistant.run.cancelled',
+    );
   });
 });
 
@@ -3258,63 +3288,71 @@ describe('MastraAIRuntime retirement boundary', () => {
     expect(listSuspendedRuns).not.toHaveBeenCalled();
   });
 
-  it('leaves an already-dispatched turn running when a new turn is rejected at entry', async () => {
-    const { runtime } = await createRuntime();
-    await runtime.init();
-    // The ActiveAssistantTurn map is the in-flight carrier; the retired entry
-    // must reject without aborting or evicting a turn that already started.
-    const activeRuns = (runtime as unknown as { activeRuns: Map<string, ActiveAssistantTurn> })
-      .activeRuns;
-    const abort = vi.fn(() => true);
-    let deliver: ((event: unknown) => void) | undefined;
-    const fakeSession = {
-      run: { bindingGeneration: () => 1, isAbortRequested: () => false },
-      thread: { getId: () => 'inflight-chat' },
-      identity: { getOwnerId: () => 'identity-a', getResourceId: () => 'identity-a' },
-      getCurrentRunId: () => 'native-inflight',
-      subscribe: (listener: (event: unknown) => void) => {
-        deliver = listener;
-        return () => {};
-      },
-      sendMessage: vi.fn(async () => {}),
-      abortRun: abort,
-    };
-    const events: AssistantRuntimeEvent[] = [];
-    const turn = new AssistantTurnSession({
-      permissions: {} as never,
-      session: fakeSession as never,
-      activeRuns,
-      requestContext: new RequestContext(),
-      model: { providerId: 'p', modelId: 'm' } as never,
-      startedAt: Date.now(),
-      history: { appendRuntimeRecord: vi.fn(async () => {}) },
-    }).run({ identityId: 'identity-a', conversationId: 'inflight-chat', content: 'start' });
-    const consuming = (async () => {
-      for await (const event of turn) events.push(event);
-    })();
-    await vi.waitFor(() => expect(activeRuns.size).toBe(1));
+  it.each(['stop', 'error', 'aborted'] as const)(
+    'leaves an already-dispatched turn running when a new turn is rejected at entry (%s)',
+    async (reason) => {
+      const { runtime } = await createRuntime();
+      await runtime.init();
+      // The ActiveAssistantTurn map is the in-flight carrier; the retired entry
+      // must reject without aborting or evicting a turn that already started.
+      const activeRuns = (runtime as unknown as { activeRuns: Map<string, ActiveAssistantTurn> })
+        .activeRuns;
+      const abort = vi.fn(() => true);
+      let deliver: ((event: unknown) => void) | undefined;
+      const fakeSession = {
+        run: { bindingGeneration: () => 1, isAbortRequested: () => false },
+        thread: { getId: () => 'inflight-chat' },
+        identity: { getOwnerId: () => 'identity-a', getResourceId: () => 'identity-a' },
+        getCurrentRunId: () => 'native-inflight',
+        subscribe: (listener: (event: unknown) => void) => {
+          deliver = listener;
+          return () => {};
+        },
+        sendMessage: vi.fn(async () => {}),
+        abortRun: abort,
+      };
+      const events: AssistantRuntimeEvent[] = [];
+      const turn = new AssistantTurnSession({
+        permissions: {} as never,
+        session: fakeSession as never,
+        activeRuns,
+        requestContext: new RequestContext(),
+        model: { providerId: 'p', modelId: 'm' } as never,
+        startedAt: Date.now(),
+      }).run({ identityId: 'identity-a', conversationId: 'inflight-chat', content: 'start' });
+      const consuming = (async () => {
+        for await (const event of turn) events.push(event);
+      })();
+      await vi.waitFor(() => expect(activeRuns.size).toBe(1));
 
-    await expect(
-      runtime
-        .dispatchMessage({
-          identityId: 'identity-a',
-          conversationId: 'inflight-chat',
-          content: 'again',
-        })
-        .next(),
-    ).rejects.toMatchObject(RETIRED_EXECUTION);
+      await expect(
+        runtime
+          .dispatchMessage({
+            identityId: 'identity-a',
+            conversationId: 'inflight-chat',
+            content: 'again',
+          })
+          .next(),
+      ).rejects.toMatchObject(RETIRED_EXECUTION);
 
-    expect(abort).not.toHaveBeenCalled();
-    expect(activeRuns.size).toBe(1);
+      expect(abort).not.toHaveBeenCalled();
+      expect(activeRuns.size).toBe(1);
 
-    // The in-flight turn still settles on its own native completion boundary.
-    deliver!({ type: 'agent_start' });
-    deliver!({ type: 'agent_end', reason: 'stop' });
-    await consuming;
+      // The in-flight turn still settles on its own native completion boundary.
+      deliver!({ type: 'agent_start' });
+      deliver!({ type: 'agent_end', reason });
+      await consuming;
 
-    expect(events.at(-1)?.type).toBe('assistant.run.completed');
-    expect(activeRuns.size).toBe(0);
-  });
+      expect(events.at(-1)?.type).toBe(
+        reason === 'stop'
+          ? 'assistant.run.completed'
+          : reason === 'error'
+            ? 'assistant.run.failed'
+            : 'assistant.run.cancelled',
+      );
+      expect(activeRuns.size).toBe(0);
+    },
+  );
 
   it('rejects the exported durable seam without touching the workflow store', async () => {
     const getStore = vi.fn(async () => ({}) as never);

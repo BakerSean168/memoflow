@@ -23,7 +23,6 @@ import type { PermissionRepository } from '../../permissions';
 import { memoFlowToolPolicy, recordMemoFlowToolDecision } from '../tools/product-tool-policy';
 import { buildAskUserAnswers, readAskUserQuestions } from '../tools/ask-user-tool';
 import { projectAssistantToolDetail } from './assistant-activity-detail';
-import type { AssistantHistoryService } from './assistant-history.service';
 import { AsyncEventQueue } from './async-event-queue';
 import { projectAssistantUsage, type AssistantUsageSnapshot } from './assistant-observability';
 import { AssistantTurnObservability } from './assistant-turn-observability';
@@ -115,7 +114,6 @@ export class AssistantTurnSession {
       model: ResolvedAIModel;
       startedAt: number;
       executionRecordPort?: IAIExecutionRecordPort;
-      history: Pick<AssistantHistoryService, 'appendRuntimeRecord'>;
     },
   ) {}
 
@@ -288,25 +286,12 @@ export class AssistantTurnSession {
         pending.add(command.toolCallId);
         return false;
       }
-      const approvalHistory = this.deps.history.appendRuntimeRecord({
-        identityId: input.identityId,
-        conversationId: input.conversationId,
-        approvalReceipt: {
-          runId: currentRunId(),
-          toolCallId: command.toolCallId,
-          toolName: tool.toolName,
-          category: tool.category,
-          risk: 'high',
-          decision: command.decision,
-        },
-      });
       telemetry.approvalResolved(command.toolCallId, command.decision);
       emit('assistant.approval.resolved', {
         toolCallId: command.toolCallId,
         resolution: command.decision === 'approve' ? 'approved' : 'declined',
       });
       await Promise.all([
-        approvalHistory,
         recordMemoFlowToolDecision(
           this.deps.permissions,
           tool.toolName,

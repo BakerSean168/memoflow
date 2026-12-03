@@ -1392,7 +1392,6 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
       model: resolvedModel,
       startedAt,
       executionRecordPort: this.deps.executionRecordPort,
-      history: this.history,
     }).run(input);
   }
 }
