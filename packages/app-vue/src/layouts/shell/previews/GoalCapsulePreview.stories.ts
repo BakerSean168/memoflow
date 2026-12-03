@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import type { GoalClientPort } from '@memoflow/goal-client';
 import type { GoalHomeProgressSummary } from '@memoflow/goal-contracts';
-import { goalUiHost } from '../../../../../goal-ui/src/goal-ui-host';
+import { goalUiHost } from '@memoflow/goal-ui/host';
 import GoalCapsulePreview from './GoalCapsulePreview.vue';
 
 const summary: GoalHomeProgressSummary = {

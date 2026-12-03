@@ -6,8 +6,8 @@ import {
   createMockTaskPlan,
   createMockTaskOccurrence,
 } from '@memoflow/task-contracts/test-support/task.mock';
-import { taskUiHost } from '../../../../../task-ui/src/task-ui-host';
-import { useTaskStore } from '../../../../../task-ui/src/stores/task-store';
+import { taskUiHost } from '@memoflow/task-ui/host';
+import { useTaskStore } from '@memoflow/task-ui';
 import TaskCapsulePreview from './TaskCapsulePreview.vue';
 
 const meta = {
