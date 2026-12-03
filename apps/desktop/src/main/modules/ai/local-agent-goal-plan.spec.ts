@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { installAiUiHost } from '../../../../../../packages/app-vue/src/di/ai-ui-host';
+import { installAiUiHost } from '@memoflow/app-vue/di';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import AIGoalWorkflowPanel from '../../../../../../packages/ai-ui/src/components/AIGoalWorkflowPanel.vue';
-import AITaskWorkflowPanel from '../../../../../../packages/ai-ui/src/components/AITaskWorkflowPanel.vue';
+import AIGoalWorkflowPanel from '@memoflow/ai-ui/components/AIGoalWorkflowPanel.vue';
+import AITaskWorkflowPanel from '@memoflow/ai-ui/components/AITaskWorkflowPanel.vue';
 installAiUiHost();
 import { createRequire } from 'node:module';
 const { fetch } = createRequire(import.meta.url)('undici') as { fetch: typeof globalThis.fetch };
