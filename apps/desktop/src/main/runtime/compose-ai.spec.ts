@@ -25,7 +25,7 @@ vi.mock('@memoflow/ai', async (importOriginal) => {
       return { tag: 'desktop-web-research', args };
     }),
     MastraAIRuntime: vi.fn(function MastraAIRuntimeMock(input: unknown) {
-      return { tag: 'desktop-mastra-runtime', input };
+      return { tag: 'desktop-mastra-runtime', input, assertModelSelection: async () => {} };
     }),
   };
 });
@@ -402,15 +402,7 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           await rejection;
         }
         expect(close).toHaveBeenCalledTimes(1);
-        const { OpenAICompatibleKnowledgeQueryAdapter } =
-          await import('../../../../../packages/ai/src/server/infrastructure/adapters/openai-compatible-knowledge-query.adapter');
-        const gateway = {
-          complete: vi.fn(() => {
-            throw new Error('Legacy gateway forbidden');
-          }),
-        };
         const execute = (owner: string, prompt: string) => runtime.executeReadOnly(owner, prompt);
-        const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(gateway as never, execute);
         // Exercise the public capability through composeAI's real module factory.
         vi.mocked(createAIPowerSyncRepositories).mockReturnValueOnce({
           ...repositorySet,
@@ -424,11 +416,31 @@ describe('Desktop composeAI Mastra-only ownership', () => {
             }),
           },
           providerSecretVault: { resolve: async () => ({ value: 'fixture' }) },
+          knowledgeIndexRepository: {
+            findRelevantNotes: async () => [],
+            findByDocumentRefs: async () => [],
+            upsert: async () => {},
+            markRequested: async () => {},
+          },
           executionRecordPort: { record: vi.fn(async () => {}) },
         } as unknown as ReturnType<typeof createAIPowerSyncRepositories>);
         vi.mocked(createAIModule).mockImplementationOnce(actual.createAIModule);
         composeAI({
           ...dependencies,
+          knowledgeSourcePort: {
+            listRelevantNotes: async () => [
+              {
+                identityId: 'owner',
+                knowledgeSpaceId: 'KnowledgeSpaceId_00000000-0000-4000-8000-000000000001',
+                knowledgeDocumentId: 'kdoc_00000000-0000-4000-8000-000000000002',
+                sourceContentHash: '',
+                title: 'Fixture',
+                content: 'Fixture content',
+                sourcePath: 'fixture.md',
+              },
+            ],
+            listIndexableNotes: async () => [],
+          } as never,
           analyticsReadPort: { buildContext: async () => ({}) } as never,
         });
         const analyticsInput = vi.mocked(createAIModule).mock.calls.at(-1)![0];
@@ -437,18 +449,20 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         const { OpenAICompatibleGateway } =
           await import('../../../../../packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway');
         const legacyComplete = vi.spyOn(OpenAICompatibleGateway.prototype, 'complete');
-        const base = {
-          identityId: 'owner',
-          providerConfig: {} as never,
-          indexedNotes: [],
-          question: 'Question',
-        };
+        const cx = { identityId: 'owner' } as never;
         for (const operation of [
-          () => knowledge.query(base).then((value) => value.answer),
           () =>
-            knowledge
-              .expand({ ...base, instruction: 'Expand' })
-              .then((value) => value.expandedContent),
+            analyticsModule.knowledge.queryKnowledge({ query: 'Question' }, cx).then((value) => {
+              expect(value.ok).toBe(true);
+              return value.ok ? value.data.answer : '';
+            }),
+          () =>
+            analyticsModule.knowledge
+              .expandKnowledge({ instruction: 'Expand' }, cx)
+              .then((value) => {
+                expect(value.ok).toBe(true);
+                return value.ok ? value.data.expandedContent : '';
+              }),
           () =>
             analyticsModule.evaluationOperations
               .queryAnalytics({ query: 'Question' }, { identityId: 'owner' } as never)
@@ -465,7 +479,6 @@ describe('Desktop composeAI Mastra-only ownership', () => {
               : 'Unable to synthesize an answer. Please retry.',
           );
         }
-        expect(gateway.complete).not.toHaveBeenCalled();
         expect(legacyComplete).not.toHaveBeenCalled();
         close.mockClear();
 
