@@ -95,14 +95,14 @@ import { DesktopRoutineAICommandAdapter } from '../modules/ai/routine-command.ad
 import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
 import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
-import { AIConversation } from '../../../../../packages/ai/src/server/domain/aggregates/ai-conversation';
+import { AIConversation } from '@memoflow/ai/testing';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import { PowerSyncAIConversationRepository } from '../../../../../packages/ai/src/server/infrastructure/adapters/powersync/ai-conversation-powersync.repository';
-import { UpdateConversationUseCase } from '../../../../../packages/ai/src/server/application/use-cases/commands/update-conversation.use-case';
+import { PowerSyncAIConversationRepository } from '@memoflow/ai/testing';
+import { UpdateConversationUseCase } from '@memoflow/ai/testing';
 import { composeAI } from './compose-ai';
 
 const db = { tag: 'desktop-db' } as never;
@@ -446,8 +446,7 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         const analyticsInput = vi.mocked(createAIModule).mock.calls.at(-1)![0];
         vi.spyOn(analyticsInput.localAgentRuntime!, 'executeReadOnly').mockImplementation(execute);
         const analyticsModule = vi.mocked(createAIModule).mock.results.at(-1)!.value;
-        const { OpenAICompatibleGateway } =
-          await import('../../../../../packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway');
+        const { OpenAICompatibleGateway } = await import('@memoflow/ai/testing');
         const legacyComplete = vi.spyOn(OpenAICompatibleGateway.prototype, 'complete');
         const cx = { identityId: 'owner' } as never;
         for (const operation of [
