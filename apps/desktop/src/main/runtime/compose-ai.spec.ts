@@ -313,6 +313,61 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     });
   });
 
+  it.each(['success', 'failure', 'timeout'] as const)(
+    'Desktop production composition end-to-end title executor: %s, with safe retry',
+    async (outcome) => {
+      composeAI(dependencies);
+      const input = vi.mocked(createAIModule).mock.calls[0][0];
+      const runtime = input.localAgentRuntime!;
+      vi.spyOn(runtime, 'getDefaultChoice').mockResolvedValue({
+        runtimeKind: 'local_agent',
+        connectionId: 'offline',
+        modelId: 'fixture',
+      } as never);
+      const store = (runtime as any).options.store;
+      vi.spyOn(store, 'getConnection').mockResolvedValue({ driver: 'codex' });
+      const close = vi.fn(async () => {});
+      const run = vi.fn(async function* (request: any) {
+        expect(request.sessionId).toBeUndefined();
+        expect(request.runtimeMode).toBe('approval-required');
+        if (outcome === 'failure') throw new Error('offline failure');
+        if (outcome === 'timeout') {
+          await new Promise<void>((resolve) =>
+            request.signal.addEventListener('abort', () => resolve()),
+          );
+          yield { type: 'cancelled' };
+          return;
+        }
+        yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Offline title' } };
+      });
+      vi.spyOn(runtime as any, 'driver').mockReturnValue({ run, close });
+      vi.useFakeTimers();
+      try {
+        const result = input.conversationTitleGenerator!('owner', {
+          content: 'Topic',
+          automatic: true,
+        });
+        if (outcome === 'success') expect(await result).toBe('Offline title');
+        else {
+          const rejection = expect(result).rejects.toThrow();
+          if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
+          await rejection;
+        }
+        expect(close).toHaveBeenCalledTimes(1);
+        run.mockImplementationOnce(async function* () {
+          yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Retry title' } };
+        });
+        expect(
+          await input.conversationTitleGenerator!('owner', { content: 'Retry', automatic: true }),
+        ).toBe('Retry title');
+        expect(close).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    },
+  );
+
   it('does not compose any retired Python/AgentHost/checkpoint service port', () => {
     composeAI(dependencies);
 
