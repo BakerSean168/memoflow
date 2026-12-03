@@ -389,3 +389,26 @@ it('releases a presentation when its external credential is revoked between pane
     await f.close();
   }
 });
+
+it('persists a standalone Task owner receipt over MCP HTTP and replays without duplication', async () => {
+  const f = await fixture();
+  try {
+    const input = { idempotencyKey: 'standalone-task-http', plan: task };
+    const response = await f.call('task_plan_create', input);
+    expect(response.status).toBe(200);
+    const result = response.body.result;
+    expect(result, JSON.stringify(result)).not.toHaveProperty('isError', true);
+    const receipt = result.structuredContent;
+    expect(receipt.receiptId).toEqual(expect.any(String));
+    expect(receipt.result.kind).toBe('plan');
+    expect(
+      f.sql.prepare('SELECT id, version FROM task_plans WHERE id = ?').get(receipt.result.plan.id),
+    ).toMatchObject(receipt.result.plan);
+    expect((await f.call('task_plan_create', input)).body.result.structuredContent).toEqual(
+      receipt,
+    );
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
+  } finally {
+    await f.close();
+  }
+});
