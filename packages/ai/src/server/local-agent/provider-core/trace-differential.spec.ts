@@ -3,24 +3,28 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import type { NativeRpcTransport } from '../native-rpc-transport';
-import { CodexDriver, type NativeAgentEvent } from '../codex-driver';
+import { CodexDriver } from '../codex/driver';
+import type { NativeAgentEvent } from '../native-events';
 import { sanitizeTrace } from './sanitize-trace';
 import { normalizeCodexTrace, type NormalizedTraceEvent } from './normalize-trace';
 
 /**
  * Offline differential harness for the public driver port.
  *
- * Both paths receive exactly the same sanitized NDJSON trace. The legacy path
- * replays it through `CodexDriver` over an in-process protocol transport; the
- * port path reads the protocol records with the independent reducer. The two
- * sequences are then compared as turn/item semantics.
+ * Both paths receive exactly the same sanitized NDJSON trace. One path is the
+ * shipped Codex driver (the legacy class was replaced by
+ * `codex/driver.ts` in slice 3). The other is the independent reducer added in
+ * slice 1, which was originally differential-tested against the legacy driver
+ * and therefore keeps the pre-replacement semantics as a frozen baseline.
+ * The two sequences are then compared as turn/item semantics.
  *
  * Deliberate differences (asserted below, never ignored):
- * 1. The port preserves an `interrupted` turn/item status; the legacy event
- *    vocabulary collapses it to `cancelled` (known P1 baseline #1165).
- * 2. A completion-only reasoning summary has no synthetic `item.started` on the
- *    port path: the wire never started or streamed it. The legacy driver
- *    fabricates a start at completion time.
+ * 1. The independent reducer preserves an `interrupted` turn/item status; the
+ *    shipped event vocabulary collapses it to `cancelled` (known P1 baseline
+ *    #1165, unchanged by this slice).
+ * 2. A completion-only reasoning summary has no synthetic `item.started` on
+ *    the reducer path: the wire never started or streamed it. The shipped
+ *    driver fabricates a start at completion time, preserving legacy behavior.
  * 3. `session` (handshake identity) and `activity` (presentation duplicate of
  *    item start/complete) are outside the normalized turn/item sequence. They
  *    are dropped on both sides; the port reducer never emits them.
@@ -127,7 +131,7 @@ function replayTransport(trace: string): ReplayTransport {
   return new ReplayTransport(frames, threadId, turnId);
 }
 
-/** Project the legacy event stream onto the same turn/item sequence. */
+/** Project the shipped driver event stream onto the same turn/item sequence. */
 async function legacySequence(trace: string): Promise<SequenceEvent[]> {
   const transport = replayTransport(trace);
   const driver = new CodexDriver(
@@ -187,7 +191,7 @@ function withoutEvent(sequence: SequenceEvent[], predicate: (event: SequenceEven
 
 describe('public driver trace differential', () => {
   it.each(['t3-original-web-search.ndjson', 'codex-native-research-run.ndjson'] as const)(
-    'matches the legacy turn/item sequence for %s',
+    'matches the shipped driver turn/item sequence for %s',
     async (name) => {
       const trace = sanitized(name);
       const legacy = await legacySequence(trace);

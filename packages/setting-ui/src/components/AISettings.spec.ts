@@ -1094,7 +1094,7 @@ it('keeps disabled row status focusable, selectable and its switch keyboard-oper
 // Source-side normalization is the privacy authority. The real IPC client parses
 // the DTO but that schema only bounds/validates shape; it is not a text scrubber.
 // Keep one full Runtime → DTO → UI connection test. The remaining failure
-// classes are asserted at their runtime owner in codex-driver.spec.ts.
+// classes are asserted at their runtime owner in codex/driver.spec.ts.
 it.each([
   ['rpc', 'login_required', 'Sign in using the Agent’s native login command, then refresh.', 401],
 ] as const)(

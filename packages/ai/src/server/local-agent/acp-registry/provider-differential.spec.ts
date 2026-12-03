@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NativeAgentEvent } from '../codex-driver';
+import type { NativeAgentEvent } from '../native-events';
 import type { NativeRpcTransport } from '../native-rpc-transport';
 import { AcpDriver } from '../acp-driver';
 import { AcpRegistryDriver } from './driver';

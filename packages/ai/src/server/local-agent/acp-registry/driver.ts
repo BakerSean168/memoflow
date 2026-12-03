@@ -4,7 +4,7 @@ import type {
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { LocalAgentError } from '../../../shared/local-agent-error';
-import type { NativeAgentEvent, NativeAgentRunInput } from '../codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 import { nativeIdentity, nativeModelVisibilityContext } from '../native-identity';
 import { NativeEventQueue } from '../native-event-queue';
 import { AcpSessionRuntime, type AcpStreamOpener } from '../acp/session-runtime';

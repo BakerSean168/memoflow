@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { NativeAgentEvent, NativeAgentItem } from './codex-driver';
+import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import { NativeEventQueue } from './native-event-queue';
 
 /** Adapt providers without message IDs using local, per-run segment identities.

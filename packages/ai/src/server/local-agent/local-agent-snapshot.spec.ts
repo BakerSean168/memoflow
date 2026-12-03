@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
-import type { NativeAgentEvent } from './codex-driver';
+import type { NativeAgentEvent } from './native-events';
 import { LocalAgentRuntime, type LocalAgentSnapshotChange } from './local-agent-runtime';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 

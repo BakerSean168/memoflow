@@ -1,4 +1,4 @@
-import type { NativeAgentEvent, NativeAgentItem } from '../codex-driver';
+import type { NativeAgentEvent, NativeAgentItem } from '../native-events';
 
 /**
  * Port of T3 `provider-acp/src/server/runtimeModel.ts` reduced to tool state.

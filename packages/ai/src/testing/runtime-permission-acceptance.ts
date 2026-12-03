@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createLocalAgentSqlite } from './local-agent-sqlite';
 import { LocalAgentRepository } from '../server/infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentRuntime } from '../server/local-agent/local-agent-runtime';
-import { PiDriver } from '../server/local-agent/pi-driver';
+import { PiDriver } from '../server/local-agent/pi/driver';
 import { NativeRpcTransport } from '../server/local-agent/native-rpc-transport';
 import type { AIChatPermissionMode } from '@memoflow/ai-contracts';
 

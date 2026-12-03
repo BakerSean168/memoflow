@@ -55,7 +55,7 @@ The public Promise/AsyncIterable boundary is `provider-core/driver.ts`; existing
 instance ownership, bridge grants and driver routing remain authoritative.
 
 Offline differential replay uses the existing sanitized `t3-*.ndjson` protocol
-captures and real Codex transport in `codex-driver.spec.ts`. Comparison removes
+captures and real Codex transport in `codex/driver.spec.ts`. Comparison removes
 session/account identity and canonicalizes item/request IDs by encounter order;
 text, phase, ordinal, completion snapshots and request semantics remain intact.
 Fixtures contain synthetic IDs and no live credentials or user profiles. Raw
@@ -89,3 +89,49 @@ transport. Protocol encoding is delegated to `@agentclientprotocol/sdk` 1.9.0.
 Gemini CLI, OpenCode and Goose are user-installed external executables. Their
 code is not copied or redistributed by MemoFlow; the registry records the
 verified version and upstream license only.
+
+## BYOA slice 3: native providers
+
+`codex/` ports these T3 Code files at
+`dfba2c3b056816d0817fc9bfa2203689fa6b4469`:
+
+- `apps/server/src/provider/Drivers/CodexDriver.ts` → `codex/driver.ts`
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts` → `codex/adapter.ts`
+- `packages/effect-codex-app-server/src/client.ts` → `codex/client.ts`
+
+Preserved: app-server handshake/lifecycle, item kind/phase/status, ordinal and
+reasoning-summary identity, completion-snapshot correction, duplicate-delta
+suppression, approval/question mapping and session-scoped approvals. Replaced:
+the Effect service/schema layer and T3 contracts. Excluded: orchestration-v2
+persistence, planning/goal/fork/rollback, subagent delegation and Git product
+branches. The bounded stdio transport remains MemoFlow's own
+(`native-rpc-transport.ts`), not the T3/Effect runtime.
+
+`claude/` ports these T3 Code files at the same baseline:
+
+- `apps/server/src/provider/Drivers/ClaudeDriver.ts` → `claude/driver.ts`
+- `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` → `claude/adapter.ts`
+
+Preserved: user-installed Claude CLI through `@anthropic-ai/claude-agent-sdk`
+(the SDK's own license applies, see above), SDK initialization/model catalog,
+resume identity validation, streaming text/tool events, session binding,
+`AskUserQuestion` mapping and the `canUseTool` permission contract. Excluded:
+T3 orchestration persistence, planning/worktree branches and provider-side
+business authorization. The SDK is used as the transport; MemoFlow's bridge
+stays the only business grant.
+
+`pi/` ports these T3 Code files at the same baseline:
+
+- `packages/provider-pi/src/server/driver.ts` → `pi/driver.ts`
+- `packages/provider-pi/src/server/adapter.ts` → `pi/adapter.ts`
+- `packages/provider-pi/src/server/rpc.ts` → `pi/rpc.ts`
+- `packages/provider-pi/src/server/mcpInjection.ts` → `pi/mcp-injection.ts`
+- `packages/provider-pi/src/server/mcpExtensionSource.ts` → `pi/mcp-extension-source.ts`
+- `packages/provider-pi/src/server/modelCapabilities.ts` → `pi/model-capabilities.ts`
+
+Preserved: `--mode rpc` process, discovered model catalog, native JSONL session
+identity, temporary session extension registering exactly one LocalToolBridge
+MCP endpoint, extension-UI confirm/input mapping with timeouts, abort and
+temporary-directory cleanup. Excluded: T3 provider snapshots/usage/maintenance,
+global profile or extension modifications, and any invented model options.
+Pi itself is not bundled or globally modified by MemoFlow.
