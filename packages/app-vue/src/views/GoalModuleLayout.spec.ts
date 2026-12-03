@@ -1,3 +1,6 @@
+import { request as httpRequest } from 'node:http';
+import { LocalAgentRepository } from '@memoflow/ai';
+import { createDesktopLocalAgentTools } from '../../../../apps/desktop/src/main/modules/ai/local-agent-tools';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createGoalPowerSyncModule } from '@memoflow/goal';
 import { createTimeContext } from '@memoflow/time';
@@ -794,7 +797,100 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
         return result.data.readModel;
       });
       const { wrapper, host } = await mountNativeHost('/tasks', true);
-      const bridge = useNativeBusinessPanelBridge(host);
+      const renderer = useNativeBusinessPanelBridge(host);
+      const store = new LocalAgentRepository(fixture.db);
+      const transport = createDesktopLocalAgentTools(
+        fixture.db,
+        store,
+        () => true,
+        {
+          getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+        },
+        undefined,
+        {
+          executeCommand: (context, command) =>
+            renderer.handleCommand({
+              requestId: context.requestId,
+              identityId: context.identityId,
+              conversationId: context.conversationId,
+              runId: context.runId,
+              sessionBinding: 'profile-window-connection-conversation',
+              command,
+            }),
+        },
+      );
+      const connection = await store.createConnection(identityId, {
+        driver: 'codex',
+        name: 'HTTP owner acceptance',
+        executablePath: 'codex',
+        enabled: true,
+        writeScopes: ['goals:write'],
+      });
+      const grants = new Map<string, Awaited<ReturnType<typeof transport.open>>>();
+      let rpcId = 0;
+      const bridge = {
+        handleCommand: async (input: Parameters<typeof renderer.handleCommand>[0]) => {
+          if (
+            origin === 'external' ||
+            (input.command.action === 'submit' && input.command.expectedRevision === 0) ||
+            input.sessionBinding !== 'profile-window-connection-conversation'
+          )
+            return renderer.handleCommand(input);
+          let grant = grants.get(input.runId!);
+          if (!grant) {
+            grant = await transport.open({
+              identityId,
+              connectionId: connection.id,
+              conversationId: input.conversationId!,
+              runId: input.runId!,
+              permissionMode: 'full-access',
+              requestApproval: async () => 'approve_once',
+              goalIntent: 'Create a Goal to finish exercises by November 30',
+            });
+            grants.set(input.runId!, grant);
+          }
+          const { action, ...args } = input.command;
+          const body = await new Promise<string>((resolve, reject) => {
+            const req = httpRequest(
+              grant.url,
+              {
+                method: 'POST',
+                headers: {
+                  authorization: `Bearer ${grant.token}`,
+                  accept: 'application/json, text/event-stream',
+                  'content-type': 'application/json',
+                },
+              },
+              (response) => {
+                expect(response.statusCode).toBe(200);
+                let text = '';
+                response.on('data', (chunk) => {
+                  text += chunk;
+                });
+                response.on('end', () => resolve(text));
+              },
+            );
+            req.on('error', reject);
+            req.end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: ++rpcId,
+                method: 'tools/call',
+                params: { name: `goal_panel_${action}`, arguments: args },
+              }),
+            );
+          });
+          const envelope = JSON.parse(
+            body
+              .split('\n')
+              .find((line) => line.startsWith('data: '))!
+              .slice(6),
+          );
+          const result = envelope.result;
+          if (result.isError && !result.structuredContent) throw new Error(JSON.stringify(result));
+          return { requestId: input.requestId, ok: !result.isError, ...result.structuredContent };
+        },
+      };
       const request = {
         ...(origin === 'external' ? { clientId: 'external-agent' } : {}),
         sessionBinding: 'profile-window-connection-conversation',
@@ -893,7 +989,7 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
             expectedRevision: reopened.snapshot!.revision,
           },
         });
-        expect(submitted.ok).toBe(true);
+        expect(submitted, JSON.stringify(submitted)).toHaveProperty('ok', true);
         expect(submitted.submitResult).toMatchObject({ success: true, name: draft.name });
         expect(submitted.submitResult?.goalId).toBeTruthy();
         const persisted = await owner.api.getGoal(submitted.submitResult!.goalId, identityId, true);
@@ -926,6 +1022,7 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
           name: draft.name,
         });
       } finally {
+        await transport.dispose();
         wrapper.unmount();
         owner.dispose();
         fixture.close();
