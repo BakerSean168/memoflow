@@ -767,127 +767,130 @@ describe('AI conversation restoration and business navigation', () => {
     expect(registry.execute).toHaveBeenCalledTimes(2);
   });
 
-  it('refreshes the persistent composer after settings invalidates the app configuration', async () => {
-    const { ref } = await import('vue');
+  it('refreshes the persistent BYOA composer after settings invalidation', async () => {
     const revision = ref(0);
-    fixture.providers.value = [];
-    const instance = {
-      instanceId: 'mastra',
-      driver: 'mastra',
-      name: 'Work Agent',
-      enabled: true,
-      accentColor: '#6469da',
-      revision: 0,
-      createdAt: 0,
-      updatedAt: 0,
-    };
-    let state = {
-      instances: [instance],
-      bindings: [] as Array<{
-        instanceId: string;
-        connectionId: string;
-        modelId: string;
-      }>,
-    };
-    const registry = { list: vi.fn(async () => state) };
-    const { wrapper } = await mountView({
-      [AI_CONFIGURATION_REVISION_KEY as symbol]: revision,
-      [AI_AGENT_REGISTRY_KEY as symbol]: registry,
-    });
-    await flushPromises();
-    expect(wrapper.vm.canSendMessage).toBe(false);
-    const uid = wrapper.vm.$.uid;
-    fixture.providers.value = [
-      {
-        id: 'p1',
-        identityId: 'owner',
-        name: 'Service',
-        providerDefinitionId: 'custom',
-        baseUrl: 'https://example.test/v1',
-        credentialRef: 'ref',
-        isActive: true,
-        isDefault: false,
-        priority: 1,
-        version: 1,
-        defaultModel: 'model',
-        createdAt: 0,
-        updatedAt: 0,
-        deletedAt: null,
-      },
-    ] as never;
-    state = {
-      instances: [instance],
-      bindings: [{ instanceId: 'mastra', connectionId: 'p1', modelId: 'model' }],
-    };
-    revision.value++;
-    await flushPromises();
-    expect(registry.list.mock.calls.length).toBeGreaterThan(1);
-    expect(wrapper.vm.canSendMessage).toBe(true);
-    expect(wrapper.vm.selectedModelKey).toBe('agent:mastra::p1::model');
-    expect(wrapper.vm.$.uid).toBe(uid);
-    revision.value++;
-    state = {
-      instances: [{ ...instance, enabled: false }],
-      bindings: state.bindings,
-    };
-    await flushPromises();
-    expect(wrapper.vm.canSendMessage).toBe(false);
-    fixture.providers.value = [];
-  });
-
-  it('switches Mastra instances without clearing the conversation, transcript or draft and blocks busy switches', async () => {
-    fixture.providers.value = [
-      {
-        id: 'p1',
-        name: 'Provider',
-        defaultModel: 'model',
-        isActive: true,
-      } as import('@memoflow/ai-contracts').AIProviderConfigClientDTO,
-    ];
-    const entries = ['mastra', 'work'].map((instanceId) => ({
-      instanceId,
-      driver: 'mastra',
-      name: instanceId,
+    let enabled = false;
+    const connection = {
+      id: 'native-work',
+      driver: 'codex',
+      name: 'Work',
+      executablePath: 'codex',
       enabled: true,
       revision: 1,
       createdAt: 1,
       updatedAt: 1,
+      writeScopes: [],
+    };
+    const registry = {
+      list: vi.fn(async () => ({
+        instances: [
+          {
+            instanceId: 'work',
+            driver: 'codex',
+            name: 'Work',
+            enabled,
+            legacyConnectionId: connection.id,
+            revision: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        bindings: [],
+      })),
+    };
+    const local = {
+      listConnections: vi.fn(async () => (enabled ? [connection] : [])),
+      getDefaultChoice: vi.fn(async () => ({ runtimeKind: 'builtin' })),
+      cachedCatalogConnection: vi.fn(async () => ({
+        status: 'ready',
+        models: [{ id: 'model', name: 'Model' }],
+      })),
+      subscribeCatalog: vi.fn(() => () => undefined),
+    };
+    const { wrapper } = await mountView({
+      [AI_CONFIGURATION_REVISION_KEY as symbol]: revision,
+      [AI_AGENT_REGISTRY_KEY as symbol]: registry,
+      [AI_LOCAL_AGENT_KEY as symbol]: local,
+    });
+    await flushPromises();
+    const uid = wrapper.vm.$.uid;
+    expect(wrapper.vm.canSendMessage).toBe(false);
+    enabled = true;
+    revision.value++;
+    await flushPromises();
+    expect(registry.list.mock.calls.length).toBeGreaterThan(1);
+    await wrapper.vm.selectComposerModel('model', 'local:native-work');
+    expect(wrapper.vm.canSendMessage).toBe(true);
+    expect(wrapper.vm.runtimeChoice).toMatchObject({
+      runtimeKind: 'local_agent',
+      connectionId: connection.id,
+      modelId: 'model',
+    });
+    expect(wrapper.vm.$.uid).toBe(uid);
+    enabled = false;
+    revision.value++;
+    await flushPromises();
+    expect(wrapper.vm.canSendMessage).toBe(false);
+  });
+
+  it('guards BYOA connection switches for an existing conversation and while busy', async () => {
+    const connections = ['personal', 'work'].map((id) => ({
+      id,
+      driver: 'codex',
+      name: id,
+      executablePath: 'codex',
+      enabled: true,
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      writeScopes: [],
     }));
     const registry = {
       list: vi.fn(async () => ({
-        instances: entries,
-        bindings: entries.map((entry) => ({
-          instanceId: entry.instanceId,
-          connectionId: 'p1',
-          modelId: 'model',
+        instances: connections.map((c) => ({
+          instanceId: c.id,
+          driver: c.driver,
+          name: c.name,
+          enabled: true,
+          legacyConnectionId: c.id,
+          revision: 1,
+          createdAt: 1,
+          updatedAt: 1,
         })),
+        bindings: [],
       })),
+    };
+    const local = {
+      listConnections: vi.fn(async () => connections),
+      getDefaultChoice: vi.fn(async () => ({ runtimeKind: 'builtin' })),
+      cachedCatalogConnection: vi.fn(async () => ({
+        status: 'ready',
+        models: [{ id: 'model', name: 'Model' }],
+      })),
+      subscribeCatalog: vi.fn(() => () => undefined),
     };
     const { wrapper } = await mountView({
       [AI_AGENT_REGISTRY_KEY as symbol]: registry,
+      [AI_LOCAL_AGENT_KEY as symbol]: local,
     });
     await flushPromises();
+    await wrapper.vm.selectComposerModel('model', 'local:personal');
     fixture.session.chatConversationId.value = 'same-conversation';
     fixture.session.chatMessage.value = 'Keep draft';
     wrapper.vm.permissionMode = 'full-access';
-    await flushPromises();
-    await wrapper.vm.selectComposerModel('agent:work::p1::model', 'agent:work');
+    await wrapper.vm.selectComposerModel('model', 'local:work');
     expect(fixture.session.startNewConversation).not.toHaveBeenCalled();
     expect(fixture.session.chatConversationId.value).toBe('same-conversation');
     expect(fixture.session.chatMessage.value).toBe('Keep draft');
-    expect(wrapper.vm.selectedModelKey).toBe('agent:work::p1::model');
-    expect(wrapper.vm.permissionMode).toBe('full-access');
+    expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'personal', modelId: 'model' });
+    fixture.session.chatConversationId.value = null;
+    await wrapper.vm.selectComposerModel('model', 'local:work');
+    expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'work', modelId: 'model' });
+    expect(wrapper.vm.permissionMode).toBe('approval-required');
     fixture.session.chatLoading.value = true;
-    await wrapper.vm.selectComposerModel('agent:mastra::p1::model', 'agent:mastra');
-    expect(wrapper.vm.selectedModelKey).toBe('agent:work::p1::model');
+    await wrapper.vm.selectComposerModel('model', 'local:personal');
+    expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'work' });
     fixture.session.chatLoading.value = false;
-    await wrapper.vm.localAssistant.select({
-      runtimeKind: 'local_agent',
-      connectionId: 'other',
-      modelId: 'native',
-    });
-    expect(fixture.session.runtimeChoice.value.runtimeKind).toBe('builtin');
-    expect(fixture.session.startNewConversation).not.toHaveBeenCalled();
   });
 
   it('keeps the conversation and composer draft when changing the same Agent model', async () => {
