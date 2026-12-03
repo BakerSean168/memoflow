@@ -1,0 +1,34 @@
+import type { LocalAgentDriver } from '@memoflow/ai-contracts';
+import type { AcpSessionInfo } from '../acp/session-runtime';
+import { acpProviderMetadata, type AcpProviderMetadata } from './registry-support';
+
+/**
+ * Port of T3 `provider-acp-registry/src/server/adapter.ts` at the flavor seam.
+ *
+ * Generic stable v1 behavior lives in `acp/`. A flavor may only *validate* the
+ * session a provider returned (for example, that it exposes a selectable model);
+ * it must not add a second protocol loop or reinterpret events. A flavor that
+ * cannot be satisfied makes the provider unavailable for that connection.
+ */
+export interface AcpRegistryFlavor {
+  /** Called once after `session/new` or `session/resume` succeeds. */
+  afterSession?(info: AcpSessionInfo): void;
+}
+
+const FLAVORS: Partial<Record<LocalAgentDriver, AcpRegistryFlavor>> = {};
+
+export interface AcpRegistryAdapter {
+  readonly metadata: AcpProviderMetadata;
+  readonly args: readonly string[];
+  readonly flavor?: AcpRegistryFlavor;
+}
+
+export function acpRegistryAdapter(kind: LocalAgentDriver): AcpRegistryAdapter | undefined {
+  const metadata = acpProviderMetadata(kind);
+  if (!metadata) return undefined;
+  return { metadata, args: metadata.args, flavor: FLAVORS[kind] };
+}
+
+export function applyAcpFlavor(adapter: AcpRegistryAdapter, info: AcpSessionInfo) {
+  adapter.flavor?.afterSession?.(info);
+}

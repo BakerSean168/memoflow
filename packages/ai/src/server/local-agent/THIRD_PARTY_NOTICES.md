@@ -60,3 +60,32 @@ session/account identity and canonicalizes item/request IDs by encounter order;
 text, phase, ordinal, completion snapshots and request semantics remain intact.
 Fixtures contain synthetic IDs and no live credentials or user profiles. Raw
 thought is intentionally excluded by the existing driver regression assertions.
+
+## BYOA slice 2: generic ACP stable v1
+
+`acp/` and `acp-registry/` port these T3 Code files at
+`dfba2c3b056816d0817fc9bfa2203689fa6b4469`:
+`packages/provider-acp/src/server/{AcpSessionRuntime,adapter,runtimeModel,sessionConfig,elicitationForm,clientPolicy}.ts`
+and
+`packages/provider-acp-registry/src/server/{driver,adapter,probe,AcpRegistrySupport,mcpTransport,opencodeAcp}.ts`.
+MemoFlow keeps the session/cancel state machine, item identity rules and bounded
+option parsing, but replaces the Effect service layer, T3 contracts,
+orchestration/Git/terminal/MCP-over-ACP branches and the in-repo `effect-acp`
+transport. Protocol encoding is delegated to `@agentclientprotocol/sdk` 1.9.0.
+
+`@agentclientprotocol/sdk` 1.9.0 is Apache-2.0:
+
+    Copyright 2025 Zed Industries, Inc.
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+        http://www.apache.org/licenses/LICENSE-2.0
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+Gemini CLI, OpenCode and Goose are user-installed external executables. Their
+code is not copied or redistributed by MemoFlow; the registry records the
+verified version and upstream license only.

@@ -10,6 +10,7 @@ import {
   type AgentRegistrySnapshot,
 } from '@memoflow/ai-contracts';
 import { AgentRegistryError, type IAgentInstanceRepository } from './agent-instance.repository';
+import { validatedAcpDrivers } from '../../local-agent/acp-registry/registry-support';
 
 const names = {
   mastra: 'Mastra',
@@ -18,6 +19,9 @@ const names = {
   pi: 'Pi',
   dsh: 'DSH',
   antigravity: 'Antigravity (AGY)',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  goose: 'Goose',
 };
 export function defaultAgentInstance(driver: AgentDriverKind): AgentInstance {
   return {
@@ -51,7 +55,18 @@ export class AgentInstanceRegistry {
   async list(owner: string): Promise<AgentRegistrySnapshot> {
     const snapshot = AgentRegistrySnapshotSchema.parse(await this.repository.list(owner));
     const drivers: AgentDriverKind[] =
-      this.host === 'web' ? ['mastra'] : ['mastra', 'codex', 'claude', 'pi', 'dsh', 'antigravity'];
+      this.host === 'web'
+        ? ['mastra']
+        : [
+            'mastra',
+            'codex',
+            'claude',
+            'pi',
+            'dsh',
+            'antigravity',
+            // Only providers with slice-2 acceptance evidence appear here.
+            ...validatedAcpDrivers(),
+          ];
     // A named instance never suppresses a driver's implicit default.
     for (const driver of drivers) {
       if (!snapshot.instances.some((instance) => instance.instanceId === driver))

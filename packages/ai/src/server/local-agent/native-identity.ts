@@ -14,6 +14,11 @@ const files: Record<LocalAgentDriver, readonly string[]> = {
   // Hash only the ACP profile's locally owned configuration. Never persist it.
   dsh: ['cordis.patch.yml', 'profiles/acp/cordis.yml', 'profiles/acp/cordis.patch.yml'],
   antigravity: [],
+  // Generic ACP Agents own their credentials; the connection home partition is
+  // the identity boundary until a provider-specific identity file is verified.
+  gemini: [],
+  opencode: [],
+  goose: [],
 };
 async function boundedRead(path: string): Promise<string | null> {
   try {
@@ -87,7 +92,13 @@ export function nativeHome(driver: LocalAgentDriver, home?: string): string {
           ? (process.env.GEMINI_HOME ?? join(homedir(), '.gemini'))
           : driver === 'dsh'
             ? (process.env.DSH_HOME ?? join(homedir(), '.dsh'))
-            : (process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')))
+            : driver === 'gemini'
+              ? (process.env.GEMINI_CLI_HOME ?? join(homedir(), '.gemini'))
+              : driver === 'opencode'
+                ? (process.env.OPENCODE_HOME ?? join(homedir(), '.opencode'))
+                : driver === 'goose'
+                  ? (process.env.GOOSE_HOME ?? join(homedir(), '.goose'))
+                  : (process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')))
   );
 }
 
@@ -153,7 +164,13 @@ export async function nativeIdentity(
     ? ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']
     : driver === 'dsh'
       ? ['DSH_HOME']
-      : ['OPENAI_API_KEY', 'OPENAI_BASE_URL'])
+      : driver === 'gemini'
+        ? ['GEMINI_CLI_HOME']
+        : driver === 'opencode'
+          ? ['OPENCODE_HOME']
+          : driver === 'goose'
+            ? ['GOOSE_HOME']
+            : ['OPENAI_API_KEY', 'OPENAI_BASE_URL'])
     hash.update(JSON.stringify([name, process.env[name] ?? null]));
   return hash.digest('hex');
 }
