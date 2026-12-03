@@ -165,3 +165,5 @@
 续线 12 验证：共享重型锁首次取得，`pnpm exec vitest run $(cat /tmp/c11-tests) --maxWorkers=1` 退出 0；33/33 文件通过，380 passed、1 expected fail、5 skipped（386），耗时 18.99s，剩余 0/33。范围与续线11恢复清单一致，涵盖 API/Desktop compose、Registry、消息归档及 local-agent drivers/bridge；日志 `/tmp/c12-tests.log`。治理使用指定 Nx 入口复验退出 0，6/6 缓存命中（日志 `/tmp/c12-governance.log`）。`rg -n @mastra apps packages pnpm-lock.yaml --glob '!**/*.md'` 退出 1、零命中。未改生产代码或测试文件，无 registry hash 更新需求。本批仅本地提交，不推送；剩余 105 项审查及 Workspace SSE 测试覆盖缺口仍待后续处理。
 
 续线 13 部分落袋：新增 2 项删除正确（conversation-shell source 与 spec）；其余目标未完成。Workspace SSE 覆盖缺口仍未解决；本轮未执行测试，不作通过声明。
+
+续线16部分落袋：先处理 Workspace SSE 缺口，新增 `packages/ai/src/api/routes/workspace-sse.http.spec.ts`，通过现行 `registerAIAssistantStreamRoutes` 与 ConversationEventSource 独立 fixture 覆盖鉴权、cursor 长度、实时推送、重放、跨身份 cursor 拒绝和订阅清理。旧 Mastra SQL workflow writer 已退役，现行 HTTP 只接 attention/conversation。共享重型锁未取得（退出1、无输出），此新增测试未执行，缺口尚未验收闭合；严格保持顺序，后续20项尚未开始。
