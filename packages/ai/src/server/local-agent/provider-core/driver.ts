@@ -12,6 +12,8 @@ export interface Driver {
 }
 
 /** Project the existing normalized event stream without another execution path. */
-export async function* driverEvents(events: AsyncIterable<NativeAgentEvent>): AsyncIterable<DriverEvent> {
+export async function* driverEvents(
+  events: AsyncIterable<NativeAgentEvent>,
+): AsyncIterable<DriverEvent> {
   for await (const event of events) yield event;
 }
