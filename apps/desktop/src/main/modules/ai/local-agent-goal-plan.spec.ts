@@ -69,7 +69,7 @@ async function fixture(panels?: IDesktopNativePanelBridge, internal = false) {
         name: 'Internal fixture',
         executablePath: 'codex',
         enabled: true,
-        writeScopes: ['tasks:write'],
+        writeScopes: ['tasks:write', 'goals:write'],
       })
     : null;
   const grant = connection
@@ -582,6 +582,32 @@ it.each([false, true])(
       expect(await call('task_draft_list', {})).toEqual({ drafts: [] });
     } finally {
       wrapper?.unmount();
+      await f.close();
+    }
+  },
+);
+
+it.each([false, true])(
+  'applies Goal owner drafts over real MCP (internal=%s)',
+  async (internal) => {
+    const f = await fixture(undefined, internal);
+    try {
+      const call = async (name: string, input: unknown) => {
+        const response = (await f.call(name, input)).body.result;
+        expect(response.isError).not.toBe(true);
+        return response.structuredContent;
+      };
+      const input = { idempotencyKey: 'goal-owner-draft', goal: { name: 'Reviewed goal' } };
+      const draft = await call('goal_draft_create', input);
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [{ ...draft, input }] });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 0 });
+      const review = { draftId: draft.draftId, expectedRevision: 1 };
+      const receipt = await call('goal_draft_apply', review);
+      expect(await call('goal_draft_apply', review)).toEqual(receipt);
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 1 });
+      await call('goal_draft_discard', review);
+      expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
+    } finally {
       await f.close();
     }
   },

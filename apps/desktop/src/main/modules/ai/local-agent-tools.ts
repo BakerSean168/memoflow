@@ -961,6 +961,95 @@ export function createDesktopLocalAgentTools(
             ),
           ),
       );
+      server.registerTool(
+        'goal_draft_create',
+        {
+          inputSchema: GatewayGoalCreateSchema,
+          description: 'Persist an immutable Goal owner draft for review before apply.',
+        },
+        (input) =>
+          writeCall('goal_create', 'goals:write', () =>
+            goalWrites.saveDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('goals:write'),
+            ),
+          ),
+      );
+      server.registerTool(
+        'goal_draft_list',
+        {
+          inputSchema: z.object({}).strict(),
+          description: 'List Goal owner drafts for this connection.',
+        },
+        () =>
+          writeCall('goal_create', 'goals:write', async () => ({
+            drafts: await goalWrites.listDrafts(
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('goals:write'),
+            ),
+          })),
+      );
+      server.registerTool(
+        'goal_draft_discard',
+        {
+          inputSchema: z
+            .object({ draftId: z.string().min(1), expectedRevision: z.number().int().positive() })
+            .strict(),
+          description: 'Discard the reviewed revision of a Goal owner draft.',
+        },
+        (input) =>
+          writeCall('goal_create', 'goals:write', async () => {
+            await goalWrites.discardDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('goals:write'),
+            );
+            return { discarded: true };
+          }),
+      );
+      server.registerTool(
+        'goal_draft_apply',
+        {
+          inputSchema: z
+            .object({ draftId: z.string().min(1), expectedRevision: z.number().int().positive() })
+            .strict(),
+          description:
+            'Confirm and apply a reviewed Goal draft revision through the Goal owner; replay returns its receipt.',
+        },
+        (input) =>
+          writeCall('goal_create', 'goals:write', () =>
+            goalWrites.applyDraft(
+              input,
+              {
+                identityId: context.identityId,
+                requestId: context.runId || context.connectionId,
+                traceId: context.runId || context.connectionId,
+                startedAt: Date.now(),
+                source: 'http',
+              },
+              mutationAuthority('goals:write'),
+            ),
+          ),
+      );
       const scheduleReceipt = (dto: unknown) => {
         const row = dto as Record<string, unknown>;
         return ScheduleWriteReceiptSchema.parse({
