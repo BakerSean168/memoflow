@@ -298,6 +298,21 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     expect(createAIElectronModule).toHaveBeenCalledWith({ instance });
   });
 
+  it('forwards the host external title executor to the AI module', async () => {
+    const conversationTitleGenerator = vi.fn(async () => 'External title');
+    composeAI(dependencies);
+    const runtime = vi.mocked(createAIModule).mock.calls[0][0].localAgentRuntime!;
+    vi.spyOn(runtime, 'generateConversationTitle').mockImplementation(conversationTitleGenerator);
+    const input = vi.mocked(createAIModule).mock.calls[0][0];
+    expect(
+      await input.conversationTitleGenerator?.('owner', { content: 'Topic', automatic: true }),
+    ).toBe('External title');
+    expect(conversationTitleGenerator).toHaveBeenCalledWith('owner', {
+      content: 'Topic',
+      automatic: true,
+    });
+  });
+
   it('does not compose any retired Python/AgentHost/checkpoint service port', () => {
     composeAI(dependencies);
 
