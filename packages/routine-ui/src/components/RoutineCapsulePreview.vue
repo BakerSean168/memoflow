@@ -38,6 +38,7 @@
             :aria-label="[occurrence.title, occurrence.description].filter(Boolean).join(' · ')"
             :title="[occurrence.title, occurrence.description].filter(Boolean).join(' · ')"
             :data-keyboard-item="occurrence.occurrenceKey"
+            :data-testid="`routine-capsule-open-${occurrence.routineId}`"
             @click="emit('select', occurrence.routineId)"
           >
             <span class="w-20 shrink-0 text-xs tabular-nums">{{
@@ -66,6 +67,7 @@
           </Button>
           <Button
             size="xs"
+            :title="t('routine.card.snooze30')"
             variant="ghost"
             class="shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 disabled:opacity-100"
             :disabled="mutatingRoutineId !== null"
