@@ -240,18 +240,13 @@ export function registerAssistantRuntimeHandlers(
         try {
           for await (const runtimeEvent of runtime.dispatchMessage({
             identityId: requestContext.identityId,
-            context: requestContext,
             conversationId: messageCommand.conversationId,
             content: messageCommand.content,
-            providerId: messageCommand.providerId,
             modelId: messageCommand.modelId,
-            agentInstanceId: messageCommand.agentInstanceId,
-            conversationBusinessPreset: messageCommand.conversationBusinessPreset,
             permissionMode: messageCommand.permissionMode,
             ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
               ? { modelOptions: messageCommand.nativeModelOptions }
               : {}),
-            locale: messageCommand.locale,
             attachments: messageCommand.attachments,
             selectedEntities: messageCommand.selectedEntities,
             signal: abortController.signal,

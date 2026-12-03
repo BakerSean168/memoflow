@@ -36,11 +36,7 @@ export function registerAIRuntimeRoutes(
   const router = Router();
   const { auth } = middleware;
 
-  registerAIAssistantStreamRoutes(
-    router,
-    { workflowRuntime, attentionPort, conversationEvents },
-    auth,
-  );
+  registerAIAssistantStreamRoutes(router, { attentionPort, conversationEvents }, auth);
   registerAIAssistantControlRoutes(router, { attentionPort }, auth);
   registerAIUsageRoutes(router, auth);
   registerAIWorkflowRoutes(router, { workflowRuntime }, auth);

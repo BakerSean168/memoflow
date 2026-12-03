@@ -1,4 +1,4 @@
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { SQLInputValue } from 'node:sqlite';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 
 // Vite's client environments cannot bundle builtins. Resolve the builtin at
