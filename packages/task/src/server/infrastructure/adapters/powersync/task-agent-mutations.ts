@@ -133,6 +133,34 @@ export function createTaskPowerSyncAgentMutations(
     };
   }
   return {
+    async listDrafts(cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        const rows = await tx.getAll<{ id: string; input_json: string }>(
+          'SELECT id, input_json FROM task_agent_drafts WHERE identity_id = ? AND connection_id = ? ORDER BY id',
+          [cx.identityId, authority.connectionId],
+        );
+        return rows.map((row) => ({
+          draftId: row.id,
+          revision: 1,
+          input: TaskAgentCreateSchema.parse(JSON.parse(row.input_json)),
+        }));
+      });
+    },
+    async discardDraft(
+      input: { draftId: string; expectedRevision: number },
+      cx: ExecutionContext,
+      authority: TaskAgentMutationAuthority,
+    ) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        if (input.expectedRevision !== 1) throw new TaskAgentMutationError('CONFLICT');
+        await tx.execute(
+          'DELETE FROM task_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
+          [input.draftId, cx.identityId, authority.connectionId],
+        );
+      });
+    },
     async saveDraft(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
       const parsed = TaskAgentCreateSchema.parse(input);
       if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
