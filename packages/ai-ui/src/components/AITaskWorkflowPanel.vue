@@ -232,15 +232,16 @@ const ownerError = ref('');
 const ownerReceipt = ref<unknown>(null);
 async function refreshOwnerDrafts() {
   if (!props.ownerDraftTools || ownerBusy.value) return;
+  const tools = props.ownerDraftTools;
   ownerBusy.value = true;
   ownerError.value = '';
   try {
-    const result = (await props.ownerDraftTools('task_draft_list', {})) as { drafts: OwnerDraft[] };
-    ownerDrafts.value = result.drafts;
+    const result = (await tools('task_draft_list', {})) as { drafts: OwnerDraft[] };
+    if (tools === props.ownerDraftTools) ownerDrafts.value = result.drafts;
   } catch (error) {
-    ownerError.value = String(error);
+    if (tools === props.ownerDraftTools) ownerError.value = String(error);
   } finally {
-    ownerBusy.value = false;
+    if (tools === props.ownerDraftTools) ownerBusy.value = false;
   }
 }
 async function mutateOwnerDraft(
@@ -248,24 +249,27 @@ async function mutateOwnerDraft(
   draft: OwnerDraft,
 ) {
   if (!props.ownerDraftTools || ownerBusy.value) return;
+  const tools = props.ownerDraftTools;
   ownerBusy.value = true;
   ownerError.value = '';
   try {
-    const result = await props.ownerDraftTools(name, {
+    const result = await tools(name, {
       draftId: draft.draftId,
       expectedRevision: draft.revision,
     });
-    if (name === 'task_draft_apply') ownerReceipt.value = result;
+    if (tools === props.ownerDraftTools && name === 'task_draft_apply') ownerReceipt.value = result;
   } catch (error) {
-    ownerError.value = String(error);
+    if (tools === props.ownerDraftTools) ownerError.value = String(error);
   } finally {
-    ownerBusy.value = false;
+    if (tools === props.ownerDraftTools) ownerBusy.value = false;
   }
-  await refreshOwnerDrafts();
+  if (tools === props.ownerDraftTools) await refreshOwnerDrafts();
 }
 watch(
   () => props.ownerDraftTools,
   () => {
+    ownerBusy.value = false;
+    ownerError.value = '';
     ownerDrafts.value = [];
     ownerReceipt.value = null;
     void refreshOwnerDrafts();
