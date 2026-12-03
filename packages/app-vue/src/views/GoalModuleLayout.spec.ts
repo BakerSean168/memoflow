@@ -1,10 +1,13 @@
 import { request as httpRequest } from 'node:http';
 import {
+  LocalAgentToolBridge,
+  goalPanelSubmitOperationId,
   LocalMcpClientRepository,
   PermissionLocalRepository,
   LocalAgentRepository,
 } from '@memoflow/ai';
-import { createDesktopLocalAgentTools } from '../../../../apps/desktop/src/main/modules/ai/local-agent-tools';
+import { z } from 'zod';
+import { GoalPanelCommandSchema } from '@memoflow/ai-contracts';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createGoalPowerSyncModule } from '@memoflow/goal';
 import { createTimeContext } from '@memoflow/time';
@@ -803,28 +806,55 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
       const { wrapper, host } = await mountNativeHost('/tasks', true);
       const renderer = useNativeBusinessPanelBridge(host);
       const store = new LocalAgentRepository(fixture.db);
-      const transport = createDesktopLocalAgentTools(
-        fixture.db,
+      const transport = new LocalAgentToolBridge({
         store,
-        () => true,
-        {
-          getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+        permissions: new PermissionLocalRepository(fixture.db),
+        clients: new LocalMcpClientRepository(fixture.db),
+        isActive: () => true,
+        registerTools(server, context) {
+          for (const action of [
+            'open',
+            'patch',
+            'add_key_result',
+            'release',
+            'submit',
+            'snapshot',
+          ] as const) {
+            server.registerTool(
+              `goal_panel_${action}`,
+              { inputSchema: z.object({}).passthrough() },
+              async (input) => {
+                const command = GoalPanelCommandSchema.parse({ ...input, action });
+                const execute = () =>
+                  renderer.handleCommand({
+                    requestId: context.requestId,
+                    identityId: context.identityId,
+                    ...(context.origin === 'client'
+                      ? { clientId: context.connectionId }
+                      : { conversationId: context.conversationId, runId: context.runId }),
+                    sessionBinding: 'profile-window-connection-conversation',
+                    command,
+                  });
+                await context.authorize(action === 'snapshot' ? 'read' : 'goals:write');
+                const response =
+                  action === 'submit'
+                    ? await context.executeAuthorized(
+                        goalPanelSubmitOperationId(false),
+                        'goal_panel_submit',
+                        execute,
+                      )
+                    : await context.track(execute);
+                const { requestId: _requestId, ok, ...structuredContent } = response;
+                return {
+                  isError: !ok,
+                  content: [{ type: 'text' as const, text: JSON.stringify(structuredContent) }],
+                  structuredContent,
+                };
+              },
+            );
+          }
         },
-        undefined,
-        {
-          executeCommand: (context, command) =>
-            renderer.handleCommand({
-              requestId: context.requestId,
-              identityId: context.identityId,
-              ...(context.origin === 'client'
-                ? { clientId: context.connectionId }
-                : { conversationId: context.conversationId, runId: context.runId }),
-              sessionBinding: 'profile-window-connection-conversation',
-              command,
-            }),
-        },
-        { clients: new LocalMcpClientRepository(fixture.db) },
-      );
+      });
       await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
         preset: 'full_auto',
         agentPresets: {},
