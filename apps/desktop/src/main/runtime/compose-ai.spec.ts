@@ -404,8 +404,6 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         expect(close).toHaveBeenCalledTimes(1);
         const { OpenAICompatibleKnowledgeQueryAdapter } =
           await import('../../../../../packages/ai/src/server/infrastructure/adapters/openai-compatible-knowledge-query.adapter');
-        const { OpenAICompatibleAnalyticsQueryAdapter } =
-          await import('../../../../../packages/ai/src/server/infrastructure/adapters/openai-compatible-analytics-query.adapter');
         const gateway = {
           complete: vi.fn(() => {
             throw new Error('Legacy gateway forbidden');
@@ -413,7 +411,32 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         };
         const execute = (owner: string, prompt: string) => runtime.executeReadOnly(owner, prompt);
         const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(gateway as never, execute);
-        const analytics = new OpenAICompatibleAnalyticsQueryAdapter(gateway as never, execute);
+        // Exercise the public capability through composeAI's real module factory.
+        vi.mocked(createAIPowerSyncRepositories).mockReturnValueOnce({
+          ...repositorySet,
+          providerConfigRepository: {
+            findDefaultByIdentityId: async () => ({
+              id: 'fixture',
+              isActive: true,
+              deletedAt: null,
+              defaultModel: 'fixture',
+              baseUrl: 'https://invalid.example',
+            }),
+          },
+          providerSecretVault: { resolve: async () => ({ value: 'fixture' }) },
+          executionRecordPort: { record: vi.fn(async () => {}) },
+        } as unknown as ReturnType<typeof createAIPowerSyncRepositories>);
+        vi.mocked(createAIModule).mockImplementationOnce(actual.createAIModule);
+        composeAI({
+          ...dependencies,
+          analyticsReadPort: { buildContext: async () => ({}) } as never,
+        });
+        const analyticsInput = vi.mocked(createAIModule).mock.calls.at(-1)![0];
+        vi.spyOn(analyticsInput.localAgentRuntime!, 'executeReadOnly').mockImplementation(execute);
+        const analyticsModule = vi.mocked(createAIModule).mock.results.at(-1)!.value;
+        const { OpenAICompatibleGateway } =
+          await import('../../../../../packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway');
+        const legacyComplete = vi.spyOn(OpenAICompatibleGateway.prototype, 'complete');
         const base = {
           identityId: 'owner',
           providerConfig: {} as never,
@@ -426,7 +449,13 @@ describe('Desktop composeAI Mastra-only ownership', () => {
             knowledge
               .expand({ ...base, instruction: 'Expand' })
               .then((value) => value.expandedContent),
-          () => analytics.query({ ...base, context: {} as never }).then((value) => value.answer),
+          () =>
+            analyticsModule.evaluationOperations
+              .queryAnalytics({ query: 'Question' }, { identityId: 'owner' } as never)
+              .then((value) => {
+                expect(value.ok).toBe(true);
+                return value.ok ? value.data.answer : '';
+              }),
         ]) {
           const pending = operation();
           if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
@@ -437,6 +466,7 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           );
         }
         expect(gateway.complete).not.toHaveBeenCalled();
+        expect(legacyComplete).not.toHaveBeenCalled();
         close.mockClear();
 
         run.mockImplementationOnce(async function* () {
