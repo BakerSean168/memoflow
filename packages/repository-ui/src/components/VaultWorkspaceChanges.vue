@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { computed, inject, onMounted, onScopeDispose, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ExternalLink } from '@lucide/vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
+import type { LocalVaultBindingSnapshotDTO, LocalVaultGitChanges } from '@memoflow/repository-contracts';
+import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
+import { repositoryUiHost } from '../repository-ui-host';
+import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
+import { buildVaultWorkspaceRows, noteFileName } from '../utils/local-vault-workspace';
+const { t } = useI18n();
+const desktop = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const service = repositoryUiHost.useStrictInject(repositoryUiHost.REPOSITORY_SERVICE_KEY, 'RepositoryService');
+const collection = useKnowledgeNoteCollection();
+const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
+const git = ref<LocalVaultGitChanges | null>(null);
+const busy = ref(false);
+const loaded = ref(false);
+const error = ref(false);
+const failedPath = ref<string>();
+let epoch = 0;
+const rows = computed(() => {
+ const times = new Map(collection.notes.value.map(n => [n.relativePath, n.updatedAt]));
+ return buildVaultWorkspaceRows(collection.notes.value.map(n => ({ ...n, knowledgeDocumentId: n.documentId })), git.value?.changes ?? [], []).filter(r => r.change).sort((a,b) => Number(a.change?.status === 'deleted') - Number(b.change?.status === 'deleted') || (times.get(b.relativePath) ?? 0) - (times.get(a.relativePath) ?? 0) || a.relativePath.localeCompare(b.relativePath));
+});
+const tones = { added: 'text-success', modified: 'text-info', deleted: 'text-destructive', renamed: 'text-primary', conflicted: 'text-warning' };
+const state = computed(() => !desktop ? '工作区变更仅在桌面端可用' : !loaded.value ? '加载中…' : !snapshot.value ? '尚未选择工作区' : snapshot.value.health.state !== 'Available' ? '工作区暂不可用' : git.value?.state === 'not-repository' ? '此工作区未启用 Git' : git.value?.state === 'unavailable' ? '工作区变更暂不可用' : '');
+async function load() {
+ const current = ++epoch;
+ busy.value = true; error.value = false;
+ try {
+  const next = unwrapOrThrowError(await service.getLocalVaultBinding());
+  if (current !== epoch) return;
+  if (next?.binding.id !== snapshot.value?.binding.id) { git.value = null; collection.cancel(); collection.notes.value = []; loaded.value = false; }
+  snapshot.value = next;
+  if (next?.health.state === 'Available') {
+   await collection.load({ limit: 100 });
+   while (collection.cursor.value && !collection.error.value && current === epoch) await collection.loadMore();
+   if (collection.error.value) throw new Error();
+   const changes = unwrapOrThrowError(await service.getLocalVaultGitChanges());
+   if (current !== epoch) return;
+   if (changes.bindingId !== next.binding.id) throw new Error();
+   git.value = changes;
+  }
+  loaded.value = true;
+ } catch { if (current === epoch) error.value = true; }
+ finally { if (current === epoch) busy.value = false; }
+}
+async function open(path: string) {
+ const current = epoch;
+ failedPath.value = undefined;
+ try {
+  const binding = unwrapOrThrowError(await service.getLocalVaultBinding());
+  if (current !== epoch || binding?.binding.id !== snapshot.value?.binding.id) { void load(); return; }
+  unwrapOrThrowError(await service.openLocalVaultInObsidian({ relativePath: path }));
+ } catch { if (current === epoch) failedPath.value = path; }
+}
+onMounted(() => { if (desktop) void load(); });
+onScopeDispose(() => { epoch++; collection.cancel(); });
+</script>
+<template>
+ <section class="flex min-h-0 flex-col gap-3" aria-label="知识">
+  <header class="shrink-0">
+   <div class="flex justify-between text-sm font-semibold"><span>知识</span><span>工作区变更 {{ loaded && !busy ? rows.length : '—' }}</span></div>
+   <p v-if="snapshot" class="text-xs text-muted-foreground">{{ snapshot.binding.displayName }} · {{ busy ? '更新中' : git ? '刚刚检查' : '' }}</p>
+  </header>
+  <div class="min-h-0 flex-1 overflow-y-auto">
+   <div v-if="error" role="alert" class="text-sm">工作区变更暂不可用 <Button size="xs" @click="load">{{ t('common.retry') }}</Button></div>
+   <div v-if="failedPath" role="alert" class="text-sm">打开 Obsidian 失败 <Button size="xs" @click="open(failedPath!)">{{ t('common.retry') }}</Button></div>
+   <p v-if="state" role="status" class="text-sm text-muted-foreground">{{ state }}</p>
+   <template v-else>
+    <p v-if="!collection.complete.value" class="text-xs text-muted-foreground">{{ t('repository.workspace.scanIncomplete') }}</p>
+    <p v-if="!rows.length && !error" class="text-sm">工作区暂无变更</p>
+    <ul class="space-y-1">
+     <li v-for="row in rows" :key="row.relativePath" class="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-accent">
+      <span :title="row.relativePath" class="min-w-0 flex-1 truncate text-sm" :class="{ 'line-through text-muted-foreground': row.change?.status === 'deleted' }">{{ noteFileName(row.relativePath) }} <span v-if="rows.filter(r => noteFileName(r.relativePath) === noteFileName(row.relativePath)).length > 1" class="text-xs text-muted-foreground">{{ row.relativePath.split('/').slice(0,-1).join('/') }}</span></span>
+      <span class="shrink-0 text-xs" :class="tones[row.change!.status]">{{ t('repository.workspace.status.' + row.change!.status) }}</span>
+      <Button variant="ghost" size="icon" :disabled="row.change?.status === 'deleted'" :aria-label="t('repository.workspace.openNote', { title: noteFileName(row.relativePath) })" @click="open(row.relativePath)"><ExternalLink class="size-4" /></Button>
+     </li>
+    </ul>
+   </template>
+  </div>
+ </section>
+</template>
