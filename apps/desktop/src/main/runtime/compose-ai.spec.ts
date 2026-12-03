@@ -96,7 +96,12 @@ import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter'
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
 import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
 import { AIConversation } from '../../../../../packages/ai/src/server/domain/aggregates/ai-conversation';
-import { AIConversationMemoryRepository } from '../../../../../packages/ai/src/server/infrastructure/adapters/memory/ai-conversation-memory.repository';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { PowerSyncAIConversationRepository } from '../../../../../packages/ai/src/server/infrastructure/adapters/powersync/ai-conversation-powersync.repository';
 import { UpdateConversationUseCase } from '../../../../../packages/ai/src/server/application/use-cases/commands/update-conversation.use-case';
 import { composeAI } from './compose-ai';
 
@@ -317,7 +322,7 @@ describe('Desktop composeAI Mastra-only ownership', () => {
   });
 
   it.each(['success', 'failure', 'timeout'] as const)(
-    'Desktop production composition end-to-end title executor: %s, with safe retry',
+    'Desktop production title disk persistence and DTO echo: %s, reopen and safely retry',
     async (outcome) => {
       composeAI(dependencies);
       const input = vi.mocked(createAIModule).mock.calls[0][0];
@@ -344,6 +349,32 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         yield { type: 'item.completed', item: { kind: 'assistant_text', text: 'Offline title' } };
       });
       vi.spyOn(runtime as any, 'driver').mockReturnValue({ run, close });
+      const directory = mkdtempSync(join(tmpdir(), 'memoflow-title-'));
+      const filename = join(directory, 'conversations.sqlite');
+      let sql = new DatabaseSync(filename);
+      sql.exec(`CREATE TABLE ai_conversations (
+        id TEXT PRIMARY KEY, identity_id TEXT, name TEXT, status TEXT, version INTEGER,
+        created_at TEXT, updated_at TEXT, deleted_at TEXT
+      )`);
+      const diskDb = {
+        async execute(q: string, p: SQLInputValue[] = []) {
+          return { rowsAffected: Number(sql.prepare(q).run(...p).changes) };
+        },
+        async getOptional(q: string, p: SQLInputValue[] = []) {
+          return sql.prepare(q).get(...p) ?? null;
+        },
+        async writeTransaction(work: (tx: unknown) => Promise<unknown>) {
+          sql.exec('BEGIN');
+          try {
+            const result = await work(diskDb);
+            sql.exec('COMMIT');
+            return result;
+          } catch (error) {
+            sql.exec('ROLLBACK');
+            throw error;
+          }
+        },
+      } as unknown as IElectronDatabase;
       vi.useFakeTimers();
       try {
         const result = input.conversationTitleGenerator!('owner', {
@@ -364,7 +395,7 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           await input.conversationTitleGenerator!('owner', { content: 'Retry', automatic: true }),
         ).toBe('Retry title');
         expect(close).toHaveBeenCalledTimes(2);
-        const repository = new AIConversationMemoryRepository();
+        const repository = new PowerSyncAIConversationRepository(diskDb);
         const conversation = AIConversation.create({ identityId: 'owner', name: 'Quick chat' });
         await repository.save(conversation);
         const update = new UpdateConversationUseCase(repository, input.conversationTitleGenerator);
@@ -389,8 +420,12 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           },
         });
         expect((await repository.findByIdForIdentity('owner', id))?.name).toBe(title);
-        // Recreate the application owner after interruption; explicit retry reads committed state.
-        const resumed = new UpdateConversationUseCase(repository, input.conversationTitleGenerator);
+        // Close the SQLite handle: recovery must read disk, not retained aggregates.
+        sql.close();
+        sql = new DatabaseSync(filename);
+        const reopened = new PowerSyncAIConversationRepository(diskDb);
+        expect((await reopened.findByIdForIdentity('owner', id))?.name).toBe(title);
+        const resumed = new UpdateConversationUseCase(reopened, input.conversationTitleGenerator);
         run.mockImplementationOnce(async function* () {
           yield {
             type: 'item.completed',
@@ -403,8 +438,15 @@ describe('Desktop composeAI Mastra-only ownership', () => {
             generateTitle: { content: 'Retry', automatic: false, agentInstanceId: 'offline' },
           }),
         ).toMatchObject({ ok: true, data: { name: 'Recovered title', version: 3 } });
-        expect((await repository.findByIdForIdentity('owner', id))?.name).toBe('Recovered title');
+        sql.close();
+        sql = new DatabaseSync(filename);
+        expect(
+          (await new PowerSyncAIConversationRepository(diskDb).findByIdForIdentity('owner', id))
+            ?.name,
+        ).toBe('Recovered title');
       } finally {
+        sql.close();
+        rmSync(directory, { recursive: true, force: true });
         vi.useRealTimers();
         vi.restoreAllMocks();
       }
