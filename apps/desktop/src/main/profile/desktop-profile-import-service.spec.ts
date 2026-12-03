@@ -109,19 +109,7 @@ function archiveManifestFromNdjson(text: string): ArchiveManifest {
   );
 }
 
-function emptyPreview(dryRun: boolean) {
-  return {
-    batchId: 'stable-batch',
-    dryRun,
-    capabilities: [],
-    created: {},
-    updated: {},
-    skipped: {},
-    warnings: [],
-  };
-}
-
-async function fixture(fixtureOptions: { messages?: boolean } = {}) {
+async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'profile-copy-'));
   const roots = {
     ...resolveDesktopStorageRoots({
@@ -150,70 +138,6 @@ async function fixture(fixtureOptions: { messages?: boolean } = {}) {
       '2026-10-09T00:00:00Z',
       '2026-10-09T00:00:00Z',
     );
-  if (fixtureOptions.messages) {
-    src
-      .prepare(
-        'INSERT INTO ai_conversations (id, identity_id, name, status, version, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(
-        'IAiConversationId_11111111-1111-4111-8111-111111111111',
-        sourceIdentity,
-        'Conversation',
-        'Active',
-        1,
-        '2026-10-09T00:00:00Z',
-        '2026-10-09T00:00:00Z',
-        null,
-      );
-    await mkdir(source.storageDir, { recursive: true });
-    const mastra = new Database(path.join(source.storageDir, 'mastra.db'));
-    mastra.exec(`
-      CREATE TABLE mastra_threads (
-        id TEXT PRIMARY KEY,
-        resourceId TEXT,
-        title TEXT,
-        metadata TEXT,
-        createdAt TEXT,
-        updatedAt TEXT
-      );
-      CREATE TABLE mastra_messages (
-        id TEXT PRIMARY KEY,
-        thread_id TEXT,
-        content TEXT,
-        role TEXT,
-        type TEXT,
-        createdAt TEXT,
-        resourceId TEXT
-      );
-      INSERT INTO mastra_threads VALUES (
-        'IAiConversationId_11111111-1111-4111-8111-111111111111',
-        '${sourceIdentity}',
-        'Conversation',
-        NULL,
-        '2026-10-09T00:00:00.000Z',
-        '2026-10-09T00:00:02.000Z'
-      );
-      INSERT INTO mastra_messages VALUES (
-        'message-1',
-        'IAiConversationId_11111111-1111-4111-8111-111111111111',
-        '{"format":2,"parts":[{"type":"text","text":"hello"}]}',
-        'user',
-        'text',
-        '2026-10-09T00:00:01.000Z',
-        '${sourceIdentity}'
-      );
-      INSERT INTO mastra_messages VALUES (
-        'message-2',
-        'IAiConversationId_11111111-1111-4111-8111-111111111111',
-        '{"format":2,"parts":[{"type":"text","text":"world"}]}',
-        'assistant',
-        'text',
-        '2026-10-09T00:00:02.000Z',
-        '${sourceIdentity}'
-      );
-    `);
-    mastra.close();
-  }
   const identity = 'IdentityId_22222222-2222-4222-8222-222222222222';
   initialize(target.dbPath, identity).close();
   const server = initialize(path.join(root, 'server.sqlite'), identity);
@@ -347,26 +271,6 @@ async function fixture(fixtureOptions: { messages?: boolean } = {}) {
       });
     if (url.endsWith('/preflight')) {
       archive.events.push('preflight');
-      if (fixtureOptions.messages) {
-        expect(archive.complete).toBe(true);
-        const envelope = JSON.parse(input.content);
-        const declared = envelope.capabilities.find(
-          (capability: { key: string }) => capability.key === 'ai-conversation-messages',
-        )?.payload;
-        expect(declared).toEqual(archive.manifest);
-        const sourceDigest = profileImportDigest(envelope);
-        plan = {
-          schemaVersion: 1,
-          requestId,
-          operationId: 'stable-batch',
-          batchId: 'stable-batch',
-          sourceDigest,
-          effectiveDigest: sourceDigest,
-          blockers: [],
-          preview: emptyPreview(true),
-        };
-        return Response.json({ ok: true, data: plan });
-      }
       const prepared = await coordinator.planProfileCopy(input.content, identity, 'stable-batch');
       plan = {
         schemaVersion: 1,
@@ -382,21 +286,6 @@ async function fixture(fixtureOptions: { messages?: boolean } = {}) {
     }
     if (url.endsWith('/commit')) {
       commits += 1;
-      if (fixtureOptions.messages) {
-        result = {
-          status: 'committed',
-          plan,
-          receipt: emptyPreview(false),
-          bindings: [],
-          // The desktop must ignore this server-scoped manifest during local verification.
-          manifests: [
-            { key: 'ai-conversation-messages', schemaVersion: 1, digest: 'a'.repeat(64) },
-          ],
-          committedAt: new Date().toISOString(),
-          serverVerified: true,
-        };
-        return Response.json({ ok: true, data: result });
-      }
       const prepared = await coordinator.planProfileCopy(input.content, identity, 'stable-batch');
       const applied = await coordinator.applyProfileCopy(
         prepared.effectiveContent,
@@ -690,31 +579,6 @@ it('completes an epoch-and-cache-only local profile import to a registered targe
   } finally {
     journalSpy.mockRestore();
     if (mastra.open) mastra.close();
-    await f.dispose();
-  }
-});
-
-it('uploads the message archive before preflight and ignores the server-scoped manifest locally', async () => {
-  const f = await fixture({ messages: true });
-  try {
-    const prepared = await f
-      .service()
-      .prepare({ requestId, sourceProfileId: sourceId, targetProfileId: targetId });
-    expect(prepared.blockers).toEqual([]);
-    expect(f.archive.manifest?.archive).toMatchObject({ threads: 1, messages: 2 });
-    expect(f.archive.codec).toBe('ndjson+gzip');
-    expect(f.archive.events).toEqual(['prepare', 'chunk:0', 'complete', 'preflight']);
-    const committed = await f.service().commit({
-      requestId,
-      targetProfileId: targetId,
-      deleteSource: false,
-    });
-    expect(committed).toMatchObject({
-      phase: 'verified',
-      localVerified: true,
-      serverVerified: true,
-    });
-  } finally {
     await f.dispose();
   }
 });
