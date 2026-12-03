@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AICapabilitiesSchema, AIRuntimeModeSchema } from './ai-capabilities.dto';
 
 const validCapabilities = {
-  runtimeMode: 'mastra',
+  runtimeMode: 'byoa',
   supportsChat: true,
   supportsKnowledgeNotes: true,
   supportsKnowledgeQuery: true,
@@ -14,8 +14,9 @@ const validCapabilities = {
 } as const;
 
 describe('AI capabilities contract schema', () => {
-  it('accepts only the canonical Mastra runtime mode', () => {
-    expect(AIRuntimeModeSchema.parse('mastra')).toBe('mastra');
+  it('accepts only the canonical BYOA runtime mode', () => {
+    expect(AIRuntimeModeSchema.parse('byoa')).toBe('byoa');
+    expect(AIRuntimeModeSchema.safeParse('mastra').success).toBe(false);
     expect(AIRuntimeModeSchema.safeParse('direct-provider').success).toBe(false);
     expect(AIRuntimeModeSchema.safeParse('remote-ai-service').success).toBe(false);
   });

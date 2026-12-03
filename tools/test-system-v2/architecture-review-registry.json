@@ -1556,7 +1556,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "470ac55b78317a8564151444d2420dbd5efe25d3064b775dc3629ab34959efb4"
+      "sourceSha256": "ed7acd2d6f04ab31b297362e9d4aec535ffd5b1cfbd2b5a48de9f11175103456"
     },
     {
       "path": "packages/ai-contracts/src/api/ai-goal-research.dto.test.ts",

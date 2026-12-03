@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** AI-VNEXT: MemoFlow exposes one Agent/Workflow runtime across all hosts. */
-export const AIRuntimeModeSchema = z.literal('mastra');
+/** AI-VNEXT: MemoFlow exposes external Agent execution across supported hosts. */
+export const AIRuntimeModeSchema = z.literal('byoa');
 export type AIRuntimeMode = z.infer<typeof AIRuntimeModeSchema>;
 
 export const AIKnowledgeIndexDiagnosticsSchema = z.object({

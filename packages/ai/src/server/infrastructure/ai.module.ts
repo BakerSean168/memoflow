@@ -775,7 +775,7 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
   const supportsKnowledgeQuery = hasKnowledgeIndexStack;
   const supportsKnowledgeNotes = Boolean(dependencies.knowledgeNotePersistence);
 
-  const capabilities = assembleCapabilities('mastra', {
+  const capabilities = assembleCapabilities('byoa', {
     supportsKnowledgeNotes,
     supportsKnowledgeQuery,
     supportsAnalyticsQuery: Boolean(dependencies.analyticsReadPort),

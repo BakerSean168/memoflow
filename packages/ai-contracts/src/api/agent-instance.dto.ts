@@ -5,7 +5,7 @@ import {
   LocalAgentDriverSchema,
 } from './local-agent.dto';
 
-export const AgentDriverKindSchema = z.enum(['mastra', ...LocalAgentDriverSchema.options]);
+export const AgentDriverKindSchema = LocalAgentDriverSchema;
 export type AgentDriverKind = z.infer<typeof AgentDriverKindSchema>;
 export const AgentNativeConfigSchema = LocalAgentConnectionInputSchema.pick({
   executablePath: true,
