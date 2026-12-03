@@ -36,12 +36,22 @@ test('packaged Windows Providers maintain 80px rows and responsive details at 84
     await expect(settings).toBeVisible({ timeout: 45_000 });
     const list = settings.getByTestId('ai-provider-list');
     // The settings panel mounts before its async native Registry query finishes.
-    // Prove all six rows arrived before taking the ordered DOM snapshot.
-    await expect(list.getByRole('listitem')).toHaveCount(6, { timeout: 30_000 });
+    // Prove all nine rows arrived before taking the ordered DOM snapshot.
+    await expect(list.getByRole('listitem')).toHaveCount(9, { timeout: 30_000 });
     const order = await list
       .locator('[data-testid^="ai-provider-select-agent:"]')
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')?.split(':')[1]));
-    expect(order).toEqual(['codex', 'claude', 'pi', 'dsh', 'antigravity', 'mastra']);
+    expect(order).toEqual([
+      'codex',
+      'claude',
+      'pi',
+      'dsh',
+      'antigravity',
+      'gemini',
+      'opencode',
+      'goose',
+      'mastra',
+    ]);
     await settings.getByTestId('ai-provider-select-agent:codex').click();
     await expect(settings.getByTestId('ai-provider-detail')).toBeVisible();
     await expect(settings.getByText(/已认证为|Authenticated as/i)).toHaveCount(0); // Empty native Home must not expose real account metadata.

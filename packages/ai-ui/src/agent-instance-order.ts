@@ -7,6 +7,9 @@ const DRIVER_ORDER: readonly AgentDriverKind[] = [
   'pi',
   'dsh',
   'antigravity',
+  'gemini',
+  'opencode',
+  'goose',
   'mastra',
 ];
 
