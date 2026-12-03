@@ -20,6 +20,7 @@ export function useKnowledgeNoteCollection() {
   const isLoading = ref(false);
   const error = ref<string | null>(null);
   const complete = ref(true);
+  const skippedCount = ref(0);
   const cursor = ref<string>();
   let generation = 0;
   let query: ListKnowledgeNotesReq = {};
@@ -39,6 +40,7 @@ export function useKnowledgeNoteCollection() {
       if (current !== generation) return;
       notes.value = append ? [...notes.value, ...page.items] : page.items;
       complete.value = page.complete;
+      skippedCount.value = page.skippedCount ?? 0;
       cursor.value = page.cursor;
     } catch (cause) {
       if (current !== generation) return;
@@ -63,5 +65,15 @@ export function useKnowledgeNoteCollection() {
     if (started) void load(query);
   });
   onScopeDispose(cancel);
-  return { notes, isLoading, error, complete, cursor, load, loadMore, cancel };
+  return {
+    notes,
+    isLoading,
+    error,
+    complete,
+    skippedCount,
+    cursor,
+    load,
+    loadMore,
+    cancel,
+  };
 }

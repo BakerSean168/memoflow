@@ -1,4 +1,8 @@
-import { CreateRelationReqSchema } from '@memoflow/relation-contracts';
+import {
+  CreateRelationReqSchema,
+  subjectFromStorage,
+  subjectStorageId,
+} from '@memoflow/relation-contracts';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 
@@ -48,9 +52,9 @@ export async function executeRelationCrudOperation(
 
   const normalized = normalizeCrudData('relations', operation.data);
   const parsed = CreateRelationReqSchema.parse({
-    subject: { type: normalized.subjectType, id: normalized.subjectId },
+    subject: subjectFromStorage(String(normalized.subjectType), String(normalized.subjectId)),
     relationType: normalized.relationType,
-    object: { type: normalized.objectType, id: normalized.objectId },
+    object: subjectFromStorage(String(normalized.objectType), String(normalized.objectId)),
   });
 
   const byId = await relation.findFirst({ where: { id: operation.id, identityId } });
@@ -65,10 +69,10 @@ export async function executeRelationCrudOperation(
     where: {
       identityId,
       subjectType: parsed.subject.type,
-      subjectId: parsed.subject.id,
+      subjectId: subjectStorageId(parsed.subject),
       relationType: parsed.relationType,
       objectType: parsed.object.type,
-      objectId: parsed.object.id,
+      objectId: subjectStorageId(parsed.object),
     },
   });
   if (exact) return;
@@ -78,10 +82,10 @@ export async function executeRelationCrudOperation(
       id: operation.id,
       identityId,
       subjectType: parsed.subject.type,
-      subjectId: parsed.subject.id,
+      subjectId: subjectStorageId(parsed.subject),
       relationType: parsed.relationType,
       objectType: parsed.object.type,
-      objectId: parsed.object.id,
+      objectId: subjectStorageId(parsed.object),
     },
   });
 }
@@ -92,9 +96,9 @@ function sameEdge(
 ): boolean {
   return (
     row.subjectType === edge.subject.type &&
-    row.subjectId === edge.subject.id &&
+    row.subjectId === subjectStorageId(edge.subject) &&
     row.relationType === edge.relationType &&
     row.objectType === edge.object.type &&
-    row.objectId === edge.object.id
+    row.objectId === subjectStorageId(edge.object)
   );
 }

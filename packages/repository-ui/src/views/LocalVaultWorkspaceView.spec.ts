@@ -437,6 +437,30 @@ describe('Local Vault connection workspace', () => {
     expect(wrapper.find('[data-note-path="notes"]').exists()).toBe(true);
     wrapper.unmount();
   });
+  it('tells the user when the note scan is incomplete', async () => {
+    const api = service();
+    api.listKnowledgeNotes.mockResolvedValueOnce(
+      ok({
+        items: [
+          {
+            ...note,
+            sourceKind: 'local-vault',
+            bindingId: binding.id,
+            knowledgeSpaceId: binding.knowledgeSpaceId,
+            documentId: note.knowledgeDocumentId,
+          },
+        ],
+        complete: false,
+        skippedCount: 3,
+      }),
+    );
+    const wrapper = mount(LocalVaultWorkspaceView, options(api));
+    await flushPromises();
+    expect(wrapper.get('[data-testid="knowledge-scan-incomplete"]').text()).toContain(
+      '3 notes could not be read',
+    );
+    wrapper.unmount();
+  });
   it('does not let a delayed first note navigation consume a newer link', async () => {
     route.query = { note: 'first' };
     let finish!: (value: unknown) => void;

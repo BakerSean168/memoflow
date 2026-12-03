@@ -1,5 +1,11 @@
 import type { PrismaClient } from '@memoflow/database';
-import { RelationDTOSchema, type RelationDTO, type SubjectRef } from '@memoflow/relation-contracts';
+import {
+  subjectStorageId,
+  subjectFromStorage,
+  RelationDTOSchema,
+  type RelationDTO,
+  type SubjectRef,
+} from '@memoflow/relation-contracts';
 import type {
   AddRelationInput,
   RelationPage,
@@ -25,10 +31,10 @@ export class PrismaRelationRepository implements RelationRepository {
           id: this.idFactory(),
           identityId: input.identityId,
           subjectType: input.subject.type,
-          subjectId: input.subject.id,
+          subjectId: subjectStorageId(input.subject),
           relationType: input.relationType,
           objectType: input.object.type,
-          objectId: input.object.id,
+          objectId: subjectStorageId(input.object),
         },
       });
       return toDTO(row);
@@ -54,8 +60,8 @@ export class PrismaRelationRepository implements RelationRepository {
       where: {
         identityId,
         OR: [
-          { subjectType: entity.type, subjectId: entity.id },
-          { objectType: entity.type, objectId: entity.id },
+          { subjectType: entity.type, subjectId: subjectStorageId(entity) },
+          { objectType: entity.type, objectId: subjectStorageId(entity) },
         ],
       },
     });
@@ -64,7 +70,7 @@ export class PrismaRelationRepository implements RelationRepository {
 
   async findBySubject(identityId: string, subject: SubjectRef): Promise<RelationDTO[]> {
     const rows = await this.db.relation.findMany({
-      where: { identityId, subjectType: subject.type, subjectId: subject.id },
+      where: { identityId, subjectType: subject.type, subjectId: subjectStorageId(subject) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return rows.map(toDTO);
@@ -74,7 +80,7 @@ export class PrismaRelationRepository implements RelationRepository {
     const where = {
       identityId: query.identityId,
       subjectType: query.subject.type,
-      subjectId: query.subject.id,
+      subjectId: subjectStorageId(query.subject),
       ...(query.relationType ? { relationType: query.relationType } : {}),
       ...(query.objectType ? { objectType: query.objectType } : {}),
     };
@@ -97,7 +103,7 @@ export class PrismaRelationRepository implements RelationRepository {
 
   async findByObject(identityId: string, object: SubjectRef): Promise<RelationDTO[]> {
     const rows = await this.db.relation.findMany({
-      where: { identityId, objectType: object.type, objectId: object.id },
+      where: { identityId, objectType: object.type, objectId: subjectStorageId(object) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return rows.map(toDTO);
@@ -113,19 +119,19 @@ function relationWhere(input: AddRelationInput) {
   return {
     identityId: input.identityId,
     subjectType: input.subject.type,
-    subjectId: input.subject.id,
+    subjectId: subjectStorageId(input.subject),
     relationType: input.relationType,
     objectType: input.object.type,
-    objectId: input.object.id,
+    objectId: subjectStorageId(input.object),
   } as const;
 }
 
 function toDTO(row: NonNullable<RelationRow>): RelationDTO {
   return RelationDTOSchema.parse({
     id: row.id,
-    subject: { type: row.subjectType, id: row.subjectId },
+    subject: subjectFromStorage(row.subjectType, row.subjectId),
     relationType: row.relationType,
-    object: { type: row.objectType, id: row.objectId },
+    object: subjectFromStorage(row.objectType, row.objectId),
     createdAt: row.createdAt.getTime(),
   });
 }

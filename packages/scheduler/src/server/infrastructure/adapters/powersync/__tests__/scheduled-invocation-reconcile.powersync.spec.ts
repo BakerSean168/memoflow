@@ -147,7 +147,7 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
     expect(receipt).toMatchObject({ status: 'succeeded', unchangedCount: 1 });
   });
 
-  it('still reports a collision when the persisted revision value really changed', async () => {
+  it('reissues a new key when the persisted revision value really changed', async () => {
     await insertTerminalRow({
       runAt: '2026-10-25T12:00:00.000000',
       nextAttemptAt: null,
@@ -160,11 +160,20 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
       'invocation-1',
     ]);
 
-    await expect(reconcile()).rejects.toMatchObject({
-      receipt: {
-        status: 'failed',
-        failure: { code: 'PERSISTED_KEY_COLLISION', retryable: false },
+    const receipt = await reconcile();
+
+    expect(receipt).toMatchObject({ status: 'succeeded', createdCount: 1 });
+    expect(
+      await db.getAll<{ id: string; scheduling_key: string; status: string }>(
+        'SELECT id, scheduling_key, status FROM scheduled_invocations ORDER BY status',
+      ),
+    ).toEqual([
+      { id: 'invocation-1', scheduling_key: schedulingKey, status: 'dead_letter' },
+      {
+        id: expect.any(String),
+        scheduling_key: expect.stringContaining(':reissue:'),
+        status: 'pending',
       },
-    });
+    ]);
   });
 });

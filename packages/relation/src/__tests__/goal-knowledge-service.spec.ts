@@ -11,8 +11,8 @@ import { GoalKnowledgeService } from '../application/goal-knowledge-service';
 const GOAL_ID = GoalKnowledgeListReqSchema.parse({
   goalId: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
 }).goalId;
-const GOAL_REF = SubjectRefSchema.parse({ type: 'goal', id: GOAL_ID });
-const NOTE_REF = SubjectRefSchema.parse({
+const GOAL_REF = SubjectRefSchema.options[1].parse({ type: 'goal', id: GOAL_ID });
+const NOTE_REF = SubjectRefSchema.options[0].parse({
   type: 'note',
   id: 'kdoc_550e8400-e29b-41d4-a716-446655440090',
 });
@@ -112,7 +112,7 @@ describe('GoalKnowledgeService', () => {
 
   it('lists stable edge refs through an owner-bounded page without resolving Knowledge', async () => {
     const repo = repository();
-    const missingDocument = SubjectRefSchema.parse({
+    const missingDocument = SubjectRefSchema.options[0].parse({
       type: 'note',
       id: 'kdoc_550e8400-e29b-41d4-a716-446655440099',
     }).id;

@@ -36,10 +36,10 @@ watch(
     :operations="task.operations"
     :loading="task.isLoading.value"
     :error="task.error.value ? task.error.value : null"
+    :view-all="false"
     quick-create
     @retry="task.load(true)"
     @created="task.load(true)"
     @open-plan="emit('select', $event)"
-    @view-all="emit('view-all')"
   />
 </template>

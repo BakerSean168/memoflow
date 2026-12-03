@@ -792,48 +792,16 @@ onBeforeUnmount(() => {
         <DesktopUpdateShellIndicator @open-updates="openUpdateSettings" />
       </template>
       <template #capsule-preview-goal="{ closePreview }">
-        <GoalCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'goal',
-              route: '/goals',
-            })
-          "
-          @select="openHeaderGoalPreview(closePreview, $event)"
-        />
+        <GoalCapsulePreview @select="openHeaderGoalPreview(closePreview, $event)" />
       </template>
       <template #capsule-preview-task="{ closePreview }">
-        <TaskCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'task',
-              route: '/tasks',
-            })
-          "
-          @select="openHeaderTaskPreview(closePreview, $event)"
-        />
+        <TaskCapsulePreview @select="openHeaderTaskPreview(closePreview, $event)" />
       </template>
       <template #capsule-preview-routine="{ closePreview }">
-        <RoutineCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'routine',
-              route: '/routines',
-            })
-          "
-          @select="openHeaderRoutinePreview(closePreview, $event)"
-        />
+        <RoutineCapsulePreview @select="openHeaderRoutinePreview(closePreview, $event)" />
       </template>
       <template #capsule-preview-note="{ closePreview }">
-        <NoteCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'note',
-              route: '/repository',
-            })
-          "
-          @select="openHeaderNotePreview(closePreview, $event)"
-        />
+        <NoteCapsulePreview @select="openHeaderNotePreview(closePreview, $event)" />
       </template>
       <template #capsule-preview-schedule="{ closePreview }">
         <ScheduleCapsulePreview

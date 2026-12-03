@@ -6,7 +6,8 @@ import { routineUiHost } from '../routine-ui-host';
 import RoutineCapsulePreview from './RoutineCapsulePreview.vue';
 
 type CapsuleStoryParameters = {
-  mode?: 'ready' | 'empty' | 'error' | 'loading';
+  mode?: 'ready' | 'empty' | 'error' | 'loading' | 'cached' | 'snooze';
+  rows?: RoutineUpcomingOccurrence[];
 };
 
 const now = Date.now();
@@ -46,6 +47,7 @@ const occurrences: RoutineUpcomingOccurrence[] = [
     description: 'A full glass, not a sip.',
     occurrenceAt: now - 60_000,
     timingStatus: 'awaiting-completion',
+    intervalMs: 30 * 60_000,
     endAt: null,
     revision: 4,
     editable: false,
@@ -54,15 +56,40 @@ const occurrences: RoutineUpcomingOccurrence[] = [
 
 function installCapsulePort(parameters: CapsuleStoryParameters) {
   const mode = parameters.mode ?? 'ready';
+  let reads = 0;
+  let actions = 0;
+  const rows = parameters.rows ?? [
+    ...occurrences,
+    { ...occurrences[1], occurrenceKey: 'local', timingStatus: 'local-runtime' as const },
+  ];
+  const runtime = routineUiHost.useServerStateRuntime();
+  const scope = routineUiHost.useServerStateIdentityScope();
+  if (mode === 'cached')
+    runtime.queryClient.setQueryData(
+      routineUiHost.routineUpcomingQueryKeys.range(
+        scope(),
+        routineUiHost.startOfDayMs(now),
+        routineUiHost.endOfDayMs(now),
+        500,
+      ),
+      rows,
+    );
+
   provide(routineUiHost.ROUTINE_SERVICE_KEY, {
     getUpcomingOccurrences: async () => {
       if (mode === 'loading') return new Promise(() => {});
-      if (mode === 'error')
+      if ((mode === 'error' && reads++ === 0) || mode === 'cached')
         return { ok: false, error: { code: 'OFFLINE', message: 'Routine service is offline' } };
       if (mode === 'empty') return { ok: true, data: { occurrences: [] } };
-      return { ok: true, data: { occurrences } };
+      return { ok: true, data: { occurrences: rows } };
     },
-    setTemporaryOverride: async () => ({ ok: true, data: {} }),
+    setTemporaryOverride: async () => {
+      if (mode === 'snooze') {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (actions++ === 0) return { ok: false, error: { code: 'OFFLINE', message: 'Try again' } };
+      }
+      return { ok: true, data: {} };
+    },
   } as unknown as RoutineClientPort);
 }
 
@@ -77,7 +104,7 @@ const meta = {
       installCapsulePort(parameters);
       return {};
     },
-    template: `<div style="height: 420px; width: 380px; padding: 24px" data-testid="routine-capsule-story-surface">
+    template: `<div style="max-height: 560px; width: min(448px, 100vw); padding: 16px" data-testid="routine-capsule-story-surface">
       <RoutineCapsulePreview />
     </div>`,
   }),
@@ -86,16 +113,30 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const UpcomingToday: Story = {};
-
-export const EmptyToday: Story = {
-  parameters: { mode: 'empty' },
+export const Regular: Story = {};
+export const Empty: Story = { parameters: { mode: 'empty' } };
+export const Loading: Story = { parameters: { mode: 'loading' } };
+export const ErrorRetry: Story = { parameters: { mode: 'error' } };
+export const CachedRefreshError: Story = { parameters: { mode: 'cached' } };
+export const SnoozeBusyAndFailure: Story = { parameters: { mode: 'snooze' } };
+export const LongDescription: Story = {
+  parameters: {
+    rows: [
+      {
+        ...occurrences[0],
+        title: '非常长的例程标题'.repeat(12),
+        description: '离开桌面走一走并放松眼睛。'.repeat(30),
+      },
+    ],
+  },
 };
-
-export const LoadFailure: Story = {
-  parameters: { mode: 'error' },
-};
-
-export const LoadingSkeleton: Story = {
-  parameters: { mode: 'loading' },
+export const ManyRowsAtLimit: Story = {
+  parameters: {
+    rows: Array.from({ length: 500 }, (_, index) => ({
+      ...occurrences[index % occurrences.length],
+      occurrenceKey: `row-${index}`,
+      routineId: `routine-${index}`,
+      intervalMs: 1200000,
+    })),
+  },
 };

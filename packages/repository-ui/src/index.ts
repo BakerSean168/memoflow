@@ -29,3 +29,4 @@ export {
 } from './repository-ui-host';
 
 export { default as KnowledgeSettingsSection } from './components/KnowledgeSettingsSection.vue';
+export { default as VaultWorkspaceChanges } from './components/VaultWorkspaceChanges.vue';
