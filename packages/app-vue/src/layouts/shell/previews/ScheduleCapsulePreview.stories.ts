@@ -142,11 +142,7 @@ function goalFact(
   } as unknown as GoalClientDTO;
 }
 
-function routineFact(
-  id: string,
-  title: string,
-  occurrenceAt: number,
-): RoutineUpcomingOccurrence {
+function routineFact(id: string, title: string, occurrenceAt: number): RoutineUpcomingOccurrence {
   return {
     identityId: 'storybook',
     routineId: id,
@@ -191,9 +187,7 @@ function scenarioData(scenario: Scenario, now: number): ScenarioData {
     case 'regular':
       data.goals.push(goalFact('goal-review', '季度复盘', today, 'target'));
       data.entries.push(allDay('schedule-offsite', '团队共创日', today));
-      data.entries.push(
-        timed('schedule-design', '设计评审', now - 20 * MINUTE, now + 40 * MINUTE),
-      );
+      data.entries.push(timed('schedule-design', '设计评审', now - 20 * MINUTE, now + 40 * MINUTE));
       data.entries.push(timed('schedule-joint', '联合讨论', now + HOUR, now + 100 * MINUTE));
       data.entries.push(
         timed('schedule-client', '客户沟通', now + 70 * MINUTE, now + 110 * MINUTE),
@@ -214,12 +208,8 @@ function scenarioData(scenario: Scenario, now: number): ScenarioData {
       data.entries.push(timed('schedule-next', '方案评审', now + 45 * MINUTE, now + 75 * MINUTE));
       break;
     case 'cross-midnight':
-      data.entries.push(
-        timed('schedule-overnight', '跨夜部署', dayStart - HOUR, now + HOUR),
-      );
-      data.entries.push(
-        timed('schedule-late', '深夜评审', dayEnd - HOUR, dayEnd + 3 * HOUR),
-      );
+      data.entries.push(timed('schedule-overnight', '跨夜部署', dayStart - HOUR, now + HOUR));
+      data.entries.push(timed('schedule-late', '深夜评审', dayEnd - HOUR, dayEnd + 3 * HOUR));
       data.plans.push(plan('plan-deploy', '提交部署记录'));
       data.occurrences.push(atOccurrence('task-deploy', 'plan-deploy', now + 3 * HOUR));
       data.routines.push(routineFact('routine-wind', '收尾检查', now + 4 * HOUR));
