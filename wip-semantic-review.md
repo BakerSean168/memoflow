@@ -153,3 +153,5 @@
 | `tools/governance/lib/core-vnext-architecture-lock.mjs`                                 | 改   | 待逐项审查 | `5104fcc34:tools/governance/lib/core-vnext-architecture-lock.mjs` 差异已盘点；语义未核实                                 |
 
 验证：33 文件回归尚未复跑；治理沿用续线 9 已通过结果，本线未复验；生产 @mastra 尚未复验。
+
+本轮检索：`rg -n @mastra apps packages pnpm-lock.yaml --glob !**/*.md` 退出码 1，无命中（涵盖源码、package manifests、锁文件及测试）。已完成语义核对 2/147，剩余 145 项仍明确待审。33 文件回归尚未复跑；未声称切片验收完成。
