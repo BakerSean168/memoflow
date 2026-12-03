@@ -484,7 +484,7 @@ describe('DesktopNativePanelBridge', () => {
         }),
     ).not.toThrow();
   });
-  it('isolates external request editors without chat/run IDs and never sends external submit', async () => {
+  it('isolates external request editors without chat/run IDs and sends bound external submit', async () => {
     const webContents = Object.assign(new EventEmitter(), {
       send: vi.fn(),
       isDestroyed: () => false,
@@ -529,11 +529,18 @@ describe('DesktopNativePanelBridge', () => {
         sessionBinding: b.sessionBinding,
         command: { action: 'release' },
       });
-      const sent = webContents.send.mock.calls.length;
-      await expect(bridge.executeCommand(first, { action: 'submit' })).rejects.toThrow(
-        'cannot submit',
+      const pending = bridge.executeCommand(first, { action: 'submit', expectedRevision: 2 });
+      const request = webContents.send.mock.calls.at(-1)![1];
+      expect(request).toMatchObject({
+        clientId: first.connectionId,
+        sessionBinding: expect.any(String),
+        command: { action: 'submit', expectedRevision: 2 },
+      });
+      electronMock.handle.mock.calls.at(-1)![1](
+        { sender: webContents },
+        { requestId: request.requestId, ok: true },
       );
-      expect(webContents.send).toHaveBeenCalledTimes(sent);
+      await expect(pending).resolves.toMatchObject({ ok: true });
     } finally {
       bridge.dispose();
     }

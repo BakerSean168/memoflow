@@ -1594,7 +1594,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d7b104c384b991e4a3380a262c63a37aea1e352290f81245a0c4d88e824f8b33"
+      "sourceSha256": "abd52831f947b60f2ab5a8b37d114559a2770da58ac9d36ce097917de205567a"
     },
     {
       "path": "packages/goal-contracts/src/api/goal-label-projection-contract.spec.ts",

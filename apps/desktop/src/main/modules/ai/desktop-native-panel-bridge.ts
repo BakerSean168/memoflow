@@ -134,9 +134,6 @@ export class DesktopNativePanelBridge implements IDesktopNativePanelBridge {
       throw new Error('Active profile is locked, switched, or inactive');
     }
 
-    if (context.origin === 'client' && command.action === 'submit') {
-      throw new Error('External panel presentation cannot submit');
-    }
     if (context.signal.aborted || context.grantSignal.aborted) {
       throw new Error('Panel command was aborted');
     }
