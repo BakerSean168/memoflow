@@ -72,7 +72,13 @@ describe('notification semantic controls', () => {
 
     expect(action.element.tagName).toBe('BUTTON');
     expect(action.attributes('type')).toBe('button');
-    expect(action.attributes('aria-label')).toBe('Build finished');
+    expect(action.attributes('aria-label')).toBe('未读：Build finished');
+  });
+
+  it('uses the plain title for a read notification', () => {
+    const wrapper = mountItem({ isRead: true });
+    expect(wrapper.get('[data-testid="notification-item"]').attributes('aria-label')).toBe('Build finished');
+    wrapper.unmount();
   });
 
   it('only shows mark-read for unread information; read history keeps its time', async () => {
