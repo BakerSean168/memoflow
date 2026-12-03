@@ -31,7 +31,6 @@ export interface MessageStoreTables {
 import type {
   BatchMessage,
   BatchWriteResult,
-  AiThreadInsert,
   AiStoredThreadRow,
   AiStoredMessageRow,
   AiMessageStore,
