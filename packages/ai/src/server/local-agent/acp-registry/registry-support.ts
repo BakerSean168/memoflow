@@ -27,7 +27,17 @@ export interface AcpProviderMetadata {
 }
 
 /** Ordered by acceptance order in this slice; the runtime and registry both read it. */
-const PROVIDERS: Partial<Record<LocalAgentDriver, AcpProviderMetadata>> = {};
+const PROVIDERS: Partial<Record<LocalAgentDriver, AcpProviderMetadata>> = {
+  gemini: {
+    kind: 'gemini',
+    label: 'Gemini CLI',
+    command: 'gemini',
+    args: ['--acp'],
+    validatedVersion: '0.72.0',
+    license: 'Apache-2.0',
+    homepage: 'https://github.com/google-gemini/gemini-cli',
+  },
+};
 
 export function acpProviderMetadata(kind: LocalAgentDriver): AcpProviderMetadata | undefined {
   return PROVIDERS[kind];

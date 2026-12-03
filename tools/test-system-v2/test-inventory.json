@@ -4900,6 +4900,16 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13654,7 +13664,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 145
+      "fileCount": 146
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14204,7 +14214,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 145
+      "fileCount": 146
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14814,6 +14824,7 @@
       "packages/ai/src/server/infrastructure/security/provider-endpoint-policy.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-safe-fetch.spec.ts",
       "packages/ai/src/server/local-agent/acp-driver.spec.ts",
+      "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
       "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
       "packages/ai/src/server/local-agent/acp/elicitation-form.spec.ts",
       "packages/ai/src/server/local-agent/acp/session-config.spec.ts",
@@ -15299,7 +15310,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1264,
+    "unit": 1265,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,
