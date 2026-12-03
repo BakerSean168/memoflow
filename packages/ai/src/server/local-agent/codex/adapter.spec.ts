@@ -33,7 +33,8 @@ function boundAdapter() {
 function approvalFrame(
   method = 'item/commandExecution/requestApproval',
   id: string | number = 900,
-): Parameters<CodexProtocolAdapter['handleRequest']>[0] {  return {
+): Parameters<CodexProtocolAdapter['handleRequest']>[0] {
+  return {
     id,
     method,
     params: {
@@ -88,8 +89,9 @@ describe('Codex protocol adapter approvals (D4)', () => {
     if (request.type !== 'request' || request.request.type !== 'permission')
       throw new Error('expected permission request');
     expect(request.request.operation).toBe('edit');
-    expect(adapter.respond(request.request.requestId, { type: 'permission', decision: 'decline' }))
-      .toBe(true);
+    expect(
+      adapter.respond(request.request.requestId, { type: 'permission', decision: 'decline' }),
+    ).toBe(true);
     expect(port.responses).toEqual([{ id: 901, value: { decision: 'decline' } }]);
 
     adapter.handleNotification(
@@ -188,7 +190,8 @@ describe('Codex protocol adapter model options (D6)', () => {
   });
 });
 
-describe('Codex protocol adapter user input (D5)', () => {  it('maps multiple questions, options and free text without faking a tool approval', () => {
+describe('Codex protocol adapter user input (D5)', () => {
+  it('maps multiple questions, options and free text without faking a tool approval', () => {
     const { port, adapter } = boundAdapter();
     const events: NativeAgentEvent[] = [];
     adapter.handleRequest(

@@ -4,7 +4,10 @@ import type {
   LocalAgentConnection,
   LocalAgentModel,
 } from '@memoflow/ai-contracts';
-import { LocalAgentAccountSummarySchema, LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
+import {
+  LocalAgentAccountSummarySchema,
+  LocalAgentModelOptionValueSchema,
+} from '@memoflow/ai-contracts';
 import {
   NativeRpcTransport,
   type NativeProcessOptions,

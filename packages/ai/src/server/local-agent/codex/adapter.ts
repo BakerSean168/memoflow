@@ -440,10 +440,7 @@ export class CodexProtocolAdapter {
     emit({ type: 'request', request });
   }
 
-  respond(
-    requestId: string,
-    response: LocalAgentRequestResponse['response'],
-  ): boolean {
+  respond(requestId: string, response: LocalAgentRequestResponse['response']): boolean {
     const pending = this.requests.get(requestId);
     if (!pending || pending.answered || this.cancelled) return false;
     const request = pending.request;
