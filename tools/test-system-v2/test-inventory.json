@@ -5720,6 +5720,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/layouts/shell/__stories__/app-shell-panorama.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/layouts/shell/business-surface-control.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -10446,6 +10456,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/schedule-ui/src/composables/useCalendarView.read-state.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/schedule-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/schedule-ui/src/composables/useCalendarView.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13723,7 +13741,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 93
+      "fileCount": 94
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -14273,7 +14291,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 93
+      "fileCount": 94
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14560,7 +14578,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 13
+      "fileCount": 14
     },
     {
       "id": "packages/schedule/vitest.config.ts",
@@ -14954,6 +14972,7 @@
       "packages/app-vue/src/layouts/shell/SyncStatusIndicator.spec.ts",
       "packages/app-vue/src/layouts/shell/TodayOverviewPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
+      "packages/app-vue/src/layouts/shell/__stories__/app-shell-panorama.spec.ts",
       "packages/app-vue/src/layouts/shell/business-surface-control.spec.ts",
       "packages/app-vue/src/layouts/shell/clamp-dual.surface.spec.ts",
       "packages/app-vue/src/layouts/shell/conversation-selection.spec.ts",
@@ -15364,7 +15383,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1271,
+    "unit": 1273,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,
