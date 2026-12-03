@@ -102,12 +102,6 @@
       "reason": "Window chrome (history navigation, sidebar/panel toggles, native window controls) is implemented here."
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/previews/GoalCapsulePreview.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Preview list rows are the navigation surface of the goal capsule."
-    },
-    {
       "path": "packages/app-vue/src/layouts/shell/previews/ScheduleCapsulePreview.vue",
       "native": ["button"],
       "category": "custom-control",
