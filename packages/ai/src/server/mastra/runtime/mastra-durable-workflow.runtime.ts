@@ -376,6 +376,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     request: AIWorkflowResumeClientRequest;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const before = await this.get({
       identityId: input.context.identityId,
       runId: input.request.runId,
@@ -470,6 +474,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     request: AIWorkflowResumeClientRequest;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const before = await this.get({
       identityId: input.context.identityId,
       runId: input.request.runId,
@@ -557,6 +565,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     command?: AIWorkflowResumeClientRequest['command'];
     external: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const store = await this.workflowStore();
     const row = await store.getWorkflowRunById({
       workflowName: TASK_CREATE_WORKFLOW_ID,

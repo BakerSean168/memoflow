@@ -384,6 +384,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     request: AIWorkflowResumeClientRequest;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     if (!this.deps.knowledgeCaptureMutationPort) {
       const existing = await this.durableWorkflows.get({
@@ -412,6 +416,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     request: AIWorkflowResumeClientRequest;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     if (!this.deps.knowledgeCaptureMutationPort) {
       const existing = await this.durableWorkflows.get({
@@ -432,6 +440,10 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
   async recoverTask(
     input: Parameters<MastraDurableWorkflowRuntime['recoverTask']>[0],
   ): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     await this.init();
     return this.durableWorkflows.recoverTask(input);
   }
