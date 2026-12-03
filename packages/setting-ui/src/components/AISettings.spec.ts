@@ -4,7 +4,10 @@ import { join } from 'node:path';
 // Test-only seam: the AI feature's native-agent fixture stands in for the real
 // transport. Production sources in this package never import the AI scope.
 // eslint-disable-next-line @nx/enforce-module-boundaries
-import { createNativeAgentFlowFixture, type NativeProbeFailure } from '@memoflow/ai/testing';
+import {
+  createNativeAgentFlowFixture,
+  type NativeProbeFailure,
+} from '../../../ai/src/testing/native-agent-flow';
 import { ref } from 'vue';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
