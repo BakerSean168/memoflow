@@ -95,7 +95,7 @@ describe('GoalCapsulePreview', () => {
     await nextTick();
     expect(ensureGoalSummary).toHaveBeenCalled();
     expect(wrapper.find('[data-testid="goal-capsule-list"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="goal-capsule-count"]').text()).toBe('2');
+    expect(wrapper.get('[data-testid="goal-capsule-count"]').text()).toBe('活跃 2');
     expect(wrapper.find('[data-testid="goal-capsule-item-g1"]').exists()).toBe(true);
     expect(
       wrapper.findAll('[data-testid^="goal-capsule-item-"]')[0]?.attributes('data-testid'),
