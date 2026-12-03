@@ -209,27 +209,105 @@ describe('ScheduledInvocationSchedulingAdapter', () => {
     expect(fixture.current()[0]?.status).toBe('dead_letter');
   });
 
-  it('still rejects reuse of an execution-terminal stable scheduling identity with changed semantics', async () => {
+  it('reissues a new occurrence key when a terminal elapsed intent changed', async () => {
+    const owner = { identityId: 'identity-1', type: 'routine.routine', id: 'routine-1' };
+    const occurrenceKey = 'routine:routine-1:elapsed:activation-1799990000000:2';
+    const original = makeIntent(owner, {
+      schedulingKey: buildSchedulingKey('routine.elapsed', owner.id, occurrenceKey),
+      handlerKey: 'routine.elapsed.fire',
+      payload: { routineId: owner.id, occurrenceKey, scheduledFor: 1_800_000_060_000 },
+    });
+    const changed = makeIntent(owner, {
+      schedulingKey: original.schedulingKey,
+      handlerKey: 'routine.elapsed.fire',
+      payload: original.payload,
+      sourceRevision: 2,
+    });
+    const fixture = createRepository([materialize(owner, original, 'dead_letter')]);
+    const port = createScheduledInvocationSchedulingPort(fixture.repository, {
+      now: () => 1_800_000_003_000,
+      operationIdFactory: () => 'operation:terminal-reissue',
+    });
+
+    const receipt = await port.reconcile(owner, [changed]);
+
+    expect(receipt).toMatchObject({
+      status: 'succeeded',
+      desiredCount: 1,
+      createdCount: 1,
+      updatedCount: 0,
+      unchangedCount: 0,
+    });
+    const [terminal, reissued] = fixture.current();
+    expect(terminal).toMatchObject({
+      schedulingKey: original.schedulingKey,
+      status: 'dead_letter',
+      sourceRevision: 1,
+    });
+    expect(reissued?.schedulingKey).not.toBe(original.schedulingKey);
+    expect(reissued).toMatchObject({
+      status: 'pending',
+      handlerKey: 'routine.elapsed.fire',
+      payload: original.payload,
+      sourceRevision: 2,
+    });
+  });
+
+  it('does not duplicate a reissued occurrence key across repeated sweeps', async () => {
+    const owner = { identityId: 'identity-1', type: 'routine.routine', id: 'routine-1' };
+    const occurrenceKey = 'routine:routine-1:elapsed:activation-1799990000000:1';
+    const original = makeIntent(owner, {
+      schedulingKey: buildSchedulingKey('routine.elapsed', owner.id, occurrenceKey),
+      handlerKey: 'routine.elapsed.fire',
+      payload: { routineId: owner.id, occurrenceKey, scheduledFor: 1_800_000_060_000 },
+    });
+    const changed = makeIntent(owner, {
+      schedulingKey: original.schedulingKey,
+      handlerKey: 'routine.elapsed.fire',
+      payload: original.payload,
+      sourceRevision: 2,
+    });
+    const fixture = createRepository([materialize(owner, original, 'dead_letter')]);
+    const port = createScheduledInvocationSchedulingPort(fixture.repository, {
+      now: () => 1_800_000_003_000,
+      operationIdFactory: () => 'operation:terminal-reissue-idempotent',
+    });
+
+    await port.reconcile(owner, [changed]);
+    const second = await port.reconcile(owner, [changed]);
+
+    expect(second).toMatchObject({
+      status: 'succeeded',
+      createdCount: 0,
+      updatedCount: 0,
+      unchangedCount: 1,
+    });
+    expect(fixture.current()).toHaveLength(2);
+    expect(fixture.current()[0]).toMatchObject({
+      schedulingKey: original.schedulingKey,
+      status: 'dead_letter',
+    });
+    expect(fixture.current()[1]?.status).toBe('pending');
+  });
+
+  it('reissues a changed execution-terminal stable identity instead of failing repair', async () => {
     const owner = { identityId: 'identity-1', type: 'routine.routine', id: 'routine-1' };
     const original = makeIntent(owner);
     const changed = makeIntent(owner, { sourceRevision: 2 });
     const fixture = createRepository([materialize(owner, original, 'succeeded')]);
     const port = createScheduledInvocationSchedulingPort(fixture.repository, {
       now: () => 1_800_000_003_000,
-      operationIdFactory: () => 'operation:terminal-collision',
+      operationIdFactory: () => 'operation:terminal-reissue-succeeded',
     });
 
-    await expect(port.reconcile(owner, [changed])).rejects.toMatchObject({
-      name: SchedulingReconcileError.name,
-      receipt: {
-        status: 'failed',
-        failure: { code: 'PERSISTED_KEY_COLLISION', retryable: false },
-      },
-    });
+    const receipt = await port.reconcile(owner, [changed]);
+
+    expect(receipt).toMatchObject({ status: 'succeeded', createdCount: 1 });
     expect(fixture.current()[0]?.status).toBe('succeeded');
+    expect(fixture.current()[1]).toMatchObject({ status: 'pending', sourceRevision: 2 });
   });
 
-  it('still rejects a real revision change when the persisted revision is a string', async () => {
+  it('reissues a real revision change when the persisted revision is a string', async () => {
     const owner = { identityId: 'identity-1', type: 'routine.routine', id: 'routine-1' };
     const stored = makeIntent(owner, { sourceRevision: '1' });
     const changed = makeIntent(owner, { sourceRevision: 2 });
@@ -239,14 +317,11 @@ describe('ScheduledInvocationSchedulingAdapter', () => {
       operationIdFactory: () => 'operation:terminal-serialized-revision-changed',
     });
 
-    await expect(port.reconcile(owner, [changed])).rejects.toMatchObject({
-      name: SchedulingReconcileError.name,
-      receipt: {
-        status: 'failed',
-        failure: { code: 'PERSISTED_KEY_COLLISION', retryable: false },
-      },
-    });
+    const receipt = await port.reconcile(owner, [changed]);
+
+    expect(receipt).toMatchObject({ status: 'succeeded', createdCount: 1 });
     expect(fixture.current()[0]?.status).toBe('succeeded');
+    expect(fixture.current()[1]).toMatchObject({ status: 'pending', sourceRevision: 2 });
   });
 
   it('stamps the default cloud execution domain once and never flaps on re-reconcile', async () => {

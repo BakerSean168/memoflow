@@ -54,6 +54,8 @@ watch(openMode, (mode) => {
 const open = computed(() => openMode.value !== 'closed');
 const previewWidthClass = computed(() => {
   if (props.previewSize === 'compact') return 'w-72';
+  if (['goal', 'routine'].includes(props.id)) return 'w-[448px]';
+  if (['task', 'note'].includes(props.id)) return 'w-[480px]';
   if (props.previewSize === 'wide') return 'w-[24rem]';
   return 'w-[22rem]';
 });
@@ -214,7 +216,16 @@ onBeforeUnmount(() => {
 
     <PopoverContent
       class="z-50 max-w-[calc(100vw-1rem)] rounded-xl border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-overlay))] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.28),0_2px_8px_rgba(0,0,0,0.18)]"
-      :class="previewWidthClass"
+      :class="[previewWidthClass, ['goal', 'task', 'routine', 'note'].includes(id) && 'p-4']"
+      :style="
+        ['goal', 'task', 'routine', 'note'].includes(id)
+          ? {
+              maxHeight: 'calc(var(--reka-popover-content-available-height, 100vh) - 8px)',
+              overflow: 'hidden',
+            }
+          : undefined
+      "
+      :collision-padding="8"
       align="start"
       :side-offset="8"
       :data-capsule-preview-content="id"

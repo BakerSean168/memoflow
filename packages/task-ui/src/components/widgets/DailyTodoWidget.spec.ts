@@ -119,7 +119,7 @@ describe('DailyTodoWidget', () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain('0/1');
+    expect(wrapper.text()).toContain('完成 0 / 可执行 1');
     expectProgress(wrapper.get('[data-testid="task-quick-progress"]'), 0);
 
     await wrapper.get('button[aria-label="task.action.complete"]').trigger('click');
@@ -129,7 +129,7 @@ describe('DailyTodoWidget', () => {
     expect(wrapper.emitted('completed')).toEqual([
       [expect.objectContaining({ id: 'TaskOccurrenceId_today', status: 'Completed' })],
     ]);
-    expect(wrapper.text()).toContain('1/1');
+    expect(wrapper.text()).toContain('完成 1 / 可执行 1');
     expectProgress(wrapper.get('[data-testid="task-quick-progress"]'), 100);
     const undoButton = wrapper.get('button[aria-label="task.action.undoComplete"]');
     expect(undoButton.attributes('disabled')).toBeUndefined();
@@ -138,7 +138,7 @@ describe('DailyTodoWidget', () => {
     await flushPromises();
 
     expect(uncompleteOccurrence).toHaveBeenCalledWith('TaskOccurrenceId_today');
-    expect(wrapper.text()).toContain('0/1');
+    expect(wrapper.text()).toContain('完成 0 / 可执行 1');
     expectProgress(wrapper.get('[data-testid="task-quick-progress"]'), 0);
   });
 

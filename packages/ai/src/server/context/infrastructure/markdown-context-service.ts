@@ -51,6 +51,8 @@ export class MarkdownContextService implements PlatformContextService {
       .executeMultiple(`CREATE TABLE IF NOT EXISTS ai_context_datasets (id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS ai_context_documents (path TEXT PRIMARY KEY, dataset TEXT, object_type TEXT, layer TEXT, revision TEXT);
       CREATE TABLE IF NOT EXISTS ai_context_chunks (path TEXT, ordinal INTEGER, content TEXT, payload TEXT, PRIMARY KEY(path, ordinal));`);
+    // The index is disposable, so reconcile it with Markdown on every start.
+    await this.rebuild();
   }
   close() {
     this.db.close();
@@ -138,6 +140,42 @@ export class MarkdownContextService implements PlatformContextService {
     }
     return result.sort();
   }
+  private indexStatements(path: string, d: ContextDocument, source: string) {
+    const statements: { sql: string; args: (string | number)[] }[] = [
+      { sql: 'DELETE FROM ai_context_chunks WHERE path = ?', args: [path] },
+      { sql: 'INSERT OR IGNORE INTO ai_context_datasets VALUES (?)', args: [d.datasetId] },
+      {
+        sql: 'INSERT OR REPLACE INTO ai_context_documents VALUES (?,?,?,?,?)',
+        args: [path, d.datasetId, d.objectType, d.layer, d.revision],
+      },
+    ];
+    chunkMarkdown(path, source, d.revision).forEach((c, i) =>
+      statements.push({
+        sql: 'INSERT INTO ai_context_chunks VALUES (?,?,?,?)',
+        args: [path, i, c.content, JSON.stringify(c)],
+      }),
+    );
+    return statements;
+  }
+  private async indexDocument(path: string, d: ContextDocument, source: string) {
+    await this.db.batch(this.indexStatements(path, d, source), 'write');
+  }
+  private async removeDocument(path: string, datasetId: string) {
+    const remaining = await this.db.execute({
+      sql: 'SELECT 1 FROM ai_context_documents WHERE dataset = ? AND path <> ? LIMIT 1',
+      args: [datasetId, path],
+    });
+    await this.db.batch(
+      [
+        { sql: 'DELETE FROM ai_context_chunks WHERE path = ?', args: [path] },
+        { sql: 'DELETE FROM ai_context_documents WHERE path = ?', args: [path] },
+        ...(remaining.rows.length
+          ? []
+          : [{ sql: 'DELETE FROM ai_context_datasets WHERE id = ?', args: [datasetId] }]),
+      ],
+      'write',
+    );
+  }
   private async rebuild() {
     const statements: { sql: string; args: (string | number)[] }[] = [
       { sql: 'DELETE FROM ai_context_chunks', args: [] },
@@ -146,21 +184,7 @@ export class MarkdownContextService implements PlatformContextService {
     ];
     for (const path of await this.files()) {
       const item = await this.read(path);
-      if (!item) continue;
-      const { d, source } = item;
-      statements.push(
-        { sql: 'INSERT OR IGNORE INTO ai_context_datasets VALUES (?)', args: [d.datasetId] },
-        {
-          sql: 'INSERT INTO ai_context_documents VALUES (?,?,?,?,?)',
-          args: [path, d.datasetId, d.objectType, d.layer, d.revision],
-        },
-      );
-      chunkMarkdown(path, source, d.revision).forEach((c, i) =>
-        statements.push({
-          sql: 'INSERT INTO ai_context_chunks VALUES (?,?,?,?)',
-          args: [path, i, c.content, JSON.stringify(c)],
-        }),
-      );
+      if (item) statements.push(...this.indexStatements(path, item.d, item.source));
     }
     await this.db.batch(statements, 'write');
   }
@@ -195,8 +219,9 @@ export class MarkdownContextService implements PlatformContextService {
       } finally {
         await fs.rm(temp, { force: true });
       }
-      await this.rebuild();
-      return (await this.read(path))!.d;
+      const saved = (await this.read(path))!;
+      await this.indexDocument(path, saved.d, saved.source);
+      return saved.d;
     });
   }
   async edit(path: string, chunk: ContextChunk, content: string) {
@@ -219,9 +244,10 @@ export class MarkdownContextService implements PlatformContextService {
   async delete(path: string, expectedRevision: string) {
     await this.ready;
     return this.serial(async () => {
-      if ((await this.read(path))?.d.revision !== expectedRevision) throw new Error('CONFLICT');
+      const item = await this.read(path);
+      if (item?.d.revision !== expectedRevision) throw new Error('CONFLICT');
       await fs.unlink(await this.safe(path));
-      await this.rebuild();
+      await this.removeDocument(path, item.d.datasetId);
     });
   }
   async list(filter: ContextFilter) {
@@ -236,7 +262,7 @@ export class MarkdownContextService implements PlatformContextService {
     );
   }
   async search(query: string, filter: ContextFilter, limit = 20): Promise<ContextChunk[]> {
-    await this.rebuildIndex();
+    await this.ready;
     const rows = await this.db.execute({
       sql: `SELECT c.payload FROM ai_context_chunks c JOIN ai_context_documents d ON c.path=d.path WHERE d.dataset=? AND (? IS NULL OR d.object_type=?) AND (? IS NULL OR d.layer=?) ORDER BY c.path,c.ordinal`,
       args: [

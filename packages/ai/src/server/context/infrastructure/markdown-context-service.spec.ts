@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect } from 'vitest';
@@ -83,6 +83,124 @@ it('persists both layers across restart and counts every block beyond the search
     await expect(service.delete(hits[0].path, 'stale')).rejects.toThrow('CONFLICT');
   } finally {
     service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('isolates datasets, applies filters, and rejects escaped paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-isolation-'));
+  const files = join(root, 'files');
+  const outside = join(root, 'outside');
+  await mkdir(outside, { recursive: true });
+  const service = new MarkdownContextService(files, `file:${join(root, 'index.db')}`);
+  try {
+    const document = {
+      objectType: 'assessment',
+      objectId: 'one',
+      layer: 'daily' as const,
+      status: 'confirmed',
+      sourceRef: 'assessment:one',
+      observedAt: '2026-12-03',
+      content: '# Body\n膝盖 疼',
+    };
+    const alpha = await service.write({
+      document: { ...document, datasetId: 'alpha' },
+      expectedRevision: null,
+    });
+    await service.write({
+      document: { ...document, datasetId: 'beta' },
+      expectedRevision: null,
+    });
+    const hits = await service.search('膝盖', { datasetId: 'alpha' });
+    expect(hits).toHaveLength(1);
+    expect(hits[0].path.startsWith('alpha/')).toBe(true);
+    expect(await service.search('膝盖', { datasetId: 'beta' })).toHaveLength(1);
+    expect(await service.search('膝盖', { datasetId: 'alpha', layer: 'digest' })).toEqual([]);
+    expect(await service.search('膝盖', { datasetId: 'alpha', objectType: 'note' })).toEqual([]);
+    await expect(service.get('/etc/passwd')).rejects.toThrow('INVALID_PATH');
+    await expect(service.get('alpha/daily/../../index.db')).rejects.toThrow('INVALID_PATH');
+    await service.delete(hits[0].path, alpha.revision);
+    expect(await service.search('膝盖', { datasetId: 'alpha' })).toEqual([]);
+    expect(await service.stat({ datasetId: 'alpha' })).toEqual({ documents: 0, chunks: 0 });
+    await symlink(outside, join(files, 'escape'));
+    await expect(service.get('escape/daily/one.md')).rejects.toThrow('INVALID_PATH');
+    await expect(
+      service.write({ document: { ...document, datasetId: 'escape' }, expectedRevision: null }),
+    ).rejects.toThrow('INVALID_PATH');
+  } finally {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps chunk line ranges aligned with the source and survives a full rebuild', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-lines-'));
+  const files = join(root, 'files');
+  const service = new MarkdownContextService(files, `file:${join(root, 'index.db')}`);
+  try {
+    const document = {
+      datasetId: 'lines',
+      objectType: 'note',
+      objectId: 'one',
+      layer: 'daily' as const,
+      status: 'confirmed',
+      sourceRef: 'note:one',
+      observedAt: '2026-12-03',
+      content: '# Top\nintro knee\n\n## Training\nknee detail\nmore',
+    };
+    const saved = await service.write({ document, expectedRevision: null });
+    const [hit] = await service.search('detail', { datasetId: 'lines' });
+    expect(hit.headingPath).toEqual(['Top', 'Training']);
+    expect(hit.revision).toBe(saved.revision);
+    // Line numbers count the serialized frontmatter, so they index the file itself.
+    expect(hit.lineStart).toBeGreaterThan(3);
+    const lines = (await readFile(join(files, hit.path), 'utf8')).split('\n');
+    expect(lines.slice(hit.lineStart - 1, hit.lineEnd).join('\n')).toBe(hit.content);
+    await service.rebuildIndex();
+    const [rebuilt] = await service.search('detail', { datasetId: 'lines' });
+    expect(rebuilt).toMatchObject({
+      path: hit.path,
+      lineStart: hit.lineStart,
+      lineEnd: hit.lineEnd,
+      content: hit.content,
+      revision: hit.revision,
+    });
+  } finally {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('reconciles a stale index with Markdown on restart after an interrupted delete', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-reconcile-'));
+  const files = join(root, 'files');
+  const index = `file:${join(root, 'index.db')}`;
+  const service = new MarkdownContextService(files, index);
+  let reopened: MarkdownContextService | undefined;
+  try {
+    await service.write({
+      document: {
+        datasetId: 'crash',
+        objectType: 'note',
+        objectId: 'one',
+        layer: 'daily',
+        status: 'confirmed',
+        sourceRef: 'note:one',
+        observedAt: '2026-12-03',
+        content: '# Crash\n膝盖 旧块',
+      },
+      expectedRevision: null,
+    });
+    const [hit] = await service.search('旧块', { datasetId: 'crash' });
+    // Simulate a crash between unlinking Markdown and updating the index.
+    await unlink(join(files, hit.path));
+    service.close();
+    reopened = new MarkdownContextService(files, index);
+    expect(await reopened.search('旧块', { datasetId: 'crash' })).toEqual([]);
+    expect(await reopened.stat({ datasetId: 'crash' })).toEqual({ documents: 0, chunks: 0 });
+  } finally {
+    service.close();
+    reopened?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
