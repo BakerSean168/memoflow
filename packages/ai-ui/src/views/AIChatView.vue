@@ -273,6 +273,7 @@
               @cancel-remaining="cancelRemainingGoalExecution"
             />
             <AITaskWorkflowPanel
+              :owner-draft-tools="localAssistant.ownerDraftTools.value"
               :tool-mode="toolMode"
               :task-workflow-run="taskWorkflowRun"
               :busy="taskAgentResuming"
