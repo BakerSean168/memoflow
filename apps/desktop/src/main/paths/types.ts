@@ -41,6 +41,10 @@ export interface ProfilePathResolver {
   readonly localVaultWriteLedgerPath: string;
   readonly localVaultNoteCollectionSettingsPath: string;
   readonly knowledgeRepositoryAutoSyncStatePath: string;
+  /** Profile-private plugin data root; one directory per installed plugin. */
+  readonly pluginDataRoot: string;
+  /** Device-level cache of verified plugin code, shared across Profiles. */
+  readonly pluginCodeRoot: string;
   readonly uiDir: string;
   readonly mainWindowStatePath: string;
 }

@@ -90,6 +90,8 @@ describe('storage path derivation', () => {
         data,
         'storage/knowledge-repository-auto-sync.json',
       ),
+      pluginDataRoot: path.join(data, 'storage/plugins'),
+      pluginCodeRoot: path.join(roots.dataRoot, 'plugins/code'),
       uiDir: ui,
       mainWindowStatePath: path.join(ui, 'main-window-state.json'),
     });

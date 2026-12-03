@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PluginManifestSchema } from '@memoflow/plugin-contracts';
 
 /**
  * Goal desktop runtime composer surface.
@@ -144,5 +145,161 @@ describe('plugin business capability consumer', () => {
     expect(() => new BusinessCapabilityCatalog([...catalog.list(), catalog.list()[0]!])).toThrow(
       expect.objectContaining({ code: 'DUPLICATE_CAPABILITY' }),
     );
+  });
+});
+
+describe('plugin runtime package and tool boundaries', () => {
+  async function fixture() {
+    return PluginManifestSchema.parse({
+      manifestVersion: 1,
+      id: 'demo.body',
+      version: '1.0.0',
+      publisher: { id: 'demo' },
+      engines: { memoflowPluginApi: '^1.0.0' },
+      platforms: ['desktop'],
+      artifacts: ['ui/index.html', 'context/schema.json'],
+      ui: { entry: 'ui/index.html', bridge: 1 },
+      capabilities: { imports: [], exports: ['plugin.demo.body.summary'] },
+      context: { datasets: [] },
+      contributes: {},
+    });
+  }
+  it('validates version and every package checksum, and accepts repository shorthand', async () => {
+    const { createHash } = await import('node:crypto');
+    const { parsePluginSource, validatePluginPackage } =
+      await import('../plugins/plugin-installer');
+    expect(parsePluginSource('https://github.com/demo/body.git@1.0.0')).toMatchObject({
+      owner: 'demo',
+      repo: 'body',
+      tag: '1.0.0',
+    });
+    expect(parsePluginSource('demo/body')).toMatchObject({ tag: undefined });
+    expect(() => parsePluginSource('https://evil.example/demo/body')).toThrow('INVALID_SOURCE');
+    const manifest = await fixture();
+    const files = new Map([
+      ['manifest.json', Buffer.from(JSON.stringify(manifest))],
+      ['ui/index.html', Buffer.from('hello')],
+      ['context/schema.json', Buffer.from('{}')],
+    ]);
+    const checksums = Object.fromEntries(
+      [...files].map(([path, bytes]) => [
+        path,
+        { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length },
+      ]),
+    );
+    files.set('checksums.json', Buffer.from(JSON.stringify(checksums)));
+    expect(validatePluginPackage(files, '1.0.0').id).toBe('demo.body');
+    expect(() => validatePluginPackage(files, '2.0.0')).toThrow('VERSION_MISMATCH');
+    files.set('ui/index.html', Buffer.from('tampered'));
+    expect(() => validatePluginPackage(files, '1.0.0')).toThrow('CHECKSUM_MISMATCH');
+  });
+  it('prefixes tool names, rejects collisions and limits, removes tools on disable', async () => {
+    const { z } = await import('zod');
+    const { PluginToolRegistry } = await import('../plugins/plugin-tool-registry');
+    const registry = new PluginToolRegistry();
+    const manifest = await fixture();
+    const tool = {
+      name: 'plugin.demo.body.summary',
+      description: 'summary',
+      inputSchema: z.object({}),
+      outputSchema: z.object({}),
+      effect: 'read' as const,
+      requiredScope: 'knowledge:read',
+      timeoutMs: 1000,
+      idempotency: 'none' as const,
+      execute: async () => ({}),
+    };
+    registry.register(manifest, 1, () => 1, [tool]);
+    expect(registry.list()).toEqual(['plugin_demo_body_summary']);
+    expect(() => registry.register(manifest, 1, () => 1, [tool])).toThrow('DUPLICATE_TOOL');
+    expect(() => registry.register(manifest, 1, () => 1, Array(11).fill(tool))).toThrow(
+      'TOOL_LIMIT',
+    );
+    expect(() =>
+      new PluginToolRegistry().register(manifest, 1, () => 1, [{ ...tool, name: 'other_tool' }]),
+    ).toThrow('NOT_DECLARED');
+    registry.unregister('demo.body');
+    expect(registry.list()).toEqual([]);
+  });
+});
+
+describe('plugin lifecycle teardown', () => {
+  it('revokes tools and releases providers on disable while retaining installation and data', async () => {
+    const { PluginRuntimeSupervisor } = await import('../plugins/plugin-runtime-supervisor');
+    const { PluginRegistry } = await import('../plugins/plugin-registry');
+    const { PluginToolRegistry } = await import('../plugins/plugin-tool-registry');
+    const { PluginInstaller } = await import('../plugins/plugin-installer');
+    const { vi } = await import('vitest');
+    const db = {
+      execute: vi.fn(async () => ({})),
+      writeTransaction: vi.fn(async (work: (tx: unknown) => unknown) => work(db)),
+    };
+    const registry = new PluginRegistry(db as never);
+    const tools = new PluginToolRegistry();
+    const dispose = vi.fn(async () => {});
+    const host = {
+      start: async () => ({ tools: [], dispose }),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      new PluginInstaller('/unused'),
+      host,
+    );
+    const record = {
+      manifest: { id: 'demo.body', context: { datasets: [] }, capabilities: { exports: [] } },
+      state: 'disabled',
+      generation: 1,
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/unused/demo.body/1.0.0',
+    };
+    registry.installations.set('demo.body', record as never);
+    await supervisor.enable('demo.body');
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+    await supervisor.disable('demo.body');
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(registry.installations.get('demo.body')?.state).toBe('disabled');
+    expect(host.deleteData).not.toHaveBeenCalled();
+    expect(host.removeCode).not.toHaveBeenCalled();
+    await supervisor.uninstall('demo.body');
+    expect(host.removeCode).toHaveBeenCalledOnce();
+    expect(registry.installations.has('demo.body')).toBe(false);
+    expect(host.deleteData).not.toHaveBeenCalled();
+    await supervisor.deleteData('demo.body');
+    expect(host.deleteData).toHaveBeenCalledOnce();
+  });
+});
+
+describe('plugin archive extraction', () => {
+  it('accepts a snapshot root and rejects traversal, symlinks and corrupt tar headers', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const { unpackPluginArchive } = await import('../plugins/plugin-installer');
+    function archive(name: string, type = '0') {
+      const header = Buffer.alloc(512);
+      header.write(name, 0, 100, 'utf8');
+      header.write('00000000002\0', 124, 12, 'ascii');
+      header.fill(32, 148, 156);
+      header.write(type, 156, 1, 'ascii');
+      const sum = header.reduce((total, byte) => total + byte, 0);
+      header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
+      return gzipSync(
+        Buffer.concat([header, Buffer.from('{}'), Buffer.alloc(510), Buffer.alloc(1024)]),
+      );
+    }
+    expect(
+      unpackPluginArchive(archive('demo-body/manifest.json')).get('manifest.json')?.toString(),
+    ).toBe('{}');
+    expect(() => unpackPluginArchive(archive('../manifest.json'))).toThrow('INVALID_PATH');
+    expect(() => unpackPluginArchive(archive('/manifest.json'))).toThrow('INVALID_PATH');
+    expect(() => unpackPluginArchive(archive('manifest.json', '2'))).toThrow(
+      'UNSUPPORTED_ARCHIVE_ENTRY',
+    );
+    const { gunzipSync } = await import('node:zlib');
+    const corrupted = gunzipSync(archive('manifest.json'));
+    corrupted[0]++;
+    expect(() => unpackPluginArchive(gzipSync(corrupted))).toThrow('INVALID_ARCHIVE');
   });
 });

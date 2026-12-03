@@ -1792,6 +1792,38 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-installer.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/plugin-lifecycle.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/plugin-mcp-aggregation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/plugin-runtime-composition.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/profile/DesktopProfileRuntimeManager.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14147,7 +14179,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 113
+      "fileCount": 117
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15321,7 +15353,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1266,
+    "unit": 1270,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

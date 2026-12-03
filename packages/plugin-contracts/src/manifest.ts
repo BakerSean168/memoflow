@@ -1,0 +1,77 @@
+import { z } from 'zod';
+
+export const PluginIdSchema = z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
+const relativePath = z
+  .string()
+  .min(1)
+  .refine(
+    (path) =>
+      !path.startsWith('/') &&
+      !path.includes('\\') &&
+      path.split('/').every((part) => part !== '..' && part !== '.' && part.length > 0),
+    'Expected a safe package-relative path',
+  );
+const version = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+
+/** Versioned package metadata. Imports describe intent, never host authorization. */
+export const PluginManifestSchema = z
+  .object({
+    manifestVersion: z.literal(1),
+    id: PluginIdSchema,
+    version,
+    publisher: z.object({ id: z.string().min(1), publicKey: z.string().optional() }).strict(),
+    engines: z.object({ memoflowPluginApi: z.string().min(1) }).strict(),
+    platforms: z.tuple([z.literal('desktop')]),
+    activation: z.enum(['manual', 'startup']).default('manual'),
+    artifacts: z.array(relativePath).min(1),
+    ui: z.object({ entry: relativePath, bridge: z.literal(1) }).strict(),
+    capabilities: z
+      .object({ imports: z.array(z.string().min(1)), exports: z.array(z.string().min(1)) })
+      .strict(),
+    context: z
+      .object({
+        datasets: z.array(
+          z
+            .object({
+              id: z.string().min(1),
+              schemaVersion: z.number().int().positive(),
+              objectTypes: z.array(z.string().min(1)).min(1),
+              layers: z.array(z.enum(['daily', 'digest'])).min(1),
+              retention: z.record(z.string(), z.unknown()),
+              sensitivity: z.string().min(1),
+              writePolicy: z.literal('user_confirmed'),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+    contributes: z
+      .object({
+        pages: z.array(z.record(z.string(), z.unknown())).default([]),
+        cards: z.array(z.record(z.string(), z.unknown())).default([]),
+      })
+      .strict(),
+    settingsSchema: z.record(z.string(), z.unknown()).default({}),
+    network: z.array(z.string().url()).default([]),
+  })
+  .strict()
+  .superRefine((manifest, ctx) => {
+    if (!manifest.id.startsWith(manifest.publisher.id + '.'))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['publisher'],
+        message: 'Publisher must own the plugin namespace',
+      });
+    const ids = manifest.context.datasets.map((dataset) => dataset.id);
+    if (new Set(ids).size !== ids.length)
+      ctx.addIssue({ code: 'custom', path: ['context'], message: 'Duplicate dataset' });
+  });
+export type PluginManifest = z.infer<typeof PluginManifestSchema>;
+
+export const PluginChecksumsSchema = z.record(
+  relativePath,
+  z
+    .object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), size: z.number().int().nonnegative() })
+    .strict(),
+);
+export type PluginChecksums = z.infer<typeof PluginChecksumsSchema>;
