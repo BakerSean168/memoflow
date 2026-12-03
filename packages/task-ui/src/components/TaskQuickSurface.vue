@@ -101,6 +101,14 @@ async function createQuickTask() {
   <CapsulePreviewShell max-height="32rem" data-testid="task-quick-preview">
     <CapsulePreviewHeader :title="title" :subtitle="subtitle">
       <template #actions>
+        <Button
+          v-if="quickCreate"
+          size="icon-xs"
+          variant="ghost"
+          aria-label="快速新增任务"
+          @click="quickTaskOpen = !quickTaskOpen"
+          ><Plus
+        /></Button>
         <span
           v-if="summary"
           class="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground"
@@ -123,6 +131,34 @@ async function createQuickTask() {
           :data-progress="progressPct"
         />
       </div>
+      <form
+        v-if="quickCreate && quickTaskOpen"
+        class="flex w-full items-center gap-1.5"
+        data-testid="task-quick-quick-create"
+        @submit.prevent="createQuickTask"
+      >
+        <Input
+          v-model="quickTaskTitle"
+          class="h-8 flex-1 text-xs"
+          :placeholder="t('task.quickTask.placeholder')"
+          :disabled="isCreatingQuickTask"
+          maxlength="200"
+          autofocus
+          @keydown.escape.prevent="
+            quickTaskOpen = false;
+            quickTaskTitle = '';
+          "
+        />
+        <Button
+          type="submit"
+          size="sm"
+          class="h-8 px-2 text-xs"
+          :disabled="!quickTaskTitle.trim() || isCreatingQuickTask"
+          :loading="isCreatingQuickTask"
+        >
+          {{ t('common.add') }}
+        </Button>
+      </form>
     </CapsulePreviewHeader>
 
     <CapsulePreviewState
@@ -169,37 +205,8 @@ async function createQuickTask() {
       />
     </div>
 
-    <CapsulePreviewFooter v-if="quickCreate || viewAll" align="between">
-      <form
-        v-if="quickCreate && quickTaskOpen"
-        class="flex w-full items-center gap-1.5"
-        data-testid="task-quick-quick-create"
-        @submit.prevent="createQuickTask"
-      >
-        <Input
-          v-model="quickTaskTitle"
-          class="h-8 flex-1 text-xs"
-          :placeholder="t('task.quickTask.placeholder')"
-          :disabled="isCreatingQuickTask"
-          maxlength="200"
-          autofocus
-          @keydown.escape.prevent="
-            quickTaskOpen = false;
-            quickTaskTitle = '';
-          "
-        />
-        <Button
-          type="submit"
-          size="sm"
-          class="h-8 px-2 text-xs"
-          :disabled="!quickTaskTitle.trim() || isCreatingQuickTask"
-          :loading="isCreatingQuickTask"
-        >
-          {{ t('common.add') }}
-        </Button>
-      </form>
-
-      <div v-else class="flex w-full items-center justify-between gap-2">
+    <CapsulePreviewFooter v-if="viewAll" align="between">
+      <div class="flex w-full items-center justify-between gap-2">
         <Button
           type="button"
           variant="ghost"

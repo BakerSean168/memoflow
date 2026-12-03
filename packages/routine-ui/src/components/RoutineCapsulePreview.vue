@@ -108,19 +108,6 @@
         </Button>
       </div>
     </div>
-
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
-        data-testid="routine-capsule-view-all"
-        @click="emit('view-all')"
-      >
-        {{ t('routine.home.viewAll') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
   </CapsulePreviewShell>
 </template>
 
@@ -136,12 +123,11 @@ const {
   useServerStateRuntime,
   useStrictInject,
 } = routineUiHost;
-const { CapsulePreviewFooter, CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } =
-  routineUiHost.components;
+const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routineUiHost.components;
 
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, Clock3, Loader2, RotateCcw } from '@lucide/vue';
+import { Clock3, Loader2, RotateCcw } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
@@ -149,7 +135,6 @@ import { fetchRoutineUpcomingCached } from '../composables/routineUpcomingCache'
 import { useRoutineUpcomingInvalidation } from '../composables/useRoutineUpcomingInvalidation';
 
 const emit = defineEmits<{
-  'view-all': [];
   select: [routineId: string];
 }>();
 const { t } = useI18n();

@@ -7,7 +7,7 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, Target } from '@lucide/vue';
+import { Target } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import {
   goalTimeframeEndBoundary,
@@ -16,7 +16,6 @@ import {
 } from '@memoflow/goal-contracts';
 import { useGoalHomeSummary } from '@memoflow/goal-ui';
 import {
-  CapsulePreviewFooter,
   CapsulePreviewHeader,
   CapsulePreviewShell,
   CapsulePreviewState,
@@ -25,7 +24,6 @@ import {
 const DISPLAY_LIMIT = 5;
 
 defineEmits<{
-  'view-all': [];
   select: [id: string];
 }>();
 
@@ -165,18 +163,5 @@ onMounted(() => {
         </button>
       </li>
     </ul>
-
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-        data-testid="goal-capsule-view-all"
-        @click="$emit('view-all')"
-      >
-        {{ t('shell.goalWorkspace.viewAll') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
   </CapsulePreviewShell>
 </template>
