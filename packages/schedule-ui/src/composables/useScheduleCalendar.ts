@@ -43,7 +43,8 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
     endTime: number,
     options: { force?: boolean } = {},
   ): Promise<CalendarEntryClientDTO[]> {
-    const queryKey = scheduleUiHost.scheduleCalendarQueryKeys.entries(resolveIdentityScope());
+    const identityScope = resolveIdentityScope();
+    const queryKey = scheduleUiHost.scheduleCalendarQueryKeys.entries(identityScope);
     const cachedEntries = runtime.queryClient.getQueryData<CalendarEntryClientDTO[]>(queryKey);
     if (cachedEntries) {
       store.setCalendarEntries(
@@ -64,16 +65,19 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
           return result.data;
         },
       });
+      // A response for the previous identity must not repaint the next identity's store.
+      if (identityScope !== resolveIdentityScope()) return [];
       const entries = allEntries.filter((entry) =>
         overlapsPlannerWindow(entry, startTime, endTime),
       );
       store.setCalendarEntries(entries);
       return entries;
     } catch (error) {
-      handleError(error, 'schedule.error.loadCalendarEntriesFailed');
-      return [];
+      if (identityScope === resolveIdentityScope())
+        handleError(error, 'schedule.error.loadCalendarEntriesFailed');
+      return identityScope === resolveIdentityScope() ? (cachedEntries ?? []) : [];
     } finally {
-      store.setLoading(false);
+      if (identityScope === resolveIdentityScope()) store.setLoading(false);
     }
   }
 
