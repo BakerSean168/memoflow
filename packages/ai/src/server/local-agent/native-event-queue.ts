@@ -1,5 +1,5 @@
 import { LocalAgentError } from '../../shared/local-agent-error';
-import type { NativeAgentEvent } from './codex-driver';
+import type { NativeAgentEvent } from './native-events';
 
 /** Bounded transport events, never a native checkpoint or execution queue. */
 export class NativeEventQueue implements AsyncIterable<NativeAgentEvent> {

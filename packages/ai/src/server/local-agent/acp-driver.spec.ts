@@ -34,7 +34,7 @@ it('settles queued text and running tools before delivering a provider failure',
   stream.push({ type: 'delta', content: 'partial reply' });
   const failure = new Error('provider failed');
   stream.fail(failure);
-  const seen: import('./codex-driver').NativeAgentEvent[] = [];
+  const seen: import('./native-events').NativeAgentEvent[] = [];
   await expect(
     (async () => {
       for await (const event of stream) seen.push(event);

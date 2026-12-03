@@ -4,7 +4,7 @@ import { AgentInstanceRegistry } from './agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../../infrastructure/adapters/powersync/agent-instance.repository';
 import { LocalAgentRepository } from '../../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentRuntime } from '../../local-agent/local-agent-runtime';
-import type { NativeAgentEvent } from '../../local-agent/codex-driver';
+import type { NativeAgentEvent } from '../../local-agent/native-events';
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
 function setup(host: 'desktop' | 'web' = 'desktop') {

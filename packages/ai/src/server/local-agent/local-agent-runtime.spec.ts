@@ -23,8 +23,8 @@ import { LocalAgentToolBridge } from './local-tool-bridge';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { PermissionLocalRepository } from '../permissions/permission-powersync.repository';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
-import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
-import { CodexDriver } from './codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from './native-events';
+import { CodexDriver } from './codex/driver';
 import {
   restoreNativeAttachmentMessage,
   nativeAttachmentPrompt,

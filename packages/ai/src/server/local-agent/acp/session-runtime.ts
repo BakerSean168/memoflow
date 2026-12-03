@@ -3,7 +3,7 @@ import { Readable, Writable } from 'node:stream';
 import { client, ndJsonStream, type ClientConnection, type Stream } from '@agentclientprotocol/sdk';
 import type * as schema from '@agentclientprotocol/sdk';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent } from '../codex-driver';
+import type { NativeAgentEvent } from '../native-events';
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { formatNativeAdditionalContext } from '../native-context';
 import { nativeVersion, resolveNativeExecutable } from '../native-executable';

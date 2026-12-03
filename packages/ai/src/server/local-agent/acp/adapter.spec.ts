@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as schema from '@agentclientprotocol/sdk';
-import type { NativeAgentEvent } from '../codex-driver';
+import type { NativeAgentEvent } from '../native-events';
 import { AcpTurnAdapter } from './adapter';
 
 function collector() {

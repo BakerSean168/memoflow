@@ -1,5 +1,5 @@
 import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentRunInput } from '../codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 
 /** Slice 1 boundary: instance and bridge authorization remain with their existing owners.
  * No factory, routing, persistence or model loop belongs here.

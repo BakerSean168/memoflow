@@ -55,7 +55,7 @@ The public Promise/AsyncIterable boundary is `provider-core/driver.ts`; existing
 instance ownership, bridge grants and driver routing remain authoritative.
 
 Offline differential replay uses the existing sanitized `t3-*.ndjson` protocol
-captures and real Codex transport in `codex-driver.spec.ts`. Comparison removes
+captures and real Codex transport in `codex/driver.spec.ts`. Comparison removes
 session/account identity and canonicalizes item/request IDs by encounter order;
 text, phase, ordinal, completion snapshots and request semantics remain intact.
 Fixtures contain synthetic IDs and no live credentials or user profiles. Raw
@@ -89,3 +89,20 @@ transport. Protocol encoding is delegated to `@agentclientprotocol/sdk` 1.9.0.
 Gemini CLI, OpenCode and Goose are user-installed external executables. Their
 code is not copied or redistributed by MemoFlow; the registry records the
 verified version and upstream license only.
+
+## BYOA slice 3: native providers
+
+`codex/` ports these T3 Code files at
+`dfba2c3b056816d0817fc9bfa2203689fa6b4469`:
+
+- `apps/server/src/provider/Drivers/CodexDriver.ts` → `codex/driver.ts`
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts` → `codex/adapter.ts`
+- `packages/effect-codex-app-server/src/client.ts` → `codex/client.ts`
+
+Preserved: app-server handshake/lifecycle, item kind/phase/status, ordinal and
+reasoning-summary identity, completion-snapshot correction, duplicate-delta
+suppression, approval/question mapping and session-scoped approvals. Replaced:
+the Effect service/schema layer and T3 contracts. Excluded: orchestration-v2
+persistence, planning/goal/fork/rollback, subagent delegation and Git product
+branches. The bounded stdio transport remains MemoFlow's own
+(`native-rpc-transport.ts`), not the T3/Effect runtime.

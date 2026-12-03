@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import { AcpDriver } from './acp-driver';
-import type { NativeAgentEvent } from './codex-driver';
+import type { NativeAgentEvent } from './native-events';
 import type { NativeProcessOptions, NativeRpcTransport } from './native-rpc-transport';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import { LocalAgentError, type LocalAgentFailureCode } from '../../shared/local-agent-error';

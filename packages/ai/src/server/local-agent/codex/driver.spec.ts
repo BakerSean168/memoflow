@@ -1,4 +1,4 @@
-import { driverEvents } from './provider-core/driver';
+import { driverEvents } from '../provider-core/driver';
 import { describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,10 +8,10 @@ import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import {
   createNativeAgentFlowFixture,
   type NativeProbeFailure,
-} from '../../testing/native-agent-flow';
+} from '../../../testing/native-agent-flow';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
-import { NativeRpcTransport } from './native-rpc-transport';
-import { CodexDriver } from './codex-driver';
+import { NativeRpcTransport } from '../native-rpc-transport';
+import { CodexDriver } from './driver';
 
 const connection: LocalAgentConnection = {
   id: 'connection',
@@ -72,7 +72,7 @@ function driver(extra = '', config: LocalAgentConnection = connection) {
  * than a hand-authored subset.
  */
 function fixtureDriver(fixture = 'codex-native-research-run.ndjson') {
-  const fixturePath = fileURLToPath(new URL(`./__fixtures__/${fixture}`, import.meta.url));
+  const fixturePath = fileURLToPath(new URL(`../__fixtures__/${fixture}`, import.meta.url));
   const script = `
     const fs = require('fs');
     const send = value => process.stdout.write(JSON.stringify(value) + '\\n');
@@ -134,7 +134,10 @@ describe('Codex native driver', () => {
     'retains Codex reasoning parts when the turn is %s',
     async (status) => {
       const reference = JSON.parse(
-        await readFile(new URL(`./__fixtures__/reasoning-${status}.json`, import.meta.url), 'utf8'),
+        await readFile(
+          new URL(`../__fixtures__/reasoning-${status}.json`, import.meta.url),
+          'utf8',
+        ),
       );
       const native = fixtureDriver(`t3-reasoning-${status}.ndjson`);
       const latest = new Map<string, { text: string; ordinal: number; status: string }>();
@@ -728,6 +731,27 @@ it('sends staged image paths as native Codex input blocks without embedding file
   expect(events.at(-1)).toEqual({ type: 'completed' });
 });
 
+it('ends a cancelled turn as cancelled and rejects a late approval answer (D7)', async () => {
+  const native = driver();
+  const controller = new AbortController();
+  const events: { type: string }[] = [];
+  let requestId = '';
+  for await (const event of native.run({
+    modelId: 'model',
+    content: 'Wait for approval',
+    signal: controller.signal,
+    mcp: { url: 'http://127.0.0.1/mcp', token: 'fixture' },
+  })) {
+    events.push(event);
+    if (event.type === 'request') {
+      requestId = event.request.requestId;
+      controller.abort();
+    }
+  }
+  expect(events.at(-1)).toEqual({ type: 'cancelled' });
+  expect(native.respond(requestId, { type: 'permission', decision: 'approve_once' })).toBe(false);
+});
+
 // Offline replay: both paths receive the same recorded protocol, never business grants.
 describe('public driver differential replay', () => {
   for (const fixture of [
@@ -737,7 +761,9 @@ describe('public driver differential replay', () => {
   ]) {
     it(fixture, async () => {
       const replay = () => fixtureDriver(fixture).run({ modelId: 'model', content: 'fixture' });
-      const collect = async (stream: AsyncIterable<import('./codex-driver').NativeAgentEvent>) => {
+      const collect = async (
+        stream: AsyncIterable<import('../native-events').NativeAgentEvent>,
+      ) => {
         const ids = new Map<string, string>();
         const events = [];
         for await (const event of stream) {

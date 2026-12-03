@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type * as schema from '@agentclientprotocol/sdk';
 import type { LocalAgentRequest, LocalAgentRequestResponse } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentItem, NativeItemKind } from '../codex-driver';
+import type { NativeAgentEvent, NativeAgentItem, NativeItemKind } from '../native-events';
 import { AcpToolModel, safeToolLabel } from './runtime-model';
 import {
   acpElicitationRequest,

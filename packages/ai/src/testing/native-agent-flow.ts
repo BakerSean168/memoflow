@@ -15,7 +15,7 @@ import { AgentInstanceRegistry } from '../server/application/agent-instance/agen
 import { AgentInstancePowerSyncRepository } from '../server/infrastructure/adapters/powersync/agent-instance.repository';
 import { LocalAgentRepository } from '../server/infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentRuntime } from '../server/local-agent/local-agent-runtime';
-import { CodexDriver } from '../server/local-agent/codex-driver';
+import { CodexDriver } from '../server/local-agent/codex/driver';
 import { NativeRpcTransport } from '../server/local-agent/native-rpc-transport';
 
 export type NativeProbeFailure =

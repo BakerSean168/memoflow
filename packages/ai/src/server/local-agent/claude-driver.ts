@@ -10,7 +10,7 @@ import type {
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from './native-events';
 import { formatNativeAdditionalContext } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { NativeItemStream } from './native-item-stream';

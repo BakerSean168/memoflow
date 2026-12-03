@@ -5032,7 +5032,17 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/local-agent/codex-driver.spec.ts",
+      "path": "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/codex/driver.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13706,7 +13716,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 147
+      "fileCount": 148
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14256,7 +14266,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 147
+      "fileCount": 148
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14876,7 +14886,8 @@
       "packages/ai/src/server/local-agent/antigravity-login.spec.ts",
       "packages/ai/src/server/local-agent/claude-driver.spec.ts",
       "packages/ai/src/server/local-agent/codex-app-server-transport.spec.ts",
-      "packages/ai/src/server/local-agent/codex-driver.spec.ts",
+      "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
+      "packages/ai/src/server/local-agent/codex/driver.spec.ts",
       "packages/ai/src/server/local-agent/dsh-driver.spec.ts",
       "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
       "packages/ai/src/server/local-agent/local-agent-snapshot.spec.ts",
@@ -15353,7 +15364,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1270,
+    "unit": 1271,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

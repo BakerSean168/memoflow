@@ -43,7 +43,8 @@ import {
   LocalAgentActivitySchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
 } from '@memoflow/ai-contracts';
-import { CodexDriver, type NativeAgentEvent, type NativeAgentItem } from './codex-driver';
+import { createCodexDriver, type CodexDriver } from './codex/driver';
+import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import { buildNativeAdditionalContext } from './native-context';
 import { ClaudeDriver } from './claude-driver';
 import { PiDriver } from './pi-driver';
@@ -562,7 +563,7 @@ export class LocalAgentRuntime {
   }
   private driver(connection: LocalAgentConnection): Driver {
     if (this.options.createDriver) return this.options.createDriver(connection, this.options.cwd);
-    if (connection.driver === 'codex') return new CodexDriver(connection, this.options.cwd);
+    if (connection.driver === 'codex') return createCodexDriver(connection, this.options.cwd);
     if (connection.driver === 'claude') return new ClaudeDriver(connection, this.options.cwd);
     if (connection.driver === 'pi') return new PiDriver(connection, this.options.cwd);
     if (connection.driver === 'dsh' || connection.driver === 'antigravity')

@@ -7,7 +7,7 @@ import type {
   LocalAgentModelOptions,
   LocalAgentRequestResponse,
 } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentRunInput } from '../codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 import { sanitizeTrace } from '../provider-core/sanitize-trace';
 
 /**

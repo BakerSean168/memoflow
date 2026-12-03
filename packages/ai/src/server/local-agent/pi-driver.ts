@@ -8,7 +8,7 @@ import type {
   LocalAgentRequestResponse,
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import type { NativeAgentEvent, NativeAgentRunInput } from './codex-driver';
+import type { NativeAgentEvent, NativeAgentRunInput } from './native-events';
 import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
 import { NativeItemStream } from './native-item-stream';
