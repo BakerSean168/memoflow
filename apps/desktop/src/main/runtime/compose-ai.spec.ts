@@ -176,7 +176,7 @@ beforeEach(() => {
   });
 });
 
-describe('Desktop composeAI Mastra-only ownership', () => {
+describe('Desktop composeAI BYOA-only ownership', () => {
   it('keeps the Profile-local Agent capability available when builtin storage creation fails', () => {
     vi.mocked(createMastraStorage).mockImplementationOnce(() => {
       throw new Error('storage unavailable');
@@ -186,75 +186,14 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     expect(input.localAgentRuntime).toBeInstanceOf(LocalAgentRuntime);
     expect(input.mastraRuntime).toBeUndefined();
   });
-  it('builds one profile-local LibSQL Mastra runtime with canonical workflow mutation ports and execution logging', () => {
+  it('composes BYOA repositories without a built-in execution runtime', () => {
     composeAI(dependencies);
-
     expect(createAIPowerSyncRepositories).toHaveBeenCalledWith(db);
-    expect(createMastraStorage).toHaveBeenCalledWith(mastraStorage);
-    expect(MastraModelResolver).toHaveBeenCalledWith(
-      repositorySet.providerConfigRepository,
-      repositorySet.providerSecretVault,
-      undefined,
-      {
-        agentRegistry: expect.objectContaining({
-          assertTurnSelection: expect.any(Function),
-        }),
-      },
-    );
-    expect(ProviderWebResearchAdapter).toHaveBeenCalledWith(
-      repositorySet.providerConfigRepository,
-      repositorySet.providerSecretVault,
-    );
-    expect(ConversationShellSource).toHaveBeenCalledWith(repositorySet.conversationRepository);
-    expect(DesktopGoalPlanMutationAdapter).toHaveBeenCalledWith(
-      goalApplicationPort,
-      taskApplicationPort,
-      labelService,
-      knowledgeNotePersistence,
-      knowledgeDocumentRefResolver,
-      goalKnowledgeService,
-    );
-    expect(DesktopTaskPlanMutationAdapter).toHaveBeenCalledWith(taskApplicationPort, labelService);
-    expect(DesktopRoutineAICommandAdapter).toHaveBeenCalledWith(routineCommandPort);
-    expect(DesktopPlannerAIReadAdapter).toHaveBeenCalledWith(
-      scheduleEventApi,
-      taskApplicationPort,
-      userTimeContextPort,
-    );
-    expect(DesktopNotificationAIReadAdapter).toHaveBeenCalledWith(notificationInbox);
-    expect(DesktopSelectedEntityContextReadAdapter).toHaveBeenCalledWith(
-      goalApplicationPort,
-      taskApplicationPort,
-    );
-    expect(KnowledgeCapturePersistenceAdapter).toHaveBeenCalledWith(knowledgeNotePersistence);
-
-    expect(MastraAIRuntime).toHaveBeenCalledTimes(1);
-    expect(MastraAIRuntime).toHaveBeenCalledWith({
-      permissions: expect.any(Object),
-      agentRegistry: expect.objectContaining({
-        assertTurnSelection: expect.any(Function),
-      }),
-      storage: vi.mocked(createMastraStorage).mock.results[0].value,
-      modelResolver: vi.mocked(MastraModelResolver).mock.results[0].value,
-      conversationShellSource: vi.mocked(ConversationShellSource).mock.results[0].value,
-      conversationActivity: repositorySet.conversationRepository,
-      goalPlanMutationPort: vi.mocked(DesktopGoalPlanMutationAdapter).mock.results[0].value,
-      goalSurfaceLeaseRepository: expect.any(AiGoalSurfaceLeasePowerSyncRepository),
-      taskPlanMutationPort: vi.mocked(DesktopTaskPlanMutationAdapter).mock.results[0].value,
-      knowledgeCaptureMutationPort: vi.mocked(KnowledgeCapturePersistenceAdapter).mock.results[0]
-        .value,
-      knowledgeSourcePort,
-      executionRecordPort: repositorySet.executionRecordPort,
-      usageReadPort: repositorySet.executionRecordPort,
-      webResearchPort: vi.mocked(ProviderWebResearchAdapter).mock.results[0].value,
-      routineCommandPort: vi.mocked(DesktopRoutineAICommandAdapter).mock.results[0].value,
-      plannerReadPort: vi.mocked(DesktopPlannerAIReadAdapter).mock.results[0].value,
-      notificationReadPort: vi.mocked(DesktopNotificationAIReadAdapter).mock.results[0].value,
-      selectedEntityContextReadPort: vi.mocked(DesktopSelectedEntityContextReadAdapter).mock
-        .results[0].value,
-      analyticsReadPort,
-      contextAssembler: expect.any(AIContextAssembler),
-    });
+    expect(createMastraStorage).not.toHaveBeenCalled();
+    const input = vi.mocked(createAIModule).mock.calls[0][0];
+    expect(input.localAgentRuntime).toBeInstanceOf(LocalAgentRuntime);
+    expect(input.mastraRuntime).toBeUndefined();
+    expect(input.workflowRuntime).toBeUndefined();
   });
 
   it('passes canonical Desktop-owned persistence/read ports into the transport-neutral AI module', () => {
@@ -293,10 +232,10 @@ describe('Desktop composeAI Mastra-only ownership', () => {
     expect(onSnapshotChange).toHaveBeenCalledWith({ key: 'implicit:codex', status: null });
   });
 
-  it('uses the same Mastra runtime as assistant and workflow owner and binds exactly that module instance to IPC', () => {
+  it('leaves built-in runtimes absent and binds exactly one module instance to IPC', () => {
     composeAI(dependencies);
 
-    const runtime = vi.mocked(MastraAIRuntime).mock.results[0].value;
+    const runtime = undefined;
     const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
     expect(moduleInput.mastraRuntime).toBe(runtime);
     expect(moduleInput.workflowRuntime).toBe(runtime);
