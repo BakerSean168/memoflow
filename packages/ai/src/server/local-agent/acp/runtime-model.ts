@@ -123,9 +123,4 @@ export class AcpToolModel {
     }
     return events;
   }
-
-  /** Tools settled by the model are already terminal; this only clears memory. */
-  clear() {
-    this.tools.clear();
-  }
 }

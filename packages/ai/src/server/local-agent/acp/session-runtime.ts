@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { client, ndJsonStream, type ClientConnection, type Stream } from '@agentclientprotocol/sdk';
 import type * as schema from '@agentclientprotocol/sdk';
-import type { LocalAgentConnection, LocalAgentDriver } from '@memoflow/ai-contracts';
+import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent } from '../codex-driver';
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { formatNativeAdditionalContext } from '../native-context';
@@ -98,10 +98,6 @@ export class AcpSessionRuntime {
       args: readonly string[];
     },
   ) {}
-
-  get fingerprintDriver(): LocalAgentDriver {
-    return this.options.connection.driver;
-  }
 
   private openProcessStream(): Stream {
     const launch = resolveNativeExecutable(
