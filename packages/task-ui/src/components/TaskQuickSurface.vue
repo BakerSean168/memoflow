@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { isTaskOccurrenceOverdue } from '../utils/task-occurrence-presentation';
 import { useI18n } from 'vue-i18n';
 import { ArrowRight, CheckCircle2, Plus, RotateCcw } from '@lucide/vue';
 import { Button, Input, progressFillStyle, progressGlowStyle } from '@memoflow/ui-vue-shadcn';
@@ -72,17 +73,47 @@ const actionableCount = computed(
 const progressPct = computed(() =>
   actionableCount.value ? Math.round((completedCount.value / actionableCount.value) * 100) : 0,
 );
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval>;
+onMounted(() => {
+  clock = setInterval(() => {
+    now.value = Date.now();
+  }, 60_000);
+});
+onUnmounted(() => clearInterval(clock));
+const groupIndex = (item: TaskOccurrenceClientDTO) =>
+  ['Completed', 'Missed', 'Skipped'].includes(item.status)
+    ? 2
+    : isTaskOccurrenceOverdue(item, now.value)
+      ? 0
+      : 1;
+const missingDetails = computed(() =>
+  props.occurrences.some(
+    (item) => !props.templates.some((plan) => String(plan.id) === String(item.planId)),
+  ),
+);
 const visibleRows = computed(() => {
   const templates = new Map(props.templates.map((plan) => [String(plan.id), plan]));
-  const terminal = (item: TaskOccurrenceClientDTO) =>
-    ['Completed', 'Missed', 'Skipped'].includes(item.status);
   return [...props.occurrences]
-    .sort((a, b) => Number(terminal(a)) - Number(terminal(b)) || a.dueAt - b.dueAt)
+    .sort(
+      (a, b) =>
+        groupIndex(a) - groupIndex(b) ||
+        a.dueAt - b.dueAt ||
+        String(a.id).localeCompare(String(b.id)),
+    )
     .flatMap((occurrence) => {
       const template = templates.get(String(occurrence.planId));
       return template ? [{ occurrence, template }] : [];
     });
 });
+const groups = computed(() =>
+  ['逾期', '今日待办', '已结束']
+    .map((title, index) => ({
+      title,
+      rows: visibleRows.value.filter((row) => groupIndex(row.occurrence) === index),
+    }))
+    .filter((group) => group.rows.length),
+);
 async function completeOccurrence(id: string) {
   const result = await requestComplete(id);
   if (result) emit('completed', result);
@@ -98,8 +129,11 @@ async function createQuickTask() {
 </script>
 
 <template>
-  <CapsulePreviewShell max-height="32rem" data-testid="task-quick-preview">
-    <CapsulePreviewHeader :title="title" :subtitle="subtitle">
+  <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
+    <CapsulePreviewHeader
+      :title="title"
+      :subtitle="`${subtitle || '今日与逾期'} · 逾期 ${occurrences.filter((item) => groupIndex(item) === 0).length}${loading ? ' · 更新中' : ''}`"
+    >
       <template #actions>
         <Button
           v-if="quickCreate"
@@ -111,10 +145,14 @@ async function createQuickTask() {
         /></Button>
         <span
           v-if="summary"
-          class="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground"
+          class="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
           data-testid="task-quick-count"
         >
-          {{ completedCount }}/{{ actionableCount }}
+          {{
+            loading && !occurrences.length
+              ? '—'
+              : `完成 ${completedCount} / 可执行 ${actionableCount}`
+          }}
         </span>
       </template>
 
@@ -133,13 +171,13 @@ async function createQuickTask() {
       </div>
       <form
         v-if="quickCreate && quickTaskOpen"
-        class="flex w-full items-center gap-1.5"
+        class="flex w-full items-center gap-2"
         data-testid="task-quick-quick-create"
         @submit.prevent="createQuickTask"
       >
         <Input
           v-model="quickTaskTitle"
-          class="h-8 flex-1 text-xs"
+          class="flex-1 text-sm"
           :placeholder="t('task.quickTask.placeholder')"
           :disabled="isCreatingQuickTask"
           maxlength="200"
@@ -152,7 +190,7 @@ async function createQuickTask() {
         <Button
           type="submit"
           size="sm"
-          class="h-8 px-2 text-xs"
+          class="px-2 text-xs"
           :disabled="!quickTaskTitle.trim() || isCreatingQuickTask"
           :loading="isCreatingQuickTask"
         >
@@ -166,18 +204,16 @@ async function createQuickTask() {
       kind="loading"
       data-testid="task-quick-loading"
     >
-      <div v-for="index in 4" :key="index" class="h-10 animate-pulse rounded-lg bg-muted/70" />
+      <div v-for="index in 5" :key="index" class="h-10 animate-pulse rounded-lg bg-muted/70" />
     </CapsulePreviewState>
 
-    <CapsulePreviewState v-else-if="error" kind="error" data-testid="task-quick-error">
-      <p class="max-w-64 text-[11px] leading-4 text-muted-foreground">{{ error }}</p>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        class="h-7 text-[11px]"
-        @click="emit('retry')"
-      >
+    <CapsulePreviewState
+      v-else-if="error && !occurrences.length"
+      kind="error"
+      data-testid="task-quick-error"
+    >
+      <p class="max-w-64 text-xs leading-4 text-muted-foreground">{{ error }}</p>
+      <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" @click="emit('retry')">
         <RotateCcw class="mr-1.5 h-3.5 w-3.5" />
         {{ t('common.retry') }}
       </Button>
@@ -189,20 +225,27 @@ async function createQuickTask() {
       data-testid="task-quick-empty"
     >
       <CheckCircle2 class="h-6 w-6 text-muted-foreground/45" />
-      <p class="text-[11px] text-muted-foreground">{{ t('task.quickSurface.empty') }}</p>
+      <p class="text-xs text-muted-foreground">{{ t('task.quickSurface.empty') }}</p>
     </CapsulePreviewState>
 
-    <div v-else class="min-h-0 flex-1 overflow-y-auto py-1.5 pr-0.5" data-testid="task-quick-list">
-      <TaskOccurrenceCompactList
-        :rows="visibleRows"
-        :busy-occurrence-id="busyOccurrenceId"
-        @open-plan="emit('open-plan', $event)"
-        @complete="completeOccurrence"
-        @uncomplete="requestUncomplete"
-        @missed="requestMissed"
-        @skip="requestSkip"
-        @checklist-change="requestChecklistChange"
-      />
+    <div v-else class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5" data-testid="task-quick-list">
+      <div v-if="error || missingDetails" class="mb-3 text-xs text-destructive">
+        {{ error || '部分任务详情未加载' }}
+        <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
+      </div>
+      <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
+        <p class="text-xs text-muted-foreground">{{ group.title }} {{ group.rows.length }}</p>
+        <TaskOccurrenceCompactList
+          :rows="group.rows"
+          :busy-occurrence-id="busyOccurrenceId"
+          @open-plan="emit('open-plan', $event)"
+          @complete="completeOccurrence"
+          @uncomplete="requestUncomplete"
+          @missed="requestMissed"
+          @skip="requestSkip"
+          @checklist-change="requestChecklistChange"
+        />
+      </section>
     </div>
 
     <CapsulePreviewFooter v-if="viewAll" align="between">
@@ -210,7 +253,7 @@ async function createQuickTask() {
         <Button
           type="button"
           variant="ghost"
-          class="flex h-8 items-center gap-1.5 px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          class="flex h-8 items-center gap-2 px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           v-if="quickCreate"
           data-testid="task-quick-quick-task"
           @click="quickTaskOpen = true"
@@ -222,7 +265,7 @@ async function createQuickTask() {
         <Button
           type="button"
           variant="ghost"
-          class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          class="flex h-8 items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           v-if="viewAll"
           data-testid="task-quick-view-all"
           @click="emit('view-all')"
