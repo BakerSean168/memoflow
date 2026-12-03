@@ -84,8 +84,9 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     expect(ownerPreview()).not.toBeNull();
     expect(findNotifications).toHaveBeenCalledExactlyOnceWith({
       page: 1,
-      limit: 5,
+      limit: 8,
       needsAttention: true,
+      archiveState: 'active',
     });
     expect(getAttentionCount).toHaveBeenCalledTimes(1);
     expect(getUnreadCount).toHaveBeenCalledTimes(1);

@@ -1,3 +1,4 @@
+import type { CalendarEventProjection } from '@memoflow/schedule-contracts';
 import { ref } from 'vue';
 import type { PlannerProjectionSource } from '@memoflow/schedule-ui';
 import { plannerProjectionSourceLabel } from '@memoflow/schedule-ui';
@@ -110,4 +111,100 @@ export function useCalendarView() {
       return resolveScheduleCapsule(capsuleEvents.value, nowMs);
     },
   };
+}
+
+export type ScheduleCapsuleGroupKind = 'all-day' | 'in-progress' | 'upcoming';
+
+export interface ScheduleCapsuleGroupRow {
+  event: CalendarEventItem;
+  projection: CalendarEventProjection;
+  /** The earliest future row in the upcoming group. */
+  isNext: boolean;
+}
+
+export interface ScheduleCapsuleGroup {
+  kind: ScheduleCapsuleGroupKind;
+  rows: ScheduleCapsuleGroupRow[];
+}
+
+/** Task occurrence states that must never be offered as upcoming work. */
+const TERMINAL_TASK_STATUSES = new Set(['Completed', 'Skipped', 'Missed']);
+
+/**
+ * Group the loaded canonical projections into the capsule's three sections.
+ *
+ * - All-day projections use the projection contract's inclusive Ymd boundaries.
+ * - Timed projections use `[start, end)` intersection with the session day and only
+ *   count as "in progress" when the projection carries a real end instant. Point-like
+ *   markers (Task `At`, Routine wall-clock) never gain a fabricated duration.
+ * - Intersecting multi-day projections are kept, sorted by start time and stable
+ *   projection key; equal starts are never de-duplicated by title.
+ */
+export function deriveScheduleCapsuleGroups(
+  projections: readonly CalendarEventProjection[],
+  capsuleEvents: readonly CalendarEventItem[],
+  nowMs: number = Date.now(),
+): ScheduleCapsuleGroup[] {
+  const today = toLocalDateKey(nowMs);
+  const eventByKey = new Map(
+    capsuleEvents.map((event) => [`${event.source}:${event.originalId}`, event]),
+  );
+  const seen = new Set<string>();
+  const grouped: Record<ScheduleCapsuleGroupKind, ScheduleCapsuleGroupRow[]> = {
+    'all-day': [],
+    'in-progress': [],
+    upcoming: [],
+  };
+
+  for (const projection of projections) {
+    const key = `${projection.sourceType}:${projection.sourceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const event = eventByKey.get(key);
+    if (!event) continue;
+
+    if (
+      projection.sourceType === 'task' &&
+      TERMINAL_TASK_STATUSES.has(String(projection.displayMetadata.status))
+    ) {
+      continue;
+    }
+
+    let kind: ScheduleCapsuleGroupKind | null = null;
+    if (projection.allDay) {
+      const startKey = String(projection.start);
+      const endKey = projection.end == null ? startKey : String(projection.end);
+      // Inclusive all-day boundaries: the projection is present on every day it covers.
+      if (startKey <= today && endKey >= today) kind = 'all-day';
+    } else {
+      const start = Number(projection.start);
+      if (projection.end == null) {
+        // Point-like marker: only a future occurrence today is still relevant.
+        if (start > nowMs && toLocalDateKey(start) === today) kind = 'upcoming';
+      } else {
+        const end = Number(projection.end);
+        const intersectsToday =
+          toLocalDateKey(start) <= today && toLocalDateKey(Math.max(start, end - 1)) >= today;
+        if (intersectsToday && end > nowMs) {
+          kind = start <= nowMs ? 'in-progress' : 'upcoming';
+        }
+      }
+    }
+
+    if (kind) grouped[kind].push({ event, projection, isNext: false });
+  }
+
+  const compareRows = (a: ScheduleCapsuleGroupRow, b: ScheduleCapsuleGroupRow) =>
+    a.event.startTime - b.event.startTime ||
+    `${a.projection.sourceType}:${a.projection.sourceId}`.localeCompare(
+      `${b.projection.sourceType}:${b.projection.sourceId}`,
+    );
+
+  for (const rows of Object.values(grouped)) rows.sort(compareRows);
+  if (grouped.upcoming.length) grouped.upcoming[0]!.isNext = true;
+
+  return (['all-day', 'in-progress', 'upcoming'] as const)
+    .map((kind) => ({ kind, rows: grouped[kind] }))
+    .filter((group) => group.rows.length > 0);
 }
