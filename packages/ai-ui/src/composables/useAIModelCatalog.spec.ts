@@ -53,17 +53,25 @@ function setup() {
   const identity = ref('profile-a');
   const snapshot: AgentRegistrySnapshot = {
     instances: [
-      instance('mastra', 'mastra'),
       instance('codex', 'codex'),
       instance('work', 'codex', true, 'conn-work'),
       instance('off', 'pi', false, 'conn-off'),
+      instance('goose', 'goose', true, 'provider'),
     ],
-    bindings: [{ instanceId: 'mastra', connectionId: 'provider', modelId: 'alpha' }],
+    bindings: [{ instanceId: 'goose', connectionId: 'provider', modelId: 'alpha' }],
   };
   const registry = { list: vi.fn(async () => snapshot) };
   const channel = catalogChannel();
   const native = {
     cachedCatalogConnection: vi.fn(async (id: string): Promise<LocalAgentStatus | null> => {
+      if (id === 'provider')
+        return {
+          status: 'ready',
+          models: [
+            { id: 'alpha', name: 'Alpha' },
+            { id: 'beta', name: 'Beta' },
+          ],
+        };
       if (id === 'implicit:codex') return ready('default-model');
       if (id === 'conn-work') return ready('work-model');
       return null;
@@ -100,12 +108,12 @@ describe('identity-scoped read-only model catalog', () => {
   it('aggregates every enabled instance from persisted snapshots without probing', async () => {
     const { catalog, native, refreshProviderModels, scope } = setup();
     await catalog.refresh();
-    expect(Object.keys(catalog.entries.value)).toEqual(['mastra', 'codex', 'work']);
+    expect(Object.keys(catalog.entries.value)).toEqual(['codex', 'work', 'goose']);
     expect(listSelectableModels(catalog.entries.value).map((m) => m.modelId)).toEqual([
-      'alpha',
-      'beta',
       'default-model',
       'work-model',
+      'alpha',
+      'beta',
     ]);
     expect(isModelSelectable(catalog.entries.value, 'work', 'work-model')).toBe(true);
     expect(isModelSelectable(catalog.entries.value, 'off', 'work-model')).toBe(false);
@@ -113,7 +121,7 @@ describe('identity-scoped read-only model catalog', () => {
     expect(isModelSelectable(catalog.entries.value, 'unknown', 'work-model')).toBe(false);
     expect(native.cachedCatalogConnection).toHaveBeenCalledWith('implicit:codex');
     expect(native.cachedCatalogConnection).toHaveBeenCalledWith('conn-work');
-    expect(refreshProviderModels).toHaveBeenCalledExactlyOnceWith('provider');
+    expect(refreshProviderModels).not.toHaveBeenCalled();
     scope.stop();
   });
   it('publishes per-instance loading, empty, unavailable and error independently', async () => {
@@ -158,10 +166,7 @@ describe('identity-scoped read-only model catalog', () => {
       reason: 'discovering',
       models: [],
     });
-    expect(listSelectableModels(catalog.entries.value).map((model) => model.modelId)).toEqual([
-      'alpha',
-      'beta',
-    ]);
+    expect(listSelectableModels(catalog.entries.value).map((model) => model.modelId)).toEqual([]);
     scope.stop();
   });
   it('ignores old epochs even when an older snapshot read finishes last', async () => {
@@ -169,7 +174,7 @@ describe('identity-scoped read-only model catalog', () => {
     const old = deferred<LocalAgentStatus | null>();
     native.cachedCatalogConnection.mockImplementationOnce(() => old.promise);
     const first = catalog.refresh();
-    await vi.waitFor(() => expect(native.cachedCatalogConnection).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(native.cachedCatalogConnection).toHaveBeenCalledTimes(3));
     await catalog.refresh();
     old.resolve(ready('stale-model'));
     await first;
@@ -181,7 +186,7 @@ describe('identity-scoped read-only model catalog', () => {
     const old = deferred<LocalAgentStatus | null>();
     native.cachedCatalogConnection.mockImplementationOnce(() => old.promise);
     const first = catalog.refresh();
-    await vi.waitFor(() => expect(native.cachedCatalogConnection).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(native.cachedCatalogConnection).toHaveBeenCalledTimes(3));
     identity.value = 'profile-b';
     expect(catalog.entries.value).toEqual({});
     await catalog.refresh();
@@ -273,40 +278,21 @@ describe('identity-scoped read-only model catalog', () => {
     scope.stop();
   });
 
-  it('keeps each presented Mastra model bound to its own Connection when the picker reuses it', async () => {
-    const { snapshot, catalog, refreshProviderModels, scope } = setup();
-    snapshot.bindings.push({ instanceId: 'mastra', connectionId: 'provider-two', modelId: 'beta' });
-    refreshProviderModels.mockImplementation(async (id: string) => ({
-      models:
-        id === 'provider-two'
-          ? [{ id: 'beta', name: 'Beta' }]
-          : [
-              { id: 'alpha', name: 'Alpha' },
-              { id: 'beta', name: 'Beta' },
-            ],
-    }));
+  it('keeps Goose models bound to its native Connection when the picker reuses it', async () => {
+    const { catalog, refreshProviderModels, scope } = setup();
     await catalog.refresh();
-    const bindings = () =>
-      catalog.entries.value.mastra?.models.map((model) => [model.modelId, model.providerId]);
-    expect(bindings()).toEqual([
+    const models = () =>
+      catalog.entries.value.goose?.models.map((model) => [model.modelId, model.providerId]);
+    expect(models()).toEqual([
       ['alpha', 'provider'],
       ['beta', 'provider'],
-      ['beta', 'provider-two'],
     ]);
-
     await catalog.ensureLoaded();
-    expect(bindings()).toEqual([
+    expect(models()).toEqual([
       ['alpha', 'provider'],
       ['beta', 'provider'],
-      ['beta', 'provider-two'],
     ]);
-    expect(listSelectableModels(catalog.entries.value, 'mastra').map((model) => model.key)).toEqual(
-      [
-        'agent:mastra::provider::alpha',
-        'agent:mastra::provider::beta',
-        'agent:mastra::provider-two::beta',
-      ],
-    );
+    expect(refreshProviderModels).not.toHaveBeenCalled();
     scope.stop();
   });
 
@@ -363,10 +349,10 @@ describe('identity-scoped read-only model catalog', () => {
   it('filters disabled instances after refresh without deleting user preferences', async () => {
     const { catalog, snapshot, scope } = setup();
     await catalog.refresh();
-    snapshot.instances[2]!.enabled = false;
+    snapshot.instances[1]!.enabled = false;
     await catalog.refresh();
     expect(catalog.entries.value.work).toBeUndefined();
-    snapshot.instances[2]!.enabled = true;
+    snapshot.instances[1]!.enabled = true;
     await catalog.refresh();
     expect(isModelSelectable(catalog.entries.value, 'work', 'work-model')).toBe(true);
     scope.stop();

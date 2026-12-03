@@ -188,40 +188,26 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       agentRegistrySnapshot.value?.instances.filter((instance) => instance.enabled) ?? [],
     );
     return entries.map((instance) => ({
-      id:
-        instance.driver === 'mastra'
-          ? `agent:${instance.instanceId}`
-          : `local:${instance.legacyConnectionId ?? instance.instanceId}`,
+      id: composerAgentKey(instance),
       name: instance.name,
       driver: instance.driver,
       enabled: instance.enabled,
       accentColor: instance.accentColor,
       supportedRuntimeModes: AGENT_SUPPORTED_RUNTIME_MODES[instance.driver],
-      switchBlockedReason: composerSwitchBlockedReason(
-        instance.driver === 'mastra'
-          ? `agent:${instance.instanceId}`
-          : `local:${instance.legacyConnectionId ?? instance.instanceId}`,
-      ),
-      configured:
-        instance.driver === 'mastra'
-          ? Boolean(
-              agentRegistrySnapshot.value?.bindings.some(
-                (binding) => binding.instanceId === instance.instanceId,
-              ),
-            )
-          : Boolean(instance.legacyConnectionId),
+      switchBlockedReason: composerSwitchBlockedReason(composerAgentKey(instance)),
+      configured: Boolean(instance.legacyConnectionId),
     }));
   });
   const selectedComposerAgent = computed(() => {
     const choice = chatSession.runtimeChoice.value;
     if (choice.runtimeKind === 'local_agent') return `local:${choice.connectionId}`;
     const id =
-      modelSelection.selectedAgentId.value ||
-      modelSelection.selectedModel.value?.agentInstanceId ||
-      agentRegistrySnapshot.value?.instances.find(
-        (entry) => entry.driver === 'mastra' && entry.enabled,
-      )?.instanceId;
-    return id ? `agent:${id}` : '';
+      modelSelection.selectedAgentId.value || modelSelection.selectedModel.value?.agentInstanceId;
+    if (!id) return '';
+    const instance = agentRegistrySnapshot.value?.instances.find(
+      (entry) => entry.instanceId === id,
+    );
+    return instance ? composerAgentKey(instance) : '';
   });
   const composerCatalog = catalog.entries;
   const composerModels = computed(() => {
@@ -280,7 +266,6 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       );
       if (
         !instance ||
-        instance.driver === 'mastra' ||
         !instance.enabled ||
         !instance.legacyConnectionId ||
         chatSession.runtimeChoice.value.runtimeKind !== 'builtin'
@@ -322,14 +307,12 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     return agentRegistrySnapshot.value?.instances.find((entry) =>
       choice.runtimeKind === 'local_agent'
         ? entry.legacyConnectionId === choice.connectionId
-        : `agent:${entry.instanceId}` === selectedComposerAgent.value,
+        : composerAgentKey(entry) === selectedComposerAgent.value,
     );
   });
-  const supportedRuntimeModes = computed(() => {
+  const supportedRuntimeModes = computed<readonly AIChatPermissionMode[]>(() => {
     const instance = selectedRuntimeInstance.value;
-    return instance
-      ? AGENT_SUPPORTED_RUNTIME_MODES[instance.driver]
-      : AGENT_SUPPORTED_RUNTIME_MODES.mastra;
+    return instance ? AGENT_SUPPORTED_RUNTIME_MODES[instance.driver] : [];
   });
   const seededPermissionMode = computed<AIChatPermissionMode>(() =>
     selectedRuntimeInstance.value?.nativeConfig?.nativePermissionMode === 'auto-approve'
@@ -411,134 +394,128 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     ++newThreadSelectionEpoch;
     const identity = resolveIdentity();
     const conversationId = chatSession.chatConversationId.value;
-    if (instance.driver !== 'mastra') {
-      if (!localAgent || !agentRegistryClient) return;
-      nativeSelectionPending.value = true;
-      try {
-        let id = instance.legacyConnectionId;
-        if (!id) {
-          if (instance.instanceId !== instance.driver)
-            throw new Error('Native instance has no connection');
-          const beforeMaterialization = (await agentRegistryClient.list()).instances.find(
-            (item) => item.instanceId === instance.instanceId,
-          );
-          if (
-            !beforeMaterialization ||
-            !beforeMaterialization.enabled ||
-            beforeMaterialization.driver !== instance.driver ||
-            beforeMaterialization.revision !== instance.revision ||
-            beforeMaterialization.legacyConnectionId
-          )
-            throw new Error('Native Agent changed before connection materialization');
-          try {
-            const updated = await agentRegistryClient.execute({
-              action: 'update',
-              instanceId: instance.instanceId,
-              expectedRevision: instance.revision,
-              patch: {},
-            });
-            if (
-              !updated ||
-              !('instanceId' in updated) ||
-              updated.instanceId !== instance.instanceId ||
-              !('legacyConnectionId' in updated)
-            )
-              throw new Error('Native Agent connection could not be resolved');
-            id = updated.legacyConnectionId;
-          } catch (error) {
-            // Resolve a concurrent idempotent materialization from fresh authority.
-            const latest = (await agentRegistryClient.list()).instances.find(
-              (item) => item.instanceId === instance.instanceId,
-            );
-            if (!latest?.enabled || !latest.legacyConnectionId) throw error;
-            id = latest.legacyConnectionId;
-          }
-        }
-        if (disposed || identity !== resolveIdentity() || request !== explicitRuntimeSelection)
-          return;
-        const [connections, latest] = await Promise.all([
-          localAgent.listConnections(),
-          agentRegistryClient.list(),
-        ]);
-        if (
-          disposed ||
-          identity !== resolveIdentity() ||
-          request !== explicitRuntimeSelection ||
-          conversationId !== chatSession.chatConversationId.value
-        )
-          return;
-        const active = latest.instances.find(
-          (item) =>
-            item.instanceId === instance.instanceId &&
-            item.enabled &&
-            item.legacyConnectionId === id &&
-            item.driver === instance.driver,
-        );
-        if (
-          !id ||
-          !active ||
-          !connections.some(
-            (item) => item.id === id && item.enabled && item.driver === instance.driver,
-          )
-        )
-          throw new Error('Native Agent connection is no longer available');
-        // Explicit selection needs an identity-bound membership check. This is a
-        // snapshot read only: a missing, stale or unavailable observation never
-        // starts a native process. Sending still performs the real native check.
-        const [verified, beforeCommitSnapshot] = await Promise.all([
-          localAgent.cachedCatalogConnection?.(id) ?? null,
-          agentRegistryClient.list(),
-        ]);
-        if (
-          disposed ||
-          identity !== resolveIdentity() ||
-          request !== explicitRuntimeSelection ||
-          conversationId !== chatSession.chatConversationId.value
-        )
-          return;
-        if (verified) {
-          if (verified.status === 'login_required' || verified.status === 'not_installed')
-            throw new Error('Native model is no longer available; check the instance again');
-          if (
-            verified.status === 'ready' &&
-            !verified.models.some((item) => item.id === model.modelId)
-          )
-            throw new Error('Native model is no longer available; check the instance again');
-        }
-        const beforeCommit = beforeCommitSnapshot.instances.find(
+    if (!localAgent || !agentRegistryClient) return;
+    nativeSelectionPending.value = true;
+    try {
+      let id = instance.legacyConnectionId;
+      if (!id) {
+        if (instance.instanceId !== instance.driver)
+          throw new Error('Native instance has no connection');
+        const beforeMaterialization = (await agentRegistryClient.list()).instances.find(
           (item) => item.instanceId === instance.instanceId,
         );
         if (
-          !beforeCommit ||
-          !beforeCommit.enabled ||
-          beforeCommit.driver !== instance.driver ||
-          beforeCommit.legacyConnectionId !== id
+          !beforeMaterialization ||
+          !beforeMaterialization.enabled ||
+          beforeMaterialization.driver !== instance.driver ||
+          beforeMaterialization.revision !== instance.revision ||
+          beforeMaterialization.legacyConnectionId
         )
-          throw new Error('Native Agent changed before model selection was committed');
-        // Do not commit a partial empty-model selection. All failures preserve draft and prior route.
-        if (chatSession.chatLoading.value || isWorkflowSelectionLocked()) return;
-        const choice = chatSession.runtimeChoice.value;
-        if (conversationId && (choice.runtimeKind !== 'local_agent' || choice.connectionId !== id))
-          return;
-        chatSession.runtimeChoice.value = {
-          runtimeKind: 'local_agent',
-          connectionId: id,
-          modelId: model.modelId,
-        };
-
-        if (!instance.legacyConnectionId) void loadAgentRegistry();
-        await localChoices.refresh();
-        rememberSelection();
-      } catch (error) {
-        if (!disposed && identity === resolveIdentity() && request === explicitRuntimeSelection)
-          toast.error(getAIErrorMessage(error, t, 'aiAssistant.local.actionFailed'));
-      } finally {
-        if (request === explicitRuntimeSelection) nativeSelectionPending.value = false;
+          throw new Error('Native Agent changed before connection materialization');
+        try {
+          const updated = await agentRegistryClient.execute({
+            action: 'update',
+            instanceId: instance.instanceId,
+            expectedRevision: instance.revision,
+            patch: {},
+          });
+          if (
+            !updated ||
+            !('instanceId' in updated) ||
+            updated.instanceId !== instance.instanceId ||
+            !('legacyConnectionId' in updated)
+          )
+            throw new Error('Native Agent connection could not be resolved');
+          id = updated.legacyConnectionId;
+        } catch (error) {
+          // Resolve a concurrent idempotent materialization from fresh authority.
+          const latest = (await agentRegistryClient.list()).instances.find(
+            (item) => item.instanceId === instance.instanceId,
+          );
+          if (!latest?.enabled || !latest.legacyConnectionId) throw error;
+          id = latest.legacyConnectionId;
+        }
       }
-    } else {
-      if (modelSelection.selectModel(key) !== 'selected') return;
-      chatSession.runtimeChoice.value = { runtimeKind: 'builtin' };
+      if (disposed || identity !== resolveIdentity() || request !== explicitRuntimeSelection)
+        return;
+      const [connections, latest] = await Promise.all([
+        localAgent.listConnections(),
+        agentRegistryClient.list(),
+      ]);
+      if (
+        disposed ||
+        identity !== resolveIdentity() ||
+        request !== explicitRuntimeSelection ||
+        conversationId !== chatSession.chatConversationId.value
+      )
+        return;
+      const active = latest.instances.find(
+        (item) =>
+          item.instanceId === instance.instanceId &&
+          item.enabled &&
+          item.legacyConnectionId === id &&
+          item.driver === instance.driver,
+      );
+      if (
+        !id ||
+        !active ||
+        !connections.some(
+          (item) => item.id === id && item.enabled && item.driver === instance.driver,
+        )
+      )
+        throw new Error('Native Agent connection is no longer available');
+      // Explicit selection needs an identity-bound membership check. This is a
+      // snapshot read only: a missing, stale or unavailable observation never
+      // starts a native process. Sending still performs the real native check.
+      const [verified, beforeCommitSnapshot] = await Promise.all([
+        localAgent.cachedCatalogConnection?.(id) ?? null,
+        agentRegistryClient.list(),
+      ]);
+      if (
+        disposed ||
+        identity !== resolveIdentity() ||
+        request !== explicitRuntimeSelection ||
+        conversationId !== chatSession.chatConversationId.value
+      )
+        return;
+      if (verified) {
+        if (verified.status === 'login_required' || verified.status === 'not_installed')
+          throw new Error('Native model is no longer available; check the instance again');
+        if (
+          verified.status === 'ready' &&
+          !verified.models.some((item) => item.id === model.modelId)
+        )
+          throw new Error('Native model is no longer available; check the instance again');
+      }
+      const beforeCommit = beforeCommitSnapshot.instances.find(
+        (item) => item.instanceId === instance.instanceId,
+      );
+      if (
+        !beforeCommit ||
+        !beforeCommit.enabled ||
+        beforeCommit.driver !== instance.driver ||
+        beforeCommit.legacyConnectionId !== id
+      )
+        throw new Error('Native Agent changed before model selection was committed');
+      // Do not commit a partial empty-model selection. All failures preserve draft and prior route.
+      if (chatSession.chatLoading.value || isWorkflowSelectionLocked()) return;
+      const choice = chatSession.runtimeChoice.value;
+      if (conversationId && (choice.runtimeKind !== 'local_agent' || choice.connectionId !== id))
+        return;
+      chatSession.runtimeChoice.value = {
+        runtimeKind: 'local_agent',
+        connectionId: id,
+        modelId: model.modelId,
+      };
+
+      if (!instance.legacyConnectionId) void loadAgentRegistry();
+      await localChoices.refresh();
       rememberSelection();
+    } catch (error) {
+      if (!disposed && identity === resolveIdentity() && request === explicitRuntimeSelection)
+        toast.error(getAIErrorMessage(error, t, 'aiAssistant.local.actionFailed'));
+    } finally {
+      if (request === explicitRuntimeSelection) nativeSelectionPending.value = false;
     }
   }
   function selectPermission(mode: AIChatPermissionMode) {

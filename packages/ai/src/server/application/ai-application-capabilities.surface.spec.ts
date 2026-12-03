@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { AICapabilitiesController } from '../transport/ai-capabilities.controller';
 import { createAIModuleForTests } from '../../testing';
 
 const ROOT = resolve(__dirname, '../../../../../');
@@ -43,6 +44,18 @@ function between(source: string, start: string, end: string): string {
 }
 
 describe('AI application capability boundaries', () => {
+  it('returns the same BYOA capability result through API and the IPC provider boundary', async () => {
+    const instance = createAIModuleForTests();
+    const ipcResult = await instance.providerManagement.getCapabilities();
+    const apiResult = await new AICapabilitiesController(instance.providerManagement).get();
+    expect(apiResult).toEqual(ipcResult);
+    expect(JSON.stringify(apiResult)).toContain('"runtimeMode":"byoa"');
+    expect(JSON.stringify(apiResult)).not.toContain('mastra');
+    const ipc = read('packages/ai/src/electron/handlers/provider.ts');
+    expect(ipc).toContain('AIChannels.CAPABILITIES_GET');
+    expect(ipc).toContain('providerManagement.getCapabilities()');
+  });
+
   it('publishes the exact proven consumer-to-capability inventory and no broad facade', () => {
     const instance = createAIModuleForTests();
 

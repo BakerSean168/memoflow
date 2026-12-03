@@ -264,7 +264,7 @@ it('discovers six reads only for explicit owner scopes and denies a cached Task 
   ]);
 });
 
-it('discovers assisted lifecycle tools only when the independent assisted port is enabled', async () => {
+it('keeps retired assisted tools unavailable even when a port is supplied', async () => {
   const f = fixture();
   const assisted = {
     start: vi.fn(),
@@ -293,13 +293,13 @@ it('discovers assisted lifecycle tools only when the independent assisted port i
   const listing = await enabled.fetch(request('tools/list'), context);
   const listingBody = await listing.json();
   expect(listingBody, JSON.stringify(listingBody)).toHaveProperty('result.tools');
-  expect(scopedToolNames(listingBody.result.tools)).toEqual([
-    'assisted_workflow_start',
-    'assisted_workflow_get',
-    'assisted_workflow_review',
-    'assisted_workflow_resume',
-    'assisted_workflow_cancel',
-  ]);
+  expect(scopedToolNames(listingBody.result.tools)).toEqual([]);
+  const response = await enabled.fetch(
+    request('tools/call', {}, 'assisted_workflow_start'),
+    context,
+  );
+  expect(response.status).toBe(404);
+  expect(assisted.start).not.toHaveBeenCalled();
 });
 
 it('rechecks Task authority after discovery and rejects unknown tools and injected owner input', async () => {
@@ -414,7 +414,7 @@ describe('AI hosted read capability', () => {
   };
   const agent = {
     instanceId: 'instance-1',
-    driver: 'mastra' as const,
+    driver: 'codex' as const,
     name: 'Archive entry',
     enabled: true,
     createdAt: 1,

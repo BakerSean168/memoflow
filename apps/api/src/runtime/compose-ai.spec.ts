@@ -86,8 +86,6 @@ vi.mock('../modules/ai/selected-entity-context-read.adapter', () => ({
 
 import {
   AIEvaluationReportFileAdapter,
-  AiGoalSurfaceLeasePrismaRepository,
-  AIContextAssembler,
   createAIModule,
   createAIPrismaRepositories,
   createMastraStorage,
@@ -181,90 +179,17 @@ beforeEach(() => {
   });
 });
 
-describe('API composeAI Mastra-only ownership', () => {
-  it('builds one PostgreSQL-backed Mastra runtime with canonical workflow mutation ports and execution logging', () => {
+describe('API composeAI Web unavailable ownership', () => {
+  it('does not provision Mastra storage or runtime sessions for Web', () => {
     composeAI(dependencies);
 
     expect(createAIPrismaRepositories).toHaveBeenCalledWith(fakeDb);
-    expect(createMastraStorage).toHaveBeenCalledWith(mastraStorage);
-    expect(MastraModelResolver).toHaveBeenCalledWith(
-      repositories.providerConfigRepository,
-      repositories.providerSecretVault,
-      undefined,
-      {
-        agentRegistry: expect.objectContaining({
-          assertTurnSelection: expect.any(Function),
-        }),
-      },
-    );
-    expect(ProviderWebResearchAdapter).toHaveBeenCalledWith(
-      repositories.providerConfigRepository,
-      repositories.providerSecretVault,
-    );
-    expect(ConversationShellSource).toHaveBeenCalledWith(repositories.conversationRepository);
-    expect(GoalPlanMutationAdapter).toHaveBeenCalledWith(
-      goalApplicationPort,
-      taskApplicationPort,
-      labelService,
-      undefined,
-      knowledgeDocumentRefResolver,
-      goalKnowledgeService,
-    );
-    expect(TaskPlanMutationAdapter).toHaveBeenCalledWith(taskApplicationPort, labelService);
-    expect(RoutineAICommandAdapter).toHaveBeenCalledWith(routineCommandPort);
-    expect(PlannerAIReadAdapter).toHaveBeenCalledWith(
-      scheduleEventApi,
-      taskApplicationPort,
-      userTimeContextPort,
-    );
-    expect(NotificationAIReadAdapter).toHaveBeenCalledWith(notificationInbox);
-    expect(SelectedEntityContextAIReadAdapter).toHaveBeenCalledWith(
-      goalApplicationPort,
-      taskApplicationPort,
-    );
-
-    expect(KnowledgeCapturePersistenceAdapter).not.toHaveBeenCalled();
-
-    expect(MastraAIRuntime).toHaveBeenCalledTimes(1);
-    expect(MastraAIRuntime).toHaveBeenCalledWith({
-      permissions: expect.any(Object),
-      agentRegistry: expect.objectContaining({
-        assertTurnSelection: expect.any(Function),
-      }),
-      storage: vi.mocked(createMastraStorage).mock.results[0].value,
-      modelResolver: vi.mocked(MastraModelResolver).mock.results[0].value,
-      conversationShellSource: vi.mocked(ConversationShellSource).mock.results[0].value,
-      conversationActivity: repositories.conversationRepository,
-      goalPlanMutationPort: vi.mocked(GoalPlanMutationAdapter).mock.results[0].value,
-      goalSurfaceLeaseRepository: expect.any(AiGoalSurfaceLeasePrismaRepository),
-      taskPlanMutationPort: vi.mocked(TaskPlanMutationAdapter).mock.results[0].value,
-      knowledgeSourcePort: vi.mocked(RepositoryKnowledgeSourceAdapter).mock.results[0].value,
-      executionRecordPort: repositories.executionRecordPort,
-      usageReadPort: repositories.executionRecordPort,
-      webResearchPort: vi.mocked(ProviderWebResearchAdapter).mock.results[0].value,
-      routineCommandPort: vi.mocked(RoutineAICommandAdapter).mock.results[0].value,
-      plannerReadPort: vi.mocked(PlannerAIReadAdapter).mock.results[0].value,
-      notificationReadPort: vi.mocked(NotificationAIReadAdapter).mock.results[0].value,
-      selectedEntityContextReadPort: vi.mocked(SelectedEntityContextAIReadAdapter).mock.results[0]
-        .value,
-      analyticsReadPort: vi.mocked(ControlledAnalyticsReadAdapter).mock.results[0].value,
-      contextAssembler: expect.any(AIContextAssembler),
-    });
+    expect(MastraAIRuntime).not.toHaveBeenCalled();
+    expect(createMastraStorage).not.toHaveBeenCalled();
   });
 
   it('passes the canonical repositories and host capability ports into one transport-neutral AI module', () => {
     composeAI(dependencies);
-
-    expect(RepositoryKnowledgeSourceAdapter).toHaveBeenCalledWith(fakeDb, repositoryStorageBaseDir);
-    expect(ControlledAnalyticsReadAdapter).toHaveBeenCalledWith({
-      goalApplicationPort,
-      taskDashboardReadPort,
-      plannerReadPort: vi.mocked(PlannerAIReadAdapter).mock.results[0].value,
-      notificationReadPort: vi.mocked(NotificationAIReadAdapter).mock.results[0].value,
-      activityReadPort: expect.objectContaining({}),
-      userTimeContextPort,
-    });
-    expect(AIEvaluationReportFileAdapter).toHaveBeenCalledTimes(1);
 
     const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
     expect(moduleInput.conversationRepository).toBe(repositories.conversationRepository);
@@ -273,21 +198,12 @@ describe('API composeAI Mastra-only ownership', () => {
     expect(moduleInput.knowledgeIndexRepository).toBe(repositories.knowledgeIndexRepository);
     expect(moduleInput.executionRecordPort).toBe(repositories.executionRecordPort);
     expect(moduleInput.knowledgeNotePersistence).toBeUndefined();
-    expect(moduleInput.knowledgeSourcePort).toBe(
-      vi.mocked(RepositoryKnowledgeSourceAdapter).mock.results[0].value,
-    );
-    expect(moduleInput.analyticsReadPort).toBe(
-      vi.mocked(ControlledAnalyticsReadAdapter).mock.results[0].value,
-    );
-    expect(moduleInput.evaluationReportPort).toBe(
-      vi.mocked(AIEvaluationReportFileAdapter).mock.results[0].value,
-    );
   });
 
-  it('uses the same Mastra runtime as assistant and workflow owner and binds exactly that module instance to HTTP', () => {
+  it('omits execution runtimes and binds the module instance to HTTP', () => {
     composeAI(dependencies);
 
-    const runtime = vi.mocked(MastraAIRuntime).mock.results[0].value;
+    const runtime = undefined;
     const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
     expect(moduleInput.mastraRuntime).toBe(runtime);
     expect(moduleInput.workflowRuntime).toBe(runtime);

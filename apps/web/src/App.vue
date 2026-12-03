@@ -8,6 +8,7 @@
  * 3. 全局辅助交互 (GlobalCommandPalette, GlobalSheet, GlobalProgressBar)
  * 4. 错误兜底系统 (GlobalErrorBoundary)
  */
+import { provide } from 'vue';
 import { Toaster } from '@memoflow/ui-vue-shadcn/components/ui/sonner';
 import { TooltipProvider } from '@memoflow/ui-vue-shadcn/components/ui/tooltip';
 import {
@@ -19,6 +20,8 @@ import {
 } from '@memoflow/app-vue/web-shell-core';
 import { GlobalOverlays } from '@memoflow/app-vue/web-overlays';
 
+provide('memoflow.aiControlsAvailable', false);
+
 useThemeSync();
 useLocaleSync();
 usePresentationBootstrap();
@@ -26,6 +29,7 @@ usePresentationBootstrap();
 
 <template>
   <TooltipProvider :delay-duration="300">
+    <p role="status" class="p-3 text-center">Web AI 不可用，请使用桌面端 BYOA。</p>
     <!-- Progress bar — always on top -->
     <GlobalProgressBar />
 

@@ -113,7 +113,7 @@ const savedInstanceUnavailable = computed(
 async function loadNativeModels(instance: AgentInstance | undefined) {
   const epoch = ++loadEpoch;
   nativeStatus.value = null;
-  if (!instance || instance.driver === 'mastra' || !local || !instance.legacyConnectionId) return;
+  if (!instance || !local || !instance.legacyConnectionId) return;
   try {
     // Persisted snapshot read only; discovery stays owned by Provider settings.
     const status = await local.cachedCatalogConnection(instance.legacyConnectionId);
@@ -149,24 +149,13 @@ const modelChoices = computed<ModelChoice[]>(() => {
   const instance = selectedInstance.value;
   if (!instance) return [];
   const choices: ModelChoice[] =
-    instance.driver === 'mastra'
-      ? props.bindings
-          .filter((binding) => binding.instanceId === instance.instanceId)
-          .map((binding) => {
-            const provider = props.providers.find((entry) => entry.id === binding.connectionId);
-            return {
-              value: `agent:${instance.instanceId}::${binding.connectionId}::${binding.modelId}`,
-              label: `${provider?.name ?? binding.connectionId} · ${binding.modelId}`,
-              efforts: [],
-            };
-          })
-      : nativeStatus.value?.status === 'ready'
-        ? nativeStatus.value.models.map((model) => ({
-            value: model.id,
-            label: model.name || model.id,
-            efforts: model.reasoningEfforts ?? [],
-          }))
-        : [];
+    nativeStatus.value?.status === 'ready'
+      ? nativeStatus.value.models.map((model) => ({
+          value: model.id,
+          label: model.name || model.id,
+          efforts: model.reasoningEfforts ?? [],
+        }))
+      : [];
   // Keep a previously saved model selectable even while its directory is unverified.
   if (modelValue.value && !choices.some((choice) => choice.value === modelValue.value))
     return [...choices, { value: modelValue.value, label: modelValue.value, efforts: [] }];
@@ -197,21 +186,14 @@ const effortChoice = computed({
 const selection = computed<SettingComposerSessionSelection | null>(() => {
   const instance = selectedInstance.value;
   if (!instance || !modelValue.value) return null;
-  const base: SettingComposerSessionSelection | null =
-    instance.driver === 'mastra'
-      ? {
-          runtimeKind: 'builtin',
-          agentInstanceId: instance.instanceId,
-          modelKey: modelValue.value,
-        }
-      : instance.legacyConnectionId
-        ? {
-            runtimeKind: 'local_agent',
-            connectionId: instance.legacyConnectionId,
-            modelId: modelValue.value,
-          }
-        : // A native instance without a materialized connection cannot be a default.
-          null;
+  const base: SettingComposerSessionSelection | null = instance.legacyConnectionId
+    ? {
+        runtimeKind: 'local_agent',
+        connectionId: instance.legacyConnectionId,
+        modelId: modelValue.value,
+      }
+    : // A native instance without a materialized connection cannot be a default.
+      null;
   if (!base) return null;
   // An unverified directory still keeps a previously saved effort instead of
   // silently downgrading the default to the model's own value.

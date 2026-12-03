@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inject as injectAIAvailability } from 'vue';
+const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowLeft, ChevronRight, Plus, RefreshCw } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
@@ -31,7 +33,6 @@ export type AIActivityTab = 'mcp' | 'permissions';
 const { SettingsSection, SettingsStatusBlock, AgentDriverIcon } = settingUiHost.components;
 import AgentInstanceWizard from './AgentInstanceWizard.vue';
 import LocalAgentSettings from './LocalAgentSettings.vue';
-import MastraAgentSettings from './MastraAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
@@ -50,7 +51,7 @@ const snapshot = ref<AgentRegistrySnapshot | null>(null);
 const nativeConnections = ref<LocalAgentConnection[]>([]);
 const statuses = ref<Record<string, LocalAgentStatus>>({});
 const checking = ref<Record<string, boolean>>({});
-const selectedId = ref('mastra');
+const selectedId = ref('');
 const wizardOpen = ref(false);
 const busy = ref(false);
 const loading = ref(false);
@@ -155,10 +156,6 @@ function failureMessage(error: unknown) {
 function statusLabel(instance: AgentInstance) {
   if (!instance.enabled) return t('setting.ai.inactiveProvider');
   if (checking.value[instance.instanceId]) return t('aiAssistant.local.checking');
-  if (instance.driver === 'mastra')
-    return snapshot.value?.bindings.some((binding) => binding.instanceId === instance.instanceId)
-      ? t('setting.agentInstances.connectionReady')
-      : t('setting.agentInstances.needsConfig');
   const status = statuses.value[instance.instanceId];
   if (status?.status === 'ready')
     return (
@@ -338,7 +335,7 @@ async function rename(name: string) {
 }
 async function saveNative(input: LocalAgentConnectionInput) {
   const current = selected.value;
-  if (!current || current.driver === 'mastra' || !local) return;
+  if (!current || !local) return;
   await mutate(() =>
     registry!.execute({
       action: 'update',
@@ -409,14 +406,7 @@ function applyVerifiedModels(instanceId: string, status: LocalAgentStatus) {
   checking.value[instanceId] = false;
 }
 async function probe(instance: AgentInstance, fresh = false) {
-  if (
-    !local ||
-    instance.driver === 'mastra' ||
-    !instance.enabled ||
-    loading.value ||
-    checking.value[instance.instanceId]
-  )
-    return;
+  if (!local || !instance.enabled || loading.value || checking.value[instance.instanceId]) return;
   const epoch = generation;
   const probeId = (probeEpochs.get(instance.instanceId) ?? 0) + 1;
   probeEpochs.set(instance.instanceId, probeId);
@@ -457,7 +447,7 @@ async function probe(instance: AgentInstance, fresh = false) {
 async function recheck(fresh = false) {
   await refresh();
   const candidates = instances.value
-    .filter((item) => item.driver !== 'mastra' && item.enabled)
+    .filter((item) => item.enabled)
     // Let the cheap AGY snapshot hydrate before unrelated CLI checks.
     .sort((a, b) => Number(b.driver === 'antigravity') - Number(a.driver === 'antigravity'));
   for (let index = 0; index < candidates.length && !disposed; index += 2)
@@ -474,9 +464,6 @@ async function recheck(fresh = false) {
 function select(instance: AgentInstance) {
   selectedId.value = instance.instanceId;
   if (!statuses.value[instance.instanceId]) void probe(instance);
-}
-async function configured() {
-  await refresh();
 }
 
 watch(page, async (value, previous) => {
@@ -523,273 +510,265 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section data-testid="ai-settings-panel" class="space-y-8">
-    <template v-if="page === 'overview'">
-      <header class="flex items-center justify-between gap-3 px-1">
-        <div class="flex items-center gap-1">
-          <h2 class="text-xl font-semibold tracking-tight">{{ t('setting.ai.providerList') }}</h2>
-          <Button
-            size="icon"
-            variant="ghost"
-            class="size-7 rounded-lg text-muted-foreground"
-            :disabled="busy || !snapshot"
-            :aria-label="t('setting.ai.addProvider')"
-            data-testid="ai-provider-add"
-            @click="wizardOpen = true"
-            ><Plus class="size-4"
-          /></Button>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
-          :disabled="busy || loading"
-          data-testid="ai-provider-recheck"
-          @click="recheck(true)"
-          ><RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />{{
-            t('setting.ai.recheckProviders')
-          }}</Button
-        >
-      </header>
-      <SettingsStatusBlock
-        v-if="failure"
-        kind="error"
-        :description="failure"
-        test-id="ai-provider-error"
-      />
-      <div
-        v-if="instances.length"
-        class="grid min-h-[34rem] overflow-hidden border-b border-[hsl(var(--border-subtle))] lg:grid-cols-[15.5rem_minmax(0,1fr)]"
-      >
-        <TooltipProvider :delay-duration="300">
-          <div
-            class="max-h-[18rem] overflow-y-auto border-b border-[hsl(var(--border-subtle))] bg-muted/10 lg:max-h-none lg:border-b-0 lg:border-r"
-            role="list"
-            :aria-label="t('setting.ai.providerList')"
-            data-testid="ai-provider-list"
-          >
-            <div
-              v-for="instance in instances"
-              :key="instance.instanceId"
-              role="listitem"
-              class="flex h-20 min-h-0 items-center gap-2 overflow-hidden border-b border-[hsl(var(--border-subtle))] px-3 py-2 last:border-b-0"
-              :class="selectedId === instance.instanceId ? 'bg-muted/50' : 'hover:bg-muted/25'"
-            >
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    type="button"
-                    class="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    :class="[
-                      selectedId === instance.instanceId ? 'ring-1 ring-inset ring-primary/65' : '',
-                      !instance.enabled ? 'opacity-45' : '',
-                    ]"
-                    :aria-current="selectedId === instance.instanceId ? 'true' : undefined"
-                    :aria-label="instance.name"
-                    :data-testid="`ai-provider-select-agent:${instance.instanceId}`"
-                    @click="select(instance)"
-                  >
-                    <AgentDriverIcon
-                      :driver="instance.driver"
-                      class="mt-0.5 size-4"
-                      :style="{ color: instance.accentColor }"
-                    />
-                    <span class="min-w-0 flex-1"
-                      ><span class="flex min-w-0 items-baseline gap-1.5"
-                        ><span class="min-w-0 truncate text-[13px] font-semibold">{{
-                          instance.name
-                        }}</span
-                        ><span
-                          v-if="statusVersion(instance.instanceId)"
-                          class="max-w-20 shrink-0 truncate font-mono text-[10px] text-muted-foreground"
-                          :title="statusVersion(instance.instanceId)"
-                          data-testid="ai-provider-list-runtime-version"
-                          >{{ statusVersion(instance.instanceId) }}</span
-                        ></span
-                      ><span
-                        class="mt-1 block max-w-full truncate whitespace-nowrap text-[11px] leading-4 text-muted-foreground"
-                        >{{ statusLabel(instance) }}</span
-                      ></span
-                    >
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="right"
-                  align="start"
-                  class="max-w-[min(28rem,calc(100vw-2rem))] whitespace-pre-wrap break-words text-left [overflow-wrap:anywhere]"
-                  :aria-label="statusLabel(instance)"
-                >
-                  {{ statusLabel(instance) }}
-                </TooltipContent>
-              </Tooltip>
-              <Switch
-                :model-value="instance.enabled"
-                :disabled="busy || loading"
-                :aria-label="t('setting.ai.enableProvider', { name: instance.name })"
-                :data-testid="`ai-provider-toggle-${instance.instanceId}`"
-                @update:model-value="toggle(instance, $event)"
-              />
-            </div>
+  <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
+  <template v-else>
+    <section data-testid="ai-settings-panel" class="space-y-8">
+      <template v-if="page === 'overview'">
+        <header class="flex items-center justify-between gap-3 px-1">
+          <div class="flex items-center gap-1">
+            <h2 class="text-xl font-semibold tracking-tight">{{ t('setting.ai.providerList') }}</h2>
+            <Button
+              size="icon"
+              variant="ghost"
+              class="size-7 rounded-lg text-muted-foreground"
+              :disabled="busy || !snapshot"
+              :aria-label="t('setting.ai.addProvider')"
+              data-testid="ai-provider-add"
+              @click="wizardOpen = true"
+              ><Plus class="size-4"
+            /></Button>
           </div>
-        </TooltipProvider>
-        <div class="min-w-0 py-4 lg:pl-6">
-          <MastraAgentSettings
-            v-if="selected?.driver === 'mastra'"
-            :key="selected.instanceId"
-            :instance="selected"
-            :providers="ai.providers.value"
-            :bindings="bindings"
-            :all-bindings="snapshot?.bindings ?? []"
-            :busy="busy"
-            @changed="configured"
-            @rename="rename"
-            @remove="removeSelected"
-            @reset="resetSelected"
-          />
-          <LocalAgentSettings
-            v-else-if="selected"
-            :key="selected.instanceId"
-            :connection="selectedNative"
-            :driver="selected.driver"
-            :identity="{
-              name: selected.name,
-              instanceSlug: selected.instanceId,
-              accentColor: selected.accentColor,
-            }"
-            :enabled="selected.enabled"
-            :status="statuses[selected.instanceId]"
-            :can-probe="true"
-            :is-default="selected.instanceId === selected.driver"
-            :revision="selected.revision"
-            :busy="busy || Boolean(checking[selected.instanceId])"
-            :error="Boolean(failure)"
-            @save="saveNative"
-            @toggle="toggle(selected, $event)"
-            @check="probe(selected, true)"
-            @verified="applyVerifiedModels(selected.instanceId, $event)"
-            @remove="removeSelected"
-            @reset="resetSelected"
-            @cancel="selectedId = instances[0]?.instanceId ?? ''"
-          />
-        </div>
-      </div>
-      <SettingsStatusBlock
-        v-else-if="loading"
-        kind="loading"
-        :title="t('aiAssistant.local.checking')"
-        test-id="ai-provider-loading"
-      />
-      <NewSessionDefaultSettings
-        :instances="instances"
-        :bindings="snapshot?.bindings ?? []"
-        :providers="ai.providers.value"
-      />
-      <SettingsSection
-        v-if="local"
-        :title="t('setting.ai.moreSectionTitle')"
-        :description="t('setting.ai.moreSectionDescription')"
-        test-id="ai-governance-navigation"
-      >
-        <div class="divide-y divide-border/60">
           <Button
-            ref="mcpNavTrigger"
             variant="ghost"
-            type="button"
-            data-testid="ai-nav-mcp-clients"
-            class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @click="openPage('mcp-clients')"
+            size="sm"
+            class="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+            :disabled="busy || loading"
+            data-testid="ai-provider-recheck"
+            @click="recheck(true)"
+            ><RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />{{
+              t('setting.ai.recheckProviders')
+            }}</Button
           >
-            <div class="min-w-0 space-y-0.5">
-              <p class="text-sm font-medium text-foreground">
-                {{ t('setting.ai.localMcp.title') }}
-              </p>
-              <p
-                class="truncate text-xs text-muted-foreground"
-                data-testid="ai-nav-mcp-clients-summary"
-              >
-                {{ mcpSummaryText }}
-              </p>
-            </div>
-            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </Button>
-          <Button
-            ref="permissionsNavTrigger"
-            variant="ghost"
-            type="button"
-            data-testid="ai-nav-permissions"
-            class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @click="openPage('permissions')"
-          >
-            <div class="min-w-0 space-y-0.5">
-              <p class="text-sm font-medium text-foreground">
-                {{ t('setting.permissions.title') }}
-              </p>
-              <p
-                class="truncate text-xs text-muted-foreground"
-                data-testid="ai-nav-permissions-summary"
-              >
-                {{ permissionsSummaryText }}
-              </p>
-            </div>
-            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </Button>
-          <Button
-            ref="activityNavTrigger"
-            variant="ghost"
-            type="button"
-            data-testid="ai-nav-activity"
-            class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @click="openActivity('mcp')"
-          >
-            <div class="min-w-0 space-y-0.5">
-              <p class="text-sm font-medium text-foreground">
-                {{ t('setting.ai.activity.title') }}
-              </p>
-              <p
-                class="truncate text-xs text-muted-foreground"
-                data-testid="ai-nav-activity-summary"
-              >
-                {{ t('setting.ai.overview.activitySummary') }}
-              </p>
-            </div>
-            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </Button>
-        </div>
-      </SettingsSection>
-      <AgentInstanceWizard
-        :open="wizardOpen"
-        :native="Boolean(local)"
-        :existing-slugs="instances.map((item) => item.instanceId)"
-        :busy="busy"
-        :error="Boolean(failure)"
-        @close="wizardOpen = false"
-        @create-mastra="createMastra"
-        @save-local="createNative"
-      />
-    </template>
-
-    <div v-else class="space-y-6" data-testid="ai-settings-subpage">
-      <div class="flex items-center justify-between gap-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="gap-2 px-2"
-          data-testid="ai-subpage-back"
-          @click="openPage('overview')"
+        </header>
+        <SettingsStatusBlock
+          v-if="failure"
+          kind="error"
+          :description="failure"
+          test-id="ai-provider-error"
+        />
+        <div
+          v-if="instances.length"
+          class="grid min-h-[34rem] overflow-hidden border-b border-[hsl(var(--border-subtle))] lg:grid-cols-[15.5rem_minmax(0,1fr)]"
         >
-          <ArrowLeft class="size-4" aria-hidden="true" />
-          {{ t('setting.ai.backToOverview') }}
-        </Button>
+          <TooltipProvider :delay-duration="300">
+            <div
+              class="max-h-[18rem] overflow-y-auto border-b border-[hsl(var(--border-subtle))] bg-muted/10 lg:max-h-none lg:border-b-0 lg:border-r"
+              role="list"
+              :aria-label="t('setting.ai.providerList')"
+              data-testid="ai-provider-list"
+            >
+              <div
+                v-for="instance in instances"
+                :key="instance.instanceId"
+                role="listitem"
+                class="flex h-20 min-h-0 items-center gap-2 overflow-hidden border-b border-[hsl(var(--border-subtle))] px-3 py-2 last:border-b-0"
+                :class="selectedId === instance.instanceId ? 'bg-muted/50' : 'hover:bg-muted/25'"
+              >
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      type="button"
+                      class="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      :class="[
+                        selectedId === instance.instanceId
+                          ? 'ring-1 ring-inset ring-primary/65'
+                          : '',
+                        !instance.enabled ? 'opacity-45' : '',
+                      ]"
+                      :aria-current="selectedId === instance.instanceId ? 'true' : undefined"
+                      :aria-label="instance.name"
+                      :data-testid="`ai-provider-select-agent:${instance.instanceId}`"
+                      @click="select(instance)"
+                    >
+                      <AgentDriverIcon
+                        :driver="instance.driver"
+                        class="mt-0.5 size-4"
+                        :style="{ color: instance.accentColor }"
+                      />
+                      <span class="min-w-0 flex-1"
+                        ><span class="flex min-w-0 items-baseline gap-1.5"
+                          ><span class="min-w-0 truncate text-[13px] font-semibold">{{
+                            instance.name
+                          }}</span
+                          ><span
+                            v-if="statusVersion(instance.instanceId)"
+                            class="max-w-20 shrink-0 truncate font-mono text-[10px] text-muted-foreground"
+                            :title="statusVersion(instance.instanceId)"
+                            data-testid="ai-provider-list-runtime-version"
+                            >{{ statusVersion(instance.instanceId) }}</span
+                          ></span
+                        ><span
+                          class="mt-1 block max-w-full truncate whitespace-nowrap text-[11px] leading-4 text-muted-foreground"
+                          >{{ statusLabel(instance) }}</span
+                        ></span
+                      >
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    side="right"
+                    align="start"
+                    class="max-w-[min(28rem,calc(100vw-2rem))] whitespace-pre-wrap break-words text-left [overflow-wrap:anywhere]"
+                    :aria-label="statusLabel(instance)"
+                  >
+                    {{ statusLabel(instance) }}
+                  </TooltipContent>
+                </Tooltip>
+                <Switch
+                  :model-value="instance.enabled"
+                  :disabled="busy || loading"
+                  :aria-label="t('setting.ai.enableProvider', { name: instance.name })"
+                  :data-testid="`ai-provider-toggle-${instance.instanceId}`"
+                  @update:model-value="toggle(instance, $event)"
+                />
+              </div>
+            </div>
+          </TooltipProvider>
+          <div class="min-w-0 py-4 lg:pl-6">
+            <LocalAgentSettings
+              v-if="selected"
+              :key="selected.instanceId"
+              :connection="selectedNative"
+              :driver="selected.driver"
+              :identity="{
+                name: selected.name,
+                instanceSlug: selected.instanceId,
+                accentColor: selected.accentColor,
+              }"
+              :enabled="selected.enabled"
+              :status="statuses[selected.instanceId]"
+              :can-probe="true"
+              :is-default="selected.instanceId === selected.driver"
+              :revision="selected.revision"
+              :busy="busy || Boolean(checking[selected.instanceId])"
+              :error="Boolean(failure)"
+              @save="saveNative"
+              @toggle="toggle(selected, $event)"
+              @check="probe(selected, true)"
+              @verified="applyVerifiedModels(selected.instanceId, $event)"
+              @remove="removeSelected"
+              @reset="resetSelected"
+              @cancel="selectedId = instances[0]?.instanceId ?? ''"
+            />
+          </div>
+        </div>
+        <SettingsStatusBlock
+          v-else-if="loading"
+          kind="loading"
+          :title="t('aiAssistant.local.checking')"
+          test-id="ai-provider-loading"
+        />
+        <NewSessionDefaultSettings
+          :instances="instances"
+          :bindings="snapshot?.bindings ?? []"
+          :providers="ai.providers.value"
+        />
+        <SettingsSection
+          v-if="local"
+          :title="t('setting.ai.moreSectionTitle')"
+          :description="t('setting.ai.moreSectionDescription')"
+          test-id="ai-governance-navigation"
+        >
+          <div class="divide-y divide-border/60">
+            <Button
+              ref="mcpNavTrigger"
+              variant="ghost"
+              type="button"
+              data-testid="ai-nav-mcp-clients"
+              class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              @click="openPage('mcp-clients')"
+            >
+              <div class="min-w-0 space-y-0.5">
+                <p class="text-sm font-medium text-foreground">
+                  {{ t('setting.ai.localMcp.title') }}
+                </p>
+                <p
+                  class="truncate text-xs text-muted-foreground"
+                  data-testid="ai-nav-mcp-clients-summary"
+                >
+                  {{ mcpSummaryText }}
+                </p>
+              </div>
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Button>
+            <Button
+              ref="permissionsNavTrigger"
+              variant="ghost"
+              type="button"
+              data-testid="ai-nav-permissions"
+              class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              @click="openPage('permissions')"
+            >
+              <div class="min-w-0 space-y-0.5">
+                <p class="text-sm font-medium text-foreground">
+                  {{ t('setting.permissions.title') }}
+                </p>
+                <p
+                  class="truncate text-xs text-muted-foreground"
+                  data-testid="ai-nav-permissions-summary"
+                >
+                  {{ permissionsSummaryText }}
+                </p>
+              </div>
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Button>
+            <Button
+              ref="activityNavTrigger"
+              variant="ghost"
+              type="button"
+              data-testid="ai-nav-activity"
+              class="flex h-auto w-full items-center justify-between gap-4 whitespace-normal rounded-md px-2 py-3.5 text-left font-normal hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              @click="openActivity('mcp')"
+            >
+              <div class="min-w-0 space-y-0.5">
+                <p class="text-sm font-medium text-foreground">
+                  {{ t('setting.ai.activity.title') }}
+                </p>
+                <p
+                  class="truncate text-xs text-muted-foreground"
+                  data-testid="ai-nav-activity-summary"
+                >
+                  {{ t('setting.ai.overview.activitySummary') }}
+                </p>
+              </div>
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Button>
+          </div>
+        </SettingsSection>
+        <AgentInstanceWizard
+          :open="wizardOpen"
+          :native="Boolean(local)"
+          :existing-slugs="instances.map((item) => item.instanceId)"
+          :busy="busy"
+          :error="Boolean(failure)"
+          @close="wizardOpen = false"
+          @create-mastra="createMastra"
+          @save-local="createNative"
+        />
+      </template>
+
+      <div v-else class="space-y-6" data-testid="ai-settings-subpage">
+        <div class="flex items-center justify-between gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            class="gap-2 px-2"
+            data-testid="ai-subpage-back"
+            @click="openPage('overview')"
+          >
+            <ArrowLeft class="size-4" aria-hidden="true" />
+            {{ t('setting.ai.backToOverview') }}
+          </Button>
+        </div>
+        <h2 ref="subpageHeading" tabindex="-1" class="sr-only outline-none">
+          {{ subpageTitle }}
+        </h2>
+        <ExternalMcpClients v-if="page === 'mcp-clients'" @open-activity="openActivity('mcp')" />
+        <AIPermissionSettings
+          v-else-if="page === 'permissions'"
+          @open-activity="openActivity('permissions')"
+        />
+        <AIActivitySettings v-else-if="page === 'activity'" v-model:tab="activityTab" />
       </div>
-      <h2 ref="subpageHeading" tabindex="-1" class="sr-only outline-none">
-        {{ subpageTitle }}
-      </h2>
-      <ExternalMcpClients v-if="page === 'mcp-clients'" @open-activity="openActivity('mcp')" />
-      <AIPermissionSettings
-        v-else-if="page === 'permissions'"
-        @open-activity="openActivity('permissions')"
-      />
-      <AIActivitySettings v-else-if="page === 'activity'" v-model:tab="activityTab" />
-    </div>
-  </section>
+    </section>
+  </template>
 </template>

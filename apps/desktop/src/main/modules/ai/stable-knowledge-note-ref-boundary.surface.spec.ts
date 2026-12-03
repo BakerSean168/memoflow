@@ -34,7 +34,8 @@ describe('stable knowledge-note persisted-ref boundary', () => {
       ),
     ).toBe(false);
     expect(apiComposition).not.toContain('RepositoryKnowledgeNotePersistenceAdapter');
-    expect(apiComposition).toContain('new RepositoryKnowledgeSourceAdapter(');
+    expect(apiComposition).not.toContain('new RepositoryKnowledgeSourceAdapter(');
+    expect(apiComposition).toContain('createAIPrismaRepositories');
   });
 
   it('does not turn temporary source references into durable document identities', () => {

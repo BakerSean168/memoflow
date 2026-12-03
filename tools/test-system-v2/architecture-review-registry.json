@@ -510,7 +510,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3ecb70bea7cf4874ec0dd0a18308dd7b8fe651a135ccc160383dd9a2cb1e88c5"
+      "sourceSha256": "aeb841ae0d21a21f1b920232f95e37e2b3319dfb3e1e79ac21020786737f6d0d"
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-goal.surface.spec.ts",
@@ -1098,7 +1098,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7c729c5585b5b2378a1580e9d40705d33383af52cf0ae90ded8845d0532dda15"
+      "sourceSha256": "f5b6648958503350a242f35f27344eedb066def5e390d5bbbbde181f9b5467f6"
     },
     {
       "path": "apps/api/src/__tests__/integration/label-owner-lifecycle.integration.test.ts",
@@ -1403,7 +1403,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3fc5d31418268bd39adcd285f8981916b9ba96c5c8c5149c1044620ab86ce879"
+      "sourceSha256": "f2e7f115f6de909df7ae580bcc59e9b2580cea71ecf02414b7d7614fe1bf99d1"
     },
     {
       "path": "packages/desktop-contracts/src/intervention-window.spec.ts",
@@ -1556,7 +1556,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "470ac55b78317a8564151444d2420dbd5efe25d3064b775dc3629ab34959efb4"
+      "sourceSha256": "ed7acd2d6f04ab31b297362e9d4aec535ffd5b1cfbd2b5a48de9f11175103456"
     },
     {
       "path": "packages/ai-contracts/src/api/ai-goal-research.dto.test.ts",

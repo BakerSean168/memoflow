@@ -1,415 +1,426 @@
 <template>
-  <div
-    class="flex min-h-0 overflow-hidden bg-transparent"
-    :class="composerOnly ? 'h-auto' : 'h-full'"
-    data-testid="ai-chat-view"
-  >
-    <AIConversationSidebar
-      v-if="!hideConversationSidebar && !composerOnly"
-      :conversations="conversationList"
-      :archive-page="archivePage"
-      :archive-has-more="archiveHasMore"
-      @rename="renameConversation"
-      @regenerate-title="regenerateConversationTitle"
-      :title-busy="titleBusy"
-      @archive="archiveConversation"
-      @restore="restoreConversation"
-      @change-archive-page="changeArchivePage"
-      :conversation-statuses="conversationStatuses"
-      :recent-goals="recentGoalList"
-      :recent-knowledge-notes="recentKnowledgeNoteList"
-      :recent-knowledge-notes-email-verification-required="
-        recentKnowledgeNotesEmailVerificationRequired
-      "
-      :recent-knowledge-notes-error-message-key="recentKnowledgeNotesErrorMessageKey"
-      :active-conversation-id="chatConversationId"
-      :loading="conversationListLoading"
-      @new-conversation="startNewConversation()"
-      @refresh="loadConversationList"
-      @open-settings="openSettings"
-      @select="selectConversation"
-      @select-goal="openRecentGoal"
-      @select-knowledge-note="openRecentKnowledgeNote"
-      @delete="deleteConversation"
-    />
-
+  <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
+  <template v-else>
     <div
-      v-if="mobileSidebarOpen"
-      class="fixed inset-0 z-50 md:hidden"
-      data-testid="ai-mobile-sidebar-panel"
+      class="flex min-h-0 overflow-hidden bg-transparent"
+      :class="composerOnly ? 'h-auto' : 'h-full'"
+      data-testid="ai-chat-view"
     >
-      <button
-        type="button"
-        class="absolute inset-0 bg-background/80 backdrop-blur-sm"
-        :aria-label="t('aiAssistant.chatPage.sidebar.close')"
-        data-testid="ai-mobile-sidebar-backdrop"
-        @click="closeMobileSidebar"
+      <AIConversationSidebar
+        v-if="!hideConversationSidebar && !composerOnly"
+        :conversations="conversationList"
+        :archive-page="archivePage"
+        :archive-has-more="archiveHasMore"
+        @rename="renameConversation"
+        @regenerate-title="regenerateConversationTitle"
+        :title-busy="titleBusy"
+        @archive="archiveConversation"
+        @restore="restoreConversation"
+        @change-archive-page="changeArchivePage"
+        :conversation-statuses="conversationStatuses"
+        :recent-goals="recentGoalList"
+        :recent-knowledge-notes="recentKnowledgeNoteList"
+        :recent-knowledge-notes-email-verification-required="
+          recentKnowledgeNotesEmailVerificationRequired
+        "
+        :recent-knowledge-notes-error-message-key="recentKnowledgeNotesErrorMessageKey"
+        :active-conversation-id="chatConversationId"
+        :loading="conversationListLoading"
+        @new-conversation="startNewConversation()"
+        @refresh="loadConversationList"
+        @open-settings="openSettings"
+        @select="selectConversation"
+        @select-goal="openRecentGoal"
+        @select-knowledge-note="openRecentKnowledgeNote"
+        @delete="deleteConversation"
       />
-      <div class="relative h-full w-[min(22rem,calc(100vw-3rem))] border-r bg-sidebar shadow-xl">
-        <AIConversationSidebar
-          variant="mobile"
-          show-close
-          :conversations="conversationList"
-          :archive-page="archivePage"
-          :archive-has-more="archiveHasMore"
-          @rename="renameConversation"
-          @regenerate-title="regenerateConversationTitle"
-          :title-busy="titleBusy"
-          @archive="archiveConversation"
-          @restore="restoreConversation"
-          @change-archive-page="changeArchivePage"
-          :conversation-statuses="conversationStatuses"
-          :recent-goals="recentGoalList"
-          :recent-knowledge-notes="recentKnowledgeNoteList"
-          :recent-knowledge-notes-email-verification-required="
-            recentKnowledgeNotesEmailVerificationRequired
-          "
-          :recent-knowledge-notes-error-message-key="recentKnowledgeNotesErrorMessageKey"
-          :active-conversation-id="chatConversationId"
-          :loading="conversationListLoading"
-          @new-conversation="startNewConversationFromMobile"
-          @refresh="loadConversationList"
-          @open-settings="openSettingsFromMobile"
-          @close="closeMobileSidebar"
-          @select="selectConversationFromMobile"
-          @select-goal="openRecentGoalFromMobile"
-          @select-knowledge-note="openRecentKnowledgeNoteFromMobile"
-          @delete="deleteConversation"
-        />
-      </div>
-    </div>
 
-    <section
-      class="@container/ai relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[hsl(var(--surface-sunken))]"
-    >
-      <!--
+      <div
+        v-if="mobileSidebarOpen"
+        class="fixed inset-0 z-50 md:hidden"
+        data-testid="ai-mobile-sidebar-panel"
+      >
+        <button
+          type="button"
+          class="absolute inset-0 bg-background/80 backdrop-blur-sm"
+          :aria-label="t('aiAssistant.chatPage.sidebar.close')"
+          data-testid="ai-mobile-sidebar-backdrop"
+          @click="closeMobileSidebar"
+        />
+        <div class="relative h-full w-[min(22rem,calc(100vw-3rem))] border-r bg-sidebar shadow-xl">
+          <AIConversationSidebar
+            variant="mobile"
+            show-close
+            :conversations="conversationList"
+            :archive-page="archivePage"
+            :archive-has-more="archiveHasMore"
+            @rename="renameConversation"
+            @regenerate-title="regenerateConversationTitle"
+            :title-busy="titleBusy"
+            @archive="archiveConversation"
+            @restore="restoreConversation"
+            @change-archive-page="changeArchivePage"
+            :conversation-statuses="conversationStatuses"
+            :recent-goals="recentGoalList"
+            :recent-knowledge-notes="recentKnowledgeNoteList"
+            :recent-knowledge-notes-email-verification-required="
+              recentKnowledgeNotesEmailVerificationRequired
+            "
+            :recent-knowledge-notes-error-message-key="recentKnowledgeNotesErrorMessageKey"
+            :active-conversation-id="chatConversationId"
+            :loading="conversationListLoading"
+            @new-conversation="startNewConversationFromMobile"
+            @refresh="loadConversationList"
+            @open-settings="openSettingsFromMobile"
+            @close="closeMobileSidebar"
+            @select="selectConversationFromMobile"
+            @select-goal="openRecentGoalFromMobile"
+            @select-knowledge-note="openRecentKnowledgeNoteFromMobile"
+            @delete="deleteConversation"
+          />
+        </div>
+      </div>
+
+      <section
+        class="@container/ai relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[hsl(var(--surface-sunken))]"
+      >
+        <!--
         T3 Code ChatHeader at 0b42e2e2: a single breadcrumb line on the chat canvas.
         No product icon, no model badge, no divider — the title sits on the page.
       -->
-      <header
-        v-show="!composerOnly"
-        class="flex h-9 shrink-0 items-center px-4 @md/ai:px-5"
-        data-testid="ai-chat-header"
-      >
-        <div class="flex w-full items-center justify-between gap-3">
-          <div class="flex min-w-0 items-center gap-2">
-            <h1 class="min-w-0 truncate text-sm font-medium text-foreground">
-              {{ currentConversationLabel }}
-            </h1>
-            <span
-              v-if="toolMode !== 'chat'"
-              data-testid="ai-active-intent"
-              class="hidden shrink-0 rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 text-[10px] font-medium text-muted-foreground @sm/ai:inline-flex"
-            >
-              {{ currentToolLabel }}
-            </span>
-          </div>
-          <div class="flex items-center gap-2">
-            <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
-            <div class="flex items-center gap-1 md:hidden">
-              <Button
-                variant="ghost"
-                size="icon"
-                :aria-label="t('aiAssistant.chatPage.sidebar.open')"
-                class="h-8 w-8"
-                :title="t('aiAssistant.chatPage.sidebar.open')"
-                data-testid="ai-mobile-sidebar-toggle"
-                @click="openMobileSidebar"
+        <header
+          v-show="!composerOnly"
+          class="flex h-9 shrink-0 items-center px-4 @md/ai:px-5"
+          data-testid="ai-chat-header"
+        >
+          <div class="flex w-full items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <h1 class="min-w-0 truncate text-sm font-medium text-foreground">
+                {{ currentConversationLabel }}
+              </h1>
+              <span
+                v-if="toolMode !== 'chat'"
+                data-testid="ai-active-intent"
+                class="hidden shrink-0 rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 text-[10px] font-medium text-muted-foreground @sm/ai:inline-flex"
               >
-                <Menu class="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                class="h-8 w-8"
-                :title="t('aiAssistant.dialogs.chat.newConversation')"
-                @click="startNewConversation()"
-              >
-                <Plus class="h-4 w-4" />
-              </Button>
+                {{ currentToolLabel }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
+              <div class="flex items-center gap-1 md:hidden">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  :aria-label="t('aiAssistant.chatPage.sidebar.open')"
+                  class="h-8 w-8"
+                  :title="t('aiAssistant.chatPage.sidebar.open')"
+                  data-testid="ai-mobile-sidebar-toggle"
+                  @click="openMobileSidebar"
+                >
+                  <Menu class="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
+                  class="h-8 w-8"
+                  :title="t('aiAssistant.dialogs.chat.newConversation')"
+                  @click="startNewConversation()"
+                >
+                  <Plus class="h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
-        {{ t('aiAssistant.local.incompleteHistory') }}
-      </p>
-      <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
-        <AIMessagePanel
-          ref="messagePanelRef"
-          :timeline="chatTimeline"
-          :conversation-id="chatConversationId"
-          :content-inset-end-adjustment="composerInsetEnd"
-          :pending-user-input-target="pendingUserInputTarget"
-          :show-workflow-surface="
-            toolMode === 'goal-create' &&
-            (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
-          "
-          :tool-mode="toolMode"
-          :has-models="modelGroups.length > 0 || runtimeChoice.runtimeKind === 'local_agent'"
-          :can-capture-knowledge="localAssistant.canSaveNote"
-          @select-shortcut="handleWelcomeShortcut"
-          @configure-ai="openAISettings"
-          @create-goal="openGoalWithoutAI"
-          @quick-task="openQuickTaskWithoutAI"
-          @tool-decision="decideToolApproval"
-          @native-response="respondNativeRequest"
-          @ask-user-answer="answerAskUser"
-          @ask-user-cancel="cancelAskUser"
-        >
-          <template #workflow-surface>
-            <section
-              v-if="goalPlanningInterrupted && !goalSurfaceConflict"
-              class="flex flex-wrap gap-2"
-              data-testid="ai-goal-interruption-actions"
-            >
-              <Button variant="outline" :disabled="!canRunGoalAgent" @click="startGoalAgentRun()">{{
-                t('aiAssistant.businessSurface.retryPlanning')
-              }}</Button>
-              <Button
-                variant="ghost"
-                :disabled="goalRestartPending"
-                @click="composerControlsRef?.openModelPicker()"
-                >{{ t('aiAssistant.businessSurface.switchModel') }}</Button
+        <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
+          {{ t('aiAssistant.local.incompleteHistory') }}
+        </p>
+        <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
+          <AIMessagePanel
+            ref="messagePanelRef"
+            :timeline="chatTimeline"
+            :conversation-id="chatConversationId"
+            :content-inset-end-adjustment="composerInsetEnd"
+            :pending-user-input-target="pendingUserInputTarget"
+            :show-workflow-surface="
+              toolMode === 'goal-create' &&
+              (goalSurfaceConflict || goalSurfaceReady || goalPlanningInterrupted)
+            "
+            :tool-mode="toolMode"
+            :has-models="modelGroups.length > 0 || runtimeChoice.runtimeKind === 'local_agent'"
+            :can-capture-knowledge="localAssistant.canSaveNote"
+            @select-shortcut="handleWelcomeShortcut"
+            @configure-ai="openAISettings"
+            @create-goal="openGoalWithoutAI"
+            @quick-task="openQuickTaskWithoutAI"
+            @tool-decision="decideToolApproval"
+            @native-response="respondNativeRequest"
+            @ask-user-answer="answerAskUser"
+            @ask-user-cancel="cancelAskUser"
+          >
+            <template #workflow-surface>
+              <section
+                v-if="goalPlanningInterrupted && !goalSurfaceConflict"
+                class="flex flex-wrap gap-2"
+                data-testid="ai-goal-interruption-actions"
               >
-              <Button
-                v-if="goalDraftPreserved"
-                variant="ghost"
-                :disabled="goalRestartPending"
-                @click="focusPreservedGoal"
-                >{{ t('aiAssistant.businessSurface.continueEditing') }}</Button
-              >
-            </section>
-            <section
-              v-if="goalSurfaceConflict"
-              class="space-y-3 rounded-lg border p-3"
-              data-testid="ai-goal-surface-conflict"
-            >
-              <p>
-                {{
-                  t(
-                    goalSurfaceControlLost
-                      ? 'aiAssistant.businessSurface.controlLost'
-                      : 'aiAssistant.businessSurface.conflict',
-                  )
-                }}
-              </p>
-              <div class="flex flex-wrap gap-2">
                 <Button
-                  :disabled="goalAgentResuming || goalSurfaceRecovering"
-                  @click="continueGoalSurfaceControl"
-                  >{{
+                  variant="outline"
+                  :disabled="!canRunGoalAgent"
+                  @click="startGoalAgentRun()"
+                  >{{ t('aiAssistant.businessSurface.retryPlanning') }}</Button
+                >
+                <Button
+                  variant="ghost"
+                  :disabled="goalRestartPending"
+                  @click="composerControlsRef?.openModelPicker()"
+                  >{{ t('aiAssistant.businessSurface.switchModel') }}</Button
+                >
+                <Button
+                  v-if="goalDraftPreserved"
+                  variant="ghost"
+                  :disabled="goalRestartPending"
+                  @click="focusPreservedGoal"
+                  >{{ t('aiAssistant.businessSurface.continueEditing') }}</Button
+                >
+              </section>
+              <section
+                v-if="goalSurfaceConflict"
+                class="space-y-3 rounded-lg border p-3"
+                data-testid="ai-goal-surface-conflict"
+              >
+                <p>
+                  {{
                     t(
                       goalSurfaceControlLost
-                        ? 'aiAssistant.businessSurface.controlRetry'
-                        : 'aiAssistant.businessSurface.continue',
+                        ? 'aiAssistant.businessSurface.controlLost'
+                        : 'aiAssistant.businessSurface.conflict',
                     )
-                  }}</Button
-                >
-                <Button
-                  variant="outline"
-                  :disabled="goalAgentResuming"
-                  @click="cancelGoalAgentRun"
-                  >{{ t('aiAssistant.businessSurface.pause') }}</Button
-                >
-              </div>
-            </section>
-            <section
-              v-else-if="goalSurfaceReady && goalAgentWaitingForApproval && !goalOwnerSubmitted"
-              class="space-y-3 rounded-lg border p-3"
-              data-testid="ai-goal-save-question"
-            >
-              <p>
-                {{
-                  t(
-                    goalManualHandoff
-                      ? 'aiAssistant.businessSurface.handedOff'
-                      : 'aiAssistant.businessSurface.saveQuestion',
-                  )
-                }}
-              </p>
-              <div v-if="!goalManualHandoff" class="flex flex-wrap gap-2">
-                <Button
-                  :disabled="goalAgentResuming"
-                  data-testid="ai-goal-save"
-                  @click="confirmGoalAgentRun()"
-                  >{{ t('aiAssistant.businessSurface.save') }}</Button
-                >
-                <Button
-                  variant="outline"
-                  :disabled="goalAgentResuming"
-                  data-testid="ai-goal-handoff"
-                  @click="handoffGoalNativeReview"
-                  >{{ t('aiAssistant.businessSurface.handoff') }}</Button
-                >
-                <Button variant="ghost" :disabled="goalAgentResuming" @click="cancelGoalAgentRun">{{
-                  t('common.cancel')
-                }}</Button>
-              </div>
-            </section>
-          </template>
-          <template #workflow-context>
-            <AIGoalWorkflowPanel
-              :tool-mode="toolMode"
-              :goal-clarification="goalClarification"
-              :goal-workflow-run="goalWorkflowRun"
-              :editable-goal="editableGoal"
-              :editable-key-results="editableKeyResults"
-              :editable-tasks="editableTasks"
-              :editable-knowledge="editableKnowledge"
-              :goal-owner-submitted="goalOwnerSubmitted"
-              :busy="goalAgentResuming"
-              :can-retry-execution="canRetryGoalAgentExecution"
-              :can-accept-partial-execution="canAcceptGoalPartialExecution"
-              :can-cancel-remaining-execution="canCancelRemainingGoalExecution"
-              :knowledge-answer="knowledgeAnswer"
-              :format-execution-outcome="formatExecutionOutcome"
-              @open-native-review="openGoalNativeReview"
-              @open-knowledge-citation="openKnowledgeCitation"
-              @retry="retryGoalAgentExecution"
-              @accept-partial="acceptPartialGoalExecution"
-              @cancel-remaining="cancelRemainingGoalExecution"
-            />
-            <AITaskWorkflowPanel
-              :owner-draft-tools="localAssistant.ownerDraftTools.value"
-              :tool-mode="toolMode"
-              :task-workflow-run="taskWorkflowRun"
-              :busy="taskAgentResuming"
-              :owner-attempt-pending="taskOwnerAttemptPending"
-              :owner-submitted="taskOwnerSubmitted"
-              :can-retry-execution="canRetryTaskAgentExecution"
-              :can-accept-partial-execution="canAcceptTaskPartialExecution"
-              :can-cancel-remaining-execution="canCancelRemainingTaskExecution"
-              @confirm="confirmTaskAgentRun"
-              @cancel="cancelTaskAgentRun"
-              @retry="retryTaskAgentExecution"
-              @accept-partial="acceptPartialTaskExecution"
-              @cancel-remaining="cancelRemainingTaskExecution"
-              @open-native-review="openTaskNativeReview"
-            />
-            <AIKnowledgeCapturePanel
-              :tool-mode="toolMode"
-              :knowledge-capture-run="knowledgeCaptureRun"
-              :busy="knowledgeCaptureResuming"
-              :can-retry-execution="canRetryKnowledgeCaptureExecution"
-              :can-cancel-remaining-execution="canCancelRemainingKnowledgeCaptureExecution"
-              @cancel="cancelKnowledgeCaptureRun"
-              @retry="retryKnowledgeCaptureExecution"
-              @cancel-remaining="cancelRemainingKnowledgeCaptureExecution"
-            />
-          </template>
-        </AIMessagePanel>
+                  }}
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    :disabled="goalAgentResuming || goalSurfaceRecovering"
+                    @click="continueGoalSurfaceControl"
+                    >{{
+                      t(
+                        goalSurfaceControlLost
+                          ? 'aiAssistant.businessSurface.controlRetry'
+                          : 'aiAssistant.businessSurface.continue',
+                      )
+                    }}</Button
+                  >
+                  <Button
+                    variant="outline"
+                    :disabled="goalAgentResuming"
+                    @click="cancelGoalAgentRun"
+                    >{{ t('aiAssistant.businessSurface.pause') }}</Button
+                  >
+                </div>
+              </section>
+              <section
+                v-else-if="goalSurfaceReady && goalAgentWaitingForApproval && !goalOwnerSubmitted"
+                class="space-y-3 rounded-lg border p-3"
+                data-testid="ai-goal-save-question"
+              >
+                <p>
+                  {{
+                    t(
+                      goalManualHandoff
+                        ? 'aiAssistant.businessSurface.handedOff'
+                        : 'aiAssistant.businessSurface.saveQuestion',
+                    )
+                  }}
+                </p>
+                <div v-if="!goalManualHandoff" class="flex flex-wrap gap-2">
+                  <Button
+                    :disabled="goalAgentResuming"
+                    data-testid="ai-goal-save"
+                    @click="confirmGoalAgentRun()"
+                    >{{ t('aiAssistant.businessSurface.save') }}</Button
+                  >
+                  <Button
+                    variant="outline"
+                    :disabled="goalAgentResuming"
+                    data-testid="ai-goal-handoff"
+                    @click="handoffGoalNativeReview"
+                    >{{ t('aiAssistant.businessSurface.handoff') }}</Button
+                  >
+                  <Button
+                    variant="ghost"
+                    :disabled="goalAgentResuming"
+                    @click="cancelGoalAgentRun"
+                    >{{ t('common.cancel') }}</Button
+                  >
+                </div>
+              </section>
+            </template>
+            <template #workflow-context>
+              <AIGoalWorkflowPanel
+                :tool-mode="toolMode"
+                :goal-clarification="goalClarification"
+                :goal-workflow-run="goalWorkflowRun"
+                :editable-goal="editableGoal"
+                :editable-key-results="editableKeyResults"
+                :editable-tasks="editableTasks"
+                :editable-knowledge="editableKnowledge"
+                :goal-owner-submitted="goalOwnerSubmitted"
+                :busy="goalAgentResuming"
+                :can-retry-execution="canRetryGoalAgentExecution"
+                :can-accept-partial-execution="canAcceptGoalPartialExecution"
+                :can-cancel-remaining-execution="canCancelRemainingGoalExecution"
+                :knowledge-answer="knowledgeAnswer"
+                :format-execution-outcome="formatExecutionOutcome"
+                @open-native-review="openGoalNativeReview"
+                @open-knowledge-citation="openKnowledgeCitation"
+                @retry="retryGoalAgentExecution"
+                @accept-partial="acceptPartialGoalExecution"
+                @cancel-remaining="cancelRemainingGoalExecution"
+              />
+              <AITaskWorkflowPanel
+                :owner-draft-tools="localAssistant.ownerDraftTools.value"
+                :tool-mode="toolMode"
+                :task-workflow-run="taskWorkflowRun"
+                :busy="taskAgentResuming"
+                :owner-attempt-pending="taskOwnerAttemptPending"
+                :owner-submitted="taskOwnerSubmitted"
+                :can-retry-execution="canRetryTaskAgentExecution"
+                :can-accept-partial-execution="canAcceptTaskPartialExecution"
+                :can-cancel-remaining-execution="canCancelRemainingTaskExecution"
+                @confirm="confirmTaskAgentRun"
+                @cancel="cancelTaskAgentRun"
+                @retry="retryTaskAgentExecution"
+                @accept-partial="acceptPartialTaskExecution"
+                @cancel-remaining="cancelRemainingTaskExecution"
+                @open-native-review="openTaskNativeReview"
+              />
+              <AIKnowledgeCapturePanel
+                :tool-mode="toolMode"
+                :knowledge-capture-run="knowledgeCaptureRun"
+                :busy="knowledgeCaptureResuming"
+                :can-retry-execution="canRetryKnowledgeCaptureExecution"
+                :can-cancel-remaining-execution="canCancelRemainingKnowledgeCaptureExecution"
+                @cancel="cancelKnowledgeCaptureRun"
+                @retry="retryKnowledgeCaptureExecution"
+                @cancel-remaining="cancelRemainingKnowledgeCaptureExecution"
+              />
+            </template>
+          </AIMessagePanel>
 
-        <!-- T3 Code ScrollToEnd: shows only after the reader leaves the live end. -->
-        <div
-          v-if="!timelineFollowing && chatTimeline.length"
-          :style="{ bottom: `${composerInsetEnd + 12}px` }"
-          class="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4"
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="pointer-events-auto rounded-full bg-[hsl(var(--surface-raised)/0.92)] shadow-md backdrop-blur"
-            data-testid="ai-scroll-to-end"
-            @click="scrollToEndFromButton"
+          <!-- T3 Code ScrollToEnd: shows only after the reader leaves the live end. -->
+          <div
+            v-if="!timelineFollowing && chatTimeline.length"
+            :style="{ bottom: `${composerInsetEnd + 12}px` }"
+            class="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4"
           >
-            <ChevronDown class="size-3.5" aria-hidden="true" />
-            {{ t('aiAssistant.chatPage.scrollToEnd') }}
-            <span
-              v-if="unseenTimelineCount > 0"
-              class="text-muted-foreground"
-              data-testid="ai-scroll-to-end-summary"
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="pointer-events-auto rounded-full bg-[hsl(var(--surface-raised)/0.92)] shadow-md backdrop-blur"
+              data-testid="ai-scroll-to-end"
+              @click="scrollToEndFromButton"
             >
-              <span aria-hidden="true">· </span>
-              {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
-            </span>
-          </Button>
+              <ChevronDown class="size-3.5" aria-hidden="true" />
+              {{ t('aiAssistant.chatPage.scrollToEnd') }}
+              <span
+                v-if="unseenTimelineCount > 0"
+                class="text-muted-foreground"
+                data-testid="ai-scroll-to-end-summary"
+              >
+                <span aria-hidden="true">· </span>
+                {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
+              </span>
+            </Button>
+          </div>
         </div>
-      </div>
 
-      <p
-        v-if="localAssistant.executionFailureMessage.value"
-        data-testid="ai-native-execution-status"
-        role="status"
-        class="min-w-0 truncate px-4 text-xs text-muted-foreground"
-        :title="localAssistant.executionFailureMessage.value"
-      >
-        {{ localAssistant.executionFailureMessage.value }}
-      </p>
-      <!--
+        <p
+          v-if="localAssistant.executionFailureMessage.value"
+          data-testid="ai-native-execution-status"
+          role="status"
+          class="min-w-0 truncate px-4 text-xs text-muted-foreground"
+          :title="localAssistant.executionFailureMessage.value"
+        >
+          {{ localAssistant.executionFailureMessage.value }}
+        </p>
+        <!--
         T3 Code floating composer: the chat column owns its input and the surface
         rises over the bottom of the timeline. The timeline reserves the measured
         height (contentInsetEndAdjustment) so the last message never hides under it.
         `global-composer` stays the geometry probe e2e has always used.
       -->
-      <div
-        v-if="composerHostVisible"
-        ref="composerDockRef"
-        data-testid="global-composer"
-        class="pointer-events-none z-20"
-        :class="composerOnly ? 'relative w-full' : 'absolute inset-x-0 bottom-0 pt-1.5 sm:pt-2'"
-      >
         <div
-          ref="pendingUserInputTarget"
-          data-testid="ai-composer-banner-stack"
-          class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
-        />
-        <AIFooterComposer
-          ref="composerRef"
-          class="pointer-events-auto"
-          v-model="chatMessage"
-          :loading="chatLoading || goalAgentLoading || goalAgentResuming"
-          :can-send="canSendMessage"
-          :attachments="composerAttachments"
-          :context-entities="composerContextEntities"
-          :recent-goals="referenceGoalList"
-          :recent-tasks="referenceTaskList"
-          :recent-knowledge-notes="referenceKnowledgeNoteList"
-          :knowledge-loading="knowledgeContextLoading"
-          :knowledge-error="knowledgeContextError"
-          @knowledge-query="searchKnowledgeContext"
-          :model-groups="modelGroups"
-          :local-agent="runtimeChoice.runtimeKind === 'local_agent'"
-          :selected-model-key="selectedModelKey"
-          @send="handleComposerSend"
-          @stop="stopGenerating"
-          @select-model="selectModel"
-          @open-settings="openAISettings"
-          @add-files="addComposerFiles"
-          @remove-attachment="removeComposerAttachment"
-          @toggle-context-entity="toggleExplicitContextEntity"
-          @remove-context-entity="removeContextEntity"
+          v-if="composerHostVisible"
+          ref="composerDockRef"
+          data-testid="global-composer"
+          class="pointer-events-none z-20"
+          :class="composerOnly ? 'relative w-full' : 'absolute inset-x-0 bottom-0 pt-1.5 sm:pt-2'"
         >
-          <template #provider-options>
-            <AIComposerControls
-              ref="composerControlsRef"
-              :agents="composerAgents"
-              :selected-agent-id="selectedComposerAgent"
-              :models="composerModels"
-              :catalog="composerCatalog"
-              :selected-model-key="composerModelKey"
-              :native-model-options="currentNativeModelOptions"
-              :permission-mode="permissionMode"
-              :native="runtimeChoice.runtimeKind === 'local_agent'"
-              :disabled="chatLoading"
-              :loading="composerLoading"
-              @refresh="refreshComposerCatalog"
-              @select-model="selectComposerModel"
-              @model-option="selectNativeModelOption"
-              @permission="selectPermission"
-              @settings="openAISettings"
-            />
-          </template>
-        </AIFooterComposer>
-      </div>
-    </section>
-  </div>
+          <div
+            ref="pendingUserInputTarget"
+            data-testid="ai-composer-banner-stack"
+            class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
+          />
+          <AIFooterComposer
+            ref="composerRef"
+            class="pointer-events-auto"
+            v-model="chatMessage"
+            :loading="chatLoading || goalAgentLoading || goalAgentResuming"
+            :can-send="canSendMessage"
+            :attachments="composerAttachments"
+            :context-entities="composerContextEntities"
+            :recent-goals="referenceGoalList"
+            :recent-tasks="referenceTaskList"
+            :recent-knowledge-notes="referenceKnowledgeNoteList"
+            :knowledge-loading="knowledgeContextLoading"
+            :knowledge-error="knowledgeContextError"
+            @knowledge-query="searchKnowledgeContext"
+            :model-groups="modelGroups"
+            :local-agent="runtimeChoice.runtimeKind === 'local_agent'"
+            :selected-model-key="selectedModelKey"
+            @send="handleComposerSend"
+            @stop="stopGenerating"
+            @select-model="selectModel"
+            @open-settings="openAISettings"
+            @add-files="addComposerFiles"
+            @remove-attachment="removeComposerAttachment"
+            @toggle-context-entity="toggleExplicitContextEntity"
+            @remove-context-entity="removeContextEntity"
+          >
+            <template #provider-options>
+              <AIComposerControls
+                ref="composerControlsRef"
+                :agents="composerAgents"
+                :selected-agent-id="selectedComposerAgent"
+                :models="composerModels"
+                :catalog="composerCatalog"
+                :selected-model-key="composerModelKey"
+                :native-model-options="currentNativeModelOptions"
+                :permission-mode="permissionMode"
+                :native="runtimeChoice.runtimeKind === 'local_agent'"
+                :disabled="chatLoading"
+                :loading="composerLoading"
+                @refresh="refreshComposerCatalog"
+                @select-model="selectComposerModel"
+                @model-option="selectNativeModelOption"
+                @permission="selectPermission"
+                @settings="openAISettings"
+              />
+            </template>
+          </AIFooterComposer>
+        </div>
+      </section>
+    </div>
+  </template>
 </template>
 
 <script setup lang="ts">
+import { inject as injectAIAvailability } from 'vue';
+const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';

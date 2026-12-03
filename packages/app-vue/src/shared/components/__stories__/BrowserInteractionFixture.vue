@@ -22,16 +22,16 @@ const pickedTime = ref<Instant | null>(Date.parse('2026-10-16T13:45:00Z') as Ins
 const filterValue = ref('all');
 const agents = [
   {
-    id: 'agent:mastra',
-    name: 'Mastra',
-    driver: 'mastra' as const,
+    id: 'agent:codex',
+    name: 'Codex',
+    driver: 'codex' as const,
     configured: true,
     enabled: true,
   },
   {
     id: 'agent:blocked',
     name: 'Blocked Agent',
-    driver: 'mastra' as const,
+    driver: 'codex' as const,
     configured: true,
     enabled: true,
     switchBlockedReason: 'incompatible' as const,
@@ -39,18 +39,18 @@ const agents = [
 ];
 const models = [
   {
-    key: 'agent:mastra::reference::model-a',
-    agentInstanceId: 'mastra',
-    agentKey: 'agent:mastra',
+    key: 'agent:codex::reference::model-a',
+    agentInstanceId: 'codex',
+    agentKey: 'agent:codex',
     providerId: 'reference',
     providerName: 'Reference Provider',
     modelId: 'model-a',
     modelName: 'Model Alpha',
   },
   {
-    key: 'agent:mastra::reference::model-b',
-    agentInstanceId: 'mastra',
-    agentKey: 'agent:mastra',
+    key: 'agent:codex::reference::model-b',
+    agentInstanceId: 'codex',
+    agentKey: 'agent:codex',
     providerId: 'reference',
     providerName: 'Reference Provider',
     modelId: 'model-b',
@@ -66,7 +66,7 @@ const models = [
     modelName: 'Model Blocked',
   },
 ];
-const selectedAgentId = ref('agent:mastra');
+const selectedAgentId = ref('agent:codex');
 const selectedModelKey = ref(models[0]!.key);
 const selectedEvidence = ref('none');
 const weekdays = ref<number[]>([1]);

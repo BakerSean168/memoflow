@@ -21,7 +21,7 @@ export default mergeConfig(
     ],
     aliases: {
       // Test-only: AISettings.spec reuses the AI feature's native-agent fixture.
-      '@memoflow/ai/testing': '../../packages/ai/src/testing/index.ts',
+      '@memoflow/ai/testing': '../../packages/ai/src/testing/native-agent-flow.ts',
       '@memoflow/goal-client': '../../packages/goal-client/src/index.ts',
       '@memoflow/task-client': '../../packages/task-client/src/index.ts',
       '@memoflow/ai-client': '../../packages/ai-client/src/index.ts',

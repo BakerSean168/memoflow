@@ -190,23 +190,23 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     wrapper.unmount();
   });
 
-  it('shows provider settings when enabled Mastra catalogs settle empty', () => {
+  it('keeps an enabled native Agent picker reachable when its catalog settles empty', () => {
     const wrapper = setup({
-      agents: [agents[0]],
+      agents: [agents[2]],
       models: [],
-      selectedAgentId: 'agent:mastra',
+      selectedAgentId: agents[2].id,
       selectedModelKey: '',
       catalog: {
-        mastra: {
-          instanceId: 'mastra',
-          agentKey: 'agent:mastra',
+        codex: {
+          instanceId: 'codex',
+          agentKey: agents[2].id,
           status: 'ready',
           models: [],
         },
       },
     });
-    expect(wrapper.find('[data-testid="ai-composer-provider-unavailable"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="ai-chat-model-selector"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="ai-composer-provider-unavailable"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="ai-chat-model-selector"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

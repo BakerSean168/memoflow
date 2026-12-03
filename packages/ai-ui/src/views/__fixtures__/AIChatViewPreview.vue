@@ -120,7 +120,7 @@ const agents = [
   {
     id: 'agent:demo',
     name: 'MemoFlow AI',
-    driver: 'mastra' as const,
+    driver: 'codex' as const,
     enabled: true,
     configured: true,
   },

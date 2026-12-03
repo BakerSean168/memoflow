@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import {
@@ -64,7 +63,6 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
     this.local = new LocalAgentRepository(db);
   }
   async list(owner: string): Promise<AgentRegistrySnapshot> {
-    await this.importLegacyModelServices(owner);
     const [rows, bindingRows, legacy] = await Promise.all([
       this.db.getAll<unknown>(
         'SELECT record_json FROM ai_agent_instances WHERE identity_id = ? ORDER BY id',
@@ -128,112 +126,24 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       ),
     };
   }
-  private async importLegacyModelServices(owner: string): Promise<void> {
-    await this.db.writeTransaction(async (tx) => {
-      const rows = await tx.getAll<unknown>(
-        `SELECT p.id, p.name, p.default_model, p.is_active, p.is_default FROM ai_provider_configs p
-         WHERE p.identity_id = ? AND p.deleted_at IS NULL AND p.name IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM ai_agent_model_service_migrations m
-             WHERE m.identity_id = p.identity_id AND m.connection_id = p.id)
-         ORDER BY p.is_default DESC, p.id`,
-        [owner],
-      );
-      const schema = z.object({
-        id: z.string().min(1).max(512),
-        name: z.string().trim().min(1).max(120),
-        default_model: z.string().trim().max(512).nullable(),
-        is_active: z.union([z.literal(0), z.literal(1)]),
-        is_default: z.union([z.literal(0), z.literal(1)]),
-      });
-      for (const row of rows) {
-        const provider = schema.parse(row);
-        const ledgerId = JSON.stringify([owner, provider.id]);
-        const alreadyBound = await tx.getOptional(
-          'SELECT id FROM ai_agent_instance_bindings WHERE identity_id = ? AND connection_id = ? LIMIT 1',
-          [owner, provider.id],
-        );
-        if (!alreadyBound) {
-          const canonical = await this.getSaved(tx, owner, 'mastra');
-          const instanceId =
-            provider.is_default && !canonical
-              ? 'mastra'
-              : 'mastra-legacy-' + createHash('md5').update(provider.id).digest('hex');
-          if (await this.getSaved(tx, owner, instanceId)) throw new AgentRegistryError('CONFLICT');
-          const now = Date.now();
-          const instance = AgentInstanceSchema.parse({
-            instanceId,
-            driver: 'mastra',
-            name: instanceId === 'mastra' ? 'Mastra' : provider.name,
-            accentColor: '#6469da',
-            enabled: Boolean(provider.is_active),
-            revision: 1,
-            createdAt: now,
-            updatedAt: now,
-          });
-          await tx.execute(
-            'INSERT INTO ai_agent_instances (id, identity_id, record_json) VALUES (?, ?, ?)',
-            [key(owner, instanceId), owner, JSON.stringify(instance)],
-          );
-          if (provider.default_model) {
-            const binding = {
-              instanceId,
-              connectionId: provider.id,
-              modelId: provider.default_model,
-            };
-            await tx.execute(
-              'INSERT INTO ai_agent_instance_bindings (id, identity_id, instance_id, connection_id, record_json) VALUES (?, ?, ?, ?, ?)',
-              [
-                key(owner, instanceId, provider.id),
-                owner,
-                instanceId,
-                provider.id,
-                JSON.stringify(binding),
-              ],
-            );
-          }
-        }
-        await tx.execute(
-          'INSERT INTO ai_agent_model_service_migrations (id, identity_id, connection_id) VALUES (?, ?, ?)',
-          [ledgerId, owner, provider.id],
-        );
-      }
-    });
-  }
   async create(owner: string, instance: AgentInstance): Promise<AgentInstance> {
     const record = AgentInstanceSchema.parse(instance);
-    if (record.driver !== 'mastra') {
-      const existing = await this.list(owner);
-      if (existing.instances.some((item) => item.instanceId === record.instanceId))
-        throw new AgentRegistryError('CONFLICT');
-      const native = await this.local.createConnection(owner, {
-        driver: record.driver,
-        name: record.name,
-        enabled: record.enabled,
-        instanceSlug: record.instanceId,
-        accentColor: record.accentColor,
-        executablePath:
-          record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[record.driver],
-        homePath: record.nativeConfig?.homePath,
-        nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
-        writeScopes: record.nativeConfig?.writeScopes ?? [],
-      });
-      return fromLegacy(native);
-    }
-    return this.db.writeTransaction(async (tx) => {
-      const previous = await tx.getOptional(
-        'SELECT id FROM ai_agent_instances WHERE id = ? AND identity_id = ?',
-        [key(owner, record.instanceId), owner],
-      );
-      if (previous) throw new AgentRegistryError('CONFLICT');
-      const existsLegacy = await this.local.listConnections(owner);
-      if (existsLegacy.some((value) => fromLegacy(value).instanceId === record.instanceId))
-        throw new AgentRegistryError('CONFLICT');
-      await tx.execute(
-        'INSERT INTO ai_agent_instances (id, identity_id, record_json) VALUES (?, ?, ?)',
-        [key(owner, record.instanceId), owner, JSON.stringify(record)],
-      );
-      return record;
+    const existing = await this.list(owner);
+    if (existing.instances.some((item) => item.instanceId === record.instanceId))
+      throw new AgentRegistryError('CONFLICT');
+    const native = await this.local.createConnection(owner, {
+      driver: record.driver,
+      name: record.name,
+      enabled: record.enabled,
+      instanceSlug: record.instanceId,
+      accentColor: record.accentColor,
+      executablePath:
+        record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[record.driver],
+      homePath: record.nativeConfig?.homePath,
+      nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
+      writeScopes: record.nativeConfig?.writeScopes ?? [],
     });
+    return fromLegacy(native);
   }
   async replace(
     owner: string,
@@ -258,76 +168,54 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       });
       return { ...fromLegacy(next), instanceId: record.instanceId };
     }
-    if (record.driver !== 'mastra') {
-      const driver = record.driver;
-      return this.db.writeTransaction(async (tx) => {
-        const prior = await this.getSaved(tx, owner, record.instanceId);
-        if (prior ? prior.revision !== expectedRevision : expectedRevision !== 0)
-          throw new AgentRegistryError('CONFLICT');
-        if (!prior && record.instanceId !== record.driver)
-          throw new AgentRegistryError('NOT_FOUND');
-        const connections = await tx.getAll<unknown>(
-          'SELECT record_json FROM ai_local_agent_connections WHERE identity_id = ?',
-          [owner],
-        );
-        if (
-          connections.some(
-            (row) =>
-              fromLegacy(LocalAgentConnectionSchema.parse(JSON.parse(recordRow(row))))
-                .instanceId === record.instanceId,
-          )
-        )
-          throw new AgentRegistryError('CONFLICT');
-        const native = LocalAgentConnectionSchema.parse({
-          id: randomUUID(),
-          driver: record.driver,
-          name: record.name,
-          enabled: record.enabled,
-          instanceSlug: record.instanceId,
-          accentColor: record.accentColor,
-          executablePath:
-            record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[driver],
-          homePath: record.nativeConfig?.homePath,
-          nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
-          writeScopes: record.nativeConfig?.writeScopes ?? [],
-          revision: record.revision,
-          createdAt: record.createdAt,
-          updatedAt: record.updatedAt,
-        });
-        await tx.execute(
-          'INSERT INTO ai_local_agent_connections (id, identity_id, record_json) VALUES (?, ?, ?)',
-          [native.id, owner, JSON.stringify(native)],
-        );
-        await tx.execute(
-          'INSERT INTO ai_agent_native_mappings (id, identity_id, connection_id, instance_id) VALUES (?, ?, ?, ?)',
-          [key(owner, native.id), owner, native.id, record.instanceId],
-        );
-        if (prior)
-          await tx.execute('DELETE FROM ai_agent_instances WHERE id = ? AND identity_id = ?', [
-            key(owner, record.instanceId),
-            owner,
-          ]);
-        return { ...fromLegacy(native), instanceId: record.instanceId };
-      });
-    }
+    const driver = record.driver;
     return this.db.writeTransaction(async (tx) => {
-      const previous = await this.getSaved(tx, owner, record.instanceId);
-      if (!previous) {
-        if (expectedRevision !== 0 || record.instanceId !== record.driver)
-          throw new AgentRegistryError('NOT_FOUND');
-        await tx.execute(
-          'INSERT INTO ai_agent_instances (id, identity_id, record_json) VALUES (?, ?, ?)',
-          [key(owner, record.instanceId), owner, JSON.stringify(record)],
-        );
-        return record;
-      }
-      if (previous.revision !== expectedRevision || previous.driver !== record.driver)
+      const prior = await this.getSaved(tx, owner, record.instanceId);
+      if (prior ? prior.revision !== expectedRevision : expectedRevision !== 0)
         throw new AgentRegistryError('CONFLICT');
-      await tx.execute(
-        'UPDATE ai_agent_instances SET record_json = ? WHERE id = ? AND identity_id = ?',
-        [JSON.stringify(record), key(owner, record.instanceId), owner],
+      if (!prior && record.instanceId !== record.driver) throw new AgentRegistryError('NOT_FOUND');
+      const connections = await tx.getAll<unknown>(
+        'SELECT record_json FROM ai_local_agent_connections WHERE identity_id = ?',
+        [owner],
       );
-      return record;
+      if (
+        connections.some(
+          (row) =>
+            fromLegacy(LocalAgentConnectionSchema.parse(JSON.parse(recordRow(row)))).instanceId ===
+            record.instanceId,
+        )
+      )
+        throw new AgentRegistryError('CONFLICT');
+      const native = LocalAgentConnectionSchema.parse({
+        id: randomUUID(),
+        driver: record.driver,
+        name: record.name,
+        enabled: record.enabled,
+        instanceSlug: record.instanceId,
+        accentColor: record.accentColor,
+        executablePath:
+          record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[driver],
+        homePath: record.nativeConfig?.homePath,
+        nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
+        writeScopes: record.nativeConfig?.writeScopes ?? [],
+        revision: record.revision,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      });
+      await tx.execute(
+        'INSERT INTO ai_local_agent_connections (id, identity_id, record_json) VALUES (?, ?, ?)',
+        [native.id, owner, JSON.stringify(native)],
+      );
+      await tx.execute(
+        'INSERT INTO ai_agent_native_mappings (id, identity_id, connection_id, instance_id) VALUES (?, ?, ?, ?)',
+        [key(owner, native.id), owner, native.id, record.instanceId],
+      );
+      if (prior)
+        await tx.execute('DELETE FROM ai_agent_instances WHERE id = ? AND identity_id = ?', [
+          key(owner, record.instanceId),
+          owner,
+        ]);
+      return { ...fromLegacy(native), instanceId: record.instanceId };
     });
   }
   async remove(owner: string, instanceId: string, expectedRevision: number): Promise<void> {
@@ -335,6 +223,8 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       (record) => record.instanceId === instanceId,
     );
     if (native?.legacyConnectionId) {
+      if (await this.hasConversationBindings(owner, instanceId))
+        throw new AgentRegistryError('CONFLICT');
       await this.local.deleteConnection(owner, native.legacyConnectionId, expectedRevision);
       return;
     }
@@ -401,22 +291,24 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
     providerId?: string,
     modelId?: string,
   ): Promise<void> {
+    // Native instances live in the LocalAgent connection authority rather than
+    // the archive table, so resolve the projected identity before writing.
+    const instance = (await this.list(owner)).instances.find(
+      (candidate) => candidate.instanceId === instanceId,
+    );
+    if (!instance) throw new AgentRegistryError('NOT_FOUND');
+    if (!instance.enabled) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
     await this.db.writeTransaction(async (tx) => {
-      // SQLite localOnly tables have no FK: serialize existence with claim/delete.
-      const instance = await this.getSaved(tx, owner, instanceId);
-      if (!instance) throw new AgentRegistryError('NOT_FOUND');
-      if (instance.driver !== 'mastra' || !instance.enabled)
-        throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
       await tx.execute(
         'INSERT OR IGNORE INTO ai_agent_conversation_bindings (id, identity_id, conversation_id, instance_id) VALUES (?, ?, ?, ?)',
         [key(owner, conversationId), owner, conversationId, instanceId],
       );
       if (providerId && modelId) {
-        const binding = await tx.getOptional<{ id: string }>(
-          'SELECT b.id FROM ai_agent_instance_bindings b JOIN ai_provider_configs p ON p.id = b.connection_id AND p.identity_id = b.identity_id WHERE b.identity_id = ? AND b.instance_id = ? AND b.connection_id = ? AND p.deleted_at IS NULL AND p.is_active = 1',
-          [owner, instanceId, providerId],
+        const provider = await tx.getOptional<{ id: string }>(
+          'SELECT id FROM ai_provider_configs WHERE id = ? AND identity_id = ? AND deleted_at IS NULL AND is_active = 1',
+          [providerId, owner],
         );
-        if (!binding) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
+        if (!provider) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
       }
       await tx.execute(
         'UPDATE ai_agent_conversation_bindings SET instance_id = ?, provider_id = ?, model_id = ? WHERE id = ? AND identity_id = ?',
@@ -443,10 +335,8 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
     const next = AgentInstanceSchema.parse(instance);
     return this.db.writeTransaction(async (tx) => {
       const prior = await this.getSaved(tx, owner, next.instanceId);
-      if (!prior && (expectedRevision !== 0 || next.instanceId !== 'mastra'))
-        throw new AgentRegistryError('NOT_FOUND');
+      if (!prior && expectedRevision !== 0) throw new AgentRegistryError('NOT_FOUND');
       if (prior && prior.revision !== expectedRevision) throw new AgentRegistryError('CONFLICT');
-      if (next.driver !== 'mastra') throw new AgentRegistryError('VALIDATION_ERROR');
       if (!remove) {
         const connection = await tx.getOptional<{
           default_model: string | null;

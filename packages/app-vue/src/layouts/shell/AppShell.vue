@@ -17,6 +17,8 @@
  * - 会话侧栏消费 AIChatView defineExpose 的会话状态（单一 chat session）；
  * - 桌面窗控走 useDesktopWindowControls（Web 端不渲染，V2 决策 #6）。
  */
+import { inject as injectAIAvailability } from 'vue';
+const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
@@ -837,6 +839,7 @@ onBeforeUnmount(() => {
             data-testid="shell-sidebar-pane"
           >
             <ConversationSidebar
+              v-if="aiControlsAvailable"
               class="h-full w-full"
               :groups="conversationGroups"
               :archived-conversations="archivedConversations"
@@ -1065,6 +1068,7 @@ onBeforeUnmount(() => {
           data-testid="shell-sidebar-pane"
         >
           <ConversationSidebar
+            v-if="aiControlsAvailable"
             class="h-full w-full"
             :groups="conversationGroups"
             :archived-conversations="archivedConversations"

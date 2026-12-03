@@ -75,12 +75,13 @@ describe('envSchema assisted Agent Gateway rollout', () => {
 
   it('keeps assisted workflows off independently of the read and write pilot flags', () => {
     expect(envSchema.parse(required)).toMatchObject({
-      EAG_ASSISTED_ENABLED: false,
       EAG_READ_PILOT_ENABLED: false,
       EAG_WRITE_ENABLED: false,
     });
-    expect(envSchema.parse({ ...required, EAG_ASSISTED_ENABLED: '1' })).toMatchObject({
-      EAG_ASSISTED_ENABLED: true,
+    expect(envSchema.parse({ ...required, EAG_ASSISTED_ENABLED: '1' })).not.toHaveProperty(
+      'EAG_ASSISTED_ENABLED',
+    );
+    expect(envSchema.parse(required)).toMatchObject({
       EAG_READ_PILOT_ENABLED: false,
       EAG_WRITE_ENABLED: false,
     });

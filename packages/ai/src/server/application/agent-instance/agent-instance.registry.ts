@@ -13,7 +13,6 @@ import { AgentRegistryError, type IAgentInstanceRepository } from './agent-insta
 import { validatedAcpDrivers } from '../../local-agent/acp-registry/registry-support';
 
 const names = {
-  mastra: 'Mastra',
   codex: 'Codex',
   claude: 'Claude Code',
   pi: 'Pi',
@@ -56,9 +55,8 @@ export class AgentInstanceRegistry {
     const snapshot = AgentRegistrySnapshotSchema.parse(await this.repository.list(owner));
     const drivers: AgentDriverKind[] =
       this.host === 'web'
-        ? ['mastra']
+        ? []
         : [
-            'mastra',
             'codex',
             'claude',
             'pi',
@@ -72,7 +70,7 @@ export class AgentInstanceRegistry {
       if (!snapshot.instances.some((instance) => instance.instanceId === driver))
         snapshot.instances.push(defaultAgentInstance(driver));
     }
-    if (this.host === 'web' && snapshot.instances.some((instance) => instance.driver !== 'mastra'))
+    if (this.host === 'web' && snapshot.instances.length > 0)
       throw new AgentRegistryError('FORBIDDEN');
     return snapshot;
   }
@@ -108,7 +106,7 @@ export class AgentInstanceRegistry {
     if (!current) throw new AgentRegistryError('NOT_FOUND');
     this.assertDriver(current.driver);
     if (current.revision !== input.expectedRevision) throw new AgentRegistryError('CONFLICT');
-    const nativeConnectionId = current.driver === 'mastra' ? undefined : current.legacyConnectionId;
+    const nativeConnectionId = current.legacyConnectionId;
     // Stop live turns only after the revision-guarded write committed: a rejected
     // (stale) write must not cancel work on the still-current revision. Between
     // commit and cancel the tool bridge already rejects the old revision.
@@ -125,14 +123,10 @@ export class AgentInstanceRegistry {
           name: defaults.name,
           accentColor: defaults.accentColor,
           enabled: defaults.enabled,
-          ...(current.driver !== 'mastra'
-            ? {
-                nativeConfig: {
-                  executablePath: LOCAL_AGENT_DEFAULT_EXECUTABLES[current.driver],
-                  writeScopes: [],
-                },
-              }
-            : {}),
+          nativeConfig: {
+            executablePath: LOCAL_AGENT_DEFAULT_EXECUTABLES[current.driver],
+            writeScopes: [],
+          },
           revision: current.revision + 1,
           createdAt: current.createdAt || Date.now(),
           updatedAt: Date.now(),
@@ -160,37 +154,19 @@ export class AgentInstanceRegistry {
       createdAt: current.createdAt || Date.now(),
       updatedAt: Date.now(),
     });
-    if (next.driver === 'mastra' && next.nativeConfig !== undefined)
-      throw new AgentRegistryError('VALIDATION_ERROR');
     if (input.action === 'update') {
       const updated = await this.repository.replace(owner, next, input.expectedRevision);
       stopNativeTurns();
       return updated;
     }
-    if (current.driver !== 'mastra') throw new AgentRegistryError('VALIDATION_ERROR');
-    const binding = {
-      instanceId: current.instanceId,
-      connectionId: input.connectionId,
-      modelId: input.action === 'bind' ? input.modelId : '',
-    };
-    const verifiedVersion =
-      input.action === 'bind' && this.verifyBindingModel
-        ? await this.verifyBindingModel(owner, input.connectionId, input.modelId)
-        : undefined;
-    return this.repository.bind(
-      owner,
-      next,
-      input.expectedRevision,
-      binding,
-      input.action === 'unbind',
-      verifiedVersion,
-    );
+    // Model-service bindings belonged to the retired builtin runtime and no
+    // local driver stores them; reject rather than reviving the old contract.
+    throw new AgentRegistryError('VALIDATION_ERROR');
   }
   /**
-   * Executable selections must point to an enabled Mastra instance and an
-   * bound model-service connection. binding.modelId is a saved default, not a
-   * per-model permission list: live catalogue membership and model capabilities
-   * remain exclusively enforced by ModelResolver before inference.
+   * Executable selections must point to an enabled local Agent instance. Model
+   * catalogue membership and capabilities remain owned by that Agent; the
+   * retired builtin model-service binding table is not consulted.
    */
   async assertModelBinding(
     owner: string,
@@ -199,22 +175,15 @@ export class AgentInstanceRegistry {
     modelId?: string | null,
   ): Promise<void> {
     if (!providerId || !modelId) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
-    const { instances, bindings } = await this.list(owner);
+    const { instances } = await this.list(owner);
     const instance = instances.find((candidate) => candidate.instanceId === instanceId);
-    if (!instance || instance.driver !== 'mastra' || !instance.enabled)
-      throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
-    if (
-      !bindings.some(
-        (binding) => binding.instanceId === instanceId && binding.connectionId === providerId,
-      )
-    )
-      throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
+    if (!instance || !instance.enabled) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
   }
 
   /**
-   * Claim on first explicitly bound turn. Missing binding rows designate legacy
+   * Claim on first explicitly bound turn. Missing selection rows designate legacy
    * conversations and retain their existing providerId/modelId semantics.
-   * Later turns can select another validated Mastra instance. Omitting the instance is never a fallback.
+   * Later turns can select another enabled local instance. Omitting the instance is never a fallback.
    */
   async assertTurnSelection(input: {
     owner: string;
@@ -239,7 +208,7 @@ export class AgentInstanceRegistry {
     );
   }
 
-  private assertDriver(driver: AgentDriverKind) {
-    if (this.host === 'web' && driver !== 'mastra') throw new AgentRegistryError('FORBIDDEN');
+  private assertDriver(_driver: AgentDriverKind) {
+    if (this.host === 'web') throw new AgentRegistryError('FORBIDDEN');
   }
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ADVANCED_AI_REASON, assembleCapabilities } from '../assemble-capabilities';
+import { assembleCapabilities } from '../assemble-capabilities';
 
 describe('assembleCapabilities single-runtime projection', () => {
-  it('projects the canonical Mastra mode and fails optional capabilities closed', () => {
-    const caps = assembleCapabilities('mastra');
-    expect(caps.runtimeMode).toBe('mastra');
+  it('projects the canonical BYOA mode and fails optional capabilities closed', () => {
+    const caps = assembleCapabilities('byoa');
+    expect(caps.runtimeMode).toBe('byoa');
     expect(caps.supportsChat).toBe(false);
     expect(caps.supportsKnowledgeNotes).toBe(false);
     expect(caps.supportsKnowledgeQuery).toBe(false);
@@ -13,11 +13,11 @@ describe('assembleCapabilities single-runtime projection', () => {
     expect(caps.supportsAssistantRuntime).toBe(false);
     expect(caps.supportsWorkflowRuntime).toBe(false);
     expect(caps.supportsEvaluationReports).toBe(false);
-    expect(caps.advancedFeaturesReason).toBe(ADVANCED_AI_REASON);
+    expect(caps.advancedFeaturesReason).toContain('AI 不可用');
   });
 
   it('clears the optional-feature reason when the host supplies every capability', () => {
-    const caps = assembleCapabilities('mastra', {
+    const caps = assembleCapabilities('byoa', {
       supportsKnowledgeNotes: true,
       supportsKnowledgeQuery: true,
       supportsAnalyticsQuery: true,
