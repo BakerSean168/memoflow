@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { PluginManifestSchema } from '@memoflow/plugin-contracts';
 import { registerContextTools } from './plugin-mcp-aggregation';
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
@@ -25,12 +26,10 @@ describe('single MCP context aggregation', () => {
       get: vi.fn(async () => ({ datasetId: 'd1', content: 'x' })),
     };
     const authorize = vi.fn(async () => {});
-    registerContextTools(
-      server as never,
-      { authorize } as never,
-      service as never,
-      () => ['d1', 'd2'],
-    );
+    registerContextTools(server as never, { authorize } as never, service as never, () => [
+      'd1',
+      'd2',
+    ]);
     expect([...server.tools.keys()]).toEqual(['context_search', 'context_get']);
 
     const search = server.tools.get('context_search')!;
@@ -51,7 +50,6 @@ describe('single MCP context aggregation', () => {
 
   it('exposes a registered plugin tool on the same server under its MCP name', async () => {
     const { z } = await import('zod');
-    const { PluginManifestSchema } = await import('@memoflow/plugin-contracts');
     const { PluginToolRegistry } = await import('./plugin-tool-registry');
     const manifest = PluginManifestSchema.parse({
       manifestVersion: 1,
@@ -82,11 +80,14 @@ describe('single MCP context aggregation', () => {
       },
     ]);
     const controller = new AbortController();
-    registry.registerTools(server as never, {
-      authorize: async () => {},
-      signal: controller.signal,
-      track: async <T>(work: () => Promise<T>) => work(),
-    } as never);
+    registry.registerTools(
+      server as never,
+      {
+        authorize: async () => {},
+        signal: controller.signal,
+        track: async <T>(work: () => Promise<T>) => work(),
+      } as never,
+    );
     expect(server.tools.has('plugin_demo_body_summary')).toBe(true);
     const result = await server.tools.get('plugin_demo_body_summary')!({});
     expect(result.content[0]?.text).toBe('{"ok":true}');
@@ -104,7 +105,7 @@ describe('single MCP context aggregation', () => {
     );
     expect(tools).toContain('domains?.pluginTools?.registerTools(server, context)');
     expect(tools).toContain('registerContextTools(');
-    expect(compose).toContain("readonly contextRoot?: string");
+    expect(compose).toContain('readonly contextRoot?: string');
     expect(compose).toContain('new MarkdownContextService(');
     expect(compose).toContain('context: { service: contextService, readableDatasets }');
   });
