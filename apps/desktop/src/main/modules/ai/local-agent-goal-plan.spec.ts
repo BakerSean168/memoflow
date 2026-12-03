@@ -412,3 +412,22 @@ it('persists a standalone Task owner receipt over MCP HTTP and replays without d
     await f.close();
   }
 });
+
+it('rejects changed Task payloads under a committed HTTP idempotency key', async () => {
+  const f = await fixture();
+  try {
+    const input = { idempotencyKey: 'task-payload-fence', plan: task };
+    const first = (await f.call('task_plan_create', input)).body.result;
+    expect(first).not.toHaveProperty('isError', true);
+    const changed = await f.call('task_plan_create', {
+      ...input,
+      plan: { ...task, name: 'Must not overwrite committed plan' },
+    });
+    expect(changed.body.result.isError).toBe(true);
+    expect(JSON.stringify(changed.body.result)).toContain('CONFLICT');
+    expect((await f.call('task_plan_create', input)).body.result).toEqual(first);
+    expect(f.sql.prepare('SELECT name FROM task_plans').all()).toEqual([{ name: task.name }]);
+  } finally {
+    await f.close();
+  }
+});
