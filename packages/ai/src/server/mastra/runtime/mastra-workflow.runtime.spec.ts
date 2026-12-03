@@ -31,6 +31,7 @@ import { createAIProviderSecretVaultStub } from '../../../testing/ai-test-suppor
 import type { GoalPlanMutationPort } from '../workflows';
 import type { AIExecutionRecordInput } from '../../application/ports';
 import { MastraAIRuntime } from './mastra-ai.runtime';
+import { MastraDurableWorkflowRuntime } from './mastra-durable-workflow.runtime';
 import { AssistantTurnSession, type ActiveAssistantTurn } from './assistant-turn-session';
 import { createMastraStorage } from './storage';
 import type { AgentInstanceRegistry } from '../../application/agent-instance/agent-instance.registry';
@@ -3313,5 +3314,27 @@ describe('MastraAIRuntime retirement boundary', () => {
 
     expect(events.at(-1)?.type).toBe('assistant.run.completed');
     expect(activeRuns.size).toBe(0);
+  });
+
+  it('rejects the exported durable seam without touching the workflow store', async () => {
+    const getStore = vi.fn(async () => ({}) as never);
+    const durable = new MastraDurableWorkflowRuntime({ storage: { getStore } } as never);
+    const identityId = 'identity-a';
+
+    await expect(durable.get({ identityId, runId: 'run-1' })).rejects.toMatchObject(
+      RETIRED_SNAPSHOT,
+    );
+    await expect(durable.list({ identityId })).rejects.toMatchObject(RETIRED_SNAPSHOT);
+    await expect(durable.cancel({ identityId, runId: 'run-1' })).rejects.toMatchObject(
+      RETIRED_SNAPSHOT,
+    );
+    await expect(
+      durable.goalSurfaceLease({
+        identityId,
+        request: { action: 'claim', runId: 'run-1' } as never,
+      }),
+    ).rejects.toMatchObject(RETIRED_SNAPSHOT);
+
+    expect(getStore).not.toHaveBeenCalled();
   });
 });

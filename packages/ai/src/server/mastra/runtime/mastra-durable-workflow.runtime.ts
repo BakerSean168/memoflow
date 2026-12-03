@@ -616,6 +616,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
   }
 
   async get(input: { identityId: string; runId: string }): Promise<AIWorkflowRunView | null> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const store = await this.workflowStore();
     const goalRow = await store.getWorkflowRunById({
       workflowName: GOAL_CREATE_WORKFLOW_ID,
@@ -658,6 +662,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     conversationId?: string;
   }): Promise<readonly AIWorkflowRunView[]> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const store = await this.workflowStore();
     const goalRows = await store.listWorkflowRuns({
       workflowName: GOAL_CREATE_WORKFLOW_ID,
@@ -693,6 +701,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     identityId: string;
     request: AIGoalSurfaceLeaseRequest;
   }): Promise<AIGoalSurfaceLeaseResponse> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const repository = this.deps.goalSurfaceLeaseRepository;
     if (!repository) throw new Error('AI_GOAL_SURFACE_LEASE_UNAVAILABLE');
     // Heartbeats must not materialize an entire per-run usage summary. Read the
@@ -737,6 +749,10 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
   }
 
   async cancel(input: { identityId: string; runId: string }): Promise<AIWorkflowRunView | null> {
+    throw new AIExecutionError(
+      'capability_unsupported',
+      'Mastra snapshot recovery has been retired',
+    );
     const before = await this.get(input);
     if (!before) return null;
     if (
