@@ -45,6 +45,12 @@ beforeAll(async () => {
       'utf8',
     ),
   );
+  // This fixture exercises the Desktop registry with Prisma persistence. The
+  // production migration above targets Web and deliberately forbids native
+  // drivers; remove only that surface guard from this isolated test database.
+  await sql.query(
+    'ALTER TABLE ai_agent_instances DROP CONSTRAINT ai_agent_instances_web_driver_check',
+  );
 });
 afterAll(async () => {
   await prisma.$disconnect();
