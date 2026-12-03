@@ -2,7 +2,7 @@
 
 `AgentDriverIcon.vue` 渲染的每个品牌字形都必须来自**已核实允许再分发**的官方或开源资产；路径数据逐字节复制自下列来源，不做手绘或臆造修改。本文件是新增或修改 `agent-brand-glyphs.ts` 中任何字形时的强制伴随证据；无来源与许可证明的字形不得合入。
 
-五个 `AgentDriverKind`（codex、claude、pi、dsh、mastra）全部使用已核实品牌字形；合同枚举之外的任意 driver 字符串回退到通用 Lucide `Bot` 占位。
+九个 `AgentDriverKind`（codex、claude、pi、dsh、mastra、antigravity、gemini、opencode、goose）全部使用已核实品牌字形；合同枚举之外的任意 driver 字符串回退到通用 Lucide `Bot` 占位。
 
 ## 已落地字形
 
@@ -48,6 +48,17 @@
 - 检索日期：2026-10-15
 - 备注：mastra-ai/mastra 仓库为混合许可（`ee/` 目录除外），未直接采用其仓库资产；本字形经 MIT 许可的 LobeHub 分发渠道取得。
 
+## Gemini / OpenCode / Goose - 2026-12-03
+
+- 来源：`@lobehub/icons@5.23.1`，文件 `es/Gemini/components/Mono.mjs`、`es/OpenCode/components/Mono.mjs`、`es/Goose/components/Mono.mjs`
+  （<https://cdn.jsdelivr.net/npm/@lobehub/icons@5.23.1/es/Gemini/components/Mono.mjs>、
+  <https://cdn.jsdelivr.net/npm/@lobehub/icons@5.23.1/es/OpenCode/components/Mono.mjs>、
+  <https://cdn.jsdelivr.net/npm/@lobehub/icons@5.23.1/es/Goose/components/Mono.mjs>）
+- 上游许可：MIT，Copyright (c) 2023 LobeHub（包内 `LICENSE`，同上，声明在此保留）
+- 提取内容：各 Mono 组件 `viewBox="0 0 24 24"` 内单一 `<path d="…">` 的完整 `d` 值，逐字节未修改；颜色沿用 `currentColor`。Gemini CLI、OpenCode、Goose driver 分别对应各自品牌的官方 ACP/CLI 集成（见 `acp-registry` 的 `label`：Gemini CLI / OpenCode / Goose）。
+- 检索日期：2026-12-03
+- 备注：三者均为各自品牌方商标，仅作指示性使用，不表示品牌方背书。
+
 ## 视觉尺寸统一
 
 各品牌源字形的自然边界框不同（DeepSeek 为 24×17.66 的宽形，其余接近满幅）。为保证同一 CSS 尺寸下实际视觉尺寸一致，`brandGlyphTransform()` 把每个字形的实测边界框映射到 viewBox 边长的 20/24、居中放置——与相邻 Lucide 图标的视觉重量（24 单位网格、约 2 单位留白）对齐。因此组件在父级常用渲染尺寸（16px `size-4` / 20px `size-5`，以及 Composer 的 14px `size-3.5`）下，各品牌呈现统一的实际视觉尺寸；disabled/active、accent 颜色与尺寸仍完全由父组件的 class/style 控制。
@@ -56,13 +67,16 @@
 
 在无变换的原始 path 上测量（viewBox 单位）：
 
-| 字形   | viewBox     | 实测 bbox (x, y, w, h)       |
-| ------ | ----------- | ---------------------------- |
-| codex  | 0 0 24 24   | 0, −0.001, 24, 24.001        |
-| claude | 0 0 24 24   | 0, 0, 24, 24                 |
-| pi     | 0 0 560 560 | 0, 0, 560, 560               |
-| dsh    | 0 0 24 24   | 0, 3, 24, 17.66              |
-| mastra | 0 0 24 24   | 0.084, 0.083, 23.811, 23.813 |
+| 字形     | viewBox     | 实测 bbox (x, y, w, h)               |
+| -------- | ----------- | ------------------------------------ |
+| codex    | 0 0 24 24   | 0, −0.001, 24, 24.001                |
+| claude   | 0 0 24 24   | 0, 0, 24, 24                         |
+| pi       | 0 0 560 560 | 0, 0, 560, 560                       |
+| dsh      | 0 0 24 24   | 0, 3, 24, 17.66                      |
+| mastra   | 0 0 24 24   | 0.084, 0.083, 23.811, 23.813         |
+| gemini   | 0 0 24 24   | 0.99978, 1.00291, 21.99831, 21.99831 |
+| opencode | 0 0 24 24   | 4, 2, 16, 20                         |
+| goose    | 0 0 24 24   | 0.00011, 0, 23.99989, 24.00090       |
 
 测量方式：把逐字节复制的 path 放入本地临时 HTML（无 transform、无 CSS 缩放），在 T3 Code 协作浏览器中执行 `getBBox()` 读取。测得值作为 `agent-brand-glyphs.ts` 中 `bbox` 常量的来源；`AgentDriverIcon.spec.ts` 回归验证 transform 与 bbox 的数学关系。
 
@@ -70,15 +84,18 @@
 
 归一化后在浏览器中实际渲染并测量（长边/盒尺寸，居中偏移）：
 
-| 字形   | 16px 盒                         | 20px 盒                    |
-| ------ | ------------------------------- | -------------------------- |
-| codex  | 13.33×13.33 px，偏移 (0,0)      | 16.67×16.67 px，偏移 (0,0) |
-| claude | 13.33×13.33 px，偏移 (0,0)      | 16.67×16.67 px，偏移 (0,0) |
-| pi     | 13.33×13.33 px，偏移 (0,0)      | 16.67×16.67 px，偏移 (0,0) |
-| dsh    | 13.33×9.81 px（宽形，长边对齐） | 16.67×12.26 px             |
-| mastra | 13.33×13.33 px，偏移 (0,0)      | 16.67×16.67 px，偏移 (0,0) |
+| 字形     | 16px 盒                          | 20px 盒                    |
+| -------- | -------------------------------- | -------------------------- |
+| codex    | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
+| claude   | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
+| pi       | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
+| dsh      | 13.33×9.81 px（宽形，长边对齐）  | 16.67×12.26 px             |
+| mastra   | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
+| gemini   | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
+| opencode | 10.67×13.33 px（竖长，长边对齐） | 13.33×16.67 px             |
+| goose    | 13.33×13.33 px，偏移 (0,0)       | 16.67×16.67 px，偏移 (0,0) |
 
-五枚字形长边比例全部为 0.8333（= 20/24），与 Lucide 参照（`circle` r10 即 20/24）一致；同一 CSS 尺寸下实际视觉尺寸完全统一。
+表内各字形长边比例全部为 0.8333（= 20/24），与 Lucide 参照（`circle` r10 即 20/24）一致；同一 CSS 尺寸下实际视觉尺寸完全统一。
 
 ## 商标边界
 

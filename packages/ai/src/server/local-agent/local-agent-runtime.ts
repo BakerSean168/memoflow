@@ -48,6 +48,7 @@ import { buildNativeAdditionalContext } from './native-context';
 import { ClaudeDriver } from './claude-driver';
 import { PiDriver } from './pi-driver';
 import { AcpDriver } from './acp-driver';
+import { createValidatedAcpDriver } from './built-in-drivers';
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
@@ -566,6 +567,8 @@ export class LocalAgentRuntime {
     if (connection.driver === 'pi') return new PiDriver(connection, this.options.cwd);
     if (connection.driver === 'dsh' || connection.driver === 'antigravity')
       return new AcpDriver(connection, this.options.cwd);
+    const acp = createValidatedAcpDriver(connection, this.options.cwd);
+    if (acp) return acp;
     throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   }
   async listConnections(identityId: string) {

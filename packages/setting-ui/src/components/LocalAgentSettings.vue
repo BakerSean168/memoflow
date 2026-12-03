@@ -71,6 +71,9 @@ const names = {
   pi: 'Pi',
   dsh: 'DSH',
   antigravity: 'Antigravity (AGY)',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  goose: 'Goose',
 };
 const form = reactive<LocalAgentConnectionInput>({
   driver: props.driver,

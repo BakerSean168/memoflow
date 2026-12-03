@@ -4932,6 +4932,56 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/acp/antigravity-v2-verification.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/acp/elicitation-form.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/acp/session-config.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/local-agent/antigravity-driver.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13656,7 +13706,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 142
+      "fileCount": 147
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14206,7 +14256,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 142
+      "fileCount": 147
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14816,6 +14866,11 @@
       "packages/ai/src/server/infrastructure/security/provider-endpoint-policy.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-safe-fetch.spec.ts",
       "packages/ai/src/server/local-agent/acp-driver.spec.ts",
+      "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
+      "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
+      "packages/ai/src/server/local-agent/acp/antigravity-v2-verification.spec.ts",
+      "packages/ai/src/server/local-agent/acp/elicitation-form.spec.ts",
+      "packages/ai/src/server/local-agent/acp/session-config.spec.ts",
       "packages/ai/src/server/local-agent/antigravity-driver.spec.ts",
       "packages/ai/src/server/local-agent/antigravity-login-process.spec.ts",
       "packages/ai/src/server/local-agent/antigravity-login.spec.ts",
@@ -15298,7 +15353,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1265,
+    "unit": 1270,
     "integration": 63,
     "smoke": 3,
     "boundary-ipc": 7,

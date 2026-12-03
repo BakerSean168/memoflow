@@ -18,6 +18,10 @@ export const AGENT_SUPPORTED_RUNTIME_MODES = {
   // ACP exposes permission callbacks, but no dependable routine-action classifier.
   dsh: ['approval-required', 'full-access'],
   antigravity: ['approval-required', 'full-access'],
+  // Generic ACP stable v1: permission callbacks only, same as the existing ACP path.
+  gemini: ['approval-required', 'full-access'],
+  opencode: ['approval-required', 'full-access'],
+  goose: ['approval-required', 'full-access'],
   // Mastra currently exposes business tools only, no machine execution tools.
   mastra: [],
 } as const satisfies Record<string, readonly AIChatPermissionMode[]>;

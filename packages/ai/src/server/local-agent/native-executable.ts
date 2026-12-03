@@ -17,6 +17,10 @@ const npmEntries: Record<LocalAgentDriver, string[]> = {
   ],
   dsh: ['node_modules/@deepseek-ai/dsh/lib/bin.js'],
   antigravity: [],
+  // First release supports user-installed CLI launchers only; no bundled npm entry.
+  gemini: [],
+  opencode: [],
+  goose: [],
 };
 
 /** Resolve known npm launchers to files; never execute or interpret a shell shim. */

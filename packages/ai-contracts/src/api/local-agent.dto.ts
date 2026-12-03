@@ -29,7 +29,16 @@ export const AssistantRuntimeChoiceSchema = z.discriminatedUnion('runtimeKind', 
 ]);
 export type AssistantRuntimeChoice = z.infer<typeof AssistantRuntimeChoiceSchema>;
 
-export const LocalAgentDriverSchema = z.enum(['codex', 'claude', 'pi', 'dsh', 'antigravity']);
+export const LocalAgentDriverSchema = z.enum([
+  'codex',
+  'claude',
+  'pi',
+  'dsh',
+  'antigravity',
+  'gemini',
+  'opencode',
+  'goose',
+]);
 export type LocalAgentDriver = z.infer<typeof LocalAgentDriverSchema>;
 /** Native executables, not model services. The AGY CLI is distinct from its official ACP server. */
 export const LOCAL_AGENT_DEFAULT_EXECUTABLES: Readonly<Record<LocalAgentDriver, string>> = {
@@ -38,6 +47,9 @@ export const LOCAL_AGENT_DEFAULT_EXECUTABLES: Readonly<Record<LocalAgentDriver, 
   pi: 'pi',
   dsh: 'dsh',
   antigravity: 'agy_acp_server',
+  gemini: 'gemini',
+  opencode: 'opencode',
+  goose: 'goose',
 };
 export const LocalAgentActivitySchema = z
   .object({
