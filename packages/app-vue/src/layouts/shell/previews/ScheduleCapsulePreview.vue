@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, CalendarDays } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { CalendarDays } from '@lucide/vue';
 import {
   calendarEventSourceLabel,
   formatCapsuleTime,
@@ -12,14 +11,12 @@ import {
   useCalendarView,
 } from '@memoflow/schedule-ui';
 import {
-  CapsulePreviewFooter,
   CapsulePreviewHeader,
   CapsulePreviewShell,
   CapsulePreviewState,
 } from '../../../shared/components';
 
 const emit = defineEmits<{
-  'view-all': [];
   select: [event: CalendarEventItem];
 }>();
 
@@ -95,7 +92,7 @@ onMounted(() => {
 
 <template>
   <CapsulePreviewShell
-    max-height="30rem"
+    max-height="min(528px, calc(var(--reka-popover-content-available-height, 100vh) - 40px))"
     data-testid="schedule-capsule-preview"
     data-capsule-workspace="schedule"
   >
@@ -187,18 +184,5 @@ onMounted(() => {
         </p>
       </div>
     </template>
-
-    <CapsulePreviewFooter>
-      <Button
-        type="button"
-        variant="ghost"
-        class="flex h-8 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-        data-testid="schedule-capsule-view-all"
-        @click="$emit('view-all')"
-      >
-        {{ t('shell.openSchedule') }}
-        <ArrowRight class="h-3.5 w-3.5" />
-      </Button>
-    </CapsulePreviewFooter>
   </CapsulePreviewShell>
 </template>

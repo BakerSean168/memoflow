@@ -804,15 +804,7 @@ onBeforeUnmount(() => {
         <NoteCapsulePreview @select="openHeaderNotePreview(closePreview, $event)" />
       </template>
       <template #capsule-preview-schedule="{ closePreview }">
-        <ScheduleCapsulePreview
-          @view-all="
-            openHeaderPreviewModule(closePreview, {
-              id: 'schedule',
-              route: '/schedule',
-            })
-          "
-          @select="openHeaderScheduleItem(closePreview, $event)"
-        />
+        <ScheduleCapsulePreview @select="openHeaderScheduleItem(closePreview, $event)" />
       </template>
       <template #capsule-preview-notification="{ closePreview }">
         <NotificationCapsulePreview
