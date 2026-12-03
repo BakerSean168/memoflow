@@ -408,8 +408,8 @@ export function createDesktopLocalAgentTools(
         );
       }
       await registerWorkflowGuides(server);
-      // Native runs retain multi-step control; external clients get a bounded presentation/handoff.
-      const panels = context.origin === 'client' ? undefined : panelBridge;
+      // External agents use the same versioned owner form and authorized submit path.
+      const panels = panelBridge;
       if (panelBridge) registerGoalPanelPresentation(server, panelBridge, context);
       if (knowledge) {
         const reference = z.object({

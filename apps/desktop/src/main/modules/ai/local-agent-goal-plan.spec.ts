@@ -321,9 +321,14 @@ it('presents a Goal/KR draft through external MCP and hands it to the user witho
       (tool: { name: string }) => tool.name,
     );
     expect(listed).toContain('goal_panel_present');
-    expect(listed).not.toContain('goal_panel_submit');
-    const submit = await f.call('goal_panel_submit', {});
-    expect(submit.body).toMatchObject({ error: { code: -32602 } });
+    for (const name of [
+      'goal_panel_open',
+      'goal_panel_snapshot',
+      'goal_panel_patch',
+      'goal_panel_submit',
+    ]) {
+      expect(listed).toContain(name);
+    }
   } finally {
     await f.close();
   }
