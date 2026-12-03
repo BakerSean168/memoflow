@@ -471,6 +471,29 @@ it.each([false, true])(
       expect((await f.call('task_draft_list', {})).body.result.structuredContent.drafts).toEqual([
         { ...draft, input: { idempotencyKey: 'draft-http', plan: task } },
       ]);
+      // A separately pending draft must survive re-reading and be discardable
+      // without creating a Task or invalidating the reviewed draft.
+      const pending = (
+        await f.call('task_draft_create', {
+          idempotencyKey: 'pending-http',
+          plan: { ...task, name: 'Discard before apply' },
+        })
+      ).body.result.structuredContent;
+      expect(
+        (await f.call('task_draft_list', {})).body.result.structuredContent.drafts,
+      ).toHaveLength(2);
+      expect(
+        (
+          await f.call('task_draft_discard', {
+            draftId: pending.draftId,
+            expectedRevision: pending.revision,
+          })
+        ).body.result.structuredContent,
+      ).toEqual({ discarded: true });
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toEqual({ n: 0 });
+      expect(
+        (await f.call('task_draft_list', {})).body.result.structuredContent.drafts,
+      ).toHaveLength(1);
       const input = { draftId: draft.draftId, expectedRevision: 1 };
       const receipt = (await f.call('task_draft_apply', input)).body.result.structuredContent;
       expect(receipt.receiptId).toEqual(expect.any(String));
