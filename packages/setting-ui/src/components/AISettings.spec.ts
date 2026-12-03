@@ -348,13 +348,13 @@ async function configure(wrapper: VueWrapper) {
 }
 
 describe('T3-style Agent settings and direct endpoint configuration', () => {
-  it('shows a real default Mastra with a single list enable switch and no vendor catalogue', async () => {
+  it('shows a default Goose with a single list enable switch and native configuration', async () => {
     const { wrapper, client, localClient } = await setup();
     expect(wrapper.findAll('[role="listitem"]')).toHaveLength(1);
     expect(wrapper.find('[data-testid="ai-provider-toggle-mastra"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="ai-provider-detail-toggle"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="ai-endpoint"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="ai-api-key"]').attributes('type')).toBe('password');
+    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty('value', 'Goose');
+    expect(wrapper.get('[data-testid="ai-native-save"]').exists()).toBe(true);
     expect(client.getProviderCatalog).not.toHaveBeenCalled();
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
@@ -769,10 +769,10 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
   });
   it('retains unsaved form drafts when metadata did not change on recheck', async () => {
     const { wrapper } = await setup();
-    await wrapper.get('[data-testid="ai-mastra-agent-name"]').setValue('My draft');
+    await wrapper.get('[data-testid="ai-native-name"]').setValue('My draft');
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="ai-mastra-agent-name"]').element).toHaveProperty(
+    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty(
       'value',
       'My draft',
     );
