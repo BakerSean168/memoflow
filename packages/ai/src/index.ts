@@ -9,20 +9,16 @@
  * factories and port types. Client / API / Electron seams use dedicated
  * subpaths.
  *
- * AI-VNEXT-07: legacy AIService*Adapter exports are removed — Mastra is the
- * only runtime. The ai-service runtime config is removed.
+ * AI execution is BYOA-only: external Agents run through the Desktop host and
+ * the single aggregated MCP server. The retired built-in runtime and its
+ * model/workflow adapters are not exported.
  */
 
 export {
   createAIModule,
   createAIPowerSyncRepositories,
   createAIPrismaRepositories,
-  createMastraStorage,
-  ConversationShellSource,
-  MastraAIRuntime,
-  MastraModelResolver,
   ProviderWebResearchAdapter,
-  type MastraStorageConfig,
   type AIModuleDependencies,
   type AIModuleInstance,
   type AITransportModuleInstance,
@@ -41,27 +37,7 @@ export {
   createAIConversationMessagesPortableCapability,
   type IAIConversationRepository,
   type IAIProviderConfigRepository,
-  KnowledgeCapturePersistenceAdapter,
-  type GoalPlanMutationPort,
-  type TaskPlanMutationPort,
-  type KnowledgeCaptureMutationPort,
 } from './server';
-export {
-  AIContextAssembler,
-  aiContextInstruction,
-  estimateAIContextTokens,
-  readAIContextEnvelope,
-  renderAIContextEnvelope,
-  requireAIContextEnvelope,
-  sanitizeAIContextValue,
-  setAIContextRequestContext,
-  type AIContextAssemblerOptions,
-  type AIContextAssemblerPort,
-  type AIContextAssemblyInput,
-  type AIContextEntityInput,
-  type AIContextSectionInput,
-  type AIKnowledgeEvidenceInput,
-} from './server/mastra/context';
 export { AiGoalSurfaceLeasePrismaRepository } from './server/infrastructure/adapters/prisma/ai-goal-surface-lease.prisma';
 export { AiGoalSurfaceLeasePowerSyncRepository } from './server/infrastructure/adapters/powersync/ai-goal-surface-lease.powersync';
 export type {
@@ -215,7 +191,7 @@ export {
 export type {
   AIWorkflowRuntimePort,
   ExternalWorkflowInvocation,
-} from './server/mastra/runtime/workflow-runtime.port';
+} from './server/application/ports/workflow-runtime.port';
 
 export type {
   PlatformContextService,

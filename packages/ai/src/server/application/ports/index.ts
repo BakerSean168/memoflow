@@ -176,3 +176,14 @@ export type {
   GoalSurfaceLeaseRequest,
   GoalSurfaceLeaseGrant,
 } from './goal-surface-lease.port';
+
+export type {
+  GoalPlanMutationPort,
+  ApplyGoalPlanInput,
+  GoalMutationResult,
+  GoalActivationMutationResult,
+  TaskPlanMutationResult,
+  GoalKnowledgeMutationResult,
+  GoalPlanKnowledgeCreateMutationRequest,
+} from './goal-plan-mutation.port';
+export type { TaskPlanMutationPort, ApplyTaskPlanInput } from './task-plan-mutation.port';

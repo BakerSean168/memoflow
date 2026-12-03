@@ -17,8 +17,8 @@ import {
   type ArchiveMessageLineV1,
   type ArchiveThreadLineV1,
 } from '@memoflow/ai-contracts/portable-messages-archive';
-import type { AiMessageImportPort } from '../mastra/runtime/message-import.port';
-import type { AiMessageExportReader } from '../mastra/runtime/message-export.reader';
+import type { AiMessageImportPort } from '../infrastructure/archive/message-import.port';
+import type { AiMessageExportReader } from '../infrastructure/archive/message-export.reader';
 
 /** Already parsed NDJSON archive rows; no client bytes are re-parsed during commit. */
 export interface AiMessageArchive {

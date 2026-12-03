@@ -30,7 +30,7 @@ const provider = {
 
 const instance: AgentInstance = {
   instanceId: 'mastra-main',
-  driver: 'mastra',
+  driver: 'codex',
   name: 'MemoFlow Assistant',
   accentColor: '#6469da',
   enabled: true,

@@ -17,7 +17,6 @@ import { registerProfileImportIpc } from './profile/profile-import-ipc';
  */
 
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { app, session, BrowserWindow } from 'electron';
 import { clearDesktopStorageCache } from './paths/clear-storage-cache';
 import { runIdentityResetOnce } from './profile/identity-reset';
@@ -769,10 +768,6 @@ async function registerBusinessModules(
     notificationInbox: notificationComposed.inbox,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
-    mastraStorage: {
-      kind: 'libsql',
-      url: pathToFileURL(path.join(profilePaths.storageDir, 'mastra.db')).href,
-    },
   });
 
   // Plugins compose after AI: the registry already belongs to the single MCP

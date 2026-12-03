@@ -59,10 +59,9 @@ import type {
 import { createLogger } from '@memoflow/utils/logger';
 import { normalizeContribution } from '@memoflow/utils/shared';
 import { AI_PROVIDER_CATALOG } from '@memoflow/ai-contracts';
-import type { AIWorkflowRuntimePort, MastraAIRuntime } from '../mastra/runtime';
+import type { AIWorkflowRuntimePort } from '../application/ports/workflow-runtime.port';
 import type { LocalAgentRuntime } from '../local-agent/local-agent-runtime';
 import { AgentInstanceRegistry } from '../application/agent-instance/agent-instance.registry';
-import { AgentRegistryError } from '../application/agent-instance/agent-instance.repository';
 import type { IAgentInstanceRepository } from '../application/agent-instance/agent-instance.repository';
 import { assembleCapabilities } from '../shared/assemble-capabilities';
 import { OpenAICompatibleChatExecutionAdapter } from './adapters/openai-compatible-chat-execution.adapter';
@@ -168,17 +167,12 @@ export interface AIModuleDependencies {
   /** Host-owned atomic Provider+onboarding persistence boundary. */
   readonly providerOnboardingCommitPort?: IAIProviderOnboardingCommitPort;
 
-  /**
-   * Mastra-native vNext runtime. Hosts compose its storage/model dependencies;
-   * this module only owns its lifecycle.
-   */
-  readonly mastraRuntime?: MastraAIRuntime;
   readonly localAgentRuntime?: LocalAgentRuntime;
   /** Host-selected external Agent title execution; never falls back to Mastra. */
   readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
   /**
-   * Canonical vNext Workflow runtime seam. Batch C provides the first concrete
-   * Mastra implementation; transports already fail closed when it is absent.
+   * Canonical workflow runtime seam. The BYOA-only product composes no
+   * implementation, so transports fail closed when it is absent.
    */
   readonly workflowRuntime?: AIWorkflowRuntimePort;
 
@@ -331,12 +325,10 @@ export interface AIModuleInstance {
   readonly assistantConversation: AssistantConversationPort;
   readonly knowledge: AIKnowledgePort;
   readonly evaluationOperations: AIEvaluationOperationsPort;
-  /** Mastra-native Assistant execution surface. */
-  readonly mastraRuntime: MastraAIRuntime | null;
   readonly conversationAttentionPort: IConversationAttentionPort | null;
   readonly conversationEvents?: ConversationEventSource;
   readonly localAgentRuntime?: LocalAgentRuntime | null;
-  /** Canonical Workflow execution surface; null until a Mastra workflow runtime is composed. */
+  /** Canonical workflow execution surface; null in the BYOA-only product. */
   readonly workflowRuntime: AIWorkflowRuntimePort | null;
   start(): Promise<void> | void;
   dispose(): Promise<void> | void;
@@ -349,7 +341,6 @@ export type AITransportModuleInstance = Pick<
   | 'assistantConversation'
   | 'knowledge'
   | 'evaluationOperations'
-  | 'mastraRuntime'
   | 'conversationAttentionPort'
   | 'conversationEvents'
   | 'localAgentRuntime'
@@ -610,31 +601,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     ? new AgentInstanceRegistry(
         dependencies.agentInstanceRepository,
         dependencies.localAgentRuntime ? 'desktop' : 'web',
-        async (identityId, providerId, modelId) => {
-          const connection = await providerConfigRepository.findByIdForIdentity(
-            identityId,
-            providerId,
-          );
-          if (!connection || !connection.isActive || connection.deletedAt)
-            throw new AgentRegistryError('NOT_FOUND');
-          if (connection.defaultModel !== modelId) {
-            if (!dependencies.mastraRuntime) throw new AgentRegistryError('VALIDATION_ERROR');
-            try {
-              // Validate the live directory/capabilities, not the retired stored
-              // available_models column. Binding need not mutate shared defaults.
-              await dependencies.mastraRuntime.assertModelSelection({
-                identityId,
-                providerId,
-                modelId,
-              });
-            } catch (error) {
-              if (isAIExecutionError(error) && error.category === 'configuration_required')
-                throw new AgentRegistryError('VALIDATION_ERROR');
-              throw error;
-            }
-          }
-          return connection.version;
-        },
         dependencies.localAgentRuntime
           ? {
               cancelConnection: (owner: string, connectionId: string) =>
@@ -658,7 +624,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.mastraRuntime,
         ),
         expand: new ExpandKnowledgeUseCase(
           providerConfigRepository,
@@ -672,7 +637,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.mastraRuntime,
         ),
         reindex: new ReindexKnowledgeUseCase(
           providerConfigRepository,
@@ -779,7 +743,7 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
     supportsKnowledgeNotes,
     supportsKnowledgeQuery,
     supportsAnalyticsQuery: Boolean(dependencies.analyticsReadPort),
-    supportsAssistantRuntime: Boolean(dependencies.mastraRuntime),
+    supportsAssistantRuntime: Boolean(dependencies.localAgentRuntime),
     supportsWorkflowRuntime: Boolean(dependencies.workflowRuntime),
     supportsEvaluationReports: Boolean(dependencies.evaluationReportPort),
   });
@@ -892,7 +856,6 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
     assistantConversation,
     knowledge,
     evaluationOperations,
-    mastraRuntime: dependencies.mastraRuntime ?? null,
     conversationAttentionPort: dependencies.conversationAttentionPort ?? null,
     conversationEvents: conversationRepository.events,
     localAgentRuntime: dependencies.localAgentRuntime ?? null,
@@ -929,9 +892,8 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       // Contribution start above stays synchronous (a failure throws synchronously
       // after rollback, per the partial-start contract); only the runtime bind is
       // returned as a promise for callers that await start().
-      // Every Mastra chat/history/workflow entry already awaits its own init().
-      // Initialize there so an unavailable optional runtime cannot take down
-      // provider setup, business services, or Desktop local Agent connections.
+      // Provider setup and business services stay available even when the
+      // Desktop local Agent host cannot bind.
       return dependencies.localAgentRuntime?.start();
     },
     async dispose(): Promise<void> {
@@ -945,17 +907,13 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       } finally {
         for (const contribution of [...runtimeContributions].reverse()) contribution.stop();
         try {
-          await dependencies.mastraRuntime?.dispose();
-        } finally {
           try {
-            try {
-              await dependencies.conversationAttentionPort?.events?.dispose();
-            } finally {
-              await conversationRepository.events?.dispose();
-            }
+            await dependencies.conversationAttentionPort?.events?.dispose();
           } finally {
-            await providerSafeFetch.close();
+            await conversationRepository.events?.dispose();
           }
+        } finally {
+          await providerSafeFetch.close();
         }
       }
     },

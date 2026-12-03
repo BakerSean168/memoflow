@@ -1,17 +1,25 @@
-import type { Prisma, PrismaClient, AiAgentInstance as PrismaAgent } from '@memoflow/database';
+import type { PrismaClient, AiAgentInstance as PrismaAgent } from '@memoflow/database';
 import {
   AgentConversationSelectionSchema,
   type AgentConversationSelection,
   AgentInstanceSchema,
   AgentInstanceModelBindingSchema,
   type AgentInstance,
-  type AgentInstanceModelBinding,
   type AgentRegistrySnapshot,
 } from '@memoflow/ai-contracts';
 import {
   AgentRegistryError,
   type IAgentInstanceRepository,
 } from '../../../application/agent-instance/agent-instance.repository';
+
+/**
+ * Rows written by the retired built-in runtime remain in the shared database as
+ * historical configuration. They are filtered before schema parsing so the
+ * BYOA-only contract never exposes them as executable instances.
+ */
+function isRetiredBuiltinDriver(driver: string): boolean {
+  return driver === 'mastra';
+}
 
 function fromRow(row: PrismaAgent): AgentInstance {
   return AgentInstanceSchema.parse({
@@ -26,43 +34,12 @@ function fromRow(row: PrismaAgent): AgentInstance {
   });
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return error !== null && typeof error === 'object' && 'code' in error && error.code === 'P2002';
-}
-
-async function checkedConnection(
-  tx: Prisma.TransactionClient,
-  owner: string,
-  connectionId: string,
-  modelId: string,
-  verifiedVersion?: number,
-): Promise<void> {
-  const connection = await tx.aiProviderConfig.findFirst({
-    where: { id: connectionId, identityId: owner, deletedAt: null, isActive: true },
-    select: { defaultModel: true, availableModels: true, version: true },
-  });
-  if (!connection) throw new AgentRegistryError('NOT_FOUND');
-  if (verifiedVersion !== undefined) {
-    if (connection.version !== verifiedVersion) throw new AgentRegistryError('CONFLICT');
-    return;
-  }
-  let available: unknown;
-  try {
-    available = JSON.parse(connection.availableModels);
-  } catch {
-    throw new AgentRegistryError('VALIDATION_ERROR');
-  }
-  if (
-    connection.defaultModel !== modelId &&
-    (!Array.isArray(available) ||
-      !available.some(
-        (entry) => entry && typeof entry === 'object' && 'id' in entry && entry.id === modelId,
-      ))
-  )
-    throw new AgentRegistryError('VALIDATION_ERROR');
-}
-
-/** PostgreSQL owner-scoped Agent Registry. The existing ProviderSecretVault is never queried for writes. */
+/**
+ * PostgreSQL owner-scoped Agent Registry.
+ *
+ * The BYOA-only Web host has no Agent execution, so this adapter serves the
+ * owner-scoped archive read and rejects every execution-instance mutation.
+ */
 export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -75,7 +52,9 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
       this.prisma.aiAgentInstanceBinding.findMany({ where: { identityId: owner } }),
     ]);
     return {
-      instances: instances.map(fromRow),
+      instances: instances
+        .filter((row) => !isRetiredBuiltinDriver(row.driver))
+        .map((row) => fromRow(row)),
       bindings: bindings.map((binding) =>
         AgentInstanceModelBindingSchema.parse({
           instanceId: binding.instanceId,
@@ -86,90 +65,20 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
     };
   }
 
-  async create(owner: string, instance: AgentInstance): Promise<AgentInstance> {
-    const parsed = AgentInstanceSchema.parse(instance);
-    try {
-      const row = await this.prisma.aiAgentInstance.create({
-        data: {
-          identityId: owner,
-          instanceId: parsed.instanceId,
-          driver: parsed.driver,
-          name: parsed.name,
-          accentColor: parsed.accentColor,
-          enabled: parsed.enabled,
-          revision: parsed.revision,
-          createdAt: new Date(parsed.createdAt),
-          updatedAt: new Date(parsed.updatedAt),
-        },
-      });
-      return fromRow(row);
-    } catch (error) {
-      if (isUniqueViolation(error)) throw new AgentRegistryError('CONFLICT');
-      throw error;
-    }
+  async create(_owner: string, _instance: AgentInstance): Promise<AgentInstance> {
+    throw new AgentRegistryError('FORBIDDEN');
   }
 
   async replace(
-    owner: string,
-    instance: AgentInstance,
-    expectedRevision: number,
+    _owner: string,
+    _instance: AgentInstance,
+    _expectedRevision: number,
   ): Promise<AgentInstance> {
-    const parsed = AgentInstanceSchema.parse(instance);
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        const record = await tx.aiAgentInstance.findUnique({
-          where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
-        });
-        if (!record) {
-          if (expectedRevision !== 0 || parsed.instanceId !== parsed.driver)
-            throw new AgentRegistryError('NOT_FOUND');
-          return fromRow(
-            await tx.aiAgentInstance.create({
-              data: {
-                identityId: owner,
-                instanceId: parsed.instanceId,
-                driver: parsed.driver,
-                name: parsed.name,
-                accentColor: parsed.accentColor,
-                enabled: parsed.enabled,
-                revision: 1,
-              },
-            }),
-          );
-        }
-        if (record.revision !== expectedRevision) throw new AgentRegistryError('CONFLICT');
-        const updated = await tx.aiAgentInstance.updateMany({
-          where: { identityId: owner, instanceId: parsed.instanceId, revision: expectedRevision },
-          data: {
-            name: parsed.name,
-            accentColor: parsed.accentColor,
-            enabled: parsed.enabled,
-            revision: { increment: 1 },
-          },
-        });
-        if (updated.count !== 1) throw new AgentRegistryError('CONFLICT');
-        const row = await tx.aiAgentInstance.findUniqueOrThrow({
-          where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
-        });
-        return fromRow(row);
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) throw new AgentRegistryError('CONFLICT');
-      throw error;
-    }
+    throw new AgentRegistryError('FORBIDDEN');
   }
 
-  async remove(owner: string, instanceId: string, expectedRevision: number): Promise<void> {
-    try {
-      const deleted = await this.prisma.aiAgentInstance.deleteMany({
-        where: { identityId: owner, instanceId, revision: expectedRevision },
-      });
-      if (deleted.count !== 1) throw new AgentRegistryError('CONFLICT');
-    } catch (cause) {
-      if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'P2003')
-        throw new AgentRegistryError('CONFLICT');
-      throw cause;
-    }
+  async remove(_owner: string, _instanceId: string, _expectedRevision: number): Promise<void> {
+    throw new AgentRegistryError('FORBIDDEN');
   }
 
   async hasConversationBindings(owner: string, instanceId: string): Promise<boolean> {
@@ -238,90 +147,5 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
         select: { id: true },
       }),
     );
-  }
-
-  async bind(
-    owner: string,
-    instance: AgentInstance,
-    expectedRevision: number,
-    binding: AgentInstanceModelBinding,
-    remove: boolean,
-    verifiedProviderVersion?: number,
-  ): Promise<AgentInstance> {
-    const parsed = AgentInstanceSchema.parse(instance);
-    const parsedBinding = remove ? binding : AgentInstanceModelBindingSchema.parse(binding);
-    if (parsedBinding.instanceId !== parsed.instanceId)
-      throw new AgentRegistryError('VALIDATION_ERROR');
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        if (!remove)
-          await checkedConnection(
-            tx,
-            owner,
-            parsedBinding.connectionId,
-            parsedBinding.modelId,
-            verifiedProviderVersion,
-          );
-        const record = await tx.aiAgentInstance.findUnique({
-          where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
-        });
-        if (!record) {
-          if (expectedRevision !== 0 || parsed.instanceId !== parsed.driver)
-            throw new AgentRegistryError('NOT_FOUND');
-          await tx.aiAgentInstance.create({
-            data: {
-              identityId: owner,
-              instanceId: parsed.instanceId,
-              driver: parsed.driver,
-              name: parsed.name,
-              accentColor: parsed.accentColor,
-              enabled: parsed.enabled,
-            },
-          });
-        } else if (record.revision !== expectedRevision) {
-          throw new AgentRegistryError('CONFLICT');
-        } else {
-          const modified = await tx.aiAgentInstance.updateMany({
-            where: { identityId: owner, instanceId: parsed.instanceId, revision: expectedRevision },
-            data: { revision: { increment: 1 } },
-          });
-          if (modified.count !== 1) throw new AgentRegistryError('CONFLICT');
-        }
-        if (remove) {
-          await tx.aiAgentInstanceBinding.deleteMany({
-            where: {
-              identityId: owner,
-              instanceId: parsed.instanceId,
-              connectionId: parsedBinding.connectionId,
-            },
-          });
-        } else {
-          await tx.aiAgentInstanceBinding.upsert({
-            where: {
-              identityId_instanceId_connectionId: {
-                identityId: owner,
-                instanceId: parsed.instanceId,
-                connectionId: parsedBinding.connectionId,
-              },
-            },
-            create: {
-              identityId: owner,
-              instanceId: parsed.instanceId,
-              connectionId: parsedBinding.connectionId,
-              modelId: parsedBinding.modelId,
-            },
-            update: { modelId: parsedBinding.modelId },
-          });
-        }
-        return fromRow(
-          await tx.aiAgentInstance.findUniqueOrThrow({
-            where: { identityId_instanceId: { identityId: owner, instanceId: parsed.instanceId } },
-          }),
-        );
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) throw new AgentRegistryError('CONFLICT');
-      throw error;
-    }
   }
 }

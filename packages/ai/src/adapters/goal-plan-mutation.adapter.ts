@@ -5,7 +5,7 @@ import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { error, ok } from '@memoflow/transport-contracts/result';
 import type { IKnowledgeNotePersistencePort } from '../server/application/ports/knowledge-note-persistence.port';
-import type { GoalPlanMutationPort } from '../server/mastra/workflows/goal-plan-mutation.port';
+import type { GoalPlanMutationPort } from '../server/application/ports/goal-plan-mutation.port';
 
 /**
  * Owner capabilities used by the GoalPlanDraft V2 workflow binding.

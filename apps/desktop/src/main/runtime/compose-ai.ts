@@ -32,25 +32,15 @@ import type {
 import type { UserTimeContextPort } from '@memoflow/time';
 import {
   AIEvaluationReportFileAdapter,
-  AIContextAssembler,
   AgentInstanceReadService,
   createAIModule,
   createAIPowerSyncRepositories,
-  createMastraStorage,
-  ConversationShellSource,
-  KnowledgeCapturePersistenceAdapter,
   MarkdownContextService,
-  MastraAIRuntime,
-  PermissionLocalRepository,
-  AiGoalSurfaceLeasePowerSyncRepository,
   LocalAgentRuntime,
   LocalAgentRepository,
   LocalMcpClientRepository,
-  MastraModelResolver,
   AgentInstanceRegistry,
-  ProviderWebResearchAdapter,
   type LocalAgentSnapshotChange,
-  type MastraStorageConfig,
   type IAnalyticsReadPort,
   type IKnowledgeNotePersistencePort,
   type IKnowledgeNoteWritePort,
@@ -61,12 +51,6 @@ import {
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
 import { createDesktopLocalAgentTools } from '../modules/ai/local-agent-tools';
 import type { IDesktopNativePanelBridge } from '../modules/ai/desktop-native-panel-bridge';
-import { DesktopGoalPlanMutationAdapter } from '../modules/ai/goal-plan-mutation.adapter';
-import { DesktopTaskPlanMutationAdapter } from '../modules/ai/task-plan-mutation.adapter';
-import { DesktopRoutineAICommandAdapter } from '../modules/ai/routine-command.adapter';
-import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
-import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
-import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
 import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
 
@@ -92,7 +76,6 @@ export interface ComposeAIElectronDependencies {
   /** Notification-owned Fact/Inbox seam for AI reads and typed actions. */
   readonly notificationInbox: NotificationInboxPort;
   readonly userTimeContextPort: UserTimeContextPort;
-  readonly mastraStorage: MastraStorageConfig;
   readonly localAgent: {
     cwd: string;
     isActive: () => boolean;
@@ -134,66 +117,8 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     providerOnboardingSessionRepository,
     providerOnboardingCommitPort,
   } = createAIPowerSyncRepositories(dependencies.db);
-  const contextAssembler = new AIContextAssembler(dependencies.userTimeContextPort);
-  const goalPlanMutationPort = new DesktopGoalPlanMutationAdapter(
-    dependencies.goalApplicationPort,
-    dependencies.taskApplicationPort,
-    dependencies.labelService,
-    dependencies.knowledgeNotePersistence,
-    dependencies.knowledgeDocumentRefResolver,
-    dependencies.goalKnowledgeService,
-  );
-  const taskPlanMutationAdapter = new DesktopTaskPlanMutationAdapter(
-    dependencies.taskApplicationPort,
-    dependencies.labelService,
-  );
   const agentRegistry = new AgentInstanceRegistry(agentInstanceRepository, 'desktop');
   const agentArchiveRead = new AgentInstanceReadService(agentInstanceRepository);
-  let mastraRuntime: MastraAIRuntime | undefined;
-  try {
-    mastraRuntime = new MastraAIRuntime({
-      permissions: new PermissionLocalRepository(dependencies.db),
-      storage: createMastraStorage(dependencies.mastraStorage),
-      agentRegistry,
-      modelResolver: new MastraModelResolver(
-        providerConfigRepository,
-        providerSecretVault,
-        undefined,
-        { agentRegistry },
-      ),
-      conversationShellSource: new ConversationShellSource(conversationRepository),
-      conversationActivity: conversationRepository,
-      goalPlanMutationPort,
-      goalSurfaceLeaseRepository: new AiGoalSurfaceLeasePowerSyncRepository(dependencies.db),
-      taskPlanMutationPort: taskPlanMutationAdapter,
-      knowledgeCaptureMutationPort: new KnowledgeCapturePersistenceAdapter(
-        dependencies.knowledgeNotePersistence,
-      ),
-      knowledgeSourcePort: dependencies.knowledgeSourcePort,
-      webResearchPort: new ProviderWebResearchAdapter(
-        providerConfigRepository,
-        providerSecretVault,
-      ),
-      executionRecordPort,
-      usageReadPort: executionRecordPort,
-      routineCommandPort: new DesktopRoutineAICommandAdapter(dependencies.routineCommandPort),
-      plannerReadPort: new DesktopPlannerAIReadAdapter(
-        dependencies.scheduleEventApi,
-        dependencies.taskApplicationPort,
-        dependencies.userTimeContextPort,
-      ),
-      notificationReadPort: new DesktopNotificationAIReadAdapter(dependencies.notificationInbox),
-      selectedEntityContextReadPort: new DesktopSelectedEntityContextReadAdapter(
-        dependencies.goalApplicationPort,
-        dependencies.taskApplicationPort,
-      ),
-      analyticsReadPort: dependencies.analyticsReadPort,
-      contextAssembler,
-    });
-  } catch {
-    // Optional builtin storage may be unavailable. IPC reports this runtime as
-    // unavailable while provider settings and local Agents remain usable.
-  }
   const localStore = new LocalAgentRepository(dependencies.db);
   const localMcpClients = new LocalMcpClientRepository(dependencies.db);
   const localAgentRuntime = new LocalAgentRuntime({
@@ -237,8 +162,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     providerSecretVault,
     providerOnboardingSessionRepository,
     providerOnboardingCommitPort,
-    mastraRuntime,
-    workflowRuntime: mastraRuntime,
     knowledgeIndexRepository,
     executionRecordPort,
     conversationAttentionPort,

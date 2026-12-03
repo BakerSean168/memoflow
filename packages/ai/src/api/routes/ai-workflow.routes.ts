@@ -10,7 +10,7 @@ import {
   AIWorkflowStartClientRequestSchema,
 } from '@memoflow/ai-contracts';
 import { createHttpResponseBuilder, formatZodErrors } from '@memoflow/utils/result';
-import type { AIWorkflowRuntimePort } from '../../server/mastra/runtime';
+import type { AIWorkflowRuntimePort } from '../../server/application/ports/workflow-runtime.port';
 import {
   extractAiExpressExecutionContext,
   readAiExpressEnvelopeMeta,

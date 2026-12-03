@@ -166,7 +166,6 @@ export function createAIApiModule(options: AIApiModuleOptions): AIApiModuleDef {
         );
         const chatRoutes = registerAIChatRoutes(chatController, middleware, openApiRegistry);
         const runtimeRoutes = registerAIRuntimeRoutes(
-          options.instance.mastraRuntime,
           middleware,
           options.instance.workflowRuntime,
           options.instance.conversationAttentionPort,

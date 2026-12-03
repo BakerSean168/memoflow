@@ -139,7 +139,7 @@ describe('HARD-7102 core vNext architecture lock', () => {
         content: `import type { SchedulingPort } from '@memoflow/scheduler/scheduling'; const x: ScheduledInvocation = y;`,
       },
       {
-        relPath: 'packages/ai/src/server/mastra/tools/raw-scheduler.ts',
+        relPath: 'apps/desktop/src/main/modules/ai/raw-scheduler.ts',
         content: `import { SchedulingPort } from '@memoflow/scheduler'; const job: ScheduleTask = x;`,
       },
       {
@@ -257,7 +257,7 @@ describe('HARD-7102 core vNext architecture lock', () => {
         content: `import type { ScheduleTask } from '@memoflow/scheduler/client'; schedulerService.listTasks();`,
       },
       {
-        relPath: 'packages/ai/src/server/mastra/tools/planner-summary.ts',
+        relPath: 'apps/desktop/src/main/modules/ai/planner-summary.ts',
         content: `import type { IAIPlannerReadPort } from '../../application/ports'; plannerReadPort.getWindowSummary(input);`,
       },
       {

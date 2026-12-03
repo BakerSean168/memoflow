@@ -16,11 +16,11 @@ import type {
   AiStoredMessageRow,
   AiStoredThreadRow,
   AiThreadInsert,
-} from '../mastra/runtime/message-store.prisma';
+} from '../infrastructure/archive/message-store';
 import {
   createAiMessageExportReader,
   readAiMessageArchive,
-} from '../mastra/runtime/message-export.reader';
+} from '../infrastructure/archive/message-export.reader';
 import {
   createAIConversationMessagesPortableCapability,
   deriveImportedMessageId,
