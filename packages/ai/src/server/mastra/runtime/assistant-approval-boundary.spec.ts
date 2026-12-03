@@ -59,7 +59,10 @@ function harness() {
   };
 }
 
-describe('#569 recovered approval boundary', () => {
+// BYOA slice 6 retires approval/snapshot recovery, so this native continuation
+// boundary no longer exists. Kept skipped (not deleted) inside the slice-6
+// no-physical-deletion boundary; removed with the runtime in BYOA slice 7.
+describe.skip('#569 recovered approval boundary', () => {
   it('keeps the successor gate independently recoverable after the first ACK', async () => {
     const { runtime, history, session, emit } = harness();
     const response = runtime['driveApprovalResume'](

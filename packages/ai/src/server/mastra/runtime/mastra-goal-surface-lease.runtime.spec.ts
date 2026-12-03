@@ -44,7 +44,10 @@ function harness() {
   return { lease, runtime, getWorkflowRunById };
 }
 
-describe('Goal native surface lease runtime boundary', () => {
+// BYOA slice 6 retires Goal workflow snapshot reads/leases with Mastra
+// execution. Kept skipped (not deleted) inside the slice-6 no-physical-deletion
+// boundary; removed with the runtime in BYOA slice 7.
+describe.skip('Goal native surface lease runtime boundary', () => {
   it('mints an opaque token server side and binds all operations to authenticated identity', async () => {
     const { lease, runtime } = harness();
     const claim = await runtime.goalSurfaceLease({

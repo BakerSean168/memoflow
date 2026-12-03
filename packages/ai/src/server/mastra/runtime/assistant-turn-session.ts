@@ -23,7 +23,6 @@ import type { PermissionRepository } from '../../permissions';
 import { memoFlowToolPolicy, recordMemoFlowToolDecision } from '../tools/product-tool-policy';
 import { buildAskUserAnswers, readAskUserQuestions } from '../tools/ask-user-tool';
 import { projectAssistantToolDetail } from './assistant-activity-detail';
-import type { AssistantHistoryService } from './assistant-history.service';
 import { AsyncEventQueue } from './async-event-queue';
 import { projectAssistantUsage, type AssistantUsageSnapshot } from './assistant-observability';
 import { AssistantTurnObservability } from './assistant-turn-observability';
@@ -115,7 +114,6 @@ export class AssistantTurnSession {
       model: ResolvedAIModel;
       startedAt: number;
       executionRecordPort?: IAIExecutionRecordPort;
-      history: Pick<AssistantHistoryService, 'appendRuntimeRecord'>;
     },
   ) {}
 
@@ -140,7 +138,6 @@ export class AssistantTurnSession {
       });
     };
     let lastUsage: AssistantUsageSnapshot | undefined;
-    let terminalHistory = Promise.resolve();
     let settled = false;
     let stopping = false;
     const bindingGeneration = session.run.bindingGeneration();
@@ -206,19 +203,6 @@ export class AssistantTurnSession {
       type: 'assistant.run.completed' | 'assistant.run.failed' | 'assistant.run.cancelled',
     ): void => {
       if (settled) return;
-      if (type !== 'assistant.run.completed') {
-        terminalHistory = this.deps.history.appendRuntimeRecord({
-          identityId: input.identityId,
-          conversationId: input.conversationId,
-          runOutcome: {
-            runId: currentRunId(),
-            status: type === 'assistant.run.failed' ? 'failed' : 'cancelled',
-          },
-        });
-        // Observe immediately; the generator's finally owns the awaited write,
-        // including when the HTTP/IPC reader disconnects before the final event.
-        terminalHistory.catch(() => {});
-      }
       telemetry.finishPhases(type, lastRuntimeError?.code);
       for (const toolCallId of pending) {
         emit('assistant.approval.resolved', {
@@ -302,25 +286,12 @@ export class AssistantTurnSession {
         pending.add(command.toolCallId);
         return false;
       }
-      const approvalHistory = this.deps.history.appendRuntimeRecord({
-        identityId: input.identityId,
-        conversationId: input.conversationId,
-        approvalReceipt: {
-          runId: currentRunId(),
-          toolCallId: command.toolCallId,
-          toolName: tool.toolName,
-          category: tool.category,
-          risk: 'high',
-          decision: command.decision,
-        },
-      });
       telemetry.approvalResolved(command.toolCallId, command.decision);
       emit('assistant.approval.resolved', {
         toolCallId: command.toolCallId,
         resolution: command.decision === 'approve' ? 'approved' : 'declined',
       });
       await Promise.all([
-        approvalHistory,
         recordMemoFlowToolDecision(
           this.deps.permissions,
           tool.toolName,
@@ -638,7 +609,6 @@ export class AssistantTurnSession {
       unsubscribe();
       if (activeRuns.get(currentRunId()) === activeRun) activeRuns.delete(currentRunId());
       await telemetry.flush();
-      await terminalHistory;
     }
   }
 }
