@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onScopeDispose, ref } from 'vue';
+import { computed, inject, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ExternalLink } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
@@ -18,6 +18,7 @@ const service = repositoryUiHost.useStrictInject(
   'RepositoryService',
 );
 const collection = useKnowledgeNoteCollection();
+const identity = inject(repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
 const git = ref<LocalVaultGitChanges | null>(null);
 const busy = ref(false);
@@ -77,10 +78,14 @@ async function load() {
     }
     snapshot.value = next;
     if (next?.health.state === 'Available') {
+      const previousNotes = collection.notes.value;
       await collection.load({ limit: 100 });
       while (collection.cursor.value && !collection.error.value && current === epoch)
         await collection.loadMore();
-      if (collection.error.value) throw new Error();
+      if (collection.error.value) {
+        collection.notes.value = previousNotes;
+        throw new Error();
+      }
       const changes = unwrapOrThrowError(await service.getLocalVaultGitChanges());
       if (current !== epoch) return;
       if (changes.bindingId !== next.binding.id) throw new Error();
@@ -107,6 +112,17 @@ async function open(path: string) {
     if (current === epoch) failedPath.value = path;
   }
 }
+watch(identity, () => {
+  epoch++;
+  collection.cancel();
+  collection.notes.value = [];
+  snapshot.value = null;
+  git.value = null;
+  loaded.value = false;
+  failedPath.value = undefined;
+  if (desktop) void load();
+});
+defineExpose({ refresh: load });
 onMounted(() => {
   if (desktop) void load();
 });
@@ -122,7 +138,8 @@ onScopeDispose(() => {
         <span>知识</span><span>工作区变更 {{ loaded && !busy ? rows.length : '—' }}</span>
       </div>
       <p v-if="snapshot" class="text-xs text-muted-foreground">
-        {{ snapshot.binding.displayName }} · {{ busy ? '更新中' : git ? '刚刚检查' : '' }}
+        {{ snapshot.binding.displayName }} ·
+        {{ busy ? '更新中' : git ? new Date(git.observedAt).toLocaleTimeString() + ' 检查' : '' }}
       </p>
     </header>
     <div class="min-h-0 flex-1 overflow-y-auto">
@@ -133,7 +150,16 @@ onScopeDispose(() => {
         打开 Obsidian 失败
         <Button size="xs" @click="open(failedPath!)">{{ t('common.retry') }}</Button>
       </div>
-      <p v-if="state" role="status" class="text-sm text-muted-foreground">{{ state }}</p>
+      <div v-if="desktop && busy && !loaded" class="space-y-1" aria-label="加载中">
+        <div
+          v-for="n in 6"
+          :key="n"
+          class="h-8 animate-pulse rounded-md bg-muted motion-reduce:animate-none"
+        />
+      </div>
+      <p v-else-if="state && !error" role="status" class="text-sm text-muted-foreground">
+        {{ state }}
+      </p>
       <template v-else>
         <p v-if="!collection.complete.value" class="text-xs text-muted-foreground">
           {{ t('repository.workspace.scanIncomplete') }}

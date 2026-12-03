@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { provide } from 'vue';
+import { provide, ref, onMounted } from 'vue';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import { repositoryUiHost } from '../repository-ui-host';
 import { createStoryVaultSnapshot } from '../story-fixtures';
@@ -23,6 +23,14 @@ function story(mode: Mode): StoryObj {
     render: () => ({
       components: { VaultWorkspaceChanges },
       setup() {
+        const panel = ref<{ refresh(): Promise<void> }>();
+        let reads = 0;
+        onMounted(async () => {
+          if (mode === 'CachedRefreshError') {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            await panel.value?.refresh();
+          }
+        });
         const binding = createStoryVaultSnapshot(
           mode === 'UnavailableBinding' ? 'Missing' : 'Available',
         );
@@ -42,7 +50,7 @@ function story(mode: Mode): StoryObj {
           getLocalVaultBinding: async () =>
             mode === 'Loading'
               ? new Promise(() => {})
-              : mode === 'ErrorRetry'
+              : mode === 'ErrorRetry' || (mode === 'CachedRefreshError' && reads++ > 0)
                 ? fail({ code: 'INTERNAL_ERROR', message: 'unavailable' })
                 : ok(mode === 'Unbound' ? null : binding),
           listKnowledgeNotes: async () =>
@@ -73,10 +81,10 @@ function story(mode: Mode): StoryObj {
               ? fail({ code: 'INTERNAL_ERROR', message: 'failed' })
               : ok(undefined),
         } as never);
-        return {};
+        return { panel };
       },
       template:
-        '<div class="w-[448px] max-h-[528px] flex flex-col p-4"><VaultWorkspaceChanges /></div>',
+        '<div class="w-[448px] max-h-[528px] flex flex-col p-4"><VaultWorkspaceChanges ref="panel" /></div>',
     }),
   };
 }
