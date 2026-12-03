@@ -15,7 +15,7 @@ export function useNotificationAttentionQuery() {
     queryFn: () => notificationUiHost.resultQueryFn(() => service.getAttentionCount())(),
     enabled: !!resolveIdentityScope(),
     retry: (count, error) =>
-      !['UNAUTHORIZED', 'FORBIDDEN', 'EAG_UNAUTHORIZED', 'EAG_FORBIDDEN'].includes(
+      !['UNAUTHORIZED', 'FORBIDDEN', 'EAG_UNAUTHORIZED', 'EAG_FORBIDDEN', 'BAD_REQUEST', 'NOT_FOUND', 'CONFLICT', 'VALIDATION_ERROR'].includes(
         String((error as { code?: string }).code),
       ) && count < 3,
     staleTime: notificationUiHost.NOTIFICATION_STALE_TIME_MS,
