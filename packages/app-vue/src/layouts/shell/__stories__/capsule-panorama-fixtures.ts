@@ -56,6 +56,7 @@ import {
   createMockTaskOccurrence,
   createMockTaskPlan,
 } from '@memoflow/task-contracts/test-support/task.mock';
+import { getProductTime } from '../../../shared/utils/product-time';
 import { requireYmd, type Hm } from '@memoflow/shared-primitives';
 
 export type PanoramaDensity = 'full' | 'empty' | 'sparse';
@@ -95,7 +96,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 function ymd(now: number, offsetDays = 0): string {
-  return new Date(now + offsetDays * DAY).toLocaleDateString('en-CA');
+  return String(getProductTime().calendar.toYmd(now + offsetDays * DAY));
 }
 
 function at(now: number, offsetMs: number): number {
@@ -150,10 +151,7 @@ function occurrence(
       date: requireYmd(ymd(now)),
       timing: {
         kind: 'At',
-        time: new Date(dueAt).toLocaleTimeString('en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-        }) as Hm,
+        time: getProductTime().format.hm(dueAt) as Hm,
       },
     },
     status,

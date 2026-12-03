@@ -20,14 +20,14 @@
       <p ref="focusFallback" tabindex="-1" class="text-xs text-muted-foreground">最近 8 条待处理</p>
       <p v-if="busy" role="status">处理中</p>
       <p v-if="attentionQuery.isError.value" class="text-xs" role="status">
-        计数暂不可用 <button type="button" @click="attentionQuery.refetch()">重试</button>
+        计数暂不可用 <Button type="button" @click="attentionQuery.refetch()">重试</Button>
       </p>
       <p v-if="isFetching && query.data.value !== undefined" role="status" class="text-xs">
         更新中
       </p>
       <p v-if="isError" role="alert" class="text-xs">
         {{ query.data.value !== undefined ? '更新失败' : '通知暂不可用' }}
-        <button type="button" @click="refetch()">重试</button>
+        <Button type="button" @click="refetch()">重试</Button>
       </p>
       <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading">
         <div v-for="i in 4" :key="i" class="space-y-1">
@@ -82,6 +82,7 @@
  * 不再覆盖共享 list；unread 与 Shell/页面共享同一 key。组件不做 imperative mount refresh，
  * mutation 成功后由 invalidation 收敛。
  */
+import { Button } from '@memoflow/ui-vue-shadcn';
 import NotificationItem from './NotificationItem.vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch, nextTick } from 'vue';

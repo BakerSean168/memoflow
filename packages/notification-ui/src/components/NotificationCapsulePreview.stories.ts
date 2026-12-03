@@ -233,7 +233,7 @@ function renderScenario(scenario: Scenario) {
         markAsRead: async (id: string) => {
           const item = items.find((item) => String(item.id) === id)!;
           item.isRead = true;
-          item.readAt = new Date().toISOString();
+          item.readAt = Date.now();
           if (!item.actions) item.needsAttention = false;
           return { ok: true, data: { ...item } };
         },
