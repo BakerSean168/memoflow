@@ -1,5 +1,32 @@
 <template>
   <section
+    v-if="ownerDraftTools"
+    data-testid="task-owner-drafts"
+    class="space-y-4 rounded-3xl border bg-card p-5"
+  >
+    <Button :disabled="ownerBusy" @click="refreshOwnerDrafts">{{ t('common.refresh') }}</Button>
+    <p v-if="ownerError" role="alert">{{ ownerError }}</p>
+    <article v-for="draft in ownerDrafts" :key="draft.draftId" data-testid="task-owner-draft">
+      <h2>{{ draft.input.plan.title }}</h2>
+      <span>rev {{ draft.revision }}</span>
+      <Button
+        :disabled="ownerBusy"
+        data-testid="task-owner-apply"
+        @click="mutateOwnerDraft('task_draft_apply', draft)"
+        >{{ t('aiAssistant.dialogs.automation.confirm') }}</Button
+      >
+      <Button
+        :disabled="ownerBusy"
+        data-testid="task-owner-discard"
+        @click="mutateOwnerDraft('task_draft_discard', draft)"
+        >{{ t('common.cancel') }}</Button
+      >
+    </article>
+    <output v-if="ownerReceipt" data-testid="task-owner-receipt">{{
+      JSON.stringify(ownerReceipt)
+    }}</output>
+  </section>
+  <section
     v-if="toolMode === 'task-create' && taskWorkflowRun"
     class="space-y-4 rounded-3xl border bg-card p-5"
     data-testid="task-workflow-panel"
@@ -149,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { useI18n } from 'vue-i18n';
 import type { AIWorkflowExecutionFailure, AIWorkflowRunView } from '@memoflow/ai-contracts';
@@ -172,6 +199,10 @@ function executionOutcomeLabel(status: 'success' | 'partial' | 'failed'): string
   return t(`aiAssistant.dialogs.automation.outcomeLabels.${status}`);
 }
 const props = defineProps<{
+  ownerDraftTools?: (
+    name: 'task_draft_list' | 'task_draft_apply' | 'task_draft_discard',
+    input: Record<string, unknown>,
+  ) => Promise<unknown>;
   toolMode: WorkflowMode;
   taskWorkflowRun: Extract<AIWorkflowRunView, { kind: 'task.create' }> | null;
   busy?: boolean;
@@ -193,6 +224,53 @@ const reviewDraft = computed(() =>
   props.taskWorkflowRun?.suspension?.type === 'task_draft_review'
     ? props.taskWorkflowRun.suspension.draft
     : null,
+);
+type OwnerDraft = { draftId: string; revision: number; input: { plan: { title: string } } };
+const ownerDrafts = ref<OwnerDraft[]>([]);
+const ownerBusy = ref(false);
+const ownerError = ref('');
+const ownerReceipt = ref<unknown>(null);
+async function refreshOwnerDrafts() {
+  if (!props.ownerDraftTools || ownerBusy.value) return;
+  ownerBusy.value = true;
+  ownerError.value = '';
+  try {
+    const result = (await props.ownerDraftTools('task_draft_list', {})) as { drafts: OwnerDraft[] };
+    ownerDrafts.value = result.drafts;
+  } catch (error) {
+    ownerError.value = String(error);
+  } finally {
+    ownerBusy.value = false;
+  }
+}
+async function mutateOwnerDraft(
+  name: 'task_draft_apply' | 'task_draft_discard',
+  draft: OwnerDraft,
+) {
+  if (!props.ownerDraftTools || ownerBusy.value) return;
+  ownerBusy.value = true;
+  ownerError.value = '';
+  try {
+    const result = await props.ownerDraftTools(name, {
+      draftId: draft.draftId,
+      expectedRevision: draft.revision,
+    });
+    if (name === 'task_draft_apply') ownerReceipt.value = result;
+  } catch (error) {
+    ownerError.value = String(error);
+  } finally {
+    ownerBusy.value = false;
+  }
+  await refreshOwnerDrafts();
+}
+watch(
+  () => props.ownerDraftTools,
+  () => {
+    ownerDrafts.value = [];
+    ownerReceipt.value = null;
+    void refreshOwnerDrafts();
+  },
+  { immediate: true },
 );
 const createdTaskCount = computed(() =>
   props.taskWorkflowRun?.result ? Object.keys(props.taskWorkflowRun.result.referenceMap).length : 0,
