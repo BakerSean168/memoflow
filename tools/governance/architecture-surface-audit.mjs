@@ -238,7 +238,7 @@ function auditReadPorts(manifest) {
   }
 }
 
-// ─────────────────────── AI Mastra runtime authority ───────────────────────
+// ─────────────────────── AI BYOA runtime authority ───────────────────────
 
 function auditAiRuntimeAuthority(manifest) {
   const rule = manifest.aiRuntimeAuthority;

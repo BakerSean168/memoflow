@@ -135,7 +135,7 @@ API 使用 PostgreSQL-backed Mastra storage；Desktop 使用 profile-local LibSQ
 ## 6. 反回退锁
 
 - `ai-vnext-no-legacy.surface.spec.ts`：旧 Python/AgentHost/重复 checkpoint 文件、transport token、AgentAction DAG、deploy env 不得回归；已采纳的本地会话 adapter 不属于历史双写引擎。
-- `architecture-surface-audit.mjs` 的 `AI_MASTRA_RUNTIME_AUTHORITY`：锁 `MastraAIRuntime`、API/Desktop composition root 与 retired files。
+- `architecture-surface-audit.mjs` 的 `AI_BYOA_RUNTIME_AUTHORITY`：锁 `LocalAgentRuntime`、API/Desktop composition root 与 retired files。
 - package/public-surface audits：禁止重新把 concrete legacy runtime adapter 暴露到 public root。
 - HTTP/IPC parity tests：锁 host-owned identity、runtime usage、Assistant/Workflow transport。
 
