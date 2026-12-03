@@ -95,6 +95,9 @@ import { DesktopRoutineAICommandAdapter } from '../modules/ai/routine-command.ad
 import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
 import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
+import { AIConversation } from '../../../../../packages/ai/src/server/domain/aggregates/ai-conversation';
+import { AIConversationMemoryRepository } from '../../../../../packages/ai/src/server/infrastructure/adapters/memory/ai-conversation-memory.repository';
+import { UpdateConversationUseCase } from '../../../../../packages/ai/src/server/application/use-cases/commands/update-conversation.use-case';
 import { composeAI } from './compose-ai';
 
 const db = { tag: 'desktop-db' } as never;
@@ -361,6 +364,46 @@ describe('Desktop composeAI Mastra-only ownership', () => {
           await input.conversationTitleGenerator!('owner', { content: 'Retry', automatic: true }),
         ).toBe('Retry title');
         expect(close).toHaveBeenCalledTimes(2);
+        const repository = new AIConversationMemoryRepository();
+        const conversation = AIConversation.create({ identityId: 'owner', name: 'Quick chat' });
+        await repository.save(conversation);
+        const update = new UpdateConversationUseCase(repository, input.conversationTitleGenerator);
+        run.mockImplementationOnce(async function* () {
+          if (outcome !== 'success') throw new Error('interrupted offline execution');
+          yield {
+            type: 'item.completed',
+            item: { kind: 'assistant_text', text: 'Persisted title' },
+          };
+        });
+        const id = String(conversation.id);
+        const response = await update.execute('owner', id, {
+          generateTitle: { content: 'Fallback topic', automatic: true, agentInstanceId: 'offline' },
+        });
+        const title = outcome === 'success' ? 'Persisted title' : 'Fallback topic';
+        expect(response).toMatchObject({
+          ok: true,
+          data: {
+            name: title,
+            version: 2,
+            titleGenerationOutcome: outcome === 'success' ? 'model' : 'fallback',
+          },
+        });
+        expect((await repository.findByIdForIdentity('owner', id))?.name).toBe(title);
+        // Recreate the application owner after interruption; explicit retry reads committed state.
+        const resumed = new UpdateConversationUseCase(repository, input.conversationTitleGenerator);
+        run.mockImplementationOnce(async function* () {
+          yield {
+            type: 'item.completed',
+            item: { kind: 'assistant_text', text: 'Recovered title' },
+          };
+        });
+        expect(
+          await resumed.execute('owner', id, {
+            expectedVersion: 2,
+            generateTitle: { content: 'Retry', automatic: false, agentInstanceId: 'offline' },
+          }),
+        ).toMatchObject({ ok: true, data: { name: 'Recovered title', version: 3 } });
+        expect((await repository.findByIdForIdentity('owner', id))?.name).toBe('Recovered title');
       } finally {
         vi.useRealTimers();
         vi.restoreAllMocks();
