@@ -140,7 +140,6 @@ export class AssistantTurnSession {
       });
     };
     let lastUsage: AssistantUsageSnapshot | undefined;
-    let terminalHistory = Promise.resolve();
     let settled = false;
     let stopping = false;
     const bindingGeneration = session.run.bindingGeneration();
@@ -206,19 +205,6 @@ export class AssistantTurnSession {
       type: 'assistant.run.completed' | 'assistant.run.failed' | 'assistant.run.cancelled',
     ): void => {
       if (settled) return;
-      if (type !== 'assistant.run.completed') {
-        terminalHistory = this.deps.history.appendRuntimeRecord({
-          identityId: input.identityId,
-          conversationId: input.conversationId,
-          runOutcome: {
-            runId: currentRunId(),
-            status: type === 'assistant.run.failed' ? 'failed' : 'cancelled',
-          },
-        });
-        // Observe immediately; the generator's finally owns the awaited write,
-        // including when the HTTP/IPC reader disconnects before the final event.
-        terminalHistory.catch(() => {});
-      }
       telemetry.finishPhases(type, lastRuntimeError?.code);
       for (const toolCallId of pending) {
         emit('assistant.approval.resolved', {
@@ -638,7 +624,6 @@ export class AssistantTurnSession {
       unsubscribe();
       if (activeRuns.get(currentRunId()) === activeRun) activeRuns.delete(currentRunId());
       await telemetry.flush();
-      await terminalHistory;
     }
   }
 }
