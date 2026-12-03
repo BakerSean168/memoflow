@@ -1080,7 +1080,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "ab040250b77f54597ea3f3dc31d6068f4d9c98eb0646b8615a512b56208ff227"
+      "sourceSha256": "3dad1d6aceaadc962041631a2ebfad082a439f977caf3816f281fb8e80720573"
     },
     {
       "path": "apps/api/src/__tests__/integration/agent-instance-registry.integration.test.ts",
@@ -1098,7 +1098,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "f5b6648958503350a242f35f27344eedb066def5e390d5bbbbde181f9b5467f6"
+      "sourceSha256": "ab040250b77f54597ea3f3dc31d6068f4d9c98eb0646b8615a512b56208ff227"
     },
     {
       "path": "apps/api/src/__tests__/integration/label-owner-lifecycle.integration.test.ts",

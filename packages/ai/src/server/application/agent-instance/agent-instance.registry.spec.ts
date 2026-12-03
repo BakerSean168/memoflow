@@ -115,7 +115,6 @@ describe('Agent registry with real SQLite persistence', () => {
       (await registry.list('a')).instances.find((item) => item.instanceId === 'codex')?.revision,
     ).toBe(2);
   });
-<<<<<<< HEAD
   it('protects a claim committed after the deletion precheck', async () => {
     const { db, registry } = setup();
     const repository = new AgentInstancePowerSyncRepository(db);
