@@ -336,6 +336,8 @@ describe('Desktop composeAI Mastra-only ownership', () => {
   it.each(['success', 'failure', 'timeout'] as const)(
     'Desktop production title disk persistence and DTO echo: %s, reopen and safely retry',
     async (outcome) => {
+      const actual = await vi.importActual<typeof import('@memoflow/ai')>('@memoflow/ai');
+      vi.mocked(createAIModule).mockImplementationOnce(actual.createAIModule);
       composeAI(dependencies);
       const input = vi.mocked(createAIModule).mock.calls[0][0];
       const runtime = input.localAgentRuntime!;
@@ -447,7 +449,15 @@ describe('Desktop composeAI Mastra-only ownership', () => {
         const repository = new PowerSyncAIConversationRepository(diskDb);
         const conversation = AIConversation.create({ identityId: 'owner', name: 'Quick chat' });
         await repository.save(conversation);
-        const update = new UpdateConversationUseCase(repository, input.conversationTitleGenerator);
+        const instance = actual.createAIModule({ ...input, conversationRepository: repository });
+        const update = {
+          execute: (
+            identityId: string,
+            id: string,
+            request: Parameters<UpdateConversationUseCase['execute']>[2],
+          ) =>
+            instance.assistantConversation.updateConversation(id, request, { identityId } as never),
+        };
         run.mockImplementationOnce(async function* () {
           if (outcome !== 'success') throw new Error('interrupted offline execution');
           yield {
