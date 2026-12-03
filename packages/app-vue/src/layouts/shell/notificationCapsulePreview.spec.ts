@@ -117,8 +117,8 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
     await flushPromises();
     expect(preview.attributes('aria-expanded')).toBe('false');
     expect(ownerPreview()).toBeNull();
-    // The empty preview has no focusable controls, so Escape leaves focus on the body.
-    expect(document.activeElement).toBe(document.body);
+    // Escape returns focus to the trigger even when the preview has no focusable controls.
+    expect(document.activeElement).toBe(preview.element);
 
     // A fresh-cache remount renders the real owner without another list/unread fetch.
     await preview.trigger('click', { detail: 0 });
