@@ -1,0 +1,178 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import {
+  PluginManifestSchema,
+  PluginChecksumsSchema,
+  type PluginManifest,
+} from '@memoflow/plugin-contracts';
+import { satisfies } from 'semver';
+
+const MAX_BYTES = 64 * 1024 * 1024;
+
+/** Only GitHub repository identities are accepted; credentials and arbitrary URLs are rejected. */
+export function parsePluginSource(input: string) {
+  const match = input
+    .trim()
+    .match(/^(?:https:\/\/github\.com\/)?([\w-]+)\/([\w.-]+?)(?:\.git)?(?:@([\w./-]+))?\/?$/);
+  if (!match || match[2] === '.' || match[2] === '..') throw new Error('INVALID_SOURCE');
+  return {
+    owner: match[1],
+    repo: match[2],
+    tag: match[3],
+    repository: `https://github.com/${match[1]}/${match[2]}`,
+  };
+}
+
+/** Bounded regular-file-only tar reader. No links, special files, traversal or archive bombs. */
+export function unpackPluginArchive(archive: Uint8Array): Map<string, Buffer> {
+  if (archive.byteLength > MAX_BYTES) throw new Error('PACKAGE_TOO_LARGE');
+  const tar = gunzipSync(archive, { maxOutputLength: MAX_BYTES });
+  const files = new Map<string, Buffer>();
+  const entries: Array<{ name: string; content: Buffer }> = [];
+  const string = (buffer: Buffer) => buffer.toString('utf8').replace(/\0.*$/s, '');
+  for (let offset = 0, count = 0; offset + 512 <= tar.length; count++) {
+    if (count > 10000) throw new Error('PACKAGE_TOO_LARGE');
+    const header = tar.subarray(offset, offset + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const expected = parseInt(string(header.subarray(148, 156)).trim(), 8);
+    const actual = header.reduce(
+      (sum, value, index) => sum + (index >= 148 && index < 156 ? 32 : value),
+      0,
+    );
+    if (expected !== actual) throw new Error('INVALID_ARCHIVE');
+    const prefix = string(header.subarray(345, 500));
+    const name = (prefix ? prefix + '/' : '') + string(header.subarray(0, 100));
+    if (
+      name.startsWith('/') ||
+      name.includes('\\') ||
+      name.split('/').some((part) => part === '..' || part === '.')
+    )
+      throw new Error('INVALID_PATH');
+    const size = parseInt(string(header.subarray(124, 136)).trim(), 8);
+    if (!Number.isSafeInteger(size) || size < 0 || offset + 512 + size > tar.length)
+      throw new Error('INVALID_ARCHIVE');
+    const type = String.fromCharCode(header[156]);
+    if (type !== '0' && type !== '\0' && type !== '5' && type !== 'g')
+      throw new Error('UNSUPPORTED_ARCHIVE_ENTRY');
+    if (type !== '5')
+      entries.push({ name, content: tar.subarray(offset + 512, offset + 512 + size) });
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  // GitHub snapshots contain exactly one repository root directory.
+  const root = entries.some((entry) => entry.name === 'manifest.json')
+    ? ''
+    : entries.find((entry) => /^[^/]+\/manifest.json$/.test(entry.name))?.name.split('/')[0] + '/';
+  for (const entry of entries) {
+    if (!entry.name.startsWith(root)) throw new Error('INVALID_ARCHIVE');
+    const path = entry.name.slice(root.length);
+    if (!path || files.has(path)) throw new Error('INVALID_ARCHIVE');
+    files.set(path, entry.content);
+  }
+  return files;
+}
+
+/** Checksums are mandatory even for first-party unsigned packages. */
+export function validatePluginPackage(
+  files: ReadonlyMap<string, Buffer>,
+  tag: string,
+): PluginManifest {
+  const json = (path: string) => {
+    const bytes = files.get(path);
+    if (!bytes) throw new Error('MISSING_ARTIFACT: ' + path);
+    return JSON.parse(bytes.toString('utf8'));
+  };
+  const manifest = PluginManifestSchema.parse(json('manifest.json'));
+  if (tag !== manifest.version) throw new Error('VERSION_MISMATCH');
+  if (!satisfies('1.0.0', manifest.engines.memoflowPluginApi)) throw new Error('INCOMPATIBLE_API');
+  const checksums = PluginChecksumsSchema.parse(json('checksums.json'));
+  for (const [path, bytes] of files) {
+    if (path === 'checksums.json') continue;
+    const digest = checksums[path];
+    if (
+      !digest ||
+      digest.size !== bytes.length ||
+      digest.sha256 !== createHash('sha256').update(bytes).digest('hex')
+    )
+      throw new Error('CHECKSUM_MISMATCH: ' + path);
+  }
+  for (const path of [
+    ...Object.keys(checksums),
+    ...manifest.artifacts,
+    manifest.ui.entry,
+    'context/schema.json',
+  ]) {
+    if (!files.has(path)) throw new Error('MISSING_ARTIFACT: ' + path);
+  }
+  return manifest;
+}
+
+/** Downloads into staging and publishes verified code only. Installation executes no plugin code. */
+export class PluginInstaller {
+  constructor(
+    private readonly codeRoot: string,
+    private readonly request: typeof fetch = fetch,
+  ) {}
+  private async download(url: string): Promise<Buffer> {
+    const response = await this.request(url, {
+      headers: { accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok || !response.body) throw new Error('DOWNLOAD_FAILED');
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        size += next.value.length;
+        if (size > MAX_BYTES) throw new Error('PACKAGE_TOO_LARGE');
+        chunks.push(Buffer.from(next.value));
+      }
+    } finally {
+      await reader.cancel();
+    }
+    return Buffer.concat(chunks);
+  }
+  async install(source: string) {
+    const parsed = parsePluginSource(source);
+    const api = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/${parsed.tag ? 'tags/' + encodeURIComponent(parsed.tag) : 'latest'}`;
+    let release: {
+      tag_name: string;
+      assets: Array<{ name: string; browser_download_url: string }>;
+    };
+    try {
+      release = JSON.parse((await this.download(api)).toString('utf8'));
+    } catch (error) {
+      if (!parsed.tag) throw error;
+      release = { tag_name: parsed.tag, assets: [] };
+    }
+    const tag = parsed.tag ?? release.tag_name;
+    if (!tag || release.tag_name !== tag) throw new Error('VERSION_MISMATCH');
+    const asset = release.assets.find((item) => /(?:\.tar\.gz|\.tgz)$/.test(item.name));
+    if (release.assets.length && !asset) throw new Error('UNSUPPORTED_PACKAGE_FORMAT');
+    const url =
+      asset?.browser_download_url ??
+      `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/tarball/${encodeURIComponent(tag)}`;
+    if (!/^https:\/\/(?:github\.com|api\.github\.com)\//.test(url))
+      throw new Error('INVALID_SOURCE');
+    const files = unpackPluginArchive(await this.download(url));
+    const manifest = validatePluginPackage(files, tag);
+    const destination = join(resolve(this.codeRoot), manifest.id, manifest.version);
+    const staging = join(resolve(this.codeRoot), '.staging-' + randomUUID());
+    await fs.mkdir(staging, { recursive: true });
+    try {
+      for (const [path, bytes] of files) {
+        const target = join(staging, path);
+        await fs.mkdir(dirname(target), { recursive: true });
+        await fs.writeFile(target, bytes, { flag: 'wx' });
+      }
+      await fs.mkdir(dirname(destination), { recursive: true });
+      await fs.rename(staging, destination);
+    } finally {
+      await fs.rm(staging, { recursive: true, force: true });
+    }
+    return { manifest, codeDirectory: destination, repository: parsed.repository, tag };
+  }
+}

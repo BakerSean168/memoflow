@@ -99,6 +99,9 @@ import { composeSchedule } from './runtime/compose-schedule';
 import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
+import { composePlugins } from './runtime/compose-plugins';
+import { PluginRegistry } from './plugins/plugin-registry';
+import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
 import { composeRepository } from './runtime/compose-repository';
 import { DesktopAnalyticsReadAdapter } from './modules/ai/desktop-analytics-read.adapter';
@@ -724,8 +727,15 @@ async function registerBusinessModules(
   });
 
   const knowledgeNoteAdapter = new DesktopKnowledgeNotePersistenceAdapter(localVaultRuntime);
+  // Plugin runtime metadata and the mutable tool registry exist before composeAI:
+  // AI composes first, then plugin activation fills the same registry.
+  const pluginRegistry = new PluginRegistry(db);
+  const pluginTools = new PluginToolRegistry();
   const aiComposed = composeAI({
     db,
+    pluginTools,
+    contextRoot: path.join(profilePaths.storageDir, 'context'),
+    readableDatasets: () => pluginRegistry.readableDatasets(),
     localAgent: {
       cwd: path.join(profilePaths.storageDir, 'local-agents'),
       discoveryPath: path.join(profilePaths.storageDir, 'local-mcp', 'endpoint.json'),
@@ -762,6 +772,22 @@ async function registerBusinessModules(
     mastraStorage: {
       kind: 'libsql',
       url: pathToFileURL(path.join(profilePaths.storageDir, 'mastra.db')).href,
+    },
+  });
+
+  // Plugins compose after AI: the registry already belongs to the single MCP
+  // server and the context service is shared, so activation only fills tools.
+  const pluginComposed = composePlugins({
+    db,
+    paths: {
+      pluginCodeRoot: profilePaths.pluginCodeRoot,
+      pluginDataRoot: profilePaths.pluginDataRoot,
+    },
+    registry: pluginRegistry,
+    tools: pluginTools,
+    capabilitySources: {
+      goals: goalComposed.applicationPort,
+      knowledge: localVaultRuntime,
     },
   });
 
@@ -807,6 +833,7 @@ async function registerBusinessModules(
     .register(interventionWindowElectronModule)
     .register(focusWindowElectronModule)
     .register(aiComposed.module)
+    .register(pluginComposed.module)
     .register(repositoryElectronModule);
 
   const initTime = performance.now() - startTime;

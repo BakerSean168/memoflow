@@ -39,3 +39,11 @@ export interface CapabilityAvailability {
   readonly available: boolean;
   readonly authorized: boolean;
 }
+
+export {
+  PluginIdSchema,
+  PluginManifestSchema,
+  PluginChecksumsSchema,
+  type PluginManifest,
+  type PluginChecksums,
+} from './manifest';

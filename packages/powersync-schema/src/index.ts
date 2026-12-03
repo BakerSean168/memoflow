@@ -970,7 +970,25 @@ const ai_local_gateway_audit = new Table(
   { localOnly: true },
 );
 
+const plugin_installations = new Table({ metadata: column.text }, { localOnly: true });
+const plugin_datasets = new Table(
+  { plugin_id: column.text, metadata: column.text },
+  { localOnly: true },
+);
+const plugin_grants = new Table(
+  { plugin_id: column.text, metadata: column.text },
+  { localOnly: true },
+);
+const plugin_audit = new Table(
+  { plugin_id: column.text, action: column.text, created_at: column.integer },
+  { localOnly: true },
+);
+
 export const PowerSyncAppSchema = new Schema({
+  plugin_installations,
+  plugin_datasets,
+  plugin_grants,
+  plugin_audit,
   // Account
   accounts,
   account_profile_sync_outbox,
