@@ -933,6 +933,44 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
   }
 }
 
+/** Calls owner tools with the caller's existing grant; never reads owner storage directly. */
+export async function callLocalAgentOwnerDraftTool(
+  grant: LocalAgentToolGrant,
+  name: 'task_draft_list' | 'task_draft_apply' | 'task_draft_discard',
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const id = randomUUID();
+  const response = await fetch(grant.url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      authorization: `Bearer ${grant.token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    }),
+    signal: signal ?? AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`Owner draft MCP HTTP status ${response.status}`);
+  const raw = await response.text();
+  const messages = raw.split('\n').filter((line) => line.startsWith('data: '));
+  const payloads = messages.length
+    ? messages.map((line) => JSON.parse(line.slice(6)))
+    : [JSON.parse(raw)];
+  const reply = payloads.find((payload) => payload.id === id);
+  if (!reply) throw new Error('Owner draft MCP response ID mismatch');
+  if (reply.error) throw new Error(reply.error.message ?? 'Owner draft MCP request failed');
+  if (reply.result?.isError) throw new Error('Owner draft MCP tool failed');
+  if (!reply.result || !('structuredContent' in reply.result))
+    throw new Error('Owner draft MCP result missing structured content');
+  return reply.result.structuredContent;
+}
+
 export async function verifyLocalAgentMcpConnectivity(
   grant: LocalAgentToolGrant,
   options?: { requiredWriteScopes?: readonly string[] },

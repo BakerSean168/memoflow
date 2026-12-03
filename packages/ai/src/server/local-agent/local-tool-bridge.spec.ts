@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect, vi } from 'vitest';
 import { z } from 'zod';
-import { LocalAgentToolBridge } from './local-tool-bridge';
+import { callLocalAgentOwnerDraftTool, LocalAgentToolBridge } from './local-tool-bridge';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
@@ -945,5 +945,36 @@ it('keeps the built-in per-run grant contract after the Profile host starts', as
   } finally {
     await bridge.dispose();
     db.close();
+  }
+});
+
+it('calls owner drafts over HTTP using the existing grant and validates response identity', async () => {
+  const server = createServer(async (request, response) => {
+    expect(request.headers.authorization).toBe('Bearer existing-grant');
+    let raw = '';
+    for await (const chunk of request) raw += chunk;
+    const call = JSON.parse(raw);
+    expect(call.params).toEqual({ name: 'task_draft_list', arguments: {} });
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: call.id,
+        result: { structuredContent: { drafts: [] } },
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address() as { port: number };
+    const grant = {
+      url: `http://127.0.0.1:${address.port}/mcp`,
+      token: 'existing-grant',
+    } as Parameters<typeof callLocalAgentOwnerDraftTool>[0];
+    expect(await callLocalAgentOwnerDraftTool(grant, 'task_draft_list', {})).toEqual({
+      drafts: [],
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
