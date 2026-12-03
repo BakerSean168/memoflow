@@ -157,3 +157,22 @@
 ## 7. 结论
 
 现有离线语料足以支撑 Codex 的文本/工具交错、commentary/final、多 reasoning summary 与完成快照纠正，以及五驱动各自的单点审批/取消/恢复路径；但**不足以**声称覆盖审批全矩阵、多选/多问题、运行中模型选项变化、进程退出/断流，也没有任何真实采集。后续差分 harness 若需要这些维度，必须先补造带明确"构造"标注的夹具或安排隔离环境录制，不能把本表的 ✓ 当作端到端验收。
+
+## 8. 脱敏规则
+
+本节是切片 1 第二片新增的实现说明，对应确定性脱敏函数；上一节与第 1 节关于"本次只写盘点"的表述仍指盘点当时的状态。
+
+**落点**：`packages/ai/src/server/local-agent/provider-core/sanitize-trace.ts`，导出纯函数 `sanitizeTrace(text: string): string`。输入与输出均为 NDJSON 文本；测试在同目录 `sanitize-trace.spec.ts`，用 F1、F2、F3、F5 四份既有 fixture 验证。本函数只做脱敏，不做归一化差分、不搭 harness、不改任何驱动。
+
+规则（与实现逐条对应）：
+
+1. **行与结构不变**：按 `\n` 逐行处理，空行原样保留；每行 `JSON.parse` 后递归只替换“值”，键名、键序、行序、事件数量不变。非 JSON 行按普通文本走第 8 条清洗后原样保留。
+2. **ID 键按首次出现顺序归一化**：键名为 `id`、`*Id`、`*ID`、`*_id` 且值为非空字符串时，首次出现的原始值映射为 `<id:1>`，第二个不同值映射为 `<id:2>`，依此类推；同一原始值始终得到同一编号。数字型 ID（如协议请求/响应的 `frame.id`）保持原值，以维持请求配对。空值、`null` 保持。
+3. **session/账号/机器身份整值移除**：`sessionId`、`session_id`、`accountId`、`account_id`、`installationId`、`installation_id`、`processId`、`userAgent`、`email`、`username`、`hostname`、`machineId`、`machineName`、`accountFingerprint`、`fingerprint`、`serverName`、`displayName` 的值替换为 `<redacted>`（`null` 保持）。session 身份按值移除，不与第 2 条的事件 ID 序列混用。
+4. **凭证整值移除**：`accessToken`、`access_token`、`refreshToken`、`refresh_token`、`idToken`、`id_token`、`apiKey`、`api_key`、`clientSecret`、`client_secret`、`password`、`secret`、`token`、`authorization`、`cookie`、`set-cookie` 的值替换为 `<redacted>`（`null` 保持）。
+5. **绝对路径替换**：键名为 `cwd`、`path`、`home`、`homePath`、`homeDir`、`codexHome`、`configDir`、`executablePath`、`executable`、`workspaceRoot`、`rootDir`、`sessionPath`、`grantRoot`、`runtimeWorkspaceRoots`、`writableRoots`、`instructionSources` 且值为绝对路径（`/`、盘符、UNC 或 `~/` 开头）时，整值替换为 `<path>`；数组逐元素处理。
+6. **时钟/时间戳归零**：键名匹配 `*At`、`*AtMs`、`*_at`，或为 `durationMs`、`timestamp`、`ts` 时，数字/字符串值统一替换为 `0`（`null` 保持）。不保留原始时刻与耗时。
+7. **其余字符串做自由文本清洗**：UUID、`msg_` 后接至少 16 位十六进制、`exec-` 后接十六进制/UUID → `<id>`；`sk-`、`ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_`、`AKIA`、`Bearer`/`Basic` 后接凭据正文 → `<redacted>`；邮箱 → `<redacted>`；家目录、`/workspace`、`/tmp`、`/var`、`/mnt`、`/private`、`/opt`、`/srv`、`/etc`、`/usr` 等绝对路径以及 `~/`、Windows 盘符路径 → `<path>`。URL 的 `https://` 不会被当作路径。
+8. **确定性与幂等**：步骤 2 的编号状态在整份 trace 内只初始化一次；同一输入两次调用返回字节一致的结果，已脱敏结果再次脱敏不变。占位符固定为 `<id:N>`、`<id>`、`<path>`、`<redacted>` 与 `0`。
+
+边界：规则不脱敏提问/回答正文、事件种类、phase、ordinal、token 用量、模型名等语义内容；路径、凭证、邮箱、UUID 出现在正文中时仍会被第 7 条清洗。该函数不判断两份 trace 是否等价，也不替代真实采集或 §5 的逐维度验收。
