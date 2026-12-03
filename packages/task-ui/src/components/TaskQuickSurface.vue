@@ -137,6 +137,7 @@ async function createQuickTask() {
       <template #actions>
         <Button
           v-if="quickCreate"
+          data-testid="task-quick-quick-task"
           size="icon-xs"
           variant="ghost"
           aria-label="快速新增任务"
