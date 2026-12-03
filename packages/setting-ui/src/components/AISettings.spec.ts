@@ -802,40 +802,48 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
     expect(epoch.value).toBeGreaterThan(0);
     expect(client.getProviderCatalog).not.toHaveBeenCalled();
   });
-  it('uses the identity-bound replacement path and never reveals the saved key', async () => {
-    const { wrapper, client } = await setup({ bound: true });
+  it('updates the identity-bound native Agent in place and never reveals the saved service credential', async () => {
+    const { wrapper, registry } = await setup({
+      native: true,
+      configured: ['codex'],
+      bound: true,
+    });
     expect(wrapper.html()).not.toContain('opaque-host-secret');
-    expect(wrapper.get('[data-testid="ai-api-key"]').element).toHaveProperty('value', '');
-    await configure(wrapper);
-    expect(client.probeProviderReplacement).toHaveBeenCalledWith(
-      '11111111-1111-4111-8111-111111111111',
-      expect.objectContaining({ catalogId: 'custom', apiKey: 'sk-private-fixture' }),
-    );
-    expect(client.probeProviderConnection).not.toHaveBeenCalled();
-    await wrapper.get('[data-testid="ai-mastra-connection-save"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
     await flushPromises();
-    expect(client.commitProviderReplacement).toHaveBeenCalledWith(
-      '11111111-1111-4111-8111-111111111111',
-      { onboardingId: 'single-use-onboarding-handle', defaultModelId: 'model-1' },
+    await wrapper.get('[data-testid="ai-native-home"]').setValue('/work/rotated');
+    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenCalledWith({
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: 0,
+      patch: expect.objectContaining({
+        nativeConfig: expect.objectContaining({ homePath: '/work/rotated' }),
+      }),
+    });
+    expect(registry.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'create' }),
     );
-    expect(client.commitProviderOnboarding).not.toHaveBeenCalled();
+    expect(wrapper.html()).not.toContain('opaque-host-secret');
   });
-  it('verifies and commits every subsequent credential rotation instead of reusing a stale committed handle', async () => {
-    const { wrapper, client } = await setup({ bound: true });
-    await configure(wrapper);
-    await wrapper.get('[data-testid="ai-mastra-connection-save"]').trigger('click');
+  it('re-verifies on every explicit native check instead of reusing a stale connection snapshot', async () => {
+    const { wrapper, localClient } = await setup({ native: true, configured: ['codex'] });
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
     await flushPromises();
-    await wrapper.get('[data-testid="ai-api-key"]').setValue('sk-next-fixture');
-    expect(
-      wrapper.get('[data-testid="ai-mastra-connection-save"]').attributes('disabled'),
-    ).toBeDefined();
-    await wrapper.get('[data-testid="ai-connection-verify"]').trigger('click');
+    const check = () =>
+      wrapper.findAll('button').find((button) => button.text() === 'Check login and models')!;
+    await check().trigger('click');
     await flushPromises();
-    await wrapper.get('[data-testid="ai-mastra-connection-save"]').trigger('click');
+    expect(localClient.probeConnection).toHaveBeenCalledTimes(1);
+    localClient.probeConnection.mockResolvedValueOnce({
+      status: 'ready',
+      models: [{ id: 'rotated-model', name: 'Rotated' }],
+    });
+    await check().trigger('click');
     await flushPromises();
-    expect(client.commitProviderReplacement).toHaveBeenCalledTimes(2);
-    expect(wrapper.html()).not.toContain('sk-next-fixture');
-    expect(client.commitProviderOnboarding).not.toHaveBeenCalled();
+    expect(localClient.probeConnection).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('[data-testid="ai-native-model-id"]').text()).toBe('rotated-model');
   });
 
   it('invalidates a verified handle after endpoint edits and never automatically performs a model test', async () => {
@@ -877,17 +885,25 @@ describe('T3-style Agent settings and direct endpoint configuration', () => {
       wrapper.get('[data-testid="ai-mastra-connection-save"]').attributes('disabled'),
     ).toBeUndefined();
   });
-  it('can retry binding after a successful credential commit without creating duplicate model connections', async () => {
-    const { wrapper, client, registry } = await setup();
-    await configure(wrapper);
+  it('can retry a failed native Agent save without creating a duplicate connection', async () => {
+    const { wrapper, registry } = await setup({ native: true, configured: ['codex'] });
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+    await flushPromises();
     registry.execute.mockRejectedValueOnce(new Error('CONFLICT'));
-    await wrapper.get('[data-testid="ai-mastra-connection-save"]').trigger('click');
+    await wrapper.get('[data-testid="ai-native-name"]').setValue('Codex Renamed');
+    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
-    await wrapper.get('[data-testid="ai-mastra-connection-save"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
     await flushPromises();
-    expect(client.commitProviderOnboarding).toHaveBeenCalledOnce();
     expect(registry.execute).toHaveBeenCalledTimes(2);
+    expect(registry.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'create' }),
+    );
+    expect(wrapper.get('[data-testid="ai-native-name"]').element).toHaveProperty(
+      'value',
+      'Codex Renamed',
+    );
   });
   it('does not render a fake saved instance when the registry is unavailable', async () => {
     const { wrapper } = await setup({ noRegistry: true });
