@@ -15,7 +15,6 @@ import {
   LocalAgentConnectionInputSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   type AgentDriverKind,
-  type CreateAgentInstance,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
 import { settingUiHost } from '../setting-ui-host';
@@ -35,32 +34,33 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   saveLocal: [input: LocalAgentConnectionInput];
-  createMastra: [input: CreateAgentInstance];
 }>();
 const { t } = useI18n();
 const uid = `agent-add-${useId()}`;
 const step = ref(0);
 const attempted = ref(false);
-const driver = ref<AgentDriverKind>('mastra');
-const name = ref('Mastra');
-const slug = ref('mastra');
+const driver = ref<AgentDriverKind>('codex');
+const name = ref('Codex');
+const slug = ref('codex');
 const accent = ref('#6469da');
 const executablePath = ref('');
 const homePath = ref('');
 const steps = ['agent', 'identity', 'config'] as const;
 const palette = ['#6469da', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'];
-const agents = computed(() => [
-  { id: 'mastra' as const, name: 'Mastra' },
-  ...(props.native
+const agents = computed(() =>
+  props.native
     ? [
         { id: 'codex' as const, name: 'Codex' },
         { id: 'claude' as const, name: 'Claude Code' },
         { id: 'pi' as const, name: 'Pi' },
         { id: 'dsh' as const, name: 'DSH' },
         { id: 'antigravity' as const, name: 'Antigravity (AGY)' },
+        { id: 'gemini' as const, name: 'Gemini CLI' },
+        { id: 'opencode' as const, name: 'OpenCode' },
+        { id: 'goose' as const, name: 'Goose' },
       ]
-    : []),
-]);
+    : [],
+);
 const selectedAgent = computed(() => agents.value.find((entry) => entry.id === driver.value)!);
 const validIdentity = computed(
   () =>
@@ -75,9 +75,7 @@ const nativeInput = computed(() =>
     name: name.value.trim(),
     instanceSlug: slug.value.trim(),
     accentColor: accent.value,
-    executablePath:
-      executablePath.value.trim() ||
-      (driver.value === 'mastra' ? '' : LOCAL_AGENT_DEFAULT_EXECUTABLES[driver.value]),
+    executablePath: executablePath.value.trim() || LOCAL_AGENT_DEFAULT_EXECUTABLES[driver.value],
     homePath: homePath.value.trim() || undefined,
     enabled: true,
     writeScopes: ['goals:write', 'tasks:write'],
@@ -93,7 +91,7 @@ function choose(id: AgentDriverKind) {
   driver.value = id;
   name.value = agents.value.find((entry) => entry.id === id)!.name;
   slug.value = defaultSlug(id);
-  executablePath.value = id === 'mastra' ? '' : LOCAL_AGENT_DEFAULT_EXECUTABLES[id];
+  executablePath.value = LOCAL_AGENT_DEFAULT_EXECUTABLES[id];
   homePath.value = '';
   attempted.value = false;
 }
@@ -109,15 +107,7 @@ function navigate(index: number) {
 function finish() {
   attempted.value = true;
   if (props.busy || !validIdentity.value) return;
-  if (driver.value === 'mastra') {
-    emit('createMastra', {
-      driver: 'mastra',
-      instanceId: slug.value.trim(),
-      name: name.value.trim(),
-      accentColor: accent.value,
-      enabled: true,
-    });
-  } else if (nativeInput.value.success) emit('saveLocal', nativeInput.value.data);
+  if (nativeInput.value.success) emit('saveLocal', nativeInput.value.data);
 }
 watch(
   () => props.open,
@@ -125,9 +115,9 @@ watch(
     if (!open) return;
     step.value = 0;
     attempted.value = false;
-    driver.value = 'mastra';
-    name.value = 'Mastra';
-    slug.value = defaultSlug('mastra');
+    driver.value = 'codex';
+    name.value = 'Codex';
+    slug.value = defaultSlug('codex');
     accent.value = '#6469da';
     executablePath.value = '';
     homePath.value = '';
@@ -230,9 +220,7 @@ watch(
               <span class="min-w-0 flex-1"
                 ><span class="block text-sm font-medium">{{ agent.name }}</span
                 ><span class="mt-0.5 block text-xs leading-5 text-muted-foreground">{{
-                  agent.id === 'mastra'
-                    ? t('setting.agentInstances.builtinHint')
-                    : t('setting.agentInstances.nativeHint')
+                  t('setting.agentInstances.nativeHint')
                 }}</span></span
               >
               <span
@@ -316,14 +304,7 @@ watch(
               </p>
             </div>
           </div>
-          <p
-            v-if="driver === 'mastra'"
-            class="max-w-xl text-sm leading-6 text-muted-foreground"
-            data-testid="ai-mastra-config"
-          >
-            {{ t('setting.agentInstances.saveBeforeConfigHint') }}
-          </p>
-          <template v-else>
+          <template>
             <SettingsPropertyRow
               :label="t('aiAssistant.local.executable')"
               :description="
@@ -396,7 +377,7 @@ watch(
             v-else
             type="button"
             size="sm"
-            :disabled="busy || !validIdentity || (driver !== 'mastra' && !nativeInput.success)"
+            :disabled="busy || !validIdentity || !nativeInput.success"
             data-testid="ai-agent-instance-save"
             @click="finish"
             >{{

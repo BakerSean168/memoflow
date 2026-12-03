@@ -62,51 +62,27 @@ export function useAIModelSelection(options: UseAIModelSelectionOptions) {
       .filter((group) => group.models.length > 0),
   );
 
-  /** New conversations only expose models explicitly bound to enabled Mastra agents. */
+  /** New conversations only expose models owned by enabled local Agent instances. */
   const modelGroups = computed(() => {
     if (!options.agentRegistrySnapshot) return legacyGroups.value;
     const snapshot = options.agentRegistrySnapshot.value;
     if (!snapshot) return [];
-    const providers = new Map(options.providers.value.map((provider) => [provider.id, provider]));
     const boundGroups = snapshot.instances
       .filter((instance) => instance.enabled)
-      .flatMap((instance) =>
-        (instance.driver === 'mastra'
-          ? snapshot.bindings
-              .filter((binding) => binding.instanceId === instance.instanceId)
-              .map((binding) => ({
-                connectionId: binding.connectionId,
-                preferredModelId: binding.modelId,
-              }))
-          : [
-              {
-                connectionId: instance.legacyConnectionId ?? instance.instanceId,
-                preferredModelId: undefined,
-              },
-            ]
-        ).flatMap((binding) => {
-          const provider = providers.get(binding.connectionId);
-          if (instance.driver === 'mastra' && !provider) return [];
-          const models = options.modelCatalog?.value[instance.instanceId]?.models ?? [];
-          const orderedModels = [
-            ...models.filter((model) => model.modelId === binding.preferredModelId),
-            ...models.filter((model) => model.modelId !== binding.preferredModelId),
-          ];
-          const providerName =
-            instance.driver === 'mastra'
-              ? `${instance.name} · ${provider?.name || t('common.unknown')}`
-              : instance.name;
-          return [
-            {
-              providerId: `agent:${instance.instanceId}:${binding.connectionId}`,
-              providerName,
-              models: orderedModels
-                .filter((model) => model.providerId === binding.connectionId)
-                .map((model) => ({ ...model, providerName })),
-            },
-          ];
-        }),
-      );
+      .flatMap((instance) => {
+        const connectionId = instance.legacyConnectionId ?? instance.instanceId;
+        const models = options.modelCatalog?.value[instance.instanceId]?.models ?? [];
+        const providerName = instance.name;
+        return [
+          {
+            providerId: `agent:${instance.instanceId}:${connectionId}`,
+            providerName,
+            models: models
+              .filter((model) => model.providerId === connectionId)
+              .map((model) => ({ ...model, providerName })),
+          },
+        ];
+      });
     // Historical provider-only choice is exposed only for the exact existing
     // conversation map entry. Never offer global legacy defaults to new chats.
     const conversationId = options.chatConversationId.value;
@@ -255,24 +231,6 @@ export function useAIModelSelection(options: UseAIModelSelectionOptions) {
   }
 
   function syncSelectedModel(preferredModelKey?: string) {
-    // Restore/fallback only after the enabled Mastra directories have settled.
-    // A configured binding is not discovered inventory and must not overwrite
-    // an explicit model preference while another connection is still loading.
-    const snapshot = options.agentRegistrySnapshot?.value;
-    const catalogs = options.modelCatalog?.value;
-    if (
-      catalogs &&
-      snapshot?.bindings.some(
-        (binding) =>
-          snapshot.instances.some(
-            (instance) =>
-              instance.instanceId === binding.instanceId &&
-              instance.enabled &&
-              instance.driver === 'mastra',
-          ) && catalogs[binding.instanceId] === undefined,
-      )
-    )
-      return;
     // Disabling hides eligibility, not the user's explicit preference. Keep the
     // pending tuple so re-enabling can restore it without choosing another Agent.
     const selectedInstance = options.agentRegistrySnapshot?.value?.instances.find(
@@ -371,7 +329,7 @@ export function useAIModelSelection(options: UseAIModelSelectionOptions) {
   function selectAgent(instanceId: string): 'selected' | 'unavailable' {
     if (selectionLoading.value) return 'unavailable';
     const instance = options.agentRegistrySnapshot?.value?.instances.find(
-      (entry) => entry.instanceId === instanceId && entry.driver === 'mastra' && entry.enabled,
+      (entry) => entry.instanceId === instanceId && entry.enabled,
     );
     if (!instance) return 'unavailable';
     selectedAgentId.value = instanceId;
@@ -408,10 +366,7 @@ export function useAIModelSelection(options: UseAIModelSelectionOptions) {
             providerId &&
             modelId &&
             snapshot?.instances.some(
-              (instance) =>
-                instance.instanceId === instanceId &&
-                instance.driver === 'mastra' &&
-                instance.enabled,
+              (instance) => instance.instanceId === instanceId && instance.enabled,
             ) &&
             snapshot.bindings.some(
               (binding) => binding.instanceId === instanceId && binding.connectionId === providerId,

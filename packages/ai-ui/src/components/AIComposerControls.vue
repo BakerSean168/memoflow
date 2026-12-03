@@ -89,20 +89,10 @@ defineExpose({
   },
 });
 const enabledAgents = computed(() => props.agents.filter((agent) => agent.enabled));
-const providerUnavailable = computed(() => {
-  if (props.loading) return false;
-  if (!enabledAgents.value.length) return true;
-  const catalog = props.catalog;
-  if (!catalog) return false;
-  const enabledEntries = Object.values(catalog).filter((entry) =>
-    enabledAgents.value.some((agent) => agent.id === entry.agentKey),
-  );
-  if (enabledEntries.length !== enabledAgents.value.length) return false;
-  if (enabledEntries.some((entry) => entry.status === 'ready' && entry.models.length)) return false;
-  if (enabledEntries.some((entry) => ['idle', 'loading'].includes(entry.status))) return false;
-  if (enabledAgents.value.some((agent) => agent.driver !== 'mastra')) return false;
-  return enabledEntries.every((entry) => ['ready', 'error', 'unavailable'].includes(entry.status));
-});
+// With the builtin runtime retired, the composer never surfaces a "provider
+// unavailable" prompt beyond the case where no Agent is enabled at all; the
+// native model picker owns its own empty/unavailable states.
+const providerUnavailable = computed(() => !props.loading && !enabledAgents.value.length);
 const browsedCatalog = computed(() =>
   Object.values(props.catalog ?? {}).find((entry) => entry.agentKey === activeSection.value),
 );
@@ -152,11 +142,7 @@ const instanceName = (agent: ComposerAgentOption) => {
 const modelIdentity = (model: ComposerModel) => {
   // An implicit native instance keeps its favorite when selection materializes
   // a Connection. Read the previous Connection-based tuple as well.
-  const agent = props.agents.find((entry) => entry.id === model.agentKey);
-  const owner =
-    model.agentInstanceId && agent?.driver !== 'mastra'
-      ? 'local:' + model.agentInstanceId
-      : model.agentKey;
+  const owner = model.agentInstanceId ? 'local:' + model.agentInstanceId : model.agentKey;
   return owner + '::' + model.key;
 };
 const favoriteIdentities = (model: ComposerModel) => [
@@ -515,7 +501,7 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
           :aria-label="t('aiAssistant.composer.model')"
           data-testid="ai-chat-model-selector"
         >
-          <AgentDriverIcon :driver="currentAgent?.driver ?? 'mastra'" class="size-3.5 shrink-0" />
+          <AgentDriverIcon :driver="currentAgent?.driver ?? 'codex'" class="size-3.5 shrink-0" />
           <span class="min-w-0 truncate font-medium">
             {{ selectedModel?.modelName ?? t('aiAssistant.composer.chooseModel') }}
           </span>
@@ -662,7 +648,7 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                     >
                       <AgentDriverIcon
                         :driver="
-                          agents.find((agent) => agent.id === model.agentKey)?.driver ?? 'mastra'
+                          agents.find((agent) => agent.id === model.agentKey)?.driver ?? 'codex'
                         "
                         class="mt-0.5 size-3.5"
                       />

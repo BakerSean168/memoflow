@@ -43,9 +43,7 @@ export function isModelSelectable(
   return listSelectableModels(catalog, instanceId).some((model) => model.modelId === modelId);
 }
 export function composerAgentKey(instance: AgentInstance): string {
-  return instance.driver === 'mastra'
-    ? `agent:${instance.instanceId}`
-    : `local:${instance.legacyConnectionId ?? instance.instanceId}`;
+  return `local:${instance.legacyConnectionId ?? instance.instanceId}`;
 }
 
 /** Application-level directory state. Holding it outside the chat view keeps a
@@ -229,8 +227,7 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
       status: 'ready',
       models: [],
     };
-    // Only native drivers own a directory; the caller handles Mastra instances.
-    if (instance.driver === 'mastra') return result;
+    // Every driver owns its own native directory.
     try {
       // A presented directory is always read first. It comes from this exact
       // Profile and connection revision, so no native process is needed to
@@ -334,31 +331,6 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
           ];
         }),
       );
-      const requests = new Map<string, Promise<AIModelInfo[]>>();
-      const requestProvider = (id: string) => {
-        const presented = providerCatalogs.value[id];
-        if (refreshOptions.onlyMissing && !refreshOptions.fresh && presented) {
-          return Promise.resolve(presented);
-        }
-        let promise = requests.get(id);
-        if (!promise) {
-          promise = options.refreshProviderModels(id).then((result) => {
-            if (current(request, identity))
-              providerCatalogs.value = {
-                ...providerCatalogs.value,
-                [id]: result.models,
-              };
-            return result.models;
-          });
-          promise = promise.catch((error: unknown) => {
-            if (current(request, identity))
-              providerCatalogs.value = { ...providerCatalogs.value, [id]: [] };
-            throw error;
-          });
-          requests.set(id, promise);
-        }
-        return promise;
-      };
       await Promise.all(
         enabled.map(async (instance) => {
           const agentKey = composerAgentKey(instance);
@@ -367,9 +339,6 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
             // Opening a picker must not restart discovery. Keep the presented
             // models, but rebind them to this instance's current connection so a
             // just-materialized native default is selectable without a probe.
-            // A Mastra instance may hold several bindings, so each of its models
-            // already carries the Connection it was discovered under; rewriting
-            // that id would detach the model from its binding group.
             const providerId = instance.legacyConnectionId ?? instance.instanceId;
             rawEntries.value = {
               ...rawEntries.value,
@@ -379,7 +348,7 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
                 models: presented.models.map((model) => ({
                   ...model,
                   agentKey,
-                  providerId: instance.driver === 'mastra' ? model.providerId : providerId,
+                  providerId,
                 })),
               },
             };
@@ -392,30 +361,7 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
             models: [],
           };
           try {
-            if (instance.driver === 'mastra') {
-              const bindings = next.bindings.filter(
-                (binding) => binding.instanceId === instance.instanceId,
-              );
-              const groups = await Promise.all(
-                bindings.map(async (binding) => {
-                  const inventory = await requestProvider(binding.connectionId);
-                  const ordered = [
-                    ...inventory.filter((m) => m.id === binding.modelId),
-                    ...inventory.filter((m) => m.id !== binding.modelId),
-                  ];
-                  return ordered.map((model) => ({
-                    key: `agent:${instance.instanceId}::${binding.connectionId}::${model.id}`,
-                    agentKey,
-                    agentInstanceId: instance.instanceId,
-                    providerId: binding.connectionId,
-                    providerName: instance.name,
-                    modelId: model.id,
-                    modelName: model.name || model.id,
-                  }));
-                }),
-              );
-              result.models = groups.flat();
-            } else if (options.native) {
+            if (options.native) {
               result = await discoverNative(instance, agentKey, request, identity);
             } else
               result = {

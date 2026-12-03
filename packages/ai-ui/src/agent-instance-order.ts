@@ -10,7 +10,6 @@ const DRIVER_ORDER: readonly AgentDriverKind[] = [
   'gemini',
   'opencode',
   'goose',
-  'mastra',
 ];
 
 export function sortAgentInstances(instances: readonly AgentInstance[]): AgentInstance[] {
