@@ -100,7 +100,9 @@ describe('useCalendarView capsule read state', () => {
 
   function services() {
     return {
-      goal: { listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })) },
+      goal: {
+        listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })),
+      },
       routine: { getUpcomingOccurrences: vi.fn().mockResolvedValue(ok({ occurrences: [] })) },
     };
   }
