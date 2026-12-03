@@ -36,6 +36,11 @@ function runInput(trace: AcpTrace) {
   };
 }
 
+/**
+ * The legacy AcpDriver reducer is protocol-generic; only its `connect()` admits
+ * `dsh`/`antigravity`. Replaying under a dsh connection exercises that same ACP
+ * normalization without inventing a legacy Gemini/OpenCode/Goose route.
+ */
 async function legacyRun(trace: AcpTrace) {
   const transport = new LegacyAcpTransport(trace);
   const driver = new AcpDriver(
