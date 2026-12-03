@@ -179,3 +179,9 @@
 续线 19：顺序新增审查 20 项，累计 122/147，剩余 25 项。
 
 续线 20：顺序新增审查 25 项，累计 147/147，剩余 0 项。
+
+续线 21 验证：`/tmp/c11-tests`、`/tmp/c12-tests.log`、`/tmp/s7-expanded2.log` 均已不在，按第 165 行范围（API/Desktop compose、Registry、消息归档、local-agent drivers/bridge）重新推导 33 文件清单并写入 `/tmp/c21-tests`（**重新推导**，无法与续线 12 原清单逐项比对）。命令 `flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" ./node_modules/.bin/vitest run $(cat /tmp/c21-tests) --maxWorkers=1`，退出 0；root workspace 实际收集 31/33 文件（另 2 文件不在其收集范围），344 passed、1 expected fail、1 skipped（346），Duration 16.13s（real 17s），日志 `/tmp/c21-tests.log`。补充单跑：`packages/ai-contracts` 的 `portable-messages-archive.spec.ts` 退出 0、5 passed；`apps/api` 以 `vitest.integration.config.ts` 跑 `agent-instance-registry.integration.test.ts` 退出 1、1 failed——该用例 :58 仍以 `driver: 'mastra'` 创建实例，不在现行 `AgentRegistryCommandSchema` 枚举内，故本线回归整体判红（与续线 12 的 380/1/5 基线构成不同，不可直接比较）。
+
+续线 21 环境事实：共享 node_modules（软链 p3-desktop）缺 `@agentclientprotocol/sdk`（`packages/ai/package.json` 声明 1.9.0，pnpm-lock 有对应条目），首跑 6 个 root 套件及 1 个 integration 套件均报 `ERR_MODULE_NOT_FOUND`。本线临时在工作树内建立指向本机同版本 1.9.0 的软链完成验证，验证后已移除，未执行 `pnpm install`；该依赖缺口需由环境/安装线修复。
+
+续线 21 两处疑点结论：均成立，且均不在重新推导的 33 文件内，不是本次回归红的原因；未修改任何测试。① `packages/setting-ui/src/components/AISettings.spec.ts:44` 仍 `import MastraAgentSettings from './MastraAgentSettings.vue'`（该组件已于 5104fcc34 删除），并在 :475-477、:930-932 断言 `ai-mastra-agent-id`；单独运行该套件因导入无法解析而整体收集失败。② `packages/setting-ui/src/components/NewSessionDefaultSettings.spec.ts:40` 仍以 `driver='mastra'` 构造实例，:132-134、:189-191（另 :247-249）仍断言 `runtimeKind:'builtin'`；单独运行 2 文件得 6 failed / 3 passed。
