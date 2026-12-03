@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { LocalAgentConnection, LocalAgentStatus } from '@memoflow/ai-contracts';
 import { LocalAgentError } from '../../../shared/local-agent-error';
-import { nativeIdentity, nativeModelVisibilityContext } from '../native-identity';
+import { nativeModelVisibilityContext } from '../native-identity';
 import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
 import { CodexAppServerClient, type CodexTransportFactory } from './client';
