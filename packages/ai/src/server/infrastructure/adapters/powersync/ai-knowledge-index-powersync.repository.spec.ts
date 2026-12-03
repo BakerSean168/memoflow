@@ -194,7 +194,12 @@ describe('Desktop side-write interruption recovery on disk', () => {
           latency_ms INTEGER, created_at TEXT, completed_at TEXT
         );`);
         const note = indexedNote();
-        const record = { identityId: note.identityId, operation, outcome: 'success' } as const;
+        const record = {
+          identityId: note.identityId,
+          operation,
+          requestId: 'durable-request',
+          outcome: 'succeeded',
+        } as const;
         // Capture real adapter SQL, then execute it in a disposable writer process.
         sql.exec('BEGIN IMMEDIATE');
         await new AIKnowledgeIndexPowerSyncRepository(db).upsert(note);
@@ -267,6 +272,25 @@ describe('Desktop side-write interruption recovery on disk', () => {
             identityId: note.identityId,
           }),
         ).toMatchObject({ executionCount: 1 });
+        // Retry an already committed log through a fresh repository/database connection.
+        await new AIExecutionRecordPowerSyncAdapter(db).record(record);
+        reopen();
+        expect(
+          await new AIExecutionRecordPowerSyncAdapter(db).summarizeUsage({
+            identityId: note.identityId,
+          }),
+        ).toMatchObject({ executionCount: 1 });
+        await new AIExecutionRecordPowerSyncAdapter(db).record({
+          ...record,
+          requestId: 'another-request',
+        });
+        reopen();
+        expect(
+          await new AIExecutionRecordPowerSyncAdapter(db).summarizeUsage({
+            identityId: note.identityId,
+          }),
+        ).toMatchObject({ executionCount: 2 });
+
         expect(
           sql.prepare('SELECT last_requested_at FROM ai_knowledge_index_entries_local').get(),
         ).toMatchObject({ last_requested_at: 1234 });

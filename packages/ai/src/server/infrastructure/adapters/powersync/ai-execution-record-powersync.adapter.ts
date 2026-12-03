@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type {
@@ -40,14 +40,24 @@ export class AIExecutionRecordPowerSyncAdapter implements IAIExecutionRecordPort
   constructor(private readonly db: IElectronDatabase) {}
 
   async record(input: AIExecutionRecordInput): Promise<void> {
-    const id = randomUUID();
+    // Request identity distinguishes calls within a run; operation scopes its terminal record.
+    const executionIdentity = input.requestId
+      ? ['request', input.requestId]
+      : input.runId
+        ? ['run', input.runId]
+        : null;
+    const id = executionIdentity
+      ? createHash('sha256')
+          .update(JSON.stringify([input.identityId, input.operation, ...executionIdentity]))
+          .digest('hex')
+      : randomUUID();
     const now = new Date().toISOString();
     await this.db.execute(
       `INSERT INTO ai_execution_records (
          id, identity_id, operation, outcome, conversation_id, run_id, request_id, trace_id,
          agent_instance_id, provider_connection_id, model_id, error_category, safe_error, estimated_cost_usd,
          token_usage, latency_ms, created_at, completed_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
       [
         id,
         input.identityId,
