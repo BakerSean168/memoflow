@@ -654,7 +654,7 @@ it('does not expose retired assisted workflow tools through the real gateway com
       consumeOwner: async () => true,
     },
     enabled: true,
-    // Real checkpoint: assisted tools are registered in the operation catalog.
+    // Keep the real permission checkpoint while verifying the retired catalog.
     toolCheckpoint: createGatewayPermissionCheckpoint(new PermissionPrismaRepository(prisma)),
     assisted: f.service,
     audience,
@@ -689,7 +689,15 @@ it('does not expose retired assisted workflow tools through the real gateway com
     const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
     expect(toolNames).toEqual(['workflow_guide_get', 'goal_plan_validate']);
     expect(toolNames).not.toContain('assisted_workflow_start');
-    expect(audit).toEqual([]);
+    expect(audit.length).toBeGreaterThan(0);
+    for (const event of audit) {
+      expect(event).toMatchObject({
+        tool: 'transport',
+        effect: 'read',
+        outcome: 'PROTOCOL_OK',
+        scopeDecision: 'allowed',
+      });
+    }
   } finally {
     await client.close();
     server.closeAllConnections();
