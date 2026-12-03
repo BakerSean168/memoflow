@@ -216,3 +216,13 @@ export type {
   AIWorkflowRuntimePort,
   ExternalWorkflowInvocation,
 } from './server/mastra/runtime/workflow-runtime.port';
+
+export type {
+  PlatformContextService,
+  ContextDocument,
+  ContextChunk,
+  ContextFilter,
+  ContextWrite,
+  ContextLayer,
+} from './server/context/application/platform-context-service';
+export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
