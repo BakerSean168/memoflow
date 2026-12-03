@@ -5,6 +5,7 @@ import {
   checkMemoFlowToolPermission,
   MEMOFLOW_PRODUCT_TOOL_POLICY,
 } from '../tools/product-tool-policy';
+import * as toolPolicy from '../tools/product-tool-policy';
 import { RequestContext } from '@mastra/core/request-context';
 import type { AIWorkflowStartClientRequest, AssistantRuntimeEvent } from '@memoflow/ai-contracts';
 import { AssistantRuntimeEventSchema } from '@memoflow/ai-contracts';
@@ -3297,8 +3298,14 @@ describe('MastraAIRuntime retirement boundary', () => {
       // must reject without aborting or evicting a turn that already started.
       const activeRuns = (runtime as unknown as { activeRuns: Map<string, ActiveAssistantTurn> })
         .activeRuns;
+      const history = vi.spyOn(runtime.history, 'appendRuntimeRecord');
       const abort = vi.fn(() => true);
       let deliver: ((event: unknown) => void) | undefined;
+      let armed = true;
+      const respond = vi.fn(() => {
+        armed = false;
+      });
+      const audit = vi.spyOn(toolPolicy, 'recordMemoFlowToolDecision').mockResolvedValue();
       const fakeSession = {
         run: { bindingGeneration: () => 1, isAbortRequested: () => false },
         thread: { getId: () => 'inflight-chat' },
@@ -3310,6 +3317,8 @@ describe('MastraAIRuntime retirement boundary', () => {
         },
         sendMessage: vi.fn(async () => {}),
         abortRun: abort,
+        approval: { isArmed: () => armed, getToolCallId: () => 'audit-call' },
+        respondToToolApproval: respond,
       };
       const events: AssistantRuntimeEvent[] = [];
       const turn = new AssistantTurnSession({
@@ -3338,6 +3347,35 @@ describe('MastraAIRuntime retirement boundary', () => {
       expect(abort).not.toHaveBeenCalled();
       expect(activeRuns.size).toBe(1);
 
+      deliver!({ type: 'agent_start' });
+      deliver!({
+        type: 'tool_approval_required',
+        toolCallId: 'audit-call',
+        toolName: 'routine_create',
+        args: {},
+      });
+      const decisionContext = context('identity-a', 'decision');
+      expect(
+        await [...activeRuns.values()][0]!.decide(
+          {
+            type: 'tool_approval',
+            conversationId: 'inflight-chat',
+            runId: 'native-inflight',
+            toolCallId: 'audit-call',
+            decision: 'approve',
+          },
+          decisionContext,
+        ),
+      ).toBe(true);
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(audit).toHaveBeenCalledWith(
+        expect.anything(),
+        'routine_create',
+        expect.anything(),
+        'approve',
+      );
+      audit.mockRestore();
+
       // The in-flight turn still settles on its own native completion boundary.
       deliver!({ type: 'agent_start' });
       deliver!({ type: 'agent_end', reason });
@@ -3351,6 +3389,7 @@ describe('MastraAIRuntime retirement boundary', () => {
             : 'assistant.run.cancelled',
       );
       expect(activeRuns.size).toBe(0);
+      expect(history).not.toHaveBeenCalled();
     },
   );
 
