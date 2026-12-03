@@ -349,6 +349,7 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     runId?: string;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError('capability_unsupported', 'Mastra execution has been retired');
     this.assertKnowledgeWorkflowCapability(input.request.kind);
     await this.init();
     const run = await this.durableWorkflows.start(input);
@@ -366,6 +367,7 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
     runId?: string;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError('capability_unsupported', 'Mastra execution has been retired');
     this.assertKnowledgeWorkflowCapability(input.request.kind);
     await this.init();
     const run = await this.durableWorkflows.startDetached(input);
@@ -1158,6 +1160,7 @@ export class MastraAIRuntime implements AIWorkflowRuntimePort {
   async *dispatchMessage(
     input: AssistantTurnInput,
   ): AsyncGenerator<AssistantRuntimeEvent, void, void> {
+    throw new AIExecutionError('capability_unsupported', 'Mastra execution has been retired');
     const key = JSON.stringify([input.identityId, input.conversationId]);
     if (this.reservedConversations.has(key))
       throw new Error('Assistant conversation already has an active turn');

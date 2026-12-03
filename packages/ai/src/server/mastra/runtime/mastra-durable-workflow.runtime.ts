@@ -176,6 +176,7 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     runId?: string;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError('capability_unsupported', 'Mastra execution has been retired');
     // Capture the raw runtime kind as a plain string before any control-flow
     // narrowing so the unsupported-kind guard can report it faithfully even
     // when the closed client union types the branch as `never`.
@@ -278,6 +279,7 @@ export class MastraDurableWorkflowRuntime implements AIWorkflowRuntimePort {
     runId?: string;
     external?: ExternalWorkflowInvocation;
   }): Promise<AIWorkflowRunView> {
+    throw new AIExecutionError('capability_unsupported', 'Mastra execution has been retired');
     const requestedKind: string = input.request.kind as string;
     if (
       requestedKind !== 'goal.create' &&
