@@ -16,7 +16,11 @@ export function createSettingPowerSyncRepositories(
 
 export function createSettingPowerSyncModule(
   dbConnection: IElectronDatabaseTransaction,
+  options?: { keepImplicitDefaults?: boolean },
 ): SettingModuleInstance {
   const repositories = createSettingPowerSyncRepositories(dbConnection);
-  return createSettingModule({ userPreferenceRepository: repositories.userPreferenceRepository });
+  return createSettingModule({
+    userPreferenceRepository: repositories.userPreferenceRepository,
+    portability: options,
+  });
 }

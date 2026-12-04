@@ -246,7 +246,7 @@ export default {
     counts: '{created} new, {updated} updated, {skipped} retained',
     keepSource: 'The source Profile will be kept because these items were not fully copied:',
     sourceChanged: 'Source content changed. The source Profile was kept.',
-    verification: 'Cloud verification: {server}; local verification: {local}',
+    verification: 'Sync confirmation: {server}; local verification: {local}',
     passed: 'Passed',
     waiting: 'Awaiting sync or content review',
     deleteSource:
@@ -293,7 +293,15 @@ export default {
     errors: {
       TARGET_NOT_EMPTY:
         'The target already contains business data and cannot receive an empty-account import.',
-      TARGET_UNKNOWN: 'The target could not be checked. Try again later.',
+      TARGET_UNKNOWN:
+        'Wait for this account to finish syncing, then try again. Import is blocked until sync is complete.',
+      TARGET_UNAVAILABLE: 'Local import is not enabled for this account.',
+      IMPORT_UNSUPPORTED_CAPABILITY:
+        'Some data cannot be imported through sync. Your source account is kept.',
+      IMPORT_SYNC_INTERRUPTED:
+        'Import sync was interrupted. Retry from import history. Your source account is kept.',
+      IMPORT_NOT_COMMITTED:
+        'The previous import could not be confirmed. It was not submitted again, and the source account is kept.',
       TARGET_CHANGED: 'The target changed. Run preflight again.',
       SOURCE_PASSWORD_REQUIRED: 'Enter the source local account password.',
       SOURCE_NOT_LOCAL_ACCOUNT: 'The source Profile is not a local account.',
@@ -306,9 +314,8 @@ export default {
         'The transferred chat history did not match. Transfer it again and retry.',
       IMPORT_ARCHIVE_UNAVAILABLE:
         'Chat history has not finished transferring. Transfer it again to continue.',
-      IMPORT_VERIFICATION_FAILED:
-        'Chat history verification failed, so this import did not complete. Retry or contact support.',
-      IMPORT_LIMIT_EXCEEDED: 'Chat history exceeds the import limit and cannot be imported.',
+      IMPORT_VERIFICATION_FAILED: 'Import verification failed. Your source account is kept.',
+      IMPORT_LIMIT_EXCEEDED: 'The data exceeds the atomic import limit. Nothing was imported.',
     },
   },
   cloudConnection: {

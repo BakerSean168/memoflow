@@ -1,34 +1,43 @@
 import { resolveDesktopStorageRoots } from '../paths';
 import { mkdtemp, mkdir, rm, readFile, access, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
-import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import type {
-  ArchiveManifest,
-  ProfileImportPlan,
-  ProfileImportCommitted,
-} from '@memoflow/data-portability-contracts';
+import { PowerSyncDatabase } from '@powersync/node';
+import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
+import { DesktopPowerSyncConnector } from '../database/powersync';
+import type { ProfileImportCheckpointObservation } from '../database/profile-import-checkpoint';
+import { profileImportSyncReadbackKey } from '../database/profile-import-staging';
 import {
-  ArchiveLineV1Schema,
-  computeArchiveManifest,
-  computeThreadManifestEntry,
-  type ArchiveMessageLineV1,
-} from '@memoflow/ai-contracts/portable-messages-archive';
-import { PROFILE_IMPORT_ARCHIVE_MAX_CHUNK_BYTES } from '@memoflow/data-portability-contracts';
+  ProfileImportSyncRequestSchema,
+  type ProfileImportSyncReceipt,
+  type ProfileImportSyncRequest,
+} from '@memoflow/data-portability-contracts';
 import { profileImportDigest } from '@memoflow/data-portability';
 import { createProfilePathResolver } from '../paths';
-import { composeProfilePortability } from './compose-profile-portability';
 import { DesktopProfileImportService } from './desktop-profile-import-service';
 import { ProfileImportJournal } from './profile-import-journal';
 import { markProfileImportOpportunity } from './profile-import-opportunity';
 
+const sync = vi.hoisted(() => ({
+  checkpoint: vi.fn(),
+  transaction: vi.fn(),
+  upload: vi.fn(),
+}));
+vi.mock('../database/powersync', async (load) => ({
+  ...(await load<typeof import('../database/powersync')>()),
+  readCurrentProfileImportCheckpoint: sync.checkpoint,
+  withCurrentProfileImportTransaction: sync.transaction,
+  uploadCurrentProfileImport: sync.upload,
+}));
 vi.mock('../utils/api-config', () => ({ getApiBaseUrl: () => 'https://memo.test/api/v1' }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+type Observed = Extract<ProfileImportCheckpointObservation, { state: 'observed' }>;
 const sourceId = 'p_111111111111111111111111';
 const targetId = 'p_222222222222222222222222';
 const requestId = 'copy-request-1234';
@@ -59,56 +68,6 @@ function initialize(filename: string, identityId: string) {
   );
   return db;
 }
-function writable(db: Database.Database): IElectronDatabase {
-  const adapter: IElectronDatabase = {
-    async execute(sql, parameters = []) {
-      return { rowsAffected: db.prepare(sql).run(...parameters).changes };
-    },
-    async getAll<T>(sql: string, parameters: unknown[] = []) {
-      return db.prepare(sql).all(...parameters) as T[];
-    },
-    async getOptional<T>(sql: string, parameters: unknown[] = []) {
-      return (db.prepare(sql).get(...parameters) as T | undefined) ?? null;
-    },
-    async get<T>(sql: string, parameters: unknown[] = []) {
-      const row = db.prepare(sql).get(...parameters);
-      if (!row) throw new Error('missing');
-      return row as T;
-    },
-    async writeTransaction(callback) {
-      db.exec('BEGIN');
-      try {
-        const result = await callback(adapter);
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  };
-  return adapter;
-}
-
-function archiveManifestFromNdjson(text: string): ArchiveManifest {
-  const messagesByRef = new Map<string, ArchiveMessageLineV1[]>();
-  const refs: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const parsed = ArchiveLineV1Schema.parse(JSON.parse(line));
-    if (parsed.k === 'thread') {
-      refs.push(parsed.ref);
-      continue;
-    }
-    const list = messagesByRef.get(parsed.ref);
-    if (list) list.push(parsed);
-    else messagesByRef.set(parsed.ref, [parsed]);
-  }
-  return computeArchiveManifest(
-    refs.map((ref) => computeThreadManifestEntry(ref, messagesByRef.get(ref) ?? [])),
-  );
-}
-
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'profile-copy-'));
   const roots = {
@@ -139,9 +98,36 @@ async function fixture() {
       '2026-10-09T00:00:00Z',
     );
   const identity = 'IdentityId_22222222-2222-4222-8222-222222222222';
-  initialize(target.dbPath, identity).close();
-  const server = initialize(path.join(root, 'server.sqlite'), identity);
-  const coordinator = composeProfilePortability(writable(server), '2026-10-09T00:00:00Z');
+  const targetDb = new PowerSyncDatabase({
+    database: { dbLocation: target.dbDir, dbFilename: path.basename(target.dbPath) },
+    schema: PowerSyncAppSchema,
+  });
+  await targetDb.init();
+  await targetDb.execute(
+    'INSERT INTO accounts (id, status, profile, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    [
+      identity,
+      'Active',
+      JSON.stringify({
+        nickname: 'Same',
+        realName: null,
+        avatarUrl: null,
+        bio: null,
+        gender: 'PreferNotToSay',
+        birthday: null,
+      }),
+      '2026-10-09T00:00:00Z',
+      '2026-10-09T00:00:00Z',
+    ],
+  );
+  const clearFixtureQueue = async () => {
+    let queued = await targetDb.getNextCrudTransaction();
+    while (queued) {
+      await queued.complete();
+      queued = await targetDb.getNextCrudTransaction();
+    }
+  };
+  await clearFixtureQueue();
   const descriptor = {
     profileId: targetId,
     profileKind: 'registered',
@@ -181,150 +167,121 @@ async function fixture() {
       expiresAt: '2030-01-01T00:00:00Z',
     }),
   };
-  const service = () => new DesktopProfileImportService(runtime as never, sessions as never);
-  let plan: ProfileImportPlan;
-  let result: ProfileImportCommitted | null = null;
-  let loseCommitResponse = false;
-  let commits = 0;
-  const archive = {
-    events: [] as string[],
-    digest: '',
-    codec: '',
-    chunkCount: 0,
-    uncompressedBytes: 0,
-    chunks: new Map<number, Buffer>(),
-    complete: false,
-    manifest: null as ArchiveManifest | null,
+  const service = (enabled = true) =>
+    new DesktopProfileImportService(runtime as never, sessions as never, {
+      enableLocalImport: enabled,
+    });
+  let uploadAttempts = 0;
+  let accepted: ProfileImportSyncReceipt | undefined;
+  let pending: ProfileImportSyncRequest | undefined;
+  let replicated = false;
+  let ready = true;
+  let loseResponse = false;
+  let rejectUpload = false;
+  const observation: { -readonly [K in keyof Observed]: Observed[K] } = {
+    state: 'observed',
+    proof: {
+      profileId: targetId,
+      identityId: identity,
+      profileGeneration: 'test-generation',
+      stream: 'user_data',
+      coverageVersion: 1,
+      revisionCoverageVersion: 1,
+      businessRevision: '10',
+      checkpoint: 1,
+      watermarks: [{ name: 'user_data[1]', applied: '1' }],
+      writeGeneration: '0',
+    },
+    summary: {
+      schemaVersion: 1,
+      state: 'empty',
+      observedAt: new Date().toISOString(),
+      owners: BusinessDataOwnerSchema.options.map((owner) => ({ owner, state: 'empty' })),
+    },
   };
+  const observe = async (key?: ReturnType<typeof profileImportSyncReadbackKey>) => {
+    if (!ready || (key && (!accepted || !replicated))) return { state: 'unknown' };
+    if (key && accepted) {
+      expect(key).toMatchObject(profileImportSyncReadbackKey(pending!));
+      return { ...observation, replicatedAcceptance: accepted };
+    }
+    return observation;
+  };
+  sync.checkpoint.mockImplementation(observe);
+  sync.transaction.mockImplementation((mode, work) =>
+    mode === 'write'
+      ? targetDb.writeTransaction((tx) => work(tx, observe))
+      : targetDb.readTransaction((tx) => work(tx, observe)),
+  );
   const http = vi.fn(async (url: string, options?: RequestInit) => {
-    const input = JSON.parse(String(options?.body ?? '{}'));
-    if (url.endsWith('/archive/prepare')) {
-      archive.events.push('prepare');
-      if (!archive.digest) {
-        archive.digest = input.archiveDigest;
-        archive.codec = input.codec;
-        archive.chunkCount = input.chunkCount;
-        archive.uncompressedBytes = input.uncompressedBytes;
-      } else {
-        expect(input).toMatchObject({
-          archiveDigest: archive.digest,
-          codec: archive.codec,
-          chunkCount: archive.chunkCount,
-          uncompressedBytes: archive.uncompressedBytes,
-        });
-      }
-      return Response.json({
-        ok: true,
-        data: {
-          archiveState: archive.complete ? 'complete' : 'partial',
-          receivedChunkIndexes: [...archive.chunks.keys()].sort((a, b) => a - b),
-        },
-      });
+    expect(url).toBe('https://memo.test/api/v1/powersync/crud');
+    expect(options?.method).toBe('PUT');
+    expect(await targetDb.getNextCrudTransaction()).toBeNull();
+    expect(await targetDb.getAll('SELECT id FROM labels')).toEqual([]);
+    const input = ProfileImportSyncRequestSchema.parse(JSON.parse(String(options?.body ?? '{}')));
+    uploadAttempts++;
+    if (rejectUpload)
+      return Response.json({ ok: false, error: { code: 'TARGET_CHANGED' } }, { status: 409 });
+    if (pending) expect(input).toEqual(pending);
+    pending = input;
+    accepted ??= {
+      protocolVersion: 1,
+      ...profileImportSyncReadbackKey(input),
+      acceptedRevision: '11',
+    };
+    if (loseResponse) {
+      loseResponse = false;
+      throw new Error('connection dropped after commit');
     }
-    if (url.endsWith('/archive/chunk')) {
-      archive.events.push(`chunk:${input.index}`);
-      const bytes = Buffer.from(input.data, 'base64');
-      expect(bytes.byteLength).toBeLessThanOrEqual(PROFILE_IMPORT_ARCHIVE_MAX_CHUNK_BYTES);
-      expect(createHash('sha256').update(bytes).digest('hex')).toBe(input.digest);
-      archive.chunks.set(input.index, bytes);
-      return Response.json({
-        ok: true,
-        data: {
-          archiveState: 'partial',
-          receivedChunkIndexes: [...archive.chunks.keys()].sort((a, b) => a - b),
-        },
-      });
-    }
-    if (url.endsWith('/archive/complete')) {
-      archive.events.push('complete');
-      const ordered = [...archive.chunks.entries()].sort((left, right) => left[0] - right[0]);
-      expect(ordered).toHaveLength(archive.chunkCount);
-      let bytes = Buffer.concat(ordered.map(([, chunk]) => chunk));
-      if (archive.codec === 'ndjson+gzip') bytes = gunzipSync(bytes);
-      archive.manifest = archiveManifestFromNdjson(bytes.toString('utf8'));
-      expect(archive.manifest.archive.digest).toBe(archive.digest);
-      archive.complete = true;
-      return Response.json({
-        ok: true,
-        data: { archiveState: 'complete', computedManifest: archive.manifest },
-      });
-    }
-    if (url.endsWith('/data-summary'))
-      return Response.json({
-        ok: true,
-        data: {
-          schemaVersion: 1,
-          state: 'empty',
-          observedAt: new Date().toISOString(),
-          owners: [
-            'goal',
-            'task',
-            'label',
-            'schedule',
-            'routine',
-            'repository',
-            'ai',
-            'notification',
-            'relation',
-          ].map((owner) => ({ owner, state: 'empty' })),
-        },
-      });
-    if (url.endsWith('/preflight')) {
-      archive.events.push('preflight');
-      const prepared = await coordinator.planProfileCopy(input.content, identity, 'stable-batch');
-      plan = {
-        schemaVersion: 1,
-        requestId,
-        operationId: 'stable-batch',
-        batchId: 'stable-batch',
-        sourceDigest: prepared.sourceDigest,
-        effectiveDigest: prepared.effectiveDigest,
-        blockers: prepared.blockers,
-        preview: prepared.preview,
-      };
-      return Response.json({ ok: true, data: plan });
-    }
-    if (url.endsWith('/commit')) {
-      commits += 1;
-      const prepared = await coordinator.planProfileCopy(input.content, identity, 'stable-batch');
-      const applied = await coordinator.applyProfileCopy(
-        prepared.effectiveContent,
-        identity,
-        'stable-batch',
-      );
-      result = {
-        status: 'committed',
-        plan,
-        ...applied,
-        committedAt: new Date().toISOString(),
-        serverVerified: true,
-      };
-      if (loseCommitResponse) throw new Error('connection dropped after commit');
-      return Response.json({ ok: true, data: result });
-    }
-    return Response.json({ ok: true, data: result ?? { status: 'pending', plan } });
+    return Response.json({ ok: true, data: { profileImportReceipt: accepted } });
   });
   vi.stubGlobal('fetch', http);
+  const connector = new DesktopPowerSyncConnector(
+    { getAccessToken: async () => 'private-token' },
+    new AbortController().signal,
+  );
+  sync.upload.mockImplementation((_scope, request) => connector.uploadProfileImport(request));
   return {
     root,
     src,
-    server,
     source,
     target,
     service,
     remove,
     http,
     runtime,
-    archive,
     sourceDescriptor,
-    loseResponse: () => {
-      loseCommitResponse = true;
+    observation,
+    setReady: (value: boolean) => {
+      ready = value;
     },
-    commits: () => commits,
-    sync: () => server.backup(target.dbPath),
+    setReject: () => {
+      rejectUpload = true;
+    },
+    loseResponse: () => {
+      loseResponse = true;
+    },
+    commits: () => uploadAttempts,
+    sync: async (includeRows = true) => {
+      for (const op of includeRows ? pending!.transactions[0].ops : []) {
+        // Fixture transport feeds committed rows; app code never replays them
+        // itself. The separate SDK checkpoint specs cover real NDJSON input.
+        const keys = Object.keys(op.data);
+        await targetDb.execute(
+          `INSERT INTO "${op.type}" (id,${keys.map((key) => '"' + key + '"').join(',')}) VALUES (${keys
+            .map(() => '?')
+            .concat('?')
+            .join(',')})`,
+          [op.id, ...keys.map((key) => op.data[key])],
+        );
+      }
+      await clearFixtureQueue();
+      observation.proof = { ...observation.proof, businessRevision: '11', checkpoint: 2 };
+      replicated = true;
+    },
     dispose: async () => {
-      src.close();
-      server.close();
+      if (src.open) src.close();
+      await targetDb.close();
       await rm(root, { recursive: true, force: true });
     },
   };
@@ -347,20 +304,20 @@ it('recovers after a lost commit response, waits for actual local contents, and 
     f.loseResponse();
     await expect(
       f.service().commit({ requestId, targetProfileId: targetId, deleteSource: false }),
-    ).rejects.toThrow('connection dropped');
+    ).rejects.toMatchObject({ code: 'IMPORT_SYNC_INTERRUPTED' });
     const pending = await f.service().recover({ requestId, targetProfileId: targetId });
     expect(pending).toMatchObject({
       phase: 'committed',
-      serverVerified: true,
+      serverVerified: false,
       localVerified: false,
     });
-    expect(f.commits()).toBe(1);
+    expect(f.commits()).toBe(2);
     await f.sync();
     expect(await f.service().recover({ requestId, targetProfileId: targetId })).toMatchObject({
       phase: 'verified',
       localVerified: true,
     });
-    expect(f.commits()).toBe(1);
+    expect(f.commits()).toBe(2);
     expect(f.remove).not.toHaveBeenCalled();
     await access(f.source.dbPath);
   } finally {
@@ -451,6 +408,120 @@ it.each(['reopened', 'changed-before-tombstone'] as const)(
     }
   },
 );
+
+it('blocks manual prepare and defers invitation until this connection proves an empty account', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  try {
+    await markProfileImportOpportunity(f.root, targetId, sourceId);
+    f.setReady(false);
+    expect(await f.service().consumePrompt(targetId)).toBeNull();
+    await expect(f.service().prepare(input)).rejects.toMatchObject({ code: 'TARGET_UNKNOWN' });
+    f.setReady(true);
+    await expect(f.service(false).prepare(input)).rejects.toMatchObject({
+      code: 'TARGET_UNAVAILABLE',
+    });
+    expect(await f.service().consumePrompt(targetId)).toEqual({ sourceProfileId: sourceId });
+    expect(f.http).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('keeps the source when target changes after preflight or upload is rejected', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  try {
+    await f.service().prepare(input);
+    f.observation.proof = { ...f.observation.proof, businessRevision: '11' };
+    await expect(f.service().commit({ ...input, deleteSource: true })).rejects.toMatchObject({
+      code: 'TARGET_CHANGED',
+    });
+    expect(f.http).not.toHaveBeenCalled();
+    await f.service().recover(input);
+    f.setReject();
+    await expect(f.service().commit({ ...input, deleteSource: true })).rejects.toMatchObject({
+      code: 'TARGET_CHANGED',
+    });
+    expect(f.http).toHaveBeenCalledOnce();
+    expect(f.remove).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('never treats a sync receipt as manifest proof or skips source password authorization', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  try {
+    await f.service().prepare(input);
+    await f.service().commit({ ...input, deleteSource: true });
+    await f.sync(false);
+    expect(await f.service().recover(input)).toMatchObject({
+      phase: 'committed',
+      serverVerified: true,
+      localVerified: false,
+    });
+    await f.sync();
+    f.runtime.withInactiveLocalAccount = async () => {
+      throw new Error('SOURCE_PASSWORD_REQUIRED');
+    };
+    await expect(f.service().recover(input)).rejects.toThrow('SOURCE_PASSWORD_REQUIRED');
+    expect(f.remove).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+it('does not send a partial copy when the source has non-portable Mastra messages', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  await mkdir(f.source.storageDir, { recursive: true });
+  const mastra = new Database(path.join(f.source.storageDir, 'mastra.db'));
+  try {
+    mastra.exec(`
+      CREATE TABLE mastra_threads (id TEXT PRIMARY KEY, metadata TEXT);
+      INSERT INTO mastra_threads VALUES ('old-thread', NULL);
+      CREATE TABLE mastra_messages (id TEXT PRIMARY KEY, thread_id TEXT);
+      INSERT INTO mastra_messages VALUES ('local-message','old-thread');
+    `);
+    const prepared = await f.service().prepare(input);
+    expect(prepared.blockers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ reason: 'storage/mastra.db:orphan-thread' }),
+      ]),
+    );
+    await expect(f.service().commit({ ...input, deleteSource: false })).rejects.toMatchObject({
+      code: 'IMPORT_UNSUPPORTED_CAPABILITY',
+    });
+    expect(f.http).not.toHaveBeenCalled();
+    expect(f.remove).not.toHaveBeenCalled();
+  } finally {
+    mastra.close();
+    await f.dispose();
+  }
+});
+
+it('preserves ambiguous legacy commits without invoking any server business route', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  try {
+    await f.service().prepare(input);
+    const journal = new ProfileImportJournal(f.root, targetId);
+    await journal.save({
+      ...(await journal.load(requestId))!,
+      schemaVersion: 1,
+      phase: 'committing',
+    });
+    await expect(f.service().recover(input)).rejects.toMatchObject({
+      code: 'IMPORT_NOT_COMMITTED',
+    });
+    expect(f.http).not.toHaveBeenCalled();
+    expect(f.remove).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
 
 it('consumes a new-account invitation once, before displaying it', async () => {
   const f = await fixture();

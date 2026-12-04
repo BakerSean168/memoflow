@@ -32,7 +32,14 @@ import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
-import type { ProfileImportSyncReadbackKey } from '@memoflow/data-portability-contracts';
+import {
+  ProfileImportSyncReceiptSchema,
+  type ProfileImportSyncReadbackKey,
+  type ProfileImportSyncRequest,
+} from '@memoflow/data-portability-contracts';
+import { ResultErrorException } from '@memoflow/transport-contracts/result';
+import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { profileImportSyncReadbackKey } from './profile-import-staging';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
@@ -75,6 +82,7 @@ interface ProfileDatabaseInstance {
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
   syncConnected: boolean;
+  importConnector?: DesktopPowerSyncConnector;
   importCheckpoint?: ReturnType<typeof createProfileImportCheckpointTracker>;
   disposeImportCheckpoint?: () => void;
   notificationSyncScope?: 'desktop-local';
@@ -274,6 +282,59 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
       token: payload.data.token,
       expiresAt,
     };
+  }
+
+  /** The staged import is never added to the SDK's unconditional CRUD queue. */
+  async uploadProfileImport(request: ProfileImportSyncRequest) {
+    this.signal.throwIfAborted();
+    const token = await this.credentialProvider.getAccessToken();
+    this.signal.throwIfAborted();
+    if (!token) throw new ResultErrorException('IMPORT_REAUTH_REQUIRED', 'IMPORT_REAUTH_REQUIRED');
+
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiBaseUrl}/powersync/crud`, {
+        signal: AbortSignal.any([this.signal, AbortSignal.timeout(15_000)]),
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+    } catch {
+      throw new ResultErrorException('IMPORT_SYNC_INTERRUPTED', 'IMPORT_SYNC_INTERRUPTED');
+    }
+    const raw = (await response.json().catch(() => null)) as {
+      ok?: unknown;
+      data?: { profileImportReceipt?: unknown };
+      error?: { code?: unknown };
+    } | null;
+    if (!response.ok || raw?.ok !== true) {
+      const remoteCode = raw?.error?.code;
+      const code =
+        typeof remoteCode === 'string' &&
+        [
+          'TARGET_CHANGED',
+          'TARGET_UNKNOWN',
+          'TARGET_UNAVAILABLE',
+          'IMPORT_REQUEST_CONFLICT',
+        ].includes(remoteCode)
+          ? remoteCode
+          : response.status === 403
+            ? 'TARGET_UNAVAILABLE'
+            : 'IMPORT_SYNC_INTERRUPTED';
+      throw new ResultErrorException(code, code);
+    }
+    const receipt = ProfileImportSyncReceiptSchema.parse(raw.data?.profileImportReceipt);
+    const key = profileImportSyncReadbackKey(request);
+    if (
+      receipt.batchId !== key.batchId ||
+      receipt.expectedRevision !== key.expectedRevision ||
+      receipt.sourceDigest !== key.sourceDigest ||
+      receipt.operationsDigest !== key.operationsDigest ||
+      receipt.operationCount !== key.operationCount ||
+      BigInt(receipt.acceptedRevision) <= BigInt(key.expectedRevision)
+    )
+      throw new ResultErrorException('IMPORT_VERIFICATION_FAILED', 'IMPORT_VERIFICATION_FAILED');
+    return receipt;
   }
 
   /**
@@ -551,6 +612,7 @@ export async function ensurePowerSyncSyncMode(
     const controller = new AbortController();
     instance.syncController = controller;
     const connector = new DesktopPowerSyncConnector(credentialProvider, controller.signal);
+    instance.importConnector = options?.profileImportScope ? connector : undefined;
     instance.disposeImportCheckpoint?.();
     instance.importCheckpoint = undefined;
     instance.disposeImportCheckpoint = undefined;
@@ -598,6 +660,7 @@ async function stopSync(instance: ProfileDatabaseInstance): Promise<void> {
   instance.disposeImportCheckpoint?.();
   instance.disposeImportCheckpoint = undefined;
   instance.importCheckpoint = undefined;
+  instance.importConnector = undefined;
   instance.syncController?.abort();
   instance.syncController = null;
   instance.syncConnected = false;
@@ -611,24 +674,81 @@ async function stopSync(instance: ProfileDatabaseInstance): Promise<void> {
   await Promise.all([instance.disconnecting, inFlight]);
 }
 
-/** Read-only until the conditional import upload and recovery gates land. */
+function currentProfileImportConnection() {
+  const instance = powerSyncInstance;
+  const tracker = instance?.importCheckpoint;
+  const connector = instance?.importConnector;
+  if (!instance?.syncConnected || instance.phase !== 'open' || !tracker || !connector) return null;
+  const isCurrent = () =>
+    powerSyncInstance === instance &&
+    instance.importCheckpoint === tracker &&
+    instance.importConnector === connector &&
+    instance.phase === 'open' &&
+    instance.syncConnected;
+  const assertCurrent = () => {
+    if (!isCurrent()) throw new ResultErrorException('TARGET_UNKNOWN', 'TARGET_UNKNOWN');
+  };
+  const observe = async (
+    tx?: IElectronDatabaseTransaction,
+    key?: ProfileImportSyncReadbackKey,
+  ): Promise<ProfileImportCheckpointObservation> => {
+    if (!isCurrent()) return { state: 'unknown' };
+    tracker.observe(instance.db.currentStatus);
+    const result = await tracker.read(
+      tx ? { readTransaction: (work) => work(tx) } : instance.db,
+      key,
+    );
+    return isCurrent() ? result : { state: 'unknown' };
+  };
+  return { db: instance.db, connector, assertCurrent, observe };
+}
+
 export async function readCurrentProfileImportCheckpoint(
   readback?: ProfileImportSyncReadbackKey,
 ): Promise<ProfileImportCheckpointObservation> {
-  const instance = powerSyncInstance;
-  const tracker = instance?.importCheckpoint;
-  if (!instance?.syncConnected || instance.phase !== 'open' || !tracker)
-    return { state: 'unknown' };
-  tracker.observe(instance.db.currentStatus);
-  const observed = await tracker.read(instance.db, readback);
+  return (
+    (await currentProfileImportConnection()?.observe(undefined, readback)) ?? { state: 'unknown' }
+  );
+}
+
+/** Recheck scope/checkpoint inside the SQLite transaction used by the import owner. */
+export async function withCurrentProfileImportTransaction<T>(
+  mode: 'read' | 'write',
+  work: (
+    tx: IElectronDatabaseTransaction,
+    observe: (key?: ProfileImportSyncReadbackKey) => Promise<ProfileImportCheckpointObservation>,
+  ) => Promise<T>,
+) {
+  const active = currentProfileImportConnection();
+  if (!active) throw new ResultErrorException('TARGET_UNKNOWN', 'TARGET_UNKNOWN');
+  const execute = async (tx: IElectronDatabaseTransaction) => {
+    active.assertCurrent();
+    const result = await work(tx, (key) => active.observe(tx, key));
+    active.assertCurrent();
+    return result;
+  };
+  return mode === 'write'
+    ? active.db.writeTransaction(execute)
+    : active.db.readTransaction(execute);
+}
+
+export async function uploadCurrentProfileImport(
+  scope: { profileId: string; identityId: string },
+  request: ProfileImportSyncRequest,
+) {
+  const active = currentProfileImportConnection();
+  const observation = await active?.observe();
   if (
-    powerSyncInstance !== instance ||
-    instance.importCheckpoint !== tracker ||
-    instance.phase !== 'open' ||
-    !instance.syncConnected
+    !active ||
+    observation?.state !== 'observed' ||
+    observation.proof.profileId !== scope.profileId ||
+    observation.proof.identityId !== scope.identityId
   )
-    return { state: 'unknown' };
-  return observed;
+    throw new ResultErrorException('TARGET_UNKNOWN', 'TARGET_UNKNOWN');
+  active.assertCurrent();
+  const receipt = await active.connector.uploadProfileImport(request);
+  active.assertCurrent();
+  return receipt;
 }
 
 /**

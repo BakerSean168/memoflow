@@ -28,7 +28,10 @@ function namespaceTarget(
 
 /** Canonical owner logic shared by standalone Settings import/export and Data Portability V3. */
 export class PreferencePortableService {
-  constructor(private readonly preferenceService: UserPreferenceService) {}
+  constructor(
+    private readonly preferenceService: UserPreferenceService,
+    private readonly keepImplicitDefaults = false,
+  ) {}
 
   async export(identityId: string): Promise<PreferencePortablePayloadV3> {
     return PreferencePortablePayloadV3Schema.parse(
@@ -67,7 +70,8 @@ export class PreferencePortableService {
     for (const namespace of NAMESPACES) {
       const current = await this.preferenceService.getPreferenceNamespace(identityId, namespace);
       const changes = this.diffNamespace(current, namespaceTarget(target, namespace));
-      if (current.revision === 0) created += 1;
+      if (changes.length === 0 && this.keepImplicitDefaults) skipped += 1;
+      else if (current.revision === 0) created += 1;
       else if (changes.length > 0) updated += 1;
       else skipped += 1;
     }
@@ -114,7 +118,7 @@ export class PreferencePortableService {
       const current = await this.preferenceService.getPreferenceNamespace(identityId, namespace);
       const changes = this.diffNamespace(current, target);
       const wasMissing = current.revision === 0;
-      if (!wasMissing && changes.length === 0) return 'skipped';
+      if (changes.length === 0 && (!wasMissing || this.keepImplicitDefaults)) return 'skipped';
 
       const result = await this.preferenceService.patchPreferenceNamespace(
         identityId,
@@ -165,6 +169,9 @@ export class PreferencePortableCapability implements PortableCapability<Preferen
 
 export function createPreferencePortableCapability(
   preferenceService: UserPreferenceService,
+  options?: { keepImplicitDefaults?: boolean },
 ): PreferencePortableCapability {
-  return new PreferencePortableCapability(new PreferencePortableService(preferenceService));
+  return new PreferencePortableCapability(
+    new PreferencePortableService(preferenceService, options?.keepImplicitDefaults),
+  );
 }

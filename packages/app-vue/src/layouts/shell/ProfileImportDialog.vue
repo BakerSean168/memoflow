@@ -45,8 +45,12 @@ const source = computed(() =>
     (profile) => profile.profileId === (selected.value?.sourceProfileId ?? sourceId.value),
   ),
 );
-const canCommit = computed(() => selected.value?.phase === 'preflight');
 const blockers = computed(() => selected.value?.blockers ?? []);
+const canCommit = computed(
+  () =>
+    selected.value?.phase === 'preflight' &&
+    !blockers.value.some((blocker) => blocker.reason !== 'preserved_target'),
+);
 const names: Record<string, string> = {
   'account-profile': 'account',
   preferences: 'preferences',
@@ -245,7 +249,7 @@ watch(
             })
           }}
         </p>
-        <label v-if="canCommit" class="flex items-start gap-2 text-sm">
+        <label v-if="selected.phase === 'preflight'" class="flex items-start gap-2 text-sm">
           <Checkbox
             v-model="deleteSource"
             :disabled="busy || blockers.length > 0"
@@ -286,7 +290,7 @@ watch(
           t('shell.profileImport.commit')
         }}</Button>
         <Button
-          v-else-if="selected.phase !== 'completed'"
+          v-else-if="!['completed', 'preflight'].includes(selected.phase)"
           :disabled="busy"
           @click="action('recover')"
           >{{ t('shell.profileImport.retry') }}</Button

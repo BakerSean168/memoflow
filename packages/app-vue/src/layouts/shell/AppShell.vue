@@ -20,7 +20,7 @@
 import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
-import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
+import { DESKTOP_BRIDGE_KEY, DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -334,35 +334,58 @@ const { profiles: desktopProfiles, refreshProfiles, switchProfile } = useDesktop
 
 const profileImportOpen = ref(false);
 const profileImportSource = ref<string>();
+const desktopSyncStatus = inject(DESKTOP_SYNC_STATUS_SERVICE_KEY, null);
+let invitationInFlight: string | undefined;
+let retryInvitation = false;
+async function checkProfileImportInvitation(profileId = desktopAccess.value?.profile?.profileId) {
+  if (!profileId || !desktopBridge || desktopAccess.value?.profile?.profileKind !== 'registered')
+    return;
+  if (invitationInFlight === profileId) {
+    retryInvitation = true;
+    return;
+  }
+  invitationInFlight = profileId;
+  try {
+    const result = z
+      .object({
+        ok: z.boolean(),
+        data: z.object({ sourceProfileId: z.string().nullable() }).nullable().optional(),
+      })
+      .parse(
+        await desktopBridge.invoke(DesktopProfileImportChannels.CONSUME_PROMPT, {
+          targetProfileId: profileId,
+        }),
+      );
+    if (result.ok && result.data && desktopAccess.value?.profile?.profileId === profileId) {
+      profileImportSource.value = result.data.sourceProfileId ?? undefined;
+      profileImportOpen.value = true;
+    }
+  } catch {
+    /* Optional invitation does not interrupt the signed-in workspace. */
+  } finally {
+    if (invitationInFlight === profileId) {
+      invitationInFlight = undefined;
+      if (retryInvitation) {
+        retryInvitation = false;
+        void checkProfileImportInvitation();
+      }
+    }
+  }
+}
 watch(
   () => desktopAccess.value?.profile?.profileId,
-  async (profileId) => {
-    if (!profileId || !desktopBridge || desktopAccess.value?.profile?.profileKind !== 'registered')
-      return;
-    try {
-      const result = z
-        .object({
-          ok: z.boolean(),
-          data: z.object({ sourceProfileId: z.string().nullable() }).nullable().optional(),
-        })
-        .parse(
-          await desktopBridge.invoke(DesktopProfileImportChannels.CONSUME_PROMPT, {
-            targetProfileId: profileId,
-          }),
-        );
-      if (result.ok && result.data && desktopAccess.value?.profile?.profileId === profileId) {
-        profileImportSource.value = result.data.sourceProfileId ?? undefined;
-        profileImportOpen.value = true;
-      }
-    } catch {
-      /* Optional invitation does not interrupt the signed-in workspace. */
-    }
-  },
+  (profileId) => void checkProfileImportInvitation(profileId),
   { immediate: true },
 );
+let stopImportInvitation: (() => void) | undefined;
 onMounted(() => {
   if (desktopBridge) void refreshProfiles();
+  stopImportInvitation = desktopSyncStatus?.subscribe(({ business }) => {
+    if (business.hasSynced && !business.pending && business.upload.pendingCount === 0)
+      void checkProfileImportInvitation();
+  });
 });
+onBeforeUnmount(() => stopImportInvitation?.());
 async function addMenuAccount() {
   closeOverlaySidebar();
   await desktopBridge?.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, {
