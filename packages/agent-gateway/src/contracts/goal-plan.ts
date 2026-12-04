@@ -1,4 +1,5 @@
 import {
+  GoalKnowledgeNoteCandidateSchema,
   RelationDTOSchema,
   RelationTypeSchema,
   SubjectRefSchema,
@@ -64,7 +65,16 @@ export const GatewayGoalPlanSchema = z
       .default([]),
     relations: z
       .array(
-        z.object({ fromRef: z.string(), type: RelationTypeSchema, to: SubjectRefSchema }).strict(),
+        z
+          .object({
+            fromRef: z.string(),
+            type: RelationTypeSchema,
+            to: z.union([
+              SubjectRefSchema,
+              z.object({ candidate: GoalKnowledgeNoteCandidateSchema }).strict(),
+            ]),
+          })
+          .strict(),
       )
       .max(50)
       .default([]),

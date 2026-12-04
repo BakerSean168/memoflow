@@ -134,7 +134,7 @@ import type { PluginToolRegistry } from '../../plugins/plugin-tool-registry';
 import { registerContextTools } from '../../plugins/plugin-mcp-aggregation';
 
 export interface DesktopLocalAgentToolsDomains {
-  readonly bindKnowledgeNote?: Pick<BindGoalKnowledgeNoteService, 'bind'>;
+  readonly bindKnowledgeNote?: Pick<BindGoalKnowledgeNoteService, 'bind' | 'ensureIdentity'>;
   readonly pluginTools?: PluginToolRegistry;
   /** Host-owned context read seam; joined into the one MemoFlow MCP server. */
   readonly context?: {
@@ -1139,6 +1139,18 @@ export function createDesktopLocalAgentTools(
       const writes: GatewayWritePort = {
         ...(domains?.relations
           ? {
+              ...(domains.bindKnowledgeNote
+                ? {
+                    knowledgeEnsureIdentity: async (raw: unknown) => {
+                      const { candidate } = BindGoalKnowledgeNoteReqSchema.pick({
+                        candidate: true,
+                      }).parse(raw);
+                      const { knowledgeDocument } =
+                        await domains.bindKnowledgeNote!.ensureIdentity(candidate);
+                      return { type: 'note' as const, id: knowledgeDocument.documentId };
+                    },
+                  }
+                : {}),
               relationCreate: async (raw, cx) =>
                 domains.relations!.service.add(cx.identityId, await assertRelationVisible(raw, cx)),
               relationDelete: async (raw, cx) => ({

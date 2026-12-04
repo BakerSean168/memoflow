@@ -237,10 +237,17 @@ export async function applyGoalPlan(
         relation.fromRef === 'goal'
           ? { type: 'goal', id: goalId }
           : { type: 'task', id: result.referenceMap[relation.fromRef] };
+      const object =
+        'candidate' in relation.to
+          ? await step('relation_create', async () => {
+              if (!writes.knowledgeEnsureIdentity) throw new GoalPlanStepError('UNAVAILABLE');
+              return writes.knowledgeEnsureIdentity(relation.to, context, authority);
+            })
+          : relation.to;
       const receipt = await step('relation_create', async () =>
         RelationDTOSchema.parse(
           await writes.relationCreate!(
-            { subject, relationType: relation.type, object: relation.to },
+            { subject, relationType: relation.type, object },
             context,
             authority,
           ),
