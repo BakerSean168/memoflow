@@ -481,9 +481,33 @@ describe('local-v2 persisted terminal projection', () => {
       };
       await store.ensureOpen(input);
       await store.ensureOpen(input);
+      const truth = new PowerSyncRoutineOccurrenceTruthStore(db, {
+        identityId: 'identity',
+        deviceId: 'device',
+        routineId: 'routine',
+      });
+      const command = {
+        idempotencyKey: 'earlier-command',
+        identityId: 'identity',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        action: 'Completed' as const,
+        actedAt: asInstant(1500),
+      };
+      await truth.ensureOpenOccurrence({
+        identityId: 'identity',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        triggerKind: 'Elapsed',
+        becameDueAt: asInstant(1000),
+        sourceRevision: 1,
+      });
+      await truth.applyInteraction(command);
+      await truth.applyInteraction(command);
+
       expect(
         await db.getAll('SELECT resolution_state, resolved_at FROM routine_local_occurrences'),
-      ).toEqual([{ resolution_state: 'Satisfied', resolved_at: '1970-01-01T00:00:02.000Z' }]);
+      ).toEqual([{ resolution_state: 'Satisfied', resolved_at: '1970-01-01T00:00:01.500Z' }]);
     } finally {
       db.close();
     }
