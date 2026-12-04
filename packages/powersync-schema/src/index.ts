@@ -830,6 +830,20 @@ const notification_sync_events = new Table(
   { indexes: { identity_request: ['identity_id', 'request_id'] } },
 );
 
+const profile_import_sync_receipts = new Table(
+  {
+    identity_id: column.text,
+    protocol_version: column.integer,
+    batch_id: column.text,
+    source_digest: column.text,
+    operations_digest: column.text,
+    expected_revision: column.integer,
+    accepted_revision: column.integer,
+    operation_count: column.integer,
+  },
+  { indexes: { identity_batch: ['identity_id', 'batch_id'] } },
+);
+
 const profile_import_account_revisions = new Table({
   revision: column.integer,
   coverage_version: column.integer,
@@ -1336,6 +1350,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_desktop_cutovers,
   profile_import_owner_presence,
   profile_import_account_revisions,
+  profile_import_sync_receipts,
   task_reminder_consumptions,
   goal_reminder_consumptions,
   notification_desktop_sync_receipts,

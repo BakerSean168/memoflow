@@ -58,3 +58,22 @@ model ProfileImportArchiveChunk {
   @@id([archiveId, index])
   @@map("profile_import_archive_chunks")
 }
+
+
+/// Server-authored sync acceptance. Reads through the same replication stream
+/// as the business rows; an HTTP response is not a replicated readback.
+model ProfileImportSyncReceipt {
+  id               String @id
+  identityId       String @map("identity_id")
+  protocolVersion  Int    @map("protocol_version")
+  batchId          String @map("batch_id")
+  sourceDigest     String @map("source_digest")
+  operationsDigest String @map("operations_digest")
+  expectedRevision BigInt @map("expected_revision")
+  acceptedRevision BigInt @map("accepted_revision")
+  operationCount   Int    @map("operation_count")
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, batchId])
+  @@map("profile_import_sync_receipts")
+}

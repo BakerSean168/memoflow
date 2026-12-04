@@ -23,6 +23,10 @@
  */
 
 import { Router } from 'express';
+import {
+  ProfileImportSyncRequestSchema,
+  PROFILE_IMPORT_SYNC_MAX_BYTES,
+} from '@memoflow/data-portability-contracts';
 import { ResultCode } from '@memoflow/transport-contracts/result';
 import { createLogger } from '@memoflow/utils/logger';
 import type {
@@ -40,6 +44,7 @@ import {
   PowerSyncNotificationEventWriteForbidden,
   type CrudBatchHooks,
 } from './crud-executor.js';
+import { executeConditionalProfileImport, ProfileImportSyncError } from './profile-import-sync.js';
 import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
@@ -64,6 +69,8 @@ export interface ComposePowerSyncApiModuleOptions {
    * 可选的 PowerSync 配置覆盖；默认使用已验证的 env 配置。
    */
   readonly config?: PowerSyncRuntimeConfig;
+  /** Only an isolated host configures this while Profile import is release-gated. */
+  readonly allowConditionalProfileImport?: (identityId: string) => boolean | Promise<boolean>;
   readonly onTaskReminderConsumption?: CrudBatchHooks['onTaskReminderConsumption'];
   readonly onGoalReminderConsumption?: CrudBatchHooks['onGoalReminderConsumption'];
   /** Post-commit dirty-owner hook for Routine WallClock schedule convergence. */
@@ -239,7 +246,39 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
             return res.status(401).json(responseBuilder.unauthorized('未授权，请登录'));
           }
 
-          const { transactions } = authenticatedReq.body;
+          const payload = authenticatedReq.body;
+          if (payload && Object.prototype.hasOwnProperty.call(payload, 'profileImport')) {
+            // Unsupported or malformed conditional uploads must not fall
+            // through to ordinary partial CRUD, even when the switch is off.
+            if (!(await options.allowConditionalProfileImport?.(identityId))) {
+              return res
+                .status(403)
+                .json(
+                  responseBuilder.error(
+                    ResultCode.FORBIDDEN,
+                    'Conditional Profile import is not enabled',
+                  ),
+                );
+            }
+            if (
+              Buffer.byteLength(JSON.stringify(payload), 'utf8') > PROFILE_IMPORT_SYNC_MAX_BYTES
+            ) {
+              return res
+                .status(413)
+                .json(
+                  responseBuilder.badRequest('Conditional Profile import sync batch is too large'),
+                );
+            }
+            const parsed = ProfileImportSyncRequestSchema.safeParse(payload);
+            if (!parsed.success)
+              return res
+                .status(400)
+                .json(responseBuilder.badRequest('Invalid conditional Profile import batch'));
+            const receipt = await executeConditionalProfileImport(db, identityId, parsed.data);
+            return res.json(responseBuilder.success({ profileImportReceipt: receipt }));
+          }
+
+          const { transactions } = payload ?? {};
 
           if (!transactions || !Array.isArray(transactions)) {
             return res
@@ -254,6 +293,19 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
           });
           return res.json(responseBuilder.success(result));
         } catch (error) {
+          if (error instanceof ProfileImportSyncError) {
+            const invalid = error.code === 'INVALID_IMPORT_SYNC';
+            return res
+              .status(invalid ? 400 : 409)
+              .json(
+                responseBuilder.error(
+                  invalid ? ResultCode.VALIDATION_ERROR : ResultCode.CONFLICT,
+                  error.message,
+                  undefined,
+                  { code: error.code },
+                ),
+              );
+          }
           if (error instanceof PowerSyncNotificationEventWriteForbidden) {
             return res.status(403).json(responseBuilder.error(ResultCode.FORBIDDEN, error.message));
           }

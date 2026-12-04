@@ -106,6 +106,7 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
     ('public.profile_import_archives', NULL),
     ('public.profile_import_archive_chunks', NULL),
     ('public.profile_import_owner_presence', NULL),
+    ('public.profile_import_sync_receipts', NULL),
     ('public.reliable_outbox_messages', NULL),
     ('public.reliable_inbox_receipts', NULL),
     ('public.reliable_projection_cursors', NULL),

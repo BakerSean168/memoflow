@@ -8,6 +8,7 @@ streams:
     auto_subscribe: true
     priority: 1
     queries:
+      - SELECT * FROM profile_import_sync_receipts WHERE identity_id = auth.user_id()
       - SELECT id, revision, coverage_version FROM profile_import_account_revisions WHERE id = auth.user_id()
       - SELECT id, identity_id, owner, coverage_version, present FROM profile_import_owner_presence WHERE identity_id = auth.user_id()
       - SELECT * FROM user_preference_records WHERE identity_id = auth.user_id()

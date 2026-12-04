@@ -25,6 +25,7 @@ model Account {
   externalAgentAuditEvents         ExternalAgentAuditEvent[]
   goals                           Goal[]
   profileImportOperations         ProfileImportOperation[]
+  profileImportSyncReceipts       ProfileImportSyncReceipt[]
   profileImportArchives           ProfileImportArchive[]
   labels                          Label[]
   goalLabels                      GoalLabel[]

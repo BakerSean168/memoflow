@@ -135,6 +135,7 @@ function createUplinkApp(
   onGoalReminderConsumption?: Parameters<
     typeof composePowerSyncApiModule
   >[0]['onGoalReminderConsumption'],
+  allowConditionalProfileImport?: boolean,
 ): Express {
   const app = express();
   app.use(express.json());
@@ -144,6 +145,7 @@ function createUplinkApp(
     db: prisma as unknown as DatabaseClient,
     onTaskReminderConsumption,
     onGoalReminderConsumption,
+    allowConditionalProfileImport: () => allowConditionalProfileImport === true,
   }).register({
     app,
     router,
@@ -753,33 +755,38 @@ it('cuts over Goal independently while retiring a claimed legacy fire and fencin
   await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
 });
 
-it('advances the same account revision for MCP, sync, and background writes; rolls back atomically', async () => {
-  const { identityId, call } = await createFixture();
-  const other = String(IdentityId.generate());
-  await seedAccount({ id: other });
-  const migration = new URL(
-    '../../../../../packages/database/prisma/migrations/profile-import-account-revision.sql',
-    import.meta.url,
-  );
-  const backfill = async () => {
-    const client = new Client({ connectionString: getTestDatabaseUrl() });
-    await client.connect();
-    try {
-      await client.query(await readFile(migration, 'utf8'));
-    } finally {
-      await client.end();
-    }
-  };
-  const revision = (owner = identityId) =>
-    prisma.$transaction((tx) => lockProfileImportAccountRevision(tx, owner));
+const migration = new URL(
+  '../../../../../packages/database/prisma/migrations/profile-import-account-revision.sql',
+  import.meta.url,
+);
+async function backfill() {
+  const client = new Client({ connectionString: getTestDatabaseUrl() });
+  await client.connect();
+  try {
+    await client.query(await readFile(migration, 'utf8'));
+  } finally {
+    await client.end();
+  }
+}
 
-  expect(await revision()).toBeNull();
+async function prepareRevisionFixture() {
   await prisma.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS mastra');
   for (const table of ['mastra_threads', 'mastra_messages', 'mastra_workflow_snapshot'])
     await prisma.$executeRawUnsafe(
       `CREATE TABLE IF NOT EXISTS mastra.${table} (id text PRIMARY KEY, "resourceId" text)`,
     );
   await backfill();
+}
+
+it('advances the same account revision for MCP, sync, and background writes; rolls back atomically', async () => {
+  const { identityId, call } = await createFixture();
+  const other = String(IdentityId.generate());
+  await seedAccount({ id: other });
+  const revision = (owner = identityId) =>
+    prisma.$transaction((tx) => lockProfileImportAccountRevision(tx, owner));
+
+  expect(await revision()).toBeNull();
+  await prepareRevisionFixture();
   expect(await revision()).toBe('0');
   expect(await revision(other)).toBe('0');
   const laterAccount = String(IdentityId.generate());
@@ -926,4 +933,177 @@ it('advances the same account revision for MCP, sync, and background writes; rol
     release();
     await Promise.allSettled([command, write]);
   }
+});
+
+it('accepts versioned sync as a single insert-only batch, with scoped, durable idempotent receipts', async () => {
+  await prepareRevisionFixture();
+  const { identityId, call } = await createFixture();
+  const other = String(IdentityId.generate());
+  await seedAccount({ id: other });
+  const allowed = createUplinkApp(identityId, undefined, undefined, true);
+  const contextOff = createUplinkApp(identityId);
+  const wrong = createUplinkApp(other, undefined, undefined, true);
+  const current = async () =>
+    (
+      await prisma.profileImportAccountRevision.findUniqueOrThrow({
+        where: { id: identityId },
+      })
+    ).revision.toString();
+  const send = (app: Express, payload: object) =>
+    request(app).put('/api/v1/powersync/crud').send(payload);
+  const put = (type: string, id: string, data: Record<string, unknown>) => ({
+    op: 'PUT',
+    type,
+    id,
+    data,
+  });
+  const goal = (id: string) =>
+    put('goals', id, { name: id, status: 'Planned', version: 1, identity_id: identityId });
+  const input = (batchId: string, expectedRevision: string, ops: ReturnType<typeof put>[]) => ({
+    profileImport: { protocolVersion: 1, batchId, expectedRevision, sourceDigest: 'a'.repeat(64) },
+    transactions: [{ ops }],
+  });
+  const expected = await current();
+  const original = input('portable-batch-1', expected, [
+    goal('batch-goal'),
+    put('labels', 'batch-label', { name: 'Batch Label' }),
+    put('goal_labels', 'batch-edge', { goal_id: 'batch-goal', label_id: 'batch-label' }),
+  ]);
+  await send(contextOff, original).expect(403);
+  await send(allowed, { ...original, profileImport: null }).expect(400);
+  await send(wrong, original).expect(400);
+  expect(await prisma.goal.count()).toBe(0);
+  expect(await prisma.profileImportSyncReceipt.count()).toBe(0);
+
+  const first = await send(allowed, original).expect(200);
+  const receipt = (first.body.data as { profileImportReceipt: Record<string, unknown> })
+    .profileImportReceipt;
+  expect(receipt).toMatchObject({
+    batchId: 'portable-batch-1',
+    expectedRevision: expected,
+    operationCount: 3,
+  });
+  expect(receipt.acceptedRevision).toBe(await current());
+  expect(await prisma.goalLabel.count({ where: { identityId } })).toBe(1);
+  const mcp = await call('goal_create', {
+    idempotencyKey: 'after-import-receipt',
+    goal: { name: 'Unrelated cloud write between retries' },
+  });
+  expect(mcp.result?.isError).toBeUndefined();
+  expect(await current()).not.toBe(receipt.acceptedRevision);
+
+  // Stable operations digest ignores JSON object order and returns the
+  // original acceptance even when a separate writer has advanced the target.
+  const reordered = input('portable-batch-1', expected, [
+    put('goals', 'batch-goal', {
+      identity_id: identityId,
+      version: 1,
+      status: 'Planned',
+      name: 'batch-goal',
+    }),
+    ...original.transactions[0]!.ops.slice(1),
+  ]);
+  expect((await send(allowed, reordered).expect(200)).body.data.profileImportReceipt).toEqual(
+    receipt,
+  );
+  const changed = await send(
+    allowed,
+    input('portable-batch-1', expected, [goal('different-row')]),
+  ).expect(409);
+  expect(changed.body.error.context.code).toBe('IMPORT_REQUEST_CONFLICT');
+  const stale = await send(allowed, input('portable-stale', expected, [goal('stale-row')])).expect(
+    409,
+  );
+  expect(stale.body.error.context.code).toBe('TARGET_CHANGED');
+
+  const beforeFailures = await current();
+  // A natural-key collision after the first two writes must roll everything back.
+  await send(
+    allowed,
+    input('portable-duplicate', beforeFailures, [
+      goal('must-roll-back'),
+      put('labels', 'candidate-label', { name: 'new label' }),
+      put('labels', 'duplicate-label', { name: 'ＢＡＴＣＨ ＬＡＢＥＬ' }),
+    ]),
+  ).expect(409);
+  await send(
+    allowed,
+    input('portable-malformed', beforeFailures, [
+      goal('invalid-second-row'),
+      put('goals', 'invalid-goal', { version: 1 }),
+    ]),
+  ).expect(400);
+  await send(
+    allowed,
+    input('portable-foreign-link', beforeFailures, [
+      goal('invalid-child-link'),
+      put('task_occurrences', 'foreign-child', { plan_id: 'not-in-batch' }),
+    ]),
+  ).expect(400);
+  expect(await current()).toBe(beforeFailures);
+  expect(await prisma.label.findUnique({ where: { id: 'candidate-label' } })).toBeNull();
+  expect(
+    await prisma.goal.findMany({
+      where: {
+        id: {
+          in: [
+            'different-row',
+            'stale-row',
+            'must-roll-back',
+            'invalid-second-row',
+            'invalid-child-link',
+          ],
+        },
+      },
+    }),
+  ).toEqual([]);
+  expect(await prisma.profileImportSyncReceipt.count()).toBe(1);
+
+  const races = await Promise.all([
+    send(allowed, input('concurrent-batch-a', beforeFailures, [goal('competing-a')])),
+    send(allowed, input('concurrent-batch-b', beforeFailures, [goal('competing-b')])),
+  ]);
+  expect(races.map((res) => res.status).sort()).toEqual([200, 409]);
+  expect(await prisma.goal.count({ where: { id: { in: ['competing-a', 'competing-b'] } } })).toBe(
+    1,
+  );
+  expect(await prisma.profileImportSyncReceipt.count()).toBe(2);
+
+  const raceRevision = await current();
+  const [ordinary, conditional] = await Promise.all([
+    call('goal_create', {
+      idempotencyKey: 'mcp-versus-conditional',
+      goal: { name: 'Concurrent MCP' },
+    }),
+    send(
+      allowed,
+      input('portable-mcp-race', raceRevision, [
+        goal('race-root'),
+        put('task_plans', 'race-task', {
+          name: 'Task with canonical schedule',
+          status: 'Active',
+          version: 1,
+          schedule: JSON.stringify({
+            kind: 'OneTime',
+            date: '2026-12-05',
+            timing: { kind: 'AllDay' },
+          }),
+        }),
+        put('schedules', 'race-calendar', {
+          title: 'Calendar entry',
+          range_kind: 'AllDay',
+          all_day_start: '2026-12-05',
+        }),
+      ]),
+    ),
+  ]);
+  expect(ordinary.result?.isError).toBeUndefined();
+  expect([200, 409]).toContain(conditional.status);
+  const accepted = conditional.status === 200;
+  expect(Boolean(await prisma.goal.findUnique({ where: { id: 'race-root' } }))).toBe(accepted);
+  expect(Boolean(await prisma.taskPlan.findUnique({ where: { id: 'race-task' } }))).toBe(accepted);
+  expect(Boolean(await prisma.schedule.findUnique({ where: { id: 'race-calendar' } }))).toBe(
+    accepted,
+  );
+  expect(await prisma.profileImportSyncReceipt.count()).toBe(accepted ? 3 : 2);
 });
