@@ -170,6 +170,11 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       action: 'Completed' as const,
       actedAt: asInstant(2000),
     };
+    for (const protocolVersion of ['local-v1', 'local-v3', '', null, 2]) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, protocolVersion } }),
+      ).rejects.toThrow('Unsupported Routine interaction protocol version');
+    }
     for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch'] as const) {
       await expect(
         store.applyInteraction({ ...input, metadata: { ...metadata, [field]: undefined } }),

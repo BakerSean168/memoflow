@@ -405,6 +405,12 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     nonEmpty(input.routineId, 'routineId');
     nonEmpty(input.occurrenceKey, 'occurrenceKey');
     const idempotencyKey = nonEmpty(input.idempotencyKey, 'idempotencyKey');
+    if (
+      input.metadata?.protocolVersion !== undefined &&
+      input.metadata.protocolVersion !== 'local-v2'
+    ) {
+      throw new TypeError('Unsupported Routine interaction protocol version');
+    }
     if (input.metadata?.protocolVersion === 'local-v2') {
       for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch']) {
         const value = input.metadata[field];
