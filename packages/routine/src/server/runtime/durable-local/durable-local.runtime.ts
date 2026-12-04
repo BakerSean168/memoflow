@@ -435,6 +435,7 @@ export function createDurableLocalRoutineRuntime(
         for (const occurrence of registration.occurrences) {
           if (occurrence.resolutionState !== 'Open' || occurrence.becameDueAt <= nowMs) continue;
           if (deferredOpenOccurrences.has(occurrence.occurrenceKey)) continue;
+          if (emittedPresentationKeys.has(occurrence.occurrenceKey)) continue;
           deferredOpenOccurrences.set(occurrence.occurrenceKey, {
             laneKey: key,
             occurrenceKey: occurrence.occurrenceKey,
