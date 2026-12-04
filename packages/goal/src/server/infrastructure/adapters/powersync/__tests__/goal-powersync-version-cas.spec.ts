@@ -4,9 +4,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoalVersionConflictError } from '../../../../domain';
 import { GoalPowerSyncRepository } from '../goal-powersync.repository';
+
+import { createTimeContext } from '@memoflow/time';
+import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
+import { createGoalLocalReminderPowerSync } from '../../../goal-local-reminder.powersync';
 
 /**
  * Regression for #707.
@@ -53,6 +57,78 @@ async function loadGoal(): Promise<
 }
 
 describe('GoalPowerSyncRepository optimistic locking (real PowerSync view)', () => {
+  it('uses the shared durable reminder ledger for recovery, completion and clock rollback', async () => {
+    const cutoverAt = Date.parse('2030-02-01T00:00:00Z');
+    const due = cutoverAt + 7_200_000;
+    const notification = vi.fn<DesktopLocalNotificationPort['enqueueNotificationRequested']>();
+    notification.mockImplementation(async (input, options) => {
+      const tx = options?.txClient as Pick<typeof db, 'execute'>;
+      await tx.execute(
+        'INSERT INTO routine_local_notification_requested_outbox (id, identity_id, idempotency_key, status) VALUES (?, ?, ?, ?)',
+        [input.operationId, input.envelope.identityId, input.envelope.idempotencyKey, 'pending'],
+      );
+      return {} as never;
+    });
+    const revoke = vi.fn<DesktopLocalNotificationPort['revoke']>().mockResolvedValue('goal-fact');
+    const onWithdrawn = vi.fn();
+    let active = false;
+    const open = () =>
+      createGoalLocalReminderPowerSync(db, {
+        identityId,
+        cutoverAt,
+        isActive: () => active,
+        userTimeContextPort: {
+          getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+        },
+        notifications: { enqueueNotificationRequested: notification, revoke },
+        onWithdrawn,
+      });
+    const triggers = [cutoverAt - 1, cutoverAt + 3_600_000, due].map((value) => ({
+      value,
+      type: 'AbsoluteAt',
+      enabled: true,
+    }));
+    await db.execute('UPDATE goals SET reminder_config = ? WHERE id = ?', [
+      JSON.stringify({ enabled: true, triggers }),
+      goalId,
+    ]);
+    expect(await open().sweep(cutoverAt)).toBeNull();
+    expect(await db.getAll('SELECT id FROM goal_local_reminder_cutovers')).toEqual([]);
+    active = true;
+    expect(await open().sweep(cutoverAt)).toBe(cutoverAt + 3_600_000);
+    expect(notification).not.toHaveBeenCalled();
+    await open().sweep(due + 1); // restart after sleep misses two; consume only the newest
+    await open().sweep(cutoverAt); // wall clock rollback
+    await open().sweep(due + 2);
+    expect(notification).toHaveBeenCalledOnce();
+    const input = notification.mock.calls[0]![0];
+    const key = input.envelope.idempotencyKey;
+    expect(input.envelope.relatedEntity).toEqual({ type: 'Goal', id: goalId });
+    expect(input.envelope.suggestedChannels).toEqual(['InApp', 'Desktop']);
+    expect(
+      await db.getAll('SELECT state, due_at FROM goal_local_reminder_plans ORDER BY due_at'),
+    ).toEqual([
+      { state: 'superseded', due_at: cutoverAt + 3_600_000 },
+      { state: 'consumed', due_at: due },
+    ]);
+    expect(await open().allowsNotification(identityId, key)).toBe(true);
+    expect(await open().allowsNotification('another-identity', key)).toBe(false);
+    await db.execute("UPDATE goals SET status = 'Completed', completed_at = ? WHERE id = ?", [
+      new Date(due + 2).toISOString(),
+      goalId,
+    ]);
+    expect(await open().allowsNotification(identityId, key)).toBe(false);
+    await open().sweep(due + 3);
+    expect(revoke).toHaveBeenCalledOnce();
+    expect(onWithdrawn).toHaveBeenCalledWith('goal-fact');
+    await db.execute("UPDATE goals SET status = 'InProgress', completed_at = NULL WHERE id = ?", [
+      goalId,
+    ]);
+    await open().sweep(due + 4);
+    expect(notification).toHaveBeenCalledOnce();
+    expect(await db.getAll('SELECT id FROM task_local_reminder_plans')).toEqual([]);
+  });
+
   it('updates a goal when the expected version still matches', async () => {
     const repository = new GoalPowerSyncRepository(db);
     const goal = await loadGoal();

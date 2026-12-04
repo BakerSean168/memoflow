@@ -20,6 +20,8 @@ describe('PowerSyncAppSchema', () => {
       'routine_agent_mutation_receipts',
       'task_local_reminder_plans',
       'task_local_reminder_cutovers',
+      'goal_local_reminder_plans',
+      'goal_local_reminder_cutovers',
     ] as const) {
       const table = PowerSyncAppSchema.tables.find((candidate) => candidate.name === name);
       expect(table, name).toBeDefined();

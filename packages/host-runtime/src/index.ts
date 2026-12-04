@@ -23,3 +23,9 @@ export type {
   AppEventRegistryExtensions,
   AppRpcRegistryExtensions,
 } from './shared/protocol';
+
+export {
+  createDesktopDurableReminderParticipant,
+  type DesktopDurableReminderConfig,
+  type DurableReminderIntent,
+} from './desktop-durable-reminder';
