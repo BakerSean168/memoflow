@@ -64,7 +64,7 @@ function createSource(
 
 describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
   it.each([
-    ['2026-03-07', '2026-03-08T14:00:00Z', '2026-03-08T13:30:00Z'],
+    ['2027-03-13', '2027-03-14T14:00:00Z', '2027-03-14T13:30:00Z'],
     ['2026-10-31', '2026-11-01T15:00:00Z', '2026-11-01T14:30:00Z'],
   ])(
     'keeps latest missed WallClock and stable keys across DST from %s',
@@ -73,6 +73,7 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
         createReader({
           snapshot: {
             definition: buildFixtureFRoutine({
+              activatedAt: new Date(startDate),
               trigger: createWallClockTrigger({
                 localTime: '09:30',
                 timeZone: 'America/New_York',
