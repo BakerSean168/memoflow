@@ -32,7 +32,16 @@ import { type PowerSyncSharedOutboxRow } from './power-sync-notification-reliabl
 export class NotificationRequestedPowerSyncWriterAdapter implements NotificationRequestedWriterPort {
   private tableInitialized = false;
 
-  constructor(private readonly db: IElectronDatabase) {}
+  constructor(
+    private readonly db: IElectronDatabase,
+    private readonly scope: 'shared' | 'routine-local' = 'shared',
+  ) {}
+
+  private get table(): string {
+    return this.scope === 'routine-local'
+      ? 'routine_local_notification_requested_outbox'
+      : 'outbox_messages';
+  }
 
   private async ensureTablesExist(
     client: IElectronDatabaseTransaction = this.db,
@@ -40,7 +49,7 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
   ): Promise<void> {
     if (cacheResult && this.tableInitialized) return;
     await client.execute(`
-      CREATE TABLE IF NOT EXISTS outbox_messages (
+      CREATE TABLE IF NOT EXISTS ${this.table} (
         id TEXT PRIMARY KEY,
         aggregate_type TEXT NOT NULL DEFAULT 'shared',
         aggregate_id TEXT NOT NULL DEFAULT 'shared',
@@ -66,9 +75,11 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
       );
     `);
     await client.execute(
-      `CREATE INDEX IF NOT EXISTS idx_om_message_type ON outbox_messages(message_type);`,
+      `CREATE INDEX IF NOT EXISTS idx_${this.table}_message_type ON ${this.table}(message_type);`,
     );
-    await client.execute(`CREATE INDEX IF NOT EXISTS idx_om_status ON outbox_messages(status);`);
+    await client.execute(
+      `CREATE INDEX IF NOT EXISTS idx_${this.table}_status ON ${this.table}(status);`,
+    );
     if (cacheResult) this.tableInitialized = true;
   }
 
@@ -77,7 +88,7 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
     id: string,
   ): Promise<PowerSyncSharedOutboxRow | null> {
     return client.getOptional<PowerSyncSharedOutboxRow>(
-      `SELECT * FROM outbox_messages WHERE id = ? LIMIT 1`,
+      `SELECT * FROM ${this.table} WHERE id = ? LIMIT 1`,
       [id],
     );
   }
@@ -87,7 +98,7 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
     idempotencyKey: string,
   ): Promise<PowerSyncSharedOutboxRow | null> {
     return client.getOptional<PowerSyncSharedOutboxRow>(
-      `SELECT * FROM outbox_messages WHERE idempotency_key = ? LIMIT 1`,
+      `SELECT * FROM ${this.table} WHERE idempotency_key = ? LIMIT 1`,
       [idempotencyKey],
     );
   }
@@ -142,6 +153,9 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
     options?: { txClient?: unknown },
   ): Promise<BusinessOperationReceipt> {
     const validated = NotificationRequestedOutboxInputSchema.parse(input);
+    if (this.scope === 'routine-local' && validated.envelope.source !== 'routine-local') {
+      throw new TypeError('Routine-local notification storage requires a routine-local source.');
+    }
     const txClient = options?.txClient;
     if (
       txClient !== undefined &&
@@ -185,7 +199,7 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
 
     try {
       await client.execute(
-        `INSERT INTO outbox_messages (
+        `INSERT INTO ${this.table} (
           id, aggregate_type, aggregate_id, message_type, payload_json,
           status, attempts, identity_id, idempotency_key, created_at,
           updated_at, correlation_id, causation_id, schema_version
