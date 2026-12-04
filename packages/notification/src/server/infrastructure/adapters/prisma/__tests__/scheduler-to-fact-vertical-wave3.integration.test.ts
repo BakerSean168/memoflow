@@ -9,7 +9,11 @@ import {
   type SchedulingOwner,
 } from '@memoflow/schedule-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
-import { NotificationCategory, NotificationType } from '@memoflow/notification-contracts';
+import {
+  NotificationCategory,
+  NotificationType,
+  type NotificationRequested,
+} from '@memoflow/notification-contracts';
 import {
   ReminderTimeUnit,
   TaskOccurrenceStatus,
@@ -46,6 +50,11 @@ import {
 } from '@memoflow/routine/schedule-execution/routine';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { ROUTINE_SCHEDULING_OWNER_TYPE } from '@memoflow/routine/schedule-projection/routine';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import {
+  createRoutineOccurrenceNotificationWriter,
+  isRetiredRoutineReminderRequest,
+} from '@memoflow/routine/server';
 import { createScheduleOrchestrationModule } from '@memoflow/schedule-orchestration';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createGoalPrismaScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
@@ -130,7 +139,12 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     }
   });
 
-  function buildNotificationRuntime() {
+  function buildNotificationRuntime(options?: {
+    runRequestedMaterialization?: (
+      envelope: NotificationRequested,
+      materialize: () => Promise<void>,
+    ) => Promise<void>;
+  }) {
     return createNotificationRuntimeContribution({
       userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
       environment: 'test',
@@ -140,6 +154,9 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
       closureChecker: async () => false,
       reliableAdapter: reliableAdapter as NotificationReliableOperationPort,
       deliverer: new RealInAppChannelDeliverer(notificationRepo),
+      ...(options?.runRequestedMaterialization
+        ? { runRequestedMaterialization: options.runRequestedMaterialization }
+        : {}),
     });
   }
 
@@ -570,6 +587,48 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
       await prisma.outboxMessage.count({ where: { messageType: 'notification.requested' } }),
     ).toBe(0);
     expect(await prisma.notification.count({ where: { identityId } })).toBe(0);
+  });
+
+  it('I: retires a queued legacy Routine request without a cloud Fact', async () => {
+    await seedRoutineDefinition();
+    const routineId = FIXTURE_F.routineId;
+    const occurrenceKey = `routine:${routineId}:oc:${FIXTURE_F.firstOccurrenceAt}`;
+    const routineWriter = createRoutineOccurrenceNotificationWriter(writer);
+    await routineWriter.enqueueRoutineOccurrenceRequested({
+      identityId,
+      routineId,
+      occurrenceKey,
+      scheduledFor: FIXTURE_F.firstOccurrenceAt,
+      sourceRevision: FIXTURE_F.version,
+      routineName: '晚间熄灯',
+      routineDescription: '屋内灯光关闭，进入休息时间。',
+    });
+    const shared = await prisma.outboxMessage.findFirstOrThrow({
+      where: { messageType: 'notification.requested' },
+    });
+
+    // The API host applies the retirement fence before any owner cutover fence;
+    // a queued pre-retirement Routine request is consumed without a Fact.
+    const runtime = buildNotificationRuntime({
+      runRequestedMaterialization: (envelope, materialize) =>
+        isRetiredRoutineReminderRequest(envelope) ? Promise.resolve() : materialize(),
+    });
+    await runtime.tick();
+    await runtime.tick();
+
+    expect(await prisma.notification.count({ where: { identityId } })).toBe(0);
+    expect(await prisma.notificationDispatchOutbox.count({ where: { identityId } })).toBe(0);
+    expect(await prisma.outboxMessage.findUnique({ where: { id: shared.id } })).toMatchObject({
+      status: 'succeeded',
+    });
+
+    // The fence is Routine-only: a Task envelope still reaches its owner lane.
+    expect(
+      isRetiredRoutineReminderRequest({
+        source: 'routine',
+        workflowKey: 'task.reminder',
+      } as NotificationRequested),
+    ).toBe(false);
   });
 });
 

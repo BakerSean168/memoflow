@@ -95,7 +95,10 @@ import {
   PrismaAccountClosureOperationRepository,
   createCloudAccountProvisioner,
 } from '@memoflow/account';
-import { RoutineAccountClosedConsumer } from '@memoflow/routine/server';
+import {
+  isRetiredRoutineReminderRequest,
+  RoutineAccountClosedConsumer,
+} from '@memoflow/routine/server';
 import { registerRoutineNotificationOwnerCommands } from '@memoflow/routine';
 import { NotificationAccountClosedConsumer } from '@memoflow/notification/server';
 import { RepositoryAccountClosedConsumer } from '@memoflow/repository/server';
@@ -270,10 +273,14 @@ async function bootstrap(): Promise<void> {
   const taskReminderFence = createTaskReminderCloudFence(prisma);
   const goalReminderFence = createGoalReminderCloudFence(prisma);
   const notificationApiModule = composeNotification({
-    runRequestedMaterialization: (envelope, materialize) =>
-      taskReminderFence.runRequestedMaterialization(envelope, () =>
+    runRequestedMaterialization: (envelope, materialize) => {
+      // Routine reminders are desktop-local; queued legacy Routine requests are
+      // retired instead of becoming cloud Facts. Task and Goal keep their fences.
+      if (isRetiredRoutineReminderRequest(envelope)) return Promise.resolve();
+      return taskReminderFence.runRequestedMaterialization(envelope, () =>
         goalReminderFence.runRequestedMaterialization(envelope, materialize),
-      ),
+      );
+    },
     db: prisma,
     closureChecker: accountActiveChecker,
     userTimeContextPort: settingApiModule.userTimeContextPort,

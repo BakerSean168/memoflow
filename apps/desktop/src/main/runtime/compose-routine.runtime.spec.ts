@@ -1227,7 +1227,12 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
   });
 
   it('recovers two legacy routines whose exact terminal keys blocked regeneration', async () => {
-    for (const routineId of ['routine-legacy-a', 'routine-legacy-b']) {
+    // The two production routines named by the design (§6) are replicated with
+    // their real ids; no production database is read or modified.
+    for (const routineId of [
+      '23dfbd80-761f-487a-9663-bcaf6105cf56',
+      '91eddc89-c9ca-409f-a2b8-4c548071704c',
+    ]) {
       vi.clearAllMocks();
       const clock = { now: T0 };
       const routineTrigger = elapsed();
