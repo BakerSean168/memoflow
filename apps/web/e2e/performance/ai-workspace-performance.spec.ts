@@ -77,7 +77,11 @@ function webAiUnavailable(page: Page) {
 
 test.describe('AI workspace performance', () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    await bootstrapFreshAiWorkspace(page, testInfo.title.includes('Web AI unavailable'));
+    await bootstrapFreshAiWorkspace(
+      page,
+      testInfo.title.includes('Web AI unavailable') ||
+        testInfo.title.includes('First Contentful Paint'),
+    );
   });
 
   test('[P0] renders Web AI unavailable after navigation', async ({ page }) => {
@@ -95,6 +99,8 @@ test.describe('AI workspace performance', () => {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT_CONFIG.NAVIGATION,
     });
+
+    await expect(webAiUnavailable(page)).toBeVisible();
 
     const fcp = await page.evaluate(() => {
       return new Promise<number>((resolve, reject) => {
