@@ -733,6 +733,19 @@ const desktop_delivery_acks = new Table(
   { localOnly: true },
 );
 
+const routine_local_desktop_delivery_acks = new Table(
+  {
+    idempotency_key: column.text,
+    status: column.text,
+    ack_id: column.text,
+    payload_json: column.text,
+    error: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  { localOnly: true },
+);
+
 /**
  * Local-only durable operation receipts for Goal mutations (completion / archive).
  * Persisted in SQLite to guarantee idempotency across process restarts.
@@ -1199,6 +1212,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_delivery_decisions,
   notification_dispatch_outbox,
   desktop_delivery_acks,
+  routine_local_desktop_delivery_acks,
   notification_interactions,
   notification_preferences,
   // AI

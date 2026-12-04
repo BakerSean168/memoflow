@@ -135,10 +135,23 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
   private readonly memoryStore = new MemoryDesktopTransportAckStore();
   private tableInitialized = false;
 
-  constructor(private readonly db: IElectronDatabase) {}
+  constructor(
+    private readonly db: IElectronDatabase,
+    private readonly scope: 'shared' | 'routine-local' = 'shared',
+  ) {}
+
+  private get ackTable(): string {
+    return this.scope === 'routine-local'
+      ? 'routine_local_desktop_delivery_acks'
+      : 'desktop_delivery_acks';
+  }
 
   private async ensureTable(): Promise<void> {
     if (this.tableInitialized) return;
+    if (this.scope === 'routine-local') {
+      this.tableInitialized = true;
+      return;
+    }
     try {
       await this.db.execute(`
         CREATE TABLE IF NOT EXISTS desktop_delivery_acks (
@@ -175,7 +188,7 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
         updated_at: string;
       }>(
         `SELECT idempotency_key, status, ack_id, payload_json, error, created_at, updated_at
-         FROM desktop_delivery_acks
+         FROM ${this.ackTable}
          WHERE idempotency_key = ?
          LIMIT 1`,
         [idempotencyKey],
@@ -213,12 +226,12 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
     const nowIso = new Date().toISOString();
     await this.db.writeTransaction(async (tx) => {
       const existing = await tx.getOptional(
-        `SELECT id FROM desktop_delivery_acks WHERE idempotency_key = ? LIMIT 1`,
+        `SELECT id FROM ${this.ackTable} WHERE idempotency_key = ? LIMIT 1`,
         [idempotencyKey],
       );
       if (existing) {
         await tx.execute(
-          `UPDATE desktop_delivery_acks SET
+          `UPDATE ${this.ackTable} SET
              status = ?, ack_id = ?, payload_json = COALESCE(?, payload_json),
              error = ?, updated_at = ?
            WHERE idempotency_key = ?`,
@@ -233,7 +246,7 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
         );
       } else {
         await tx.execute(
-          `INSERT INTO desktop_delivery_acks
+          `INSERT INTO ${this.ackTable}
              (id, idempotency_key, status, ack_id, payload_json, error, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
@@ -251,7 +264,7 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
       const saved = await tx.getOptional<{
         status: string;
         ack_id: string | null;
-      }>(`SELECT status, ack_id FROM desktop_delivery_acks WHERE idempotency_key = ? LIMIT 1`, [
+      }>(`SELECT status, ack_id FROM ${this.ackTable} WHERE idempotency_key = ? LIMIT 1`, [
         idempotencyKey,
       ]);
       if (!saved || saved.status !== record.status || saved.ack_id !== (record.ackId ?? null)) {
