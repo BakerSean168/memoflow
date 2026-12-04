@@ -142,6 +142,10 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
         triggerKind: 'ActiveUsage',
         becameDueAt: asInstant(1000),
       });
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...input.metadata, dueAt: 999 } }),
+      ).rejects.toThrow('context does not match persisted occurrence');
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
       await store.applyInteraction(input);
       expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(1);
     } finally {

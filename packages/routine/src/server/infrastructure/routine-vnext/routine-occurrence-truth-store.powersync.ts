@@ -460,6 +460,10 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           [input.routineId, input.identityId],
         );
         if (!definition) throw new Error('Routine definition is unavailable for this identity');
+        const context = await requireOccurrenceRow(tx, input);
+        if (new Date(context.became_due_at).getTime() !== input.metadata.dueAt) {
+          throw new Error('Routine local interaction context does not match persisted occurrence');
+        }
       }
       const replay = await tx.getOptional<RoutineInteractionRow>(
         `SELECT id, idempotency_key, identity_id, routine_id, occurrence_key, action,
