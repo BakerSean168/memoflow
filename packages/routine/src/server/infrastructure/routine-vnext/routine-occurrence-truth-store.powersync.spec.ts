@@ -135,6 +135,10 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
         );
         expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
       }
+      await expect(store.applyInteraction(input)).rejects.toThrow(
+        'requires trusted persisted occurrence context',
+      );
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
       await store.ensureOpenOccurrence({
         identityId: input.identityId,
         routineId: input.routineId,
