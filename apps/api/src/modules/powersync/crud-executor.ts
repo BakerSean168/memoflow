@@ -56,6 +56,8 @@ const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
   notification_preferences: ['identityId'],
   routine_preferences: ['identityId'],
   routine_interactions: ['identityId', 'idempotencyKey'],
+  routine_local_occurrences: ['identityId', 'routineId', 'occurrenceKey', 'scheduleRevision'],
+  routine_local_runtime_state: ['identityId', 'deviceId', 'routineId'],
 };
 
 function buildPutRecord(

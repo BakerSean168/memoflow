@@ -454,46 +454,40 @@ const routine_profile_memberships = new Table(
   { trackPrevious: { columns: ['profile_id', 'routine_id'] } },
 );
 
-const routine_local_occurrences = new Table(
-  {
-    identity_id: column.text,
-    device_id: column.text,
-    routine_id: column.text,
-    occurrence_key: column.text,
-    scheduled_for: column.text,
-    source_revision: column.text,
-    trigger_kind: column.text,
-    became_due_at: column.text,
-    resolution_state: column.text,
-    resolved_at: column.text,
-    resolution_kind: column.text,
-    resolution_reason: column.text,
-    schedule_revision: column.text,
-    authority_epoch: column.text,
-    origin: column.text,
-    notification_enqueue_state: column.text,
-    created_at: column.text,
-    updated_at: column.text,
-  },
-  { localOnly: true },
-);
+const routine_local_occurrences = new Table({
+  identity_id: column.text,
+  device_id: column.text,
+  routine_id: column.text,
+  occurrence_key: column.text,
+  scheduled_for: column.text,
+  source_revision: column.text,
+  trigger_kind: column.text,
+  became_due_at: column.text,
+  resolution_state: column.text,
+  resolved_at: column.text,
+  resolution_kind: column.text,
+  resolution_reason: column.text,
+  schedule_revision: column.text,
+  authority_epoch: column.text,
+  origin: column.text,
+  notification_enqueue_state: column.text,
+  created_at: column.text,
+  updated_at: column.text,
+});
 
-const routine_local_runtime_state = new Table(
-  {
-    identity_id: column.text,
-    device_id: column.text,
-    routine_id: column.text,
-    schedule_revision: column.text,
-    authority_epoch: column.text,
-    cursor_json: column.text,
-    accumulated_state_json: column.text,
-    cutover_marker_json: column.text,
-    notification_recovery_cursor: column.text,
-    projection_recovery_cursor: column.text,
-    updated_at: column.text,
-  },
-  { localOnly: true },
-);
+const routine_local_runtime_state = new Table({
+  identity_id: column.text,
+  device_id: column.text,
+  routine_id: column.text,
+  schedule_revision: column.text,
+  authority_epoch: column.text,
+  cursor_json: column.text,
+  accumulated_state_json: column.text,
+  cutover_marker_json: column.text,
+  notification_recovery_cursor: column.text,
+  projection_recovery_cursor: column.text,
+  updated_at: column.text,
+});
 
 const routine_occurrences = new Table({
   identity_id: column.text,

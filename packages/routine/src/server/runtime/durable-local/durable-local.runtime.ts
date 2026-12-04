@@ -112,6 +112,14 @@ interface WallClockScan {
   from: number;
 }
 
+interface DeferredOpenOccurrence {
+  readonly laneKey: string;
+  readonly occurrenceKey: string;
+  readonly triggerKind: 'WallClock' | 'Elapsed';
+  readonly dueAt: number;
+  readonly sourceRevision: string | null;
+}
+
 function isBlockedByOverride(override: RoutineTemporaryOverride | null, at: number): boolean {
   if (!override) return false;
   if (at >= Number(override.expiresAt)) return false;
@@ -181,6 +189,14 @@ export function createDurableLocalRoutineRuntime(
   const registrations = new Map<string, DurableLocalRoutineRegistration>();
   const wallClockScans = new Map<string, WallClockScan>();
   const emittedPresentationKeys = new Set<string>();
+  /**
+   * Legacy occurrences that existed before this device took over and were not
+   * yet due at cutover. The retired cloud lane persisted them but could never
+   * deliver them, so they still owe one local reminder when they fall due.
+   * Occurrences that were already due at cutover were presented by the old
+   * lane and are adopted silently (no second reminder).
+   */
+  const deferredOpenOccurrences = new Map<string, DeferredOpenOccurrence>();
   let started = false;
   let timer: ReturnType<typeof globalThis.setInterval> | null = null;
   let tail: Promise<void> = Promise.resolve();
@@ -300,11 +316,45 @@ export function createDurableLocalRoutineRuntime(
     };
   };
 
+  const earliestDeferredDue = (
+    registration: DurableLocalRoutineRegistration,
+    at: number,
+  ): DeferredOpenOccurrence | null => {
+    const lane = laneKey(registration.identityId, registration.routineId);
+    let earliest: DeferredOpenOccurrence | null = null;
+    for (const entry of deferredOpenOccurrences.values()) {
+      if (
+        entry.laneKey !== lane ||
+        entry.dueAt > at ||
+        emittedPresentationKeys.has(entry.occurrenceKey)
+      )
+        continue;
+      if (!earliest || entry.dueAt < earliest.dueAt) earliest = entry;
+    }
+    return earliest;
+  };
+
   const collectDue = (at: number): DurableLocalOccurrenceDue[] => {
     const due: DurableLocalOccurrenceDue[] = [];
     for (const registration of registrations.values()) {
       const atInstant = asInstant(at);
       if (!eligible(registration.gates, atInstant)) continue;
+      const deferred = earliestDeferredDue(registration, at);
+      if (deferred) {
+        emittedPresentationKeys.add(deferred.occurrenceKey);
+        due.push({
+          identityId: registration.identityId,
+          routineId: registration.routineId,
+          routineName: registration.routineName,
+          routineDescription: registration.routineDescription,
+          occurrenceKey: deferred.occurrenceKey,
+          triggerKind: deferred.triggerKind,
+          scheduledFor: deferred.dueAt,
+          dueAt: deferred.dueAt,
+          sourceRevision: deferred.sourceRevision,
+        });
+        continue;
+      }
       const open = openOccurrence(registration);
       const candidate = open
         ? snoozeDue(registration, open, at)
@@ -323,6 +373,7 @@ export function createDurableLocalRoutineRuntime(
       for (const event of collectDue(at)) {
         try {
           await options.onOccurrenceDue(event);
+          deferredOpenOccurrences.delete(event.occurrenceKey);
         } catch (error) {
           // A transient persistence failure must not wedge the lane: drop the
           // presentation marker so the next sweep retries the same occurrence.
@@ -364,6 +415,36 @@ export function createDurableLocalRoutineRuntime(
         const scan = wallClockScans.get(key);
         if (scan && scan.scheduleRevision !== registration.scheduleRevision)
           wallClockScans.delete(key);
+      }
+
+      // Classify legacy not-yet-due Open facts. A fact that was already due
+      // means the retired lane presented it, so it stays a silent pending item;
+      // a future one still owes its local reminder. Refreshes re-run this so a
+      // late sync arrival is classified too, while presented keys are skipped.
+      const nowMs = now();
+      for (const [occurrenceKey, deferred] of deferredOpenOccurrences) {
+        const registration = owned.get(deferred.laneKey);
+        const stillOpen = registration?.occurrences.some(
+          (occurrence) =>
+            occurrence.occurrenceKey === occurrenceKey && occurrence.resolutionState === 'Open',
+        );
+        if (!stillOpen || emittedPresentationKeys.has(occurrenceKey)) {
+          deferredOpenOccurrences.delete(occurrenceKey);
+        }
+      }
+      for (const [key, registration] of owned) {
+        for (const occurrence of registration.occurrences) {
+          if (occurrence.resolutionState !== 'Open' || occurrence.becameDueAt <= nowMs) continue;
+          if (deferredOpenOccurrences.has(occurrence.occurrenceKey)) continue;
+          if (emittedPresentationKeys.has(occurrence.occurrenceKey)) continue;
+          deferredOpenOccurrences.set(occurrence.occurrenceKey, {
+            laneKey: key,
+            occurrenceKey: occurrence.occurrenceKey,
+            triggerKind: occurrence.triggerKind,
+            dueAt: occurrence.becameDueAt,
+            sourceRevision: occurrence.sourceRevision,
+          });
+        }
       }
     },
     advance(at) {

@@ -61,6 +61,7 @@ class RoutineDb implements IElectronDatabase {
   private readonly definitionActivatedAt: string;
   private readonly definitionName: string;
   private readonly definitionDescription: string | null;
+  private readonly routineId: string;
 
   constructor(
     private readonly triggerJson: string,
@@ -70,8 +71,10 @@ class RoutineDb implements IElectronDatabase {
       enabled?: boolean;
       name?: string;
       description?: string | null;
+      routineId?: string;
     } = {},
   ) {
+    this.routineId = options.routineId ?? 'routine-opaque';
     this.definitionActivatedAt = options.activatedAt ?? definitionUpdatedAt;
     this.definitionEnabled = options.enabled ?? true;
     this.definitionName = options.name ?? 'Stand & Move';
@@ -90,7 +93,7 @@ class RoutineDb implements IElectronDatabase {
     if (sql.includes('FROM routine_definitions')) {
       return [
         {
-          id: 'routine-opaque',
+          id: this.routineId,
           identity_id: 'identity-1',
           name: this.definitionName,
           description: this.definitionDescription,
@@ -105,7 +108,7 @@ class RoutineDb implements IElectronDatabase {
     if (sql.includes('FROM routine_profile_memberships')) {
       return [
         {
-          routine_id: 'routine-opaque',
+          routine_id: this.routineId,
           profile_id: 'profile-1',
           membership_enabled: 1,
           profile_enabled: 1,
@@ -146,7 +149,7 @@ class RoutineDb implements IElectronDatabase {
   async getOptional<T>(sql: string, parameters: unknown[] = []): Promise<T | null> {
     if (sql.includes('FROM routine_definitions')) {
       return {
-        id: 'routine-opaque',
+        id: this.routineId,
         identity_id: 'identity-1',
         name: this.definitionName,
         description: this.definitionDescription,
@@ -359,11 +362,11 @@ class RoutineDb implements IElectronDatabase {
     resolutionState: 'Open' | 'Satisfied' | 'Skipped' | 'Expired';
     resolvedAt?: number | null;
   }): void {
-    const key = this.occurrenceKey('identity-1', 'routine-opaque', input.occurrenceKey);
+    const key = this.occurrenceKey('identity-1', this.routineId, input.occurrenceKey);
     this.occurrences.set(key, {
       id: `seed:${input.occurrenceKey}`,
       identity_id: 'identity-1',
-      routine_id: 'routine-opaque',
+      routine_id: this.routineId,
       occurrence_key: input.occurrenceKey,
       scheduled_for: null,
       source_revision: input.sourceRevision,
@@ -376,10 +379,20 @@ class RoutineDb implements IElectronDatabase {
     });
   }
 
+  /** Simulates a terminal fact synced from the retired cloud lane. */
+  markResolved(occurrenceKey: string, state: 'Satisfied' | 'Skipped', resolvedAt: number): void {
+    const row = this.occurrences.get(
+      this.occurrenceKey('identity-1', this.routineId, occurrenceKey),
+    );
+    if (!row) throw new Error(`Unknown occurrence: ${occurrenceKey}`);
+    row.resolution_state = state;
+    row.resolved_at = new Date(resolvedAt).toISOString();
+    row.resolution_kind = state === 'Satisfied' ? 'ExplicitComplete' : 'UserSkipped';
+  }
+
   occurrence(occurrenceKey: string): Record<string, unknown> | null {
     return (
-      this.occurrences.get(this.occurrenceKey('identity-1', 'routine-opaque', occurrenceKey)) ??
-      null
+      this.occurrences.get(this.occurrenceKey('identity-1', this.routineId, occurrenceKey)) ?? null
     );
   }
 
@@ -522,6 +535,7 @@ function createDurableComposition(options: {
   readonly activatedAt?: number;
   readonly enabled?: boolean;
   readonly compensationIntervalMs?: number;
+  readonly routineId?: string;
 }) {
   const activatedAt = options.activatedAt ?? options.clock.now;
   const definitionUpdatedAt = new Date(activatedAt).toISOString();
@@ -530,6 +544,7 @@ function createDurableComposition(options: {
     new RoutineDb(JSON.stringify(options.routineTrigger), definitionUpdatedAt, {
       activatedAt: definitionUpdatedAt,
       enabled: options.enabled ?? true,
+      routineId: options.routineId,
     });
   const composed = composeRoutine({
     db,
@@ -966,6 +981,132 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(restarted.db.occurrenceCount()).toBe(1);
     expect(restarted.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('adopts a legacy Open occurrence during cutover without a second business item or reminder', async () => {
+    const clock = { now: T0 };
+    const trigger = elapsed();
+    const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
+      activatedAt: new Date(T0).toISOString(),
+    });
+    db.seedOccurrence({
+      occurrenceKey: 'legacy:open',
+      triggerKind: 'Elapsed',
+      sourceRevision: '1',
+      becameDueAt: T0,
+      resolutionState: 'Open',
+    });
+
+    const { composed } = createDurableComposition({
+      clock,
+      routineTrigger: trigger,
+      activatedAt: T0,
+      db,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 5_000;
+    await composed.durableLocalRuntime!.advance();
+
+    // The legacy Open is adopted as the single pending item; the local lane
+    // must not generate a second occurrence nor re-notify the cloud-created one.
+    expect(db.occurrenceCount()).toBe(1);
+    expect(db.occurrence('legacy:open')).toMatchObject({ resolution_state: 'Open' });
+    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+  });
+
+  it('presents a not-yet-due legacy occurrence once it falls due instead of dropping it', async () => {
+    const clock = { now: T0 };
+    const wallClock = createWallClockTrigger({
+      localTime: '09:00',
+      timeZone: 'UTC',
+      recurrence: { startDate: '2026-09-14', frequency: 'daily', interval: 1 },
+    });
+    const firstDue = Date.parse('2026-09-17T09:00:00.000Z');
+    const db = new RoutineDb(JSON.stringify(wallClock), new Date(T0).toISOString(), {
+      activatedAt: new Date(T0).toISOString(),
+    });
+    // The retired cloud projection persisted a future occurrence that it never
+    // delivered. Cutover must not treat that row as an already-presented item.
+    db.seedOccurrence({
+      occurrenceKey: `routine:routine-opaque:oc:${firstDue}`,
+      triggerKind: 'WallClock',
+      sourceRevision: '1',
+      becameDueAt: firstDue,
+      resolutionState: 'Open',
+    });
+
+    const { composed } = createDurableComposition({
+      clock,
+      routineTrigger: wallClock,
+      activatedAt: T0,
+      db,
+    });
+    await activateProfile(composed);
+    await composed.durableLocalRuntime!.advance();
+    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+
+    clock.now = firstDue;
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    writerFn.mockRejectedValueOnce(new Error('notification store offline'));
+    await expect(composed.durableLocalRuntime!.advance()).rejects.toThrow(
+      'notification store offline',
+    );
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+
+    await composed.durableLocalRuntime!.advance();
+
+    // One business row, adopted in place, with exactly one local reminder.
+    expect(db.occurrenceCount()).toBe(1);
+    expect(db.occurrence(`routine:routine-opaque:oc:${firstDue}`)).toMatchObject({
+      resolution_state: 'Open',
+    });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers two legacy routines whose exact terminal keys blocked regeneration', async () => {
+    for (const routineId of ['routine-legacy-a', 'routine-legacy-b']) {
+      vi.clearAllMocks();
+      const clock = { now: T0 };
+      const routineTrigger = elapsed();
+      const first = createDurableComposition({
+        clock,
+        routineTrigger,
+        activatedAt: T0,
+        routineId,
+      });
+      await activateProfile(first.composed);
+      clock.now = T0 + 1_000;
+      await first.composed.durableLocalRuntime!.advance();
+      expect(first.db.occurrenceCount()).toBe(1);
+      const terminalKey = first.db.occurrenceKeys()[0]!;
+
+      // The retired cloud lane left a terminal fact under exactly the key this
+      // calculator derives; that collision is what wedged both legacy routines.
+      first.db.markResolved(terminalKey, 'Satisfied', T0 + 1_000);
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+
+      clock.now = T0 + 2_000;
+      const restarted = createDurableComposition({
+        clock,
+        routineTrigger,
+        activatedAt: T0,
+        db: first.db,
+        routineId,
+      });
+      await activateProfile(restarted.composed);
+      await restarted.composed.durableLocalRuntime!.advance();
+
+      // Restart-safe regeneration: a distinct next occurrence, not a stuck key.
+      expect(restarted.db.occurrenceCount()).toBe(2);
+      expect(restarted.db.occurrence(terminalKey)).toMatchObject({
+        resolution_state: 'Satisfied',
+      });
+      const fresh = restarted.db.occurrenceKeys().find((key) => key !== terminalKey);
+      expect(restarted.db.occurrence(fresh!)).toMatchObject({ resolution_state: 'Open' });
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    }
   });
 
   it('rolls back the occurrence when the atomic requested intent fails, then retries once', async () => {

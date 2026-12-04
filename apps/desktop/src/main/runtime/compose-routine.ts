@@ -7,8 +7,9 @@
  * and restores durable RoutineDefinition/Profile/Membership state on startup.
  *
  * It intentionally exposes no legacy reminder transport, CRUD module, or
- * retired template repository authority. Scheduler projection/execution uses
- * the Routine-owned seams exported by the package separately.
+ * retired template repository authority. Routine cloud Scheduler
+ * projection/execution is retired (routine-local slice 6); the durable local
+ * runtime below is the only Routine reminder generator.
  */
 
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
@@ -73,9 +74,10 @@ export interface ComposeRoutineDesktopDependencies {
   /** Optional Owner participants in this profile's one durable sweep. */
   readonly durableSweepParticipants?: readonly DurableLocalSweepParticipant[];
   /**
-   * Slice 3 durable Elapsed/WallClock takeover. Defaults to OFF: unless
-   * `enabled` is explicitly true the desktop keeps the existing Scheduler-owned
-   * behavior and never materializes durable occurrences locally.
+   * Slice 6 cutover gate. Defaults to OFF: only accounts explicitly enabled
+   * generate durable Elapsed/WallClock occurrences locally. The cloud Routine
+   * lane is retired for every account, so this is a staged rollout switch, not
+   * a fallback to cloud generation.
    */
   readonly durableLocalExecution?: {
     readonly enabled?: boolean;
