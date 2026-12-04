@@ -226,6 +226,7 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
     private readonly overrideStore: RoutineTemporaryOverrideStore,
     private readonly occurrenceStore: RoutineOccurrenceTruthStore,
     private readonly preferencesStore?: RoutinePreferencesStore,
+    private readonly preserveTargetPreference = false,
   ) {}
 
   async planProfileImport(
@@ -235,8 +236,13 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
     const target = this.payloadSchema.parse(payload);
     const current = await this.preferencesStore?.find({ identityId: context.identityId });
     const preservedFields: string[] = [];
-    if (current && !current.globalEnabled && target.preferences.globalEnabled) {
-      target.preferences.globalEnabled = false;
+    const effectiveGlobalEnabled = current?.globalEnabled ?? true;
+    if (
+      (this.preserveTargetPreference &&
+        target.preferences.globalEnabled !== effectiveGlobalEnabled) ||
+      (current && !current.globalEnabled && target.preferences.globalEnabled)
+    ) {
+      target.preferences.globalEnabled = effectiveGlobalEnabled;
       preservedFields.push('preferences.globalEnabled');
     }
     return { payload: target, preservedFields };
@@ -420,7 +426,11 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
       const currentPreferences = await this.preferencesStore.find({
         identityId: context.identityId,
       });
-      if (!currentPreferences) created += 1;
+      if (this.preserveTargetPreference) {
+        if ((currentPreferences?.globalEnabled ?? true) !== target.preferences.globalEnabled)
+          throw new Error('routines@3 conditional import cannot change target preferences');
+        skipped += 1;
+      } else if (!currentPreferences) created += 1;
       else if (currentPreferences.globalEnabled === target.preferences.globalEnabled) skipped += 1;
       else updated += 1;
     } else if (target.preferences.globalEnabled === false) {
@@ -583,7 +593,11 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
       const currentPreferences = await this.preferencesStore.find({
         identityId: context.identityId,
       });
-      if (!currentPreferences) {
+      if (this.preserveTargetPreference) {
+        if ((currentPreferences?.globalEnabled ?? true) !== target.preferences.globalEnabled)
+          throw new Error('routines@3 conditional import cannot change target preferences');
+        skipped += 1;
+      } else if (!currentPreferences) {
         await this.preferencesStore.create({
           preferences: RoutinePreferences.create({
             identityId: context.identityId,
@@ -839,16 +853,20 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
   }
 }
 
-export function createRoutinePortableCapability(repositories: {
-  readonly routineProfileStore: RoutineProfileStore;
-  readonly routinePreferencesStore: RoutinePreferencesStore;
-  readonly routineTemporaryOverrideStore: RoutineTemporaryOverrideStore;
-  readonly routineOccurrenceTruthStore: RoutineOccurrenceTruthStore;
-}): RoutinePortableCapability {
+export function createRoutinePortableCapability(
+  repositories: {
+    readonly routineProfileStore: RoutineProfileStore;
+    readonly routinePreferencesStore: RoutinePreferencesStore;
+    readonly routineTemporaryOverrideStore: RoutineTemporaryOverrideStore;
+    readonly routineOccurrenceTruthStore: RoutineOccurrenceTruthStore;
+  },
+  options?: { preserveTargetPreference?: boolean },
+): RoutinePortableCapability {
   return new RoutinePortableCapability(
     repositories.routineProfileStore,
     repositories.routineTemporaryOverrideStore,
     repositories.routineOccurrenceTruthStore,
     repositories.routinePreferencesStore,
+    options?.preserveTargetPreference,
   );
 }

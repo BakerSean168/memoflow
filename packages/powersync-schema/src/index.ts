@@ -844,6 +844,13 @@ const profile_import_sync_receipts = new Table(
   { indexes: { identity_batch: ['identity_id', 'batch_id'] } },
 );
 
+// One encrypted, local-only journal per import operation. It has no upload
+// trigger; only the explicit conditional PowerSync connector can send a batch.
+const profile_import_local_intents = new Table(
+  { encrypted_intent: column.text },
+  { localOnly: true },
+);
+
 const profile_import_account_revisions = new Table({
   revision: column.integer,
   coverage_version: column.integer,
@@ -1351,6 +1358,7 @@ export const PowerSyncAppSchema = new Schema({
   profile_import_owner_presence,
   profile_import_account_revisions,
   profile_import_sync_receipts,
+  profile_import_local_intents,
   task_reminder_consumptions,
   goal_reminder_consumptions,
   notification_desktop_sync_receipts,

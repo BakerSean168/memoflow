@@ -28,6 +28,7 @@ export type SettingRuntimeContributionsInput =
 export interface SettingModuleDependencies {
   readonly userPreferenceRepository: IUserPreferenceRepository;
   readonly runtimeContributions?: SettingRuntimeContributionsInput;
+  readonly portability?: { keepImplicitDefaults?: boolean };
 }
 
 export interface SettingModuleUseCases {
@@ -72,7 +73,10 @@ export function createSettingModule(
   const runtimeContributions = normalizeRuntimeContributions(dependencies.runtimeContributions);
   const preferenceService = createUserPreferenceService(userPreferenceRepository);
   const preferencePortableService = new PreferencePortableService(preferenceService);
-  const portableCapability = createPreferencePortableCapability(preferenceService);
+  const portableCapability = createPreferencePortableCapability(
+    preferenceService,
+    dependencies.portability,
+  );
   const useCases = createSettingUseCases(preferencePortableService);
   const userTimeContextPort = new PreferenceUserTimeContextAdapter(preferenceService);
   let started = false;

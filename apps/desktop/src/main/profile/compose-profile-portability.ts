@@ -25,8 +25,14 @@ import {
 import { createDataPortabilityModule } from '@memoflow/data-portability';
 
 /** Repository-only composition: never starts module runtimes or a second PowerSync instance. */
-export function composeProfilePortability(db: IElectronDatabase, exportedAt: string) {
-  const setting = createSettingPowerSyncModule(db);
+export function composeProfilePortability(
+  db: IElectronDatabase,
+  exportedAt: string,
+  options?: { conditionalImport?: boolean },
+) {
+  const setting = createSettingPowerSyncModule(db, {
+    keepImplicitDefaults: options?.conditionalImport,
+  });
   const notification = createNotificationPowerSyncPortability(db);
   const clock = createSystemClock();
   return createDataPortabilityModule({
@@ -40,7 +46,9 @@ export function composeProfilePortability(db: IElectronDatabase, exportedAt: str
       createGoalPowerSyncPortableCapability(db),
       createTaskPowerSyncPortableCapability(db),
       createSchedulePortableCapability(createSchedulePowerSyncRepositories(db).scheduleRepository),
-      createRoutinePortableCapability(createRoutinePowerSyncRepositories(db)),
+      createRoutinePortableCapability(createRoutinePowerSyncRepositories(db), {
+        preserveTargetPreference: options?.conditionalImport === true,
+      }),
       notification.portableFactCapability,
       createAIConversationPortableCapability(
         createAIPowerSyncRepositories(db).conversationRepository,

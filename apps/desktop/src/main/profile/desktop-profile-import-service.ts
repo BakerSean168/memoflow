@@ -1,7 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { BusinessDataSummarySchema } from '@memoflow/account-contracts';
 import {
   DesktopProfileImportViewSchema,
   type DesktopProfileImportView,
@@ -12,22 +11,50 @@ import {
 import {
   ProfileImportRequestSchema,
   ProfileImportPlanSchema,
-  ProfileImportCommittedSchema,
-  ProfileImportOperationSchema,
+  type ProfileImportBlocker,
+  type ProfileImportManifest,
+  type ProfileImportBinding,
 } from '@memoflow/data-portability-contracts';
 import { profileImportDigest } from '@memoflow/data-portability';
 import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import type { DesktopProfileRuntimeManager } from './desktop-profile-runtime-manager';
 import type { CloudSessionStore } from './cloud-session-store';
-import { ProfileImportJournal, type ProfileImportJournalEntry } from './profile-import-journal';
+import {
+  ProfileImportJournal,
+  type ProfileImportJournalEntry,
+  type StagedProfileImport,
+} from './profile-import-journal';
+import {
+  readCurrentProfileImportCheckpoint,
+  uploadCurrentProfileImport,
+  withCurrentProfileImportTransaction,
+} from '../database/powersync';
+import {
+  assertProfileImportEmpty,
+  bindProfileImportTransaction,
+  profileImportSyncReadbackKey,
+  readStagedProfileImport,
+  stageProfileImport,
+} from '../database/profile-import-staging';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 import { composeProfilePortability } from './compose-profile-portability';
 import { inspectProfileSource } from './profile-source-inventory';
-import { profileImportHttp } from './profile-import-http';
 import { LocalProfileIdSchema } from './profile-cleanup';
 import { writeProfileDurableFile } from './profile-durable-file';
 
-const endpoint = '/data-portability/profile-import';
+function fail(code: string): never {
+  throw new ResultErrorException(code, code);
+}
+const scope = (entry: ProfileImportJournalEntry) => ({
+  profileId: entry.targetProfileId,
+  identityId: entry.targetIdentityId,
+});
+const conditional = { conditionalImport: true } as const;
+const unavailableInConditionalSync = new Set([
+  'account-profile',
+  'preferences',
+  'notification-delivery-preferences',
+]);
 /** Older journals may still carry the server-scoped transcript manifest. */
 const serverScopedCapabilities = new Set<string>(['ai-conversation-messages']);
 const view = (entry: ProfileImportJournalEntry): DesktopProfileImportView =>
@@ -44,6 +71,8 @@ export class DesktopProfileImportService {
   constructor(
     private readonly runtime: DesktopProfileRuntimeManager,
     private readonly sessions: CloudSessionStore,
+    /** Only isolated composition currently enables new imports. */
+    private readonly options?: { enableLocalImport?: boolean },
   ) {}
 
   private async target(profileId: string) {
@@ -59,7 +88,6 @@ export class DesktopProfileImportService {
       throw new ResultErrorException('IMPORT_REAUTH_REQUIRED', 'IMPORT_REAUTH_REQUIRED');
     return {
       profile,
-      token: session.token,
       journal: new ProfileImportJournal(this.runtime.getSharedResolver().roots.dataRoot, profileId),
     };
   }
@@ -95,7 +123,7 @@ export class DesktopProfileImportService {
   }
   prepare(input: DesktopProfileImportPrepare) {
     return this.exclusive(async () => {
-      const { profile, token, journal } = await this.target(input.targetProfileId);
+      const { profile, journal } = await this.target(input.targetProfileId);
       const previous = await journal.load(input.requestId);
       if (previous) {
         if (
@@ -105,11 +133,16 @@ export class DesktopProfileImportService {
           throw new ResultErrorException('IMPORT_REQUEST_CONFLICT', 'IMPORT_REQUEST_CONFLICT');
         return view(previous);
       }
+      this.requireLocalImport();
+      assertProfileImportEmpty(await readCurrentProfileImportCheckpoint(), {
+        profileId: profile.profileId,
+        identityId: profile.localOwnerId,
+      });
       const exportedAt = new Date().toISOString();
       const source = await this.readSource(input.sourceProfileId, input.password, exportedAt);
       ProfileImportRequestSchema.parse({ requestId: input.requestId, content: source.content });
       const entry: ProfileImportJournalEntry = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         requestId: input.requestId,
         targetProfileId: profile.profileId,
         targetIdentityId: profile.localOwnerId,
@@ -131,15 +164,7 @@ export class DesktopProfileImportService {
         journal.saveSnapshot(entry, source.content, key),
       );
       await journal.save(entry);
-      entry.plan = await profileImportHttp(
-        token,
-        `${endpoint}/preflight`,
-        ProfileImportPlanSchema,
-        { requestId: entry.requestId, content: source.content },
-      );
-      entry.blockers.push(...entry.plan.blockers);
-      entry.phase = 'preflight';
-      await journal.save(entry);
+      await this.plan(entry, journal, source.content);
       return view(entry);
     });
   }
@@ -151,13 +176,20 @@ export class DesktopProfileImportService {
         input.requestId,
         target.profile.localOwnerId,
       );
+      if (entry.schemaVersion === 1) return this.recoverNow(entry, target.journal, input.password);
+      this.requireLocalImport();
       if (entry.phase === 'preflight') {
+        if (entry.blockers.some((blocker) => blocker.reason !== 'preserved_target'))
+          fail('IMPORT_UNSUPPORTED_CAPABILITY');
+        if (input.deleteSource && entry.blockers.length) fail('IMPORT_UNSUPPORTED_CAPABILITY');
         entry.deleteSource = input.deleteSource;
         entry.phase = 'committing';
         await target.journal.save(entry);
-      } else if (entry.phase === 'prepared')
-        throw new ResultErrorException('IMPORT_PREFLIGHT_REQUIRED', 'IMPORT_PREFLIGHT_REQUIRED');
-      return this.recoverNow(entry, target.token, target.journal, input.password);
+        // A failed or interrupted transaction is resolved by consulting the
+        // durable intent on recovery, not by blindly resetting authorization.
+        await this.stage(entry, target.journal);
+      } else if (entry.phase === 'prepared') fail('IMPORT_PREFLIGHT_REQUIRED');
+      return this.recoverNow(entry, target.journal, input.password);
     });
   }
   recover(input: DesktopProfileImportOperationRequest) {
@@ -168,7 +200,7 @@ export class DesktopProfileImportService {
         input.requestId,
         target.profile.localOwnerId,
       );
-      return this.recoverNow(entry, target.token, target.journal, input.password);
+      return this.recoverNow(entry, target.journal, input.password);
     });
   }
   private async requireEntry(journal: ProfileImportJournal, requestId: string, identityId: string) {
@@ -185,9 +217,156 @@ export class DesktopProfileImportService {
       return content;
     });
   }
+  private requireLocalImport() {
+    if (!this.options?.enableLocalImport) fail('TARGET_UNAVAILABLE');
+  }
+
+  private async plan(
+    entry: ProfileImportJournalEntry,
+    journal: ProfileImportJournal,
+    content: string,
+  ) {
+    const { proof, plan } = await withCurrentProfileImportTransaction(
+      'read',
+      async (tx, observe) => {
+        const proof = assertProfileImportEmpty(await observe(), scope(entry));
+        const plan = await composeProfilePortability(
+          bindProfileImportTransaction(tx),
+          entry.exportedAt,
+          conditional,
+        ).planProfileCopy(content, entry.targetIdentityId, entry.requestId);
+        if (plan.sourceDigest !== entry.sourceDigest) fail('IMPORT_SNAPSHOT_CHANGED');
+        return { proof, plan };
+      },
+    );
+    const unsupported: ProfileImportBlocker[] = plan.preview.capabilities
+      .filter(
+        ({ key, created, updated }) =>
+          unavailableInConditionalSync.has(key) && (created || updated),
+      )
+      .map(({ key }) => ({
+        capability: key,
+        reason: 'unsupported_user_data',
+        field: 'conditional-sync',
+      }));
+    const knownSourceBlockers = entry.blockers.filter(
+      (blocker) => blocker.reason !== 'preserved_target' && blocker.field !== 'conditional-sync',
+    );
+    entry.schemaVersion = 2;
+    entry.localProof = { ...proof, watermarks: [...proof.watermarks] };
+    entry.plan = ProfileImportPlanSchema.parse({
+      schemaVersion: 1,
+      operationId: entry.requestId,
+      requestId: entry.requestId,
+      batchId: entry.requestId,
+      sourceDigest: plan.sourceDigest,
+      effectiveDigest: plan.effectiveDigest,
+      blockers: [...plan.blockers, ...unsupported],
+      preview: plan.preview,
+    });
+    entry.blockers = [...knownSourceBlockers, ...entry.plan.blockers];
+    entry.phase = 'preflight';
+    await journal.save(entry);
+  }
+
+  private async stage(entry: ProfileImportJournalEntry, journal: ProfileImportJournal) {
+    const proof = entry.localProof;
+    const plan = entry.plan;
+    if (!proof || !plan) fail('IMPORT_PREFLIGHT_REQUIRED');
+    const content = await this.content(entry, journal);
+    await this.runtime.withActiveProfileKey(entry.targetProfileId, (key) =>
+      withCurrentProfileImportTransaction('write', (tx, observe) =>
+        stageProfileImport(tx, {
+          proof,
+          observe,
+          batchId: entry.requestId,
+          sourceDigest: entry.sourceDigest,
+          apply: async (db) => {
+            const owner = composeProfilePortability(db, entry.exportedAt, conditional);
+            const current = await owner.planProfileCopy(
+              content,
+              entry.targetIdentityId,
+              entry.requestId,
+            );
+            if (
+              current.effectiveDigest !== plan.effectiveDigest ||
+              current.preview.capabilities.some(
+                ({ key, created, updated }) =>
+                  unavailableInConditionalSync.has(key) && (created || updated),
+              )
+            )
+              fail('TARGET_CHANGED');
+            return owner.applyProfileCopy(
+              current.effectiveContent,
+              entry.targetIdentityId,
+              entry.requestId,
+            );
+          },
+          seal: (intent) => journal.sealStaged(entry, intent, key),
+        }),
+      ),
+    );
+  }
+
+  private async readStage(entry: ProfileImportJournalEntry, journal: ProfileImportJournal) {
+    const row = await withCurrentProfileImportTransaction('read', (tx) =>
+      readStagedProfileImport(tx, entry.requestId),
+    );
+    if (!row) return null;
+    return this.runtime.withActiveProfileKey(entry.targetProfileId, async (key) => {
+      const staged = journal.openStaged(entry, row.encrypted_intent, key);
+      if (
+        staged.request.profileImport.batchId !== entry.requestId ||
+        staged.request.profileImport.sourceDigest !== entry.sourceDigest ||
+        staged.request.profileImport.expectedRevision !== entry.localProof?.businessRevision
+      )
+        fail('IMPORT_REQUEST_CONFLICT');
+      return staged;
+    });
+  }
+
+  private verify(
+    entry: ProfileImportJournalEntry,
+    bindings: readonly ProfileImportBinding[],
+    expected: readonly ProfileImportManifest[],
+    staged?: StagedProfileImport,
+  ) {
+    return withCurrentProfileImportTransaction('read', async (tx, observe) => {
+      const presence = await observe(
+        staged ? profileImportSyncReadbackKey(staged.request) : undefined,
+      );
+      if (
+        presence.state !== 'observed' ||
+        presence.proof.profileId !== entry.targetProfileId ||
+        presence.proof.identityId !== entry.targetIdentityId ||
+        (staged && !presence.replicatedAcceptance)
+      )
+        return { matches: false };
+      const readback = await composeProfilePortability(
+        bindProfileImportTransaction(tx),
+        entry.exportedAt,
+        conditional,
+      ).readProfileManifests(
+        entry.targetIdentityId,
+        bindings,
+        expected.map((item) => item.key),
+      );
+      const same = await observe(staged ? profileImportSyncReadbackKey(staged.request) : undefined);
+      if (
+        same.state !== 'observed' ||
+        same.proof.profileGeneration !== presence.proof.profileGeneration ||
+        same.proof.checkpoint !== presence.proof.checkpoint
+      )
+        return { matches: false };
+      return {
+        matches: profileImportDigest(readback) === profileImportDigest(expected),
+        replicated: presence.replicatedAcceptance,
+      };
+    });
+  }
+
   private async recoverNow(
     entry: ProfileImportJournalEntry,
-    token: string,
     journal: ProfileImportJournal,
     password?: string,
   ) {
@@ -196,88 +375,94 @@ export class DesktopProfileImportService {
       return view(entry);
     }
     if (entry.phase === 'cleanup_pending') {
-      // A cleanup tombstone is the durable authorization to finish an already-started removal.
       const sourceExists = (await this.runtime.listProfiles()).some(
         (profile) => profile.profileId === entry.sourceProfileId,
       );
       if (!sourceExists || (await this.runtime.isProfileCleanupPending(entry.sourceProfileId))) {
+        // Actual tombstone means source deletion already started after verification.
         if (sourceExists) await this.runtime.removeImportedLocalAccount(entry.sourceProfileId);
         entry.phase = 'completed';
         await journal.save(entry);
         await journal.discardSnapshot(entry.requestId);
         return view(entry);
       }
-      // Crash before the tombstone: the source may have been opened since then.
-      // Re-run all content checks and PIN authorization before starting cleanup.
       entry.phase = 'committed';
     }
-    if (entry.phase === 'prepared') {
-      entry.plan = await profileImportHttp(
-        token,
-        `${endpoint}/preflight`,
-        ProfileImportPlanSchema,
-        { requestId: entry.requestId, content: await this.content(entry, journal) },
-      );
-      entry.blockers.push(...entry.plan.blockers);
-      entry.phase = 'preflight';
-      await journal.save(entry);
-      return view(entry);
-    }
-    const operation = await profileImportHttp(
-      token,
-      `${endpoint}/${entry.requestId}`,
-      ProfileImportOperationSchema,
-    );
-    if (operation.status === 'pending' && entry.phase !== 'committing') return view(entry);
-    try {
-      entry.result =
-        operation.status === 'committed'
-          ? operation
-          : await profileImportHttp(token, `${endpoint}/commit`, ProfileImportCommittedSchema, {
-              requestId: entry.requestId,
-              content: await this.content(entry, journal),
-              effectiveDigest: entry.plan?.effectiveDigest,
-            });
-    } catch (error) {
-      if (error instanceof ResultErrorException && error.code === 'TARGET_CHANGED') {
-        entry.phase = 'prepared';
-        entry.plan = null;
-        entry.deleteSource = false;
-        entry.blockers = entry.blockers.filter((blocker) => blocker.reason !== 'preserved_target');
-        await journal.save(entry);
+    if (entry.schemaVersion === 1) {
+      if (entry.phase === 'prepared' || entry.phase === 'preflight') {
+        this.requireLocalImport();
+        await this.plan(entry, journal, await this.content(entry, journal));
+        return view(entry);
       }
-      throw error;
-    }
-    if (entry.result.plan.sourceDigest !== entry.sourceDigest)
-      throw new ResultErrorException('IMPORT_REQUEST_CONFLICT', 'IMPORT_REQUEST_CONFLICT');
-    entry.phase = 'committed';
-    entry.serverVerified = entry.result.serverVerified;
-    entry.localVerified = false;
-    await journal.save(entry);
-    // A durable committed receipt is sufficient for all remaining verification/recovery.
-    await journal.discardSnapshot(entry.requestId);
-    const paths = this.runtime.getActiveProfileResolver();
-    if (!paths || paths.profileId !== entry.targetProfileId)
-      throw new ResultErrorException('PROFILE_CHANGED', 'PROFILE_CHANGED');
-    try {
-      const result = entry.result;
-      const localManifests = result.manifests.filter(
+      // A v1 request might have reached the old server; never guess or submit it again.
+      const trusted = entry.result;
+      if (
+        !trusted?.serverVerified ||
+        trusted.plan.requestId !== entry.requestId ||
+        trusted.plan.sourceDigest !== entry.sourceDigest
+      )
+        fail('IMPORT_NOT_COMMITTED');
+      const manifests = trusted.manifests.filter(
         (manifest) => !serverScopedCapabilities.has(manifest.key),
       );
-      const manifests = await readProfileSqliteSnapshot(paths.dbPath, (db) =>
-        composeProfilePortability(db, entry.exportedAt).readProfileManifests(
-          entry.targetIdentityId,
-          result.bindings,
-          localManifests.map((manifest) => manifest.key),
-        ),
+      if (!manifests.length) fail('IMPORT_VERIFICATION_FAILED');
+      return this.finish(entry, journal, password, () =>
+        this.verify(entry, trusted.bindings, manifests),
       );
-      entry.localVerified = profileImportDigest(manifests) === profileImportDigest(localManifests);
-    } catch {
-      /* Incomplete sync never authorizes cleanup; retry reads actual owner facts. */
     }
-    if (entry.localVerified && entry.serverVerified) entry.phase = 'verified';
+
+    this.requireLocalImport();
+    if (entry.phase === 'prepared') {
+      await this.plan(entry, journal, await this.content(entry, journal));
+      return view(entry);
+    }
+    if (entry.phase === 'preflight') return view(entry);
+    const staged = await this.readStage(entry, journal);
+    if (!staged) {
+      if (entry.phase !== 'committing') fail('IMPORT_NOT_COMMITTED');
+      // Crash before the atomic stage committed. No connector could see a request.
+      entry.phase = 'prepared';
+      entry.plan = null;
+      entry.localProof = undefined;
+      entry.deleteSource = false;
+      await journal.save(entry);
+      await this.plan(entry, journal, await this.content(entry, journal));
+      return view(entry);
+    }
+
+    const verify = () =>
+      this.verify(entry, staged.result.bindings, staged.result.manifests, staged);
+    const seen = await verify();
+    if (!seen.replicated && !entry.syncAccepted) {
+      // An interrupted response keeps this exact immutable request on disk.
+      entry.syncAccepted = await uploadCurrentProfileImport(scope(entry), staged.request);
+      entry.phase = 'committed';
+      await journal.save(entry);
+    }
+    return this.finish(entry, journal, password, verify, true);
+  }
+
+  private async finish(
+    entry: ProfileImportJournalEntry,
+    journal: ProfileImportJournal,
+    password: string | undefined,
+    verify: () => Promise<{
+      matches: boolean;
+      replicated?: ProfileImportJournalEntry['syncReplicated'];
+    }>,
+    conditionalSync = false,
+  ) {
+    const checked = await verify();
+    if (conditionalSync) {
+      entry.syncReplicated = checked.replicated;
+      entry.syncAccepted ??= checked.replicated;
+    }
+    entry.serverVerified = conditionalSync ? !!checked.replicated : !!entry.result?.serverVerified;
+    entry.localVerified = checked.matches;
+    entry.phase = entry.serverVerified && entry.localVerified ? 'verified' : 'committed';
     await journal.save(entry);
-    if (entry.phase === 'verified' && entry.deleteSource && entry.blockers.length === 0) {
+
+    if (entry.phase === 'verified' && entry.deleteSource && !entry.blockers.length) {
       const source = await this.readSource(entry.sourceProfileId, password, entry.exportedAt);
       entry.sourceUnchanged =
         source.sourceLastActiveAt === entry.sourceLastActiveAt &&
@@ -286,15 +471,14 @@ export class DesktopProfileImportService {
         source.inventory.blockers.length === 0;
       await journal.save(entry);
       if (entry.sourceUnchanged) {
-        // Verify the server again immediately before entering the irreversible cleanup phase.
-        const fresh = await profileImportHttp(
-          token,
-          `${endpoint}/${entry.requestId}`,
-          ProfileImportOperationSchema,
-        );
-        if (fresh.status !== 'committed' || !fresh.serverVerified) {
-          entry.serverVerified = false;
+        const latest = await verify();
+        if (!latest.matches || (conditionalSync && !latest.replicated)) {
           entry.phase = 'committed';
+          entry.localVerified = false;
+          if (conditionalSync) {
+            entry.serverVerified = false;
+            entry.syncReplicated = undefined;
+          }
           await journal.save(entry);
           return view(entry);
         }
@@ -309,10 +493,11 @@ export class DesktopProfileImportService {
     return view(entry);
   }
 
-  /** Consume before any IO that may fail, so refresh/offline/re-auth never causes repeat prompts. */
+  /** Defer the optional invitation until this Profile has proved a complete sync. */
   consumePrompt(targetProfileId: string) {
     return this.exclusive(async () => {
-      const { profile, token } = await this.target(targetProfileId);
+      if (!this.options?.enableLocalImport) return null;
+      const { profile } = await this.target(targetProfileId);
       const marker = path.join(
         this.runtime.getSharedResolver().roots.dataRoot,
         'shared',
@@ -330,14 +515,16 @@ export class DesktopProfileImportService {
         throw error;
       }
       if (pending.consumed) return null;
-      await writeProfileDurableFile(marker, JSON.stringify({ ...pending, consumed: true }));
       try {
-        const summary = await profileImportHttp(
-          token,
-          '/accounts/me/data-summary',
-          BusinessDataSummarySchema,
-        );
-        if (summary.state !== 'empty') return null;
+        const observed = await readCurrentProfileImportCheckpoint();
+        if (
+          observed.state !== 'observed' ||
+          observed.proof.profileId !== profile.profileId ||
+          observed.proof.identityId !== profile.localOwnerId
+        )
+          return null;
+        await writeProfileDurableFile(marker, JSON.stringify({ ...pending, consumed: true }));
+        if (observed.summary.state !== 'empty') return null;
         const candidates = (await this.runtime.listProfiles()).filter(
           (candidate) => candidate.profileKind === 'local',
         );

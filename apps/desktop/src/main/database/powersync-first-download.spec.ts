@@ -6,6 +6,9 @@ import path from 'node:path';
 import { PowerSyncDatabase } from '@powersync/node';
 import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
 import { createProfileImportCheckpointTracker } from './profile-import-checkpoint';
+import { readStagedProfileImport, stageProfileImport } from './profile-import-staging';
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import type { ProfileImportCheckpointObservation } from './profile-import-checkpoint';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closePowerSyncHttpTransport, powerSyncHttpFetch } from './powersync-http-transport';
@@ -136,6 +139,120 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     }
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it('keeps only the atomic import intent and never exposes trial Owner writes to ordinary uploads', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'profile-import-stage-'));
+    database = new PowerSyncDatabase({
+      database: { dbLocation: root, dbFilename: 'stage.sqlite' },
+      schema: PowerSyncAppSchema,
+    });
+    await database.init();
+    const db = database;
+    const profileId = 'p_222222222222222222222222';
+    const observation: ProfileImportCheckpointObservation = {
+      state: 'observed',
+      proof: {
+        profileId,
+        identityId: OWNER,
+        profileGeneration: 'stage-connection',
+        stream: 'user_data',
+        coverageVersion: 1,
+        revisionCoverageVersion: 1,
+        businessRevision: '5',
+        checkpoint: 1,
+        watermarks: [{ name: 'user_data[1]', applied: '1' }],
+        writeGeneration: '0',
+      },
+      summary: {
+        schemaVersion: 1,
+        state: 'empty',
+        observedAt: new Date().toISOString(),
+        owners: [],
+      },
+    };
+    const batchId = 'profile-import-stage';
+    const apply = vi.fn(async (bound: IElectronDatabase) => {
+      await bound.writeTransaction(async (tx) => {
+        await tx.execute('INSERT INTO labels (id, identity_id, name) VALUES (?, ?, ?)', [
+          'label-1',
+          OWNER,
+          'Stage only',
+        ]);
+      });
+      expect(await bound.get('SELECT id FROM labels')).toEqual({ id: 'label-1' });
+      return { verifiedOwnerApply: true };
+    });
+    const input = {
+      proof: observation.proof,
+      batchId,
+      sourceDigest: 'a'.repeat(64),
+      apply,
+      seal: (testOnly: unknown) => JSON.stringify(testOnly),
+    };
+    await expect(
+      db.writeTransaction((tx) =>
+        stageProfileImport(tx, {
+          ...input,
+          observe: async () => ({ state: 'unknown' }),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'TARGET_UNKNOWN' });
+    expect(apply).not.toHaveBeenCalled();
+    await expect(
+      db.writeTransaction((tx) =>
+        stageProfileImport(tx, {
+          ...input,
+          observe: async () => ({
+            ...observation,
+            proof: { ...observation.proof, writeGeneration: '1' },
+          }),
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'TARGET_CHANGED' });
+    expect(apply).not.toHaveBeenCalled();
+    await expect(
+      db.writeTransaction((tx) =>
+        stageProfileImport(tx, {
+          ...input,
+          observe: async () => observation,
+          seal: () => {
+            throw new Error('simulated journal write failure');
+          },
+        }),
+      ),
+    ).rejects.toThrow('simulated journal write failure');
+    expect(await db.getAll('SELECT id FROM labels')).toEqual([]);
+    expect(await db.getNextCrudTransaction()).toBeNull();
+    expect(await readStagedProfileImport(db, batchId)).toBeNull();
+
+    await db.writeTransaction((tx) =>
+      stageProfileImport(tx, {
+        ...input,
+        observe: async () => observation,
+      }),
+    );
+    const stage = await readStagedProfileImport(db, batchId);
+    expect(JSON.parse(stage!.encrypted_intent)).toMatchObject({
+      request: {
+        profileImport: { batchId, expectedRevision: '5' },
+        transactions: [
+          {
+            ops: [
+              {
+                op: 'PUT',
+                type: 'labels',
+                id: 'label-1',
+                data: { identity_id: OWNER, name: 'Stage only' },
+              },
+            ],
+          },
+        ],
+      },
+      result: { verifiedOwnerApply: true },
+    });
+    expect(await db.getAll('SELECT id FROM labels')).toEqual([]);
+    expect(await db.getNextCrudTransaction()).toBeNull();
   });
 
   it('hydrates routines and invocations and retains the checkpoint on restart', async () => {
