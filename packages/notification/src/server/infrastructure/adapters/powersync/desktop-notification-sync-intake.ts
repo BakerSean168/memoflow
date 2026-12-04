@@ -21,6 +21,7 @@ interface EventRow {
   request_id: string;
   kind: string;
   event_json: string;
+  stream_position: number | null;
 }
 
 function decode(row: EventRow): NotificationSyncEvent {
@@ -41,8 +42,6 @@ function messageKey(identityId: string, requestId: string) {
 
 const consumeId = (identityId: string, requestId: string) =>
   derivePrefixedId('DesktopNotificationSync', [identityId, requestId]);
-
-const downloadSql = `SELECT identity_id, request_id, kind, event_json FROM notification_sync_events WHERE identity_id = ?`;
 
 type DesktopRequestContext = {
   readonly scope: 'desktop-local';
@@ -69,6 +68,16 @@ export function createDesktopNotificationSyncIntake(
   const clock = options.clock ?? (() => new Date());
   const writer = new NotificationRequestedPowerSyncWriterAdapter(db, 'desktop-local');
 
+  async function boundary(reader: Pick<IElectronDatabaseTransaction, 'getOptional'>) {
+    const row = await reader.getOptional<{ watermark: number; protocol_version: number }>(
+      "SELECT watermark, protocol_version FROM notification_desktop_cutovers WHERE id = ? AND mode = 'desktop-local'",
+      [identityId],
+    );
+    return row?.protocol_version === 1 && Number.isSafeInteger(row.watermark) && row.watermark >= 0
+      ? row.watermark
+      : null;
+  }
+
   async function storeReceipt(
     tx: IElectronDatabaseTransaction,
     requestId: string,
@@ -76,6 +85,7 @@ export function createDesktopNotificationSyncIntake(
       | 'queued'
       | 'cancelled'
       | 'expired'
+      | 'legacy-history'
       | 'web-only'
       | 'invalid-request'
       | 'invalid-cancellation',
@@ -101,9 +111,10 @@ export function createDesktopNotificationSyncIntake(
   async function reconcile(): Promise<void> {
     // Downloaded cancellations always win, even if they arrived before the request.
     // Lookup receipts by logical request rather than trusting a download cursor.
+    if ((await boundary(db)) === null) return;
     const events = await db.getAll<EventRow>(
       `
-      SELECT e.identity_id, e.request_id, e.kind, e.event_json FROM notification_sync_events e
+      SELECT e.identity_id, e.request_id, e.kind, e.event_json, e.stream_position FROM notification_sync_events e
       LEFT JOIN notification_desktop_sync_receipts r
         ON r.identity_id = e.identity_id AND r.request_id = e.request_id
       WHERE e.identity_id = ? AND (
@@ -134,6 +145,8 @@ export function createDesktopNotificationSyncIntake(
         continue;
       }
       await db.writeTransaction(async (tx) => {
+        const watermark = await boundary(tx);
+        if (watermark === null) return;
         const id = consumeId(identityId, event.requestId);
         const receipt = await tx.getOptional<{ state: string }>(
           'SELECT state FROM notification_desktop_sync_receipts WHERE id = ?',
@@ -156,6 +169,10 @@ export function createDesktopNotificationSyncIntake(
           [identityId, event.requestId],
         );
         if (cancelled) return; // Next reconcile stores the cancellation tombstone.
+        if (typeof row.stream_position !== 'number' || !Number.isSafeInteger(row.stream_position))
+          throw new Error('Missing Notification request stream position');
+        if (row.stream_position <= watermark)
+          return storeReceipt(tx, event.requestId, 'legacy-history');
         if (event.audience === 'web') return storeReceipt(tx, event.requestId, 'web-only');
         if (
           event.envelope.expiresAt !== undefined &&
@@ -185,7 +202,14 @@ export function createDesktopNotificationSyncIntake(
     reconcile,
     subscribe(wake) {
       const controller = new AbortController();
-      const changes = db.watch?.(downloadSql, [identityId], { signal: controller.signal });
+      const changes = db.watch?.(
+        `SELECT e.*, c.mode, c.watermark, c.protocol_version
+               FROM notification_sync_events e
+               JOIN notification_desktop_cutovers c ON e.identity_id = c.id
+               WHERE e.identity_id = ?`,
+        [identityId],
+        { signal: controller.signal },
+      );
       if (changes) {
         void (async () => {
           try {
@@ -206,9 +230,11 @@ export function createDesktopNotificationSyncIntake(
       const parsed = parseIdempotencyKeyString(factKey);
       if (parsed?.source !== scopeSource) return { allowed: true };
       if (parsed.identityId !== owner) return { allowed: false };
+      const watermark = await boundary(db);
+      if (watermark === null) return { allowed: false };
       const rows = await db.getAll<EventRow>(
         `
-        SELECT identity_id, request_id, kind, event_json FROM notification_sync_events
+        SELECT identity_id, request_id, kind, event_json, stream_position FROM notification_sync_events
          WHERE identity_id = ? AND request_id = ?
       `,
         [owner, parsed.occurrenceKey],
@@ -220,7 +246,13 @@ export function createDesktopNotificationSyncIntake(
       if (tombstone?.state !== 'queued' || rows.some((row) => row.kind === 'cancelled'))
         return { allowed: false };
       const requestRow = rows.find((row) => row.kind === 'requested');
-      if (!requestRow) return { allowed: false };
+      if (
+        !requestRow ||
+        typeof requestRow.stream_position !== 'number' ||
+        !Number.isSafeInteger(requestRow.stream_position) ||
+        requestRow.stream_position <= watermark
+      )
+        return { allowed: false };
       const request = decode(requestRow);
       if (
         request.kind !== 'requested' ||

@@ -191,8 +191,13 @@ function addDesktopSyncTables(sqlite: Database.Database): void {
     ),
   );
   sqlite.exec(`
+    ALTER TABLE notifications ADD COLUMN desktop_historic INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE notification_desktop_cutovers (
+      id TEXT PRIMARY KEY, protocol_version INTEGER, watermark INTEGER, mode TEXT
+    );
     CREATE TABLE notification_sync_events (
-      id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, kind TEXT, event_json TEXT
+      id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, kind TEXT, event_json TEXT,
+      stream_position INTEGER, legacy_fact_key TEXT
     );
     CREATE TABLE notification_desktop_sync_receipts (
       id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, state TEXT
@@ -265,6 +270,7 @@ describe('PowerSync Notification delivery execution', () => {
         kind: 'requested' | 'cancelled',
         audience = 'both',
         expiresAt?: number,
+        position = 3,
       ) => {
         const source = 'system';
         const common = {
@@ -297,8 +303,16 @@ describe('PowerSync Notification delivery execution', () => {
                 },
               };
         sqlite
-          .prepare('INSERT INTO notification_sync_events VALUES (?, ?, ?, ?, ?)')
-          .run(`${requestId}:${kind}`, identityId, requestId, kind, JSON.stringify(event));
+          .prepare('INSERT INTO notification_sync_events VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(
+            `${requestId}:${kind}`,
+            identityId,
+            requestId,
+            kind,
+            JSON.stringify(event),
+            position,
+            kind === 'requested' && 'envelope' in event ? event.envelope?.idempotencyKey : null,
+          );
         return event;
       };
 
@@ -326,6 +340,12 @@ describe('PowerSync Notification delivery execution', () => {
           }),
         });
       const keep = push('keep', 'requested');
+      const historic = push('old-history', 'requested', 'both', undefined, 2);
+      await makeRuntime().tick();
+      expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(0);
+      sqlite
+        .prepare("INSERT INTO notification_desktop_cutovers VALUES (?, 1, 2, 'desktop-local')")
+        .run(identityId);
       push('web-only', 'requested', 'web');
       push('before-request', 'cancelled');
       push('before-request', 'requested');
@@ -392,6 +412,45 @@ describe('PowerSync Notification delivery execution', () => {
       const active = sqlite
         .prepare('SELECT metadata FROM routine_local_notifications WHERE deleted_at IS NULL')
         .get() as { metadata: string };
+      const sharedRepository = new PowerSyncNotificationRepository(db);
+      const localRepository = new PowerSyncNotificationRepository(db, undefined, 'desktop-local');
+      if (!('envelope' in historic) || !historic.envelope) throw new Error('bad fixture');
+      const oldFact = fact(identityId, historic.envelope.idempotencyKey);
+      const duplicate = fact(identityId, keep.envelope.idempotencyKey);
+      const newWebOnly = fact(identityId, 'new-web-only');
+      await sharedRepository.saveMany([oldFact, duplicate, newWebOnly]);
+      sqlite
+        .prepare('UPDATE notifications SET desktop_historic = 1 WHERE id IN (?, ?)')
+        .run(oldFact.toServerDTO().id, duplicate.toServerDTO().id);
+      const history = await localRepository.findReadonlyHistory(identityId);
+      expect(history.map((record) => record.toServerDTO())).toMatchObject([
+        { id: oldFact.toServerDTO().id, actions: null, isRead: true },
+      ]);
+      expect(
+        await localRepository.findByIdForIdentity(identityId, String(oldFact.toServerDTO().id)),
+      ).toBeNull();
+
+      // Rollback before a queued Fact's actual delivery suppresses the stale effect.
+      push('before-rollback', 'requested');
+      await makeRuntime().tick();
+      expect(
+        (
+          await intake.inspect(
+            identityId,
+            buildIdempotencyKeyString({
+              identityId,
+              source: 'notification-desktop-sync',
+              occurrenceKey: 'before-rollback',
+            }),
+          )
+        ).allowed,
+      ).toBe(true);
+      sqlite
+        .prepare("UPDATE notification_desktop_cutovers SET mode = 'legacy' WHERE id = ?")
+        .run(identityId);
+      await makeRuntime().tick();
+      expect(renderer).toHaveBeenCalledTimes(1);
+      expect(await localRepository.findReadonlyHistory(identityId)).toEqual([]);
       expect(JSON.parse(active.metadata).data).toMatchObject({
         scope: 'desktop-local',
         requestId: 'keep',

@@ -14,7 +14,11 @@ export function createNotificationSyncEventStore(
   db: Pick<Prisma.TransactionClient, 'notificationSyncEvent'>,
 ) {
   return {
-    async append(identityId: string, input: NotificationSyncEvent): Promise<void> {
+    async append(
+      identityId: string,
+      input: NotificationSyncEvent,
+      legacyFactKey?: string,
+    ): Promise<void> {
       const event = NotificationSyncEventSchema.parse(input);
       if (event.identityId !== identityId) {
         throw new Error('Notification sync event does not belong to the producer identity');
@@ -28,13 +32,17 @@ export function createNotificationSyncEventStore(
         kind: event.kind,
         eventJson: JSON.stringify(event),
         createdAt: new Date(event.createdAt),
+        legacyFactKey: legacyFactKey ?? null,
       };
       await db.notificationSyncEvent.createMany({ data: [data], skipDuplicates: true });
       const canonical = await db.notificationSyncEvent.findUniqueOrThrow({
         where: { id },
-        select: { eventJson: true },
+        select: { eventJson: true, legacyFactKey: true },
       });
-      if (!isDeepStrictEqual(JSON.parse(canonical.eventJson), JSON.parse(data.eventJson))) {
+      if (
+        canonical.legacyFactKey !== data.legacyFactKey ||
+        !isDeepStrictEqual(JSON.parse(canonical.eventJson), JSON.parse(data.eventJson))
+      ) {
         throw new Error('Notification sync event conflicts with an immutable fact');
       }
     },

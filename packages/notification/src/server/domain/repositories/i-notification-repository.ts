@@ -76,6 +76,9 @@ export interface INotificationRepository {
     options?: { includeChildren?: boolean },
   ): Promise<Notification | null>;
 
+  /** Isolated, non-actionable legacy history, never used by owner commands or portability. */
+  findReadonlyHistory?(identityId: string, id?: string): Promise<Notification[]>;
+
   /** Fact-level idempotency fence scoped to identity. */
   findByIdempotencyKey(identityId: string, idempotencyKey: string): Promise<Notification | null>;
 

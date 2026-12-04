@@ -158,6 +158,46 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
         };
   }
 
+  // Action, mutation, portability and delivery still only use the local Fact table.
+  async findReadonlyHistory(identityId: string, id?: string): Promise<Notification[]> {
+    if (this.scope !== 'desktop-local') return [];
+    const rows = await this.db.getAll<NotificationRow>(
+      `
+      SELECT historic.*
+      FROM notifications historic
+      WHERE historic.identity_id = ? AND historic.desktop_historic = 1
+        AND historic.deleted_at IS NULL ${id === undefined ? '' : 'AND historic.id = ?'}
+        AND EXISTS (
+          SELECT 1 FROM notification_desktop_cutovers c
+          WHERE c.id = historic.identity_id AND c.protocol_version = 1 AND c.mode = 'desktop-local'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM routine_local_notifications local
+          WHERE local.identity_id = historic.identity_id
+            AND (
+              local.idempotency_key = historic.idempotency_key OR EXISTS (
+                SELECT 1 FROM notification_sync_events request
+                WHERE request.identity_id = historic.identity_id AND request.kind = 'requested'
+                  AND request.legacy_fact_key = historic.idempotency_key
+                  AND request.request_id = CASE WHEN json_valid(local.metadata)
+                    THEN json_extract(local.metadata, '$.data.requestId') ELSE NULL END
+              )
+            )
+        )
+    `,
+      id === undefined ? [identityId] : [identityId, id],
+    );
+    return rows.map((row) =>
+      hydrateNotification({
+        ...row,
+        navigation_intent: null,
+        actions: null,
+        read_at: row.read_at ?? row.created_at,
+        archived_at: row.archived_at ?? row.created_at,
+      }),
+    );
+  }
+
   async save(
     notification: Notification,
     outboxDispatches?: NotificationOutboxDispatchPlan[],

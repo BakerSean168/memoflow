@@ -1,3 +1,4 @@
+import { createIsolatedNotificationDesktopCutover } from '../notification-desktop-cutover';
 import { createNotificationSyncEventStore } from '../notification-sync-event.store';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'crypto';
@@ -108,6 +109,128 @@ describe('NotificationRequested durable envelope consumer (NOTIF-3301)', () => {
       delivererRegistry,
     });
   }
+
+  it('cuts over pending and running requests at a durable boundary without stopping Web InApp', async () => {
+    const scopedWriter = new NotificationRequestedPrismaWriterAdapter(prisma, true);
+    const enq = async (envelope = buildEnvelope()) => {
+      const operationId = randomUUID();
+      await scopedWriter.enqueueNotificationRequested({ operationId, envelope });
+      return { operationId, envelope };
+    };
+    const historical = await enq();
+    const apiRuntime = buildRuntime();
+    await apiRuntime.tick();
+    const historicalFact = await prisma.notification.findFirstOrThrow({
+      where: { idempotencyKey: historical.envelope.idempotencyKey },
+    });
+    // Old cloud desktop work, including an outstanding claim, is never replayed.
+    await prisma.notificationDispatchOutbox.create({
+      data: {
+        id: randomUUID(),
+        identityId,
+        notificationId: historicalFact.id,
+        occurrenceKey: 'old-cloud-desktop',
+        channel: 'Desktop',
+        payloadJson: '{}',
+        idempotencyKey: buildIdempotencyKeyString({
+          identityId,
+          source: 'notification',
+          occurrenceKey: 'old-cloud-desktop',
+        }),
+        ownerToken: 'old-worker',
+        claimId: 'old-claim',
+        fencingToken: 3,
+        status: 'running',
+        leaseExpiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    const pending = await enq();
+    const running = await enq();
+    await prisma.outboxMessage.update({
+      where: { id: running.operationId },
+      data: { status: 'running', leaseExpiresAt: new Date(0) },
+    });
+    const marker = {
+      protocolVersion: 1,
+      kind: 'requested',
+      identityId,
+      requestId: 'old-archived',
+      createdAt: '2020-01-01T00:00:00.000Z',
+      audience: 'both',
+      businessKey: 'old-archived',
+      sourceRevision: '1',
+      envelope: historical.envelope,
+    } as const;
+    await createNotificationSyncEventStore(prisma).append(identityId, marker);
+    const quiescent = vi.fn().mockResolvedValue(false);
+    const cutover = createIsolatedNotificationDesktopCutover(prisma, quiescent);
+    await expect(cutover.activate(identityId)).rejects.toThrow('have not stopped');
+    expect(await prisma.notificationDesktopCutover.count()).toBe(0);
+    quiescent.mockResolvedValue(true);
+    const [boundary, newRequest] = await Promise.all([cutover.activate(identityId), enq()]);
+    expect(boundary).toBeGreaterThan(0);
+    expect(await cutover.activate(identityId)).toBe(boundary);
+    const stream = await prisma.notificationSyncEvent.findMany({
+      where: { identityId, streamPosition: { gt: boundary } },
+      select: { requestId: true },
+    });
+    expect(stream.map((event) => event.requestId).sort()).toEqual(
+      [pending.operationId, running.operationId, newRequest.operationId].sort(),
+    );
+    expect(
+      await prisma.notification.findUnique({ where: { id: historicalFact.id } }),
+    ).toMatchObject({ desktopHistoric: true });
+    expect(
+      await prisma.notificationDispatchOutbox.findFirst({
+        where: { occurrenceKey: 'old-cloud-desktop' },
+      }),
+    ).toMatchObject({ status: 'cancelled', claimId: null, fencingToken: 4 });
+    await apiRuntime.tick();
+    await apiRuntime.tick();
+    expect(
+      await prisma.notificationDispatchOutbox.count({
+        where: { identityId, channel: 'InApp', status: 'succeeded' },
+      }),
+    ).toBe(4);
+    const stale = await prisma.notificationDispatchOutbox.create({
+      data: {
+        id: randomUUID(),
+        identityId,
+        notificationId: historicalFact.id,
+        occurrenceKey: 'stale-after-boundary',
+        channel: 'Desktop',
+        payloadJson: '{}',
+        status: 'pending',
+        idempotencyKey: buildIdempotencyKeyString({
+          identityId,
+          source: 'notification',
+          occurrenceKey: 'stale-after-boundary',
+        }),
+      },
+    });
+    const routeGuard = new NotificationReliableOperationPrismaAdapter(prisma, undefined, true);
+    expect(await routeGuard.claimOutboxDispatch({ ownerToken: 'guarded-worker' })).toEqual([]);
+    await prisma.outboxMessage.deleteMany({ where: { identityId, status: 'succeeded' } });
+    const retried = await enq(pending.envelope);
+    expect(retried.operationId).not.toBe(pending.operationId);
+    await expect(
+      enq({
+        ...running.envelope,
+        content: { title: 'Tampered', content: 'Different payload for the same Fact key' },
+      }),
+    ).rejects.toThrow('conflicts with an immutable Fact key');
+    expect(await prisma.notificationSyncEvent.count({ where: { identityId } })).toBe(4);
+    quiescent.mockResolvedValueOnce(false);
+    await expect(cutover.rollback(identityId)).rejects.toThrow('have not stopped');
+    await cutover.rollback(identityId);
+    expect(
+      await prisma.notificationDispatchOutbox.findUnique({ where: { id: stale.id } }),
+    ).toMatchObject({ status: 'cancelled' });
+    expect(await routeGuard.claimOutboxDispatch({ ownerToken: 'restored-worker' })).toEqual([]);
+    await enq();
+    expect(await prisma.notificationSyncEvent.count({ where: { identityId } })).toBe(4);
+    await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
+  });
 
   it('stores immutable requests and cancellations with owner isolation and idempotent replays', async () => {
     const store = createNotificationSyncEventStore(prisma);

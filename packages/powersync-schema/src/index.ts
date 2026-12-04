@@ -604,6 +604,7 @@ const notifications = new Table({
   deleted_at: column.text,
   archived_at: column.text,
   is_read: column.integer, // boolean
+  desktop_historic: column.integer,
 });
 
 const notification_delivery_decisions = new Table({
@@ -829,9 +830,17 @@ const notification_sync_events = new Table(
     kind: column.text,
     event_json: column.text,
     created_at: column.text,
+    stream_position: column.integer,
+    legacy_fact_key: column.text,
   },
   { indexes: { identity_request: ['identity_id', 'request_id'] } },
 );
+
+const notification_desktop_cutovers = new Table({
+  protocol_version: column.integer,
+  watermark: column.integer,
+  mode: column.text,
+});
 
 const notification_interactions = new Table({
   idempotency_key: column.text,
@@ -1285,6 +1294,7 @@ export const PowerSyncAppSchema = new Schema({
   routine_local_desktop_delivery_acks,
   notification_interactions,
   notification_sync_events,
+  notification_desktop_cutovers,
   notification_desktop_sync_receipts,
   notification_desktop_interactions,
   notification_preferences,

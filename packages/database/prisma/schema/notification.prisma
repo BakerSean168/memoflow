@@ -30,6 +30,7 @@ model Notification {
   deletedAt         DateTime? @map("deleted_at")
   archivedAt        DateTime? @map("archived_at")
   isRead            Boolean   @default(false) @map("is_read")
+  desktopHistoric Boolean @default(false) @map("desktop_historic")
 
   interactions NotificationInteraction[]
   dispatchOutboxes NotificationDispatchOutbox[]
@@ -144,9 +145,25 @@ model NotificationSyncEvent {
   kind      String
   eventJson String   @map("event_json")
   createdAt DateTime @map("created_at")
+  streamPosition Int @default(autoincrement()) @map("stream_position")
+  legacyFactKey String? @map("legacy_fact_key")
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@unique([identityId, requestId, kind])
+  @@unique([identityId, legacyFactKey, kind])
   @@map("notification_sync_events")
+}
+
+/// Owner-controlled desktop routing boundary. Absent means legacy routing.
+/// Never change the boundary to infer delivery from timestamps.
+model NotificationDesktopCutover {
+  id String @id
+  protocolVersion Int @map("protocol_version")
+  watermark Int
+  mode String
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("notification_desktop_cutovers")
 }
