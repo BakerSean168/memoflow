@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElapsedTrigger } from './trigger';
-import { computeDurableElapsedNextOccurrence } from './durable-elapsed';
+import {
+  computeDurableElapsedNextOccurrence,
+  computeRoutineScheduleRevision,
+} from './durable-elapsed';
 
 describe('computeDurableElapsedNextOccurrence', () => {
   const activatedAt = Date.parse('2026-09-28T00:00:00.000Z');
@@ -256,4 +259,28 @@ describe('computeDurableElapsedNextOccurrence', () => {
       });
     }
   });
+});
+
+it('derives stable scheduling revisions independently of presentation and isolates changed intervals', () => {
+  const trigger = createElapsedTrigger({ durationMs: 60000 });
+  const input = { trigger, activatedAt: 1000, name: 'before' };
+  const revision = computeRoutineScheduleRevision(input);
+  expect(computeRoutineScheduleRevision({ ...input, activatedAt: new Date(1000) })).toBe(revision);
+  expect(
+    computeRoutineScheduleRevision({
+      ...input,
+      trigger: createElapsedTrigger({ durationMs: 120000 }),
+    }),
+  ).not.toBe(revision);
+  expect(computeRoutineScheduleRevision({ ...input, activatedAt: 2000 })).not.toBe(revision);
+  if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler');
+  expect(
+    computeDurableElapsedNextOccurrence({
+      ...input,
+      trigger,
+      routineId: 'stable',
+      occurrences: [],
+      scheduleRevision: revision,
+    })?.occurrenceKey,
+  ).toContain(encodeURIComponent(revision));
 });

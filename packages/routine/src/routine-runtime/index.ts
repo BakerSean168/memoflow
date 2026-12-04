@@ -114,6 +114,7 @@ export { createRoutineBusinessDataPresence } from '../server/infrastructure/busi
 
 export {
   computeDurableElapsedNextOccurrence,
+  computeRoutineScheduleRevision,
   type DurableElapsedOccurrenceSnapshot,
   type DurableElapsedNextOccurrence,
 } from '../server/domain/routine/durable-elapsed';

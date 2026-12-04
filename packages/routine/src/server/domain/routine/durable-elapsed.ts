@@ -1,7 +1,7 @@
 import { type RoutineOccurrenceResolutionState } from '@memoflow/routine-contracts';
 import { asInstant, type Instant } from '@memoflow/time';
 
-import type { ElapsedTrigger, RoutineTemporaryOverride } from './trigger';
+import type { ElapsedTrigger, RoutineTemporaryOverride, RoutineTrigger } from './trigger';
 
 export interface DurableElapsedOccurrenceSnapshot {
   readonly occurrenceKey: string;
@@ -129,4 +129,36 @@ export function computeDurableElapsedNextOccurrence(input: {
     anchorRevision,
     generation,
   };
+}
+
+/** Canonical scheduling identity; presentation fields never participate. */
+export function computeRoutineScheduleRevision(input: {
+  readonly trigger: RoutineTrigger;
+  readonly activatedAt: Date | Instant | number | null;
+}): string {
+  const trigger = input.trigger;
+  const boundary = input.activatedAt == null ? null : Number(input.activatedAt);
+  const schedule =
+    trigger.type === 'WallClock'
+      ? [
+          trigger.type,
+          trigger.localTime,
+          trigger.timeZone,
+          trigger.recurrence.startDate,
+          trigger.recurrence.frequency,
+          trigger.recurrence.interval,
+          [...new Set(trigger.recurrence.byWeekday)].sort(),
+          trigger.recurrence.count,
+          trigger.recurrence.until,
+        ]
+      : trigger.type === 'Elapsed'
+        ? [trigger.type, trigger.durationMs, trigger.anchor]
+        : [
+            trigger.type,
+            trigger.requiredActiveMs,
+            trigger.anchor,
+            trigger.naturalBreakCredit,
+            trigger.protocolBreakCredit,
+          ];
+  return JSON.stringify([boundary, schedule]);
 }
