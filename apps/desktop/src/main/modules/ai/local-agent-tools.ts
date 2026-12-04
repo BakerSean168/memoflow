@@ -91,7 +91,7 @@ import type { NotificationInboxPort } from '@memoflow/notification';
 import type { ScheduleEventApplicationPort } from '@memoflow/schedule';
 import {
   createRelationNeighborsReader,
-  isRelationNodeVisible,
+  assertRelationWriteVisible,
   registerReadTools,
   registerWriteTools,
   registerWorkflowGuides,
@@ -99,10 +99,7 @@ import {
   type ReadToolCall,
 } from '@memoflow/agent-gateway/server';
 import type { KnowledgeDocumentRefResolver, RelationService } from '@memoflow/relation';
-import {
-  BindGoalKnowledgeNoteReqSchema,
-  CreateRelationReqSchema,
-} from '@memoflow/relation-contracts';
+import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
 import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
 import type { SubjectRef } from '@memoflow/relation-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
@@ -1118,24 +1115,6 @@ export function createDesktopLocalAgentTools(
         goalWriteAllowed: context.writeScopes.includes('goals:write'),
         authorize: (tx) => context.authorize(scope, tx),
       });
-      const assertRelationVisible = async (raw: unknown, cx: ExecutionContext) => {
-        const input = CreateRelationReqSchema.parse(raw);
-        for (const node of [input.subject, input.object]) {
-          if (
-            node.type === 'external' ||
-            !(await isRelationNodeVisible(
-              { type: node.type === 'note' ? 'knowledge' : node.type, id: node.id } as Parameters<
-                typeof isRelationNodeVisible
-              >[0],
-              cx,
-              undefined,
-              relationVisibility,
-            ))
-          )
-            throw new GatewayReadError('FORBIDDEN');
-        }
-        return input;
-      };
       const writes: GatewayWritePort = {
         ...(domains?.relations
           ? {
@@ -1152,11 +1131,14 @@ export function createDesktopLocalAgentTools(
                   }
                 : {}),
               relationCreate: async (raw, cx) =>
-                domains.relations!.service.add(cx.identityId, await assertRelationVisible(raw, cx)),
+                domains.relations!.service.add(
+                  cx.identityId,
+                  await assertRelationWriteVisible(raw, cx, relationVisibility),
+                ),
               relationDelete: async (raw, cx) => ({
                 removed: await domains.relations!.service.removeExact(
                   cx.identityId,
-                  await assertRelationVisible(raw, cx),
+                  await assertRelationWriteVisible(raw, cx, relationVisibility),
                 ),
               }),
             }

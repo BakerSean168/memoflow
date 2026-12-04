@@ -43,6 +43,6 @@ export { assistedToolDescriptors } from './assisted-tool-descriptors';
 export type { GatewayAssistedToolName } from './assisted-tool-descriptors';
 export type { GatewayPrincipal, GatewayToolCheckpoint } from './ports';
 
-export { isRelationNodeVisible } from './server/relation-neighbors';
+export { isRelationNodeVisible, assertRelationWriteVisible } from './server/relation-neighbors';
 
 export type { RelationVisibilityChecker } from './server/relation-neighbors';

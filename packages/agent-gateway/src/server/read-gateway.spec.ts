@@ -1,3 +1,4 @@
+import { assertRelationWriteVisible } from './relation-neighbors';
 import { RelationService } from '../../../relation/src/application/relation-service';
 import type { GatewayToolCheckpoint } from '../ports';
 import { describe, expect, it, vi } from 'vitest';
@@ -2021,7 +2022,7 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
     const gateway = createReadGateway({
       ...f.options,
       writes: {
-        relationCreate: async () => {
+        relationCreate: async (raw, cx) => {
           if (code === 'KNOWLEDGE_DOCUMENT_ID_REQUIRED') {
             const add = vi.fn();
             const owner = new RelationService({ add } as never);
@@ -2037,7 +2038,17 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
             }
             throw new Error('Owner unexpectedly accepted missing identity');
           }
-          throw new GatewayReadError(code);
+          const persist = vi.fn();
+          const owner = new RelationService({ add: persist } as never);
+          try {
+            const input = await assertRelationWriteVisible(raw, cx, {
+              goal: async () => true,
+              note: async () => false,
+            });
+            await owner.add(cx.identityId, input);
+          } finally {
+            expect(persist).not.toHaveBeenCalled();
+          }
         },
       } as unknown as import('../ports').GatewayWritePort,
     });

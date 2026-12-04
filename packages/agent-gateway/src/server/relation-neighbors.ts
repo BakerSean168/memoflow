@@ -1,3 +1,5 @@
+import { CreateRelationReqSchema } from '@memoflow/relation-contracts';
+import { GatewayReadError } from '../ports';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { ExternalRelationNeighbor, RelationNodeRef } from '../contracts';
 import type {
@@ -175,4 +177,27 @@ export function createRelationNeighborsReader(
       };
     },
   };
+}
+
+export async function assertRelationWriteVisible(
+  raw: unknown,
+  cx: ExecutionContext,
+  relationVisibility: RelationVisibilityChecker,
+) {
+  const input = CreateRelationReqSchema.parse(raw);
+  for (const node of [input.subject, input.object]) {
+    if (
+      node.type === 'external' ||
+      !(await isRelationNodeVisible(
+        { type: node.type === 'note' ? 'knowledge' : node.type, id: node.id } as Parameters<
+          typeof isRelationNodeVisible
+        >[0],
+        cx,
+        undefined,
+        relationVisibility,
+      ))
+    )
+      throw new GatewayReadError('FORBIDDEN');
+  }
+  return input;
 }
