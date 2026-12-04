@@ -18,12 +18,13 @@ import type {
 } from '../../domain/ports';
 import {
   computeRoutineNextEligibleOccurrence,
-  computeDurableElapsedNextOccurrence,
   type ProfileMembership,
   type RoutineDefinition,
   type RoutineProfile,
   type RoutineTemporaryOverride,
 } from '../../domain/routine';
+
+import { computeRoutineLocalElapsedPlan } from '../../runtime/routine-local-plan';
 
 export interface RoutineConfigurationQueryPort {
   getConfigurationSnapshot(identityId: string): Promise<RoutineConfigurationSnapshot>;
@@ -42,6 +43,7 @@ export interface CreateRoutineConfigurationQueryServiceOptions {
   readonly recurrenceEngine?: RecurrenceEnginePort;
   /** True only when this host owns the local Elapsed/ActiveUsage runtime. */
   readonly localRuntimeAvailable?: boolean;
+  readonly now?: () => number;
 }
 
 function definitionDto(definition: RoutineDefinition): RoutineDefinitionDto {
@@ -196,7 +198,7 @@ export function createRoutineConfigurationQueryService(
           const open = history.find((fact) => fact.resolutionState === 'Open');
           const next =
             definition.trigger.timingOwner === 'scheduler'
-              ? computeDurableElapsedNextOccurrence({
+              ? computeRoutineLocalElapsedPlan({
                   routineId: definition.id,
                   trigger: definition.trigger,
                   activatedAt: definition.activatedAt,
@@ -221,7 +223,13 @@ export function createRoutineConfigurationQueryService(
             description: definition.description,
             occurrenceAt,
             intervalMs: definition.trigger.durationMs,
-            timingStatus: open ? 'awaiting-completion' : next ? 'scheduled' : 'local-runtime',
+            timingStatus: open
+              ? 'awaiting-completion'
+              : next
+                ? occurrenceAt <= (options.now?.() ?? Date.now())
+                  ? 'due'
+                  : 'scheduled'
+                : 'local-runtime',
             endAt: null,
             revision: definition.version,
             editable: false,

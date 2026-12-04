@@ -17,6 +17,7 @@ import {
 } from '../routine-schedule-contract';
 import {
   createElapsedTrigger,
+  createWallClockTrigger,
   createTemporaryOverride,
   type RoutineTemporaryOverride,
 } from '../../../domain/routine';
@@ -62,6 +63,37 @@ function createSource(
 }
 
 describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
+  it.each([
+    ['2027-03-13', '2027-03-14T14:00:00Z', '2027-03-14T13:30:00Z'],
+    ['2026-10-31', '2026-11-01T15:00:00Z', '2026-11-01T14:30:00Z'],
+  ])(
+    'keeps latest missed WallClock and stable keys across DST from %s',
+    async (startDate, now, expected) => {
+      const source = createSource(
+        createReader({
+          snapshot: {
+            definition: buildFixtureFRoutine({
+              activatedAt: new Date(startDate),
+              trigger: createWallClockTrigger({
+                localTime: '09:30',
+                timeZone: 'America/New_York',
+                recurrence: { startDate, frequency: 'daily' },
+              }),
+            }),
+            durableProfileGateOpen: true,
+          },
+        }),
+        { now: Date.parse(now) },
+      );
+      const first = await source.buildRoutinePlan(FIXTURE_F.routineId, FIXTURE_F.identityId);
+      const second = await source.buildRoutinePlan(FIXTURE_F.routineId, FIXTURE_F.identityId);
+      expect(first.desired).toHaveLength(1);
+      expect(first.desired[0]!.runAt).toBe(Date.parse(expected));
+      expect(first.desired[0]!.runAt).toBeLessThan(Date.parse(now));
+      expect(second.desired).toEqual(first.desired);
+    },
+  );
+
   it('repairs an overdue one-shot occurrence from the durable cursor', async () => {
     const source = createSource(
       createReader({

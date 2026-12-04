@@ -111,3 +111,12 @@ export {
   createRoutineScheduleChangedNotifier,
 } from '../server/infrastructure/routine-schedule/routine-override-change-notifier';
 export { createRoutineBusinessDataPresence } from '../server/infrastructure/business-data-presence';
+
+export {
+  computeDurableElapsedNextOccurrence,
+  computeRoutineScheduleRevision,
+  type DurableElapsedOccurrenceSnapshot,
+  type DurableElapsedNextOccurrence,
+} from '../server/domain/routine/durable-elapsed';
+export { computeRoutineNextEligibleOccurrence } from '../server/domain/routine';
+export { computeRoutineLocalElapsedPlan } from '../server/runtime/routine-local-plan';

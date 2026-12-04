@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createElapsedTrigger } from './trigger';
-import { computeDurableElapsedNextOccurrence } from './durable-elapsed';
+import {
+  computeDurableElapsedNextOccurrence,
+  computeRoutineScheduleRevision,
+} from './durable-elapsed';
 
 describe('computeDurableElapsedNextOccurrence', () => {
   const activatedAt = Date.parse('2026-09-28T00:00:00.000Z');
@@ -218,4 +221,66 @@ describe('computeDurableElapsedNextOccurrence', () => {
       occurrenceKey: 'routine:move:elapsed:activation-' + activatedAt + ':1',
     });
   });
+  it('isolates revision history and advances multiple generations with stable keys', () => {
+    const trigger = createElapsedTrigger({ durationMs: 60_000, anchor: 'routine-activation' });
+    if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler trigger');
+    const input = {
+      routineId: 'move',
+      trigger,
+      activatedAt,
+      scheduleRevision: 'v2',
+      occurrences: [] as Array<{
+        occurrenceKey: string;
+        sourceRevision: null;
+        resolutionState: 'Open' | 'Satisfied';
+        resolvedAt: number | null;
+      }>,
+    };
+    input.occurrences.push({
+      occurrenceKey: 'routine:move:elapsed:revision-v1:activation-' + activatedAt + ':1',
+      sourceRevision: null,
+      resolutionState: 'Open',
+      resolvedAt: null,
+    });
+    for (let generation = 1; generation <= 3; generation++) {
+      const next = computeDurableElapsedNextOccurrence(input)!;
+      expect(next.generation).toBe(generation);
+      expect(computeDurableElapsedNextOccurrence(input)).toEqual(next);
+      input.occurrences.push({
+        occurrenceKey: next.occurrenceKey,
+        sourceRevision: null,
+        resolutionState: 'Open',
+        resolvedAt: null,
+      });
+      expect(computeDurableElapsedNextOccurrence(input)).toBeNull();
+      Object.assign(input.occurrences.at(-1)!, {
+        resolutionState: 'Satisfied',
+        resolvedAt: Number(next.dueAt),
+      });
+    }
+  });
+});
+
+it('derives stable scheduling revisions independently of presentation and isolates changed intervals', () => {
+  const trigger = createElapsedTrigger({ durationMs: 60000 });
+  const input = { trigger, activatedAt: 1000, name: 'before' };
+  const revision = computeRoutineScheduleRevision(input);
+  expect(computeRoutineScheduleRevision({ ...input, activatedAt: new Date(1000) })).toBe(revision);
+  expect(
+    computeRoutineScheduleRevision({
+      ...input,
+      trigger: createElapsedTrigger({ durationMs: 120000 }),
+    }),
+  ).not.toBe(revision);
+  expect(computeRoutineScheduleRevision({ ...input, activatedAt: 2000 })).not.toBe(revision);
+  if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler');
+  expect(
+    computeDurableElapsedNextOccurrence({
+      ...input,
+      trigger,
+      routineId: 'stable',
+      occurrences: [],
+      scheduleRevision: revision,
+    })?.occurrenceKey,
+  ).toContain(encodeURIComponent(revision));
 });
