@@ -267,14 +267,31 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
   constructor(
     private readonly db: IElectronDatabase,
     private readonly metricsService?: NotificationMetricsService,
+    private readonly scope: 'shared' | 'routine-local' = 'shared',
   ) {}
+
+  private get dispatchTable(): string {
+    return this.scope === 'routine-local'
+      ? 'routine_local_notification_dispatch_outbox'
+      : 'notification_dispatch_outbox';
+  }
+
+  private get requestedTable(): string {
+    return this.scope === 'routine-local'
+      ? 'routine_local_notification_requested_outbox'
+      : 'outbox_messages';
+  }
 
   private async ensureTablesExist(): Promise<void> {
     if (this.tableInitialized) return;
-    // `notification_dispatch_outbox` and `desktop_delivery_acks` are owned by the
+    // `${this.dispatchTable}` and `desktop_delivery_acks` are owned by the
     // canonical PowerSync schema. At runtime they are writable SQLite views, so
     // this adapter must never try to create tables or indexes for them. Only the
-    // shared `outbox_messages` table is adapter-owned local SQLite state.
+    // shared `${this.requestedTable}` table is adapter-owned local SQLite state.
+    if (this.scope === 'routine-local') {
+      this.tableInitialized = true;
+      return;
+    }
     await this.db.execute(OUTBOX_MESSAGES_TABLE_DDL);
     for (const indexDdl of OUTBOX_MESSAGES_INDEX_DDLS) {
       await this.db.execute(indexDdl);
@@ -288,10 +305,13 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
   ): Promise<BusinessOperationReceipt> {
     await this.ensureTablesExist();
     const validatedInput = NotificationOutboxDispatchInputSchema.parse(input);
+    if (this.scope === 'routine-local' && validatedInput.source !== 'routine-local') {
+      throw new TypeError('Routine-local notification storage requires a routine-local source.');
+    }
     const nowIso = new Date().toISOString();
 
     const existing = await this.db.getOptional<PowerSyncOutboxRow>(
-      `SELECT * FROM notification_dispatch_outbox WHERE idempotency_key = ? LIMIT 1`,
+      `SELECT * FROM ${this.dispatchTable} WHERE idempotency_key = ? LIMIT 1`,
       [validatedInput.idempotencyKey],
     );
     if (existing) {
@@ -309,7 +329,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
     try {
       await this.db.execute(
-        `INSERT INTO notification_dispatch_outbox (
+        `INSERT INTO ${this.dispatchTable} (
           id, identity_id, notification_id, source, occurrence_key, channel,
           payload_json, idempotency_key, status, attempt, fencing_token, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, 0, ?, ?)`,
@@ -330,13 +350,13 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       this.metricsService?.recordPersisted();
 
       const created = await this.db.get<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE id = ? LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE id = ? LIMIT 1`,
         [validatedInput.operationId],
       );
       return mapPowerSyncOutboxToReceipt(created);
     } catch (err) {
       const reFetched = await this.db.getOptional<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE idempotency_key = ? LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE idempotency_key = ? LIMIT 1`,
         [validatedInput.idempotencyKey],
       );
       if (!reFetched) throw err;
@@ -363,7 +383,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     const limit = input.limit || 10;
 
     const candidates = await this.db.getAll<PowerSyncOutboxRow>(
-      `SELECT * FROM notification_dispatch_outbox
+      `SELECT * FROM ${this.dispatchTable}
         WHERE status = 'pending'
            OR (status = 'retryable' AND (next_retry_at IS NULL OR next_retry_at <= ?))
            OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?)
@@ -381,7 +401,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
       const updated = await this.db.writeTransaction(async (tx) => {
         const eligible = await tx.getOptional(
-          `SELECT id FROM notification_dispatch_outbox WHERE id = ?
+          `SELECT id FROM ${this.dispatchTable} WHERE id = ?
             AND fencing_token = ?
             AND (
               status = 'pending'
@@ -392,7 +412,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         );
         if (!eligible) return null;
         await tx.execute(
-          `UPDATE notification_dispatch_outbox
+          `UPDATE ${this.dispatchTable}
             SET owner_token = ?,
                 claim_id = ?,
                 fencing_token = ?,
@@ -426,7 +446,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         );
 
         return tx.get<PowerSyncOutboxRow>(
-          `SELECT * FROM notification_dispatch_outbox WHERE id = ? LIMIT 1`,
+          `SELECT * FROM ${this.dispatchTable} WHERE id = ? LIMIT 1`,
           [candidate.id],
         );
       });
@@ -465,7 +485,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
     return this.db.writeTransaction(async (tx) => {
       const eligible = await tx.getOptional(
-        `SELECT id FROM notification_dispatch_outbox
+        `SELECT id FROM ${this.dispatchTable}
           WHERE (claim_id = ? OR id = ?)
             AND owner_token = ?
             AND fencing_token = ?
@@ -475,7 +495,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       );
       if (eligible) {
         await tx.execute(
-          `UPDATE notification_dispatch_outbox
+          `UPDATE ${this.dispatchTable}
           SET last_heartbeat_at = ?,
               lease_expires_at = ?,
               updated_at = ?
@@ -497,7 +517,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         );
 
         const updated = await tx.get<PowerSyncOutboxRow>(
-          `SELECT * FROM notification_dispatch_outbox WHERE claim_id = ? OR id = ? LIMIT 1`,
+          `SELECT * FROM ${this.dispatchTable} WHERE claim_id = ? OR id = ? LIMIT 1`,
           [input.claimId, input.claimId],
         );
         const receipt = mapPowerSyncOutboxToReceipt(updated);
@@ -505,7 +525,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       }
 
       const existing = await tx.getOptional<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE claim_id = ? OR id = ? LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE claim_id = ? OR id = ? LIMIT 1`,
         [input.claimId, input.claimId],
       );
 
@@ -609,17 +629,17 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
     return this.db.writeTransaction(async (tx) => {
       const eligible = await tx.getOptional(
-        `SELECT id FROM notification_dispatch_outbox WHERE ${whereClauses.join(' AND ')}`,
+        `SELECT id FROM ${this.dispatchTable} WHERE ${whereClauses.join(' AND ')}`,
         params,
       );
       if (eligible) {
         await tx.execute(
-          `UPDATE notification_dispatch_outbox SET ${setClauses.join(', ')} WHERE ${whereClauses.join(' AND ')}`,
+          `UPDATE ${this.dispatchTable} SET ${setClauses.join(', ')} WHERE ${whereClauses.join(' AND ')}`,
           updateParams,
         );
 
         const updated = await tx.get<PowerSyncOutboxRow>(
-          `SELECT * FROM notification_dispatch_outbox WHERE idempotency_key = ? OR id = ? LIMIT 1`,
+          `SELECT * FROM ${this.dispatchTable} WHERE idempotency_key = ? OR id = ? LIMIT 1`,
           [validatedReceipt.idempotencyKey, validatedReceipt.operationId],
         );
         const ret = mapPowerSyncOutboxToReceipt(updated);
@@ -628,7 +648,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       }
 
       const existing = await tx.getOptional<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE idempotency_key = ? OR id = ? LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE idempotency_key = ? OR id = ? LIMIT 1`,
         [validatedReceipt.idempotencyKey, validatedReceipt.operationId],
       );
       if (!existing) {
@@ -681,7 +701,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     }
 
     params.push(limit);
-    const sql = `SELECT * FROM notification_dispatch_outbox WHERE ${whereClauses.join(' AND ')} ${orderBy} LIMIT ?`;
+    const sql = `SELECT * FROM ${this.dispatchTable} WHERE ${whereClauses.join(' AND ')} ${orderBy} LIMIT ?`;
     const rows = await this.db.getAll<PowerSyncOutboxRow>(sql, params);
     return rows.map(mapPowerSyncOutboxToReceipt);
   }
@@ -692,7 +712,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       throw new Error('identityId is required');
     }
     const rows = await this.db.getAll<PowerSyncOutboxRow>(
-      `SELECT * FROM notification_dispatch_outbox WHERE identity_id = ? AND status = 'dead_letter' ORDER BY updated_at DESC`,
+      `SELECT * FROM ${this.dispatchTable} WHERE identity_id = ? AND status = 'dead_letter' ORDER BY updated_at DESC`,
       [identityId],
     );
     return rows.map(mapPowerSyncOutboxToReceipt);
@@ -709,7 +729,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
     return this.db.writeTransaction(async (tx) => {
       const existing = await tx.getOptional<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE id = ? AND identity_id = ? AND status = 'dead_letter' LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE id = ? AND identity_id = ? AND status = 'dead_letter' LIMIT 1`,
         [operationId, identityId],
       );
 
@@ -722,7 +742,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       const nextRetryIso = new Date(now.getTime() - 1000).toISOString();
 
       const eligible = await tx.getOptional(
-        `SELECT id FROM notification_dispatch_outbox
+        `SELECT id FROM ${this.dispatchTable}
         WHERE id = ?
           AND identity_id = ?
           AND status = 'dead_letter'
@@ -731,7 +751,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       );
       if (eligible) {
         await tx.execute(
-          `UPDATE notification_dispatch_outbox
+          `UPDATE ${this.dispatchTable}
           SET status = 'retryable',
               next_retry_at = ?,
               dead_letter_at = NULL,
@@ -748,7 +768,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         );
       } else {
         const current = await tx.getOptional<PowerSyncOutboxRow>(
-          `SELECT * FROM notification_dispatch_outbox WHERE id = ? LIMIT 1`,
+          `SELECT * FROM ${this.dispatchTable} WHERE id = ? LIMIT 1`,
           [existing.id],
         );
         if (current) {
@@ -758,7 +778,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       }
 
       const updated = await tx.get<PowerSyncOutboxRow>(
-        `SELECT * FROM notification_dispatch_outbox WHERE id = ? LIMIT 1`,
+        `SELECT * FROM ${this.dispatchTable} WHERE id = ? LIMIT 1`,
         [existing.id],
       );
       return mapPowerSyncOutboxToReceipt(updated);
@@ -787,7 +807,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     const leaseExpiresAtIso = new Date(now.getTime() + leaseDurationMs).toISOString();
 
     const candidates = await this.db.getAll<PowerSyncSharedOutboxRow>(
-      `SELECT * FROM outbox_messages
+      `SELECT * FROM ${this.requestedTable}
         WHERE message_type = 'notification.requested'
           AND (lease_expires_at IS NULL OR lease_expires_at < ?)
           AND (
@@ -807,7 +827,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       const newFencingToken = (candidate.fencing_token || 0) + 1;
 
       const result = await this.db.execute(
-        `UPDATE outbox_messages
+        `UPDATE ${this.requestedTable}
             SET status = 'running',
                 attempts = attempts + 1,
                 dispatched_at = ?,
@@ -838,7 +858,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
 
       if (result.rowsAffected === 1) {
         const updated = await this.db.get<PowerSyncSharedOutboxRow>(
-          `SELECT * FROM outbox_messages WHERE id = ? LIMIT 1`,
+          `SELECT * FROM ${this.requestedTable} WHERE id = ? LIMIT 1`,
           [candidate.id],
         );
         claimed.push(mapPowerSyncSharedOutboxToOutboxMessage(updated));
@@ -875,7 +895,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     const availableAtIso = nextAvailableAt ? nextAvailableAt.toISOString() : nowIso;
 
     const result = await this.db.execute(
-      `UPDATE outbox_messages
+      `UPDATE ${this.requestedTable}
           SET status = ?,
               last_error = ?,
               next_retry_at = ?,
