@@ -90,13 +90,13 @@ cutover 以 source/request 序号边界固化：边界前已物化 Fact 只迁�
 
 本地 summary 的 Owner 集合须与 `compose-business-data-summary.ts` 等价：Goal、Task、Label、Schedule、Routine、Repository、AI、Notification、Relation，包括归档记录与交互；默认账户资料/偏好不算业务存在。使用各 Owner presence port 的 PowerSync 实现，不能在 Profile service 维护易漏的裸表计数。
 
-当前同步覆盖有真实缺口：AI presence 还检查 provider config/secret/onboarding 和 Mastra threads/messages/workflow snapshot，现有流没有这些完整内容；Repository presence 也不能从 task/goal 为空推断。实施须由各 Owner 提供**随数据写事务更新的同步存在性事实及版本**，或补齐其可同步数据；秘密只同步存在性而非密钥。既有数据必须完成正式回填，missing/版本不匹配仍为 unknown。它们是持续维护的 owner 数据投影，不是导入时调用远端 summary。没有覆盖证明，O6 不可激活。
+当前同步覆盖有真实缺口：AI presence 还检查 provider config/secret/onboarding 和 Mastra threads/messages/workflow snapshot，现有流没有这些完整内容；Repository presence 实际检查 knowledgeRemoteBinding/knowledgeWriteRequest，现有流同样未覆盖，不能从 task/goal 为空推断。实施须由各 Owner 提供**随数据写事务更新的同步存在性事实及版本**，或补齐其可同步数据；秘密只同步存在性而非密钥。既有数据必须完成正式回填，missing/版本不匹配仍为 unknown。它们是持续维护的 owner 数据投影，不是导入时调用远端 summary。没有覆盖证明，O6 不可激活。
 
 ### 5.2 本地复制与同步冲突边界
 
 完整 checkpoint 仅证明一个水位的空，不能保证另一客户端随后不写。保留不覆盖现有数据的不变量：本地 `compose-profile-portability.ts` 复用 PortableCapabilityCoordinator 的 decode/planProfileCopy/applyProfileCopy/readProfileManifests；Owner 负责 ID 重映射、归属验证与不可导入项 blockers。目标只能 insert-if-absent，偏好/账户默认值依既有保留规则处理，不任意 upsert。串行 profile exclusive + 一个 SQLite 写事务重验 proof/summary、应用计划、存 journal/manifest 与同步意图。预检后本地/下载写入改变代数则 TARGET_CHANGED，重新同步规划。
 
-全账户并发还需同步协议的原子条件批次：以同步到的账户业务数据 revision 为 expectedRevision，同一普通 CRUD 上传事务校验版本、授权并整体接受/拒绝导入批次；所有 API/Web/MCP/后台业务写入也必须推进同一 revision，不能只覆盖 PowerSync writer。这里服务器只校验数据版本和批次原子性，不判空、不重做 plan/apply 或通知生成。现行 `crud-executor.ts` 的逐行自然键/版本冲突不足以宣称已有此保证；片 7 必须先补齐或继续关闭 O6。禁止半批已接受、半批因冲突覆盖的恢复方式，失败保留来源和本地隔离副本，撤销尚未接受的导入意图，经 Owner 恢复，不直接改数据库。
+全账户并发还需同步协议的原子条件批次：以同步到的账户业务数据 revision 为 expectedRevision，同一普通 CRUD 上传事务校验版本、授权并整体接受/拒绝导入批次；所有 API/Web/MCP/后台业务写入也必须推进同一 revision，不能只覆盖 PowerSync writer。这里服务器只校验数据版本和批次原子性，不判空、不重做 plan/apply 或通知生成。现行 `crud-executor.ts` 的逐行自然键/版本冲突不足以宣称已有此保证；片 9/10 必须先补齐或继续关闭 O6。禁止半批已接受、半批因冲突覆盖的恢复方式，失败保留来源和本地隔离副本，撤销尚未接受的导入意图，经 Owner 恢复，不直接改数据库。
 
 此 revision fence 是必要的同步一致性边界；若不能覆盖全部写入者，不能以“刚同步过”替代，更不能放行全账户空目标导入。未知/冲突应阻塞，绝不退回旧业务核验 HTTP 作为隐藏依赖。
 
@@ -116,22 +116,24 @@ cutover 以 source/request 序号边界固化：边界前已物化 Fact 只迁�
 
 Routine 先切不影响 Task/Goal 旧云 lane；Task 先切也不改变 Goal/Calendar。单项回滚先停止本机、保留消费墓碑和上传事实，完成交接并确认停机，再显式撤回该项协议/恢复云生成；不自动重启 Routine，不因旧客户端启动就恢复旧路。O3 可独立停桌面请求消费，Web 保持；O6 出问题关闭新导入并保留来源/批次证据，不影响已存在账户普通同步。
 
-## 7. 实施切片（10 片）
+## 7. 实施切片（12 片）
 
 单片按例程切片的一个 Owner/边界组织，可独立合并；合并不激活。依赖是协议/代码前置，不要求每片等待另一 PR 的合并后 Main CI 才开始独立开发。所有新路径默认关闭，只有隔离测试可开。
 
-| 片  | 范围与依赖                                                                                                              | 独立验收                                                                                                                                                                                          |
-| --- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | O3 请求/取消同步契约与权限、scope 身份；扩展例程片 2 的本机 scope，保留原物理表和旧数据；依赖例程片 2                   | schema/CRUD 授权、重复异内容拒绝、迁移保留 Routine 数据；localOnly 行不上传；旧默认路径不变。                                                                                                     |
-| 2   | O3 请求下载→本机 requested/Fact/decision/dispatch；Web scope 与 Inbox/action/已读意图隔离；依赖 1                       | 扩展 notification durable-worker/rows-affected 与现有 create use case 测试：重复、乱序、崩溃、过期/撤回、Web 已有 Fact 仍建本机 Desktop；两个 DB 的 dispatch 不互传，权限失败关闭。               |
-| 3   | O1 Task 计算/持久化 plan/原子 due→requested，接共享启动/唤醒及同步 watcher；依赖 2、例程片 3/4 的驱动和 authority seam  | 扩展 task schedule-projection/fire handler 及 composer 测试：At/Window/全天/Days DST、离线到点、休眠最近一次、修改时间/完成撤销、重放单 key；现行默认路径不变。                                   |
-| 4   | O2 Goal 计算/持久化/恢复，同样接 durable seam；依赖 2、例程片 3/4，可与 3 独立实现                                      | 扩展 goal projection/fire 测试：时间框/剩余天/百分比、终态、时区、重启、时钟回拨、重排新 key、非提醒机不弹。                                                                                      |
-| 5   | O3 Desktop 云结果消费退役、请求水位切换及 legacy 历史映射；O3 停旧生成最后一片，依赖 1/2                                | 扩展 sync/notification 集成：旧 pending/running 行不可 claim，新请求不丢，Web InApp 继续；rollback 不重弹，旧版未退出阻断激活。仅测试账户切换。                                                   |
-| 6   | O1 云端 projection/repair/fire/requested 围栏、旧队列退役与本机接管；O1 停生成最后一片，依赖 3/5                        | 扩展 projection-repair、scheduler-to-fact 与 CRUD 集成：并发切换/重启无双生成、旧 key 历史不补弹、Goal/Routine/Calendar 不受影响。仅隔离切换。                                                    |
-| 7   | O6 Owner presence 覆盖、完整 checkpoint proof、全写入者 revision 与同步原子条件批次；依赖已存在同步协议，可独立于提醒片 | 扩展 first-download/health/CRUD 与 owner presence 测试：hasSynced 旧值不能放行、AI/Mastra/Repository 有数据、回填缺失为 unknown、API/MCP 并发写导致整批拒绝且不覆盖。                             |
-| 8   | O6 本地 plan/apply/readback/journal 与邀请，移除桌面对 preflight/commit/status/summary 的业务调用；依赖 7               | 扩展 profile-import/portability/lifecycle 测试：未同步阻塞、预检后变化、上传冲突/中断/崩溃恢复、源已改/密码错误不删除、旧 journal 和不支持 capability 阻塞；整个批次同步确认前不清理源。          |
-| 9   | O2 云端生成围栏、旧队列退役/接管；O2 停生成最后一片，依赖 4/5，可在 6/7/8 前独立完成                                    | Goal 切换集成覆盖旧 running、完成同步竞争、消费游标换机；Task/Routine/Web InApp 无回归。仅隔离切换。                                                                                              |
-| 10  | 隔离 Desktop 端到端验证与统一激活门；依赖 1–9 及 Routine 片 3–6，衔接其片 7                                             | 临时 profiles/测试 DB 验证断网创建编辑→到点→真实 CUSTOM_PRESENTED→完成撤销→重启/唤醒→正常交接；O3 两端 scope、O6 同步等待/冲突/恢复/清理；留下证据后停止，真实账户/生产开关保持关闭，等用户裁定。 |
+| 片  | 范围与依赖                                                                                                             | 独立验收                                                                                                                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | O3 请求/取消同步契约与权限、scope 身份；扩展例程片 2 的本机 scope，保留原物理表和旧数据；依赖例程片 2                  | schema/CRUD 授权、重复异内容拒绝、迁移保留 Routine 数据；localOnly 行不上传；旧默认路径不变。                                                                                                     |
+| 2   | O3 请求下载→本机 requested/Fact/decision/dispatch；Web scope 与 Inbox/action/已读意图隔离；依赖 1                      | 扩展 notification durable-worker/rows-affected 与现有 create use case 测试：重复、乱序、崩溃、过期/撤回、Web 已有 Fact 仍建本机 Desktop；两个 DB 的 dispatch 不互传，权限失败关闭。               |
+| 3   | O1 Task 计算/持久化 plan/原子 due→requested，接共享启动/唤醒及同步 watcher；依赖 2、例程片 3/4 的驱动和 authority seam | 扩展 task schedule-projection/fire handler 及 composer 测试：At/Window/全天/Days DST、离线到点、休眠最近一次、修改时间/完成撤销、重放单 key；现行默认路径不变。                                   |
+| 4   | O2 Goal 计算/持久化/恢复，同样接 durable seam；依赖 2、例程片 3/4，可与 3 独立实现                                     | 扩展 goal projection/fire 测试：时间框/剩余天/百分比、终态、时区、重启、时钟回拨、重排新 key、非提醒机不弹。                                                                                      |
+| 5   | O3 Desktop 云结果消费退役、请求水位切换及 legacy 历史映射；O3 停旧生成最后一片，依赖 1/2                               | 扩展 sync/notification 集成：旧 pending/running 行不可 claim，新请求不丢，Web InApp 继续；rollback 不重弹，旧版未退出阻断激活。仅测试账户切换。                                                   |
+| 6   | O1 云端 projection/repair/fire/requested 围栏、旧队列退役与本机接管；O1 停生成最后一片，依赖 3/5                       | 扩展 projection-repair、scheduler-to-fact 与 CRUD 集成：并发切换/重启无双生成、旧 key 历史不补弹、Goal/Routine/Calendar 不受影响。仅隔离切换。                                                    |
+| 7   | O2 云端生成围栏、旧队列退役/接管；O2 停生成最后一片，依赖 4/5，可在 6 前独立完成                                       | Goal 切换集成覆盖旧 running、完成同步竞争、消费游标换机；Task/Routine/Web InApp 无回归。仅隔离切换。                                                                                              |
+| 8   | O6 Owner presence 覆盖与完整 checkpoint proof；独立于提醒片                                                            | 扩展 first-download/health 与 owner presence 测试：hasSynced 旧值不能放行；覆盖 AI/Mastra、Repository knowledgeRemoteBinding/knowledgeWriteRequest；回填缺失为 unknown，未完成同步阻塞。          |
+| 9   | O6 账户业务 revision，逐一接入 API/Web/MCP/后台与同步写入者；依赖 8 的 owner 覆盖清单                                  | 现有各 writer 事务测试证明每次有效写入原子推进 revision，失败回滚不推进；历史回填期间 proof 不可用，漏一个 writer 都阻断下一片启用。                                                              |
+| 10  | O6 普通同步原子条件批次、接受回执与回流水位；依赖 9                                                                    | 扩展 CRUD 集成：expectedRevision 冲突整体拒绝、重试同批幂等、同批异内容拒绝、断点与 API/MCP 并发不半批接受；权限/自然键校验保持。                                                                 |
+| 11  | O6 本地 plan/apply/readback/journal 与邀请，移除桌面对 preflight/commit/status/summary 的业务调用；依赖 8–10           | 扩展 profile-import/portability/lifecycle 测试：未同步阻塞、预检后变化、上传冲突/中断/崩溃恢复、源已改/密码错误不删除、旧 journal 和不支持 capability 阻塞；整个批次同步确认前不清理源。          |
+| 12  | 隔离 Desktop 端到端验证与统一激活门；依赖 1–11 及 Routine 片 3–6，衔接其片 7                                           | 临时 profiles/测试 DB 验证断网创建编辑→到点→真实 CUSTOM_PRESENTED→完成撤销→重启/唤醒→正常交接；O3 两端 scope、O6 同步等待/冲突/恢复/清理；留下证据后停止，真实账户/生产开关保持关闭，等用户裁定。 |
 
 代码片提交前 `pnpm check:changed`，最近相关 Vitest 最多两 worker，集成一 worker；重检查用 `flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock"`，锁忙延期、Nx parallel≤2，一次一个重检查。同步/迁移边界跑对应集成，最后片跑隔离 Desktop 真实呈现；不跑暂停手机端或默认全仓套件。本文只做格式、docs-check、governance-check。
 
