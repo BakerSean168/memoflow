@@ -260,7 +260,6 @@ it('persists future-schedule recovery with the import and retries after a worker
     },
     goalProjection: { source: createGoalPrismaScheduleProjectionSource(db, time) },
     taskProjection: { source: createTaskPrismaScheduleProjectionSource(db, time) },
-    execution: {},
   });
   const restarted = createProfileImportScheduleRecovery(db, module.reconcileImportedProfile);
   await restarted.sweep();

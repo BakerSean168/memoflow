@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SchedulingOwner, SchedulingReconcileReceipt } from '@memoflow/schedule-contracts';
 import { createCompositeRuntimeContribution } from '../runtime/composite-runtime';
+import { createScheduleOrchestrationModule } from '../infrastructure-server';
 import {
   createProjectionRepairRuntime,
   defineProjectionRepairLane,
@@ -291,5 +292,57 @@ describe('common projection repair runtime (SCHED-3601)', () => {
     await runtime.start();
 
     expect(runtime.metrics.snapshot().task).toEqual({ repaired: 1, unchanged: 0, failed: 1 });
+  });
+});
+
+describe('Routine cloud generation retirement (routine-local slice 6)', () => {
+  function moduleWithOnlyTaskAndGoal() {
+    const invocationRepository = {
+      listOwnersByType: vi.fn(async (_ownerType: string) => [] as SchedulingOwner[]),
+      findByOwner: vi.fn(async () => [] as SchedulingOwner[]),
+      reconcile: vi.fn(async (owner: SchedulingOwner) => receipt(owner, { unchanged: 0 })),
+      removeOwner: vi.fn(async (owner: SchedulingOwner) => receipt(owner, { deleted: 0 })),
+    };
+    const taskSource = {
+      listPlanRefs: vi.fn(async () => []),
+      buildPlanProjection: vi.fn(),
+      buildPlanOwner: vi.fn(),
+    };
+    const goalSource = {
+      listGoalRefs: vi.fn(async () => []),
+      buildGoalPlan: vi.fn(),
+      buildGoalOwner: vi.fn(),
+    };
+    return {
+      module: createScheduleOrchestrationModule({
+        scheduler: { invocationRepository: invocationRepository as never },
+        taskProjection: { source: taskSource as never },
+        goalProjection: { source: goalSource as never },
+      }),
+      invocationRepository,
+      taskSource,
+      goalSource,
+    };
+  }
+
+  it('registers no Routine handler and reconciles only Task and Goal owners', async () => {
+    const { module, invocationRepository, taskSource, goalSource } = moduleWithOnlyTaskAndGoal();
+    expect(module.handlerRegistry.keys()).toEqual([]);
+    expect(module.handlerRegistry.has('routine.wallclock.fire')).toBe(false);
+    expect(module.handlerRegistry.has('routine.elapsed.fire')).toBe(false);
+
+    await module.projectionRuntime.start();
+
+    expect(taskSource.listPlanRefs).toHaveBeenCalledTimes(1);
+    expect(goalSource.listGoalRefs).toHaveBeenCalledTimes(1);
+    // No Routine lane means no Routine owner enumeration or repair.
+    const ownerTypes = invocationRepository.listOwnersByType.mock.calls.map(([type]) => type);
+    expect(ownerTypes).toEqual(expect.arrayContaining(['task.plan', 'goal.goal']));
+    expect(ownerTypes).not.toContain('routine.routine');
+    expect(module.projectionRepairMetrics.snapshot().routine).toEqual({
+      repaired: 0,
+      unchanged: 0,
+      failed: 0,
+    });
   });
 });

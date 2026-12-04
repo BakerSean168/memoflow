@@ -13,7 +13,6 @@ export type {
   ScheduleOrchestrationProjectionDeps,
   ScheduleOrchestrationSchedulerDeps,
 } from './ports/projection';
-export type { ScheduleOrchestrationExecutionDeps } from './ports/execution';
 export type { RuntimeContribution } from './ports/runtime-contribution';
 export type {
   ProjectionRepairCounters,
