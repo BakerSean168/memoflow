@@ -501,9 +501,15 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
     }
   }
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const rejectRequest = (status: number) => {
-      res.writeHead(status, { 'cache-control': 'no-store' });
-      res.end();
+    const rejectRequest = (status: number, code = 'INVALID_CREDENTIAL', reason = code) => {
+      res.writeHead(status, { 'cache-control': 'no-store', 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          code,
+          category: status === 503 ? 'unavailable' : 'authorization',
+          details: { reason },
+        }),
+      );
     };
     const address = this.server?.address();
     const bindHost = this.options.bindHost ?? '127.0.0.1';
@@ -513,22 +519,30 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
       req.headers.host !== `${bindHost}:${address.port}` ||
       req.headers.origin
     ) {
-      rejectRequest(403);
+      rejectRequest(403, req.headers.origin ? 'ORIGIN_DENIED' : 'HOST_DENIED');
       return;
     }
     if (req.url !== '/mcp' || req.method !== 'POST') {
-      rejectRequest(405);
+      rejectRequest(405, 'METHOD_NOT_ALLOWED');
       return;
     }
     const token = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     const grant = token ? this.grants.get(token) : undefined;
     const clientRef = token && !grant ? this.clientTokens.get(tokenDigest(token)) : undefined;
-    if (
-      !this.ready ||
-      !token ||
-      (grant ? !this.live(token, grant) : !clientRef || this.stopped || !this.options.isActive())
-    ) {
-      rejectRequest(401);
+    if (!this.ready || this.stopped) {
+      rejectRequest(503, 'UNAVAILABLE', 'SERVICE_NOT_READY');
+      return;
+    }
+    if (!this.options.isActive()) {
+      rejectRequest(401, 'DISABLED', 'PROFILE_INACTIVE');
+      return;
+    }
+    if (!token || (grant ? !this.live(token, grant) : !clientRef)) {
+      rejectRequest(
+        401,
+        'INVALID_CREDENTIAL',
+        token ? 'TOKEN_UNKNOWN_OR_EXPIRED' : 'TOKEN_MISSING_OR_MALFORMED',
+      );
       return;
     }
     // External clients resolve their write scopes per request. A revoked or
@@ -547,7 +561,15 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
         return;
       }
       if (external.revokedAt || this.stopped || !this.options.isActive()) {
-        rejectRequest(401);
+        rejectRequest(
+          this.stopped ? 503 : 401,
+          this.stopped ? 'UNAVAILABLE' : 'DISABLED',
+          external.revokedAt
+            ? 'TOKEN_REVOKED'
+            : this.stopped
+              ? 'SERVICE_NOT_READY'
+              : 'PROFILE_INACTIVE',
+        );
         return;
       }
     }
