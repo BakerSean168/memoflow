@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { it, expect } from 'vitest';
 import { MarkdownContextService } from './markdown-context-service';
 
@@ -45,7 +46,8 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
 it('persists both layers across restart and counts every block beyond the search bound', async () => {
   const root = await mkdtemp(join(tmpdir(), 'context-layers-'));
   const files = join(root, 'files');
-  const index = `file:${join(root, 'index.db')}`;
+  // Match a fresh Desktop Profile: the context directory does not exist yet.
+  const index = pathToFileURL(join(files, 'context-index.db')).href;
   let service = new MarkdownContextService(files, index);
   try {
     const document = {

@@ -39,3 +39,28 @@ Error: ConnectionFailed("Unable to open connection to local database /tmp/memofl
 ## 精确修复方案
 
 在 MarkdownContextService 构造函数中先递归创建 root，再打开索引 client；保留 initialize 的路径校验及 ready 门禁，不改变同步构造与 close 的契约。修改既有上下文服务测试，使 index.db 位于首次创建的嵌套 context 根中，验证真实 libsql 建库、写入、搜索及重开恢复。先提交此诊断，再提交实现和测试；回填实际测试结果。
+
+## 实施与回归结果
+
+诊断先行提交：f83042938（已推送 diag/packaged-smoke）。后续修复提交主题为 `fix(ai): create Profile context root before opening SQLite index`，仅调整构造顺序及既有回归测试。
+
+实际实现：构造函数在 createClient 前执行 mkdirSync(root, { recursive: true })，删除 initialize 中过晚的 mkdir。保持原来的同步 client 创建、路径校验与关闭契约。
+
+将既有 `persists both layers across restart and counts every block beyond the search bound` 用例的索引改为 pathToFileURL(join(files, 'context-index.db'))，完全复用其真实数据库写入、搜索、重开恢复与统计断言。
+
+修复前输出：
+
+```text
+markdown-context-service.spec.ts (5 tests | 1 failed)
+Error: ConnectionFailed("Unable to open connection to local database /tmp/context-layers-0ivgdX/files/context-index.db: 14")
+new MarkdownContextService .../markdown-context-service.ts:39:15
+```
+
+修复后输出：
+
+```text
+Test Files  1 passed (1)
+Tests  5 passed (5)
+```
+
+命令：`node node_modules/vitest/vitest.mjs run --config packages/ai/vitest.config.ts packages/ai/src/server/context/infrastructure/markdown-context-service.spec.ts --maxWorkers=1`，通过共享非阻塞 heavy lock 串行执行。没有新增或删除测试文件；逐项查询 architecture-review-registry.json，所改 spec 无登记项，因此没有需要更新的 sourceSha256，不修改无关登记行。未运行 pnpm check:changed；完整打包和四平台复测交由 PR CI，尚不能断言 Nightly 已恢复。
