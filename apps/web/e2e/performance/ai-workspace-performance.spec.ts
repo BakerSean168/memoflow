@@ -43,6 +43,12 @@ async function reloadAiWorkspace(page: Page): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
+  // DOMContentLoaded precedes the async Web bootstrap. Under CPU throttling,
+  // allow the normal navigation budget for the application shell to mount.
+  await page.getByTestId('app-shell').waitFor({
+    state: 'visible',
+    timeout: TIMEOUT_CONFIG.NAVIGATION,
+  });
   await expect(webAiUnavailable(page)).toBeVisible();
   await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
   await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
