@@ -38,6 +38,7 @@ export function createNotificationDispatchLoop(
 ): NotificationRuntimeDispatchLoopPort {
   const policy = new NotificationPolicy();
   const workflows = new NotificationWorkflowCatalog();
+  let unsubscribeSync: (() => void) | undefined;
 
   /**
    * Deliver a claimed durable dispatch outbox entry using W0 lease/claim fencing.
@@ -112,6 +113,17 @@ export function createNotificationDispatchLoop(
         if (decision.outcome !== NotificationDeliveryPlanOutcome.Enqueued) {
           deliveryResult = { status: 'suppressed', reason: decision.reason };
         }
+      }
+      if (
+        !deliveryResult &&
+        ctx.deps.desktopSyncIntake &&
+        (!notification ||
+          (await ctx.closureChecker(outbox.identityId)) ||
+          !(
+            await ctx.deps.desktopSyncIntake.inspect(outbox.identityId, notification.idempotencyKey)
+          ).allowed)
+      ) {
+        deliveryResult = { status: 'suppressed', reason: 'desktop-sync-unavailable' };
       }
       if (!deliveryResult) {
         if (notification) {
@@ -303,6 +315,11 @@ export function createNotificationDispatchLoop(
         `Invalid NotificationRequested envelope for '${sharedMsg.id}': ${cause instanceof Error ? cause.message : String(cause)}`,
       );
     }
+    const intake = await ctx.deps.desktopSyncIntake?.inspect(
+      envelope.identityId,
+      envelope.idempotencyKey,
+    );
+    if (intake && !intake.allowed) return;
     const result = await useCase.execute({
       identityId: envelope.identityId,
       workflowKey: envelope.workflowKey,
@@ -318,6 +335,18 @@ export function createNotificationDispatchLoop(
       relatedEntityId: envelope.relatedEntity?.id ?? undefined,
       navigationIntent: envelope.navigationIntent ?? null,
       actions: envelope.actions,
+      ...(intake?.context
+        ? {
+            metadata: {
+              icon: null,
+              image: null,
+              color: null,
+              sound: null,
+              badge: null,
+              data: intake.context,
+            },
+          }
+        : {}),
       channels:
         envelope.suggestedChannels && envelope.suggestedChannels.length > 0
           ? [...new Set(envelope.suggestedChannels)]
@@ -345,6 +374,7 @@ export function createNotificationDispatchLoop(
     if (ctx.flushing) return;
     ctx.flushing = true;
     try {
+      await ctx.deps.desktopSyncIntake?.reconcile();
       // Priority 1: Process the durable NotificationDispatchOutbox via lease/claim.
       const claimedEntries = await reliableAdapter.claimOutboxDispatch({
         ownerToken: ctx.ownerToken,
@@ -417,6 +447,7 @@ export function createNotificationDispatchLoop(
       }
       if (ctx.started) return;
       ctx.started = true;
+      unsubscribeSync = ctx.deps.desktopSyncIntake?.subscribe(() => void tick());
       void tick();
       ctx.timer = setInterval(() => void tick(), ctx.pollIntervalMs);
       ctx.timer.unref?.();
@@ -426,6 +457,8 @@ export function createNotificationDispatchLoop(
     stop(): void {
       if (!ctx.started) return;
       ctx.started = false;
+      unsubscribeSync?.();
+      unsubscribeSync = undefined;
       if (ctx.timer) {
         clearInterval(ctx.timer);
         ctx.timer = null;

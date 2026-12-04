@@ -28,6 +28,9 @@ import { NotificationPreference } from '../../../../domain/aggregates/notificati
 import { QuietHours } from '../../../../domain/value-objects/quiet-hours';
 import { RealDesktopChannelDeliverer } from '../../deliverers/real-channel-deliverers';
 
+import { OUTBOX_MESSAGES_TABLE_DDL } from '../../../../../powersync-ddl';
+import { createDesktopNotificationSyncIntake } from '../desktop-notification-sync-intake';
+
 const TEST_TIME_CONTEXT = createTimeContext({
   timeZone: 'UTC',
   weekStartsOn: 1,
@@ -169,6 +172,34 @@ function createTestDb(): { db: IElectronDatabase; sqlite: Database.Database } {
   return { db: wrap(sqlite), sqlite };
 }
 
+function addDesktopSyncTables(sqlite: Database.Database): void {
+  for (const table of [
+    'notifications',
+    'notification_delivery_decisions',
+    'notification_dispatch_outbox',
+    'desktop_delivery_acks',
+  ]) {
+    const row = sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(table) as {
+      sql: string;
+    };
+    sqlite.exec(row.sql.replace(table, `routine_local_${table}`));
+  }
+  sqlite.exec(
+    OUTBOX_MESSAGES_TABLE_DDL.replace(
+      'outbox_messages',
+      'routine_local_notification_requested_outbox',
+    ),
+  );
+  sqlite.exec(`
+    CREATE TABLE notification_sync_events (
+      id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, kind TEXT, event_json TEXT
+    );
+    CREATE TABLE notification_desktop_sync_receipts (
+      id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, state TEXT
+    );
+  `);
+}
+
 function fact(identityId: string, key: string): Notification {
   return Notification.create({
     identityId: identityId as never,
@@ -220,6 +251,156 @@ describe('PowerSync Notification delivery execution', () => {
       expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(1);
     } finally {
       sqlite.close();
+    }
+  });
+
+  it('materializes only desktop requests, transactionally retries and never revives cancelled or expired events', async () => {
+    const { db, sqlite } = createTestDb();
+    const { db: webDb, sqlite: web } = createTestDb();
+    try {
+      addDesktopSyncTables(sqlite);
+      const identityId = 'desktop-sync-user';
+      const push = (
+        requestId: string,
+        kind: 'requested' | 'cancelled',
+        audience = 'both',
+        expiresAt?: number,
+      ) => {
+        const source = 'system';
+        const common = {
+          protocolVersion: 1,
+          requestId,
+          identityId,
+          kind,
+          createdAt: '2026-01-01T00:00:00Z',
+        };
+        const event =
+          kind === 'cancelled'
+            ? common
+            : {
+                ...common,
+                businessKey: 'business-key',
+                sourceRevision: 'rev-1',
+                audience,
+                envelope: {
+                  identityId,
+                  source,
+                  occurrenceKey: requestId,
+                  idempotencyKey: buildIdempotencyKeyString({
+                    identityId,
+                    source,
+                    occurrenceKey: requestId,
+                  }),
+                  workflowKey: 'system.general',
+                  content: { title: 'synced', content: 'only inside this lane' },
+                  expiresAt,
+                },
+              };
+        sqlite
+          .prepare('INSERT INTO notification_sync_events VALUES (?, ?, ?, ?, ?)')
+          .run(`${requestId}:${kind}`, identityId, requestId, kind, JSON.stringify(event));
+        return event;
+      };
+
+      const renderer = vi.fn().mockResolvedValue(true);
+      const makeRuntime = () =>
+        createNotificationDurableRuntime({
+          notificationRepository: new PowerSyncNotificationRepository(
+            db,
+            undefined,
+            'desktop-local',
+          ),
+          preferenceRepository: new PowerSyncNotificationPreferenceRepository(db),
+          reliableAdapter: new PowerSyncNotificationReliableAdapter(db, undefined, 'desktop-local'),
+          desktopSyncIntake: createDesktopNotificationSyncIntake(db, { identityId }),
+          closureChecker: async () => false,
+          userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
+          channelCapabilities: [
+            { channelType: 'InApp', status: 'available' },
+            { channelType: 'Desktop', status: 'available' },
+          ],
+          transport: createDefaultElectronDesktopTransport({
+            db,
+            renderer,
+            scope: 'desktop-local',
+          }),
+        });
+      const keep = push('keep', 'requested');
+      push('web-only', 'requested', 'web');
+      push('before-request', 'cancelled');
+      push('before-request', 'requested');
+      push('expired', 'requested', 'both', Date.parse('2026-01-02'));
+      push('cancel-after', 'requested');
+
+      if (!('envelope' in keep) || !keep.envelope) throw new Error('bad fixture');
+      const webRepository = new PowerSyncNotificationRepository(webDb);
+      const webPreferences = new PowerSyncNotificationPreferenceRepository(webDb);
+      const webRuntime = createNotificationDurableRuntime({
+        notificationRepository: webRepository,
+        preferenceRepository: webPreferences,
+        reliableAdapter: new PowerSyncNotificationReliableAdapter(webDb),
+        userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
+        channelCapabilities: [{ channelType: 'InApp', status: 'available' }],
+      });
+      const webUseCase = new CreateNotificationUseCase(
+        webRepository,
+        webPreferences,
+        async () => false,
+        TEST_USER_TIME_CONTEXT_PORT,
+      );
+      const webFact = await webUseCase.execute({
+        ...keep.envelope.content,
+        identityId,
+        idempotencyKey: keep.envelope.idempotencyKey,
+        workflowKey: keep.envelope.workflowKey,
+        channels: [NotificationChannelType.InApp],
+      });
+      expect(webFact.ok).toBe(true);
+      await webRuntime.tick();
+
+      // Simulate a crash/failure after durable enqueue but before recording consumption.
+      const intake = createDesktopNotificationSyncIntake(db, { identityId });
+      sqlite.exec(`
+        CREATE TRIGGER abort_desktop_receipt BEFORE INSERT ON notification_desktop_sync_receipts
+          WHEN NEW.state = 'queued' BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;
+      `);
+      await expect(intake.reconcile()).rejects.toThrow('simulated crash');
+      expect(
+        sqlite.prepare('SELECT * FROM routine_local_notification_requested_outbox').all(),
+      ).toHaveLength(0);
+      sqlite.exec('DROP TRIGGER abort_desktop_receipt');
+
+      await makeRuntime().tick(); // restart catches up and writes Facts but not yet their dispatches
+      expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(2);
+      expect(renderer).not.toHaveBeenCalled();
+      push('cancel-after', 'cancelled');
+      await makeRuntime().tick();
+      await makeRuntime().tick(); // replay after restart
+      expect(renderer).toHaveBeenCalledTimes(1);
+      expect(
+        sqlite.prepare('SELECT * FROM routine_local_notifications WHERE deleted_at IS NULL').all(),
+      ).toHaveLength(1);
+      expect(
+        sqlite.prepare('SELECT * FROM routine_local_desktop_delivery_acks').all(),
+      ).toHaveLength(1);
+      expect(sqlite.prepare('SELECT * FROM notifications').all()).toHaveLength(0);
+      expect(sqlite.prepare('SELECT * FROM notification_dispatch_outbox').all()).toHaveLength(0);
+      expect(web.prepare('SELECT * FROM notifications').all()).toHaveLength(1);
+      expect(web.prepare('SELECT channel, status FROM notification_dispatch_outbox').all()).toEqual(
+        [{ channel: 'InApp', status: 'succeeded' }],
+      );
+      const active = sqlite
+        .prepare('SELECT metadata FROM routine_local_notifications WHERE deleted_at IS NULL')
+        .get() as { metadata: string };
+      expect(JSON.parse(active.metadata).data).toMatchObject({
+        scope: 'desktop-local',
+        requestId: 'keep',
+        source: 'system',
+        businessKey: 'business-key',
+      });
+    } finally {
+      sqlite.close();
+      web.close();
     }
   });
 

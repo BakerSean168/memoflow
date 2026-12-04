@@ -47,7 +47,9 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
     client: IElectronDatabaseTransaction = this.db,
     cacheResult = client === this.db,
   ): Promise<void> {
-    if (cacheResult && this.tableInitialized) return;
+    // Desktop local tables are PowerSync-owned SQLite views. DDL is only
+    // needed for the legacy standalone shared outbox.
+    if (this.scope === 'desktop-local' || (cacheResult && this.tableInitialized)) return;
     await client.execute(`
       CREATE TABLE IF NOT EXISTS ${this.table} (
         id TEXT PRIMARY KEY,

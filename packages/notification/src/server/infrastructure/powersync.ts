@@ -41,6 +41,8 @@ import type {
   NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
 
+export { createDesktopNotificationSyncIntake } from './adapters/powersync/desktop-notification-sync-intake';
+
 export interface CreateNotificationPowerSyncModuleOptions {
   readonly userTimeContextPort: UserTimeContextPort;
   readonly runtimeContributions?: NotificationRuntimeContributionsInput;
@@ -94,13 +96,14 @@ export interface NotificationPowerSyncRepositorySet {
 export function createNotificationPowerSyncRepositories(
   db: IElectronDatabase,
   metricsService?: NotificationMetricsService,
+  scope: 'shared' | 'desktop-local' = 'shared',
 ): NotificationPowerSyncRepositorySet {
   return {
-    notificationRepository: new PowerSyncNotificationRepository(db, metricsService),
+    notificationRepository: new PowerSyncNotificationRepository(db, metricsService, scope),
     notificationPreferenceRepository: new PowerSyncNotificationPreferenceRepository(db),
-    notificationInteractionRepository: new NotificationInteractionPowerSyncRepository(db),
-    reliableAdapter: new PowerSyncNotificationReliableAdapter(db, metricsService),
-    requestedWriter: new NotificationRequestedPowerSyncWriterAdapter(db),
+    notificationInteractionRepository: new NotificationInteractionPowerSyncRepository(db, scope),
+    reliableAdapter: new PowerSyncNotificationReliableAdapter(db, metricsService, scope),
+    requestedWriter: new NotificationRequestedPowerSyncWriterAdapter(db, scope),
   };
 }
 
@@ -306,7 +309,10 @@ export function createDefaultElectronDesktopTransport(optionsOrDb?: unknown): un
     } else if ('execute' in opts && typeof opts.execute === 'function') {
       ackStore = new PowerSyncDesktopTransportAckStore(opts as unknown as IElectronDatabase);
     } else if ('db' in opts && opts.db) {
-      ackStore = new PowerSyncDesktopTransportAckStore(opts.db as IElectronDatabase);
+      ackStore = new PowerSyncDesktopTransportAckStore(
+        opts.db as IElectronDatabase,
+        opts.scope === 'desktop-local' ? 'desktop-local' : 'shared',
+      );
     } else {
       ackStore = new MemoryDesktopTransportAckStore();
     }

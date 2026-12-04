@@ -161,6 +161,8 @@ export interface ChannelCapabilitySpec {
   allowTestDoubleInTest?: boolean;
 }
 
+import type { DesktopNotificationSyncIntake } from '../adapters/powersync/desktop-notification-sync-intake';
+
 export interface NotificationRuntimeDeps {
   readonly repository?: INotificationRepository;
   readonly preferenceRepository?: INotificationPreferenceRepository;
@@ -177,6 +179,7 @@ export interface NotificationRuntimeDeps {
   readonly backoffBaseMs?: number;
   readonly deadLetterThreshold?: number;
   readonly ownerToken?: string;
+  readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
   readonly leaseDurationMs?: number;
 }
 
@@ -527,6 +530,7 @@ export function createNotificationDurableRuntime(deps: {
   readonly reliableAdapter: NotificationReliableOperationPort;
   readonly channelCapabilities: ChannelCapabilitySpec[];
   readonly transport?: unknown;
+  readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
   readonly metricsService?: NotificationMetricsService;
 }): NotificationDurableRuntimePort {
   const metricsService = deps.metricsService ?? globalNotificationMetrics;
@@ -543,6 +547,7 @@ export function createNotificationDurableRuntime(deps: {
     closureChecker: deps.closureChecker,
     userTimeContextPort: deps.userTimeContextPort,
     reliableAdapter: deps.reliableAdapter,
+    desktopSyncIntake: deps.desktopSyncIntake,
     delivererRegistry: defaultDeliverers,
     channelCapabilities: deps.channelCapabilities,
     metricsService,

@@ -767,13 +767,37 @@ const goal_operation_receipts = new Table(
   { localOnly: true },
 );
 
-const notification_sync_events = new Table({
-  identity_id: column.text,
-  request_id: column.text,
-  kind: column.text,
-  event_json: column.text,
-  created_at: column.text,
-});
+const notification_desktop_sync_receipts = new Table(
+  { identity_id: column.text, request_id: column.text, state: column.text },
+  { localOnly: true, indexes: { identity_request: ['identity_id', 'request_id'] } },
+);
+
+const notification_desktop_interactions = new Table(
+  {
+    idempotency_key: column.text,
+    identity_id: column.text,
+    notification_id: column.text,
+    action_key: column.text,
+    action_kind: column.text,
+    occurred_at: column.text,
+    command_receipt_id: column.text,
+    outcome: column.text,
+    correlation_id: column.text,
+    causation_id: column.text,
+  },
+  { localOnly: true, indexes: { identity_notification: ['identity_id', 'notification_id'] } },
+);
+
+const notification_sync_events = new Table(
+  {
+    identity_id: column.text,
+    request_id: column.text,
+    kind: column.text,
+    event_json: column.text,
+    created_at: column.text,
+  },
+  { indexes: { identity_request: ['identity_id', 'request_id'] } },
+);
 
 const notification_interactions = new Table({
   idempotency_key: column.text,
@@ -1223,6 +1247,8 @@ export const PowerSyncAppSchema = new Schema({
   routine_local_desktop_delivery_acks,
   notification_interactions,
   notification_sync_events,
+  notification_desktop_sync_receipts,
+  notification_desktop_interactions,
   notification_preferences,
   // AI
   ai_conversations,

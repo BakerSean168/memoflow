@@ -10,6 +10,7 @@ import { PowerSyncNotificationRepository } from '../notification-powersync.repos
 import { NotificationInteractionPowerSyncRepository } from '../notification-interaction-powersync.repository';
 import { PowerSyncNotificationReliableAdapter } from '../power-sync-notification-reliable.adapter';
 import { PowerSyncDesktopTransportAckStore } from '../../../powersync';
+import { createDesktopNotificationSyncIntake } from '../desktop-notification-sync-intake';
 
 // #709: only real PowerSync views and INSTEAD OF triggers reproduce zero changes().
 let db: PowerSyncDatabase;
@@ -74,6 +75,67 @@ const heartbeat = () =>
 const outbox = () => db.get<Record<string, unknown>>('SELECT * FROM notification_dispatch_outbox');
 
 describe('notification mutations on real PowerSync views', () => {
+  it('enqueues a download and stores its action receipt in local PowerSync views without generating CRUD uploads', async () => {
+    const requestId = 'local-view-test';
+    const event = {
+      identityId,
+      requestId,
+      protocolVersion: 1,
+      kind: 'requested',
+      businessKey: 'business',
+      createdAt: now,
+      sourceRevision: 'r1',
+      audience: 'both',
+      envelope: {
+        identityId,
+        source: 'system',
+        occurrenceKey: 'source-1',
+        idempotencyKey: buildIdempotencyKeyString({
+          identityId,
+          source: 'system',
+          occurrenceKey: 'source-1',
+        }),
+        workflowKey: 'system.general',
+        content: { title: 'Test', content: 'Content' },
+      },
+    };
+    await db.execute(
+      'INSERT INTO notification_sync_events (id, identity_id, request_id, kind, event_json) VALUES (?, ?, ?, ?, ?)',
+      ['download', identityId, requestId, event.kind, JSON.stringify(event)],
+    );
+    // The fixture inserts through the writable view; discard that synthetic upload
+    // before exercising paths that would follow a real server download.
+    const fixture = await db.getCrudBatch();
+    expect(fixture?.crud).toHaveLength(1);
+    await fixture?.complete();
+
+    const intake = createDesktopNotificationSyncIntake(db, { identityId });
+    await intake.reconcile();
+    await intake.reconcile();
+    expect(
+      await db.getAll('SELECT id FROM routine_local_notification_requested_outbox'),
+    ).toHaveLength(1);
+    expect(await db.getAll('SELECT id FROM notification_desktop_sync_receipts')).toHaveLength(1);
+    const localInteractions = new NotificationInteractionPowerSyncRepository(db, 'desktop-local');
+    await localInteractions.record({
+      identityId,
+      notificationId: 'local-fact',
+      idempotencyKey: 'read-local',
+      actionKey: 'read',
+      actionKind: 'owner-command',
+      outcome: 'accepted',
+      occurredAt: Date.parse(now),
+    });
+    expect(await localInteractions.findByIdempotencyKey(identityId, 'read-local')).not.toBeNull();
+    expect(
+      await new NotificationInteractionPowerSyncRepository(db).findByIdempotencyKey(
+        identityId,
+        'read-local',
+      ),
+    ).toBeNull();
+    expect(await db.getCrudBatch()).toBeNull();
+  });
+
   it('reads a large identity history without losing receipt order or leaking another identity', async () => {
     const interactions = new NotificationInteractionPowerSyncRepository(db);
     const ids = Array.from({ length: 40_000 }, (_, index) => 'history-' + index);

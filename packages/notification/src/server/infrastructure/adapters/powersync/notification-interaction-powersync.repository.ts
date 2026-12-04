@@ -37,12 +37,21 @@ function toDTO(row: InteractionRow): NotificationInteractionDTO {
 }
 
 export class NotificationInteractionPowerSyncRepository implements INotificationInteractionRepository {
-  constructor(private readonly db: IElectronDatabase) {}
+  constructor(
+    private readonly db: IElectronDatabase,
+    private readonly scope: 'shared' | 'desktop-local' = 'shared',
+  ) {}
+
+  private get table() {
+    return this.scope === 'desktop-local'
+      ? 'notification_desktop_interactions'
+      : 'notification_interactions';
+  }
 
   async record(input: RecordNotificationInteractionInput): Promise<NotificationInteractionDTO> {
     return this.db.writeTransaction(async (tx) => {
       const existing = await tx.getOptional<InteractionRow>(
-        `SELECT * FROM notification_interactions WHERE idempotency_key = ? LIMIT 1`,
+        `SELECT * FROM ${this.table} WHERE idempotency_key = ? LIMIT 1`,
         [input.idempotencyKey],
       );
       if (existing) {
@@ -58,7 +67,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
         // Accepted receipts are immutable and can never be downgraded.
         if (existing.outcome !== 'accepted' && input.outcome === 'accepted') {
           await tx.execute(
-            `UPDATE notification_interactions SET outcome = ?, occurred_at = ?, command_receipt_id = ?
+            `UPDATE ${this.table} SET outcome = ?, occurred_at = ?, command_receipt_id = ?
              WHERE id = ? AND identity_id = ? AND notification_id = ? AND outcome != 'accepted'`,
             [
               'accepted',
@@ -70,10 +79,9 @@ export class NotificationInteractionPowerSyncRepository implements INotification
             ],
           );
           return toDTO(
-            await tx.get<InteractionRow>(
-              'SELECT * FROM notification_interactions WHERE id = ? LIMIT 1',
-              [existing.id],
-            ),
+            await tx.get<InteractionRow>(`SELECT * FROM ${this.table} WHERE id = ? LIMIT 1`, [
+              existing.id,
+            ]),
           );
         }
         return toDTO(existing);
@@ -84,7 +92,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
         input.idempotencyKey,
       ]);
       await tx.execute(
-        `INSERT INTO notification_interactions (
+        `INSERT INTO ${this.table} (
           id, idempotency_key, identity_id, notification_id, action_key, action_kind,
           occurred_at, command_receipt_id, outcome, correlation_id, causation_id
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -103,7 +111,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
         ],
       );
       const inserted = await tx.get<InteractionRow>(
-        `SELECT * FROM notification_interactions WHERE id = ? LIMIT 1`,
+        `SELECT * FROM ${this.table} WHERE id = ? LIMIT 1`,
         [id],
       );
       return toDTO(inserted);
@@ -115,7 +123,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
     idempotencyKey: string,
   ): Promise<NotificationInteractionDTO | null> {
     const row = await this.db.getOptional<InteractionRow>(
-      `SELECT * FROM notification_interactions WHERE identity_id = ? AND idempotency_key = ? LIMIT 1`,
+      `SELECT * FROM ${this.table} WHERE identity_id = ? AND idempotency_key = ? LIMIT 1`,
       [identityId, idempotencyKey],
     );
     return row ? toDTO(row) : null;
@@ -126,7 +134,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
     notificationId: string,
   ): Promise<NotificationInteractionDTO[]> {
     const rows = await this.db.getAll<InteractionRow>(
-      `SELECT * FROM notification_interactions WHERE identity_id = ? AND notification_id = ? ORDER BY occurred_at ASC`,
+      `SELECT * FROM ${this.table} WHERE identity_id = ? AND notification_id = ? ORDER BY occurred_at ASC`,
       [identityId, notificationId],
     );
     return rows.map(toDTO);
@@ -143,7 +151,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
       const batch = ids.slice(offset, offset + 500);
       const placeholders = batch.map(() => '?').join(', ');
       const rows = await this.db.getAll<InteractionRow>(
-        `SELECT * FROM notification_interactions
+        `SELECT * FROM ${this.table}
          WHERE identity_id = ? AND notification_id IN (${placeholders})
          ORDER BY occurred_at ASC`,
         [identityId, ...batch],
