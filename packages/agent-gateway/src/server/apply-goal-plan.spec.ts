@@ -383,3 +383,48 @@ it.each(['goal', 'task:a'])('sequences a successful note relation from %s', asyn
     },
   });
 });
+
+it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', async (fromRef) => {
+  const f = fixture();
+  const object = { type: 'note' as const, id: 'kdoc_00000000-0000-4000-8000-000000000001' };
+  const order: string[] = [];
+  f.options.writes.knowledgeEnsureIdentity = vi.fn(async () => {
+    order.push('identity');
+    return object;
+  });
+  const create = vi.fn(async (request) => {
+    order.push('edge');
+    return { ...request, id: 'edge', createdAt: 1 };
+  });
+  f.options.writes.relationCreate = create;
+  f.options.authority.scopes.push('relations:write');
+  const request = input();
+  request.plan.relations = [
+    {
+      fromRef,
+      type: 'related',
+      to: {
+        candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+      },
+    },
+  ];
+  const result = await applyGoalPlan(request, f.options);
+  expect(result.status).toBe('success');
+  expect(order).toEqual(['identity', 'edge']);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create.mock.calls[0][0]).toMatchObject({
+    subject: { type: fromRef === 'goal' ? 'goal' : 'task', id: result.referenceMap[fromRef] },
+    object,
+  });
+  f.options.writes.knowledgeEnsureIdentity = vi
+    .fn()
+    .mockRejectedValue(new GatewayReadError('CONFLICT'));
+  create.mockClear();
+  const failed = await applyGoalPlan(request, f.options);
+  expect(failed.status).toBe('partial');
+  expect(failed.receipts).toHaveLength(3);
+  expect(failed.failures).toEqual([
+    expect.objectContaining({ ref: 'relation:0', code: 'CONFLICT' }),
+  ]);
+  expect(create).not.toHaveBeenCalled();
+});
