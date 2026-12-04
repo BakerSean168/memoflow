@@ -1,3 +1,7 @@
+import {
+  PowerSyncRoutineLocalStore,
+  type RoutineLocalPartition,
+} from './routine-local-store.powersync';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import {
@@ -7,6 +11,7 @@ import {
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { asInstant } from '@memoflow/time';
@@ -130,6 +135,13 @@ function assertInteractionReplayMatches(
     row.routine_id !== input.routineId ||
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
+    ((input.action === 'Completed' || input.action === 'Skipped') &&
+      (Date.parse(row.acted_at) !== Number(input.actedAt) ||
+        row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
+        !isDeepStrictEqual(
+          row.metadata_json == null ? null : JSON.parse(row.metadata_json),
+          input.metadata ?? null,
+        ))) ||
     row.snooze_duration_ms !== snoozeDurationMs
   ) {
     throw new Error(
@@ -245,7 +257,23 @@ function normalizeOptionalNumber(
 
 /** PowerSync/local counterpart of PrismaRoutineOccurrenceTruthStore. */
 export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTruthStore {
-  constructor(private readonly db: IElectronDatabaseTransaction) {}
+  constructor(
+    private readonly db: IElectronDatabaseTransaction,
+    private readonly localPartition?: RoutineLocalPartition,
+  ) {}
+
+  private async projectLocalInteraction(
+    tx: Db,
+    input: ApplyRoutineInteractionInput,
+  ): Promise<void> {
+    if (!this.localPartition) return;
+    await new PowerSyncRoutineLocalStore({
+      execute: tx.execute.bind(tx),
+      get: tx.get.bind(tx),
+      getAll: tx.getAll.bind(tx),
+      getOptional: tx.getOptional.bind(tx),
+    }).projectPersistedInteractions(this.localPartition, input.occurrenceKey);
+  }
 
   async ensureOpenOccurrence(input: EnsureRoutineOccurrenceInput): Promise<RoutineOccurrenceFact> {
     return withRoutineWriteTransaction(this.db, async (tx) => {
@@ -360,7 +388,46 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
   async applyInteraction(
     input: ApplyRoutineInteractionInput,
   ): Promise<RoutineInteractionApplyReceipt> {
+    if (
+      !Number.isFinite(Number(input.actedAt)) ||
+      Number.isNaN(new Date(Number(input.actedAt)).getTime())
+    ) {
+      throw new TypeError('Routine interaction requires a valid actedAt');
+    }
+    if (
+      this.localPartition &&
+      (this.localPartition.identityId !== input.identityId ||
+        this.localPartition.routineId !== input.routineId)
+    ) {
+      throw new Error('Routine local interaction partition mismatch');
+    }
+    assertEnum(input.action, ROUTINE_INTERACTION_ACTIONS, 'interaction action');
+    nonEmpty(input.identityId, 'identityId');
+    nonEmpty(input.routineId, 'routineId');
+    nonEmpty(input.occurrenceKey, 'occurrenceKey');
     const idempotencyKey = nonEmpty(input.idempotencyKey, 'idempotencyKey');
+    if (
+      input.metadata?.protocolVersion !== undefined &&
+      input.metadata.protocolVersion !== 'local-v2'
+    ) {
+      throw new TypeError('Unsupported Routine interaction protocol version');
+    }
+    if (input.metadata?.protocolVersion === 'local-v2') {
+      for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch']) {
+        const value = input.metadata[field];
+        if (typeof value !== 'string')
+          throw new TypeError(`Routine local interaction requires ${field}`);
+        nonEmpty(value, field);
+      }
+      const dueAt = input.metadata.dueAt;
+      if (
+        typeof dueAt !== 'number' ||
+        !Number.isFinite(dueAt) ||
+        Number.isNaN(new Date(dueAt).getTime())
+      ) {
+        throw new TypeError('Routine local interaction requires a valid dueAt');
+      }
+    }
     const responseLatencyMs = normalizeOptionalNumber(
       input.responseLatencyMs,
       'responseLatencyMs',
@@ -388,6 +455,22 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     const temporaryOverrideJson = serializeRoutineTemporaryOverride(temporaryOverride);
 
     return withRoutineWriteTransaction(this.db, async (tx) => {
+      if (input.metadata?.protocolVersion === 'local-v2') {
+        const definition = await tx.getOptional<{ id: string }>(
+          'SELECT id FROM routine_definitions WHERE id = ? AND identity_id = ? LIMIT 1',
+          [input.routineId, input.identityId],
+        );
+        if (!definition) throw new Error('Routine definition is unavailable for this identity');
+        const context = await findOccurrenceRow(tx, input);
+        if (!context) {
+          throw new Error(
+            'Routine local interaction requires trusted persisted occurrence context',
+          );
+        }
+        if (new Date(context.became_due_at).getTime() !== input.metadata.dueAt) {
+          throw new Error('Routine local interaction context does not match persisted occurrence');
+        }
+      }
       const replay = await tx.getOptional<RoutineInteractionRow>(
         `SELECT id, idempotency_key, identity_id, routine_id, occurrence_key, action,
                 acted_at, response_latency_ms, snooze_duration_ms, metadata_json
@@ -396,6 +479,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
       );
       if (replay) {
         assertInteractionReplayMatches(replay, input, snoozeDurationMs);
+        await this.projectLocalInteraction(tx, input);
         const occurrence = await requireOccurrenceRow(tx, input);
         return {
           interaction: mapInteraction(replay),
@@ -481,6 +565,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         [id],
       );
       if (!interaction) throw new Error(`Routine interaction '${idempotencyKey}' insert failed`);
+      await this.projectLocalInteraction(tx, input);
       return {
         interaction: mapInteraction(interaction),
         occurrence: mapOccurrence(occurrence),

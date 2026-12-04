@@ -350,6 +350,35 @@ export async function executeCrudBatch(
       return;
     }
 
+    if (tableName === 'routine_interactions') {
+      const model = delegate as unknown as {
+        findFirst(args: {
+          where: Record<string, unknown>;
+        }): Promise<Record<string, unknown> | null>;
+        upsert(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+      };
+      const current = await model.findFirst({ where: { id, identityId } });
+      const record = buildPutRecord(tableName, identityId, op);
+      const isLocal = (row: Record<string, unknown> | null) =>
+        typeof row?.metadataJson === 'string' &&
+        JSON.parse(row.metadataJson).protocolVersion === 'local-v2';
+      if (isLocal(record) || isLocal(current)) {
+        if (opType !== 'PUT') throw new Error('Local-v2 routine interactions are immutable');
+        const canonical = await model.upsert({
+          where: { idempotencyKey: record.idempotencyKey },
+          create: record,
+          update: {},
+        });
+        for (const [key, value] of Object.entries(record)) {
+          if (key === 'id') continue;
+          if (JSON.stringify(canonical[key]) !== JSON.stringify(value)) {
+            throw new Error('Local-v2 routine interaction replay conflicts with immutable fact');
+          }
+        }
+        return;
+      }
+    }
+
     if (ROW_VERSION_GUARDED_TABLES.has(tableName) && (opType === 'PUT' || opType === 'PATCH')) {
       // ADR-125: a stale cloud/local double write must fail loudly instead
       // of overwriting the winning aggregate revision.

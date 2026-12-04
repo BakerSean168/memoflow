@@ -1,3 +1,5 @@
+import { PowerSyncRoutineLocalStore } from './routine-local-store.powersync';
+import { reduceRoutineLocalResolution } from '../../domain/routine/local-resolution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
@@ -106,6 +108,144 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('validates local-v2 definition ownership inside the write transaction', async () => {
+    const db = createDb();
+    try {
+      db.exec('CREATE TABLE routine_definitions (id TEXT PRIMARY KEY, identity_id TEXT NOT NULL)');
+      db.exec("INSERT INTO routine_definitions VALUES ('routine', 'owner')");
+      const store = new PowerSyncRoutineOccurrenceTruthStore(db);
+      const input = {
+        idempotencyKey: 'owned-command',
+        identityId: 'owner',
+        routineId: 'routine',
+        occurrenceKey: 'occurrence',
+        action: 'Completed' as const,
+        actedAt: asInstant(2000),
+        metadata: {
+          protocolVersion: 'local-v2',
+          deviceId: 'device',
+          scheduleRevision: 'revision',
+          authorityEpoch: 'epoch',
+          dueAt: 1000,
+        },
+      };
+      for (const change of [{ identityId: 'other' }, { routineId: 'missing' }]) {
+        await expect(store.applyInteraction({ ...input, ...change })).rejects.toThrow(
+          'Routine definition is unavailable for this identity',
+        );
+        expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
+      }
+      await expect(store.applyInteraction(input)).rejects.toThrow(
+        'requires trusted persisted occurrence context',
+      );
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
+      await store.ensureOpenOccurrence({
+        identityId: input.identityId,
+        routineId: input.routineId,
+        occurrenceKey: input.occurrenceKey,
+        triggerKind: 'ActiveUsage',
+        becameDueAt: asInstant(1000),
+      });
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...input.metadata, dueAt: 999 } }),
+      ).rejects.toThrow('context does not match persisted occurrence');
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
+      await store.applyInteraction(input);
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects incomplete local-v2 context before opening a transaction', async () => {
+    const store = new PowerSyncRoutineOccurrenceTruthStore({
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    } as never);
+    const metadata = {
+      protocolVersion: 'local-v2',
+      deviceId: 'device',
+      scheduleRevision: 'revision',
+      authorityEpoch: 'epoch',
+      dueAt: 1000,
+    };
+    const input = {
+      idempotencyKey: 'command',
+      identityId: 'owner',
+      routineId: 'routine',
+      occurrenceKey: 'occurrence',
+      action: 'Completed' as const,
+      actedAt: asInstant(2000),
+    };
+    for (const protocolVersion of ['local-v1', 'local-v3', '', null, 2]) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, protocolVersion } }),
+      ).rejects.toThrow('Unsupported Routine interaction protocol version');
+    }
+    for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch'] as const) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, [field]: undefined } }),
+      ).rejects.toThrow(`requires ${field}`);
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, [field]: ' ' } }),
+      ).rejects.toThrow(`${field} must not be empty`);
+    }
+    for (const dueAt of [undefined, '1000', NaN, Infinity, 9e15]) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, dueAt } }),
+      ).rejects.toThrow('requires a valid dueAt');
+    }
+    await expect(store.applyInteraction({ ...input, metadata })).rejects.toThrow(
+      'unexpected transaction',
+    );
+  });
+
+  it('rejects malformed command identity and action before opening a transaction', async () => {
+    const store = new PowerSyncRoutineOccurrenceTruthStore({
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    } as never);
+    const input = {
+      idempotencyKey: 'command',
+      identityId: 'owner',
+      routineId: 'routine',
+      occurrenceKey: 'occurrence',
+      action: 'Completed' as const,
+      actedAt: 1,
+    };
+    for (const field of ['identityId', 'routineId', 'occurrenceKey'] as const) {
+      await expect(store.applyInteraction({ ...input, [field]: ' ' })).rejects.toThrow(
+        `${field} must not be empty`,
+      );
+    }
+    await expect(store.applyInteraction({ ...input, action: 'Unknown' as never })).rejects.toThrow(
+      'Invalid interaction action',
+    );
+  });
+
+  it('rejects invalid command timestamps before opening a transaction', async () => {
+    const db = {
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    };
+    const store = new PowerSyncRoutineOccurrenceTruthStore(db as never);
+    for (const actedAt of [NaN, Infinity, -Infinity, 9e15]) {
+      await expect(
+        store.applyInteraction({
+          idempotencyKey: 'invalid-time',
+          identityId: 'owner',
+          routineId: 'routine',
+          occurrenceKey: 'occurrence',
+          action: 'Completed',
+          actedAt,
+        }),
+      ).rejects.toThrow('Routine interaction requires a valid actedAt');
+    }
+  });
+
   it('round-trips one durable occurrence and applies Completed interaction exactly once', async () => {
     const db = createDb();
     try {
@@ -169,6 +309,26 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       });
       expect(replay.replayed).toBe(true);
       expect(replay.interaction.id).toBe(completed.interaction.id);
+      for (const changed of [
+        { actedAt: asInstant(Number(dueAt) + 16_000) },
+        { responseLatencyMs: 16_000 },
+        { metadata: { surface: 'Changed' } },
+      ]) {
+        await expect(
+          store.applyInteraction({
+            idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+            identityId: 'identity-1',
+            routineId: 'routine-1',
+            occurrenceKey: first.occurrenceKey,
+            action: 'Completed',
+            actedAt: asInstant(Number(dueAt) + 15_000),
+            responseLatencyMs: 15_000,
+            metadata: { surface: 'InterventionWindow' },
+            ...changed,
+          }),
+        ).rejects.toThrow('was reused for a different command');
+      }
+
       expect(
         await store.listInteractions({
           identityId: 'identity-1',
@@ -362,4 +522,187 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       }
     },
   );
+});
+
+describe('local-v2 immutable terminal reduction', () => {
+  it('converges under reordering and replay without mutating history', () => {
+    const facts = [
+      { factId: 'skip', state: 'Skipped' as const, actedAt: 1 },
+      { factId: 'late', state: 'Satisfied' as const, actedAt: 30 },
+      { factId: 'b', state: 'Satisfied' as const, actedAt: 20 },
+      { factId: 'a', state: 'Satisfied' as const, actedAt: 20 },
+      { factId: 'expired', state: 'Expired' as const, actedAt: 0 },
+    ];
+    const before = JSON.stringify(facts);
+    for (let offset = 0; offset < facts.length; offset++) {
+      const reordered = [...facts.slice(offset), ...facts.slice(0, offset)];
+      expect(reduceRoutineLocalResolution([...reordered, ...reordered].reverse())).toEqual(
+        facts[3],
+      );
+    }
+    expect(JSON.stringify(facts)).toBe(before);
+    expect(reduceRoutineLocalResolution([])).toBeNull();
+  });
+});
+
+describe('local-v2 persisted terminal projection', () => {
+  it('folds existing completion facts when materializing a local occurrence', async () => {
+    const db = createDb();
+    try {
+      db.exec(`CREATE TABLE routine_local_occurrences (
+        id TEXT PRIMARY KEY, identity_id TEXT, device_id TEXT, routine_id TEXT,
+        occurrence_key TEXT, scheduled_for TEXT, source_revision TEXT, trigger_kind TEXT,
+        became_due_at TEXT, resolution_state TEXT, schedule_revision TEXT, authority_epoch TEXT,
+        origin TEXT, notification_enqueue_state TEXT, created_at TEXT, updated_at TEXT,
+        resolved_at TEXT
+      );
+      INSERT INTO routine_interactions
+        (id, idempotency_key, identity_id, routine_id, occurrence_key, action, acted_at, created_at)
+        VALUES ('fact', 'command', 'identity', 'routine', 'key', 'Completed',
+          '1970-01-01T00:00:02.000Z', '1970-01-01T00:00:02.000Z');`);
+      const store = new PowerSyncRoutineLocalStore(db);
+      const input = {
+        identityId: 'identity',
+        deviceId: 'device',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        triggerKind: 'Elapsed' as const,
+        becameDueAt: asInstant(1000),
+        scheduleRevision: 'revision',
+        authorityEpoch: 'epoch',
+        origin: 'local',
+      };
+      const firstId = await store.ensureOpen(input);
+      for (const changed of [
+        { ...input, scheduleRevision: 'another-revision' },
+        { ...input, scheduledFor: asInstant(2000) },
+        { ...input, becameDueAt: asInstant(2000) },
+      ]) {
+        await db.execute('DELETE FROM routine_local_occurrences');
+        expect(await store.ensureOpen(changed)).not.toBe(firstId);
+      }
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen(input)).toBe(firstId);
+      expect(await store.ensureOpen(input)).toBe(firstId);
+      // Independent devices derive the same business identity, without sharing runtime rows.
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen({ ...input, deviceId: 'another-device' })).toBe(firstId);
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen(input)).toBe(firstId);
+      const truth = new PowerSyncRoutineOccurrenceTruthStore(db, {
+        identityId: 'identity',
+        deviceId: 'device',
+        routineId: 'routine',
+      });
+      const command = {
+        idempotencyKey: 'earlier-command',
+        identityId: 'identity',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        action: 'Completed' as const,
+        actedAt: asInstant(1500),
+      };
+      await truth.ensureOpenOccurrence({
+        identityId: 'identity',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        triggerKind: 'Elapsed',
+        becameDueAt: asInstant(1000),
+        sourceRevision: 1,
+      });
+      await truth.applyInteraction(command);
+      await truth.applyInteraction(command);
+
+      expect(
+        await db.getAll('SELECT resolution_state, resolved_at FROM routine_local_occurrences'),
+      ).toEqual([{ resolution_state: 'Satisfied', resolved_at: '1970-01-01T00:00:01.500Z' }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('converges on replay, isolates devices and rolls back a failed projection transaction', async () => {
+    const db = createDb();
+    try {
+      db.exec(`
+        CREATE TABLE routine_local_occurrences (
+          identity_id TEXT, device_id TEXT, routine_id TEXT, occurrence_key TEXT,
+          resolution_state TEXT, resolved_at TEXT, updated_at TEXT
+        );
+        INSERT INTO routine_local_occurrences VALUES
+          ('identity', 'device', 'routine', 'key', 'Open', NULL, NULL),
+          ('identity', 'other-device', 'routine', 'key', 'Open', NULL, NULL);
+      `);
+      const store = new PowerSyncRoutineLocalStore(db);
+      const partition = { identityId: 'identity', deviceId: 'device', routineId: 'routine' };
+      const facts = [
+        { factId: 'skip', state: 'Skipped' as const, actedAt: 1000 },
+        { factId: 'late', state: 'Satisfied' as const, actedAt: 3000 },
+        { factId: 'early', state: 'Satisfied' as const, actedAt: 2000 },
+      ];
+      await expect(
+        store.write(async (txStore) => {
+          await txStore.projectResolution(partition, 'key', facts);
+          throw new Error('abort projection');
+        }),
+      ).rejects.toThrow('abort projection');
+      expect(
+        await db.getOptional(
+          "SELECT resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolved_at: null });
+      for (const input of [facts, [...facts].reverse(), [...facts, ...facts]]) {
+        await store.write((txStore) => txStore.projectResolution(partition, 'key', input));
+        expect(
+          await db.getOptional(
+            "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+          ),
+        ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
+      }
+      // Start from Open so persisted reads cannot inherit the direct reducer result.
+      await db.execute(
+        "UPDATE routine_local_occurrences SET resolution_state = 'Open', resolved_at = NULL WHERE device_id = 'device'",
+      );
+      for (const [id, action, instant] of [
+        ['skip', 'Skipped', 1000],
+        ['late', 'Completed', 3000],
+        ['early', 'Completed', 2000],
+      ] as const) {
+        await db.execute(
+          `INSERT INTO routine_interactions
+            (id, idempotency_key, identity_id, routine_id, occurrence_key, action, acted_at, created_at)
+            VALUES (?, ?, 'identity', 'routine', 'key', ?, ?, ?)`,
+          [id, id, action, new Date(instant).toISOString(), new Date(instant).toISOString()],
+        );
+        await store.readResolution(partition, 'key');
+        expect(
+          await db.getOptional(
+            "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+          ),
+        ).toEqual({
+          resolution_state: action === 'Skipped' ? 'Skipped' : 'Satisfied',
+          resolved_at: new Date(instant).toISOString(),
+        });
+      }
+      await store.readResolution(partition, 'key');
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
+      await store.projectResolution(partition, 'key', []);
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolution_state: 'Satisfied' });
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state FROM routine_local_occurrences WHERE device_id = 'other-device'",
+        ),
+      ).toEqual({ resolution_state: 'Open' });
+    } finally {
+      db.close();
+    }
+  });
 });

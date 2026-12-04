@@ -153,7 +153,6 @@ model RoutineOccurrence {
 
   routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
   account Account           @relation("AccountRoutineOccurrences", fields: [identityId], references: [id])
-  interactions RoutineInteraction[]
 
   @@unique([identityId, routineId, occurrenceKey])
   @@index([identityId])
@@ -181,7 +180,6 @@ model RoutineInteraction {
 
   account    Account          @relation(fields: [identityId], references: [id], onDelete: Cascade)
   routine    RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
-  occurrence RoutineOccurrence? @relation(fields: [identityId, routineId, occurrenceKey], references: [identityId, routineId, occurrenceKey], onDelete: Cascade)
 
   @@index([identityId, routineId, actedAt])
   @@index([identityId, occurrenceKey])

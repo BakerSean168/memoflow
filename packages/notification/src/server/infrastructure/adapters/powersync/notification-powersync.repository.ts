@@ -132,8 +132,8 @@ import { randomUUID } from 'crypto';
 import type { NotificationMetricsService } from '../../../domain/services/notification-metrics-service';
 
 /**
- * `notification_interactions`, `notification_delivery_decisions` and
- * `notification_dispatch_outbox` are owned by the canonical PowerSync schema.
+ * `notification_interactions`, `${this.tables.decisions}` and
+ * `${this.tables.dispatches}` are owned by the canonical PowerSync schema.
  * At runtime they are writable SQLite views, so this adapter must never try to
  * create tables or indexes for them.
  */
@@ -141,7 +141,22 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   constructor(
     private readonly db: IElectronDatabase,
     private readonly metricsService?: NotificationMetricsService,
+    private readonly scope: 'shared' | 'routine-local' = 'shared',
   ) {}
+
+  private get tables() {
+    return this.scope === 'routine-local'
+      ? {
+          facts: 'routine_local_notifications',
+          decisions: 'routine_local_notification_delivery_decisions',
+          dispatches: 'routine_local_notification_dispatch_outbox',
+        }
+      : {
+          facts: 'notifications',
+          decisions: 'notification_delivery_decisions',
+          dispatches: 'notification_dispatch_outbox',
+        };
+  }
 
   async save(
     notification: Notification,
@@ -149,15 +164,21 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     deliveryDecisions?: readonly NotificationDeliveryDecision[],
   ): Promise<void> {
     const dto = notification.toServerDTO();
+    if (
+      this.scope === 'routine-local' &&
+      outboxDispatches?.some((plan) => plan.source !== 'routine-local')
+    ) {
+      throw new Error('Routine-local notifications require routine-local dispatch requests');
+    }
     await this.db.writeTransaction(async (tx) => {
       const existing = await tx.getOptional<{ id: string }>(
-        `SELECT id FROM notifications WHERE id = ? LIMIT 1`,
+        `SELECT id FROM ${this.tables.facts} WHERE id = ? LIMIT 1`,
         [dto.id],
       );
 
       if (existing) {
         await tx.execute(
-          `UPDATE notifications
+          `UPDATE ${this.tables.facts}
             SET identity_id = ?, workflow_key = ?, topic = ?, idempotency_key = ?,
                 title = ?, content = ?, type = ?, category = ?, importance = ?, urgency = ?,
                 is_read = ?, read_at = ?, related_entity_type = ?, related_entity_id = ?,
@@ -194,7 +215,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
         );
       } else {
         await tx.execute(
-          `INSERT INTO notifications (
+          `INSERT INTO ${this.tables.facts} (
             id, identity_id, workflow_key, topic, idempotency_key, title, content, type, category,
             importance, urgency, is_read, read_at, related_entity_type, related_entity_id,
             navigation_intent, correlation_id, causation_id, metadata, actions, expires_at,
@@ -236,14 +257,14 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
         for (const outboxInput of outboxDispatches) {
           const validatedInput = NotificationOutboxDispatchInputSchema.parse(outboxInput);
           const existingOutbox = await tx.getOptional<{ id: string }>(
-            `SELECT id FROM notification_dispatch_outbox WHERE idempotency_key = ? LIMIT 1`,
+            `SELECT id FROM ${this.tables.dispatches} WHERE idempotency_key = ? LIMIT 1`,
             [validatedInput.idempotencyKey],
           );
 
           if (!existingOutbox) {
             const notificationId = String(dto.id);
             await tx.execute(
-              `INSERT INTO notification_dispatch_outbox (
+              `INSERT INTO ${this.tables.dispatches} (
               id, identity_id, notification_id, source, occurrence_key, channel,
               payload_json, idempotency_key, status, attempt, fencing_token, next_retry_at,
               created_at, updated_at
@@ -271,12 +292,12 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       for (const decision of deliveryDecisions ?? []) {
         const nowIso = new Date().toISOString();
         const existingDecision = await tx.getOptional<{ id: string }>(
-          `SELECT id FROM notification_delivery_decisions WHERE notification_id = ? AND channel = ? LIMIT 1`,
+          `SELECT id FROM ${this.tables.decisions} WHERE notification_id = ? AND channel = ? LIMIT 1`,
           [dto.id, decision.channel],
         );
         if (existingDecision) {
           await tx.execute(
-            `UPDATE notification_delivery_decisions
+            `UPDATE ${this.tables.decisions}
              SET outcome = ?, reason = ?, preference_source = ?, retry_at = ?, updated_at = ?
            WHERE id = ?`,
             [
@@ -290,7 +311,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
           );
         } else {
           await tx.execute(
-            `INSERT INTO notification_delivery_decisions (
+            `INSERT INTO ${this.tables.decisions} (
              id, identity_id, notification_id, channel, outcome, reason, preference_source,
              retry_at, created_at, updated_at
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -330,7 +351,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     const saved = await this.db.writeTransaction(async (tx) => {
       // PowerSync views report zero rowsAffected. Check and write under one transaction.
       const row = await tx.getOptional<{ version: number | null; updated_at: string }>(
-        `SELECT version, updated_at FROM notifications WHERE id = ? AND identity_id = ? AND read_at IS NOT NULL AND deleted_at IS NULL`,
+        `SELECT version, updated_at FROM ${this.tables.facts} WHERE id = ? AND identity_id = ? AND read_at IS NOT NULL AND deleted_at IS NULL`,
         [dto.id, dto.identityId],
       );
       if (
@@ -340,7 +361,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       )
         return false;
       await tx.execute(
-        `UPDATE notifications SET deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
+        `UPDATE ${this.tables.facts} SET deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
         [deletedAt, new Date(dto.updatedAt).toISOString(), dto.id, dto.identityId],
       );
       return true;
@@ -361,8 +382,8 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       `SELECT
          SUM(CASE WHEN n.created_at >= ? THEN 1 ELSE 0 END) AS hour_count,
          COUNT(*) AS day_count
-       FROM notification_delivery_decisions d
-       JOIN notifications n ON n.id = d.notification_id
+       FROM ${this.tables.decisions} d
+       JOIN ${this.tables.facts} n ON n.id = d.notification_id
        WHERE d.identity_id = ?
          AND d.channel = ?
          AND d.outcome IN ('enqueued', 'deferred')
@@ -379,7 +400,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     _options?: { includeChildren?: boolean },
   ): Promise<Notification | null> {
     const row = await this.db.getOptional<NotificationRow>(
-      `SELECT * FROM notifications WHERE id = ? AND identity_id = ? LIMIT 1`,
+      `SELECT * FROM ${this.tables.facts} WHERE id = ? AND identity_id = ? LIMIT 1`,
       [id, identityId],
     );
     if (!row) return null;
@@ -391,7 +412,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     idempotencyKey: string,
   ): Promise<Notification | null> {
     const row = await this.db.getOptional<NotificationRow>(
-      `SELECT * FROM notifications WHERE identity_id = ? AND idempotency_key = ? LIMIT 1`,
+      `SELECT * FROM ${this.tables.facts} WHERE identity_id = ? AND idempotency_key = ? LIMIT 1`,
       [identityId, idempotencyKey],
     );
     if (!row) return null;
@@ -424,7 +445,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       filters.push('archived_at IS NOT NULL');
     }
 
-    let sql = `SELECT * FROM notifications WHERE ${filters.join(' AND ')} ORDER BY created_at DESC`;
+    let sql = `SELECT * FROM ${this.tables.facts} WHERE ${filters.join(' AND ')} ORDER BY created_at DESC`;
     if (typeof options?.limit === 'number') {
       sql += ' LIMIT ?';
       params.push(options.limit);
@@ -474,7 +495,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
           ? ''
           : 'AND archived_at IS NULL';
     const rows = await this.db.getAll<NotificationRow>(
-      `SELECT * FROM notifications
+      `SELECT * FROM ${this.tables.facts}
         WHERE identity_id = ?
           AND related_entity_type = ?
           AND related_entity_id = ?
@@ -493,7 +514,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   async countUnread(identityId: string): Promise<number> {
     const row = await this.db.getOptional<{ count: number }>(
       `SELECT COUNT(*) as count
-         FROM notifications
+         FROM ${this.tables.facts}
         WHERE identity_id = ?
           AND deleted_at IS NULL
           AND archived_at IS NULL
@@ -506,7 +527,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   async countByCategory(_identityId: string): Promise<Record<NotificationCategory, number>> {
     const rows = await this.db.getAll<{ category: NotificationCategory; count: number }>(
       `SELECT category, COUNT(*) as count
-         FROM notifications
+         FROM ${this.tables.facts}
         WHERE identity_id = ?
           AND deleted_at IS NULL
         GROUP BY category`,
@@ -534,7 +555,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     if (ids.length === 0) return;
     const placeholders = ids.map(() => '?').join(', ');
     await this.db.execute(
-      `UPDATE notifications
+      `UPDATE ${this.tables.facts}
           SET is_read = 1,
               read_at = ?,
               updated_at = ?
@@ -547,7 +568,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   async markAllAsRead(identityId: string): Promise<void> {
     const now = new Date().toISOString();
     await this.db.execute(
-      `UPDATE notifications
+      `UPDATE ${this.tables.facts}
           SET is_read = 1,
               read_at = COALESCE(read_at, ?),
               updated_at = ?

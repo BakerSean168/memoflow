@@ -420,6 +420,47 @@ const routine_profile_memberships = new Table(
   { trackPrevious: { columns: ['profile_id', 'routine_id'] } },
 );
 
+const routine_local_occurrences = new Table(
+  {
+    identity_id: column.text,
+    device_id: column.text,
+    routine_id: column.text,
+    occurrence_key: column.text,
+    scheduled_for: column.text,
+    source_revision: column.text,
+    trigger_kind: column.text,
+    became_due_at: column.text,
+    resolution_state: column.text,
+    resolved_at: column.text,
+    resolution_kind: column.text,
+    resolution_reason: column.text,
+    schedule_revision: column.text,
+    authority_epoch: column.text,
+    origin: column.text,
+    notification_enqueue_state: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  { localOnly: true },
+);
+
+const routine_local_runtime_state = new Table(
+  {
+    identity_id: column.text,
+    device_id: column.text,
+    routine_id: column.text,
+    schedule_revision: column.text,
+    authority_epoch: column.text,
+    cursor_json: column.text,
+    accumulated_state_json: column.text,
+    cutover_marker_json: column.text,
+    notification_recovery_cursor: column.text,
+    projection_recovery_cursor: column.text,
+    updated_at: column.text,
+  },
+  { localOnly: true },
+);
+
 const routine_occurrences = new Table({
   identity_id: column.text,
   routine_id: column.text,
@@ -571,8 +612,128 @@ const notification_dispatch_outbox = new Table({
   finished_at: column.text,
 });
 
+// Dormant Routine local-v2 tables; activation belongs to the local storage adapter.
+const routine_local_notifications = new Table(
+  {
+    identity_id: column.text,
+    type: column.text,
+    category: column.text,
+    workflow_key: column.text,
+    topic: column.text,
+    idempotency_key: column.text,
+    title: column.text,
+    content: column.text,
+    importance: column.text,
+    urgency: column.text,
+    related_entity_type: column.text,
+    related_entity_id: column.text,
+    metadata: column.text, // JSON
+    actions: column.text, // JSON
+    navigation_intent: column.text, // JSON
+    correlation_id: column.text,
+    causation_id: column.text,
+    read_at: column.text,
+    expires_at: column.text,
+    version: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+    deleted_at: column.text,
+    archived_at: column.text,
+    is_read: column.integer, // boolean
+  },
+  { localOnly: true },
+);
+
+const routine_local_notification_delivery_decisions = new Table(
+  {
+    identity_id: column.text,
+    notification_id: column.text,
+    channel: column.text,
+    outcome: column.text,
+    reason: column.text,
+    preference_source: column.text,
+    retry_at: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  { localOnly: true },
+);
+
+const routine_local_notification_dispatch_outbox = new Table(
+  {
+    identity_id: column.text,
+    notification_id: column.text, // FK
+    source: column.text,
+    occurrence_key: column.text,
+    channel: column.text,
+    payload_json: column.text, // JSON
+    idempotency_key: column.text,
+    status: column.text,
+    attempt: column.integer,
+    owner_token: column.text,
+    claim_id: column.text,
+    fencing_token: column.integer,
+    lease_expires_at: column.text,
+    last_heartbeat_at: column.text,
+    heartbeat_interval_ms: column.integer,
+    last_error: column.text,
+    next_retry_at: column.text,
+    dead_letter_at: column.text,
+    correlation_id: column.text,
+    causation_id: column.text,
+    attempts_history_json: column.text, // JSON
+    created_at: column.text,
+    updated_at: column.text,
+    finished_at: column.text,
+  },
+  { localOnly: true },
+);
+
+// Dormant requested queue for the explicit Routine local notification scope.
+// Keep the shared durable envelope fields so the existing worker can consume it
+// through a fixed table mapping without uploading device delivery work.
+const routine_local_notification_requested_outbox = new Table(
+  {
+    aggregate_type: column.text,
+    aggregate_id: column.text,
+    message_type: column.text,
+    payload_json: column.text,
+    status: column.text,
+    attempts: column.integer,
+    owner_token: column.text,
+    claim_id: column.text,
+    fencing_token: column.integer,
+    lease_expires_at: column.text,
+    last_heartbeat_at: column.text,
+    last_error: column.text,
+    next_retry_at: column.text,
+    identity_id: column.text,
+    idempotency_key: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+    correlation_id: column.text,
+    causation_id: column.text,
+    schema_version: column.integer,
+    dispatched_at: column.text,
+  },
+  { localOnly: true },
+);
+
 // Durable desktop transport delivery receipts / acknowledgments
 const desktop_delivery_acks = new Table(
+  {
+    idempotency_key: column.text,
+    status: column.text,
+    ack_id: column.text,
+    payload_json: column.text,
+    error: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  { localOnly: true },
+);
+
+const routine_local_desktop_delivery_acks = new Table(
   {
     idempotency_key: column.text,
     status: column.text,
@@ -1034,6 +1195,8 @@ export const PowerSyncAppSchema = new Schema({
   routine_preferences,
   routine_profiles,
   routine_profile_memberships,
+  routine_local_occurrences,
+  routine_local_runtime_state,
   routine_occurrences,
   routine_interactions,
   routine_temporary_overrides,
@@ -1041,10 +1204,15 @@ export const PowerSyncAppSchema = new Schema({
   routine_protocol_sessions,
   routine_agent_mutation_receipts,
   // Notification
+  routine_local_notification_requested_outbox,
+  routine_local_notifications,
+  routine_local_notification_delivery_decisions,
+  routine_local_notification_dispatch_outbox,
   notifications,
   notification_delivery_decisions,
   notification_dispatch_outbox,
   desktop_delivery_acks,
+  routine_local_desktop_delivery_acks,
   notification_interactions,
   notification_preferences,
   // AI

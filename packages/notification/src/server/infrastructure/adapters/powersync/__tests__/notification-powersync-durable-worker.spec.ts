@@ -183,6 +183,46 @@ function fact(identityId: string, key: string): Notification {
 }
 
 describe('PowerSync Notification delivery execution', () => {
+  it('isolates routine-local facts and rejects shared dispatch sources before writing', async () => {
+    const { db, sqlite } = createTestDb();
+    try {
+      for (const [shared, local] of [
+        ['notifications', 'routine_local_notifications'],
+        ['notification_delivery_decisions', 'routine_local_notification_delivery_decisions'],
+        ['notification_dispatch_outbox', 'routine_local_notification_dispatch_outbox'],
+      ]) {
+        const row = sqlite.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(shared) as {
+          sql: string;
+        };
+        sqlite.exec(row.sql.replace(shared, local));
+      }
+      const local = new PowerSyncNotificationRepository(db, undefined, 'routine-local');
+      const notification = fact('scope-user', 'local-fact');
+      await expect(
+        local.save(notification, [
+          {
+            operationId: randomUUID(),
+            identityId: 'scope-user',
+            source: 'notification',
+            occurrenceKey: 'local',
+            channel: NotificationChannelType.InApp,
+            payloadJson: '{}',
+            idempotencyKey: 'invalid-source',
+          },
+        ]),
+      ).rejects.toThrow('routine-local dispatch');
+      expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(0);
+      await local.save(notification);
+      await new PowerSyncNotificationRepository(db).save(fact('scope-user', 'shared-fact'));
+      expect(sqlite.prepare('SELECT * FROM notifications').all()).toHaveLength(1);
+      expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(1);
+      await new PowerSyncNotificationRepository(db, undefined, 'routine-local').save(notification);
+      expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(1);
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it('persists, claims and completes an outbox receipt with lease fencing', async () => {
     const { db, sqlite } = createTestDb();
     try {
