@@ -1,3 +1,4 @@
+import { RelationService } from '../../../relation/src/application/relation-service';
 import type { GatewayToolCheckpoint } from '../ports';
 import { describe, expect, it, vi } from 'vitest';
 import type { GatewayWriteAuthority } from '../ports';
@@ -2021,6 +2022,21 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
       ...f.options,
       writes: {
         relationCreate: async () => {
+          if (code === 'KNOWLEDGE_DOCUMENT_ID_REQUIRED') {
+            const add = vi.fn();
+            const owner = new RelationService({ add } as never);
+            try {
+              await owner.add('owner-a', {
+                subject: { type: 'goal', id: 'GoalId_00000000-0000-4000-8000-000000000001' },
+                relationType: 'related',
+                object: { type: 'note', id: '' },
+              } as never);
+            } catch (error) {
+              expect(add).not.toHaveBeenCalled();
+              throw new GatewayReadError((error as Error & { code: string }).code);
+            }
+            throw new Error('Owner unexpectedly accepted missing identity');
+          }
           throw new GatewayReadError(code);
         },
       } as unknown as import('../ports').GatewayWritePort,
