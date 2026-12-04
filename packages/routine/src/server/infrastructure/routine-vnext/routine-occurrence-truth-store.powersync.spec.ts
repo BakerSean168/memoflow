@@ -108,6 +108,45 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('rejects incomplete local-v2 context before opening a transaction', async () => {
+    const store = new PowerSyncRoutineOccurrenceTruthStore({
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    } as never);
+    const metadata = {
+      protocolVersion: 'local-v2',
+      deviceId: 'device',
+      scheduleRevision: 'revision',
+      authorityEpoch: 'epoch',
+      dueAt: 1000,
+    };
+    const input = {
+      idempotencyKey: 'command',
+      identityId: 'owner',
+      routineId: 'routine',
+      occurrenceKey: 'occurrence',
+      action: 'Completed' as const,
+      actedAt: asInstant(2000),
+    };
+    for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch'] as const) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, [field]: undefined } }),
+      ).rejects.toThrow(`requires ${field}`);
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, [field]: ' ' } }),
+      ).rejects.toThrow(`${field} must not be empty`);
+    }
+    for (const dueAt of [undefined, '1000', NaN, Infinity, 9e15]) {
+      await expect(
+        store.applyInteraction({ ...input, metadata: { ...metadata, dueAt } }),
+      ).rejects.toThrow('requires a valid dueAt');
+    }
+    await expect(store.applyInteraction({ ...input, metadata })).rejects.toThrow(
+      'unexpected transaction',
+    );
+  });
+
   it('rejects malformed command identity and action before opening a transaction', async () => {
     const store = new PowerSyncRoutineOccurrenceTruthStore({
       writeTransaction: () => {
