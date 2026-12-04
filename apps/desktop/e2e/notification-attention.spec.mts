@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { _electron as electron, type ElectronApplication } from 'playwright';
@@ -19,17 +20,30 @@ async function invoke<T>(page: Page, channel: string, payload?: unknown): Promis
   return result.data;
 }
 
-async function launch(storageRoot: string): Promise<ElectronApplication> {
+async function launch(
+  storageRoot: string,
+  extraEnv: Readonly<Record<string, string>> = {},
+): Promise<ElectronApplication> {
+  // Same isolated acceptance runs against the local build by default and can be
+  // pointed at the release artifact through the packaged-runtime entry contract.
+  const packagedExecutable = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
   const args = ['--disable-gpu', '--disable-dev-shm-usage'];
   if (process.platform === 'linux' && process.env.MEMOFLOW_E2E_USE_GNOME_KEYRING === '1') {
     args.push('-r', path.resolve('e2e/support/real-keyring-playwright-loader.cjs'));
   }
-  args.push(path.resolve('dist-electron/main.cjs'));
+  if (packagedExecutable && process.platform === 'linux') {
+    // electron-builder --dir output cannot carry the root-owned SUID helper.
+    args.push('--no-sandbox');
+  } else {
+    args.push(path.resolve('dist-electron/main.cjs'));
+  }
   const app = await electron.launch({
     args,
     cwd: process.cwd(),
+    ...(packagedExecutable ? { executablePath: packagedExecutable } : {}),
     env: {
       ...process.env,
+      ...extraEnv,
       NODE_ENV: 'test',
       // The isolated local Profile uses IPC even when the API is unavailable.
       MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
@@ -51,9 +65,11 @@ async function launch(storageRoot: string): Promise<ElectronApplication> {
   return app;
 }
 
-async function popup(app: ElectronApplication): Promise<Page> {
+async function popup(app: ElectronApplication, timeout = 60_000): Promise<Page> {
   await expect
-    .poll(() => app.windows().some((page) => page.url().includes('/custom-notification')))
+    .poll(() => app.windows().some((page) => page.url().includes('/custom-notification')), {
+      timeout,
+    })
     .toBe(true);
   return app.windows().find((page) => page.url().includes('/custom-notification'))!;
 }
@@ -70,6 +86,40 @@ async function pending(page: Page): Promise<NotificationClientDTO[]> {
       limit: 20,
     })
   ).notifications;
+}
+
+function readRuntimeLogs(storageRoot: string): string {
+  const logDir = path.join(storageRoot, 'state', 'logs');
+  if (!fs.existsSync(logDir)) return '';
+  return fs
+    .readdirSync(logDir)
+    .filter((name) => name.endsWith('.log'))
+    .map((name) => {
+      try {
+        return fs.readFileSync(path.join(logDir, name), 'utf8');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+}
+
+/**
+ * The durable Desktop transport only marks a delivery presented after the real
+ * custom-notification renderer reports CUSTOM_PRESENTED. Read that acknowledgement
+ * from the isolated profile's runtime log instead of inferring it from the DOM.
+ */
+async function expectCustomPresented(storageRoot: string, notificationId: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        readRuntimeLogs(storageRoot)
+          .split('\n')
+          .filter((line) => line.includes('Delivery completed'))
+          .some((line) => line.includes(notificationId) && line.includes('"rendered":true')),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 }
 
 test('ordinary timeout and persistent Routine attention share canonical actions across windows and restart', async ({}, testInfo) => {
@@ -193,6 +243,106 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     await main.getByTestId('notification-action-complete').click();
     await expect.poll(() => attention(main)).toBe(0);
     await expect(notice.getByTestId('notification-open')).toHaveCount(0);
+  } finally {
+    await app.close().catch(() => {});
+  }
+});
+
+test('isolated routine-local profile presents, completes, re-arms, drops stale windows and honors disabled preferences', async ({}, testInfo) => {
+  test.setTimeout(360_000);
+  const storageRoot = testInfo.outputPath('routine-local-isolated-profile');
+  const routineName = 'Routine local isolated presentation';
+
+  // 1. Create a throwaway local Profile with the rollout switch still off, then
+  //    read its local owner id from the isolated registry. Only that temp
+  //    identity is enabled for the rest of this test; no real account is touched.
+  let app = await launch(storageRoot);
+  try {
+    await enterLocalWorkspace(app);
+  } finally {
+    await app.close().catch(() => {});
+  }
+  const registry = JSON.parse(
+    fs.readFileSync(path.join(storageRoot, 'data', 'shared', 'profiles', 'registry.json'), 'utf8'),
+  ) as { profiles: Array<{ localOwnerId: string }> };
+  expect(registry.profiles).toHaveLength(1);
+  const identityId = registry.profiles[0]!.localOwnerId;
+
+  app = await launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: identityId });
+  try {
+    const main = await enterLocalWorkspace(app);
+    await invoke(main, RoutineChannels.CREATE, {
+      name: routineName,
+      description: 'Isolated durable Elapsed presentation acceptance.',
+      trigger: {
+        type: 'Elapsed',
+        timingOwner: 'scheduler',
+        durationMs: 8_000,
+        anchor: 'last-satisfied',
+      },
+      profileIds: [],
+    });
+
+    // Offline due -> materialized occurrence -> real custom window -> the renderer
+    // acknowledges CUSTOM_PRESENTED back into the durable transport.
+    let notice = await popup(app);
+    await expect(notice.getByTestId('notification-open')).toContainText(routineName, {
+      timeout: 45_000,
+    });
+    const first = (await pending(main))[0]!;
+    await expectCustomPresented(storageRoot, first.id);
+
+    // Completing the owner record re-arms the same local lane for the next round
+    // without any network call.
+    await notice.getByTestId('notification-complete').click();
+    await expect(notice.getByTestId('notification-open')).toHaveCount(0, { timeout: 20_000 });
+    notice = await popup(app);
+    await expect(notice.getByTestId('notification-open')).toContainText(routineName, {
+      timeout: 45_000,
+    });
+    const second = (await pending(main)).find((row) => row.id !== first.id)!;
+    expect(second).toBeTruthy();
+    await expectCustomPresented(storageRoot, second.id);
+
+    // A notification renderer reconnect (reload/crash boundary) must destroy the
+    // stale always-on-top window instead of leaving a ghost card behind.
+    await app.evaluate(({ BrowserWindow }) => {
+      const toast = BrowserWindow.getAllWindows().find((win) =>
+        win.webContents.getURL().includes('/custom-notification'),
+      );
+      toast?.webContents.reload();
+    });
+    await expect
+      .poll(
+        () => app.windows().filter((page) => page.url().includes('/custom-notification')).length,
+      )
+      .toBe(0);
+    expect(notice.isClosed()).toBe(true);
+
+    // Disable the Routine preference first, then complete the re-armed occurrence
+    // from the notification center. No further occurrence or popup may appear.
+    const configuration = await invoke<{
+      preferences: { globalEnabled: boolean; version: number };
+    }>(main, RoutineChannels.CONFIGURATION_GET);
+    await invoke(main, RoutineChannels.PREFERENCES_UPDATE, {
+      globalEnabled: false,
+      expectedVersion: configuration.preferences.version,
+    });
+    const disabled = await invoke<{
+      preferences: { globalEnabled: boolean; version: number };
+    }>(main, RoutineChannels.CONFIGURATION_GET);
+    expect(disabled.preferences.globalEnabled).toBe(false);
+
+    await invoke(main, NotificationChannels.EXECUTE_ACTION, {
+      notificationId: second.id,
+      actionKey: 'complete',
+    });
+    await expect.poll(() => pending(main).then((rows) => rows.length)).toBe(0);
+    await main.waitForTimeout(40_000);
+    expect(
+      app.windows().filter((page) => page.url().includes('/custom-notification')),
+    ).toHaveLength(0);
+    expect(await pending(main)).toHaveLength(0);
   } finally {
     await app.close().catch(() => {});
   }
