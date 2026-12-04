@@ -17,8 +17,11 @@ import { GatewayFailureCodeSchema } from '../contracts';
 import type { ReadToolCall } from './register-read-tools';
 
 class GoalPlanStepError extends Error {
-  constructor(readonly code: string) {
-    super(code);
+  constructor(
+    readonly code: string,
+    message?: string,
+  ) {
+    super(message ?? code);
   }
 }
 
@@ -76,7 +79,11 @@ export async function applyGoalPlan(
     const retryable = ['TIMEOUT', 'RATE_LIMITED', 'UNAVAILABLE', 'OPERATION_IN_PROGRESS'].includes(
       code,
     );
-    result.failures.push({ ref, tool, code, retryable });
+    // Never expose arbitrary owner text: it can contain user content or credentials.
+    // Preserve only public diagnostic codes, with a strict size bound.
+    const rawMessage = cause instanceof Error ? cause.message : '';
+    const message = (rawMessage === code ? rawMessage : `${code}: [redacted]`).slice(0, 240);
+    result.failures.push({ ref, tool, code, retryable, ...(message ? { message } : {}) });
     result.retryable = retryable;
     result.status = result.receipts.length ? 'partial' : 'failed';
     return GatewayGoalPlanResultSchema.parse(result);
@@ -103,9 +110,10 @@ export async function applyGoalPlan(
     );
     if (nestedFailure) throw nestedFailure;
     if (response.isError || !response.structuredContent) {
-      const code = response.content[0]?.text.split(':')[0]?.trim();
+      const text = response.content[0]?.text;
+      const code = text?.split(':')[0]?.trim();
       const parsed = GatewayFailureCodeSchema.safeParse(code);
-      throw new GoalPlanStepError(parsed.success ? parsed.data : (code ?? 'INTERNAL_ERROR'));
+      throw new GoalPlanStepError(parsed.success ? parsed.data : (code ?? 'INTERNAL_ERROR'), text);
     }
     return response.structuredContent as T;
   }

@@ -125,6 +125,7 @@ export const GatewayGoalPlanApplySchema = z
   .strict();
 
 export const GatewayGoalPlanValidationSchema = z.object({
+  apply: z.object({ executable: z.boolean(), prerequisites: z.array(z.string()) }).optional(),
   valid: z.boolean(),
   issues: z.array(z.object({ path: z.string(), message: z.string() })),
   warnings: z.array(z.string()),
@@ -146,6 +147,7 @@ export const GatewayGoalPlanResultSchema = z.object({
       ref: z.string(),
       tool: z.enum(['goal_create', 'goal_key_result_create', 'task_plan_create']),
       code: z.string(),
+      message: z.string().max(240).optional(),
       retryable: z.boolean(),
     }),
   ),
