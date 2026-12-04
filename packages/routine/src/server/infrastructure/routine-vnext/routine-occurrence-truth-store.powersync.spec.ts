@@ -1,3 +1,4 @@
+import { PowerSyncRoutineLocalStore } from './routine-local-store.powersync';
 import { reduceRoutineLocalResolution } from '../../domain/routine/local-resolution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import Database from 'better-sqlite3';
@@ -403,5 +404,61 @@ describe('local-v2 immutable terminal reduction', () => {
     }
     expect(JSON.stringify(facts)).toBe(before);
     expect(reduceRoutineLocalResolution([])).toBeNull();
+  });
+});
+
+describe('local-v2 persisted terminal projection', () => {
+  it('converges on replay, isolates devices and rolls back a failed projection transaction', async () => {
+    const db = createDb();
+    try {
+      db.exec(`
+        CREATE TABLE routine_local_occurrences (
+          identity_id TEXT, device_id TEXT, routine_id TEXT, occurrence_key TEXT,
+          resolution_state TEXT, resolved_at TEXT, updated_at TEXT
+        );
+        INSERT INTO routine_local_occurrences VALUES
+          ('identity', 'device', 'routine', 'key', 'Open', NULL, NULL),
+          ('identity', 'other-device', 'routine', 'key', 'Open', NULL, NULL);
+      `);
+      const store = new PowerSyncRoutineLocalStore(db);
+      const partition = { identityId: 'identity', deviceId: 'device', routineId: 'routine' };
+      const facts = [
+        { factId: 'skip', state: 'Skipped' as const, actedAt: 1000 },
+        { factId: 'late', state: 'Satisfied' as const, actedAt: 3000 },
+        { factId: 'early', state: 'Satisfied' as const, actedAt: 2000 },
+      ];
+      await expect(
+        store.write(async (txStore) => {
+          await txStore.projectResolution(partition, 'key', facts);
+          throw new Error('abort projection');
+        }),
+      ).rejects.toThrow('abort projection');
+      expect(
+        await db.getOptional(
+          "SELECT resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolved_at: null });
+      for (const input of [facts, [...facts].reverse(), [...facts, ...facts]]) {
+        await store.write((txStore) => txStore.projectResolution(partition, 'key', input));
+        expect(
+          await db.getOptional(
+            "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+          ),
+        ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
+      }
+      await store.projectResolution(partition, 'key', []);
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolution_state: 'Satisfied' });
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state FROM routine_local_occurrences WHERE device_id = 'other-device'",
+        ),
+      ).toEqual({ resolution_state: 'Open' });
+    } finally {
+      db.close();
+    }
   });
 });
