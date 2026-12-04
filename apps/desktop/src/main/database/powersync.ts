@@ -29,6 +29,7 @@ import { BrowserWindow, app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { Worker } from 'node:worker_threads';
+import { randomUUID } from 'node:crypto';
 
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { createLogger } from '@memoflow/utils/logger';
@@ -51,6 +52,12 @@ import {
 } from './powersync-health';
 import { closePowerSyncHttpTransport, powerSyncHttpFetch } from './powersync-http-transport';
 
+import {
+  createProfileImportCheckpointTracker,
+  type ProfileImportCheckpointObservation,
+  type ProfileImportCheckpointScope,
+} from './profile-import-checkpoint';
+
 const syncLogger = createLogger('DesktopPowerSync');
 
 export interface CloudCredentialProvider {
@@ -67,6 +74,8 @@ interface ProfileDatabaseInstance {
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
   syncConnected: boolean;
+  importCheckpoint?: ReturnType<typeof createProfileImportCheckpointTracker>;
+  disposeImportCheckpoint?: () => void;
   notificationSyncScope?: 'desktop-local';
   syncTail: Promise<void>;
   syncGeneration: number;
@@ -509,7 +518,10 @@ function closeProfileDatabase(instance: ProfileDatabaseInstance): Promise<void> 
  */
 export async function ensurePowerSyncSyncMode(
   credentialProvider: CloudCredentialProvider,
-  options?: { notificationScope?: 'desktop-local' },
+  options?: {
+    notificationScope?: 'desktop-local';
+    profileImportScope?: Omit<ProfileImportCheckpointScope, 'profileGeneration'>;
+  },
 ): Promise<PowerSyncDatabase> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') {
@@ -538,6 +550,19 @@ export async function ensurePowerSyncSyncMode(
     const controller = new AbortController();
     instance.syncController = controller;
     const connector = new DesktopPowerSyncConnector(credentialProvider, controller.signal);
+    instance.disposeImportCheckpoint?.();
+    instance.importCheckpoint = undefined;
+    instance.disposeImportCheckpoint = undefined;
+    if (options?.profileImportScope) {
+      const tracker = createProfileImportCheckpointTracker(
+        { ...options.profileImportScope, profileGeneration: randomUUID() },
+        instance.db.currentStatus,
+      );
+      instance.importCheckpoint = tracker;
+      instance.disposeImportCheckpoint = instance.db.registerListener({
+        statusChanged: tracker.observe,
+      });
+    }
     if (options?.notificationScope) {
       await instance.db.connect(connector, {
         params: { notification_scope: options.notificationScope },
@@ -569,6 +594,9 @@ export async function disablePowerSyncSyncMode(): Promise<void> {
 
 async function stopSync(instance: ProfileDatabaseInstance): Promise<void> {
   instance.syncGeneration++;
+  instance.disposeImportCheckpoint?.();
+  instance.disposeImportCheckpoint = undefined;
+  instance.importCheckpoint = undefined;
   instance.syncController?.abort();
   instance.syncController = null;
   instance.syncConnected = false;
@@ -580,6 +608,24 @@ async function stopSync(instance: ProfileDatabaseInstance): Promise<void> {
     instance.disconnecting = disconnecting;
   }
   await Promise.all([instance.disconnecting, inFlight]);
+}
+
+/** Read-only until the conditional import upload and recovery gates land. */
+export async function readCurrentProfileImportCheckpoint(): Promise<ProfileImportCheckpointObservation> {
+  const instance = powerSyncInstance;
+  const tracker = instance?.importCheckpoint;
+  if (!instance?.syncConnected || instance.phase !== 'open' || !tracker)
+    return { state: 'unknown' };
+  tracker.observe(instance.db.currentStatus);
+  const observed = await tracker.read(instance.db);
+  if (
+    powerSyncInstance !== instance ||
+    instance.importCheckpoint !== tracker ||
+    instance.phase !== 'open' ||
+    !instance.syncConnected
+  )
+    return { state: 'unknown' };
+  return observed;
 }
 
 /**

@@ -49,6 +49,7 @@ describe('migrator interface', () => {
       'prepare AI provider onboarding sessions',
       'prepare Agent Registry V2 and legacy Mastra cutover',
       'prepare AI provider default invariant',
+      'backfill synchronized Profile import owner presence',
       'ensure Task goal-binding constraint',
       'bootstrap AI knowledge index',
       'verify AI knowledge index',

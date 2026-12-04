@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { createProfileImportCheckpointTracker } from './profile-import-checkpoint';
 import {
   describePowerSyncStatus,
+  fullDownloadCheckpoint,
   safeSyncErrorCategory,
   safeSyncErrorCode,
   type SafeSyncHealth,
@@ -29,6 +33,24 @@ describe('PowerSync safe first-download diagnostics', () => {
         hasSynced: true,
       }),
     ).toEqual({ phase: 'synced', hasSynced: true });
+  });
+
+  it('requires an applied SDK checkpoint and does not use either queue state or old synced status alone', () => {
+    const status = {
+      connected: true,
+      hasSynced: true,
+      downloading: false,
+      uploading: false,
+      lastSyncedAt: new Date('2026-12-04T00:00:00Z'),
+    };
+    expect(fullDownloadCheckpoint(status)).toBe(+status.lastSyncedAt);
+    expect(fullDownloadCheckpoint({ ...status, lastSyncedAt: undefined })).toBeNull();
+    expect(fullDownloadCheckpoint({ ...status, downloading: true })).toBeNull();
+    expect(fullDownloadCheckpoint({ ...status, connected: false })).toBeNull();
+    expect(fullDownloadCheckpoint({ ...status, uploading: true })).toBeNull();
+    expect(
+      fullDownloadCheckpoint({ ...status, dataFlowStatus: { downloadError: new Error() } }),
+    ).toBeNull();
   });
 
   it('recognizes SDK download failures without copying secret-bearing error messages or stack', () => {
@@ -203,5 +225,70 @@ describe('PowerSync safe first-download diagnostics', () => {
         { pendingCount: 0, lastUploadedAt: 1_700_000_000_000 },
       ),
     ).toMatchObject({ phase: 'synced' });
+  });
+});
+
+describe('Profile import checkpoint', () => {
+  const status = {
+    connected: true,
+    hasSynced: true,
+    uploading: false,
+    downloading: false,
+    lastSyncedAt: new Date('2026-12-04T00:00:00Z'),
+  };
+  const scope = { identityId: 'owner', profileId: 'profile', profileGeneration: 'one' };
+  const owners = BusinessDataOwnerSchema.options.map((owner) => ({
+    owner,
+    coverage_version: 1,
+    present: 0,
+  }));
+  const later = { ...status, lastSyncedAt: new Date(+status.lastSyncedAt + 1000) };
+
+  function database(
+    rows: object[],
+    onRead?: () => void,
+  ): Pick<IElectronDatabase, 'readTransaction'> {
+    return {
+      readTransaction: async (read) =>
+        read({
+          getAll: async <T>(sql: string) => {
+            if (sql.includes('ps_buckets'))
+              return [{ name: 'user_data[1]', applied: '99', downloaded: '99', pending: 0 }] as T[];
+            onRead?.();
+            return rows as T[];
+          },
+          get: async <T>() => ({ pending: 0, generation: '12' }) as T,
+          getOptional: async () => null,
+          execute: async () => {
+            throw new Error('expected a read-only snapshot');
+          },
+        }),
+    };
+  }
+
+  it('refuses cached status, missing/unknown/stale owners, and a disconnect during the read', async () => {
+    const tracker = createProfileImportCheckpointTracker(scope, status);
+    tracker.observe(status);
+    expect(await tracker.read(database(owners))).toEqual({ state: 'unknown' });
+    tracker.observe(later);
+    expect(await tracker.read(database(owners))).toMatchObject({
+      state: 'observed',
+      summary: { state: 'empty' },
+      proof: { ...scope, checkpoint: +later.lastSyncedAt, writeGeneration: '12' },
+    });
+    for (const bad of [
+      owners.slice(1),
+      [...owners, owners[0]!],
+      [...owners.slice(1), { owner: 'unrecognized', coverage_version: 1, present: 0 }],
+      [...owners.slice(1), { ...owners[0], coverage_version: null }],
+      [...owners.slice(1), { ...owners[0], coverage_version: 2 }],
+    ])
+      expect(await tracker.read(database(bad))).toEqual({ state: 'unknown' });
+
+    expect(
+      await tracker.read(database(owners, () => tracker.observe({ ...later, connected: false }))),
+    ).toEqual({ state: 'unknown' });
+    tracker.observe(later);
+    expect(await tracker.read(database(owners))).toEqual({ state: 'unknown' });
   });
 });

@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PowerSyncDatabase } from '@powersync/node';
+import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
+import { createProfileImportCheckpointTracker } from './profile-import-checkpoint';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closePowerSyncHttpTransport, powerSyncHttpFetch } from './powersync-http-transport';
@@ -53,6 +55,21 @@ function fixtureOperations() {
       checksum: 0,
     });
   }
+  for (const owner of BusinessDataOwnerSchema.options) {
+    operations.push({
+      op_id: String(operations.length + 1),
+      op: 'PUT',
+      object_type: 'profile_import_owner_presence',
+      object_id: `${OWNER}:${owner}`,
+      data: JSON.stringify({
+        identity_id: OWNER,
+        owner,
+        coverage_version: 1,
+        present: owner === 'routine' ? 1 : 0,
+      }),
+      checksum: 0,
+    });
+  }
   return operations;
 }
 
@@ -93,6 +110,14 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     const operations = fixtureOperations();
     const lastOp = String(operations.length);
     let streamRequests = 0;
+    let completeCheckpoint!: () => void;
+    const checkpointCanComplete = new Promise<void>((resolve) => {
+      completeCheckpoint = resolve;
+    });
+    let receivedDownload!: () => void;
+    const downloadStarted = new Promise<void>((resolve) => {
+      receivedDownload = resolve;
+    });
     server = createServer(async (request, response) => {
       if (request.method !== 'POST' || request.url !== '/sync/stream') {
         response.writeHead(404);
@@ -125,6 +150,8 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
           },
         }) + '\n',
       );
+      receivedDownload();
+      await checkpointCanComplete;
       response.write(JSON.stringify({ checkpoint_complete: { last_op_id: lastOp } }) + '\n');
       // Keep the stream alive; SDK disconnect will terminate the request.
     });
@@ -150,7 +177,14 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     await database.waitForReady();
     expect(await database.getAll('SELECT id FROM routine_definitions')).toEqual([]);
 
-    await database.connect({
+    const scope = {
+      identityId: OWNER,
+      profileId: 'synthetic-profile',
+      profileGeneration: 'open-1',
+    };
+    const tracker = createProfileImportCheckpointTracker(scope, database.currentStatus);
+    const unsubscribe = database.registerListener({ statusChanged: tracker.observe });
+    const connecting = database.connect({
       fetchCredentials: async () => ({
         endpoint: `http://127.0.0.1:${port}`,
         token: 'synthetic-qa-token-only',
@@ -158,6 +192,11 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
       }),
       uploadData: async () => undefined,
     });
+
+    await downloadStarted;
+    expect(await tracker.read(database)).toEqual({ state: 'unknown' });
+    completeCheckpoint();
+    await connecting;
 
     await vi.waitFor(() => expect(database?.currentStatus.hasSynced).toBe(true), {
       timeout: 10_000,
@@ -179,6 +218,26 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     expect(await database.getAll('SELECT * FROM ps_buckets')).toHaveLength(1);
     expect(await database.getAll('SELECT * FROM ps_sync_state')).toHaveLength(1);
     expect(await database.getAll('SELECT * FROM ps_crud')).toHaveLength(0);
+    const proof = await tracker.read(database);
+    expect(proof).toMatchObject({
+      state: 'observed',
+      proof: { ...scope, coverageVersion: 1, writeGeneration: '0' },
+      summary: {
+        state: 'non_empty',
+        owners: expect.arrayContaining([{ owner: 'routine', state: 'non_empty' }]),
+      },
+    });
+    const cached = createProfileImportCheckpointTracker(
+      { ...scope, profileGeneration: 'open-2' },
+      database.currentStatus,
+    );
+    cached.observe(database.currentStatus);
+    expect(await cached.read(database)).toEqual({ state: 'unknown' });
+    await database.execute('DELETE FROM profile_import_owner_presence WHERE id = ?', [
+      `${OWNER}:ai`,
+    ]);
+    expect(await tracker.read(database)).toEqual({ state: 'unknown' });
+    unsubscribe();
 
     await database.disconnect();
     await database.close();

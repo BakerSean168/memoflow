@@ -168,6 +168,13 @@ export function createMigrationCommands(workspaceRoot: string): Command[] {
     },
     {
       executable: process.execPath,
+      args: [resolve(runtimeScripts, 'prepare-profile-import-owner-presence.js')],
+      cwd: databaseRoot,
+      label: 'backfill synchronized Profile import owner presence',
+      timeoutMs: 60000,
+    },
+    {
+      executable: process.execPath,
       args: [resolve(runtimeScripts, 'ensure-task-goal-binding-constraint.js')],
       cwd: databaseRoot,
       label: 'ensure Task goal-binding constraint',

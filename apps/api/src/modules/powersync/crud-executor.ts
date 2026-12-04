@@ -152,8 +152,10 @@ function isPoisonOperationError(error: unknown): boolean {
 }
 
 export class PowerSyncNotificationEventWriteForbidden extends Error {
-  constructor() {
-    super('Notification sync events can only be written by an authorized Notification Owner');
+  constructor(
+    message = 'Notification sync events can only be written by an authorized Notification Owner',
+  ) {
+    super(message);
   }
 }
 
@@ -230,6 +232,11 @@ export async function executeCrudBatch(
     for (const operation of transaction.ops || transaction.crud || []) {
       // This slice enables an owner-scoped download, not arbitrary client authorship.
       // Reject before opening a transaction so an unsupported batch cannot partly apply.
+      if (operation.type === 'profile_import_owner_presence') {
+        throw new PowerSyncNotificationEventWriteForbidden(
+          'Profile import owner presence is read-only',
+        );
+      }
       if (
         ['notification_sync_events', 'notification_desktop_cutovers'].includes(operation.type) ||
         (operation.type === 'notifications' &&

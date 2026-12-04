@@ -4,6 +4,8 @@ export interface PowerSyncStatusLike {
   readonly connecting?: boolean;
   readonly hasSynced?: boolean;
   readonly lastSyncedAt?: unknown;
+  readonly downloading?: boolean;
+  readonly uploading?: boolean;
   readonly dataFlowStatus?: {
     readonly downloadError?: unknown;
     readonly uploadError?: unknown;
@@ -91,6 +93,21 @@ function safeLastSyncedAt(value: unknown): number | null {
     return Number.isFinite(time) ? time : null;
   }
   return null;
+}
+
+/** A fully applied SDK boundary, not a connected/session freshness assertion. */
+export function fullDownloadCheckpoint(status: PowerSyncStatusLike): number | null {
+  const at = status.lastSyncedAt instanceof Date ? status.lastSyncedAt.getTime() : NaN;
+  return status.connected === true &&
+    status.connecting !== true &&
+    status.hasSynced === true &&
+    status.downloading === false &&
+    status.uploading === false &&
+    status.dataFlowStatus?.downloadError == null &&
+    status.dataFlowStatus?.uploadError == null &&
+    Number.isSafeInteger(at)
+    ? at
+    : null;
 }
 
 export function safeSyncErrorType(error: unknown): string {

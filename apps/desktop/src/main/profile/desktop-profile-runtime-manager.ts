@@ -387,8 +387,15 @@ export class DesktopProfileRuntimeManager {
   }
 
   async enableCloudSync(credentialProvider: CloudCredentialProvider): Promise<void> {
-    if (!this.activeRuntime) throw new Error('Cloud sync requires an unlocked Profile');
-    await ensurePowerSyncSyncMode(credentialProvider);
+    const descriptor = this.activeRuntime?.descriptor;
+    if (!descriptor) throw new Error('Cloud sync requires an unlocked Profile');
+    const identityId = descriptor.cloudBinding?.cloudAccountId;
+    await ensurePowerSyncSyncMode(
+      credentialProvider,
+      identityId && identityId === descriptor.localOwnerId
+        ? { profileImportScope: { profileId: descriptor.profileId, identityId } }
+        : undefined,
+    );
   }
 
   async disableCloudSync(): Promise<void> {
