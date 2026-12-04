@@ -102,7 +102,7 @@ export type NotificationRequestedOutboxInput = z.infer<
 export interface NotificationRequestedWriterPort {
   enqueueNotificationRequested(
     input: NotificationRequestedOutboxInput,
-    options?: { txClient?: unknown },
+    options?: { txClient?: unknown; audience?: 'web' },
   ): Promise<BusinessOperationReceipt>;
 }
 

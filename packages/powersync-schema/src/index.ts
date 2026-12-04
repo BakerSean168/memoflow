@@ -834,7 +834,22 @@ const notification_desktop_cutovers = new Table({
   protocol_version: column.integer,
   watermark: column.integer,
   mode: column.text,
+  task_reminder_cutover_at: column.text,
+  task_reminder_resume_watermark: column.integer,
+  task_reminders_local: column.integer,
 });
+
+const task_reminder_consumptions = new Table(
+  {
+    identity_id: column.text,
+    plan_id: column.text,
+    occurrence_id: column.text,
+    occurrence_key: column.text,
+    schedule_revision: column.text,
+    due_at: column.integer,
+  },
+  { indexes: { identity_plan: ['identity_id', 'plan_id'] } },
+);
 
 const notification_interactions = new Table({
   idempotency_key: column.text,
@@ -1289,6 +1304,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_interactions,
   notification_sync_events,
   notification_desktop_cutovers,
+  task_reminder_consumptions,
   notification_desktop_sync_receipts,
   notification_desktop_interactions,
   notification_preferences,

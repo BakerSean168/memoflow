@@ -27,9 +27,17 @@ export interface DurableReminderIntent<T> {
 export interface DesktopDurableReminderConfig<TTime, T> {
   readonly kind: keyof typeof ledgerTables;
   readonly identityId: string;
-  readonly cutoverAt: number;
+  readonly cutoverAt?: number;
   readonly cutoverId: string;
   readonly isActive: () => boolean | Promise<boolean>;
+  readonly readSyncedCutover?: (tx: IElectronDatabaseTransaction) => Promise<number | null>;
+  readonly consumption?: {
+    readonly has: (tx: IElectronDatabaseTransaction, key: string) => Promise<boolean>;
+    readonly write: (
+      tx: IElectronDatabaseTransaction,
+      intent: DurableReminderIntent<T>,
+    ) => Promise<void>;
+  };
   readonly notifications: DesktopLocalNotificationPort;
   readonly readTime: () => Promise<TTime>;
   readonly project: (
@@ -55,7 +63,10 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
   options: DesktopDurableReminderConfig<TTime, T>,
 ) {
   const { identityId, notifications, cutoverId } = options;
-  if (!identityId.trim() || !Number.isSafeInteger(options.cutoverAt)) {
+  if (
+    !identityId.trim() ||
+    (!options.readSyncedCutover && !Number.isSafeInteger(options.cutoverAt))
+  ) {
     throw new TypeError('Local reminders require an owner and a valid cutover instant');
   }
   const tables = ledgerTables[options.kind];
@@ -76,7 +87,13 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
           `SELECT cutover_at FROM ${tables.cutovers} WHERE id = ? AND identity_id = ?`,
           [cutoverId, identityId],
         );
-        const cutoverAt = cutover?.cutover_at ?? options.cutoverAt;
+        const syncedCutoverAt = options.readSyncedCutover
+          ? await options.readSyncedCutover(tx)
+          : (options.cutoverAt ?? null);
+        if (syncedCutoverAt === null) return null;
+        if (cutover && cutover.cutover_at !== syncedCutoverAt && options.readSyncedCutover)
+          return null; // Do not acquire a changed server boundary without explicit reconciliation.
+        const cutoverAt = cutover?.cutover_at ?? syncedCutoverAt;
         if (!cutover) {
           await tx.execute(
             `INSERT INTO ${tables.cutovers} (id, identity_id, cutover_at) VALUES (?, ?, ?)`,
@@ -137,6 +154,10 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
             await updateState(tx, intent.key, 'pending');
           }
           if (intent.dueAt <= at) {
+            if (await options.consumption?.has(tx, intent.key)) {
+              await updateState(tx, intent.key, 'closed');
+              continue;
+            }
             const group = JSON.stringify([intent.ownerId, occurrenceKey]);
             const due = dueByOccurrence.get(group) ?? [];
             due.push(intent);
@@ -152,6 +173,7 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
           await notifications.enqueueNotificationRequested(options.makeRequest(latest), {
             txClient: tx,
           });
+          await options.consumption?.write(tx, latest);
           await updateState(tx, latest.key, 'consumed');
           for (const intent of missed) await updateState(tx, intent.key, 'superseded');
         }
@@ -173,6 +195,10 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
         [key.reminderId, owner],
       );
       if (row?.state !== 'consumed') return false;
+      if (options.readSyncedCutover) {
+        const cutover = await options.readSyncedCutover(db);
+        if (cutover === null || row.due_at < cutover) return false;
+      }
       const projection = options.project(db, row.due_at, await options.readTime());
       return (await projection.build(row.plan_id)).some((intent) => intent.key === row.id);
     },

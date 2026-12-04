@@ -68,6 +68,7 @@ model Account {
   routineInteractions             RoutineInteraction[]
   notificationSyncEvents NotificationSyncEvent[]
   notificationDesktopCutover NotificationDesktopCutover?
+  taskReminderConsumptions TaskReminderConsumption[]
   notificationInteractions       NotificationInteraction[]        @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes   NotificationDispatchOutbox[]    @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings        KnowledgeRemoteBinding[]

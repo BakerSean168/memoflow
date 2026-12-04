@@ -342,47 +342,54 @@ export function createNotificationDispatchLoop(
     ) {
       return;
     }
-    const result = await useCase.execute({
-      identityId: envelope.identityId,
-      workflowKey: envelope.workflowKey,
-      topic: envelope.topic,
-      idempotencyKey: envelope.idempotencyKey,
-      title: envelope.content.title,
-      content: envelope.content.content,
-      type: envelope.content.type ?? 'Info',
-      category: envelope.content.category ?? 'Other',
-      importance: envelope.importance,
-      urgency: envelope.urgency,
-      relatedEntityType: envelope.relatedEntity?.type,
-      relatedEntityId: envelope.relatedEntity?.id ?? undefined,
-      navigationIntent: envelope.navigationIntent ?? null,
-      actions: envelope.actions,
-      ...(intake?.context
-        ? {
-            metadata: {
-              icon: null,
-              image: null,
-              color: null,
-              sound: null,
-              badge: null,
-              data: intake.context,
-            },
-          }
-        : {}),
-      channels:
-        envelope.suggestedChannels && envelope.suggestedChannels.length > 0
-          ? [...new Set(envelope.suggestedChannels)]
-          : [ChannelTypeEnum.InApp],
-      expiresAt: envelope.expiresAt ?? null,
-      // Correlation/causation chain is carried durably on the shared-outbox row
-      // (writer resolves envelope -> input -> operationId and persists the
-      // winner). Prefer the durable values so caller-provided fallbacks survive
-      // consumer materialization, not just the envelope attributes.
-      correlationId: sharedMsg.correlationId ?? envelope.correlationId ?? null,
-      causationId: sharedMsg.causationId ?? envelope.causationId ?? null,
-    });
-    if (!result.ok) {
-      throw new Error(`NotificationRequested materialization failed: ${result.error.message}`);
+    const materialize = async () => {
+      const result = await useCase.execute({
+        identityId: envelope.identityId,
+        workflowKey: envelope.workflowKey,
+        topic: envelope.topic,
+        idempotencyKey: envelope.idempotencyKey,
+        title: envelope.content.title,
+        content: envelope.content.content,
+        type: envelope.content.type ?? 'Info',
+        category: envelope.content.category ?? 'Other',
+        importance: envelope.importance,
+        urgency: envelope.urgency,
+        relatedEntityType: envelope.relatedEntity?.type,
+        relatedEntityId: envelope.relatedEntity?.id ?? undefined,
+        navigationIntent: envelope.navigationIntent ?? null,
+        actions: envelope.actions,
+        ...(intake?.context
+          ? {
+              metadata: {
+                icon: null,
+                image: null,
+                color: null,
+                sound: null,
+                badge: null,
+                data: intake.context,
+              },
+            }
+          : {}),
+        channels:
+          envelope.suggestedChannels && envelope.suggestedChannels.length > 0
+            ? [...new Set(envelope.suggestedChannels)]
+            : [ChannelTypeEnum.InApp],
+        expiresAt: envelope.expiresAt ?? null,
+        // Correlation/causation chain is carried durably on the shared-outbox row
+        // (writer resolves envelope -> input -> operationId and persists the
+        // winner). Prefer the durable values so caller-provided fallbacks survive
+        // consumer materialization, not just the envelope attributes.
+        correlationId: sharedMsg.correlationId ?? envelope.correlationId ?? null,
+        causationId: sharedMsg.causationId ?? envelope.causationId ?? null,
+      });
+      if (!result.ok) {
+        throw new Error(`NotificationRequested materialization failed: ${result.error.message}`);
+      }
+    };
+    if (ctx.deps.runRequestedMaterialization) {
+      await ctx.deps.runRequestedMaterialization(envelope, materialize);
+    } else {
+      await materialize();
     }
   };
 

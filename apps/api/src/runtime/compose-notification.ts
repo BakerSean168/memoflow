@@ -44,6 +44,7 @@ import {
   type INotificationRepository,
   type NotificationOwnerCommandRegistry,
   type NotificationPortableCapability,
+  type NotificationRequested,
   type NotificationRequestedWriterPort,
   type NotificationInboxPort,
 } from '@memoflow/notification';
@@ -66,6 +67,10 @@ export interface ComposeNotificationDependencies {
   readonly channelCapabilities: readonly ChannelCapabilitySpec[];
   /** Opted in only by the isolated cutover harness. */
   readonly isolatedDesktopCutover?: true;
+  readonly runRequestedMaterialization?: (
+    envelope: NotificationRequested,
+    materialize: () => Promise<void>,
+  ) => Promise<void>;
 }
 
 /**
@@ -137,6 +142,7 @@ export function composeNotification(
     closureChecker: dependencies.closureChecker,
     userTimeContextPort: dependencies.userTimeContextPort,
     reliableAdapter: repositories.reliableAdapter,
+    runRequestedMaterialization: dependencies.runRequestedMaterialization,
     allowsLegacyDesktopDispatch: dependencies.isolatedDesktopCutover
       ? async (id) => {
           const cutover = await dependencies.db.notificationDesktopCutover.findUnique({

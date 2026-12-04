@@ -48,7 +48,8 @@ export type TaskReminderSkipReason =
   | 'TASK_OCCURRENCE_UNAVAILABLE'
   | 'TASK_PLAN_UNAVAILABLE'
   | 'TASK_REMINDER_CONFIG_STALE'
-  | 'TASK_OCCURRENCE_STALE';
+  | 'TASK_OCCURRENCE_STALE'
+  | 'TASK_REMINDER_DESKTOP_OWNED';
 
 export const TaskReminderScheduledPayloadSchema = z.object({
   planId: z.string().min(1),
@@ -78,6 +79,10 @@ export interface CreateTaskReminderScheduledHandlerRegistrationDeps {
   readonly taskOccurrenceRepository: Pick<ITaskOccurrenceRepository, 'findByIdForIdentity'>;
   readonly taskPlanRepository: Pick<ITaskPlanRepository, 'findByIdForIdentity'>;
   readonly notificationRequestedWriter: NotificationRequestedWriterPort;
+  readonly runCloudReminder?: <T>(
+    identityId: string,
+    run: (options?: { txClient: unknown }) => Promise<T>,
+  ) => Promise<T | null>;
 }
 
 function taskReminderContent(
@@ -183,7 +188,7 @@ export function buildTaskReminderNotificationRequest(
     TaskReminderScheduledPayload,
     'taskTitle' | 'reminderType' | 'reminderValue' | 'reminderUnit'
   >,
-  deliveryChannel: NotificationChannelType = NotificationChannelType.Push,
+  deliveryChannel: NotificationChannelType | null = NotificationChannelType.Push,
 ) {
   const taskTitle = payload.taskTitle;
   const envelope = NotificationRequestedSchema.parse({
@@ -207,7 +212,9 @@ export function buildTaskReminderNotificationRequest(
       type: NotificationType.Reminder,
       category: NotificationCategory.Task,
     },
-    suggestedChannels: [NotificationChannelType.InApp, deliveryChannel],
+    suggestedChannels: deliveryChannel
+      ? [NotificationChannelType.InApp, deliveryChannel]
+      : [NotificationChannelType.InApp],
     correlationId: schedulingKey,
     causationId: schedulingKey,
   });
@@ -234,87 +241,99 @@ export function createTaskReminderScheduledHandlerRegistration(
         context: ScheduledInvocationContext<TaskReminderScheduledPayload>,
       ): Promise<ScheduledHandlerResult> {
         const { identityId, schedulingKey, payload } = context;
-        const occurrence = await deps.taskOccurrenceRepository.findByIdForIdentity(
-          identityId,
-          payload.occurrenceId,
-        );
-        if (!occurrence) {
-          return skipped(
-            'TASK_OCCURRENCE_NOT_FOUND',
-            `TaskOccurrence '${payload.occurrenceId}' no longer exists; reminder is not fireable.`,
-            {
-              occurrenceId: payload.occurrenceId,
-            },
+        const fire = async (options?: { txClient: unknown }): Promise<ScheduledHandlerResult> => {
+          const occurrence = await deps.taskOccurrenceRepository.findByIdForIdentity(
+            identityId,
+            payload.occurrenceId,
           );
-        }
-        if (occurrence.deletedAt !== null) {
-          return skipped(
-            'TASK_OCCURRENCE_UNAVAILABLE',
-            `TaskOccurrence '${occurrence.id}' is deleted; reminder is not fireable.`,
-            {
-              occurrenceId: occurrence.id,
-              status: occurrence.status,
-            },
-          );
-        }
-        if (
-          occurrence.status !== TaskOccurrenceStatus.Pending &&
-          occurrence.status !== TaskOccurrenceStatus.InProgress
-        ) {
-          return skipped(
-            'TASK_OCCURRENCE_UNAVAILABLE',
-            `TaskOccurrence '${occurrence.id}' status is '${occurrence.status}', not pending/in-progress; reminder is not fireable.`,
-            {
-              occurrenceId: occurrence.id,
-              status: occurrence.status,
-            },
-          );
-        }
-        if (occurrence.occurrenceKey !== payload.occurrenceKey) {
-          return skipped(
-            'TASK_OCCURRENCE_STALE',
-            `TaskOccurrence '${occurrence.id}' moved to a newer occurrence; stale reminder is not fireable.`,
-            {
-              occurrenceId: occurrence.id,
-              staleOccurrence: payload.occurrenceKey,
-              currentOccurrence: occurrence.occurrenceKey,
-            },
-          );
-        }
+          if (!occurrence) {
+            return skipped(
+              'TASK_OCCURRENCE_NOT_FOUND',
+              `TaskOccurrence '${payload.occurrenceId}' no longer exists; reminder is not fireable.`,
+              {
+                occurrenceId: payload.occurrenceId,
+              },
+            );
+          }
+          if (occurrence.deletedAt !== null) {
+            return skipped(
+              'TASK_OCCURRENCE_UNAVAILABLE',
+              `TaskOccurrence '${occurrence.id}' is deleted; reminder is not fireable.`,
+              {
+                occurrenceId: occurrence.id,
+                status: occurrence.status,
+              },
+            );
+          }
+          if (
+            occurrence.status !== TaskOccurrenceStatus.Pending &&
+            occurrence.status !== TaskOccurrenceStatus.InProgress
+          ) {
+            return skipped(
+              'TASK_OCCURRENCE_UNAVAILABLE',
+              `TaskOccurrence '${occurrence.id}' status is '${occurrence.status}', not pending/in-progress; reminder is not fireable.`,
+              {
+                occurrenceId: occurrence.id,
+                status: occurrence.status,
+              },
+            );
+          }
+          if (occurrence.occurrenceKey !== payload.occurrenceKey) {
+            return skipped(
+              'TASK_OCCURRENCE_STALE',
+              `TaskOccurrence '${occurrence.id}' moved to a newer occurrence; stale reminder is not fireable.`,
+              {
+                occurrenceId: occurrence.id,
+                staleOccurrence: payload.occurrenceKey,
+                currentOccurrence: occurrence.occurrenceKey,
+              },
+            );
+          }
 
-        const planId = String(occurrence.planId);
-        const plan = await deps.taskPlanRepository.findByIdForIdentity(identityId, planId);
-        const planDecision = taskReminderSkippedReasonFromPlan(
-          plan?.toServerDTO() ?? null,
-          planId,
-          payload,
-        );
-        if (!planDecision.keep) {
-          return skipped(planDecision.reason, planDecision.message, {
-            occurrenceId: occurrence.id,
+          const planId = String(occurrence.planId);
+          const plan = await deps.taskPlanRepository.findByIdForIdentity(identityId, planId);
+          const planDecision = taskReminderSkippedReasonFromPlan(
+            plan?.toServerDTO() ?? null,
             planId,
-          });
-        }
+            payload,
+          );
+          if (!planDecision.keep) {
+            return skipped(planDecision.reason, planDecision.message, {
+              occurrenceId: occurrence.id,
+              planId,
+            });
+          }
 
-        const receipt = await deps.notificationRequestedWriter.enqueueNotificationRequested(
-          buildTaskReminderNotificationRequest(
+          const request = buildTaskReminderNotificationRequest(
             identityId,
             schedulingKey,
             String(occurrence.id),
             payload,
-          ),
-        );
+          );
+          const receipt = options
+            ? await deps.notificationRequestedWriter.enqueueNotificationRequested(request, options)
+            : await deps.notificationRequestedWriter.enqueueNotificationRequested(request);
 
-        return {
-          status: 'succeeded',
-          result: {
-            occurrenceId: occurrence.id,
-            planId,
-            schedulingKey,
-            notificationOperationId: receipt.operationId,
-            notificationStatus: receipt.status,
-          },
+          return {
+            status: 'succeeded',
+            result: {
+              occurrenceId: occurrence.id,
+              planId,
+              schedulingKey,
+              notificationOperationId: receipt.operationId,
+              notificationStatus: receipt.status,
+            },
+          };
         };
+        const result = deps.runCloudReminder
+          ? await deps.runCloudReminder(identityId, fire)
+          : await fire();
+        return (
+          result ??
+          skipped('TASK_REMINDER_DESKTOP_OWNED', 'The Task reminder now runs on Desktop.', {
+            occurrenceId: payload.occurrenceId,
+          })
+        );
       },
     },
   };

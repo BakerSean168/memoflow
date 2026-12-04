@@ -27,7 +27,6 @@ import {
 const logger = createLogger('DurableLocalTaskReminder');
 export interface TaskLocalReminderOptions {
   readonly identityId: string;
-  readonly cutoverAt: number;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly notifications: DesktopLocalNotificationPort;
   readonly isActive: () => boolean | Promise<boolean>;
@@ -38,6 +37,8 @@ const watchSql = `
   SELECT id, version, updated_at FROM task_plans WHERE identity_id = ?
   UNION ALL SELECT id, version, updated_at FROM task_occurrences WHERE identity_id = ?
   UNION ALL SELECT id, revision, updated_at FROM user_preference_records WHERE identity_id = ?
+  UNION ALL SELECT id, task_reminders_local, task_reminder_cutover_at
+    FROM notification_desktop_cutovers WHERE id = ?
 `;
 
 export function createTaskLocalReminderPowerSync(
@@ -49,6 +50,39 @@ export function createTaskLocalReminderPowerSync(
     ...options,
     kind: 'task',
     cutoverId: derivePrefixedId('TaskLocalReminderCutover', [identityId]),
+    readSyncedCutover: async (tx) => {
+      const row = await tx.getOptional<{ task_reminder_cutover_at: string }>(
+        "SELECT task_reminder_cutover_at FROM notification_desktop_cutovers WHERE id = ? AND protocol_version = 1 AND mode = 'desktop-local' AND task_reminders_local = 1",
+        [identityId],
+      );
+      const at = row ? Date.parse(row.task_reminder_cutover_at) : NaN;
+      return Number.isSafeInteger(at) ? at : null;
+    },
+    consumption: {
+      has: async (tx, id) =>
+        !!(await tx.getOptional(
+          'SELECT id FROM task_reminder_consumptions WHERE identity_id = ? AND id = ?',
+          [identityId, id],
+        )),
+      write: async (tx, intent) => {
+        await tx.execute(
+          `
+              INSERT INTO task_reminder_consumptions
+                (id, identity_id, plan_id, occurrence_id, occurrence_key, schedule_revision, due_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+            `,
+          [
+            intent.key,
+            identityId,
+            intent.ownerId,
+            intent.payload.occurrenceId,
+            intent.occurrenceKey,
+            intent.sourceRevision,
+            intent.dueAt,
+          ],
+        );
+      },
+    },
     readTime: () => options.userTimeContextPort.getUserTimeContext(identityId),
     project(tx, localCutoverAt, time) {
       const source = createTaskScheduleProjectionSource({
@@ -96,7 +130,7 @@ export function createTaskLocalReminderPowerSync(
     },
     subscribe(wake: () => void): () => void {
       const controller = new AbortController();
-      const watched = db.watch?.(watchSql, [identityId, identityId, identityId], {
+      const watched = db.watch?.(watchSql, [identityId, identityId, identityId, identityId], {
         signal: controller.signal,
       });
       if (watched)

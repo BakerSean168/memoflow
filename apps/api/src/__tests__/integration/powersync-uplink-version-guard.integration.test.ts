@@ -1,3 +1,14 @@
+import {
+  createNotificationDurableRuntime,
+  createNotificationPrismaRepositories,
+} from '@memoflow/notification';
+import { buildTaskReminderNotificationRequest } from '@memoflow/task/schedule-execution';
+import { derivePrefixedId } from '@memoflow/utils/shared';
+import {
+  createIsolatedTaskReminderCutover,
+  createTaskReminderCloudFence,
+} from '../../runtime/task-reminder-cutover';
+import { createTaskReminderConsumptionUpload } from '../../runtime/task-reminder-consumption-upload';
 import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
 import { createReadGateway } from '@memoflow/agent-gateway/server';
 import { createAccountPrismaActiveQuery } from '@memoflow/account';
@@ -103,12 +114,20 @@ async function createFixture() {
   return { identityId, call };
 }
 
-function createUplinkApp(identityId: string): Express {
+function createUplinkApp(
+  identityId: string,
+  onTaskReminderConsumption?: Parameters<
+    typeof composePowerSyncApiModule
+  >[0]['onTaskReminderConsumption'],
+): Express {
   const app = express();
   app.use(express.json());
   const router = Router();
   app.use('/api/v1', router);
-  composePowerSyncApiModule({ db: prisma as unknown as DatabaseClient }).register({
+  composePowerSyncApiModule({
+    db: prisma as unknown as DatabaseClient,
+    onTaskReminderConsumption,
+  }).register({
     app,
     router,
     middleware: {
@@ -277,4 +296,214 @@ it('guards task plan uplink with the same version contract', async () => {
   });
   const stored = await prisma.taskPlan.findFirstOrThrow({ where: { id: plan.id } });
   expect(stored).toMatchObject({ name: 'Cloud plan', version: plan.version + 1 });
+});
+
+it('retires only cloud Task reminders, converges desktop receipts, and keeps a single Web InApp result', async () => {
+  const identityId = String(IdentityId.generate());
+  const foreign = String(IdentityId.generate());
+  await seedAccount({ id: identityId });
+  await seedAccount({ id: foreign });
+  const at = new Date('2026-11-02T09:00:00.000Z');
+  let now = at;
+  const due = at.getTime() + 1000;
+  const readiness = async () => true;
+  const cutover = createIsolatedTaskReminderCutover(prisma, readiness, () => now);
+  await expect(cutover.activate(identityId)).rejects.toThrow('Notification cutover');
+  await prisma.notificationDesktopCutover.create({
+    data: { id: identityId, protocolVersion: 1, mode: 'desktop-local', watermark: 0 },
+  });
+  const plan = await prisma.taskPlan.create({
+    data: { id: 'task-plan-1', identityId, name: 'Local task', status: 'Active', schedule: {} },
+  });
+  const occurrence = await prisma.taskOccurrence.create({
+    data: {
+      id: 'task-occurrence-1',
+      identityId,
+      planId: plan.id,
+      occurrenceKey: 'occurrence-one',
+      scheduleDate: '2026-11-02',
+      scheduleTiming: '{"kind":"AllDay"}',
+      status: 'Pending',
+    },
+  });
+  for (const [ownerType, handlerKey, status] of [
+    ['task.plan', 'task.reminder.fire', 'running'],
+    ['goal', 'goal.reminder.fire', 'pending'],
+    ['routine', 'routine.fire', 'pending'],
+    ['calendar', 'calendar.fire', 'pending'],
+  ]) {
+    await prisma.scheduledInvocation.create({
+      data: {
+        id: ownerType,
+        identityId,
+        ownerType,
+        ownerId: plan.id,
+        schedulingKey: ownerType,
+        handlerKey,
+        payloadVersion: 1,
+        payload: {},
+        runAt: at,
+        tags: [],
+        maxRetries: 3,
+        initialDelayMs: 100,
+        maxDelayMs: 100,
+        backoffMultiplier: 1,
+        priority: 'normal',
+        status,
+        fencingToken: 2,
+        claimToken: status === 'running' ? 'old-claim' : null,
+      },
+    });
+  }
+  const repos = createNotificationPrismaRepositories(prisma, undefined, true);
+  const app = createUplinkApp(
+    identityId,
+    createTaskReminderConsumptionUpload(repos.requestedWriter),
+  );
+  const wrong = createUplinkApp(
+    foreign,
+    createTaskReminderConsumptionUpload(repos.requestedWriter),
+  );
+  const fence = createTaskReminderCloudFence(prisma);
+  const payload = {
+    taskTitle: 'Local task',
+    reminderType: 'Absolute' as const,
+    reminderUnit: null,
+    reminderValue: null,
+  };
+  const legacy = buildTaskReminderNotificationRequest(
+    identityId,
+    'legacy-run',
+    occurrence.id,
+    payload,
+  );
+  let unblock!: () => void;
+  let started!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const held = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  const fire = fence.runCloudReminder(identityId, async (options) => {
+    started();
+    await held;
+    return repos.requestedWriter.enqueueNotificationRequested(legacy, options);
+  });
+  await entered;
+  const switchOwner = cutover.activate(identityId);
+  unblock();
+  await fire;
+  expect(await switchOwner).toEqual(at);
+  expect(await cutover.activate(identityId)).toEqual(at);
+  expect(await prisma.scheduledInvocation.findUnique({ where: { id: 'task.plan' } })).toMatchObject(
+    { status: 'superseded', fencingToken: 3, claimToken: null },
+  );
+  expect(await prisma.scheduledInvocation.count({ where: { identityId, status: 'pending' } })).toBe(
+    3,
+  );
+  expect(
+    await prisma.outboxMessage.findUnique({ where: { id: legacy.operationId } }),
+  ).toMatchObject({ status: 'dead_letter', claimId: null });
+  const never = async () => {
+    throw new Error('retired Task effect executed');
+  };
+  expect(await fence.runCloudReminder(identityId, never)).toBeNull();
+  await fence.runRequestedMaterialization(legacy.envelope, never);
+
+  const owner = { id: plan.id, identityId, type: 'task.plan' };
+  const source = fence.scopeCloudProjection({
+    listPlanRefs: async () => [{ planId: plan.id, identityId }],
+    buildPlanOwner: () => owner,
+    buildPlanProjection: never,
+  });
+  expect(await source.listPlanRefs()).toEqual([]);
+  expect(await source.buildPlanProjection(plan.id, identityId)).toEqual({ owner, desired: [] });
+  const taskPort = fence.scopeCloudReconcile({
+    reconcile: never,
+    removeOwner: async (retired) => {
+      expect(retired).toEqual(owner);
+      return { status: 'succeeded' } as never;
+    },
+  });
+  expect(await taskPort.reconcile(owner, [])).toEqual({ status: 'succeeded' });
+
+  const revision = derivePrefixedId('TaskReminderSchedule', ['immutable-task-revision']);
+  const operation = {
+    type: 'task_reminder_consumptions',
+    op: 'PUT',
+    id: derivePrefixedId('TaskReminder', [
+      identityId,
+      plan.id,
+      occurrence.occurrenceKey,
+      revision,
+      String(due),
+    ]),
+    data: {
+      identity_id: identityId,
+      plan_id: plan.id,
+      occurrence_id: occurrence.id,
+      occurrence_key: occurrence.occurrenceKey,
+      schedule_revision: revision,
+      due_at: due,
+    },
+  };
+  await upload(wrong, [operation]).expect(403);
+  await upload(app, [{ ...operation, op: 'PATCH' }]).expect(403);
+  await upload(app, [{ ...operation, data: { ...operation.data, due_at: due - 1 } }]).expect(403);
+  await upload(app, [operation]).expect(200);
+  await upload(app, [operation]).expect(200);
+  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(1);
+  // Only the pre-switch legacy message entered O3's Desktop request stream.
+  expect(await prisma.notificationSyncEvent.count({ where: { identityId } })).toBe(1);
+  const worker = createNotificationDurableRuntime({
+    notificationRepository: repos.notificationRepository,
+    reliableAdapter: repos.reliableAdapter,
+    preferenceRepository: repos.notificationPreferenceRepository,
+    closureChecker: async () => false,
+    userTimeContextPort: time,
+    channelCapabilities: [{ channelType: 'InApp', status: 'available' }],
+    runRequestedMaterialization: fence.runRequestedMaterialization,
+  });
+  await worker.tick();
+  await worker.tick();
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
+  ).toBe(1);
+  expect(
+    await prisma.notificationDispatchOutbox.findMany({
+      where: { identityId },
+      select: { channel: true, status: true },
+    }),
+  ).toEqual([{ channel: 'InApp', status: 'succeeded' }]);
+  const secondRevision = derivePrefixedId('TaskReminderSchedule', ['second-trigger']);
+  const secondDue = due + 10;
+  const second = {
+    ...operation,
+    id: derivePrefixedId('TaskReminder', [
+      identityId,
+      plan.id,
+      occurrence.occurrenceKey,
+      secondRevision,
+      String(secondDue),
+    ]),
+    data: { ...operation.data, schedule_revision: secondRevision, due_at: secondDue },
+  };
+  await upload(app, [second]).expect(200);
+  await prisma.taskOccurrence.update({
+    where: { id: occurrence.id },
+    data: { status: 'Completed' },
+  });
+  await worker.tick();
+  await worker.tick();
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
+  ).toBe(1);
+  now = new Date(due + 1000);
+  await cutover.rollback(identityId);
+  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(2);
+  expect(await fence.runCloudReminder(identityId, async () => 'legacy restored')).toBe(
+    'legacy restored',
+  );
+  await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
 });

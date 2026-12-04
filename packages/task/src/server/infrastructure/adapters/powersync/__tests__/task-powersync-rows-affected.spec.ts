@@ -98,12 +98,15 @@ describe('task mutations on real PowerSync views', () => {
     const onWithdrawn = vi.fn();
     const options = {
       identityId: String(owner),
-      cutoverAt: date + 8 * 3_600_000,
       userTimeContextPort: { getUserTimeContext: async () => timeContext },
       notifications: { enqueueNotificationRequested: enqueue, revoke },
       isActive: () => true,
       onWithdrawn,
     };
+    await db.execute(
+      "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode, task_reminder_cutover_at, task_reminders_local) VALUES (?, 1, 0, 'desktop-local', ?, 1)",
+      [owner, new Date(date + 8 * 3_600_000).toISOString()],
+    );
     const driver = () => createTaskLocalReminderPowerSync(db, options);
     expect(await driver().sweep(date + 8 * 3_600_000)).toBe(date + (8 * 60 + 30) * 60_000);
     expect(enqueue).not.toHaveBeenCalled();
@@ -126,8 +129,10 @@ describe('task mutations on real PowerSync views', () => {
     expect(
       await db.getAll('SELECT id FROM routine_local_notification_requested_outbox'),
     ).toHaveLength(0);
+    expect(await db.getAll('SELECT id FROM task_reminder_consumptions')).toHaveLength(0);
     forceError = false;
     await driver().sweep(afterBoth);
+    expect(await db.getAll('SELECT id FROM task_reminder_consumptions')).toHaveLength(1);
     await driver().sweep(afterBoth + 1);
     const successful = enqueue.mock.calls[1]?.[0];
     expect(successful?.envelope.suggestedChannels).toEqual(['InApp', 'Desktop']);
@@ -148,6 +153,71 @@ describe('task mutations on real PowerSync views', () => {
     await occurrenceRepository.save(occurrence);
     await driver().sweep(afterBoth + 5);
     expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the synced Task cutoff and merges terminal consumption without a second enqueue', async () => {
+    const owner = anIdentityId();
+    const date = Date.parse(now);
+    const boundary = date + 8 * 3_600_000;
+    const timeContext = createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 });
+    const plan = aLoadedTaskPlan({ identityId: owner, reminderConfig: aRelativeReminder(30) });
+    await new PowerSyncTaskPlanRepository(db).save(plan);
+    await new PowerSyncTaskOccurrenceRepository(db).save(
+      await aTaskOccurrence({
+        planId: plan.id,
+        identityId: owner,
+        occurrenceDate: date,
+        timeContext,
+      }),
+    );
+    const enqueue = vi
+      .fn<DesktopLocalNotificationPort['enqueueNotificationRequested']>()
+      .mockResolvedValue({} as never);
+    const settings = {
+      identityId: String(owner),
+      userTimeContextPort: { getUserTimeContext: async () => timeContext },
+      notifications: {
+        enqueueNotificationRequested: enqueue,
+        revoke: vi.fn().mockResolvedValue(null),
+      },
+      isActive: () => true,
+    };
+    const open = () => createTaskLocalReminderPowerSync(db, settings);
+    expect(await open().sweep(boundary)).toBeNull();
+    expect(await db.getAll('SELECT id FROM task_local_reminder_cutovers')).toEqual([]);
+    await db.execute(
+      `
+      INSERT INTO notification_desktop_cutovers
+      (id, protocol_version, watermark, mode, task_reminder_cutover_at, task_reminders_local)
+      VALUES (?, 1, 0, 'desktop-local', ?, 1)
+    `,
+      [owner, new Date(boundary).toISOString()],
+    );
+    const due = await open().sweep(boundary);
+    expect(due).toBe(boundary + 30 * 60_000);
+    await open().sweep(due!);
+    expect(enqueue).toHaveBeenCalledOnce();
+    const first = enqueue.mock.calls[0][0];
+    const receipt = await db.get<{ id: string; due_at: number }>(
+      'SELECT id, due_at FROM task_reminder_consumptions',
+    );
+    expect(receipt.due_at).toBe(due);
+    // Simulate a second device with downloaded consumption but without
+    // the emitting device's runtime ledger. The signed-in Fact is one.
+    await db.execute('DELETE FROM task_local_reminder_plans WHERE id = ?', [receipt.id]);
+    await open().sweep(due! + 1);
+    expect(enqueue).toHaveBeenCalledOnce();
+    expect(await db.get('SELECT state FROM task_local_reminder_plans')).toEqual({
+      state: 'closed',
+    });
+    await db.execute(
+      'UPDATE notification_desktop_cutovers SET task_reminders_local = 0 WHERE id = ?',
+      [owner],
+    );
+    expect(await open().allowsNotification(String(owner), first.envelope.idempotencyKey)).toBe(
+      false,
+    );
+    expect(await open().sweep(due! + 2)).toBeNull();
   });
 
   it('proves both target tables are views whose successful updates report zero rows', async () => {

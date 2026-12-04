@@ -157,6 +157,11 @@ export function createIsolatedNotificationDesktopCutover(
       }
       await db.$transaction(async (tx) => {
         await lockNotificationRouting(tx, identityId);
+        const control = await tx.notificationDesktopCutover.findUnique({
+          where: { id: identityId },
+        });
+        if (control?.taskRemindersLocal)
+          throw new Error('Stop local Task reminders before Notification rollback');
         const retired = await tx.notificationDesktopCutover.updateMany({
           where: { id: identityId, protocolVersion: 1, mode: 'desktop-local' },
           data: { mode: 'legacy' },

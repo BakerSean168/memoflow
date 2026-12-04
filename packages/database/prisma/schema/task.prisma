@@ -135,3 +135,18 @@ model TaskPlanHistory {
   @@index([planId])
   @@map("task_plan_history")
 }
+
+/// Append-only consumption facts for Task reminders after cloud retirement.
+model TaskReminderConsumption {
+  id               String   @id
+  identityId       String   @map("identity_id")
+  planId           String   @map("plan_id")
+  occurrenceId     String   @map("occurrence_id")
+  occurrenceKey    String   @map("occurrence_key")
+  scheduleRevision String   @map("schedule_revision")
+  dueAt            BigInt   @map("due_at")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  @@index([identityId, planId])
+  @@map("task_reminder_consumptions")
+}

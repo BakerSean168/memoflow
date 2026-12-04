@@ -92,12 +92,12 @@ export class NotificationRequestedPrismaWriterAdapter implements NotificationReq
 
   async enqueueNotificationRequested(
     input: NotificationRequestedOutboxInput,
-    options?: { txClient?: Prisma.TransactionClient },
+    options?: { txClient?: Prisma.TransactionClient; audience?: 'web' },
   ): Promise<BusinessOperationReceipt> {
     const validated = NotificationRequestedOutboxInputSchema.parse(input);
     if (this.desktopCutoverEnabled && !options?.txClient) {
       return this.prisma.$transaction((txClient) =>
-        this.enqueueNotificationRequested(validated, { txClient }),
+        this.enqueueNotificationRequested(validated, { ...options, txClient }),
       );
     }
     const client = options?.txClient ?? this.prisma;
@@ -151,7 +151,7 @@ export class NotificationRequestedPrismaWriterAdapter implements NotificationReq
         const cutover = await client.notificationDesktopCutover.findUnique({
           where: { id: envelope.identityId },
         });
-        if (cutover?.mode === 'desktop-local') {
+        if (cutover?.mode === 'desktop-local' && options?.audience !== 'web') {
           if (cutover.protocolVersion !== 1)
             throw new Error('Unknown Notification cutover protocol');
           await retainDesktopRequest(client, created.id, envelope, created.createdAt);
