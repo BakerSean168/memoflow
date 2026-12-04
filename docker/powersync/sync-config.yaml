@@ -32,6 +32,11 @@ streams:
       - SELECT * FROM routine_profile_memberships WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_occurrences WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_interactions WHERE identity_id = auth.user_id()
+      # Routine local-v2 business occurrence/runtime state (slice 6): synced so a
+      # deterministic per-routine occurrence converges across desktops that
+      # generate it locally. The cloud stores these rows and computes nothing.
+      - SELECT * FROM routine_local_occurrences WHERE identity_id = auth.user_id()
+      - SELECT * FROM routine_local_runtime_state WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_temporary_overrides WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_protocol_definitions WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_protocol_sessions WHERE identity_id = auth.user_id()

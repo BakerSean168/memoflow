@@ -78,6 +78,25 @@ describe('PowerSyncAppSchema', () => {
     }
   });
 
+  it('promotes the Routine local-v2 occurrence and runtime-state tables to synced tables', () => {
+    for (const name of ['routine_local_occurrences', 'routine_local_runtime_state'] as const) {
+      const table = PowerSyncAppSchema.tables.find((candidate) => candidate.name === name);
+      expect(table, name).toBeDefined();
+      expect(table?.localOnly, name).not.toBe(true);
+      expect(table?.columns.find((column) => column.name === 'identity_id')?.type).toBe('TEXT');
+    }
+    // Device-presentation tables stay local: syncing them would let one device
+    // claim another device's dispatch.
+    for (const name of [
+      'routine_local_notification_requested_outbox',
+      'routine_local_notification_dispatch_outbox',
+      'routine_local_desktop_delivery_acks',
+    ] as const) {
+      const table = PowerSyncAppSchema.tables.find((candidate) => candidate.name === name);
+      expect(table?.localOnly, name).toBe(true);
+    }
+  });
+
   it('syncs the Routine durable activation boundary with definition state', () => {
     expect(getColumnType('routine_definitions', 'identity_id')).toBe('TEXT');
     expect(getColumnType('routine_definitions', 'trigger_json')).toBe('TEXT');
