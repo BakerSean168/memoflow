@@ -911,11 +911,12 @@ onBeforeUnmount(() => {
         class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
         :class="shellState === 'focus' ? 'flex-col' : 'flex-row'"
       >
-        <!-- AI 工作区（A/B 满列；C 隐藏列但实例保活） -->
+        <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
         <div
-          v-show="shellState !== 'focus'"
+          v-show="!aiControlsAvailable || shellState !== 'focus'"
           data-testid="shell-ai-column"
-          class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
+          :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
         >
           <AIChatView
             ref="aiRef"
