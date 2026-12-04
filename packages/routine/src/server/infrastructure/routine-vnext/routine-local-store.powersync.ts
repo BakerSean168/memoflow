@@ -103,6 +103,18 @@ export class PowerSyncRoutineLocalStore {
     );
   }
 
+  /** Read after folding synchronized facts atomically; this does not start execution. */
+  async readResolution(partition: RoutineLocalPartition, occurrenceKey: string) {
+    return this.write(async (store, tx) => {
+      await store.projectPersistedInteractionsOnTransaction(partition, occurrenceKey);
+      return tx.getOptional<{ resolution_state: string; resolved_at: string | null }>(
+        `SELECT resolution_state, resolved_at FROM routine_local_occurrences
+          WHERE identity_id = ? AND device_id = ? AND routine_id = ? AND occurrence_key = ?`,
+        [partition.identityId, partition.deviceId, partition.routineId, occurrenceKey],
+      );
+    });
+  }
+
   private async projectPersistedInteractionsOnTransaction(
     partition: RoutineLocalPartition,
     occurrenceKey: string,

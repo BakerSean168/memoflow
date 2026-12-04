@@ -538,9 +538,9 @@ describe('local-v2 persisted terminal projection', () => {
             VALUES (?, ?, 'identity', 'routine', 'key', ?, ?, ?)`,
           [id, id, action, new Date(instant).toISOString(), new Date(instant).toISOString()],
         );
-        await store.projectPersistedInteractions(partition, 'key');
+        await store.readResolution(partition, 'key');
       }
-      await store.projectPersistedInteractions(partition, 'key');
+      await store.readResolution(partition, 'key');
       expect(
         await db.getOptional(
           "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
