@@ -1,3 +1,9 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { LocalVaultRuntime } from '../../../repository/src/electron/local-vault-runtime';
+import { LocalVaultKnowledgeDocumentRefResolver } from '../../../../apps/desktop/src/main/modules/relation/local-vault-knowledge-document-ref.resolver';
+import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
 import { assertRelationWriteVisible } from './relation-neighbors';
 import { RelationService } from '../../../relation/src/application/relation-service';
 import type { GatewayToolCheckpoint } from '../ports';
@@ -2040,13 +2046,25 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
           }
           const persist = vi.fn();
           const owner = new RelationService({ add: persist } as never);
+          const root = await fs.mkdtemp(path.join(os.tmpdir(), 'relation-vault-'));
+          const vault = new LocalVaultRuntime({
+            bindingFilePath: path.join(root, 'binding.json'),
+            writeLedgerFilePath: path.join(root, 'ledger.json'),
+            localProfileId: 'relation-test-profile',
+            platform: { selectDirectory: async () => root, openExternal: async () => undefined },
+          });
           try {
+            await vault.selectVault();
+            await fs.writeFile(path.join(root, 'unrelated.md'), '# Visible vault note');
+            const knowledge = new LocalVaultKnowledgeDocumentRefResolver(vault);
             const input = await assertRelationWriteVisible(raw, cx, {
               goal: async () => true,
-              note: async () => false,
+              note: async (id, identityId) =>
+                (await knowledge.resolve(identityId, KnowledgeDocumentIdSchema.parse(id))) !== null,
             });
             await owner.add(cx.identityId, input);
           } finally {
+            await fs.rm(root, { recursive: true, force: true });
             expect(persist).not.toHaveBeenCalled();
           }
         },
