@@ -65,13 +65,46 @@ async function launch(
   return app;
 }
 
-async function popup(app: ElectronApplication, timeout = 60_000): Promise<Page> {
+/** Bootstrap only the throwaway identity; a restart must use the same opt-in. */
+async function isolatedRoutineLauncher(
+  storageRoot: string,
+): Promise<() => Promise<ElectronApplication>> {
+  const initial = await launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: '' });
+  try {
+    await enterLocalWorkspace(initial);
+  } finally {
+    await initial.close();
+  }
+  const registry = JSON.parse(
+    fs.readFileSync(path.join(storageRoot, 'data', 'shared', 'profiles', 'registry.json'), 'utf8'),
+  ) as { profiles: Array<{ localOwnerId: string }> };
+  expect(registry.profiles).toHaveLength(1);
+  const identityId = registry.profiles[0]!.localOwnerId;
+  expect(identityId).toBeTruthy();
+  return () => launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: identityId });
+}
+
+async function popup(app: ElectronApplication, title: string, timeout = 45_000): Promise<Page> {
+  let visible: Page | undefined;
   await expect
-    .poll(() => app.windows().some((page) => page.url().includes('/custom-notification')), {
-      timeout,
-    })
+    .poll(
+      async () => {
+        for (const page of app
+          .windows()
+          .filter((item) => item.url().includes('/custom-notification'))) {
+          // Old windows can be destroyed and replaced during a delivery.
+          const card = page.getByTestId('notification-open').filter({ hasText: title });
+          if (await card.isVisible().catch(() => false)) {
+            visible = page;
+            return true;
+          }
+        }
+        return false;
+      },
+      { timeout, message: `Expected visible Desktop notification: ${title}` },
+    )
     .toBe(true);
-  return app.windows().find((page) => page.url().includes('/custom-notification'))!;
+  return visible!;
 }
 
 async function attention(page: Page): Promise<number> {
@@ -123,9 +156,10 @@ async function expectCustomPresented(storageRoot: string, notificationId: string
 }
 
 test('ordinary timeout and persistent Routine attention share canonical actions across windows and restart', async ({}, testInfo) => {
-  test.setTimeout(250_000);
+  test.setTimeout(300_000);
   const storageRoot = testInfo.outputPath('isolated-profile');
-  let app = await launch(storageRoot);
+  const launchProfile = await isolatedRoutineLauncher(storageRoot);
+  let app = await launchProfile();
   try {
     let main = await enterLocalWorkspace(app);
     await main.getByTestId('capsule-nav-notification').click();
@@ -140,10 +174,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
       sendImmediately: true,
       channels: ['InApp', 'Desktop'],
     });
-    let notice = await popup(app);
-    await expect(notice.getByTestId('notification-open')).toContainText(
-      'Ordinary attention acceptance',
-    );
+    let notice = await popup(app, 'Ordinary attention acceptance');
     // This is also the live renderer boundary used by Desktop's local
     // reminder/notification transport; SQLite facts alone are not evidence.
     await expectCustomPresented(storageRoot, ordinary.id);
@@ -167,11 +198,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
       },
       profileIds: [],
     });
-    notice = await popup(app);
-    await expect(notice.getByTestId('notification-open')).toContainText(
-      'Attention acceptance break',
-      { timeout: 30_000 },
-    );
+    notice = await popup(app, 'Attention acceptance break');
     await expect(notice.locator('[data-testid="notification-complete"]')).toBeVisible();
     await expect(notice.getByTestId('notification-elapsed')).toContainText(/00:3[1-9]/, {
       timeout: 36_000,
@@ -179,6 +206,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     await expect(notice.getByTestId('notification-read')).toBeVisible();
     expect(await attention(main)).toBe(1);
     const first = (await pending(main))[0]!;
+    await expectCustomPresented(storageRoot, first.id);
     await notice.screenshot({ path: testInfo.outputPath('routine-persistent-timer.png') });
     await testInfo.attach('routine-persistent-timer', {
       path: testInfo.outputPath('routine-persistent-timer.png'),
@@ -198,7 +226,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
 
     // Acknowledged delivery stays dismissed across a real host restart; owner work remains.
     await app.close();
-    app = await launch(storageRoot);
+    app = await launchProfile();
     main = await enterLocalWorkspace(app);
     await main.getByTestId('capsule-nav-notification').click();
     await expect(main.getByTestId('notification-center')).toBeVisible();
@@ -215,11 +243,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     // The notification center completes the owner, then the existing last-satisfied trigger starts again.
     await main.getByTestId('notification-action-complete').click();
     await expect.poll(() => attention(main)).toBe(0);
-    notice = await popup(app);
-    await expect(notice.getByTestId('notification-open')).toContainText(
-      'Attention acceptance break',
-      { timeout: 30_000 },
-    );
+    notice = await popup(app, 'Attention acceptance break');
     const second = (await pending(main))[0]!;
     expect(second.id).not.toBe(first.id);
     expect(await attention(main)).toBe(1);
@@ -233,10 +257,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     expect(
       (await invoke<NotificationClientDTO>(main, NotificationChannels.GET, second.id)).isRead,
     ).toBe(true);
-    await expect(notice.getByTestId('notification-open')).toContainText(
-      'Attention acceptance break',
-      { timeout: 75_000 },
-    );
+    notice = await popup(app, 'Attention acceptance break', 90_000);
     await expect.poll(() => attention(main)).toBe(1);
     await expect(main.getByTestId('notification-item')).toHaveCount(1);
     await expect(main.getByTestId('capsule-badge-notification')).toHaveText('1');
@@ -256,22 +277,8 @@ test('isolated routine-local profile presents, completes, re-arms, drops stale w
   const storageRoot = testInfo.outputPath('routine-local-isolated-profile');
   const routineName = 'Routine local isolated presentation';
 
-  // 1. Create a throwaway local Profile with the rollout switch still off, then
-  //    read its local owner id from the isolated registry. Only that temp
-  //    identity is enabled for the rest of this test; no real account is touched.
-  let app = await launch(storageRoot);
-  try {
-    await enterLocalWorkspace(app);
-  } finally {
-    await app.close().catch(() => {});
-  }
-  const registry = JSON.parse(
-    fs.readFileSync(path.join(storageRoot, 'data', 'shared', 'profiles', 'registry.json'), 'utf8'),
-  ) as { profiles: Array<{ localOwnerId: string }> };
-  expect(registry.profiles).toHaveLength(1);
-  const identityId = registry.profiles[0]!.localOwnerId;
-
-  app = await launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: identityId });
+  const launchProfile = await isolatedRoutineLauncher(storageRoot);
+  const app = await launchProfile();
   try {
     const main = await enterLocalWorkspace(app);
     await invoke(main, RoutineChannels.CREATE, {
@@ -288,10 +295,7 @@ test('isolated routine-local profile presents, completes, re-arms, drops stale w
 
     // Offline due -> materialized occurrence -> real custom window -> the renderer
     // acknowledges CUSTOM_PRESENTED back into the durable transport.
-    let notice = await popup(app);
-    await expect(notice.getByTestId('notification-open')).toContainText(routineName, {
-      timeout: 45_000,
-    });
+    let notice = await popup(app, routineName);
     const first = (await pending(main))[0]!;
     await expectCustomPresented(storageRoot, first.id);
 
@@ -299,10 +303,7 @@ test('isolated routine-local profile presents, completes, re-arms, drops stale w
     // without any network call.
     await notice.getByTestId('notification-complete').click();
     await expect(notice.getByTestId('notification-open')).toHaveCount(0, { timeout: 20_000 });
-    notice = await popup(app);
-    await expect(notice.getByTestId('notification-open')).toContainText(routineName, {
-      timeout: 45_000,
-    });
+    notice = await popup(app, routineName);
     const second = (await pending(main)).find((row) => row.id !== first.id)!;
     expect(second).toBeTruthy();
     await expectCustomPresented(storageRoot, second.id);
