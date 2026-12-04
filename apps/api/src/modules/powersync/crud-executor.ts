@@ -190,6 +190,11 @@ interface CrudTransactionDatabase {
 }
 
 export interface CrudBatchHooks {
+  readonly onTaskReminderConsumption?: (
+    tx: CrudDelegateContainer,
+    identityId: string,
+    operation: CrudOperation,
+  ) => Promise<void>;
   readonly onRoutineScheduleChanged?: (input: {
     readonly identityId: string;
     readonly routineId: string;
@@ -257,6 +262,12 @@ export async function executeCrudBatch(
     op: CrudOperation,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
+    if (tableName === 'task_reminder_consumptions') {
+      if (opType !== 'PUT' || !hooks?.onTaskReminderConsumption)
+        throw new PowerSyncNotificationEventWriteForbidden();
+      await hooks.onTaskReminderConsumption(tx, identityId, op);
+      return;
+    }
     if (tableName === 'user_preference_records') {
       await executeUserPreferenceCrudOperation(tx, identityId, op);
       return;

@@ -65,6 +65,7 @@ export {
 export {
   createTaskReminderScheduledHandlerRegistration,
   buildTaskReminderOperationId,
+  buildTaskReminderNotificationRequest,
   TaskReminderScheduledPayloadSchema,
   TASK_REMINDER_BUSINESS_SOURCE,
   TASK_REMINDER_WORKFLOW_KEY,

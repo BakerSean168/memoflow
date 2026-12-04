@@ -78,6 +78,33 @@ export function createDesktopNotificationSyncIntake(
       : null;
   }
 
+  async function isRetiredTask(
+    reader: Pick<IElectronDatabaseTransaction, 'getOptional'>,
+    event: NotificationSyncEvent,
+    position: number,
+  ) {
+    if (
+      event.kind !== 'requested' ||
+      event.envelope.source !== 'task' ||
+      event.envelope.workflowKey !== 'task.reminder' ||
+      event.envelope.occurrenceKey.startsWith('TaskReminder_')
+    )
+      return false;
+    const retired = await reader.getOptional<{
+      task_reminders_local: number;
+      task_reminder_resume_watermark: number | null;
+    }>(
+      'SELECT task_reminders_local, task_reminder_resume_watermark FROM notification_desktop_cutovers WHERE id = ? AND task_reminder_cutover_at IS NOT NULL',
+      [identityId],
+    );
+    return (
+      retired !== null &&
+      (retired.task_reminders_local === 1 ||
+        retired.task_reminder_resume_watermark === null ||
+        position <= retired.task_reminder_resume_watermark)
+    );
+  }
+
   async function storeReceipt(
     tx: IElectronDatabaseTransaction,
     requestId: string,
@@ -174,6 +201,8 @@ export function createDesktopNotificationSyncIntake(
         if (row.stream_position <= watermark)
           return storeReceipt(tx, event.requestId, 'legacy-history');
         if (event.audience === 'web') return storeReceipt(tx, event.requestId, 'web-only');
+        if (await isRetiredTask(tx, event, row.stream_position))
+          return storeReceipt(tx, event.requestId, 'legacy-history');
         if (
           event.envelope.expiresAt !== undefined &&
           event.envelope.expiresAt <= clock().getTime()
@@ -257,6 +286,7 @@ export function createDesktopNotificationSyncIntake(
       if (
         request.kind !== 'requested' ||
         request.audience === 'web' ||
+        (await isRetiredTask(db, request, requestRow.stream_position)) ||
         (request.envelope.expiresAt !== undefined &&
           request.envelope.expiresAt <= clock().getTime())
       ) {

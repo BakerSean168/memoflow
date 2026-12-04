@@ -181,6 +181,10 @@ export interface NotificationRuntimeDeps {
   readonly ownerToken?: string;
   readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
   readonly allowsLegacyDesktopDispatch?: (identityId: string) => Promise<boolean>;
+  readonly runRequestedMaterialization?: (
+    envelope: import('@memoflow/notification-contracts').NotificationRequested,
+    materialize: () => Promise<void>,
+  ) => Promise<void>;
   readonly allowsLocalNotification?: (
     identityId: string,
     idempotencyKey: string,
@@ -537,6 +541,10 @@ export function createNotificationDurableRuntime(deps: {
   readonly transport?: unknown;
   readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
   readonly allowsLegacyDesktopDispatch?: (identityId: string) => Promise<boolean>;
+  readonly runRequestedMaterialization?: (
+    envelope: import('@memoflow/notification-contracts').NotificationRequested,
+    materialize: () => Promise<void>,
+  ) => Promise<void>;
   readonly allowsLocalNotification?: (
     identityId: string,
     idempotencyKey: string,
@@ -559,6 +567,7 @@ export function createNotificationDurableRuntime(deps: {
     reliableAdapter: deps.reliableAdapter,
     desktopSyncIntake: deps.desktopSyncIntake,
     allowsLegacyDesktopDispatch: deps.allowsLegacyDesktopDispatch,
+    runRequestedMaterialization: deps.runRequestedMaterialization,
     allowsLocalNotification: deps.allowsLocalNotification,
     delivererRegistry: defaultDeliverers,
     channelCapabilities: deps.channelCapabilities,

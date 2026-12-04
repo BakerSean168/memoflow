@@ -161,6 +161,10 @@ model NotificationDesktopCutover {
   id String @id
   protocolVersion Int @map("protocol_version")
   watermark Int
+  taskReminderCutoverAt DateTime? @map("task_reminder_cutover_at")
+  taskReminderResumeWatermark Int? @map("task_reminder_resume_watermark")
+  taskReminderRollbackAt DateTime? @map("task_reminder_rollback_at")
+  taskRemindersLocal Boolean @default(false) @map("task_reminders_local")
   mode String
 
   account Account @relation(fields: [id], references: [id], onDelete: Cascade)

@@ -41,7 +41,9 @@ export interface ScheduleOrchestrationModule {
 
 export interface CreateScheduleOrchestrationModuleOptions {
   readonly scheduler: ScheduleOrchestrationSchedulerDeps;
-  readonly taskProjection: ScheduleOrchestrationProjectionDeps<TaskScheduleProjectionSource>;
+  readonly taskProjection: ScheduleOrchestrationProjectionDeps<TaskScheduleProjectionSource> & {
+    readonly scopeCloudReconcile?: (port: SchedulingPort) => SchedulingPort;
+  };
   readonly goalProjection: ScheduleOrchestrationProjectionDeps<GoalScheduleProjectionSource>;
   readonly execution: ScheduleOrchestrationExecutionDeps;
   readonly routineProjection?: ScheduleOrchestrationProjectionDeps<RoutineScheduleProjectionSource>;

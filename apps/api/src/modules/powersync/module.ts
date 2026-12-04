@@ -35,7 +35,11 @@ import type { AuthenticatedRequest } from '../../shared/infrastructure/http/midd
 import { createApiResponseBuilder } from '../../shared/infrastructure/http/response-builder.js';
 import { readStoredProfileSnapshotManifest } from './snapshot-storage.js';
 import { issuePowerSyncToken } from './token-issuer.js';
-import { executeCrudBatch, PowerSyncNotificationEventWriteForbidden } from './crud-executor.js';
+import {
+  executeCrudBatch,
+  PowerSyncNotificationEventWriteForbidden,
+  type CrudBatchHooks,
+} from './crud-executor.js';
 import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
@@ -60,6 +64,7 @@ export interface ComposePowerSyncApiModuleOptions {
    * 可选的 PowerSync 配置覆盖；默认使用已验证的 env 配置。
    */
   readonly config?: PowerSyncRuntimeConfig;
+  readonly onTaskReminderConsumption?: CrudBatchHooks['onTaskReminderConsumption'];
   /** Post-commit dirty-owner hook for Routine WallClock schedule convergence. */
   readonly onRoutineScheduleChanged?: (input: {
     readonly identityId: string;
@@ -243,6 +248,7 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
 
           const result = await executeCrudBatch(db, identityId, transactions, {
             onRoutineScheduleChanged: options.onRoutineScheduleChanged,
+            onTaskReminderConsumption: options.onTaskReminderConsumption,
           });
           return res.json(responseBuilder.success(result));
         } catch (error) {

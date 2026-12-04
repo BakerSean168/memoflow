@@ -80,6 +80,8 @@ import { ensurePowerSyncPublication } from './shared/infrastructure/database/ens
 // 新模块（来自独立包，完全自治）
 import { composeAccount } from './runtime/compose-account';
 import { composeNotification } from './runtime/compose-notification';
+import { createTaskReminderCloudFence } from './runtime/task-reminder-cutover';
+import { createTaskReminderConsumptionUpload } from './runtime/task-reminder-consumption-upload';
 import { composeRoutine } from './runtime/compose-routine';
 import { composeRepository } from './runtime/compose-repository';
 import { composeSchedule } from './runtime/compose-schedule';
@@ -265,7 +267,9 @@ async function bootstrap(): Promise<void> {
     clock: createSystemClock(),
     userTimeContextPort: settingApiModule.userTimeContextPort,
   });
+  const taskReminderFence = createTaskReminderCloudFence(prisma);
   const notificationApiModule = composeNotification({
+    runRequestedMaterialization: taskReminderFence.runRequestedMaterialization,
     db: prisma,
     closureChecker: accountActiveChecker,
     userTimeContextPort: settingApiModule.userTimeContextPort,
@@ -308,9 +312,9 @@ async function bootstrap(): Promise<void> {
       invocationRepository: schedulerRepositorySet.scheduledInvocationRepository,
     },
     taskProjection: {
-      source: createTaskPrismaScheduleProjectionSource(
-        prisma,
-        settingApiModule.userTimeContextPort,
+      scopeCloudReconcile: taskReminderFence.scopeCloudReconcile,
+      source: taskReminderFence.scopeCloudProjection(
+        createTaskPrismaScheduleProjectionSource(prisma, settingApiModule.userTimeContextPort),
       ),
     },
     goalProjection: {
@@ -368,6 +372,7 @@ async function bootstrap(): Promise<void> {
       taskOccurrenceRepository: taskComposed.taskOccurrenceRepository,
       taskPlanRepository: taskComposed.taskPlanRepository,
       notificationRequestedWriter: notificationApiModule.repositories.requestedWriter,
+      runCloudReminder: taskReminderFence.runCloudReminder,
     }),
   );
   const taskGoalContextReadPort = new PrismaTaskBindingReadPort(prisma);
@@ -435,6 +440,9 @@ async function bootstrap(): Promise<void> {
   const powerSyncApiModule = composePowerSyncApiModule({
     db: prisma,
     onRoutineScheduleChanged: createRoutineScheduleChangedNotifier(),
+    onTaskReminderConsumption: createTaskReminderConsumptionUpload(
+      notificationApiModule.requestedWriter,
+    ),
   });
   const labelApiModule = composeLabelApiModule({ service: labelService });
   // oxfmt-ignore: ownership governance audit requires this canonical composition token.
