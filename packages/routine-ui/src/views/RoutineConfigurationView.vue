@@ -241,6 +241,13 @@
         </div>
 
         <template v-else>
+          <p
+            v-if="!snapshot.capabilities.localRuntime"
+            class="mb-3 rounded-lg border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.56)] px-3 py-2 text-[11px] text-muted-foreground"
+            data-testid="routine-desktop-execution-note"
+          >
+            {{ t('routine.home.desktopExecutionNote') }}
+          </p>
           <div
             v-if="visibleDefinitions.length"
             class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"

@@ -157,6 +157,33 @@ describe('RoutineConfigurationView', () => {
     expect(wrapper.find('[aria-label="Routine overview"]').exists()).toBe(false);
   });
 
+  it('tells a Web host that reminders execute on Desktop', async () => {
+    const client = createRoutineClient();
+    vi.mocked(client.getConfigurationSnapshot).mockResolvedValue(
+      ok({
+        ...snapshot,
+        capabilities: { localRuntime: false },
+      } as never),
+    );
+    const { wrapper } = await mountRoutineView(client);
+
+    await flushPromises();
+
+    const note = wrapper.find('[data-testid="routine-desktop-execution-note"]');
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toContain('Reminders run on the Desktop app');
+    expect(note.text()).toContain('does not generate or show reminders');
+  });
+
+  it('omits the Desktop execution note when this host owns the local runtime', async () => {
+    const client = createRoutineClient();
+    const { wrapper } = await mountRoutineView(client);
+
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="routine-desktop-execution-note"]').exists()).toBe(false);
+  });
+
   it('keeps profile scope and gate compact while routing low-frequency management through the profile menu', async () => {
     const client = createRoutineClient();
     const { wrapper } = await mountRoutineView(client);

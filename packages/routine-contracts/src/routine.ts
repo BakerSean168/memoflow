@@ -149,7 +149,9 @@ export const RoutineUpcomingOccurrenceSchema = z.object({
   description: z.string().nullable(),
   occurrenceAt: z.number().finite().nonnegative(),
   intervalMs: z.number().positive().optional(),
-  timingStatus: z.enum(['scheduled', 'due', 'awaiting-completion', 'local-runtime']).optional(),
+  timingStatus: z
+    .enum(['scheduled', 'due', 'overdue', 'awaiting-completion', 'local-runtime'])
+    .optional(),
   endAt: z.number().finite().nonnegative().nullable(),
   revision: z.number().int().positive(),
   editable: z.literal(false),

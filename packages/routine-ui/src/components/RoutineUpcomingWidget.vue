@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { routineUiHost } from '../routine-ui-host';
-const { ROUTINE_SERVICE_KEY, endOfDayMs, formatProductHm, productTimeRevision, useStrictInject } =
-  routineUiHost;
+const {
+  ROUTINE_SERVICE_KEY,
+  endOfDayMs,
+  formatProductHm,
+  productTimeRevision,
+  startOfDayMs,
+  useServerStateIdentityScope,
+  useServerStateRuntime,
+  useStrictInject,
+} = routineUiHost;
 
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Repeat2 } from '@lucide/vue';
@@ -16,6 +24,7 @@ import {
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import { useI18n } from 'vue-i18n';
 import { useRoutineUpcomingInvalidation } from '../composables/useRoutineUpcomingInvalidation';
+import { fetchRoutineUpcomingCached } from '../composables/routineUpcomingCache';
 
 const props = withDefaults(defineProps<{ active?: boolean; maxItems?: number }>(), {
   active: true,
@@ -26,6 +35,8 @@ defineEmits<{ 'view-all': [] }>();
 
 const { t } = useI18n();
 const service = useStrictInject(ROUTINE_SERVICE_KEY, 'RoutineService');
+const runtime = useServerStateRuntime();
+const resolveIdentityScope = useServerStateIdentityScope();
 const occurrences = ref<RoutineUpcomingOccurrence[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -39,20 +50,33 @@ async function load() {
   loading.value = true;
   error.value = null;
   const now = Date.now();
-  const result = await service.getUpcomingOccurrences({
-    start: now,
-    end: endOfDayMs(now),
-    limit: 100,
-    includeElapsed: true,
-  });
-  if (generation !== loadGeneration) return;
-  if (result.ok) occurrences.value = result.data.occurrences;
-  else {
+  try {
+    const next = await fetchRoutineUpcomingCached({
+      queryClient: runtime.queryClient,
+      identityScope: resolveIdentityScope(),
+      service,
+      start: startOfDayMs(now),
+      end: endOfDayMs(now),
+      limit: 100,
+      includeElapsed: true,
+    });
+    if (generation !== loadGeneration) return;
+    occurrences.value = next.filter(
+      (occurrence) =>
+        occurrence.intervalMs != null ||
+        occurrence.occurrenceAt >= now ||
+        occurrence.timingStatus === 'overdue' ||
+        occurrence.timingStatus === 'due' ||
+        occurrence.timingStatus === 'awaiting-completion',
+    );
+  } catch (cause) {
+    if (generation !== loadGeneration) return;
     // Keep the last owner projection visible; only clear when nothing was loaded yet.
     if (occurrences.value.length === 0) occurrences.value = [];
-    error.value = result.error.message;
+    error.value = cause instanceof Error ? cause.message : t('common.operationFailed');
+  } finally {
+    if (generation === loadGeneration) loading.value = false;
   }
-  loading.value = false;
 }
 
 watch(
@@ -117,13 +141,19 @@ useRoutineUpcomingInvalidation(() => {
           data-testid="routine-upcoming-item"
         >
           <span class="w-12 shrink-0 font-mono text-xs font-medium text-foreground">
-            {{
-              occurrence.timingStatus === 'awaiting-completion'
-                ? t('routine.home.awaitingCompletion')
-                : occurrence.timingStatus === 'local-runtime'
-                  ? t('routine.home.localRuntime')
-                  : formatProductHm(occurrence.occurrenceAt)
-            }}
+            <template v-if="occurrence.timingStatus === 'awaiting-completion'">{{
+              t('routine.home.awaitingCompletion')
+            }}</template>
+            <template v-else-if="occurrence.timingStatus === 'local-runtime'">{{
+              t('routine.home.localRuntime')
+            }}</template>
+            <template v-else-if="occurrence.timingStatus === 'overdue'">{{
+              t('routine.home.overdue')
+            }}</template>
+            <template v-else-if="occurrence.timingStatus === 'due'">{{
+              t('routine.home.due')
+            }}</template>
+            <template v-else>{{ formatProductHm(occurrence.occurrenceAt) }}</template>
           </span>
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs font-medium text-foreground">

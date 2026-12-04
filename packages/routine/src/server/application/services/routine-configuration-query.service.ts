@@ -144,6 +144,7 @@ export function createRoutineConfigurationQueryService(
     },
 
     async getUpcomingOccurrences(identityId, query) {
+      const now = options.now?.() ?? Date.now();
       const preferences = options.routinePreferencesStore
         ? await options.routinePreferencesStore.find({ identityId })
         : null;
@@ -226,7 +227,7 @@ export function createRoutineConfigurationQueryService(
             timingStatus: open
               ? 'awaiting-completion'
               : next
-                ? occurrenceAt <= (options.now?.() ?? Date.now())
+                ? occurrenceAt <= now
                   ? 'due'
                   : 'scheduled'
                 : 'local-runtime',
@@ -259,6 +260,7 @@ export function createRoutineConfigurationQueryService(
             endAt: null,
             revision: definition.version,
             editable: false,
+            timingStatus: Number(occurrence.occurrenceAt) <= now ? 'overdue' : 'scheduled',
           });
           cursor = occurrence.occurrenceAt;
         }

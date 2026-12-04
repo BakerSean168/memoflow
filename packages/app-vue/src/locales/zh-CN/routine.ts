@@ -14,7 +14,10 @@ export default {
     empty: '今天没有剩余的例程',
     awaitingCompletion: '待完成',
     localRuntime: '桌面计时',
+    overdue: '已逾期',
+    due: '待提醒',
     everyMinutes: '每 {minutes} 分钟',
+    desktopExecutionNote: '提醒由桌面端执行；Web 端只同步定义与完成记录，不生成或弹出提醒。',
   },
   filter: {
     status: '例程状态',
