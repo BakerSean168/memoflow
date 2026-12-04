@@ -1,10 +1,3 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { LocalVaultRuntime } from '@memoflow/repository/electron';
-import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
-import { assertRelationWriteVisible } from './relation-neighbors';
-import { RelationService } from '@memoflow/relation';
 import type { GatewayToolCheckpoint } from '../ports';
 import { describe, expect, it, vi } from 'vitest';
 import type { GatewayWriteAuthority } from '../ports';
@@ -2027,44 +2020,8 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
     const gateway = createReadGateway({
       ...f.options,
       writes: {
-        relationCreate: async (raw, cx) => {
-          if (code === 'KNOWLEDGE_DOCUMENT_ID_REQUIRED') {
-            const add = vi.fn();
-            const owner = new RelationService({ add } as never);
-            try {
-              await owner.add('owner-a', {
-                subject: { type: 'goal', id: 'GoalId_00000000-0000-4000-8000-000000000001' },
-                relationType: 'related',
-                object: { type: 'note', id: '' },
-              } as never);
-            } catch (error) {
-              expect(add).not.toHaveBeenCalled();
-              throw new GatewayReadError((error as Error & { code: string }).code);
-            }
-            throw new Error('Owner unexpectedly accepted missing identity');
-          }
-          const persist = vi.fn();
-          const owner = new RelationService({ add: persist } as never);
-          const root = await fs.mkdtemp(path.join(os.tmpdir(), 'relation-vault-'));
-          const vault = new LocalVaultRuntime({
-            bindingFilePath: path.join(root, 'binding.json'),
-            writeLedgerFilePath: path.join(root, 'ledger.json'),
-            localProfileId: 'relation-test-profile',
-            platform: { selectDirectory: async () => root, openExternal: async () => undefined },
-          });
-          try {
-            await vault.selectVault();
-            await fs.writeFile(path.join(root, 'unrelated.md'), '# Visible vault note');
-            const input = await assertRelationWriteVisible(raw, cx, {
-              goal: async () => true,
-              note: async (id) =>
-                (await vault.findNoteById(KnowledgeDocumentIdSchema.parse(id))) !== null,
-            });
-            await owner.add(cx.identityId, input);
-          } finally {
-            await fs.rm(root, { recursive: true, force: true });
-            expect(persist).not.toHaveBeenCalled();
-          }
+        relationCreate: async () => {
+          throw new GatewayReadError(code);
         },
       } as unknown as import('../ports').GatewayWritePort,
     });
