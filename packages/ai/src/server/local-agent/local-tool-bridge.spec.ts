@@ -155,15 +155,67 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
     expect(contenders.filter((result) => result.status === 'fulfilled')).toHaveLength(3);
     for (const contender of contenders)
       if (contender.status === 'fulfilled') contender.value.revoke();
-    expect((await call('wrong')).status).toBe(401);
-    expect((await call(grant.token, { origin: 'https://untrusted.test' })).status).toBe(403);
+    const invalid = await call('wrong');
+    expect(invalid.status).toBe(401);
+    expect(await invalid.json()).toMatchObject({
+      code: 'INVALID_CREDENTIAL',
+      details: { reason: 'TOKEN_MISSING_OR_MALFORMED' },
+    });
+    const unknown = await call('x'.repeat(43));
+    expect(unknown.status).toBe(401);
+    expect(await unknown.json()).toMatchObject({
+      code: 'INVALID_CREDENTIAL',
+      details: { reason: 'TOKEN_UNKNOWN_OR_EXPIRED' },
+    });
+    const origin = await call(grant.token, { origin: 'https://untrusted.test' });
+    expect(origin.status).toBe(403);
+    expect(await origin.json()).toMatchObject({
+      code: 'ORIGIN_DENIED',
+      details: { reason: 'ORIGIN_DENIED' },
+    });
+    const missing = await call(grant.token, { authorization: '' });
+    expect(missing.status).toBe(401);
+    expect(await missing.json()).toMatchObject({
+      details: { reason: 'TOKEN_MISSING_OR_MALFORMED' },
+    });
+    const method = await fetch(grant.url);
+    expect(method.status).toBe(405);
+    expect(await method.json()).toMatchObject({ code: 'METHOD_NOT_ALLOWED' });
+    const state = bridge as unknown as { ready: boolean };
+    state.ready = false;
+    try {
+      const unavailable = await call();
+      expect(unavailable.status).toBe(503);
+      expect(unavailable.headers.get('cache-control')).toBe('no-store');
+      expect(await unavailable.json()).toEqual({
+        code: 'UNAVAILABLE',
+        category: 'unavailable',
+        details: { reason: 'SERVICE_NOT_READY' },
+      });
+    } finally {
+      state.ready = true;
+    }
     const badHostStatus = await new Promise<number | undefined>((resolve, reject) => {
       const request = httpRequest(
         grant.url,
         { method: 'POST', headers: { host: 'untrusted.test' } },
         (response) => {
-          response.resume();
-          resolve(response.statusCode);
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => {
+            body += chunk;
+          });
+          response.on('end', () => {
+            try {
+              expect(JSON.parse(body)).toMatchObject({
+                code: 'HOST_DENIED',
+                details: { reason: 'HOST_DENIED' },
+              });
+              resolve(response.statusCode);
+            } catch (error) {
+              reject(error);
+            }
+          });
         },
       );
       request.on('error', reject);
@@ -171,7 +223,11 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
     });
     expect(badHostStatus).toBe(403);
     grant.revoke();
-    expect((await call()).status).toBe(401);
+    const revokedGrant = await call();
+    expect(revokedGrant.status).toBe(401);
+    expect(await revokedGrant.json()).toMatchObject({
+      details: { reason: 'TOKEN_UNKNOWN_OR_EXPIRED' },
+    });
     const second = await bridge.open({
       identityId: 'owner',
       connectionId: connection.id,
@@ -179,7 +235,12 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
       runId: 'second',
     });
     active = false;
-    expect((await call(second.token)).status).toBe(401);
+    const inactive = await call(second.token);
+    expect(inactive.status).toBe(401);
+    expect(await inactive.json()).toMatchObject({
+      code: 'DISABLED',
+      details: { reason: 'PROFILE_INACTIVE' },
+    });
     await expect(
       bridge.open({
         identityId: 'owner',
@@ -664,8 +725,13 @@ it('accepts a persistent external client token until it is revoked', async () =>
     expect(discovery.url).toBe(credential.endpoint.url);
     expect((await stat(discoveryPath)).mode & 0o777).toBe(0o600);
 
-    await bridge.revokeMcpClient('owner', credential.client.id);
-    expect((await call(credential.endpoint.url, credential.token)).status).toBe(401);
+    await clients.revoke('owner', credential.client.id);
+    const revoked = await call(credential.endpoint.url, credential.token);
+    expect(revoked.status).toBe(401);
+    expect(await revoked.json()).toMatchObject({
+      code: 'DISABLED',
+      details: { reason: 'TOKEN_REVOKED' },
+    });
     // Reloading the index from the Profile keeps the revocation authoritative.
     expect((await clients.list('owner'))[0]?.revokedAt).not.toBeNull();
   } finally {
