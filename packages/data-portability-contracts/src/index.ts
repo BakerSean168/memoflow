@@ -23,3 +23,4 @@ export * from './portable-capability';
 export * from './profile-import';
 export * from './archive-manifest';
 export * from './profile-import-archive';
+export * from './profile-import-sync';

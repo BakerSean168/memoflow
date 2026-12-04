@@ -89,6 +89,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       [op, 'notification_desktop_cutovers'],
       [op, 'profile_import_owner_presence'],
       [op, 'profile_import_account_revisions'],
+      [op, 'profile_import_sync_receipts'],
     ]),
   )('rejects a generic sync %s for owner-authored %s', async (op, type) => {
     const app = await createTestApp();

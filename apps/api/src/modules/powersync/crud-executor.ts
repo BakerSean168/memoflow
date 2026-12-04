@@ -232,6 +232,11 @@ export async function executeCrudBatch(
     for (const operation of transaction.ops || transaction.crud || []) {
       // This slice enables an owner-scoped download, not arbitrary client authorship.
       // Reject before opening a transaction so an unsupported batch cannot partly apply.
+      if (operation.type === 'profile_import_sync_receipts') {
+        throw new PowerSyncNotificationEventWriteForbidden(
+          'Profile import sync receipt is read-only',
+        );
+      }
       if (operation.type === 'profile_import_account_revisions') {
         throw new PowerSyncNotificationEventWriteForbidden(
           'Profile import account revision is read-only',

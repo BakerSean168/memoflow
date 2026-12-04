@@ -11,6 +11,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closePowerSyncHttpTransport, powerSyncHttpFetch } from './powersync-http-transport';
 
 const OWNER = 'identity-synthetic-qa';
+const expectedReceipt = {
+  batchId: 'profile-import-qa',
+  expectedRevision: '1',
+  sourceDigest: 'a'.repeat(64),
+  operationsDigest: 'b'.repeat(64),
+  operationCount: 4,
+};
 const ROUTINE_COUNT = 4;
 const INVOCATION_COUNT = 5;
 
@@ -76,6 +83,23 @@ function fixtureOperations() {
     object_type: 'profile_import_account_revisions',
     object_id: OWNER,
     data: JSON.stringify({ revision: 5, coverage_version: 1 }),
+    checksum: 0,
+  });
+  operations.push({
+    op_id: String(operations.length + 1),
+    op: 'PUT',
+    object_type: 'profile_import_sync_receipts',
+    object_id: 'replicated-receipt',
+    data: JSON.stringify({
+      identity_id: OWNER,
+      protocol_version: 1,
+      batch_id: expectedReceipt.batchId,
+      source_digest: expectedReceipt.sourceDigest,
+      operations_digest: expectedReceipt.operationsDigest,
+      operation_count: expectedReceipt.operationCount,
+      expected_revision: 1,
+      accepted_revision: 5,
+    }),
     checksum: 0,
   });
   return operations;
@@ -202,7 +226,7 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     });
 
     await downloadStarted;
-    expect(await tracker.read(database)).toEqual({ state: 'unknown' });
+    expect(await tracker.read(database, expectedReceipt)).toEqual({ state: 'unknown' });
     completeCheckpoint();
     await connecting;
 
@@ -241,6 +265,13 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
         owners: expect.arrayContaining([{ owner: 'routine', state: 'non_empty' }]),
       },
     });
+    expect(await tracker.read(database, expectedReceipt)).toMatchObject({
+      state: 'observed',
+      replicatedAcceptance: { ...expectedReceipt, acceptedRevision: '5', protocolVersion: 1 },
+    });
+    expect(
+      await tracker.read(database, { ...expectedReceipt, operationsDigest: 'c'.repeat(64) }),
+    ).toEqual({ state: 'unknown' });
     const cached = createProfileImportCheckpointTracker(
       { ...scope, profileGeneration: 'open-2' },
       database.currentStatus,

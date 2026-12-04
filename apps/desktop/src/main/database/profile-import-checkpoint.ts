@@ -3,6 +3,11 @@ import {
   BusinessDataSummarySchema,
   type BusinessDataSummary,
 } from '@memoflow/account-contracts';
+import {
+  ProfileImportSyncReceiptSchema,
+  type ProfileImportSyncReadbackKey,
+  type ProfileImportSyncReceipt,
+} from '@memoflow/data-portability-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import { fullDownloadCheckpoint, type PowerSyncStatusLike } from './powersync-health';
 
@@ -30,6 +35,7 @@ export type ProfileImportCheckpointObservation =
         readonly writeGeneration: string;
       };
       readonly summary: BusinessDataSummary;
+      readonly replicatedAcceptance?: ProfileImportSyncReceipt;
     };
 
 const unknown = { state: 'unknown' } as const;
@@ -72,6 +78,7 @@ export function createProfileImportCheckpointTracker(
      */
     async read(
       db: Pick<IElectronDatabase, 'readTransaction'>,
+      readback?: ProfileImportSyncReadbackKey,
     ): Promise<ProfileImportCheckpointObservation> {
       const boundary = checkpoint;
       const observedAt = serial;
@@ -113,6 +120,31 @@ export function createProfileImportCheckpointTracker(
             );
             if (business?.coverage_version !== 1 || !decimal.test(business.revision))
               return unknown;
+
+            let replicatedAcceptance: ProfileImportSyncReceipt | undefined;
+            if (readback) {
+              const row = await tx.getOptional(
+                `SELECT protocol_version AS protocolVersion, batch_id AS batchId,
+                        source_digest AS sourceDigest, operations_digest AS operationsDigest,
+                        CAST(expected_revision AS TEXT) AS expectedRevision,
+                        CAST(accepted_revision AS TEXT) AS acceptedRevision,
+                        operation_count AS operationCount
+                 FROM profile_import_sync_receipts WHERE identity_id = ? AND batch_id = ?`,
+                [scope.identityId, readback.batchId],
+              );
+              const parsed = ProfileImportSyncReceiptSchema.safeParse(row);
+              if (
+                !parsed.success ||
+                parsed.data.sourceDigest !== readback.sourceDigest ||
+                parsed.data.operationsDigest !== readback.operationsDigest ||
+                parsed.data.expectedRevision !== readback.expectedRevision ||
+                parsed.data.operationCount !== readback.operationCount ||
+                BigInt(parsed.data.acceptedRevision) <= BigInt(parsed.data.expectedRevision) ||
+                BigInt(parsed.data.acceptedRevision) > BigInt(business.revision)
+              )
+                return unknown;
+              replicatedAcceptance = parsed.data;
+            }
 
             const rows = await tx.getAll<{
               owner: unknown;
@@ -158,6 +190,7 @@ export function createProfileImportCheckpointTracker(
                 writeGeneration: local.generation,
               },
               summary,
+              ...(replicatedAcceptance ? { replicatedAcceptance } : {}),
             };
           },
         );

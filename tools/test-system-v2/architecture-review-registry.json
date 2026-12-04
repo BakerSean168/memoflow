@@ -2311,7 +2311,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9f585ca8bc38abd9f80c244ec92345707e1f11e7732364a19f8ae8cf06f4ef2f"
+      "sourceSha256": "f89d5ff2c8b5a9ea63a9c77e3f788f68ed6cca30ed4ba9f7b0b1be6cfb1c2162"
     },
     {
       "path": "apps/desktop/src/main/database/powersync-health.spec.ts",

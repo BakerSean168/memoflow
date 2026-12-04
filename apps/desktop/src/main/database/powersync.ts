@@ -32,6 +32,7 @@ import { Worker } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import type { ProfileImportSyncReadbackKey } from '@memoflow/data-portability-contracts';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
@@ -611,13 +612,15 @@ async function stopSync(instance: ProfileDatabaseInstance): Promise<void> {
 }
 
 /** Read-only until the conditional import upload and recovery gates land. */
-export async function readCurrentProfileImportCheckpoint(): Promise<ProfileImportCheckpointObservation> {
+export async function readCurrentProfileImportCheckpoint(
+  readback?: ProfileImportSyncReadbackKey,
+): Promise<ProfileImportCheckpointObservation> {
   const instance = powerSyncInstance;
   const tracker = instance?.importCheckpoint;
   if (!instance?.syncConnected || instance.phase !== 'open' || !tracker)
     return { state: 'unknown' };
   tracker.observe(instance.db.currentStatus);
-  const observed = await tracker.read(instance.db);
+  const observed = await tracker.read(instance.db, readback);
   if (
     powerSyncInstance !== instance ||
     instance.importCheckpoint !== tracker ||
