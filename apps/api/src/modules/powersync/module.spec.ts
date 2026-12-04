@@ -83,6 +83,19 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     await fs.promises.rm(snapshotRootDir, { recursive: true, force: true });
   });
 
+  it.each(['PUT', 'PATCH', 'DELETE'])(
+    'rejects a generic sync %s for owner-authored notification events',
+    async (op) => {
+      const app = await createTestApp();
+      await request(app)
+        .put('/api/v1/powersync/crud')
+        .send({
+          transactions: [{ ops: [{ op, type: 'notification_sync_events', id: 'forged-event' }] }],
+        })
+        .expect(403);
+    },
+  );
+
   it('returns a machine-readable 409 without acknowledging a different canonical ID', async () => {
     const db = {
       $transaction: async () => {

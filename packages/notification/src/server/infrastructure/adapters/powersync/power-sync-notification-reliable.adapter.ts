@@ -267,17 +267,17 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
   constructor(
     private readonly db: IElectronDatabase,
     private readonly metricsService?: NotificationMetricsService,
-    private readonly scope: 'shared' | 'routine-local' = 'shared',
+    private readonly scope: 'shared' | 'routine-local' | 'desktop-local' = 'shared',
   ) {}
 
   private get dispatchTable(): string {
-    return this.scope === 'routine-local'
+    return this.scope !== 'shared'
       ? 'routine_local_notification_dispatch_outbox'
       : 'notification_dispatch_outbox';
   }
 
   private get requestedTable(): string {
-    return this.scope === 'routine-local'
+    return this.scope !== 'shared'
       ? 'routine_local_notification_requested_outbox'
       : 'outbox_messages';
   }
@@ -288,7 +288,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     // canonical PowerSync schema. At runtime they are writable SQLite views, so
     // this adapter must never try to create tables or indexes for them. Only the
     // shared `${this.requestedTable}` table is adapter-owned local SQLite state.
-    if (this.scope === 'routine-local') {
+    if (this.scope !== 'shared') {
       this.tableInitialized = true;
       return;
     }

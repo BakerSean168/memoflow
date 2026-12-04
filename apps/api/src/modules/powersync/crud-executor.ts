@@ -149,6 +149,12 @@ function isPoisonOperationError(error: unknown): boolean {
   return isPermanentDataError(error);
 }
 
+export class PowerSyncNotificationEventWriteForbidden extends Error {
+  constructor() {
+    super('Notification sync events can only be written by an authorized Notification Owner');
+  }
+}
+
 export interface CrudTransaction {
   ops?: CrudOperation[];
   crud?: CrudOperation[];
@@ -214,6 +220,11 @@ export async function executeCrudBatch(
 
   for (const transaction of transactions) {
     for (const operation of transaction.ops || transaction.crud || []) {
+      // This slice enables an owner-scoped download, not arbitrary client authorship.
+      // Reject before opening a transaction so an unsupported batch cannot partly apply.
+      if (operation.type === 'notification_sync_events') {
+        throw new PowerSyncNotificationEventWriteForbidden();
+      }
       if (operation.type === 'routine_preferences') dirtyAllRoutines = true;
       collectRoutineScheduleDirtyOwner(operation, dirtyRoutineIds, dirtyProfileIds);
     }
