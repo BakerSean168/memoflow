@@ -108,6 +108,30 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('rejects malformed command identity and action before opening a transaction', async () => {
+    const store = new PowerSyncRoutineOccurrenceTruthStore({
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    } as never);
+    const input = {
+      idempotencyKey: 'command',
+      identityId: 'owner',
+      routineId: 'routine',
+      occurrenceKey: 'occurrence',
+      action: 'Completed' as const,
+      actedAt: 1,
+    };
+    for (const field of ['identityId', 'routineId', 'occurrenceKey'] as const) {
+      await expect(store.applyInteraction({ ...input, [field]: ' ' })).rejects.toThrow(
+        `${field} must not be empty`,
+      );
+    }
+    await expect(store.applyInteraction({ ...input, action: 'Unknown' as never })).rejects.toThrow(
+      'Invalid interaction action',
+    );
+  });
+
   it('rejects invalid command timestamps before opening a transaction', async () => {
     const db = {
       writeTransaction: () => {

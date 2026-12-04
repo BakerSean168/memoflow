@@ -374,6 +374,10 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     ) {
       throw new TypeError('Routine interaction requires a valid actedAt');
     }
+    assertEnum(input.action, ROUTINE_INTERACTION_ACTIONS, 'interaction action');
+    nonEmpty(input.identityId, 'identityId');
+    nonEmpty(input.routineId, 'routineId');
+    nonEmpty(input.occurrenceKey, 'occurrenceKey');
     const idempotencyKey = nonEmpty(input.idempotencyKey, 'idempotencyKey');
     const responseLatencyMs = normalizeOptionalNumber(
       input.responseLatencyMs,
