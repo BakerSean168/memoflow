@@ -15,7 +15,15 @@ async function main(): Promise<void> {
       import.meta.url,
     );
     await db.query(await readFile(migration, 'utf8'));
-    console.log('Profile import owner presence initialized; absent sources remain unknown.');
+    await db.query(
+      await readFile(
+        new URL('../../prisma/migrations/profile-import-account-revision.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    console.log(
+      'Profile import presence and revision initialized; incomplete writer coverage remains unknown.',
+    );
   } finally {
     await db.end();
   }

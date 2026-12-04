@@ -2311,7 +2311,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "09b8f6585f7b49379a25f5da7ac46855e58542c01b3121dd5146c891da497888"
+      "sourceSha256": "9f585ca8bc38abd9f80c244ec92345707e1f11e7732364a19f8ae8cf06f4ef2f"
     },
     {
       "path": "apps/desktop/src/main/database/powersync-health.spec.ts",
@@ -2328,7 +2328,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "117e413d6e8997ae38ad5c69a49447111fdc54b831b3af8e709bc549e4c9353c"
+      "sourceSha256": "32d7271992b6e1da885d79e6d146427b606fa84d2830927def5d009fa96bdec4"
     },
     {
       "path": "apps/desktop/src/main/database/powersync-http-transport.spec.ts",

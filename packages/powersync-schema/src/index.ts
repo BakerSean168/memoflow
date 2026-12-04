@@ -830,6 +830,11 @@ const notification_sync_events = new Table(
   { indexes: { identity_request: ['identity_id', 'request_id'] } },
 );
 
+const profile_import_account_revisions = new Table({
+  revision: column.integer,
+  coverage_version: column.integer,
+});
+
 const profile_import_owner_presence = new Table(
   {
     identity_id: column.text,
@@ -1330,6 +1335,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_sync_events,
   notification_desktop_cutovers,
   profile_import_owner_presence,
+  profile_import_account_revisions,
   task_reminder_consumptions,
   goal_reminder_consumptions,
   notification_desktop_sync_receipts,

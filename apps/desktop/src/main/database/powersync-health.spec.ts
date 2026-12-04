@@ -247,6 +247,7 @@ describe('Profile import checkpoint', () => {
   function database(
     rows: object[],
     onRead?: () => void,
+    covered = true,
   ): Pick<IElectronDatabase, 'readTransaction'> {
     return {
       readTransaction: async (read) =>
@@ -258,7 +259,8 @@ describe('Profile import checkpoint', () => {
             return rows as T[];
           },
           get: async <T>() => ({ pending: 0, generation: '12' }) as T,
-          getOptional: async () => null,
+          getOptional: async <T>() =>
+            ({ revision: '9007199254740993', coverage_version: covered ? 1 : null }) as T,
           execute: async () => {
             throw new Error('expected a read-only snapshot');
           },
@@ -274,8 +276,14 @@ describe('Profile import checkpoint', () => {
     expect(await tracker.read(database(owners))).toMatchObject({
       state: 'observed',
       summary: { state: 'empty' },
-      proof: { ...scope, checkpoint: +later.lastSyncedAt, writeGeneration: '12' },
+      proof: {
+        ...scope,
+        checkpoint: +later.lastSyncedAt,
+        businessRevision: '9007199254740993',
+        writeGeneration: '12',
+      },
     });
+    expect(await tracker.read(database(owners, undefined, false))).toEqual({ state: 'unknown' });
     for (const bad of [
       owners.slice(1),
       [...owners, owners[0]!],

@@ -70,6 +70,14 @@ function fixtureOperations() {
       checksum: 0,
     });
   }
+  operations.push({
+    op_id: String(operations.length + 1),
+    op: 'PUT',
+    object_type: 'profile_import_account_revisions',
+    object_id: OWNER,
+    data: JSON.stringify({ revision: 5, coverage_version: 1 }),
+    checksum: 0,
+  });
   return operations;
 }
 
@@ -221,7 +229,13 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     const proof = await tracker.read(database);
     expect(proof).toMatchObject({
       state: 'observed',
-      proof: { ...scope, coverageVersion: 1, writeGeneration: '0' },
+      proof: {
+        ...scope,
+        coverageVersion: 1,
+        revisionCoverageVersion: 1,
+        businessRevision: '5',
+        writeGeneration: '0',
+      },
       summary: {
         state: 'non_empty',
         owners: expect.arrayContaining([{ owner: 'routine', state: 'non_empty' }]),

@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { Client } from 'pg';
+import { getTestDatabaseUrl } from '@memoflow/test-utils/setup/database';
+import { lockProfileImportAccountRevision } from '../../modules/powersync/profile-import-account-revision';
 import {
   createIsolatedGoalReminderCutover,
   createGoalReminderCloudFence,
@@ -747,4 +751,179 @@ it('cuts over Goal independently while retiring a claimed legacy fire and fencin
     'Goal restored',
   );
   await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
+});
+
+it('advances the same account revision for MCP, sync, and background writes; rolls back atomically', async () => {
+  const { identityId, call } = await createFixture();
+  const other = String(IdentityId.generate());
+  await seedAccount({ id: other });
+  const migration = new URL(
+    '../../../../../packages/database/prisma/migrations/profile-import-account-revision.sql',
+    import.meta.url,
+  );
+  const backfill = async () => {
+    const client = new Client({ connectionString: getTestDatabaseUrl() });
+    await client.connect();
+    try {
+      await client.query(await readFile(migration, 'utf8'));
+    } finally {
+      await client.end();
+    }
+  };
+  const revision = (owner = identityId) =>
+    prisma.$transaction((tx) => lockProfileImportAccountRevision(tx, owner));
+
+  expect(await revision()).toBeNull();
+  await prisma.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS mastra');
+  for (const table of ['mastra_threads', 'mastra_messages', 'mastra_workflow_snapshot'])
+    await prisma.$executeRawUnsafe(
+      `CREATE TABLE IF NOT EXISTS mastra.${table} (id text PRIMARY KEY, "resourceId" text)`,
+    );
+  await backfill();
+  expect(await revision()).toBe('0');
+  expect(await revision(other)).toBe('0');
+  const laterAccount = String(IdentityId.generate());
+  await seedAccount({ id: laterAccount });
+  expect(await revision(laterAccount)).toBe('0');
+
+  const created = await call('goal_create', {
+    idempotencyKey: 'o6-account-revision-goal',
+    goal: { name: 'MCP Goal' },
+  });
+  expect(created.result?.isError).toBeUndefined();
+  const goal = await prisma.goal.findFirstOrThrow({ where: { identityId } });
+  expect(await revision()).toBe('1');
+  await upload(createUplinkApp(identityId), [
+    {
+      op: 'PATCH',
+      type: 'goals',
+      id: goal.id,
+      data: { name: 'PowerSync Goal', version: goal.version + 1 },
+    },
+  ]).expect(200);
+  expect(await revision()).toBe('2');
+  await prisma.$executeRaw`UPDATE goals SET name = name WHERE id = ${goal.id}`;
+  expect(await revision()).toBe('2');
+
+  await prisma.keyResult.create({
+    data: {
+      id: 'revision-key-result',
+      identityId,
+      goalId: goal.id,
+      title: 'Child',
+      aggregationMethod: 'Sum',
+      targetValue: 10,
+    },
+  });
+  expect(await revision()).toBe('3');
+  await expect(
+    prisma.$transaction(async (tx) => {
+      await tx.keyResult.update({
+        where: { id: 'revision-key-result' },
+        data: { currentValue: 4 },
+      });
+      expect(await lockProfileImportAccountRevision(tx, identityId)).toBe('4');
+      throw new Error('rollback O6 revision');
+    }),
+  ).rejects.toThrow('rollback O6 revision');
+  expect(await revision()).toBe('3');
+
+  await prisma.habit.create({
+    data: { id: 'revision-habit', identityId, name: 'Habit' },
+  });
+  await prisma.habitOccurrence.create({
+    data: { id: 'revision-occurrence', habitId: 'revision-habit', occurrenceDate: new Date() },
+  });
+  await prisma.habitCheckIn.create({
+    data: { id: 'revision-check-in', occurrenceId: 'revision-occurrence', checkedAt: new Date() },
+  });
+  expect(await revision()).toBe('6');
+
+  await prisma.$executeRaw`INSERT INTO mastra.mastra_messages (id, "resourceId") VALUES ('revision-message', ${identityId})`;
+  try {
+    expect(await revision()).toBe('7');
+    await prisma.$executeRaw`UPDATE mastra.mastra_messages SET "resourceId" = ${other} WHERE id = 'revision-message'`;
+    expect(await revision()).toBe('8');
+    expect(await revision(other)).toBe('1');
+  } finally {
+    await prisma.$executeRaw`DELETE FROM mastra.mastra_messages WHERE id = 'revision-message'`;
+  }
+  expect(await revision(other)).toBe('2');
+
+  // A drifted schema or disabled writer must never present an old revision as safe.
+  await prisma.$executeRaw`CREATE TABLE public.unclassified_archive_child (id text PRIMARY KEY)`;
+  try {
+    expect(await revision()).toBeNull();
+    await backfill();
+    expect(
+      await prisma.profileImportAccountRevision.findUnique({ where: { id: identityId } }),
+    ).toMatchObject({ revision: 9n, coverageVersion: null });
+  } finally {
+    await prisma.$executeRaw`DROP TABLE public.unclassified_archive_child`;
+  }
+  expect(await revision()).toBeNull(); // Removing the gap alone cannot re-prove it.
+  await backfill();
+  expect(await revision()).toBe('10');
+  await prisma.$executeRaw`ALTER TABLE goal_records DISABLE TRIGGER profile_import_revision_observe`;
+  try {
+    expect(await revision()).toBeNull();
+  } finally {
+    await backfill();
+  }
+  expect(await revision()).toBe('11');
+
+  // A lock acquired for a conditional upload serializes an unrelated
+  // background child mutation even though that writer never calls the API.
+  let release!: () => void;
+  let entered!: () => void;
+  let writerPid: number | undefined;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const held = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const command = prisma.$transaction(
+    async (tx) => {
+      const value = await lockProfileImportAccountRevision(tx, identityId);
+      entered();
+      await hold;
+      return value;
+    },
+    { timeout: 10_000 },
+  );
+  let write: Promise<unknown> | undefined;
+  try {
+    await held;
+    write = prisma.$transaction(
+      async (tx) => {
+        const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        writerPid = backend?.pid;
+        await tx.keyResult.update({
+          where: { id: 'revision-key-result' },
+          data: { currentValue: 5 },
+        });
+      },
+      { timeout: 10_000 },
+    );
+    await expect
+      .poll(
+        async () => {
+          if (!writerPid) return false;
+          const [wait] = await prisma.$queryRaw<{ blocked: boolean }[]>`
+        SELECT cardinality(pg_blocking_pids(${writerPid}::int)) > 0 AS blocked
+      `;
+          return wait?.blocked;
+        },
+        { timeout: 2000 },
+      )
+      .toBe(true);
+    release();
+    await expect(command).resolves.toBe('11');
+    await write;
+    expect(await revision()).toBe('12');
+  } finally {
+    release();
+    await Promise.allSettled([command, write]);
+  }
 });
