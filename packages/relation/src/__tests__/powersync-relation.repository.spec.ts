@@ -1,3 +1,4 @@
+import { RelationService } from '../application/relation-service';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { SubjectRefSchema } from '@memoflow/relation-contracts';
 import { describe, expect, it, vi } from 'vitest';
@@ -161,3 +162,39 @@ it('round trips external identity through the existing typed persistence columns
   getAll.mockResolvedValue([{ ...row(), object_type: 'external', object_id: params[6] }]);
   expect((await repository.findBySubject('identity-1', GOAL_REF))[0]!.object).toEqual(external);
 });
+
+it.each(['goal', 'task'] as const)(
+  'persists and deletes %s note edges through the real Owner',
+  async (type) => {
+    const { db, execute, getOptional } = createDb(false);
+    const service = new RelationService(
+      new PowerSyncRelationRepository(
+        db,
+        () => 'rel-owner',
+        () => 1000,
+      ),
+    );
+    const request = {
+      relationType: input.relationType,
+      object: NOTE_REF,
+      subject:
+        type === 'goal'
+          ? GOAL_REF
+          : SubjectRefSchema.parse({
+              type: 'task',
+              id: 'TaskId_550e8400-e29b-41d4-a716-446655440000',
+            }),
+    };
+    await service.add('identity-1', request);
+    expect(execute).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO relations'),
+      expect.arrayContaining(['identity-1', type, DOCUMENT_ID]),
+    );
+    getOptional.mockResolvedValue(row());
+    expect(await service.removeExact('identity-1', request)).toBe(true);
+    expect(execute).toHaveBeenCalledWith(
+      expect.stringContaining('DELETE FROM relations'),
+      expect.arrayContaining(['identity-1', type, DOCUMENT_ID]),
+    );
+  },
+);
