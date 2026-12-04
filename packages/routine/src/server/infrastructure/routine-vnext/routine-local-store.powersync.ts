@@ -58,6 +58,8 @@ export class PowerSyncRoutineLocalStore {
       input.identityId,
       input.routineId,
       input.occurrenceKey,
+      input.scheduleRevision,
+      String(Number(input.scheduledFor ?? input.becameDueAt)),
     ]);
     const existing = await this.db.getOptional<{ device_id: string }>(
       'SELECT device_id FROM routine_local_occurrences WHERE id = ?',

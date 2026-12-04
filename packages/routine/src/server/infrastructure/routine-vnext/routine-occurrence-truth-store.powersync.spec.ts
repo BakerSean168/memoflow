@@ -573,6 +573,16 @@ describe('local-v2 persisted terminal projection', () => {
         origin: 'local',
       };
       const firstId = await store.ensureOpen(input);
+      for (const changed of [
+        { ...input, scheduleRevision: 'another-revision' },
+        { ...input, scheduledFor: asInstant(2000) },
+        { ...input, becameDueAt: asInstant(2000) },
+      ]) {
+        await db.execute('DELETE FROM routine_local_occurrences');
+        expect(await store.ensureOpen(changed)).not.toBe(firstId);
+      }
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen(input)).toBe(firstId);
       expect(await store.ensureOpen(input)).toBe(firstId);
       // Independent devices derive the same business identity, without sharing runtime rows.
       await db.execute('DELETE FROM routine_local_occurrences');
