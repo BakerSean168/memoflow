@@ -1,3 +1,5 @@
+import type { ExecutionContext } from '@memoflow/transport-contracts';
+import type { RelationVisibilityChecker } from '@memoflow/agent-gateway';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -89,6 +91,7 @@ import type { NotificationInboxPort } from '@memoflow/notification';
 import type { ScheduleEventApplicationPort } from '@memoflow/schedule';
 import {
   createRelationNeighborsReader,
+  isRelationNodeVisible,
   registerReadTools,
   registerWriteTools,
   registerWorkflowGuides,
@@ -96,7 +99,10 @@ import {
   type ReadToolCall,
 } from '@memoflow/agent-gateway/server';
 import type { KnowledgeDocumentRefResolver, RelationService } from '@memoflow/relation';
-import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
+import {
+  BindGoalKnowledgeNoteReqSchema,
+  CreateRelationReqSchema,
+} from '@memoflow/relation-contracts';
 import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
 import type { SubjectRef } from '@memoflow/relation-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
@@ -141,7 +147,7 @@ export interface DesktopLocalAgentToolsDomains {
   readonly labels?: LabelReadPort;
   readonly agents?: AgentArchiveReadPort;
   readonly relations?: {
-    readonly service: Pick<RelationService, 'forward' | 'reverse'>;
+    readonly service: Pick<RelationService, 'forward' | 'reverse' | 'add' | 'removeExact'>;
     readonly knowledge?: KnowledgeDocumentRefResolver;
   };
   /** Canonical confirmed-note write port; absent means drafts are unavailable. */
@@ -323,6 +329,19 @@ export function createDesktopLocalAgentTools(
   };
   // Relation visibility reuses the same owner read ports as the tool surface,
   // so an edge is only returned when both ends are readable by this identity.
+  const relationVisibility: RelationVisibilityChecker = {
+    goal: async (id, cx, budget) => (await goalReadPort.getGoal(id, cx, budget)) !== null,
+    task: async (id, cx, budget) => (await taskReadPort.getTaskPlan(id, cx, budget)) !== null,
+    note: domains?.relations?.knowledge
+      ? async (id, identityId) => {
+          const documentId = KnowledgeDocumentIdSchema.safeParse(id);
+          if (!documentId.success) return false;
+          return (
+            (await domains.relations!.knowledge!.resolve(identityId, documentId.data)) !== null
+          );
+        }
+      : undefined,
+  };
   const relationReadPort = domains?.relations
     ? createRelationNeighborsReader({
         relations: {
@@ -331,20 +350,7 @@ export function createDesktopLocalAgentTools(
           reverse: (identityId, node) =>
             domains.relations!.service.reverse(identityId, node as SubjectRef),
         },
-        visibility: {
-          goal: async (id, cx, budget) => (await goalReadPort.getGoal(id, cx, budget)) !== null,
-          task: async (id, cx, budget) => (await taskReadPort.getTaskPlan(id, cx, budget)) !== null,
-          note: domains.relations.knowledge
-            ? async (id, identityId) => {
-                const documentId = KnowledgeDocumentIdSchema.safeParse(id);
-                if (!documentId.success) return false;
-                return (
-                  (await domains.relations!.knowledge!.resolve(identityId, documentId.data)) !==
-                  null
-                );
-              }
-            : undefined,
-        },
+        visibility: relationVisibility,
       })
     : undefined;
   const knowledgeDrafts = domains?.knowledgeNotes
@@ -1112,7 +1118,37 @@ export function createDesktopLocalAgentTools(
         goalWriteAllowed: context.writeScopes.includes('goals:write'),
         authorize: (tx) => context.authorize(scope, tx),
       });
+      const assertRelationVisible = async (raw: unknown, cx: ExecutionContext) => {
+        const input = CreateRelationReqSchema.parse(raw);
+        for (const node of [input.subject, input.object]) {
+          if (
+            node.type === 'external' ||
+            !(await isRelationNodeVisible(
+              { type: node.type === 'note' ? 'knowledge' : node.type, id: node.id } as Parameters<
+                typeof isRelationNodeVisible
+              >[0],
+              cx,
+              undefined,
+              relationVisibility,
+            ))
+          )
+            throw new GatewayReadError('FORBIDDEN');
+        }
+        return input;
+      };
       const writes: GatewayWritePort = {
+        ...(domains?.relations
+          ? {
+              relationCreate: async (raw, cx) =>
+                domains.relations!.service.add(cx.identityId, await assertRelationVisible(raw, cx)),
+              relationDelete: async (raw, cx) => ({
+                removed: await domains.relations!.service.removeExact(
+                  cx.identityId,
+                  await assertRelationVisible(raw, cx),
+                ),
+              }),
+            }
+          : {}),
         goalCreate(input, cx) {
           const parsed = GatewayGoalCreateSchema.parse(input);
           // The run's user message cannot change mid-run, so one check before the owner write is enough.
@@ -1545,7 +1581,7 @@ export function createDesktopLocalAgentTools(
           ...(scheduleReadPort ? ['schedules:read'] : []),
           ...(domains?.labels ? ['labels:read'] : []),
           ...(domains?.agents ? ['ai:read'] : []),
-          ...(relationReadPort ? ['relations:read'] : []),
+          ...(relationReadPort ? ['relations:read', 'relations:write'] : []),
         ],
         async (toolName, scope, work) => {
           try {

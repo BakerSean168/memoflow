@@ -26,6 +26,18 @@ export function registerWriteTools(
   call: ReadToolCall,
 ) {
   const d = writeToolDescriptors;
+  const relationCreate = writes.relationCreate;
+  const relationDelete = writes.relationDelete;
+  if (scopes.includes('relations:write')) {
+    if (relationCreate)
+      server.registerTool('relation_create', d.relation_create.definition, (input) =>
+        call('relation_create', 'relations:write', () => relationCreate(input, context, authority)),
+      );
+    if (relationDelete)
+      server.registerTool('relation_delete', d.relation_delete.definition, (input) =>
+        call('relation_delete', 'relations:write', () => relationDelete(input, context, authority)),
+      );
+  }
   const routineCreate = writes.routineCreate;
   const routineUpdate = writes.routineUpdate;
   const routineDelete = writes.routineDelete;
