@@ -39,8 +39,6 @@ import {
 } from '@memoflow/goal';
 import { createTaskReminderScheduledHandlerRegistration } from '@memoflow/task/schedule-execution';
 import { createTaskPowerSyncScheduleProjectionSource } from '@memoflow/task/schedule-projection';
-import { createRoutinePowerSyncScheduleProjectionSource } from '@memoflow/routine/schedule-projection/routine';
-import { createRoutinePowerSyncScheduleExecutionDeps } from '@memoflow/routine/schedule-execution/routine';
 import { createScheduleOrchestrationModule } from '@memoflow/schedule-orchestration';
 import { createGoalPowerSyncReminderFireHandler } from '@memoflow/goal/schedule-execution';
 import { createGoalPowerSyncScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
@@ -291,10 +289,20 @@ async function registerBusinessModules(
       'Reminder local Routine runtime requires an active or prepared profile identity',
     );
   }
+  // Slice 6 enables the local durable Routine path only for explicitly listed
+  // test accounts. Empty by default, so no real account is switched on by this
+  // build; the cloud Routine lane is already retired for every account.
+  const routineLocalAccountIds = new Set(
+    (process.env.MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
+  );
   const routineComposed = composeRoutine({
     db,
     identityId: profileIdentityId,
     notificationRequestedWriter: notificationComposed.requestedWriter,
+    durableLocalExecution: { enabled: routineLocalAccountIds.has(profileIdentityId) },
   });
   registerRoutineNotificationOwnerCommands(
     notificationComposed.ownerCommandRegistry,
@@ -380,9 +388,9 @@ async function registerBusinessModules(
   //    schedule 编排使用同一个 schedule-task 仓储，随后进行两阶段 schedule 组装。
   //    runtime controller 是桌面 lane 中 schedule 启停的唯一所有者（取代已退役的
   //    schedule runtime 包级全局）。
-  const routineScheduleExecutionDeps = createRoutinePowerSyncScheduleExecutionDeps(db, {
-    notificationRequestedWriter: notificationComposed.requestedWriter,
-  });
+  // Routine no longer takes a cloud Scheduler lane (routine-local slice 6):
+  // Desktop generates durable Routine reminders locally, never through
+  // Scheduler projection, repair or execution.
   const scheduleOrchestrationModule = createScheduleOrchestrationModule({
     scheduler: {
       invocationRepository: schedulerRepositorySet.scheduledInvocationRepository,
@@ -399,9 +407,6 @@ async function registerBusinessModules(
         settingElectronModule.userTimeContextPort,
       ),
     },
-    routineProjection: { source: createRoutinePowerSyncScheduleProjectionSource(db) },
-    routineOverrideStore: routineScheduleExecutionDeps.temporaryOverrideStore,
-    execution: { routineSource: routineScheduleExecutionDeps },
   });
   scheduleOrchestrationModule.handlerRegistry.register(
     createGoalPowerSyncReminderFireHandler(db, notificationComposed.requestedWriter),

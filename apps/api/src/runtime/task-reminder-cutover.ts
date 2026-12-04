@@ -1,9 +1,9 @@
 import type { Prisma, PrismaClient } from '@memoflow/database';
-import type { NotificationRequested } from '@memoflow/notification-contracts';
 import {
   NOTIFICATION_REQUESTED_MESSAGE_TYPE,
   NotificationRequestedSchema,
-} from '@memoflow/notification-contracts';
+  type NotificationRequested,
+} from '@memoflow/notification';
 import type { SchedulingPort } from '@memoflow/schedule-contracts';
 import {
   TASK_REMINDER_HANDLER_KEY,
@@ -113,7 +113,7 @@ export function createTaskReminderCloudFence(db: PrismaClient) {
           where: { id: envelope.occurrenceKey },
           select: { occurrenceId: true, identityId: true },
         });
-        if (terminal?.identityId !== envelope.identityId) return;
+        if (!terminal || terminal.identityId !== envelope.identityId) return;
         const eligible = await tx.$queryRaw<{ id: string }[]>`
           SELECT o.id FROM task_occurrences o JOIN task_plans p ON p.id = o.plan_id
           WHERE o.id = ${terminal.occurrenceId}

@@ -117,8 +117,6 @@ import { toGoalReference, toKeyResultReference } from '@memoflow/goal-contracts'
 import { TaskWorkspaceQueryService } from '@memoflow/task';
 import { GetTaskDashboardUseCase } from '@memoflow/task/analytics';
 import { createTaskPrismaScheduleProjectionSource } from '@memoflow/task/schedule-projection';
-import { createRoutinePrismaScheduleExecutionDeps } from '@memoflow/routine/schedule-execution';
-import { createRoutinePrismaScheduleProjectionSource } from '@memoflow/routine/schedule-projection';
 import { composeTask } from './runtime/compose-task';
 import { composeTaskWorkspaceApiModule } from './modules/task/task-workspace.module.js';
 import { composeRoutineApiModule } from './modules/routine/module.js';
@@ -306,7 +304,9 @@ async function bootstrap(): Promise<void> {
   // SchedulingPort; Calendar receives only the Scheduler lease coordinator.
   const calendarRepositorySet = createSchedulePrismaRepositories(prisma);
   const schedulerRepositorySet = createSchedulerPrismaRepositories(prisma);
-  const routineExecutionDeps = createRoutinePrismaScheduleExecutionDeps(prisma);
+  // Routine cloud generation is retired (routine-local slice 6): the cloud keeps
+  // storing definitions and completion facts but no longer projects, repairs,
+  // materializes or delivers Routine reminders. Task and Goal lanes are unchanged.
   const scheduleOrchestrationModule = createScheduleOrchestrationModule({
     scheduler: {
       invocationRepository: schedulerRepositorySet.scheduledInvocationRepository,
@@ -322,13 +322,6 @@ async function bootstrap(): Promise<void> {
         prisma,
         settingApiModule.userTimeContextPort,
       ),
-    },
-    routineProjection: {
-      source: createRoutinePrismaScheduleProjectionSource(prisma),
-    },
-    routineOverrideStore: routineExecutionDeps.temporaryOverrideStore,
-    execution: {
-      routineSource: routineExecutionDeps,
     },
   });
   scheduleOrchestrationModule.handlerRegistry.register(

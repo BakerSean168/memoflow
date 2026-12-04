@@ -34,7 +34,6 @@
  * 绝不静默决定默认能力列表。
  */
 
-import type { NotificationRequested } from '@memoflow/notification-contracts';
 import type { PrismaClient } from '@memoflow/database';
 import type { UserTimeContextPort } from '@memoflow/time';
 import {
@@ -45,6 +44,7 @@ import {
   type INotificationRepository,
   type NotificationOwnerCommandRegistry,
   type NotificationPortableCapability,
+  type NotificationRequested,
   type NotificationRequestedWriterPort,
   type NotificationInboxPort,
 } from '@memoflow/notification';

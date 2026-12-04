@@ -1,24 +1,13 @@
-import { type RoutineScheduleProjectionEventMap } from '@memoflow/routine-contracts';
 import type { GoalScheduleProjectionEventMap } from '@memoflow/goal/schedule-projection';
 import { GOAL_SCHEDULING_OWNER_TYPE } from '@memoflow/goal/schedule-projection';
 
-import { ROUTINE_SCHEDULING_OWNER_TYPE } from '@memoflow/routine/schedule-projection/routine';
 import type { TaskScheduleProjectionEventMap } from '@memoflow/task/schedule-projection';
 import { TASK_SCHEDULING_OWNER_TYPE } from '@memoflow/task/schedule-projection';
-import {
-  createTypedEventPublisher,
-  createTypedEventSubscriber,
-  eventBus,
-} from '@memoflow/utils/domain';
+import { createTypedEventSubscriber, eventBus } from '@memoflow/utils/domain';
 import {
   ScheduledHandlerRegistry,
   createScheduledInvocationSchedulingPort,
 } from '@memoflow/scheduler';
-import {
-  createRoutineElapsedScheduledHandler,
-  createRoutineScheduleExecutionSource,
-  createRoutineWallClockScheduledHandler,
-} from '@memoflow/routine/schedule-execution/routine';
 import type {
   CreateScheduleOrchestrationModuleOptions,
   ScheduleOrchestrationModule,
@@ -30,15 +19,16 @@ import {
 import { createCompositeRuntimeContribution } from '../runtime/composite-runtime';
 import { createGoalProjectionRuntime } from '../runtime/goal-projection-runtime';
 import { createProjectionRepairRuntime } from '../runtime/projection-repair-runtime';
-import { createRoutineProjectionRuntime } from '../runtime/routine-projection-runtime';
 import { createTaskProjectionRuntime } from '../runtime/task-projection-runtime';
-import { createRoutineOverrideChangedPublishingStore } from './routine-override-changing-store';
 
 /**
- * System scheduling composition after R4-2201C.
+ * System scheduling composition after routine-local slice 6.
  *
- * Legacy Reminder projection/execution is deliberately absent. Task,
- * Goal and canonical Routine are the only scheduled owner lanes.
+ * Legacy Reminder projection/execution is deliberately absent. Only Task and
+ * Goal keep a cloud Scheduler lane. Routine was retired from Scheduler
+ * projection, repair and execution: the cloud stores Routine definitions and
+ * completion facts but no longer schedules, materializes or delivers Routine
+ * reminders. Desktop generates those locally.
  */
 export function createScheduleOrchestrationModule(
   options: CreateScheduleOrchestrationModuleOptions,
@@ -94,65 +84,8 @@ export function createScheduleOrchestrationModule(
     }),
   ];
 
-  const routineProjection = options.routineProjection;
-  const routineSource = options.execution.routineSource;
-  if (routineProjection && routineSource) {
-    const routineCommittedPublisher =
-      createTypedEventPublisher<RoutineScheduleProjectionEventMap>(eventBus);
-    const routineExecutionSource = createRoutineScheduleExecutionSource({
-      ...routineSource,
-      publishOccurrenceCommitted: (event) => {
-        routineCommittedPublisher.send('routine:occurrence-committed', event);
-      },
-    });
-    handlerRegistry.register(
-      createRoutineWallClockScheduledHandler({ executionSource: routineExecutionSource }),
-    );
-    handlerRegistry.register(
-      createRoutineElapsedScheduledHandler({ executionSource: routineExecutionSource }),
-    );
-    incrementalRuntimes.push(
-      createRoutineProjectionRuntime({
-        source: routineProjection.source,
-        schedulingPort,
-        routineEvents: createTypedEventSubscriber<RoutineScheduleProjectionEventMap>(eventBus),
-      }),
-    );
-    repairLanes.push(
-      defineProjectionRepairLane<{ routineId: string; identityId: string }>({
-        source: 'routine',
-        enumerate: () => routineProjection.source.listRoutineRefs(),
-        describe: (ref) => `${ref.identityId}/${ref.routineId}`,
-        repair: async (ref) => {
-          const plan = await routineProjection.source.buildRoutinePlan(
-            ref.routineId,
-            ref.identityId,
-          );
-          return schedulingPort.reconcile(plan.owner, plan.desired);
-        },
-        buildOwner: (ref) =>
-          routineProjection.source.buildRoutineOwner(ref.routineId, ref.identityId),
-        listSchedulerOwners: () =>
-          invocationRepository.listOwnersByType(ROUTINE_SCHEDULING_OWNER_TYPE),
-        removeOwner: (owner) => schedulingPort.removeOwner(owner),
-        describeOwner: (owner) => `${owner.identityId}/${owner.id}`,
-      }),
-    );
-  }
-
   const projectionRepairRuntime = createProjectionRepairRuntime(repairLanes);
   const runtimeContributions = [...incrementalRuntimes, projectionRepairRuntime];
-
-  const routineOverridePublisher =
-    createTypedEventPublisher<RoutineScheduleProjectionEventMap>(eventBus);
-  const routineOverrideStore = options.routineOverrideStore
-    ? createRoutineOverrideChangedPublishingStore({
-        store: options.routineOverrideStore,
-        publish: (event) => {
-          routineOverridePublisher.send('routine:override-changed', event);
-        },
-      })
-    : undefined;
 
   return {
     projectionRuntime: createCompositeRuntimeContribution(runtimeContributions),
@@ -160,6 +93,5 @@ export function createScheduleOrchestrationModule(
     projectionRepairMetrics: projectionRepairRuntime.metrics,
     schedulingPort,
     handlerRegistry,
-    ...(routineOverrideStore ? { routineOverrideStore } : {}),
   };
 }

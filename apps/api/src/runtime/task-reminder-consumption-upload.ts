@@ -1,5 +1,5 @@
 import type { Prisma } from '@memoflow/database';
-import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type { NotificationRequestedWriterPort } from '@memoflow/notification';
 import { buildTaskReminderNotificationRequest } from '@memoflow/task/schedule-execution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import { z } from 'zod';
