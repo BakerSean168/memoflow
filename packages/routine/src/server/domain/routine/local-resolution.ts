@@ -21,7 +21,8 @@ export function reduceRoutineLocalResolution(
       (rank[fact.state] === rank[winner.state] &&
         (fact.actedAt < winner.actedAt ||
           (fact.actedAt === winner.actedAt && fact.factId < winner.factId)))
-    ) winner = fact;
+    )
+      winner = fact;
   }
   return winner;
 }
