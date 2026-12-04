@@ -1116,9 +1116,11 @@ export function createDesktopLocalAgentTools(
         goalCreate(input, cx) {
           const parsed = GatewayGoalCreateSchema.parse(input);
           // The run's user message cannot change mid-run, so one check before the owner write is enough.
-          assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(parsed.goal));
+          if (context.origin === 'run') {
+            assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(parsed.goal));
+          }
           // With the visible form available, a hidden write would leave the user nothing to review operations.
-          if (panels) assertGoalDirectWriteAllowed(context.goalIntent);
+          if (context.origin === 'run' && panels) assertGoalDirectWriteAllowed(context.goalIntent);
           return goalWrites.create(parsed, cx, mutationAuthority('goals:write'));
         },
         goalUpdate(input, cx) {

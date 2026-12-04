@@ -1,3 +1,5 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import { registerGoalPlanTools } from './register-goal-plan-tools';
 import { describe, expect, it, vi } from 'vitest';
 import { GatewayGoalPlanApplySchema, validateGoalPlan } from '../contracts/goal-plan';
 import { GatewayReadError, type GatewayWritePort } from '../ports';
@@ -270,3 +272,51 @@ it.each(['UNAVAILABLE', 'OPERATION_IN_PROGRESS'] as const)(
     expect(f.taskCreate).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each(['GOAL_PANEL_REQUIRED', 'GOAL_PANEL_REQUIRED: ' + 'private secret '.repeat(100)])(
+  'bounds and redacts nested failure diagnostics (%s)',
+  async (message) => {
+    const f = fixture();
+    const call = f.options.call;
+    f.options.call = async (name, scope, work) =>
+      name === 'goal_key_result_create'
+        ? { isError: true, content: [{ type: 'text', text: message }] }
+        : call(name, scope, work);
+    const result = await applyGoalPlan(input(), f.options);
+    expect(result.failures[0]).toMatchObject({
+      code: 'GOAL_PANEL_REQUIRED',
+      message: message === 'GOAL_PANEL_REQUIRED' ? message : 'GOAL_PANEL_REQUIRED: [redacted]',
+    });
+    expect(result.failures[0]!.message!.length).toBeLessThanOrEqual(240);
+    expect(JSON.stringify(result)).not.toContain('private secret');
+    expect(f.goalCreate).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  {
+    scopes: undefined,
+    valid: true,
+    executable: false,
+    missing: ['WRITE_PORT_UNAVAILABLE', 'goals:write', 'tasks:write'],
+  },
+  { scopes: ['tasks:write'], valid: true, executable: false, missing: ['goals:write'] },
+  { scopes: ['goals:write'], valid: true, executable: false, missing: ['tasks:write'] },
+  { scopes: ['goals:write', 'tasks:write'], valid: true, executable: true, missing: [] },
+  { scopes: ['goals:write', 'tasks:write'], valid: false, executable: false, missing: [] },
+])('reports validate apply prerequisites: %j', ({ scopes, valid, executable, missing }) => {
+  const f = fixture();
+  const handlers = new Map<string, (input: any) => any>();
+  const server = {
+    registerTool: (name: string, _definition: unknown, handler: any) => handlers.set(name, handler),
+  };
+  f.options.authority = { ...f.options.authority, scopes: scopes ?? [] };
+  registerGoalPlanTools(server as unknown as McpServer, scopes ? f.options : undefined);
+  const plan = input().plan;
+  if (!valid) plan.tasks[0]!.keyResultRef = 'kr:missing';
+  const result = handlers.get('goal_plan_validate')!({ plan }).structuredContent;
+  expect(result.valid).toBe(valid);
+  expect(result.apply.executable).toBe(executable);
+  expect(result.apply.prerequisites.slice(0, -1)).toEqual(missing);
+  expect(f.goalCreate).not.toHaveBeenCalled();
+});
