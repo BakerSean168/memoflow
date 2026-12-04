@@ -375,6 +375,9 @@ type RoutineDeleteWriteReceipt = RoutineAgentDeleteReceipt & { replayed?: boolea
 type RoutineOverrideWriteReceipt = RoutineAgentOverrideReceipt & { replayed?: boolean };
 /** Only owner application operations cross this boundary; never repositories. */
 export interface GatewayWritePort {
+  knowledgeEnsureIdentity?: WriteCall<import('@memoflow/relation-contracts').SubjectRef>;
+  relationCreate?: WriteCall<import('@memoflow/relation-contracts').RelationDTO>;
+  relationDelete?: WriteCall<{ removed: boolean }>;
   routineCreate?: WriteCall<RoutineWriteReceipt>;
   routineUpdate?: WriteCall<RoutineUpdateWriteReceipt>;
   routineDelete?: WriteCall<RoutineDeleteWriteReceipt>;

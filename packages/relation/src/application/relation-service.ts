@@ -12,6 +12,7 @@ export class RelationService {
   constructor(private readonly repository: RelationRepository) {}
 
   add(identityId: string, request: CreateRelationReq): Promise<RelationDTO> {
+    assertNoteIdentity(request);
     const input = CreateRelationReqSchema.parse(request);
     return this.repository.add({ identityId, ...input });
   }
@@ -22,6 +23,7 @@ export class RelationService {
   }
 
   async removeExact(identityId: string, request: CreateRelationReq): Promise<boolean> {
+    assertNoteIdentity(request);
     const input = CreateRelationReqSchema.parse(request);
     return this.repository.deleteExact({ identityId, ...input });
   }
@@ -36,5 +38,15 @@ export class RelationService {
 
   async reverse(identityId: string, object: SubjectRef): Promise<RelationDTO[]> {
     return this.repository.findByObject(identityId, SubjectRefSchema.parse(object));
+  }
+}
+
+function assertNoteIdentity(request: CreateRelationReq): void {
+  for (const node of [request.subject, request.object]) {
+    if (node?.type === 'note' && !node.id) {
+      throw Object.assign(new Error('Adopt the note identity before creating a relation.'), {
+        code: 'KNOWLEDGE_DOCUMENT_ID_REQUIRED',
+      });
+    }
   }
 }

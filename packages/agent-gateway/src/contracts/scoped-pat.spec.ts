@@ -169,6 +169,6 @@ describe('scoped PAT lifetime contract (#970)', () => {
     ).toBe(false);
     expect(
       CreateScopedPatSchema.safeParse({ name: 'agent', scopes: ['relations:write'] }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 });

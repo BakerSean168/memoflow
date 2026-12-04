@@ -1,3 +1,4 @@
+import { RelationDTOSchema } from '@memoflow/relation-contracts';
 import { createHash } from 'node:crypto';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
@@ -25,7 +26,7 @@ class GoalPlanStepError extends Error {
   }
 }
 
-type StepTool = 'goal_create' | 'goal_key_result_create' | 'task_plan_create';
+type StepTool = 'goal_create' | 'goal_key_result_create' | 'task_plan_create' | 'relation_create';
 export interface GoalPlanApplyOptions {
   writes: GatewayWritePort;
   context: ExecutionContext;
@@ -98,7 +99,11 @@ export async function applyGoalPlan(
     let nestedFailure: GoalPlanStepError | undefined;
     const response = await call(
       tool,
-      tool === 'task_plan_create' ? 'tasks:write' : 'goals:write',
+      tool === 'relation_create'
+        ? 'relations:write'
+        : tool === 'task_plan_create'
+          ? 'tasks:write'
+          : 'goals:write',
       async () => {
         try {
           return await work();
@@ -121,7 +126,9 @@ export async function applyGoalPlan(
   // Validate the whole request and all required grants before the first owner write.
   if (
     !authority.scopes.includes('goals:write') ||
-    (tasks.length && !authority.scopes.includes('tasks:write'))
+    (tasks.length && !authority.scopes.includes('tasks:write')) ||
+    (plan.relations.length &&
+      (!authority.scopes.includes('relations:write') || !writes.relationCreate))
   )
     return fail('goal', plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create', {
       code: 'INSUFFICIENT_SCOPE',
@@ -221,6 +228,34 @@ export async function applyGoalPlan(
       if (task.keyResultRef) result.referenceMap[task.keyResultRef] = keyResultId!;
     } catch (error) {
       return fail(task.ref, 'task_plan_create', error);
+    }
+  }
+  for (const [index, relation] of plan.relations.entries()) {
+    const ref = `relation:${index}`;
+    try {
+      const subject =
+        relation.fromRef === 'goal'
+          ? { type: 'goal', id: goalId }
+          : { type: 'task', id: result.referenceMap[relation.fromRef] };
+      const object =
+        'candidate' in relation.to
+          ? await step('relation_create', async () => {
+              if (!writes.knowledgeEnsureIdentity) throw new GoalPlanStepError('UNAVAILABLE');
+              return writes.knowledgeEnsureIdentity(relation.to, context, authority);
+            })
+          : relation.to;
+      const receipt = await step('relation_create', async () =>
+        RelationDTOSchema.parse(
+          await writes.relationCreate!(
+            { subject, relationType: relation.type, object },
+            context,
+            authority,
+          ),
+        ),
+      );
+      result.receipts.push({ ref, tool: 'relation_create', receipt });
+    } catch (error) {
+      return fail(ref, 'relation_create', error);
     }
   }
   return GatewayGoalPlanResultSchema.parse(result);

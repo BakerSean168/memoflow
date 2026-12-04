@@ -1,7 +1,7 @@
 import type { GatewayToolCheckpoint } from '../ports';
 import { describe, expect, it, vi } from 'vitest';
 import type { GatewayWriteAuthority } from '../ports';
-import { GatewayPermissionDeniedError } from '../ports';
+import { GatewayPermissionDeniedError, GatewayReadError } from '../ports';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { createReadGateway } from './read-gateway';
 
@@ -1965,3 +1965,93 @@ describe('Schedule hosted write capability', () => {
     expect(writer.scheduleUpdate).not.toHaveBeenCalled();
   });
 });
+
+it.each(['relation_create', 'relation_delete'] as const)(
+  'preserves Owner identity errors through the %s MCP boundary',
+  async (tool) => {
+    const f = fixture();
+    f.authenticate.mockResolvedValue({
+      identityId: 'owner-a',
+      credentialId: 'pat-a',
+      credentialType: 'pat',
+      scopes: ['relations:write'],
+    });
+    const write = async (
+      _input: unknown,
+      _context: ExecutionContext,
+      authority: GatewayWriteAuthority,
+    ) => {
+      await authority.authorize();
+      throw new GatewayReadError('KNOWLEDGE_DOCUMENT_ID_REQUIRED');
+    };
+    const gateway = createReadGateway({
+      ...f.options,
+      writes: {
+        relationCreate: write,
+        relationDelete: write,
+      } as unknown as import('../ports').GatewayWritePort,
+    });
+    const response = await gateway.fetch(
+      request(
+        'tools/call',
+        {
+          subject: { type: 'goal', id: 'GoalId_00000000-0000-4000-8000-000000000001' },
+          relationType: 'related',
+          object: { type: 'note', id: 'kdoc_550e8400-e29b-41d4-a716-446655440090' },
+        },
+        tool,
+      ),
+      context,
+    );
+    expect(await response.text()).toContain('KNOWLEDGE_DOCUMENT_ID_REQUIRED');
+  },
+);
+
+it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
+  'preserves relation failure %s in goal_plan_apply over MCP',
+  async (code) => {
+    const f = fixture();
+    f.authenticate.mockResolvedValue({
+      identityId: 'owner-a',
+      credentialId: 'pat-a',
+      credentialType: 'pat',
+      scopes: ['goals:write', 'relations:write'],
+    });
+    const gateway = createReadGateway({
+      ...f.options,
+      writes: {
+        relationCreate: async () => {
+          throw new GatewayReadError(code);
+        },
+      } as unknown as import('../ports').GatewayWritePort,
+    });
+    const response = await gateway.fetch(
+      request(
+        'tools/call',
+        {
+          idempotencyKey: 'relation-error-plan',
+          plan: {
+            target: {
+              mode: 'existing',
+              goalId: 'GoalId_00000000-0000-4000-8000-000000000001',
+              expectedVersion: 1,
+            },
+            relations: [
+              {
+                fromRef: 'goal',
+                type: 'related',
+                to: { type: 'note', id: 'kdoc_550e8400-e29b-41d4-a716-446655440090' },
+              },
+            ],
+          },
+        },
+        'goal_plan_apply',
+      ),
+      context,
+    );
+    expect((await response.json()).result).toMatchObject({
+      isError: true,
+      structuredContent: { status: 'failed', failures: [{ ref: 'relation:0', code }] },
+    });
+  },
+);

@@ -1,3 +1,10 @@
+import { KnowledgeDocumentIdWireSchema } from '@memoflow/repository-contracts';
+import {
+  GoalKnowledgeNoteCandidateSchema,
+  RelationDTOSchema,
+  RelationTypeSchema,
+  SubjectRefSchema,
+} from '@memoflow/relation-contracts';
 import { z } from 'zod';
 import { KeyResultClientDTOSchema } from '@memoflow/goal-contracts';
 import { TaskGoalProgressRuleSchema } from '@memoflow/task-contracts';
@@ -57,6 +64,27 @@ export const GatewayGoalPlanSchema = z
       )
       .max(50)
       .default([]),
+    relations: z
+      .array(
+        z
+          .object({
+            fromRef: z.string(),
+            type: RelationTypeSchema,
+            to: z.union([
+              SubjectRefSchema,
+              z
+                .object({
+                  candidate: GoalKnowledgeNoteCandidateSchema.extend({
+                    documentId: KnowledgeDocumentIdWireSchema.optional(),
+                  }),
+                })
+                .strict(),
+            ]),
+          })
+          .strict(),
+      )
+      .max(50)
+      .default([]),
     tasks: z
       .array(
         z
@@ -95,12 +123,25 @@ export const GatewayGoalPlanSchema = z
         path: ['existingKeyResults'],
         message: 'Existing Key Results can only belong to an existing Goal target.',
       });
-    if (value.target.mode === 'existing' && !value.keyResults.length && !value.tasks.length)
+    if (
+      value.target.mode === 'existing' &&
+      !value.keyResults.length &&
+      !value.tasks.length &&
+      !value.relations.length
+    )
       ctx.addIssue({
         code: 'custom',
         path: ['target'],
         message: 'An existing Goal plan must add a KR or Task.',
       });
+    value.relations.forEach((relation, index) => {
+      if (relation.fromRef !== 'goal' && !value.tasks.some((task) => task.ref === relation.fromRef))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['relations', index, 'fromRef'],
+          message: 'Unknown Goal or Task ref.',
+        });
+    });
     value.tasks.forEach((task, index) => {
       if (task.keyResultRef && !refs.has(task.keyResultRef))
         ctx.addIssue({
@@ -138,14 +179,24 @@ export const GatewayGoalPlanResultSchema = z.object({
   receipts: z.array(
     z.object({
       ref: z.string(),
-      tool: z.enum(['goal_create', 'goal_key_result_create', 'task_plan_create']),
-      receipt: z.union([GatewayGoalReceiptSchema, GatewayTaskReceiptSchema]),
+      tool: z.enum([
+        'goal_create',
+        'goal_key_result_create',
+        'task_plan_create',
+        'relation_create',
+      ]),
+      receipt: z.union([GatewayGoalReceiptSchema, GatewayTaskReceiptSchema, RelationDTOSchema]),
     }),
   ),
   failures: z.array(
     z.object({
       ref: z.string(),
-      tool: z.enum(['goal_create', 'goal_key_result_create', 'task_plan_create']),
+      tool: z.enum([
+        'goal_create',
+        'goal_key_result_create',
+        'task_plan_create',
+        'relation_create',
+      ]),
       code: z.string(),
       message: z.string().max(240).optional(),
       retryable: z.boolean(),

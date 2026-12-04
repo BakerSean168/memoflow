@@ -77,6 +77,7 @@ export const CreateScopedPatSchema = z.strictObject({
         'schedules:write',
         'labels:read',
         'relations:read',
+        'relations:write',
       ]),
     )
     .min(1)
@@ -111,6 +112,7 @@ export const ScopedPatSummarySchema = z.object({
       'schedules:write',
       'labels:read',
       'relations:read',
+      'relations:write',
     ]),
   ),
   /** Last successful use, throttled on the write side; null until the token is first used. */
@@ -134,6 +136,7 @@ export const ExternalAgentScopeSchema = z.enum([
   'schedules:read',
   'labels:read',
   'relations:read',
+  'relations:write',
   'ai:read',
   'goals:write',
   'tasks:write',

@@ -70,7 +70,7 @@ export interface ComposeAIElectronDependencies {
   readonly goalKnowledgeService: Pick<GoalKnowledgeService, 'link'>;
   readonly knowledgeDocumentRefResolver: KnowledgeDocumentRefResolver;
   readonly labelService: LabelService;
-  readonly relationService: Pick<RelationService, 'forward' | 'reverse'>;
+  readonly relationService: Pick<RelationService, 'forward' | 'reverse' | 'add' | 'removeExact'>;
   readonly routineCommandPort: RoutineCoachCommandPort;
   /** Schedule-owned Calendar Event read seam for Planner projections. */
   readonly scheduleEventApi: ScheduleEventApplicationPort;

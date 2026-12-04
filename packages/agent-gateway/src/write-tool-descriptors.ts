@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { CreateRelationReqSchema, RelationDTOSchema } from '@memoflow/relation-contracts';
 import {
   GatewayRoutineCreateSchema,
   GatewayRoutineDeleteSchema,
@@ -41,6 +43,22 @@ function definition<I, O>(description: string, inputSchema: I, outputSchema: O) 
   return { description, inputSchema, outputSchema, annotations };
 }
 export const writeToolDescriptors = {
+  relation_create: {
+    requiredScope: 'relations:write',
+    definition: definition(
+      'Link two visible entities. Notes require an adopted document identity.',
+      CreateRelationReqSchema,
+      RelationDTOSchema,
+    ),
+  },
+  relation_delete: {
+    requiredScope: 'relations:write',
+    definition: definition(
+      'Remove an exact relation between two visible entities.',
+      CreateRelationReqSchema,
+      z.object({ removed: z.boolean() }),
+    ),
+  },
   routine_create: {
     requiredScope: 'routines:write',
     definition: definition(

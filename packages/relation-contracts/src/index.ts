@@ -6,6 +6,7 @@ import { brandedId } from '@memoflow/shared-primitives/zod-extensions';
 import type { Result } from '@memoflow/transport-contracts/result';
 import {
   KnowledgeDocumentIdSchema,
+  KnowledgeDocumentIdWireSchema,
   KnowledgeDocumentRefSchema,
   KnowledgeNoteBindingCandidateSchema,
   type KnowledgeDocumentRef,
@@ -31,7 +32,12 @@ export const ExternalSubjectRefSchema = z
   .strict();
 
 export const SubjectRefSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('note'), id: KnowledgeDocumentIdSchema }).strict(),
+  z
+    .object({
+      type: z.literal('note'),
+      id: KnowledgeDocumentIdWireSchema as unknown as z.ZodType<KnowledgeDocumentId>,
+    })
+    .strict(),
   z.object({ type: z.literal('goal'), id: brandedId<GoalId>() }).strict(),
   z.object({ type: z.literal('task'), id: brandedId<TaskPlanId>() }).strict(),
   z.object({ type: z.literal('habit'), id: GenericUuidOrPrefixedIdSchema }).strict(),

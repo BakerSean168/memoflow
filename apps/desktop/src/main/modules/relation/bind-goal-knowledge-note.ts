@@ -62,6 +62,48 @@ export class BindGoalKnowledgeNoteService {
 
   constructor(private readonly deps: BindGoalKnowledgeNoteDeps) {}
 
+  /** Establish only the document-carried identity; never creates a relation. */
+  async ensureIdentity(candidate: BindGoalKnowledgeNoteReq['candidate']) {
+    const snapshot = await this.deps.vault.getBinding();
+    if (!snapshot) {
+      throw new BindGoalKnowledgeNoteError('NOT_FOUND', 'No local Vault is selected');
+    }
+    if (snapshot.binding.id !== candidate.bindingId) {
+      throw new BindGoalKnowledgeNoteError(
+        'CONFLICT',
+        'The note candidate belongs to another Vault binding',
+      );
+    }
+
+    // Identity failures surface as-is (conflict / forbidden / validation) and
+    // never reach the relation write.
+    const identity = await this.deps.vault.ensureStableDocumentIdentity({
+      bindingId: candidate.bindingId,
+      relativePath: candidate.relativePath,
+      expectedContentHash: candidate.contentHash,
+    });
+    if (candidate.documentId && candidate.documentId !== identity.documentId) {
+      throw new BindGoalKnowledgeNoteError(
+        'CONFLICT',
+        'The note now carries a different stable identity',
+      );
+    }
+
+    const match = await this.deps.vault.findNoteById(identity.documentId as KnowledgeDocumentId);
+    if (!match || match.binding.id !== snapshot.binding.id) {
+      throw new BindGoalKnowledgeNoteError(
+        'CONFLICT',
+        'The stable note identity could not be resolved in the active Vault',
+      );
+    }
+    const knowledgeDocument: KnowledgeDocumentRef = KnowledgeDocumentRefSchema.parse({
+      knowledgeSpaceId: match.binding.knowledgeSpaceId,
+      documentId: identity.documentId,
+    });
+
+    return { identity, knowledgeDocument };
+  }
+
   async bind(
     identityId: string,
     request: BindGoalKnowledgeNoteReq,
@@ -91,42 +133,7 @@ export class BindGoalKnowledgeNoteService {
       );
     }
 
-    const snapshot = await this.deps.vault.getBinding();
-    if (!snapshot) {
-      throw new BindGoalKnowledgeNoteError('NOT_FOUND', 'No local Vault is selected');
-    }
-    if (snapshot.binding.id !== request.candidate.bindingId) {
-      throw new BindGoalKnowledgeNoteError(
-        'CONFLICT',
-        'The note candidate belongs to another Vault binding',
-      );
-    }
-
-    // Identity failures surface as-is (conflict / forbidden / validation) and
-    // never reach the relation write.
-    const identity = await this.deps.vault.ensureStableDocumentIdentity({
-      bindingId: request.candidate.bindingId,
-      relativePath: request.candidate.relativePath,
-      expectedContentHash: request.candidate.contentHash,
-    });
-    if (request.candidate.documentId && request.candidate.documentId !== identity.documentId) {
-      throw new BindGoalKnowledgeNoteError(
-        'CONFLICT',
-        'The note now carries a different stable identity',
-      );
-    }
-
-    const match = await this.deps.vault.findNoteById(identity.documentId as KnowledgeDocumentId);
-    if (!match || match.binding.id !== snapshot.binding.id) {
-      throw new BindGoalKnowledgeNoteError(
-        'CONFLICT',
-        'The stable note identity could not be resolved in the active Vault',
-      );
-    }
-    const knowledgeDocument: KnowledgeDocumentRef = KnowledgeDocumentRefSchema.parse({
-      knowledgeSpaceId: match.binding.knowledgeSpaceId,
-      documentId: identity.documentId,
-    });
+    const { identity, knowledgeDocument } = await this.ensureIdentity(request.candidate);
 
     let relationId: string | null = null;
     let retryable = true;

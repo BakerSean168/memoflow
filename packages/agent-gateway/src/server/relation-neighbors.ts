@@ -1,3 +1,5 @@
+import { CreateRelationReqSchema } from '@memoflow/relation-contracts';
+import { GatewayReadError } from '../ports';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { ExternalRelationNeighbor, RelationNodeRef } from '../contracts';
 import type {
@@ -46,7 +48,7 @@ function normalizeNodeType(type: string): string {
   return type === 'knowledge' ? 'note' : type;
 }
 
-async function isNodeVisible(
+export async function isRelationNodeVisible(
   node: RelationNodeRef,
   context: ExecutionContext,
   budget: GatewayReadBudget | undefined,
@@ -81,7 +83,12 @@ export function createRelationNeighborsReader(
       budget?: GatewayReadBudget,
     ): Promise<RelationNeighborsPage> {
       // 1. Check source node visibility.
-      const isSourceVisible = await isNodeVisible(query.node, context, budget, options.visibility);
+      const isSourceVisible = await isRelationNodeVisible(
+        query.node,
+        context,
+        budget,
+        options.visibility,
+      );
       if (!isSourceVisible) return { items: [], hasMore: false };
 
       // 2. Fetch candidate edges from both directions.
@@ -149,7 +156,8 @@ export function createRelationNeighborsReader(
               : (edge.target.type as RelationNodeRef['type']),
           id: edge.target.id,
         };
-        if (!(await isNodeVisible(targetNodeRef, context, budget, options.visibility))) continue;
+        if (!(await isRelationNodeVisible(targetNodeRef, context, budget, options.visibility)))
+          continue;
         visible.push({
           relationId: edge.relation.id,
           relationType: edge.relation.relationType as ExternalRelationNeighbor['relationType'],
@@ -169,4 +177,27 @@ export function createRelationNeighborsReader(
       };
     },
   };
+}
+
+export async function assertRelationWriteVisible(
+  raw: unknown,
+  cx: ExecutionContext,
+  relationVisibility: RelationVisibilityChecker,
+) {
+  const input = CreateRelationReqSchema.parse(raw);
+  for (const node of [input.subject, input.object]) {
+    if (
+      node.type === 'external' ||
+      !(await isRelationNodeVisible(
+        { type: node.type === 'note' ? 'knowledge' : node.type, id: node.id } as Parameters<
+          typeof isRelationNodeVisible
+        >[0],
+        cx,
+        undefined,
+        relationVisibility,
+      ))
+    )
+      throw new GatewayReadError('FORBIDDEN');
+  }
+  return input;
 }

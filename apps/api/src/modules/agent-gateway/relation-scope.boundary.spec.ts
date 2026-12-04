@@ -14,7 +14,7 @@ const requestContext = {
 
 /**
  * In-memory PAT table keeps the real Cloud Auth service in the loop: issuance
- * validates the contract enum (relations:read plus the eleven-scope ceiling) and
+ * validates the contract enum (relations:read plus the twelve-scope ceiling) and
  * authentication enforces the scope allowlist, so neither side of the boundary
  * is bypassed by a mocked credential.
  */
@@ -163,9 +163,9 @@ describe('PAT scope → hosted relation tools boundary (#994)', () => {
     expect(f.audit).toHaveBeenCalledWith(expect.objectContaining({ scopeDecision: 'denied' }));
   });
 
-  it('accepts the eleven-scope ceiling including relations:read and rejects an unknown scope', async () => {
+  it('accepts the twelve-scope ceiling including relations:read and rejects an unknown scope', async () => {
     const service = pats();
-    const eleven = [
+    const twelve = [
       'goals:read',
       'tasks:read',
       'goals:write',
@@ -177,18 +177,19 @@ describe('PAT scope → hosted relation tools boundary (#994)', () => {
       'notifications:write',
       'labels:read',
       'relations:read',
+      'relations:write',
     ];
     const issued = await service.create('7d7fac4d-bb56-4d0a-af29-5b84ff344a37', {
-      name: 'eleven scope',
+      name: 'twelve scope',
       expiresInDays: 90,
-      scopes: eleven,
+      scopes: twelve,
     });
-    expect(issued.scopes).toEqual(eleven);
+    expect(issued.scopes).toEqual(twelve);
     await expect(
       service.create('8e8ab15e-cc67-4e1b-b03a-6c9500555b48', {
         name: 'relation writer',
         expiresInDays: 90,
-        scopes: ['relations:write'],
+        scopes: ['relations:unknown'],
       }),
     ).rejects.toThrow();
   });
