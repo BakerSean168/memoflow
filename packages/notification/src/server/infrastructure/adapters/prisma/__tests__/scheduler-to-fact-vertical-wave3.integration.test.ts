@@ -185,6 +185,14 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     repo: ReturnType<typeof createSchedulerPrismaRepositories>['scheduledInvocationRepository'],
     registry: ScheduledHandlerRegistry,
   ) {
+    return drainCanonicalInvocationToStatus(repo, registry, 'succeeded');
+  }
+
+  async function drainCanonicalInvocationToStatus(
+    repo: ReturnType<typeof createSchedulerPrismaRepositories>['scheduledInvocationRepository'],
+    registry: ScheduledHandlerRegistry,
+    expectedStatus: 'succeeded' | 'dead_letter',
+  ) {
     const timer = new FakeTimer(Date.now());
     const due = await repo.findDue(timer.now());
     expect(due).toHaveLength(1);
@@ -202,13 +210,13 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
       const persisted = await repo.findById(invocation.id);
-      if (persisted?.status === 'succeeded') break;
+      if (persisted?.status === expectedStatus) break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     queue.stop();
 
     const persisted = await repo.findById(invocation.id);
-    expect(persisted?.status).toBe('succeeded');
+    expect(persisted?.status).toBe(expectedStatus);
     return prisma.invocationAttempt.findFirstOrThrow({
       where: { invocationId: invocation.id },
       orderBy: { attemptNumber: 'desc' },
@@ -488,6 +496,66 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     ).scheduledInvocationRepository.listOwnersByType(ROUTINE_SCHEDULING_OWNER_TYPE);
     expect(routineOwners).toEqual([]);
     expect(module.projectionRepairMetrics.snapshot().routine.repaired).toBe(0);
+  });
+
+  it('H: retires an in-flight Routine invocation at cutover without a fact or notification', async () => {
+    await seedRoutineDefinition();
+    const routineId = FIXTURE_F.routineId;
+    const owner: SchedulingOwner = {
+      identityId,
+      type: ROUTINE_SCHEDULING_OWNER_TYPE,
+      id: routineId,
+    };
+    const occurrenceKey = `routine:${routineId}:oc:${FIXTURE_F.firstOccurrenceAt}`;
+    const intent = buildRoutineWallClockIntentFixture({
+      identityId,
+      routineId,
+      occurrenceKey,
+      scheduledFor: FIXTURE_F.firstOccurrenceAt,
+    });
+    const repo = await reconcileOwner(owner, [intent]);
+
+    // A cloud worker claimed the Routine invocation just before the account
+    // switched; its lease then expired while the generation lane was retired.
+    const [pending] = await repo.findByOwner(owner);
+    const claim = await repo.claimAndStart({
+      invocationId: pending!.id,
+      identityId,
+      claimToken: 'cutover-claim',
+      claimExpiresAt: Date.now() - 1,
+      now: Date.now(),
+      workerId: 'retired-cloud-worker',
+    });
+    expect(claim).not.toBeNull();
+    expect(await repo.recoverExpiredClaims(Date.now())).toBeGreaterThan(0);
+
+    const module = createScheduleOrchestrationModule({
+      scheduler: {
+        invocationRepository:
+          createSchedulerPrismaRepositories(prisma).scheduledInvocationRepository,
+      },
+      taskProjection: {
+        source: createTaskPrismaScheduleProjectionSource(prisma, TEST_USER_TIME_CONTEXT_PORT),
+      },
+      goalProjection: {
+        source: createGoalPrismaScheduleProjectionSource(prisma, TEST_USER_TIME_CONTEXT_PORT),
+      },
+    });
+
+    const attempt = await drainCanonicalInvocationToStatus(
+      repo,
+      module.handlerRegistry,
+      'dead_letter',
+    );
+    expect(attempt.failureCode).toBe('UNKNOWN_HANDLER');
+    expect(attempt.outcome).toBe('permanent_failure');
+
+    // The retired lane produced neither business context nor a delivery intent.
+    expect(await prisma.routineOccurrence.count()).toBe(0);
+    expect(
+      await prisma.outboxMessage.count({ where: { messageType: 'notification.requested' } }),
+    ).toBe(0);
+    expect(await prisma.notification.count({ where: { identityId } })).toBe(0);
   });
 });
 
