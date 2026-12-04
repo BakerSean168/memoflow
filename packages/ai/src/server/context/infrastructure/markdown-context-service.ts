@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { mkdirSync, promises as fs } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createClient, type Client } from '@libsql/client';
@@ -36,11 +36,12 @@ export class MarkdownContextService implements PlatformContextService {
     indexUrl: string,
   ) {
     this.root = resolve(root);
+    // libsql opens local files synchronously; fresh Profile roots must exist first.
+    mkdirSync(this.root, { recursive: true });
     this.db = createClient({ url: indexUrl });
     this.ready = this.initialize();
   }
   private async initialize() {
-    await fs.mkdir(this.root, { recursive: true });
     for (let path = this.root; ; path = dirname(path)) {
       if ((await fs.lstat(path)).isSymbolicLink()) throw new Error('INVALID_PATH');
       if (dirname(path) === path) break;
