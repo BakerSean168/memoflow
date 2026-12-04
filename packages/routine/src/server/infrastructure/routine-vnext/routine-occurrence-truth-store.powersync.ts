@@ -273,10 +273,11 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     ) {
       throw new Error('Routine local interaction partition mismatch');
     }
-    await new PowerSyncRoutineLocalStore(tx).projectPersistedInteractions(
-      this.localPartition,
-      input.occurrenceKey,
-    );
+    await new PowerSyncRoutineLocalStore({
+      execute: tx.execute.bind(tx),
+      getAll: tx.getAll.bind(tx),
+      getOptional: tx.getOptional.bind(tx),
+    }).projectPersistedInteractions(this.localPartition, input.occurrenceKey);
   }
 
   async ensureOpenOccurrence(input: EnsureRoutineOccurrenceInput): Promise<RoutineOccurrenceFact> {
