@@ -8,6 +8,7 @@ export { registerReadTools } from './register-read-tools';
 export type { ReadToolCall } from './register-read-tools';
 export {
   createRelationNeighborsReader,
+  assertRelationWriteVisible,
   type RelationGatewayEdge,
   type RelationGatewayNode,
   type RelationGatewaySource,
