@@ -84,7 +84,9 @@ test('[P0] Agent Registry rejects Web execution, retired drivers and cross-owner
     });
     return { snapshot: await list.json(), remove: remove.status };
   });
-  expect(second.remove).toBe(404);
+  // Web rejects writes before owner lookup, including deletion of an unknown instance.
+  // The retired Mastra instance above was never created (422).
+  expect(second.remove).toBe(403);
   expect(JSON.stringify(second.snapshot)).not.toContain('mastra-owner-test');
 });
 

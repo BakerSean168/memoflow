@@ -51,6 +51,22 @@ describe('Agent registry with real SQLite persistence', () => {
       code: 'FORBIDDEN',
     });
   });
+  it('rejects Web deletion before owner lookup while Desktop hides cross-owner instances', async () => {
+    const { db, registry } = setup();
+    await registry.execute('a', { action: 'create', instance });
+    const web = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'web');
+    const remove = {
+      action: 'remove' as const,
+      instanceId: instance.instanceId,
+      expectedRevision: 1,
+    };
+    for (const owner of ['a', 'b']) {
+      await expect(web.execute(owner, remove)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(await web.list(owner)).toEqual({ instances: [], bindings: [] });
+    }
+    await expect(registry.execute('b', remove)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect((await registry.list('a')).instances).toContainEqual(expect.objectContaining(instance));
+  });
   it('keeps all default identities and uses CAS 0 to edit an implicit default', async () => {
     const { db, registry } = setup();
     expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(
