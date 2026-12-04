@@ -1,3 +1,4 @@
+import { reduceRoutineLocalResolution } from '../../domain/routine/local-resolution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
@@ -362,4 +363,25 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       }
     },
   );
+});
+
+describe('local-v2 immutable terminal reduction', () => {
+  it('converges under reordering and replay without mutating history', () => {
+    const facts = [
+      { factId: 'skip', state: 'Skipped' as const, actedAt: 1 },
+      { factId: 'late', state: 'Satisfied' as const, actedAt: 30 },
+      { factId: 'b', state: 'Satisfied' as const, actedAt: 20 },
+      { factId: 'a', state: 'Satisfied' as const, actedAt: 20 },
+      { factId: 'expired', state: 'Expired' as const, actedAt: 0 },
+    ];
+    const before = JSON.stringify(facts);
+    for (let offset = 0; offset < facts.length; offset++) {
+      const reordered = [...facts.slice(offset), ...facts.slice(0, offset)];
+      expect(reduceRoutineLocalResolution([...reordered, ...reordered].reverse())).toEqual(
+        facts[3],
+      );
+    }
+    expect(JSON.stringify(facts)).toBe(before);
+    expect(reduceRoutineLocalResolution([])).toBeNull();
+  });
 });
