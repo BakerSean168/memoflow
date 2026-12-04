@@ -12,7 +12,7 @@ import {
   GatewayKeyResultCreateSchema,
   GatewayTaskCreateSchema,
 } from '../contracts/writes';
-import { GatewayReadError, type GatewayWriteAuthority, type GatewayWritePort } from '../ports';
+import { type GatewayWriteAuthority, type GatewayWritePort } from '../ports';
 import { GatewayFailureCodeSchema } from '../contracts';
 import type { ReadToolCall } from './register-read-tools';
 
@@ -73,13 +73,9 @@ export async function applyGoalPlan(
 
   function fail(ref: string, tool: StepTool, cause: unknown): GatewayGoalPlanResult {
     const code = publicCode(cause);
-    const retryable = [
-      'TIMEOUT',
-      'RATE_LIMITED',
-      'INTERNAL_ERROR',
-      'UNAVAILABLE',
-      'OPERATION_IN_PROGRESS',
-    ].includes(code);
+    const retryable = ['TIMEOUT', 'RATE_LIMITED', 'UNAVAILABLE', 'OPERATION_IN_PROGRESS'].includes(
+      code,
+    );
     result.failures.push({ ref, tool, code, retryable });
     result.retryable = retryable;
     result.status = result.receipts.length ? 'partial' : 'failed';
@@ -92,17 +88,24 @@ export async function applyGoalPlan(
       (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
     )
       throw new GoalPlanStepError('TIMEOUT');
+    let nestedFailure: GoalPlanStepError | undefined;
     const response = await call(
       tool,
       tool === 'task_plan_create' ? 'tasks:write' : 'goals:write',
-      work,
+      async () => {
+        try {
+          return await work();
+        } catch (error) {
+          if (error instanceof GoalPlanStepError) nestedFailure = error;
+          throw error;
+        }
+      },
     );
+    if (nestedFailure) throw nestedFailure;
     if (response.isError || !response.structuredContent) {
       const code = response.content[0]?.text.split(':')[0]?.trim();
       const parsed = GatewayFailureCodeSchema.safeParse(code);
-      throw parsed.success
-        ? new GatewayReadError(parsed.data)
-        : new GoalPlanStepError(code ?? 'INTERNAL_ERROR');
+      throw new GoalPlanStepError(parsed.success ? parsed.data : (code ?? 'INTERNAL_ERROR'));
     }
     return response.structuredContent as T;
   }
