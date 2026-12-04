@@ -178,7 +178,11 @@ export function taskReminderSkippedReasonFromPlan(
 export function buildTaskReminderNotificationRequest(
   identityId: string,
   schedulingKey: string,
-  payload: TaskReminderScheduledPayload,
+  canonicalOccurrenceId: string,
+  payload: Pick<
+    TaskReminderScheduledPayload,
+    'taskTitle' | 'reminderType' | 'reminderValue' | 'reminderUnit'
+  >,
   deliveryChannel: NotificationChannelType = NotificationChannelType.Push,
 ) {
   const taskTitle = payload.taskTitle;
@@ -195,7 +199,7 @@ export function buildTaskReminderNotificationRequest(
     topic: TASK_REMINDER_WORKFLOW_KEY,
     relatedEntity: {
       type: 'Task',
-      id: payload.occurrenceId,
+      id: canonicalOccurrenceId,
     },
     content: {
       title: `任务提醒：${taskTitle}`,
@@ -293,7 +297,12 @@ export function createTaskReminderScheduledHandlerRegistration(
         }
 
         const receipt = await deps.notificationRequestedWriter.enqueueNotificationRequested(
-          buildTaskReminderNotificationRequest(identityId, schedulingKey, payload),
+          buildTaskReminderNotificationRequest(
+            identityId,
+            schedulingKey,
+            String(occurrence.id),
+            payload,
+          ),
         );
 
         return {

@@ -166,6 +166,7 @@ export function createTaskLocalReminderPowerSync(
             buildTaskReminderNotificationRequest(
               identityId,
               latest.schedulingKey,
+              latest.payload.occurrenceId,
               latest.payload,
               NotificationChannelType.Desktop,
             ),

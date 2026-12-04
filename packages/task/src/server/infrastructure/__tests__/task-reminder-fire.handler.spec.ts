@@ -153,6 +153,20 @@ describe('createTaskReminderScheduledHandlerRegistration', () => {
     expect(parsed).toEqual({ identityId: IDENTITY, source: 'task', occurrenceKey: SCHEDULING_KEY });
   });
 
+  it('builds the related entity from the re-read occurrence, not the invocation payload', async () => {
+    const writer = createWriter();
+    const registration = createTaskReminderScheduledHandlerRegistration(
+      createDeps(writer, createInstance(), createPlan()),
+    );
+    const payload = createPayload({ occurrenceId: undefined });
+    const result = await registration.handler.execute(createContext({ payload }));
+    expect(result.status).toBe('succeeded');
+    expect(writer.enqueueNotificationRequested.mock.calls[0]?.[0].envelope.relatedEntity).toEqual({
+      type: 'Task',
+      id: OCCURRENCE_ID,
+    });
+  });
+
   it('uses the absolute-time wording when the reminder is not relative', async () => {
     const writer = createWriter();
     const registration = createTaskReminderScheduledHandlerRegistration(
