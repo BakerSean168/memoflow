@@ -182,6 +182,7 @@ describe('RoutineConfigurationQueryService', () => {
       temporaryOverrideStore: {
         findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
       } as unknown as RoutineTemporaryOverrideStore,
+      now: () => now.getTime(),
       occurrenceTruthStore: {
         listOccurrences,
       } as unknown as import('../../domain/ports').RoutineOccurrenceTruthStore,
@@ -200,6 +201,10 @@ describe('RoutineConfigurationQueryService', () => {
       timingStatus: 'scheduled',
     });
     const key = result.occurrences[0]!.occurrenceKey;
+    expect(
+      (await query.getUpcomingOccurrences('identity-1', range)).occurrences[0]!.occurrenceKey,
+    ).toBe(key);
+
     listOccurrences.mockResolvedValue([
       {
         routineId: 'elapsed',
