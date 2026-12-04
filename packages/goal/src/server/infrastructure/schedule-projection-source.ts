@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type {
   GoalEventMap,
   GoalServerDTO,
@@ -28,6 +29,7 @@ export const GOAL_SCHEDULING_OWNER_TYPE = 'goal.goal';
 export interface GoalReminderScheduledPayload {
   readonly goalId: string;
   readonly goalTitle: string;
+  readonly goalSummary?: string | null;
   readonly triggerType: ReminderTriggerType;
   readonly triggerValue: number;
   readonly start: GoalTimeframe | null;
@@ -149,6 +151,7 @@ export const goalScheduleProjectionEventNames = [
 export function createGoalScheduleProjectionSource(deps: {
   goalRepository: IGoalRepository;
   userTimeContextPort: UserTimeContextPort;
+  localCutoverAt?: number;
 }): GoalScheduleProjectionSource {
   return {
     buildGoalOwner(goalId, identityId) {
@@ -162,9 +165,8 @@ export function createGoalScheduleProjectionSource(deps: {
 
     async buildGoalPlan(goalId, identityId) {
       const owner = goalOwner(goalId, identityId);
-      const time = createTimeFacade({
-        context: await deps.userTimeContextPort.getUserTimeContext(identityId),
-      });
+      const context = await deps.userTimeContextPort.getUserTimeContext(identityId);
+      const time = createTimeFacade({ context });
       const goal = await deps.goalRepository.findByIdForIdentity(identityId, goalId, {
         includeChildren: true,
       });
@@ -183,17 +185,36 @@ export function createGoalScheduleProjectionSource(deps: {
 
       for (const trigger of goalDTO.reminderConfig.triggers.filter((item) => item.enabled)) {
         const triggerAt = calculateTriggerAt(goalDTO, trigger, time);
-        if (triggerAt === null || triggerAt <= now) {
+        const cutover = deps.localCutoverAt;
+        if (triggerAt === null || (cutover === undefined ? triggerAt <= now : triggerAt < cutover))
           continue;
-        }
 
-        // Stable identity derives from goal + trigger so repeated projection
-        // yields one invocation per enabled reminder regardless of churn.
-        const schedulingKey = buildSchedulingKey(
-          'goal.reminder',
-          goalDTO.id,
-          reminderIdentity(trigger),
-        );
+        // Keep cloud identity unchanged; a local key includes only schedule inputs
+        // and instant, not the Goal's ordinary progress/name/version metadata.
+        const revision =
+          cutover === undefined
+            ? String(goalDTO.version)
+            : derivePrefixedId('GoalReminderSchedule', [
+                reminderIdentity(trigger),
+                ...(trigger.type === ReminderTriggerType.AbsoluteAt
+                  ? []
+                  : [
+                      String(context.timeZone),
+                      goalDTO.target ? String(goalTimeframeEndBoundary(goalDTO.target)) : '',
+                    ]),
+                ...(trigger.type === ReminderTriggerType.TimeProgressPercentage && goalDTO.start
+                  ? [String(goalTimeframeStartBoundary(goalDTO.start))]
+                  : []),
+              ]);
+        const schedulingKey =
+          cutover === undefined
+            ? buildSchedulingKey('goal.reminder', goalDTO.id, reminderIdentity(trigger))
+            : derivePrefixedId('GoalReminder', [
+                identityId,
+                goalDTO.id,
+                revision,
+                String(triggerAt),
+              ]);
         if (desiredByKey.has(schedulingKey)) {
           continue;
         }
@@ -206,13 +227,14 @@ export function createGoalScheduleProjectionSource(deps: {
           payload: {
             goalId: goalDTO.id,
             goalTitle: goalDTO.name,
+            ...(cutover !== undefined ? { goalSummary: goalDTO.summary ?? null } : {}),
             triggerType: trigger.type,
             triggerValue: trigger.value,
             start: goalDTO.start,
             target: goalDTO.target,
             reminderTime: triggerAt,
           },
-          sourceRevision: String(goalDTO.version),
+          sourceRevision: revision,
           priority: 'normal',
           timeoutMs: null,
           observability: {

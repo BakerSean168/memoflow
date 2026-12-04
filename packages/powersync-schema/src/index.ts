@@ -95,6 +95,23 @@ const user_preference_records = new Table({
 // Goal — Core vNext Direction + Measurement
 // ──────────────────────────────────────────────
 
+/** Transitional local occurrence ledger, promoted only after cloud retirement. */
+const goal_local_reminder_plans = new Table(
+  {
+    identity_id: column.text,
+    plan_id: column.text,
+    occurrence_key: column.text,
+    schedule_revision: column.text,
+    due_at: column.integer,
+    state: column.text,
+  },
+  { localOnly: true, indexes: { identity_plan: ['identity_id', 'plan_id'] } },
+);
+const goal_local_reminder_cutovers = new Table(
+  { identity_id: column.text, cutover_at: column.integer },
+  { localOnly: true },
+);
+
 const goals = new Table({
   identity_id: column.text,
   name: column.text,
@@ -176,6 +193,23 @@ const key_result_weight_snapshots = new Table({
 // ──────────────────────────────────────────────
 // Task
 // ──────────────────────────────────────────────
+
+/** Transitional local occurrence ledger, promoted only after cloud retirement. */
+const task_local_reminder_plans = new Table(
+  {
+    identity_id: column.text,
+    plan_id: column.text,
+    occurrence_key: column.text,
+    schedule_revision: column.text,
+    due_at: column.integer,
+    state: column.text,
+  },
+  { localOnly: true, indexes: { identity_plan: ['identity_id', 'plan_id'] } },
+);
+const task_local_reminder_cutovers = new Table(
+  { identity_id: column.text, cutover_at: column.integer },
+  { localOnly: true },
+);
 
 const task_plans = new Table({
   identity_id: column.text,
@@ -767,23 +801,6 @@ const goal_operation_receipts = new Table(
   { localOnly: true },
 );
 
-/** Transitional local occurrence ledger, promoted only after cloud retirement. */
-const task_local_reminder_plans = new Table(
-  {
-    identity_id: column.text,
-    plan_id: column.text,
-    occurrence_key: column.text,
-    schedule_revision: column.text,
-    due_at: column.integer,
-    state: column.text,
-  },
-  { localOnly: true, indexes: { identity_plan: ['identity_id', 'plan_id'] } },
-);
-const task_local_reminder_cutovers = new Table(
-  { identity_id: column.text, cutover_at: column.integer },
-  { localOnly: true },
-);
-
 const notification_desktop_sync_receipts = new Table(
   { identity_id: column.text, request_id: column.text, state: column.text },
   { localOnly: true, indexes: { identity_request: ['identity_id', 'request_id'] } },
@@ -1217,6 +1234,8 @@ export const PowerSyncAppSchema = new Schema({
   user_preference_records,
   // Goal
   goals,
+  goal_local_reminder_plans,
+  goal_local_reminder_cutovers,
   key_results,
   goal_records,
   goal_reviews,

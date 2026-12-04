@@ -2209,7 +2209,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "f57e325ec1f64bb4ddb2ff77ebbe69f78d5f359b747539175019f828ffde3c39"
+      "sourceSha256": "f06f44c4b6357820f065d2c70021f5dfe65cbd368f191650811f6f24e78588be"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",

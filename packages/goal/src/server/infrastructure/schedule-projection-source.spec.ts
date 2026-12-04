@@ -69,6 +69,34 @@ function createSource(
 }
 
 describe('createGoalScheduleProjectionSource', () => {
+  it('keeps local identity stable across rename and unrelated start changes, but replans a new target', async () => {
+    const goal = buildGoalDto();
+    const sourceFor = (dto: GoalDto) =>
+      createGoalScheduleProjectionSource({
+        goalRepository: { findByIdForIdentity: async () => ({ toServerDTO: () => dto }) } as never,
+        userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
+        localCutoverAt: Date.parse('2030-01-01T00:00:00Z'),
+      });
+    const projection = async (dto: GoalDto) =>
+      (await sourceFor(dto).buildGoalPlan(dto.id, dto.identityId)).desired[0]!;
+    const original = await projection(goal);
+    const renamed = await projection({
+      ...goal,
+      name: 'Renamed',
+      version: goal.version + 1,
+      start: { kind: 'day', date: requireYmd('2030-01-11') },
+    });
+    const replanned = await projection({
+      ...goal,
+      target: { kind: 'day', date: requireYmd('2030-01-21') },
+    });
+    expect(original.runAt).toBe(Date.parse('2030-01-17T09:00:00Z'));
+    expect(renamed.schedulingKey).toBe(original.schedulingKey);
+    expect(renamed.payload.goalTitle).toBe('Renamed');
+    expect(replanned.schedulingKey).not.toBe(original.schedulingKey);
+    expect(replanned.runAt).toBe(Date.parse('2030-01-18T09:00:00Z'));
+  });
+
   // Fixture E: a Goal target reminder (-7d from the target end boundary) projects exactly one stable invocation.
   it('projects one stable -7d RemainingDays reminder through the neutral scheduling identity', async () => {
     const now = new Date('2030-01-01T00:00:00.000Z').getTime();
