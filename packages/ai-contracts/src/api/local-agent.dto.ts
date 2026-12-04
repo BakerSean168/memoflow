@@ -66,6 +66,7 @@ export const LocalAgentWriteScopeSchema = z.enum([
   'notifications:write',
   'schedules:write',
   'knowledge:write',
+  'relations:write',
 ]);
 export type LocalAgentWriteScope = z.infer<typeof LocalAgentWriteScopeSchema>;
 const nativePath = z

@@ -354,7 +354,8 @@ export function createReadGateway(options: Options) {
             | 'notifications:write'
             | 'schedules:write'
             | 'ai:read'
-            | 'relations:read',
+            | 'relations:read'
+            | 'relations:write',
           operation: () => Promise<T>,
         ) {
           tool = name;
