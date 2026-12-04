@@ -79,6 +79,28 @@ import { createTaskElectronModule, type TaskElectronModuleDef } from '@memoflow/
 import type { TaskGoalProgressHandler } from '@memoflow/goal';
 import type { UserTimeContextPort } from '@memoflow/time';
 
+import {
+  createDesktopLocalNotificationPort,
+  createPowerSyncClosureChecker,
+} from '@memoflow/notification';
+import {
+  createTaskLocalReminderPowerSync,
+  type TaskLocalReminderOptions,
+} from '@memoflow/task/schedule-projection';
+
+/** Dormant composition seam for the shared profile sweep and Notification owner. */
+export function composeTaskLocalReminders(
+  db: IElectronDatabase,
+  options: Omit<TaskLocalReminderOptions, 'notifications'>,
+) {
+  const isClosed = createPowerSyncClosureChecker(db);
+  return createTaskLocalReminderPowerSync(db, {
+    ...options,
+    isActive: async () => (await options.isActive()) && !(await isClosed(options.identityId)),
+    notifications: createDesktopLocalNotificationPort(db),
+  });
+}
+
 /**
  * Dependencies the task composer needs from the desktop host runtime.
  * 任务 composer 需要从 desktop 宿主运行时拿到的依赖。

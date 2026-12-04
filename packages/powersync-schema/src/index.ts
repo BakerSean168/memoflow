@@ -767,6 +767,23 @@ const goal_operation_receipts = new Table(
   { localOnly: true },
 );
 
+/** Transitional local occurrence ledger, promoted only after cloud retirement. */
+const task_local_reminder_plans = new Table(
+  {
+    identity_id: column.text,
+    plan_id: column.text,
+    occurrence_key: column.text,
+    schedule_revision: column.text,
+    due_at: column.integer,
+    state: column.text,
+  },
+  { localOnly: true, indexes: { identity_plan: ['identity_id', 'plan_id'] } },
+);
+const task_local_reminder_cutovers = new Table(
+  { identity_id: column.text, cutover_at: column.integer },
+  { localOnly: true },
+);
+
 const notification_desktop_sync_receipts = new Table(
   { identity_id: column.text, request_id: column.text, state: column.text },
   { localOnly: true, indexes: { identity_request: ['identity_id', 'request_id'] } },
@@ -1213,6 +1230,8 @@ export const PowerSyncAppSchema = new Schema({
   task_plans,
   task_occurrences,
   task_plan_history,
+  task_local_reminder_plans,
+  task_local_reminder_cutovers,
   task_agent_mutation_receipts,
   task_agent_drafts,
   goal_agent_drafts,

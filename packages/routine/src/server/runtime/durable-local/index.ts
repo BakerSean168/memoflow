@@ -7,4 +7,5 @@ export {
   type DurableLocalRoutineRegistration,
   type DurableLocalRoutineRuntime,
   type DurableLocalTrigger,
+  type DurableLocalSweepParticipant,
 } from './durable-local.runtime';

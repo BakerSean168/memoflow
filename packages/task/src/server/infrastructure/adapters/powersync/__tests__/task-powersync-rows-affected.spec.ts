@@ -9,6 +9,17 @@ import { PowerSyncTaskGoalOutboxDispatchStore } from '../powersync-task-goal-out
 import { PowerSyncTaskWriteTransactionRunner } from '../powersync-task-write-transaction-runner';
 import { OptimisticConcurrencyError } from '../../../../domain/errors/optimistic-concurrency.error';
 
+import { createTimeContext } from '@memoflow/time';
+import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
+import { PowerSyncTaskPlanRepository } from '../task-plan-powersync.repository';
+import { createTaskLocalReminderPowerSync } from '../../../task-local-reminder.powersync';
+import {
+  aLoadedTaskPlan,
+  aRelativeReminder,
+  aTaskOccurrence,
+  anIdentityId,
+} from '../../../../../testing';
+
 // #709: real PowerSync views/INSTEAD OF triggers are required to reproduce zero changes().
 let db: PowerSyncDatabase;
 let dbPath: string;
@@ -63,6 +74,82 @@ const store = () => new PowerSyncTaskGoalOutboxDispatchStore(db, { now: () => ne
 const outbox = () => db.get<Record<string, unknown>>('SELECT * FROM task_goal_outbox');
 
 describe('task mutations on real PowerSync views', () => {
+  it('recovers one latest reminder, atomically rolls back, and revokes on completion without replay', async () => {
+    const owner = anIdentityId();
+    const date = Date.parse(now);
+    const timeContext = createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 });
+    const plan = aLoadedTaskPlan({
+      identityId: owner,
+      reminderConfig: aRelativeReminder(30).addRelativeTrigger(15, 'Minutes'),
+    });
+    await new PowerSyncTaskPlanRepository(db).save(plan);
+    const occurrenceRepository = new PowerSyncTaskOccurrenceRepository(db);
+    const occurrence = await aTaskOccurrence({
+      planId: plan.id,
+      identityId: owner,
+      occurrenceDate: date,
+      timeContext,
+    });
+    await occurrenceRepository.save(occurrence);
+    const enqueue = vi.fn<DesktopLocalNotificationPort['enqueueNotificationRequested']>();
+    const revoke = vi
+      .fn<DesktopLocalNotificationPort['revoke']>()
+      .mockResolvedValue('test-notification');
+    const onWithdrawn = vi.fn();
+    const options = {
+      identityId: String(owner),
+      cutoverAt: date + 8 * 3_600_000,
+      userTimeContextPort: { getUserTimeContext: async () => timeContext },
+      notifications: { enqueueNotificationRequested: enqueue, revoke },
+      isActive: () => true,
+      onWithdrawn,
+    };
+    const driver = () => createTaskLocalReminderPowerSync(db, options);
+    expect(await driver().sweep(date + 8 * 3_600_000)).toBe(date + (8 * 60 + 30) * 60_000);
+    expect(enqueue).not.toHaveBeenCalled();
+    const afterBoth = date + 9 * 3_600_000;
+    let forceError = true;
+    enqueue.mockImplementation(async (input, txOptions) => {
+      const tx = txOptions?.txClient as Pick<typeof db, 'execute'>;
+      await tx.execute(
+        'INSERT INTO routine_local_notification_requested_outbox (id, identity_id, idempotency_key, status) VALUES (?, ?, ?, ?)',
+        [input.operationId, input.envelope.identityId, input.envelope.idempotencyKey, 'pending'],
+      );
+      if (forceError) throw new Error('failure after notification enqueue');
+      return {} as never;
+    });
+    await expect(driver().sweep(afterBoth)).rejects.toThrow('failure after notification enqueue');
+    expect(await db.getAll('SELECT state FROM task_local_reminder_plans')).toEqual([
+      { state: 'pending' },
+      { state: 'pending' },
+    ]);
+    expect(
+      await db.getAll('SELECT id FROM routine_local_notification_requested_outbox'),
+    ).toHaveLength(0);
+    forceError = false;
+    await driver().sweep(afterBoth);
+    await driver().sweep(afterBoth + 1);
+    const successful = enqueue.mock.calls[1]?.[0];
+    expect(successful?.envelope.suggestedChannels).toEqual(['InApp', 'Desktop']);
+    expect(enqueue).toHaveBeenCalledTimes(2); // one failed attempt, one durable success
+    expect(await db.getAll('SELECT state FROM task_local_reminder_plans ORDER BY state')).toEqual([
+      { state: 'consumed' },
+      { state: 'superseded' },
+    ]);
+    const key = successful!.envelope.idempotencyKey;
+    expect(await driver().allowsNotification(String(owner), key)).toBe(true);
+    occurrence.complete(afterBoth + 2);
+    await occurrenceRepository.save(occurrence);
+    expect(await driver().allowsNotification(String(owner), key)).toBe(false);
+    await driver().sweep(afterBoth + 3);
+    expect(revoke).toHaveBeenCalledOnce();
+    expect(onWithdrawn).toHaveBeenCalledWith('test-notification');
+    occurrence.uncomplete(afterBoth + 4);
+    await occurrenceRepository.save(occurrence);
+    await driver().sweep(afterBoth + 5);
+    expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
   it('proves both target tables are views whose successful updates report zero rows', async () => {
     await seedOccurrence();
     await seedOutbox();

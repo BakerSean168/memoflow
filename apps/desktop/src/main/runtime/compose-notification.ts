@@ -70,7 +70,13 @@ export interface ComposeNotificationDesktopDependencies {
   /** Custom Electron desktop transport with durable presentation acknowledgements. 自定义桌面通知传输，确认呈现后持久化回执。 */
   readonly desktopTransport?: unknown;
   /** Explicit isolated opt-in; production cutover is intentionally not wired here. */
-  readonly desktopSync?: { readonly identityId: string };
+  readonly desktopSync?: {
+    readonly identityId: string;
+    readonly allowsLocalNotification?: (
+      identityId: string,
+      idempotencyKey: string,
+    ) => Promise<boolean>;
+  };
   /** Late-bound device renderer used by the durable Desktop transport. */
   readonly desktopRenderer?: (
     dto: unknown,
@@ -154,6 +160,7 @@ export function composeNotification(
     userTimeContextPort: dependencies.userTimeContextPort,
     reliableAdapter: repositories.reliableAdapter,
     desktopSyncIntake,
+    allowsLocalNotification: dependencies.desktopSync?.allowsLocalNotification,
     channelCapabilities: Array.from(dependencies.channelCapabilities),
     transport:
       dependencies.desktopTransport ??

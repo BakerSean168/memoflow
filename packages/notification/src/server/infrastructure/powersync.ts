@@ -29,7 +29,7 @@ import {
   NotificationRequestedPowerSyncWriterAdapter,
 } from './adapters/powersync';
 import type { NotificationMetricsService } from '../domain/services/notification-metrics-service';
-import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { UserTimeContextPort } from '@memoflow/time';
 import type {
   INotificationInteractionRepository,
@@ -38,8 +38,28 @@ import type {
 } from '../domain/repositories';
 import type {
   DesktopPresentationResult,
+  DesktopLocalNotificationPort,
   NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
+
+import { revokeDesktopNotification } from './adapters/powersync/revoke-desktop-notification';
+
+export function createDesktopLocalNotificationPort(
+  db: IElectronDatabase,
+): DesktopLocalNotificationPort {
+  const writer = new NotificationRequestedPowerSyncWriterAdapter(db, 'desktop-local');
+  return {
+    enqueueNotificationRequested: (input, options) =>
+      writer.enqueueNotificationRequested(input, options),
+    revoke: (input, options) => {
+      const tx = options.txClient;
+      if (!tx || typeof tx !== 'object' || !('execute' in tx) || !('getOptional' in tx)) {
+        throw new TypeError('Desktop notification revocation requires the Owner write transaction');
+      }
+      return revokeDesktopNotification(tx as IElectronDatabaseTransaction, input);
+    },
+  };
+}
 
 export { createDesktopNotificationSyncIntake } from './adapters/powersync/desktop-notification-sync-intake';
 

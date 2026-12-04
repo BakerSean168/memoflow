@@ -125,6 +125,14 @@ export function createNotificationDispatchLoop(
       ) {
         deliveryResult = { status: 'suppressed', reason: 'desktop-sync-unavailable' };
       }
+      if (
+        !deliveryResult &&
+        ctx.deps.allowsLocalNotification &&
+        (!notification ||
+          !(await ctx.deps.allowsLocalNotification(outbox.identityId, notification.idempotencyKey)))
+      ) {
+        deliveryResult = { status: 'suppressed', reason: 'owner-reminder-revoked' };
+      }
       if (!deliveryResult) {
         if (notification) {
           deliveryResult = await deliverer.deliver(notification, deliveryTarget, deliveryContext);
@@ -320,6 +328,12 @@ export function createNotificationDispatchLoop(
       envelope.idempotencyKey,
     );
     if (intake && !intake.allowed) return;
+    if (
+      ctx.deps.allowsLocalNotification &&
+      !(await ctx.deps.allowsLocalNotification(envelope.identityId, envelope.idempotencyKey))
+    ) {
+      return;
+    }
     const result = await useCase.execute({
       identityId: envelope.identityId,
       workflowKey: envelope.workflowKey,

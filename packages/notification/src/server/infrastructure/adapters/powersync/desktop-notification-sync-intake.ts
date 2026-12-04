@@ -10,6 +10,7 @@ import {
 } from '@memoflow/reliable-messaging-contracts';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import { createLogger } from '@memoflow/utils/logger';
+import { revokeDesktopNotification } from './revoke-desktop-notification';
 import { NotificationRequestedPowerSyncWriterAdapter } from './notification-requested-writer.powersync.adapter';
 
 const logger = createLogger('DesktopNotificationSyncIntake');
@@ -141,26 +142,11 @@ export function createDesktopNotificationSyncIntake(
         const key = messageKey(identityId, event.requestId);
         if (event.kind === 'cancelled') {
           if (receipt?.state === 'cancelled') return;
-          const stamp = clock().toISOString();
-          await tx.execute(
-            `UPDATE routine_local_notification_requested_outbox SET status = 'cancelled', updated_at = ?, dispatched_at = ?,
-                owner_token = NULL, claim_id = NULL, lease_expires_at = NULL
-              WHERE identity_id = ? AND idempotency_key = ? AND status IN ('pending', 'running', 'retryable')`,
-            [stamp, stamp, identityId, key],
-          );
-          await tx.execute(
-            `UPDATE routine_local_notification_dispatch_outbox
-                 SET status = 'cancelled', updated_at = ?, finished_at = ?,
-                     owner_token = NULL, claim_id = NULL, lease_expires_at = NULL
-               WHERE identity_id = ? AND status IN ('pending', 'running', 'retryable') AND notification_id IN (
-                 SELECT id FROM routine_local_notifications WHERE identity_id = ? AND idempotency_key = ?
-               )`,
-            [stamp, stamp, identityId, identityId, key],
-          );
-          await tx.execute(
-            'UPDATE routine_local_notifications SET deleted_at = ?, updated_at = ? WHERE identity_id = ? AND idempotency_key = ? AND deleted_at IS NULL',
-            [stamp, stamp, identityId, key],
-          );
+          await revokeDesktopNotification(tx, {
+            identityId,
+            idempotencyKey: key,
+            at: clock().getTime(),
+          });
           await storeReceipt(tx, event.requestId, 'cancelled');
           return;
         }

@@ -175,6 +175,51 @@ export function taskReminderSkippedReasonFromPlan(
   return { keep: true };
 }
 
+export function buildTaskReminderNotificationRequest(
+  identityId: string,
+  schedulingKey: string,
+  canonicalOccurrenceId: string,
+  payload: Pick<
+    TaskReminderScheduledPayload,
+    'taskTitle' | 'reminderType' | 'reminderValue' | 'reminderUnit'
+  >,
+  deliveryChannel: NotificationChannelType = NotificationChannelType.Push,
+) {
+  const taskTitle = payload.taskTitle;
+  const envelope = NotificationRequestedSchema.parse({
+    identityId,
+    source: TASK_REMINDER_BUSINESS_SOURCE,
+    occurrenceKey: schedulingKey,
+    idempotencyKey: buildIdempotencyKeyString({
+      identityId,
+      source: TASK_REMINDER_BUSINESS_SOURCE,
+      occurrenceKey: schedulingKey,
+    }),
+    workflowKey: TASK_REMINDER_WORKFLOW_KEY,
+    topic: TASK_REMINDER_WORKFLOW_KEY,
+    relatedEntity: {
+      type: 'Task',
+      id: canonicalOccurrenceId,
+    },
+    content: {
+      title: `任务提醒：${taskTitle}`,
+      content: taskReminderContent(taskTitle, payload),
+      type: NotificationType.Reminder,
+      category: NotificationCategory.Task,
+    },
+    suggestedChannels: [NotificationChannelType.InApp, deliveryChannel],
+    correlationId: schedulingKey,
+    causationId: schedulingKey,
+  });
+
+  return {
+    operationId: buildTaskReminderOperationId(schedulingKey),
+    envelope,
+    correlationId: schedulingKey,
+    causationId: schedulingKey,
+  };
+}
+
 export function createTaskReminderScheduledHandlerRegistration(
   deps: CreateTaskReminderScheduledHandlerRegistrationDeps,
 ): ScheduledHandlerRegistration<TaskReminderScheduledPayload> {
@@ -251,39 +296,14 @@ export function createTaskReminderScheduledHandlerRegistration(
           });
         }
 
-        const taskTitle = payload.taskTitle;
-        const envelope = NotificationRequestedSchema.parse({
-          identityId,
-          source: TASK_REMINDER_BUSINESS_SOURCE,
-          occurrenceKey: schedulingKey,
-          idempotencyKey: buildIdempotencyKeyString({
+        const receipt = await deps.notificationRequestedWriter.enqueueNotificationRequested(
+          buildTaskReminderNotificationRequest(
             identityId,
-            source: TASK_REMINDER_BUSINESS_SOURCE,
-            occurrenceKey: schedulingKey,
-          }),
-          workflowKey: TASK_REMINDER_WORKFLOW_KEY,
-          topic: TASK_REMINDER_WORKFLOW_KEY,
-          relatedEntity: {
-            type: 'Task',
-            id: occurrence.id,
-          },
-          content: {
-            title: `任务提醒：${taskTitle}`,
-            content: taskReminderContent(taskTitle, payload),
-            type: NotificationType.Reminder,
-            category: NotificationCategory.Task,
-          },
-          suggestedChannels: [NotificationChannelType.InApp, NotificationChannelType.Push],
-          correlationId: schedulingKey,
-          causationId: schedulingKey,
-        });
-
-        const receipt = await deps.notificationRequestedWriter.enqueueNotificationRequested({
-          operationId: buildTaskReminderOperationId(schedulingKey),
-          envelope,
-          correlationId: schedulingKey,
-          causationId: schedulingKey,
-        });
+            schedulingKey,
+            String(occurrence.id),
+            payload,
+          ),
+        );
 
         return {
           status: 'succeeded',

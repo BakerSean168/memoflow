@@ -32,6 +32,7 @@ import {
   createProtocolBreakCreditRuntime,
   createDurableLocalRoutineRuntime,
   type DurableLocalRoutineRuntime,
+  type DurableLocalSweepParticipant,
   type ProtocolBreakCreditRuntime,
   type InterventionPolicy,
   type InterventionRuntime,
@@ -69,6 +70,8 @@ export interface ComposeRoutineDesktopDependencies {
   readonly protocolBreakRegistrations?: readonly AmbientBreakCreditRegistration[];
   /** Presentation escalation timing only; method configuration will replace this default in ROUTINE-5301/5302. */
   readonly interventionPolicy?: InterventionPolicy;
+  /** Optional Owner participants in this profile's one durable sweep. */
+  readonly durableSweepParticipants?: readonly DurableLocalSweepParticipant[];
   /**
    * Slice 3 durable Elapsed/WallClock takeover. Defaults to OFF: unless
    * `enabled` is explicitly true the desktop keeps the existing Scheduler-owned
@@ -145,29 +148,31 @@ export function composeRoutine(
         notificationRequestedWriter: dependencies.notificationRequestedWriter,
       })
     : null;
-  const durableLocalRuntime = durableMaterializer
-    ? createDurableLocalRoutineRuntime({
-        now: dependencies.durableLocalExecution?.now,
-        recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
-        compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
-        onOccurrenceDue: async (event) => {
-          await durableMaterializer.materialize({
-            identityId: event.identityId,
-            routineId: event.routineId,
-            occurrenceKey: event.occurrenceKey,
-            triggerKind: event.triggerKind,
-            scheduledFor: event.scheduledFor,
-            dueAt: event.dueAt,
-            sourceRevision: event.sourceRevision,
-            ...(event.notificationOccurrenceKey
-              ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
-              : {}),
-            routineName: event.routineName,
-            routineDescription: event.routineDescription,
-          });
-        },
-      })
-    : null;
+  const durableLocalRuntime =
+    durableMaterializer || dependencies.durableSweepParticipants?.length
+      ? createDurableLocalRoutineRuntime({
+          now: dependencies.durableLocalExecution?.now,
+          recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
+          compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
+          sweepParticipants: dependencies.durableSweepParticipants,
+          onOccurrenceDue: async (event) => {
+            await durableMaterializer?.materialize({
+              identityId: event.identityId,
+              routineId: event.routineId,
+              occurrenceKey: event.occurrenceKey,
+              triggerKind: event.triggerKind,
+              scheduledFor: event.scheduledFor,
+              dueAt: event.dueAt,
+              sourceRevision: event.sourceRevision,
+              ...(event.notificationOccurrenceKey
+                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+                : {}),
+              routineName: event.routineName,
+              routineDescription: event.routineDescription,
+            });
+          },
+        })
+      : null;
   let refreshLocalRoutineRegistrations: () => Promise<void> = async () => {};
   let occurrencePersistenceTail: Promise<void> = Promise.resolve();
   let occurrencePersistenceFailure: unknown = null;
@@ -420,7 +425,7 @@ export function composeRoutine(
         dependencies.identityId,
         runtimeContext,
       ),
-      durableLocalRuntime
+      durableLocalEnabled
         ? loadPowerSyncDurableLocalRoutineRegistrations(
             dependencies.db,
             dependencies.identityId,
