@@ -2,7 +2,7 @@
  * Supplemental AI workspace performance acceptance.
  *
  * Required Web Flow owns AI business behavior. This nightly lane verifies the
- * current workspace owner under a fresh account so persisted shell routes from
+ * current Web unavailable surface under a fresh account so persisted shell routes from
  * shared users cannot redirect '/' away from AI.
  */
 
@@ -23,7 +23,7 @@ function createAiPerformanceEmail(): string {
   return `e2e-ai-performance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.com`;
 }
 
-async function bootstrapFreshAiWorkspace(page: Page, unavailable = false): Promise<void> {
+async function bootstrapFreshAiWorkspace(page: Page): Promise<void> {
   await registerAndLogin(page, {
     email: createAiPerformanceEmail(),
     password: 'Test123456!',
@@ -35,18 +35,7 @@ async function bootstrapFreshAiWorkspace(page: Page, unavailable = false): Promi
     state: 'visible',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
-  if (unavailable) {
-    await expect(webAiUnavailable(page)).toBeVisible();
-    return;
-  }
-  await page.getByTestId('ai-chat-view').waitFor({
-    state: 'visible',
-    timeout: TIMEOUT_CONFIG.NAVIGATION,
-  });
-  await page.getByTestId('ai-chat-composer').waitFor({
-    state: 'visible',
-    timeout: TIMEOUT_CONFIG.NAVIGATION,
-  });
+  await expect(webAiUnavailable(page)).toBeVisible();
 }
 
 async function reloadAiWorkspace(page: Page): Promise<void> {
@@ -54,14 +43,9 @@ async function reloadAiWorkspace(page: Page): Promise<void> {
     waitUntil: 'domcontentloaded',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
-  await page.getByTestId('ai-chat-view').waitFor({
-    state: 'visible',
-    timeout: TIMEOUT_CONFIG.NAVIGATION,
-  });
-  await page.getByTestId('ai-chat-composer').waitFor({
-    state: 'visible',
-    timeout: TIMEOUT_CONFIG.NAVIGATION,
-  });
+  await expect(webAiUnavailable(page)).toBeVisible();
+  await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
+  await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
 }
 
 function webAiUnavailable(page: Page) {
@@ -69,14 +53,8 @@ function webAiUnavailable(page: Page) {
 }
 
 test.describe('AI workspace performance', () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    await bootstrapFreshAiWorkspace(
-      page,
-      testInfo.title.includes('Web AI unavailable') ||
-        testInfo.title.includes('First Contentful Paint') ||
-        testInfo.title.includes('Largest Contentful Paint') ||
-        testInfo.title.includes('repeated unavailable'),
-    );
+  test.beforeEach(async ({ page }) => {
+    await bootstrapFreshAiWorkspace(page);
   });
 
   test('[P0] renders Web AI unavailable after navigation', async ({ page }) => {
@@ -188,15 +166,12 @@ test.describe('AI workspace performance', () => {
     expect((finalMemory - initialMemory) / (1024 * 1024)).toBeLessThan(10);
   });
 
-  test('[P2] remains usable under 4x CPU throttling', async ({ page, context }) => {
+  test('[P2] renders Web AI unavailable under 4x CPU throttling', async ({ page, context }) => {
     const client = await context.newCDPSession(page);
     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
     try {
       await reloadAiWorkspace(page);
-      await expect(page.getByTestId('ai-footer-composer')).toBeVisible({
-        timeout: TIMEOUT_CONFIG.NAVIGATION,
-      });
     } finally {
       await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     }
