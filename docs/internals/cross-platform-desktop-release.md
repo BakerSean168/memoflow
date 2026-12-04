@@ -8,7 +8,7 @@ tags:
   - macos
 description: MemoFlow Desktop Windows、Linux、macOS Intel/Apple Silicon 构建、签名、资产与更新契约
 created: 2026-09-02T16:15:00+08:00
-updated: 2026-09-03T17:00:00+08:00
+updated: 2026-12-04T00:00:00+08:00
 ---
 
 # Cross-platform Desktop Release Contract
@@ -126,3 +126,17 @@ The first V3 cross-platform release is accepted only when the Published GitHub R
 - no duplicate names;
 - exact tag/SHA identity;
 - schema-v2 platform receipts containing packaged-runtime evidence for all four platforms.
+
+## 8. Routine local generation rollout gate
+
+Desktop generates Routine reminders locally from synced definitions and completion facts; the cloud Routine generation lane is retired regardless of this switch. Rollout control is therefore a per-identity allow-list rather than a global feature toggle. `MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS` is a comma-separated list of local owner ids; it must stay empty in any build that is not explicitly enabled for an account. Enabling an identity is a staged release action, not a test or development action.
+
+Before an identity is added:
+
+1. The isolated real-Desktop acceptance in `apps/desktop/e2e/notification-attention.spec.mts` must pass on the candidate build. It creates a temporary local Profile, enables only that Profile's owner id, and verifies: offline due → visible card with a durable `CUSTOM_PRESENTED` acknowledgement → completion → next round; a notification renderer reconnect destroys the stale always-on-top window; and disabling the Routine preference stops further occurrences and popups.
+2. `apps/desktop/src/main/services/custom-notification.manager.spec.ts` must keep passing for presentation ACK, stale-window teardown (`reload`, `profile-switch`, `process-gone`) and idempotent retry.
+3. No legacy Routine invocation, requested message or dispatch may remain claimable for the identity. Task/Goal scheduling lanes are unaffected and must not be used as Routine evidence.
+
+Record the candidate build SHA, both test commands and their results on the Issue/PR that enables the identity. Add accounts in small batches; do not batch-enable the next accounts until the previous batch's evidence exists.
+
+Rollback: remove the identity from the allow-list and restart the Desktop (or force a Profile reactivation). The local durable runtime then stops generating for that identity, while already-synced definitions, completion facts and history stay readable. Do not re-enable the retired cloud Routine lane as a fallback, and do not downgrade the Desktop to a pre-retirement build while the account is active. A card visible at the moment of the switch closes through the normal profile teardown path; an Open local occurrence is adopted idempotently if the identity is re-enabled, so rollback does not create a second business item.
