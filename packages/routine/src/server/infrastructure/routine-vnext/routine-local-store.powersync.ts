@@ -23,21 +23,33 @@ export interface RoutineLocalRuntimeState {
 export class PowerSyncRoutineLocalStore {
   constructor(private readonly db: IElectronDatabaseTransaction) {}
 
-  write<T>(body: (store: PowerSyncRoutineLocalStore, tx: IElectronDatabaseTransaction) => Promise<T>): Promise<T> {
-    return withRoutineWriteTransaction(this.db, (tx) => body(new PowerSyncRoutineLocalStore(tx), tx));
+  write<T>(
+    body: (store: PowerSyncRoutineLocalStore, tx: IElectronDatabaseTransaction) => Promise<T>,
+  ): Promise<T> {
+    return withRoutineWriteTransaction(this.db, (tx) =>
+      body(new PowerSyncRoutineLocalStore(tx), tx),
+    );
   }
 
-  async ensureOpen(input: EnsureRoutineOccurrenceInput & {
-    deviceId: string;
-    scheduleRevision: string;
-    authorityEpoch: string;
-    origin: string;
-  }): Promise<string> {
-    const id = derivePrefixedId('RoutineLocalOccurrence', [input.identityId, input.routineId, input.occurrenceKey]);
+  async ensureOpen(
+    input: EnsureRoutineOccurrenceInput & {
+      deviceId: string;
+      scheduleRevision: string;
+      authorityEpoch: string;
+      origin: string;
+    },
+  ): Promise<string> {
+    const id = derivePrefixedId('RoutineLocalOccurrence', [
+      input.identityId,
+      input.routineId,
+      input.occurrenceKey,
+    ]);
     const existing = await this.db.getOptional<{ device_id: string }>(
-      'SELECT device_id FROM routine_local_occurrences WHERE id = ?', [id],
+      'SELECT device_id FROM routine_local_occurrences WHERE id = ?',
+      [id],
     );
-    if (existing && existing.device_id !== input.deviceId) throw new Error('Routine local device partition mismatch');
+    if (existing && existing.device_id !== input.deviceId)
+      throw new Error('Routine local device partition mismatch');
     const timestamp = new Date(Number(input.becameDueAt)).toISOString();
     await this.db.execute(
       `INSERT OR IGNORE INTO routine_local_occurrences
@@ -45,24 +57,55 @@ export class PowerSyncRoutineLocalStore {
         trigger_kind, became_due_at, resolution_state, schedule_revision, authority_epoch,
         origin, notification_enqueue_state, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, ?, 'pending', ?, ?)`,
-      [id, input.identityId, input.deviceId, input.routineId, input.occurrenceKey,
+      [
+        id,
+        input.identityId,
+        input.deviceId,
+        input.routineId,
+        input.occurrenceKey,
         input.scheduledFor == null ? null : new Date(Number(input.scheduledFor)).toISOString(),
-        input.sourceRevision == null ? null : String(input.sourceRevision), input.triggerKind,
-        timestamp, input.scheduleRevision, input.authorityEpoch, input.origin, timestamp, timestamp],
+        input.sourceRevision == null ? null : String(input.sourceRevision),
+        input.triggerKind,
+        timestamp,
+        input.scheduleRevision,
+        input.authorityEpoch,
+        input.origin,
+        timestamp,
+        timestamp,
+      ],
     );
     return id;
   }
 
-  async saveRuntime(partition: RoutineLocalPartition, state: RoutineLocalRuntimeState, updatedAt: string): Promise<void> {
-    const id = derivePrefixedId('RoutineLocalRuntime', [partition.identityId, partition.deviceId, partition.routineId]);
+  async saveRuntime(
+    partition: RoutineLocalPartition,
+    state: RoutineLocalRuntimeState,
+    updatedAt: string,
+  ): Promise<void> {
+    const id = derivePrefixedId('RoutineLocalRuntime', [
+      partition.identityId,
+      partition.deviceId,
+      partition.routineId,
+    ]);
     await this.db.execute(
       `INSERT OR REPLACE INTO routine_local_runtime_state
        (id, identity_id, device_id, routine_id, schedule_revision, authority_epoch, cursor_json,
         accumulated_state_json, cutover_marker_json, notification_recovery_cursor, projection_recovery_cursor, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, partition.identityId, partition.deviceId, partition.routineId, state.scheduleRevision,
-        state.authorityEpoch, JSON.stringify(state.cursor), JSON.stringify(state.accumulatedState),
-        JSON.stringify(state.cutoverMarker), state.notificationRecoveryCursor, state.projectionRecoveryCursor, updatedAt],
+      [
+        id,
+        partition.identityId,
+        partition.deviceId,
+        partition.routineId,
+        state.scheduleRevision,
+        state.authorityEpoch,
+        JSON.stringify(state.cursor),
+        JSON.stringify(state.accumulatedState),
+        JSON.stringify(state.cutoverMarker),
+        state.notificationRecoveryCursor,
+        state.projectionRecoveryCursor,
+        updatedAt,
+      ],
     );
   }
 
@@ -72,9 +115,14 @@ export class PowerSyncRoutineLocalStore {
       [partition.identityId, partition.deviceId, partition.routineId],
     );
     if (!row) return null;
-    return { scheduleRevision: row.schedule_revision!, authorityEpoch: row.authority_epoch!,
-      cursor: JSON.parse(row.cursor_json!), accumulatedState: JSON.parse(row.accumulated_state_json!),
-      cutoverMarker: JSON.parse(row.cutover_marker_json!), notificationRecoveryCursor: row.notification_recovery_cursor,
-      projectionRecoveryCursor: row.projection_recovery_cursor };
+    return {
+      scheduleRevision: row.schedule_revision!,
+      authorityEpoch: row.authority_epoch!,
+      cursor: JSON.parse(row.cursor_json!),
+      accumulatedState: JSON.parse(row.accumulated_state_json!),
+      cutoverMarker: JSON.parse(row.cutover_marker_json!),
+      notificationRecoveryCursor: row.notification_recovery_cursor,
+      projectionRecoveryCursor: row.projection_recovery_cursor,
+    };
   }
 }
