@@ -446,6 +446,25 @@ describe('local-v2 persisted terminal projection', () => {
           ),
         ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
       }
+      for (const [id, action, instant] of [
+        ['skip', 'Skipped', 1000],
+        ['late', 'Completed', 3000],
+        ['early', 'Completed', 2000],
+      ] as const) {
+        await db.execute(
+          `INSERT INTO routine_interactions
+            (id, idempotency_key, identity_id, routine_id, occurrence_key, action, acted_at, created_at)
+            VALUES (?, ?, 'identity', 'routine', 'key', ?, ?, ?)`,
+          [id, id, action, new Date(instant).toISOString(), new Date(instant).toISOString()],
+        );
+        await store.projectPersistedInteractions(partition, 'key');
+      }
+      await store.projectPersistedInteractions(partition, 'key');
+      expect(
+        await db.getOptional(
+          "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+        ),
+      ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
       await store.projectResolution(partition, 'key', []);
       expect(
         await db.getOptional(
