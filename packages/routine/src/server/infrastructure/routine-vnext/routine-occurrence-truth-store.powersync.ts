@@ -267,12 +267,6 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     input: ApplyRoutineInteractionInput,
   ): Promise<void> {
     if (!this.localPartition) return;
-    if (
-      this.localPartition.identityId !== input.identityId ||
-      this.localPartition.routineId !== input.routineId
-    ) {
-      throw new Error('Routine local interaction partition mismatch');
-    }
     await new PowerSyncRoutineLocalStore({
       execute: tx.execute.bind(tx),
       getAll: tx.getAll.bind(tx),
@@ -398,6 +392,13 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
       Number.isNaN(new Date(Number(input.actedAt)).getTime())
     ) {
       throw new TypeError('Routine interaction requires a valid actedAt');
+    }
+    if (
+      this.localPartition &&
+      (this.localPartition.identityId !== input.identityId ||
+        this.localPartition.routineId !== input.routineId)
+    ) {
+      throw new Error('Routine local interaction partition mismatch');
     }
     assertEnum(input.action, ROUTINE_INTERACTION_ACTIONS, 'interaction action');
     nonEmpty(input.identityId, 'identityId');
