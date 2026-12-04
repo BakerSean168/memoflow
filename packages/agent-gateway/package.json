@@ -17,6 +17,7 @@
     }
   },
   "dependencies": {
+    "@memoflow/relation-contracts": "workspace:*",
     "@memoflow/goal-contracts": "workspace:*",
     "@memoflow/label-contracts": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",

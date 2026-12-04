@@ -1471,6 +1471,9 @@ importers:
 
   packages/agent-gateway:
     dependencies:
+      '@memoflow/relation-contracts':
+        specifier: workspace:*
+        version: link:../relation-contracts
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
