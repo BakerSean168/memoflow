@@ -323,6 +323,51 @@ describe('local-v2 interaction upload immutability', () => {
     );
   });
 
+  it.each([{ order: [0, 1, 0, 1] }, { order: [1, 0, 1, 0] }])(
+    'preserves every immutable completion fact under upload order %j',
+    async ({ order }) => {
+      const stored = new Map<string, Record<string, unknown>>();
+      const routineInteraction = {
+        ...delegate(),
+        update: vi.fn(),
+        findFirst: async () => null,
+        upsert: async ({ create }: { create: Record<string, unknown> }) => {
+          const key = String(create.idempotencyKey);
+          if (!stored.has(key)) stored.set(key, { ...create });
+          return stored.get(key)!;
+        },
+      };
+      const db = {
+        $transaction: async <T>(
+          work: (tx: { routineInteraction: typeof routineInteraction }) => Promise<T>,
+        ) => work({ routineInteraction }),
+      };
+      for (const index of order) {
+        await executeCrudBatch(db, 'identity-1', [
+          {
+            ops: [
+              {
+                op: 'PUT',
+                type: 'routine_interactions',
+                id: `fact-${index}`,
+                data: {
+                  routine_id: 'routine-1',
+                  occurrence_key: 'occurrence-1',
+                  idempotency_key: `command-${index}`,
+                  action: index === 0 ? 'Completed' : 'Skipped',
+                  metadata_json: JSON.stringify({ protocolVersion: 'local-v2' }),
+                },
+              },
+            ],
+          },
+        ]);
+      }
+      expect([...stored.keys()].sort()).toEqual(['command-0', 'command-1']);
+      expect(stored.get('command-0')).toMatchObject({ action: 'Completed' });
+      expect(stored.get('command-1')).toMatchObject({ action: 'Skipped' });
+    },
+  );
+
   it('rejects conflicting replay content', async () => {
     const { upload, data } = fixture();
     await upload('PUT');
