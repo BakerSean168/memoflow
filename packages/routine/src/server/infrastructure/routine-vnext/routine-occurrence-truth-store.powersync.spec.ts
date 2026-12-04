@@ -572,8 +572,13 @@ describe('local-v2 persisted terminal projection', () => {
         authorityEpoch: 'epoch',
         origin: 'local',
       };
-      await store.ensureOpen(input);
-      await store.ensureOpen(input);
+      const firstId = await store.ensureOpen(input);
+      expect(await store.ensureOpen(input)).toBe(firstId);
+      // Independent devices derive the same business identity, without sharing runtime rows.
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen({ ...input, deviceId: 'another-device' })).toBe(firstId);
+      await db.execute('DELETE FROM routine_local_occurrences');
+      expect(await store.ensureOpen(input)).toBe(firstId);
       const truth = new PowerSyncRoutineOccurrenceTruthStore(db, {
         identityId: 'identity',
         deviceId: 'device',
