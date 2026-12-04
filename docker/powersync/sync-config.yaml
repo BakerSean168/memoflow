@@ -50,6 +50,7 @@ streams:
       - SELECT * FROM notification_sync_events WHERE identity_id = auth.user_id()
       - SELECT * FROM notification_desktop_cutovers WHERE id = auth.user_id()
       - SELECT * FROM task_reminder_consumptions WHERE identity_id = auth.user_id()
+      - SELECT * FROM goal_reminder_consumptions WHERE identity_id = auth.user_id()
       - SELECT * FROM notification_interactions WHERE identity_id = auth.user_id()
       - SELECT * FROM notification_preferences WHERE identity_id = auth.user_id()
       - SELECT * FROM ai_conversations WHERE identity_id = auth.user_id()

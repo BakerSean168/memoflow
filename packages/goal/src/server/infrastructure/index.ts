@@ -40,6 +40,7 @@ export {
   createGoalPrismaDeletionTransactionRunner,
   createGoalPrismaScheduleProjectionSource,
   createGoalPrismaReminderFireHandler,
+  readEligibleGoalReminder,
   type GoalRepositorySet,
   type PrismaGoalRelationCleanupFactory,
 } from './prisma';
@@ -59,6 +60,7 @@ export {
 } from './powersync';
 export {
   createGoalReminderFireHandler,
+  buildGoalReminderNotificationRequest,
   GOAL_REMINDER_NOTIFICATION_SOURCE,
   GOAL_REMINDER_WORKFLOW_KEY,
   GoalReminderFirePayloadSchema,

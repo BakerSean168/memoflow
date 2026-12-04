@@ -165,6 +165,10 @@ model NotificationDesktopCutover {
   taskReminderResumeWatermark Int? @map("task_reminder_resume_watermark")
   taskReminderRollbackAt DateTime? @map("task_reminder_rollback_at")
   taskRemindersLocal Boolean @default(false) @map("task_reminders_local")
+  goalReminderCutoverAt DateTime? @map("goal_reminder_cutover_at")
+  goalReminderResumeWatermark Int? @map("goal_reminder_resume_watermark")
+  goalReminderRollbackAt DateTime? @map("goal_reminder_rollback_at")
+  goalRemindersLocal Boolean @default(false) @map("goal_reminders_local")
   mode String
 
   account Account @relation(fields: [id], references: [id], onDelete: Cascade)

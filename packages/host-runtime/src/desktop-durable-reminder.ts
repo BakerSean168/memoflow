@@ -131,8 +131,17 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
 
         let next: number | null = null;
         const dueByOccurrence = new Map<string, DurableReminderIntent<T>[]>();
+        const syncedThrough = new Map<string, number>();
         for (const intent of desired.values()) {
           const row = seen.get(intent.key);
+          const group = JSON.stringify([intent.ownerId, intent.occurrenceKey]);
+          const hasTerminal =
+            intent.dueAt <= at && (await options.consumption?.has(tx, intent.key));
+          if (hasTerminal) {
+            // A downloaded latest-consumed receipt is also proof that earlier
+            // missed triggers in the same recovery group must not replay.
+            syncedThrough.set(group, Math.max(syncedThrough.get(group) ?? -Infinity, intent.dueAt));
+          }
           if (row && row.state !== 'pending' && row.state !== 'revoked') continue;
           const occurrenceKey = intent.occurrenceKey;
           if (!row) {
@@ -154,11 +163,10 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
             await updateState(tx, intent.key, 'pending');
           }
           if (intent.dueAt <= at) {
-            if (await options.consumption?.has(tx, intent.key)) {
+            if (hasTerminal) {
               await updateState(tx, intent.key, 'closed');
               continue;
             }
-            const group = JSON.stringify([intent.ownerId, occurrenceKey]);
             const due = dueByOccurrence.get(group) ?? [];
             due.push(intent);
             dueByOccurrence.set(group, due);
@@ -166,9 +174,14 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
             next = next === null ? intent.dueAt : Math.min(next, intent.dueAt);
           }
         }
-        for (const batch of dueByOccurrence.values()) {
-          batch.sort((a, b) => b.dueAt - a.dueAt || a.key.localeCompare(b.key));
-          const [latest, ...missed] = batch;
+        for (const [group, batch] of dueByOccurrence) {
+          const through = syncedThrough.get(group) ?? -Infinity;
+          for (const intent of batch.filter(({ dueAt }) => dueAt <= through)) {
+            await updateState(tx, intent.key, 'superseded');
+          }
+          const pending = batch.filter(({ dueAt }) => dueAt > through);
+          pending.sort((a, b) => b.dueAt - a.dueAt || a.key.localeCompare(b.key));
+          const [latest, ...missed] = pending;
           if (!latest) continue;
           await notifications.enqueueNotificationRequested(options.makeRequest(latest), {
             txClient: tx,

@@ -7,7 +7,7 @@ import {
   PowerSyncNotificationEventWriteForbidden,
   type CrudBatchHooks,
 } from '../modules/powersync/crud-executor';
-import { lockTaskReminderRouting } from './task-reminder-cutover';
+import { lockReminderRouting } from './reminder-cutover';
 
 const key = z.string().trim().min(1).max(512);
 const consumption = z.strictObject({
@@ -39,7 +39,7 @@ export function createTaskReminderConsumptionUpload(
     if (
       (row.identity_id !== undefined && row.identity_id !== identityId) ||
       operation.id !== id ||
-      !(await lockTaskReminderRouting(tx, identityId))
+      !(await lockReminderRouting(tx, identityId))
     )
       throw new PowerSyncNotificationEventWriteForbidden();
 

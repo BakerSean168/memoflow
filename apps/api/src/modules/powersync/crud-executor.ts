@@ -197,6 +197,7 @@ export interface CrudBatchHooks {
     identityId: string,
     operation: CrudOperation,
   ) => Promise<void>;
+  readonly onGoalReminderConsumption?: CrudBatchHooks['onTaskReminderConsumption'];
   readonly onRoutineScheduleChanged?: (input: {
     readonly identityId: string;
     readonly routineId: string;
@@ -264,6 +265,12 @@ export async function executeCrudBatch(
     op: CrudOperation,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
+    if (tableName === 'goal_reminder_consumptions') {
+      if (opType !== 'PUT' || !hooks?.onGoalReminderConsumption)
+        throw new PowerSyncNotificationEventWriteForbidden();
+      await hooks.onGoalReminderConsumption(tx, identityId, op);
+      return;
+    }
     if (tableName === 'task_reminder_consumptions') {
       if (opType !== 'PUT' || !hooks?.onTaskReminderConsumption)
         throw new PowerSyncNotificationEventWriteForbidden();

@@ -39,6 +39,9 @@ export function createScheduleOrchestrationModule(
   const taskSchedulingPort =
     options.taskProjection.scopeCloudReconcile?.(schedulingPort) ?? schedulingPort;
 
+  const goalSchedulingPort =
+    options.goalProjection.scopeCloudReconcile?.(schedulingPort) ?? schedulingPort;
+
   const incrementalRuntimes = [
     createTaskProjectionRuntime({
       source: options.taskProjection.source,
@@ -47,7 +50,7 @@ export function createScheduleOrchestrationModule(
     }),
     createGoalProjectionRuntime({
       source: options.goalProjection.source,
-      schedulingPort,
+      schedulingPort: goalSchedulingPort,
       goalEvents: createTypedEventSubscriber<GoalScheduleProjectionEventMap>(eventBus),
     }),
   ];
@@ -75,7 +78,7 @@ export function createScheduleOrchestrationModule(
       describe: (ref) => `${ref.identityId}/${ref.goalId}`,
       repair: async (ref) => {
         const plan = await options.goalProjection.source.buildGoalPlan(ref.goalId, ref.identityId);
-        return schedulingPort.reconcile(plan.owner, plan.desired);
+        return goalSchedulingPort.reconcile(plan.owner, plan.desired);
       },
       buildOwner: (ref) => options.goalProjection.source.buildGoalOwner(ref.goalId, ref.identityId),
       listSchedulerOwners: () => invocationRepository.listOwnersByType(GOAL_SCHEDULING_OWNER_TYPE),

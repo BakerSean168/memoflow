@@ -837,7 +837,22 @@ const notification_desktop_cutovers = new Table({
   task_reminder_cutover_at: column.text,
   task_reminder_resume_watermark: column.integer,
   task_reminders_local: column.integer,
+  goal_reminder_cutover_at: column.text,
+  goal_reminder_resume_watermark: column.integer,
+  goal_reminders_local: column.integer,
 });
+
+const goal_reminder_consumptions = new Table(
+  {
+    identity_id: column.text,
+    goal_id: column.text,
+    schedule_revision: column.text,
+    due_at: column.integer,
+    trigger_type: column.text,
+    trigger_value: column.real,
+  },
+  { indexes: { identity_goal: ['identity_id', 'goal_id'] } },
+);
 
 const task_reminder_consumptions = new Table(
   {
@@ -1305,6 +1320,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_sync_events,
   notification_desktop_cutovers,
   task_reminder_consumptions,
+  goal_reminder_consumptions,
   notification_desktop_sync_receipts,
   notification_desktop_interactions,
   notification_preferences,

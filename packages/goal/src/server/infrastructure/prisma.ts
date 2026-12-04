@@ -7,7 +7,7 @@ import { SearchGoalPageUseCase } from '../application/use-cases/queries/search-g
  */
 
 import type { UserTimeContextPort } from '@memoflow/time';
-import type { PrismaClient } from '@memoflow/database';
+import type { Prisma, PrismaClient } from '@memoflow/database';
 import {
   createGoalModule,
   type GoalModuleInstance,
@@ -25,6 +25,7 @@ import { PrismaHabitRepository } from './adapters/prisma/prisma-habit.repository
 import { createGoalScheduleProjectionSource } from './schedule-projection-source';
 import {
   createGoalReminderFireHandler,
+  goalReminderIneligibleReason,
   type GoalReminderFirePayload,
 } from './goal-reminder-fire.handler';
 import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
@@ -184,11 +185,53 @@ export function createGoalPrismaScheduleProjectionSource(
 export function createGoalPrismaReminderFireHandler(
   db: PrismaClient,
   requestedWriter: NotificationRequestedWriterPort,
+  runCloudReminder?: <T>(
+    identityId: string,
+    run: (options: { txClient: unknown }) => Promise<T>,
+  ) => Promise<T | null>,
 ): ScheduledHandlerRegistration<GoalReminderFirePayload> {
-  return createGoalReminderFireHandler({
-    goalRepository: createGoalPrismaRepositories(db).goalRepository,
+  const registration = createGoalReminderFireHandler({
+    goalRepository: new GoalPrismaRepository(db),
     requestedWriter,
   });
+  if (!runCloudReminder) return registration;
+  return {
+    ...registration,
+    handler: {
+      async execute(context) {
+        return (
+          (await runCloudReminder(context.identityId, ({ txClient }) =>
+            createGoalReminderFireHandler({
+              goalRepository: new GoalPrismaRepository(txClient as Prisma.TransactionClient),
+              requestedWriter: {
+                enqueueNotificationRequested: (request) =>
+                  requestedWriter.enqueueNotificationRequested(request, { txClient }),
+              },
+            }).handler.execute(context),
+          )) ?? { status: 'skipped', reason: 'Goal reminders moved to Desktop' }
+        );
+      },
+    },
+  };
+}
+
+export async function readEligibleGoalReminder(
+  tx: Prisma.TransactionClient,
+  identityId: string,
+  goalId: string,
+  trigger: Pick<GoalReminderFirePayload, 'triggerType' | 'triggerValue'>,
+) {
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM goals WHERE id = ${goalId} AND identity_id = ${identityId}
+    FOR NO KEY UPDATE
+  `;
+  if (locked.length !== 1) return { owned: false } as const;
+  const goal = await new GoalPrismaRepository(tx).findByIdForIdentity(identityId, goalId);
+  const dto = goal?.toServerDTO(true) ?? null;
+  return {
+    owned: true,
+    eligible: goalReminderIneligibleReason(dto, trigger) ? null : dto,
+  } as const;
 }
 
 export type { PrismaGoalRelationCleanupFactory };

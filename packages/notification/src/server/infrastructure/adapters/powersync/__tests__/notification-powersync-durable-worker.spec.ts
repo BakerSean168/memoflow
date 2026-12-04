@@ -193,7 +193,9 @@ function addDesktopSyncTables(sqlite: Database.Database): void {
   sqlite.exec(`
     ALTER TABLE notifications ADD COLUMN desktop_historic INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE notification_desktop_cutovers (
-      id TEXT PRIMARY KEY, protocol_version INTEGER, watermark INTEGER, mode TEXT
+      id TEXT PRIMARY KEY, protocol_version INTEGER, watermark INTEGER, mode TEXT,
+      goal_reminders_local INTEGER DEFAULT 0, goal_reminder_cutover_at TEXT,
+      goal_reminder_resume_watermark INTEGER
     );
     CREATE TABLE notification_sync_events (
       id TEXT PRIMARY KEY, identity_id TEXT, request_id TEXT, kind TEXT, event_json TEXT,
@@ -271,8 +273,9 @@ describe('PowerSync Notification delivery execution', () => {
         audience = 'both',
         expiresAt?: number,
         position = 3,
+        lane: 'system' | 'goal-reminder' = 'system',
       ) => {
-        const source = 'system';
+        const source = lane;
         const common = {
           protocolVersion: 1,
           requestId,
@@ -297,7 +300,7 @@ describe('PowerSync Notification delivery execution', () => {
                     source,
                     occurrenceKey: requestId,
                   }),
-                  workflowKey: 'system.general',
+                  workflowKey: lane === 'goal-reminder' ? 'goal.reminder' : 'system.general',
                   content: { title: 'synced', content: 'only inside this lane' },
                   expiresAt,
                 },
@@ -344,8 +347,14 @@ describe('PowerSync Notification delivery execution', () => {
       await makeRuntime().tick();
       expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(0);
       sqlite
-        .prepare("INSERT INTO notification_desktop_cutovers VALUES (?, 1, 2, 'desktop-local')")
+        .prepare(
+          "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode) VALUES (?, 1, 2, 'desktop-local')",
+        )
         .run(identityId);
+      sqlite.exec(
+        "UPDATE notification_desktop_cutovers SET goal_reminders_local = 1, goal_reminder_cutover_at = '2026-01-01T00:00:00Z'",
+      );
+      push('legacy-goal-during-cutover', 'requested', 'both', undefined, 4, 'goal-reminder');
       push('web-only', 'requested', 'web');
       push('before-request', 'cancelled');
       push('before-request', 'requested');
@@ -429,6 +438,18 @@ describe('PowerSync Notification delivery execution', () => {
       expect(
         await localRepository.findByIdForIdentity(identityId, String(oldFact.toServerDTO().id)),
       ).toBeNull();
+
+      const retired = (requestId: string) =>
+        sqlite
+          .prepare('SELECT state FROM notification_desktop_sync_receipts WHERE request_id = ?')
+          .get(requestId);
+      expect(retired('legacy-goal-during-cutover')).toEqual({ state: 'legacy-history' });
+      sqlite.exec(
+        'UPDATE notification_desktop_cutovers SET goal_reminders_local = 0, goal_reminder_resume_watermark = 5',
+      );
+      push('legacy-goal-in-rollback-gap', 'requested', 'both', undefined, 5, 'goal-reminder');
+      await intake.reconcile();
+      expect(retired('legacy-goal-in-rollback-gap')).toEqual({ state: 'legacy-history' });
 
       // Rollback before a queued Fact's actual delivery suppresses the stale effect.
       push('before-rollback', 'requested');
