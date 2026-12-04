@@ -6,7 +6,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { defineComponent, h, nextTick, onMounted, reactive, ref } from 'vue';
+import { defineComponent, h, inject, nextTick, onMounted, reactive, ref } from 'vue';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ACCOUNT_SERVICE_KEY, DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
 import type { DesktopUpdateService } from '../../di/types';
@@ -103,6 +103,7 @@ const AIChatViewStub = defineComponent({
     composerVisible: { type: Boolean, default: true },
   },
   setup(props, { expose }) {
+    const aiControlsAvailable = inject('memoflow.aiControlsAvailable', true);
     expose({
       conversationList,
       conversationListLoading: false,
@@ -115,10 +116,12 @@ const AIChatViewStub = defineComponent({
     });
 
     return () =>
-      h('div', {
-        'data-testid': 'ai-chat-view',
-        'data-composer-visible': String(props.composerVisible),
-      });
+      aiControlsAvailable
+        ? h('div', {
+            'data-testid': 'ai-chat-view',
+            'data-composer-visible': String(props.composerVisible),
+          })
+        : h('p', { role: 'status' }, 'Web AI 不可用，请使用桌面端 BYOA。');
   },
 });
 
@@ -363,6 +366,7 @@ async function mountShell(
   initialPath = '/',
   attachTo?: Element,
   updateService?: DesktopUpdateService,
+  aiControlsAvailable = true,
 ) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -386,6 +390,7 @@ async function mountShell(
     global: {
       plugins: [pinia, router, i18n],
       provide: {
+        'memoflow.aiControlsAvailable': aiControlsAvailable,
         ...(updateService ? { [DESKTOP_UPDATE_SERVICE_KEY as symbol]: updateService } : {}),
         // The shell owns the profile editor dialog; its account seam lives at the
         // app root in production, so the shell spec supplies the same slot.
@@ -415,6 +420,28 @@ describe('AppShell right-panel integration', () => {
     goalRouteMountCount = 0;
     activeChatConversationId.value = null;
     requestComposerFocus.mockClear();
+  });
+
+  it('keeps one visible Web unavailable status mounted across repeated viewport focus changes', async () => {
+    const { wrapper, store } = await mountShell('/', document.body, undefined, false);
+    const status = wrapper.get('[role="status"]').element;
+    expect(wrapper.get('[role="status"]').isVisible()).toBe(true);
+
+    for (const width of [768, 1024, 1440, 768, 1440, 768, 1440, 768, 1440]) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      window.dispatchEvent(new Event('resize'));
+      await nextTick();
+      const statuses = wrapper.findAll('[role="status"]');
+      expect(statuses).toHaveLength(1);
+      expect(statuses[0].element).toBe(status);
+      expect(statuses[0].isVisible()).toBe(true);
+      expect(wrapper.find('[data-testid="ai-chat-view"]').exists()).toBe(false);
+      if (width === 768) {
+        expect(store.layout).toBe('focus');
+        expect(wrapper.get('[data-testid="shell-business-pane-host"]').isVisible()).toBe(true);
+      }
+    }
+    wrapper.unmount();
   });
 
   it('hides the chat composer in focus and restores it with a focus request', async () => {
