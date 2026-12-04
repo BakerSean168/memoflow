@@ -107,6 +107,17 @@ async function popup(app: ElectronApplication, title: string, timeout = 45_000):
   return visible!;
 }
 
+async function completeFromInbox(main: Page, notificationId: string): Promise<void> {
+  const item = main.locator(`[data-notification-id="${notificationId}"]`);
+  // The inbox swaps the timestamp for quick actions only on hover or focus.
+  // Exercise that interaction before asking Playwright to click the action.
+  await item.focus();
+  await expect(item).toBeFocused();
+  const header = item.locator('..').getByTestId('notification-header-actions');
+  await expect(header).toHaveCSS('pointer-events', 'auto');
+  await header.getByTestId('notification-action-complete').click();
+}
+
 async function attention(page: Page): Promise<number> {
   return (await invoke<{ count: number }>(page, NotificationChannels.GET_ATTENTION_COUNT)).count;
 }
@@ -241,7 +252,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     await main.screenshot({ path: testInfo.outputPath('read-routine-still-pending.png') });
 
     // The notification center completes the owner, then the existing last-satisfied trigger starts again.
-    await main.getByTestId('notification-action-complete').click();
+    await completeFromInbox(main, first.id);
     await expect.poll(() => attention(main)).toBe(0);
     notice = await popup(app, 'Attention acceptance break');
     const second = (await pending(main))[0]!;
@@ -261,10 +272,12 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     await expect.poll(() => attention(main)).toBe(1);
     await expect(main.getByTestId('notification-item')).toHaveCount(1);
     await expect(main.getByTestId('capsule-badge-notification')).toHaveText('1');
-    expect(await pending(main)).toHaveLength(1);
+    const resumed = await pending(main);
+    expect(resumed).toHaveLength(1);
+    await expectCustomPresented(storageRoot, resumed[0]!.id);
 
     // A main-window action closes the still-visible popup through the shared database event.
-    await main.getByTestId('notification-action-complete').click();
+    await completeFromInbox(main, resumed[0]!.id);
     await expect.poll(() => attention(main)).toBe(0);
     await expect(notice.getByTestId('notification-open')).toHaveCount(0);
   } finally {
