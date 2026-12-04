@@ -155,7 +155,12 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
     expect(contenders.filter((result) => result.status === 'fulfilled')).toHaveLength(3);
     for (const contender of contenders)
       if (contender.status === 'fulfilled') contender.value.revoke();
-    expect((await call('wrong')).status).toBe(401);
+    const invalid = await call('wrong');
+    expect(invalid.status).toBe(401);
+    expect(await invalid.json()).toMatchObject({
+      code: 'INVALID_CREDENTIAL',
+      details: { reason: 'TOKEN_MISSING_OR_MALFORMED' },
+    });
     expect((await call(grant.token, { origin: 'https://untrusted.test' })).status).toBe(403);
     const badHostStatus = await new Promise<number | undefined>((resolve, reject) => {
       const request = httpRequest(
@@ -179,7 +184,12 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
       runId: 'second',
     });
     active = false;
-    expect((await call(second.token)).status).toBe(401);
+    const inactive = await call(second.token);
+    expect(inactive.status).toBe(401);
+    expect(await inactive.json()).toMatchObject({
+      code: 'DISABLED',
+      details: { reason: 'PROFILE_INACTIVE' },
+    });
     await expect(
       bridge.open({
         identityId: 'owner',
