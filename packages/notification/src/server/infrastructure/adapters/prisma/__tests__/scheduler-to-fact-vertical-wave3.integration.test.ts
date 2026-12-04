@@ -46,7 +46,6 @@ import {
 } from '@memoflow/routine/schedule-execution/routine';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { ROUTINE_SCHEDULING_OWNER_TYPE } from '@memoflow/routine/schedule-projection/routine';
-// eslint-disable-next-line @nx/enforce-module-boundaries
 import { createScheduleOrchestrationModule } from '@memoflow/schedule-orchestration';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createGoalPrismaScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
