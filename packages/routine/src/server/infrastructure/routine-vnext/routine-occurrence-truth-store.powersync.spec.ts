@@ -108,6 +108,27 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('rejects invalid command timestamps before opening a transaction', async () => {
+    const db = {
+      writeTransaction: () => {
+        throw new Error('unexpected transaction');
+      },
+    };
+    const store = new PowerSyncRoutineOccurrenceTruthStore(db as never);
+    for (const actedAt of [NaN, Infinity, -Infinity, 9e15]) {
+      await expect(
+        store.applyInteraction({
+          idempotencyKey: 'invalid-time',
+          identityId: 'owner',
+          routineId: 'routine',
+          occurrenceKey: 'occurrence',
+          action: 'Completed',
+          actedAt,
+        }),
+      ).rejects.toThrow('Routine interaction requires a valid actedAt');
+    }
+  });
+
   it('round-trips one durable occurrence and applies Completed interaction exactly once', async () => {
     const db = createDb();
     try {

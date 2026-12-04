@@ -368,6 +368,12 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
   async applyInteraction(
     input: ApplyRoutineInteractionInput,
   ): Promise<RoutineInteractionApplyReceipt> {
+    if (
+      !Number.isFinite(Number(input.actedAt)) ||
+      Number.isNaN(new Date(Number(input.actedAt)).getTime())
+    ) {
+      throw new TypeError('Routine interaction requires a valid actedAt');
+    }
     const idempotencyKey = nonEmpty(input.idempotencyKey, 'idempotencyKey');
     const responseLatencyMs = normalizeOptionalNumber(
       input.responseLatencyMs,
