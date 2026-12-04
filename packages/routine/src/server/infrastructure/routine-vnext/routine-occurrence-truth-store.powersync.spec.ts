@@ -453,6 +453,42 @@ describe('local-v2 immutable terminal reduction', () => {
 });
 
 describe('local-v2 persisted terminal projection', () => {
+  it('folds existing completion facts when materializing a local occurrence', async () => {
+    const db = createDb();
+    try {
+      db.exec(`CREATE TABLE routine_local_occurrences (
+        id TEXT PRIMARY KEY, identity_id TEXT, device_id TEXT, routine_id TEXT,
+        occurrence_key TEXT, scheduled_for TEXT, source_revision TEXT, trigger_kind TEXT,
+        became_due_at TEXT, resolution_state TEXT, schedule_revision TEXT, authority_epoch TEXT,
+        origin TEXT, notification_enqueue_state TEXT, created_at TEXT, updated_at TEXT,
+        resolved_at TEXT
+      );
+      INSERT INTO routine_interactions
+        (id, idempotency_key, identity_id, routine_id, occurrence_key, action, acted_at, created_at)
+        VALUES ('fact', 'command', 'identity', 'routine', 'key', 'Completed',
+          '1970-01-01T00:00:02.000Z', '1970-01-01T00:00:02.000Z');`);
+      const store = new PowerSyncRoutineLocalStore(db);
+      const input = {
+        identityId: 'identity',
+        deviceId: 'device',
+        routineId: 'routine',
+        occurrenceKey: 'key',
+        triggerKind: 'Elapsed' as const,
+        becameDueAt: asInstant(1000),
+        scheduleRevision: 'revision',
+        authorityEpoch: 'epoch',
+        origin: 'local',
+      };
+      await store.ensureOpen(input);
+      await store.ensureOpen(input);
+      expect(
+        await db.getAll('SELECT resolution_state, resolved_at FROM routine_local_occurrences'),
+      ).toEqual([{ resolution_state: 'Satisfied', resolved_at: '1970-01-01T00:00:02.000Z' }]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('converges on replay, isolates devices and rolls back a failed projection transaction', async () => {
     const db = createDb();
     try {

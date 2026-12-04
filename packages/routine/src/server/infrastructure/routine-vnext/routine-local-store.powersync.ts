@@ -43,6 +43,17 @@ export class PowerSyncRoutineLocalStore {
       origin: string;
     },
   ): Promise<string> {
+    return this.write((store) => store.ensureOpenOnTransaction(input));
+  }
+
+  private async ensureOpenOnTransaction(
+    input: EnsureRoutineOccurrenceInput & {
+      deviceId: string;
+      scheduleRevision: string;
+      authorityEpoch: string;
+      origin: string;
+    },
+  ): Promise<string> {
     const id = derivePrefixedId('RoutineLocalOccurrence', [
       input.identityId,
       input.routineId,
@@ -78,6 +89,7 @@ export class PowerSyncRoutineLocalStore {
         timestamp,
       ],
     );
+    await this.projectPersistedInteractionsOnTransaction(input, input.occurrenceKey);
     return id;
   }
 
@@ -86,23 +98,30 @@ export class PowerSyncRoutineLocalStore {
     partition: RoutineLocalPartition,
     occurrenceKey: string,
   ): Promise<void> {
-    await this.write(async (store, tx) => {
-      const rows = await tx.getAll<{ id: string; action: string; acted_at: string }>(
-        `SELECT id, action, acted_at FROM routine_interactions
+    await this.write((store) =>
+      store.projectPersistedInteractionsOnTransaction(partition, occurrenceKey),
+    );
+  }
+
+  private async projectPersistedInteractionsOnTransaction(
+    partition: RoutineLocalPartition,
+    occurrenceKey: string,
+  ): Promise<void> {
+    const rows = await this.db.getAll<{ id: string; action: string; acted_at: string }>(
+      `SELECT id, action, acted_at FROM routine_interactions
           WHERE identity_id = ? AND routine_id = ? AND occurrence_key = ?
             AND action IN ('Completed', 'Skipped')`,
-        [partition.identityId, partition.routineId, occurrenceKey],
-      );
-      await store.projectResolution(
-        partition,
-        occurrenceKey,
-        rows.map((row) => ({
-          factId: row.id,
-          state: row.action === 'Completed' ? 'Satisfied' : 'Skipped',
-          actedAt: Date.parse(row.acted_at),
-        })),
-      );
-    });
+      [partition.identityId, partition.routineId, occurrenceKey],
+    );
+    await this.projectResolution(
+      partition,
+      occurrenceKey,
+      rows.map((row) => ({
+        factId: row.id,
+        state: row.action === 'Completed' ? 'Satisfied' : 'Skipped',
+        actedAt: Date.parse(row.acted_at),
+      })),
+    );
   }
 
   /** Rebuild from the complete validated fact set, never from arrival order. */
