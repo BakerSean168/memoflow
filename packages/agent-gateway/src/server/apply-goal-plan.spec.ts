@@ -357,3 +357,29 @@ it.each(['goal', 'task:a'])(
     );
   },
 );
+
+it.each(['goal', 'task:a'])('sequences a successful note relation from %s', async (fromRef) => {
+  const f = fixture();
+  const relationCreate = vi.fn(async (request) => ({ ...request, id: 'relation-1', createdAt: 1 }));
+  f.options.writes.relationCreate = relationCreate;
+  f.options.authority.scopes = [...f.options.authority.scopes, 'relations:write'];
+  const request = input();
+  request.plan.relations = [
+    {
+      fromRef,
+      type: 'related',
+      to: { type: 'note', id: 'kdoc_00000000-0000-4000-8000-000000000001' },
+    },
+  ];
+  const result = await applyGoalPlan(request, f.options);
+  expect(result.status).toBe('success');
+  expect(result.failures).toEqual([]);
+  expect(result.receipts).toHaveLength(4);
+  expect(result.receipts[3]).toMatchObject({
+    tool: 'relation_create',
+    receipt: {
+      subject: { type: fromRef === 'goal' ? 'goal' : 'task', id: result.referenceMap[fromRef] },
+      id: 'relation-1',
+    },
+  });
+});
