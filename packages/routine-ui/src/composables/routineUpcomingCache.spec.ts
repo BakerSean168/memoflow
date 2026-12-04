@@ -6,6 +6,32 @@ import { routineUpcomingQueryKeys } from '@routine-ui-test-host/platform/server-
 import { fetchRoutineUpcomingCached } from './routineUpcomingCache';
 
 describe('Routine upcoming projection cache', () => {
+  it('refetches a scheduled plan once its due instant passes', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const queryClient = new QueryClient();
+    const getUpcomingOccurrences = vi.fn().mockResolvedValue({
+      ok: true,
+      data: { occurrences: [{ occurrenceAt: 1010, timingStatus: 'scheduled' }] },
+    });
+    const input = {
+      queryClient,
+      identityScope: 'identity-1',
+      service: { getUpcomingOccurrences },
+      start: 0,
+      end: 2000,
+      includeElapsed: true,
+    };
+    try {
+      await fetchRoutineUpcomingCached(input);
+      clock.mockReturnValue(1020);
+      await fetchRoutineUpcomingCached(input);
+      expect(getUpcomingOccurrences).toHaveBeenCalledTimes(2);
+    } finally {
+      queryClient.clear();
+      clock.mockRestore();
+    }
+  });
+
   it('separates interval summaries from the Planner wall-clock projection', async () => {
     const queryClient = new QueryClient();
     const getUpcomingOccurrences = vi
