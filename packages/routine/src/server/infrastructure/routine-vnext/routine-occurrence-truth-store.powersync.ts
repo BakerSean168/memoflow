@@ -269,6 +269,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     if (!this.localPartition) return;
     await new PowerSyncRoutineLocalStore({
       execute: tx.execute.bind(tx),
+      get: tx.get.bind(tx),
       getAll: tx.getAll.bind(tx),
       getOptional: tx.getOptional.bind(tx),
     }).projectPersistedInteractions(this.localPartition, input.occurrenceKey);
