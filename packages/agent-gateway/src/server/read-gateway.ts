@@ -230,7 +230,8 @@ export function createReadGateway(options: Options) {
               scope === 'relations:read' ||
               ((options.writes || options.assisted) &&
                 mayWrite &&
-                (scope === 'goals:write' ||
+                (scope === 'relations:write' ||
+                  scope === 'goals:write' ||
                   scope === 'tasks:write' ||
                   scope === 'routines:write' ||
                   scope === 'notifications:write' ||
