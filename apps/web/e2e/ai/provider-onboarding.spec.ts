@@ -488,7 +488,7 @@ test('[P0] T3 Agent wizard and inline Endpoint/Key configure the persistent comp
   await expect(page.getByTestId('ai-chat-business-permission-selector')).toHaveCount(0);
 });
 
-test('[P0] Agent Registry rejects native Web drivers, stale revisions and cross-owner mutation', async ({
+test('[P0] Agent Registry rejects Web execution, retired drivers and cross-owner mutation', async ({
   page,
 }) => {
   await registerAndLogin(page, { email: `e2e-registry-a-${Date.now()}@test.com`, password });
@@ -518,13 +518,14 @@ test('[P0] Agent Registry rejects native Web drivers, stale revisions and cross-
       create: await command({ action: 'create', instance }),
       stale: await command({
         action: 'update',
-        instanceId: instance.instanceId,
+        instanceId: 'codex',
         expectedRevision: 0,
         patch: { name: 'Stale' },
       }),
     };
   });
-  expect(first).toEqual({ native: 403, create: 200, stale: 409 });
+  // Web cannot mutate native instances; retired Mastra input fails schema validation.
+  expect(first).toEqual({ native: 403, create: 422, stale: 403 });
   await registerAndLogin(page, { email: `e2e-registry-b-${Date.now()}@test.com`, password });
   await page.goto('/settings?tab=ai', { waitUntil: 'domcontentloaded' });
   const second = await page.evaluate(async () => {
