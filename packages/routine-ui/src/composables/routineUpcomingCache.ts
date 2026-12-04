@@ -22,6 +22,7 @@ export async function fetchRoutineUpcomingCached(
   input: FetchRoutineUpcomingCachedInput,
 ): Promise<RoutineUpcomingOccurrence[]> {
   const limit = input.limit ?? 500;
+  const now = Date.now();
   return input.queryClient.fetchQuery<RoutineUpcomingOccurrence[]>({
     queryKey: [
       ...routineUiHost.routineUpcomingQueryKeys.range(
@@ -32,7 +33,22 @@ export async function fetchRoutineUpcomingCached(
       ),
       ...(input.includeElapsed ? ['elapsed'] : []),
     ],
-    staleTime: input.force ? 0 : routineUiHost.ROUTINE_UPCOMING_STALE_TIME_MS,
+    staleTime: input.force
+      ? 0
+      : (query) => {
+          const occurrences = query.state.data as RoutineUpcomingOccurrence[] | undefined;
+          const nextDue = occurrences?.reduce(
+            (nearest, occurrence) =>
+              occurrence.timingStatus === 'scheduled'
+                ? Math.min(nearest, occurrence.occurrenceAt)
+                : nearest,
+            Infinity,
+          );
+          return Math.min(
+            routineUiHost.ROUTINE_UPCOMING_STALE_TIME_MS,
+            Math.max(0, (nextDue ?? Infinity) - now),
+          );
+        },
     queryFn: async () => {
       const result = await input.service.getUpcomingOccurrences({
         start: input.start,
