@@ -644,6 +644,10 @@ describe('local-v2 persisted terminal projection', () => {
           ),
         ).toEqual({ resolution_state: 'Satisfied', resolved_at: new Date(2000).toISOString() });
       }
+      // Start from Open so persisted reads cannot inherit the direct reducer result.
+      await db.execute(
+        "UPDATE routine_local_occurrences SET resolution_state = 'Open', resolved_at = NULL WHERE device_id = 'device'",
+      );
       for (const [id, action, instant] of [
         ['skip', 'Skipped', 1000],
         ['late', 'Completed', 3000],
@@ -656,6 +660,14 @@ describe('local-v2 persisted terminal projection', () => {
           [id, id, action, new Date(instant).toISOString(), new Date(instant).toISOString()],
         );
         await store.readResolution(partition, 'key');
+        expect(
+          await db.getOptional(
+            "SELECT resolution_state, resolved_at FROM routine_local_occurrences WHERE device_id = 'device'",
+          ),
+        ).toEqual({
+          resolution_state: action === 'Skipped' ? 'Skipped' : 'Satisfied',
+          resolved_at: new Date(instant).toISOString(),
+        });
       }
       await store.readResolution(partition, 'key');
       expect(
