@@ -205,6 +205,17 @@ describe('RoutineConfigurationQueryService', () => {
       (await query.getUpcomingOccurrences('identity-1', range)).occurrences[0]!.occurrenceKey,
     ).toBe(key);
 
+    now.setTime(now.getTime() + 120_000);
+    const due = await query.getUpcomingOccurrences('identity-1', {
+      ...range,
+      start: now.getTime() + 120_000,
+    });
+    expect(due.occurrences.find((item) => item.routineId === 'elapsed')).toMatchObject({
+      occurrenceKey: key,
+      timingStatus: 'due',
+    });
+
+    now.setTime(now.getTime() - 120_000);
     listOccurrences.mockResolvedValue([
       {
         routineId: 'elapsed',
