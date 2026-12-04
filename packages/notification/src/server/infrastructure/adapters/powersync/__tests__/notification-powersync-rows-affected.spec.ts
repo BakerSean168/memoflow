@@ -326,3 +326,20 @@ describe('notification mutations on real PowerSync views', () => {
     ).resolves.toEqual({ type: 'table' });
   });
 });
+
+it('persists routine-local device acknowledgements without sharing delivery state', async () => {
+  const local = new PowerSyncDesktopTransportAckStore(db, 'routine-local');
+  const key = 'routine-local-ack-isolation';
+  await local.saveAck(key, { ackId: 'local-ack', status: 'delivering', timestamp: Date.now() });
+  await local.saveAck(key, { ackId: 'local-ack', status: 'delivered', timestamp: Date.now() });
+  const restarted = new PowerSyncDesktopTransportAckStore(db, 'routine-local');
+  expect(await restarted.getAck(key)).toMatchObject({ ackId: 'local-ack', status: 'delivered' });
+  expect(await new PowerSyncDesktopTransportAckStore(db).getAck(key)).toBeNull();
+  expect(
+    await db.getAll(
+      'SELECT id FROM routine_local_desktop_delivery_acks WHERE idempotency_key = ?',
+      [key],
+    ),
+  ).toHaveLength(1);
+  expect(await db.getAll('SELECT id FROM ps_crud')).toHaveLength(0);
+});
