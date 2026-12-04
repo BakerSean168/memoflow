@@ -160,6 +160,8 @@ export function createIsolatedNotificationDesktopCutover(
         const control = await tx.notificationDesktopCutover.findUnique({
           where: { id: identityId },
         });
+        if (control?.goalRemindersLocal)
+          throw new Error('Roll back Goal desktop reminders before reverting Notification routing');
         if (control?.taskRemindersLocal)
           throw new Error('Stop local Task reminders before Notification rollback');
         const retired = await tx.notificationDesktopCutover.updateMany({

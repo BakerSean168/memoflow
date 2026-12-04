@@ -1,4 +1,13 @@
 import {
+  createIsolatedGoalReminderCutover,
+  createGoalReminderCloudFence,
+} from '../../runtime/goal-reminder-cutover';
+import { createGoalReminderConsumptionUpload } from '../../runtime/goal-reminder-consumption-upload';
+import {
+  buildGoalReminderNotificationRequest,
+  createGoalPrismaReminderFireHandler,
+} from '@memoflow/goal/schedule-execution';
+import {
   createNotificationDurableRuntime,
   createNotificationPrismaRepositories,
 } from '@memoflow/notification';
@@ -119,6 +128,9 @@ function createUplinkApp(
   onTaskReminderConsumption?: Parameters<
     typeof composePowerSyncApiModule
   >[0]['onTaskReminderConsumption'],
+  onGoalReminderConsumption?: Parameters<
+    typeof composePowerSyncApiModule
+  >[0]['onGoalReminderConsumption'],
 ): Express {
   const app = express();
   app.use(express.json());
@@ -127,6 +139,7 @@ function createUplinkApp(
   composePowerSyncApiModule({
     db: prisma as unknown as DatabaseClient,
     onTaskReminderConsumption,
+    onGoalReminderConsumption,
   }).register({
     app,
     router,
@@ -504,6 +517,234 @@ it('retires only cloud Task reminders, converges desktop receipts, and keeps a s
   expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(2);
   expect(await fence.runCloudReminder(identityId, async () => 'legacy restored')).toBe(
     'legacy restored',
+  );
+  await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
+});
+
+it('cuts over Goal independently while retiring a claimed legacy fire and fencing a racing completion', async () => {
+  const identityId = String(IdentityId.generate());
+  const foreign = String(IdentityId.generate());
+  await seedAccount({ id: identityId });
+  await seedAccount({ id: foreign });
+  const at = new Date('2026-11-02T09:00:00.000Z');
+  let now = at;
+  const due = +at + 1000;
+  const triggerType = 'AbsoluteAt' as const;
+  const goal = await prisma.goal.create({
+    data: {
+      id: derivePrefixedId('IGoalId', ['isolated-goal-reminder']),
+      identityId,
+      name: 'Local Goal',
+      status: 'InProgress',
+      reminderConfig: JSON.stringify({
+        enabled: true,
+        triggers: [due, due + 1].map((value) => ({ type: triggerType, value, enabled: true })),
+      }),
+    },
+  });
+  const repos = createNotificationPrismaRepositories(prisma, undefined, true);
+  const fence = createGoalReminderCloudFence(prisma);
+  const taskFence = createTaskReminderCloudFence(prisma);
+  const cutover = createIsolatedGoalReminderCutover(
+    prisma,
+    async () => true,
+    () => now,
+  );
+  const ownership = { id: goal.id, type: 'goal.goal', identityId };
+  const legacy = buildGoalReminderNotificationRequest(identityId, 'legacy-goal', goal, {
+    triggerType,
+    triggerValue: due,
+    target: null,
+  });
+  await expect(cutover.activate(identityId)).rejects.toThrow('Notification cutover');
+  await prisma.notificationDesktopCutover.create({
+    data: { id: identityId, protocolVersion: 1, mode: 'desktop-local', watermark: 0 },
+  });
+  for (const [ownerType, handlerKey] of [
+    ['goal.goal', 'goal.reminder.fire'],
+    ['task.plan', 'task.reminder.fire'],
+    ['routine', 'routine.fire'],
+  ]) {
+    await prisma.scheduledInvocation.create({
+      data: {
+        id: ownerType,
+        identityId,
+        ownerType,
+        ownerId: goal.id,
+        schedulingKey: ownerType,
+        handlerKey,
+        payloadVersion: 2,
+        payload: {},
+        runAt: at,
+        tags: [],
+        maxRetries: 3,
+        initialDelayMs: 100,
+        maxDelayMs: 100,
+        backoffMultiplier: 1,
+        priority: 'normal',
+        status: 'running',
+        fencingToken: 2,
+        claimToken: 'old-claim',
+      },
+    });
+  }
+  let entered!: () => void;
+  let release!: () => void;
+  const fired = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const allow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const registration = createGoalPrismaReminderFireHandler(
+    prisma,
+    {
+      async enqueueNotificationRequested(message, options) {
+        entered();
+        await allow;
+        return repos.requestedWriter.enqueueNotificationRequested(message, options);
+      },
+    },
+    fence.runCloudReminder,
+  );
+  const context = {
+    identityId,
+    owner: ownership,
+    schedulingKey: 'legacy-goal',
+    handlerKey: registration.handlerKey,
+    runAt: due,
+    payloadVersion: 2,
+    payload: {
+      goalId: goal.id,
+      goalTitle: goal.name,
+      reminderTime: due,
+      triggerValue: due,
+      triggerType,
+      start: null,
+      target: null,
+    },
+  };
+  const fire = registration.handler.execute(context);
+  await fired;
+  const switching = cutover.activate(identityId);
+  release();
+  expect(await fire).toMatchObject({ status: 'succeeded' });
+  expect(await switching).toEqual(at);
+  expect(await cutover.activate(identityId)).toEqual(at);
+  expect(await prisma.scheduledInvocation.findUnique({ where: { id: 'goal.goal' } })).toMatchObject(
+    { status: 'superseded', fencingToken: 3, claimToken: null },
+  );
+  expect(await prisma.scheduledInvocation.count({ where: { identityId, status: 'running' } })).toBe(
+    2,
+  );
+  expect(
+    await prisma.outboxMessage.findUnique({ where: { id: legacy.operationId } }),
+  ).toMatchObject({ status: 'dead_letter' });
+  expect(await registration.handler.execute(context)).toMatchObject({ status: 'skipped' });
+  expect(await taskFence.runCloudReminder(identityId, async () => 'Task still enabled')).toBe(
+    'Task still enabled',
+  );
+  const never = async () => {
+    throw new Error('retired Goal generation ran');
+  };
+  await fence.runRequestedMaterialization(legacy.envelope, never);
+  const source = fence.scopeCloudProjection({
+    listGoalRefs: async () => [{ identityId, goalId: goal.id }],
+    buildGoalOwner: () => ownership,
+    buildGoalPlan: never,
+  });
+  expect(await source.listGoalRefs()).toEqual([]);
+  expect(await source.buildGoalPlan(goal.id, identityId)).toEqual({
+    owner: ownership,
+    desired: [],
+  });
+  const port = fence.scopeCloudReconcile({
+    reconcile: never,
+    removeOwner: async () => ({ status: 'succeeded' }) as never,
+  });
+  expect(await port.reconcile(ownership, [])).toEqual({ status: 'succeeded' });
+
+  const handler = createGoalReminderConsumptionUpload(repos.requestedWriter);
+  const app = createUplinkApp(identityId, undefined, handler);
+  const wrong = createUplinkApp(foreign, undefined, handler);
+  function operation(dueAt: number) {
+    const revision = derivePrefixedId('GoalReminderSchedule', [String(dueAt)]);
+    return {
+      type: 'goal_reminder_consumptions',
+      op: 'PUT',
+      id: derivePrefixedId('GoalReminder', [identityId, goal.id, revision, String(dueAt)]),
+      data: {
+        identity_id: identityId,
+        goal_id: goal.id,
+        schedule_revision: revision,
+        due_at: dueAt,
+        trigger_type: triggerType,
+        trigger_value: dueAt,
+      },
+    };
+  }
+  await upload(wrong, [operation(due)]).expect(403);
+  await upload(app, [{ ...operation(due), op: 'PATCH' }]).expect(403);
+  await upload(app, [operation(+at - 1)]).expect(403);
+  await upload(app, [operation(due)]).expect(200);
+  await upload(app, [operation(due)]).expect(200);
+  await upload(app, [
+    { ...operation(due), data: { ...operation(due).data, trigger_value: due + 1 } },
+  ]).expect(403);
+  expect(await prisma.goalReminderConsumption.count({ where: { identityId } })).toBe(1);
+  expect(await prisma.notificationSyncEvent.count({ where: { identityId } })).toBe(1);
+
+  let observeCompletionRace: (() => void) | undefined;
+  const worker = createNotificationDurableRuntime({
+    notificationRepository: repos.notificationRepository,
+    reliableAdapter: repos.reliableAdapter,
+    preferenceRepository: repos.notificationPreferenceRepository,
+    closureChecker: async () => false,
+    userTimeContextPort: time,
+    channelCapabilities: [{ channelType: 'InApp', status: 'available' }],
+    runRequestedMaterialization: (envelope, materialize) => {
+      observeCompletionRace?.();
+      return fence.runRequestedMaterialization(envelope, materialize);
+    },
+  });
+  await worker.tick();
+  await worker.tick();
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'goal.reminder' } }),
+  ).toBe(1);
+  expect(
+    await prisma.notificationDispatchOutbox.findMany({
+      where: { identityId },
+      select: { channel: true, status: true },
+    }),
+  ).toEqual([{ channel: 'InApp', status: 'succeeded' }]);
+  await upload(app, [operation(due + 1)]).expect(200);
+  let completionIsLocked!: () => void;
+  const rowUpdated = new Promise<void>((resolve) => {
+    completionIsLocked = resolve;
+  });
+  const consumerEntered = new Promise<void>((resolve) => {
+    observeCompletionRace = resolve;
+  });
+  const completion = prisma.$transaction(async (tx) => {
+    await tx.goal.update({
+      where: { id: goal.id },
+      data: { status: 'Completed', completedAt: new Date(due + 1) },
+    });
+    completionIsLocked();
+    await consumerEntered;
+  });
+  await rowUpdated;
+  await Promise.all([completion, worker.tick()]);
+  await worker.tick();
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'goal.reminder' } }),
+  ).toBe(1);
+  now = new Date(due + 2);
+  await cutover.rollback(identityId);
+  expect(await prisma.goalReminderConsumption.count({ where: { identityId } })).toBe(2);
+  expect(await fence.runCloudReminder(identityId, async () => 'Goal restored')).toBe(
+    'Goal restored',
   );
   await expect(cutover.activate(identityId)).rejects.toThrow('cannot be reused');
 });

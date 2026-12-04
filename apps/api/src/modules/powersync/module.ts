@@ -65,6 +65,7 @@ export interface ComposePowerSyncApiModuleOptions {
    */
   readonly config?: PowerSyncRuntimeConfig;
   readonly onTaskReminderConsumption?: CrudBatchHooks['onTaskReminderConsumption'];
+  readonly onGoalReminderConsumption?: CrudBatchHooks['onGoalReminderConsumption'];
   /** Post-commit dirty-owner hook for Routine WallClock schedule convergence. */
   readonly onRoutineScheduleChanged?: (input: {
     readonly identityId: string;
@@ -249,6 +250,7 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
           const result = await executeCrudBatch(db, identityId, transactions, {
             onRoutineScheduleChanged: options.onRoutineScheduleChanged,
             onTaskReminderConsumption: options.onTaskReminderConsumption,
+            onGoalReminderConsumption: options.onGoalReminderConsumption,
           });
           return res.json(responseBuilder.success(result));
         } catch (error) {

@@ -78,30 +78,31 @@ export function createDesktopNotificationSyncIntake(
       : null;
   }
 
-  async function isRetiredTask(
+  async function isRetiredReminder(
     reader: Pick<IElectronDatabaseTransaction, 'getOptional'>,
     event: NotificationSyncEvent,
     position: number,
   ) {
-    if (
-      event.kind !== 'requested' ||
-      event.envelope.source !== 'task' ||
-      event.envelope.workflowKey !== 'task.reminder' ||
-      event.envelope.occurrenceKey.startsWith('TaskReminder_')
-    )
-      return false;
-    const retired = await reader.getOptional<{
-      task_reminders_local: number;
-      task_reminder_resume_watermark: number | null;
-    }>(
-      'SELECT task_reminders_local, task_reminder_resume_watermark FROM notification_desktop_cutovers WHERE id = ? AND task_reminder_cutover_at IS NOT NULL',
+    if (event.kind !== 'requested') return false;
+    const { source, workflowKey, occurrenceKey } = event.envelope;
+    const task =
+      source === 'task' &&
+      workflowKey === 'task.reminder' &&
+      !occurrenceKey.startsWith('TaskReminder_');
+    const goal =
+      source === 'goal-reminder' &&
+      workflowKey === 'goal.reminder' &&
+      !occurrenceKey.startsWith('GoalReminder_');
+    if (!task && !goal) return false;
+    const retired = await reader.getOptional<{ active: number; resume: number | null }>(
+      task
+        ? 'SELECT task_reminders_local AS active, task_reminder_resume_watermark AS resume FROM notification_desktop_cutovers WHERE id = ? AND task_reminder_cutover_at IS NOT NULL'
+        : 'SELECT goal_reminders_local AS active, goal_reminder_resume_watermark AS resume FROM notification_desktop_cutovers WHERE id = ? AND goal_reminder_cutover_at IS NOT NULL',
       [identityId],
     );
     return (
       retired !== null &&
-      (retired.task_reminders_local === 1 ||
-        retired.task_reminder_resume_watermark === null ||
-        position <= retired.task_reminder_resume_watermark)
+      (retired.active === 1 || retired.resume === null || position <= retired.resume)
     );
   }
 
@@ -201,7 +202,7 @@ export function createDesktopNotificationSyncIntake(
         if (row.stream_position <= watermark)
           return storeReceipt(tx, event.requestId, 'legacy-history');
         if (event.audience === 'web') return storeReceipt(tx, event.requestId, 'web-only');
-        if (await isRetiredTask(tx, event, row.stream_position))
+        if (await isRetiredReminder(tx, event, row.stream_position))
           return storeReceipt(tx, event.requestId, 'legacy-history');
         if (
           event.envelope.expiresAt !== undefined &&
@@ -286,7 +287,7 @@ export function createDesktopNotificationSyncIntake(
       if (
         request.kind !== 'requested' ||
         request.audience === 'web' ||
-        (await isRetiredTask(db, request, requestRow.stream_position)) ||
+        (await isRetiredReminder(db, request, requestRow.stream_position)) ||
         (request.envelope.expiresAt !== undefined &&
           request.envelope.expiresAt <= clock().getTime())
       ) {

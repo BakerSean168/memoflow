@@ -37,6 +37,20 @@ model Goal {
   @@map("goals")
 }
 
+model GoalReminderConsumption {
+  id String @id
+  identityId String @map("identity_id")
+  goalId String @map("goal_id")
+  scheduleRevision String @map("schedule_revision")
+  dueAt BigInt @map("due_at")
+  triggerType String @map("trigger_type")
+  triggerValue Float @map("trigger_value")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  @@index([identityId, goalId])
+  @@map("goal_reminder_consumptions")
+}
+
 model KeyResult {
   id                    String  @id
   identityId            String  @map("identity_id")

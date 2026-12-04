@@ -109,9 +109,9 @@ type IneligibleReasonCode =
   | 'GOAL_REMINDER_DISABLED'
   | 'GOAL_TRIGGER_DISABLED';
 
-function ineligibleReason(
+export function goalReminderIneligibleReason(
   goal: GoalServerDTO | null,
-  payload: GoalReminderFirePayload,
+  payload: Pick<GoalReminderFirePayload, 'triggerType' | 'triggerValue'>,
 ): { code: IneligibleReasonCode; message: string } | null {
   if (!goal) {
     return { code: 'GOAL_NOT_FOUND', message: 'Goal no longer exists.' };
@@ -227,7 +227,7 @@ export async function executeGoalReminderFire(
     { includeChildren: true },
   );
   const goal = requested ? requested.toServerDTO(true) : null;
-  const reason = ineligibleReason(goal, context.payload);
+  const reason = goalReminderIneligibleReason(goal, context.payload);
   if (reason || !goal) {
     return {
       status: 'skipped',

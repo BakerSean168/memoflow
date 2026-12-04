@@ -75,7 +75,6 @@ describe('GoalPowerSyncRepository optimistic locking (real PowerSync view)', () 
     const open = () =>
       createGoalLocalReminderPowerSync(db, {
         identityId,
-        cutoverAt,
         isActive: () => active,
         userTimeContextPort: {
           getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
@@ -95,6 +94,11 @@ describe('GoalPowerSyncRepository optimistic locking (real PowerSync view)', () 
     expect(await open().sweep(cutoverAt)).toBeNull();
     expect(await db.getAll('SELECT id FROM goal_local_reminder_cutovers')).toEqual([]);
     active = true;
+    expect(await open().sweep(cutoverAt)).toBeNull();
+    await db.execute(
+      "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode, goal_reminder_cutover_at, goal_reminders_local) VALUES (?, 1, 0, 'desktop-local', ?, 1)",
+      [identityId, new Date(cutoverAt).toISOString()],
+    );
     expect(await open().sweep(cutoverAt)).toBe(cutoverAt + 3_600_000);
     expect(notification).not.toHaveBeenCalled();
     await open().sweep(due + 1); // restart after sleep misses two; consume only the newest
@@ -127,6 +131,23 @@ describe('GoalPowerSyncRepository optimistic locking (real PowerSync view)', () 
     await open().sweep(due + 4);
     expect(notification).toHaveBeenCalledOnce();
     expect(await db.getAll('SELECT id FROM task_local_reminder_plans')).toEqual([]);
+    expect(
+      await db.getAll(
+        'SELECT id, due_at, trigger_type, trigger_value FROM goal_reminder_consumptions',
+      ),
+    ).toEqual([
+      {
+        id: input.envelope.occurrenceKey,
+        due_at: due,
+        trigger_type: 'AbsoluteAt',
+        trigger_value: due,
+      },
+    ]);
+    // A fresh local ledger with the same synced terminal must not enqueue again.
+    await db.execute('DELETE FROM goal_local_reminder_plans');
+    await db.execute('DELETE FROM goal_local_reminder_cutovers');
+    await open().sweep(due + 5);
+    expect(notification).toHaveBeenCalledOnce();
   });
 
   it('updates a goal when the expected version still matches', async () => {

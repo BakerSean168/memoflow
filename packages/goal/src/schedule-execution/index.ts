@@ -1,5 +1,7 @@
 export {
   createGoalPrismaReminderFireHandler,
+  readEligibleGoalReminder,
+  buildGoalReminderNotificationRequest,
   createGoalPowerSyncReminderFireHandler,
   createGoalReminderFireHandler,
   GOAL_REMINDER_NOTIFICATION_SOURCE,

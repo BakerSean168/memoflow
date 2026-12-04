@@ -12,6 +12,7 @@ import type { RuntimeContribution } from './runtime-contribution';
 
 export interface ScheduleOrchestrationProjectionDeps<TSource> {
   readonly source: TSource;
+  readonly scopeCloudReconcile?: (port: SchedulingPort) => SchedulingPort;
 }
 
 export interface ScheduleOrchestrationSchedulerDeps {
@@ -37,8 +38,6 @@ export interface ScheduleOrchestrationModule {
 
 export interface CreateScheduleOrchestrationModuleOptions {
   readonly scheduler: ScheduleOrchestrationSchedulerDeps;
-  readonly taskProjection: ScheduleOrchestrationProjectionDeps<TaskScheduleProjectionSource> & {
-    readonly scopeCloudReconcile?: (port: SchedulingPort) => SchedulingPort;
-  };
+  readonly taskProjection: ScheduleOrchestrationProjectionDeps<TaskScheduleProjectionSource>;
   readonly goalProjection: ScheduleOrchestrationProjectionDeps<GoalScheduleProjectionSource>;
 }

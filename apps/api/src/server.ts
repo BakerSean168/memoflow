@@ -80,6 +80,8 @@ import { ensurePowerSyncPublication } from './shared/infrastructure/database/ens
 // 新模块（来自独立包，完全自治）
 import { composeAccount } from './runtime/compose-account';
 import { composeNotification } from './runtime/compose-notification';
+import { createGoalReminderCloudFence } from './runtime/goal-reminder-cutover';
+import { createGoalReminderConsumptionUpload } from './runtime/goal-reminder-consumption-upload';
 import { createTaskReminderCloudFence } from './runtime/task-reminder-cutover';
 import { createTaskReminderConsumptionUpload } from './runtime/task-reminder-consumption-upload';
 import { composeRoutine } from './runtime/compose-routine';
@@ -266,8 +268,12 @@ async function bootstrap(): Promise<void> {
     userTimeContextPort: settingApiModule.userTimeContextPort,
   });
   const taskReminderFence = createTaskReminderCloudFence(prisma);
+  const goalReminderFence = createGoalReminderCloudFence(prisma);
   const notificationApiModule = composeNotification({
-    runRequestedMaterialization: taskReminderFence.runRequestedMaterialization,
+    runRequestedMaterialization: (envelope, materialize) =>
+      taskReminderFence.runRequestedMaterialization(envelope, () =>
+        goalReminderFence.runRequestedMaterialization(envelope, materialize),
+      ),
     db: prisma,
     closureChecker: accountActiveChecker,
     userTimeContextPort: settingApiModule.userTimeContextPort,
@@ -306,7 +312,7 @@ async function bootstrap(): Promise<void> {
   const schedulerRepositorySet = createSchedulerPrismaRepositories(prisma);
   // Routine cloud generation is retired (routine-local slice 6): the cloud keeps
   // storing definitions and completion facts but no longer projects, repairs,
-  // materializes or delivers Routine reminders. Task and Goal lanes are unchanged.
+  // materializes or delivers Routine reminders. Task and Goal keep independent cloud fences.
   const scheduleOrchestrationModule = createScheduleOrchestrationModule({
     scheduler: {
       invocationRepository: schedulerRepositorySet.scheduledInvocationRepository,
@@ -318,14 +324,18 @@ async function bootstrap(): Promise<void> {
       ),
     },
     goalProjection: {
-      source: createGoalPrismaScheduleProjectionSource(
-        prisma,
-        settingApiModule.userTimeContextPort,
+      scopeCloudReconcile: goalReminderFence.scopeCloudReconcile,
+      source: goalReminderFence.scopeCloudProjection(
+        createGoalPrismaScheduleProjectionSource(prisma, settingApiModule.userTimeContextPort),
       ),
     },
   });
   scheduleOrchestrationModule.handlerRegistry.register(
-    createGoalPrismaReminderFireHandler(prisma, notificationApiModule.requestedWriter),
+    createGoalPrismaReminderFireHandler(
+      prisma,
+      notificationApiModule.requestedWriter,
+      goalReminderFence.runCloudReminder,
+    ),
   );
   const scheduleApiModule = composeSchedule({
     calendarRepositories: calendarRepositorySet,
@@ -433,6 +443,9 @@ async function bootstrap(): Promise<void> {
   const powerSyncApiModule = composePowerSyncApiModule({
     db: prisma,
     onRoutineScheduleChanged: createRoutineScheduleChangedNotifier(),
+    onGoalReminderConsumption: createGoalReminderConsumptionUpload(
+      notificationApiModule.requestedWriter,
+    ),
     onTaskReminderConsumption: createTaskReminderConsumptionUpload(
       notificationApiModule.requestedWriter,
     ),

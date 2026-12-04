@@ -25,7 +25,6 @@ const logger = createLogger('DurableLocalGoalReminder');
 
 export interface GoalLocalReminderOptions {
   readonly identityId: string;
-  readonly cutoverAt: number;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly notifications: DesktopLocalNotificationPort;
   readonly isActive: () => boolean | Promise<boolean>;
@@ -41,6 +40,39 @@ export function createGoalLocalReminderPowerSync(
     ...options,
     kind: 'goal',
     cutoverId: derivePrefixedId('GoalLocalReminderCutover', [identityId]),
+    readSyncedCutover: async (tx) => {
+      const row = await tx.getOptional<{ goal_reminder_cutover_at: string }>(
+        "SELECT goal_reminder_cutover_at FROM notification_desktop_cutovers WHERE id = ? AND protocol_version = 1 AND mode = 'desktop-local' AND goal_reminders_local = 1",
+        [identityId],
+      );
+      const at = row ? Date.parse(row.goal_reminder_cutover_at) : NaN;
+      return Number.isSafeInteger(at) ? at : null;
+    },
+    consumption: {
+      has: async (tx, id) =>
+        !!(await tx.getOptional(
+          'SELECT id FROM goal_reminder_consumptions WHERE identity_id = ? AND id = ?',
+          [identityId, id],
+        )),
+      write: async (tx, intent) => {
+        await tx.execute(
+          `
+            INSERT INTO goal_reminder_consumptions
+              (id, identity_id, goal_id, schedule_revision, due_at, trigger_type, trigger_value)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `,
+          [
+            intent.key,
+            identityId,
+            intent.ownerId,
+            intent.sourceRevision,
+            intent.dueAt,
+            intent.payload.triggerType,
+            intent.payload.triggerValue,
+          ],
+        );
+      },
+    },
     readTime: () => options.userTimeContextPort.getUserTimeContext(identityId),
     project(tx, localCutoverAt, time) {
       const source = createGoalScheduleProjectionSource({
@@ -95,8 +127,10 @@ export function createGoalLocalReminderPowerSync(
         `
         SELECT id, version, updated_at FROM goals WHERE identity_id = ?
         UNION ALL SELECT id, revision, updated_at FROM user_preference_records WHERE identity_id = ?
+        UNION ALL SELECT id, goal_reminders_local, goal_reminder_cutover_at
+          FROM notification_desktop_cutovers WHERE id = ?
       `,
-        [identityId, identityId],
+        [identityId, identityId, identityId],
         { signal: controller.signal },
       );
       if (watched)
