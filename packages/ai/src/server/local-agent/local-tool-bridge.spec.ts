@@ -169,14 +169,53 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
     });
     const origin = await call(grant.token, { origin: 'https://untrusted.test' });
     expect(origin.status).toBe(403);
-    expect(await origin.json()).toMatchObject({ code: 'ORIGIN_DENIED' });
+    expect(await origin.json()).toMatchObject({
+      code: 'ORIGIN_DENIED',
+      details: { reason: 'ORIGIN_DENIED' },
+    });
+    const missing = await call(grant.token, { authorization: '' });
+    expect(missing.status).toBe(401);
+    expect(await missing.json()).toMatchObject({
+      details: { reason: 'TOKEN_MISSING_OR_MALFORMED' },
+    });
+    const method = await fetch(grant.url);
+    expect(method.status).toBe(405);
+    expect(await method.json()).toMatchObject({ code: 'METHOD_NOT_ALLOWED' });
+    const state = bridge as unknown as { ready: boolean };
+    state.ready = false;
+    try {
+      const unavailable = await call();
+      expect(unavailable.status).toBe(503);
+      expect(unavailable.headers.get('cache-control')).toBe('no-store');
+      expect(await unavailable.json()).toEqual({
+        code: 'UNAVAILABLE',
+        category: 'unavailable',
+        details: { reason: 'SERVICE_NOT_READY' },
+      });
+    } finally {
+      state.ready = true;
+    }
     const badHostStatus = await new Promise<number | undefined>((resolve, reject) => {
       const request = httpRequest(
         grant.url,
         { method: 'POST', headers: { host: 'untrusted.test' } },
         (response) => {
-          response.resume();
-          resolve(response.statusCode);
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => {
+            body += chunk;
+          });
+          response.on('end', () => {
+            try {
+              expect(JSON.parse(body)).toMatchObject({
+                code: 'HOST_DENIED',
+                details: { reason: 'HOST_DENIED' },
+              });
+              resolve(response.statusCode);
+            } catch (error) {
+              reject(error);
+            }
+          });
         },
       );
       request.on('error', reject);
@@ -184,7 +223,11 @@ it('authenticates every native MCP call and revokes old Profile capabilities', a
     });
     expect(badHostStatus).toBe(403);
     grant.revoke();
-    expect((await call()).status).toBe(401);
+    const revokedGrant = await call();
+    expect(revokedGrant.status).toBe(401);
+    expect(await revokedGrant.json()).toMatchObject({
+      details: { reason: 'TOKEN_UNKNOWN_OR_EXPIRED' },
+    });
     const second = await bridge.open({
       identityId: 'owner',
       connectionId: connection.id,
