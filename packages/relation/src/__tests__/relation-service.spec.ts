@@ -88,3 +88,16 @@ describe('external subject identity', () => {
     ).toBe(false);
   });
 });
+
+it('requires adoption for a note without identity before writing storage', () => {
+  const repo = repository();
+  const service = new RelationService(repo);
+  expect(() =>
+    service.add('identity-1', {
+      subject: GOAL_REF,
+      relationType: 'related',
+      object: { type: 'note', id: null } as never,
+    }),
+  ).toThrow(expect.objectContaining({ code: 'KNOWLEDGE_DOCUMENT_ID_REQUIRED' }));
+  expect(repo.add).not.toHaveBeenCalled();
+});
