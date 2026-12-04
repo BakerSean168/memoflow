@@ -34,7 +34,6 @@ import {
   NotificationChannelType,
   NotificationType,
   NotificationRequestedSchema,
-  type NotificationRequested,
   type NotificationRequestedOutboxInput,
   type NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
@@ -149,8 +148,8 @@ function ineligibleReason(
 }
 
 function buildReminderContent(
-  goal: GoalServerDTO,
-  payload: GoalReminderFirePayload,
+  goal: Pick<GoalServerDTO, 'name' | 'summary'>,
+  payload: Pick<GoalReminderFirePayload, 'triggerType' | 'triggerValue' | 'target'>,
 ): { title: string; content: string } {
   if (payload.triggerType === ReminderTriggerType.AbsoluteAt) {
     return {
@@ -179,13 +178,14 @@ function buildReminderContent(
   };
 }
 
-function buildNotificationRequested(
-  context: ScheduledInvocationContext<GoalReminderFirePayload>,
-  goal: GoalServerDTO,
-): NotificationRequested {
-  const identityId = String(goal.identityId);
-  const occurrenceKey = context.schedulingKey;
-  const envelope: NotificationRequested = {
+export function buildGoalReminderNotificationRequest(
+  identityId: string,
+  occurrenceKey: string,
+  goal: Pick<GoalServerDTO, 'name' | 'summary'> & { id: string },
+  payload: Pick<GoalReminderFirePayload, 'triggerType' | 'triggerValue' | 'target'>,
+  deliveryChannel: NotificationChannelType = NotificationChannelType.Push,
+): NotificationRequestedOutboxInput {
+  const envelope = NotificationRequestedSchema.parse({
     identityId,
     source: GOAL_REMINDER_NOTIFICATION_SOURCE,
     occurrenceKey,
@@ -200,15 +200,20 @@ function buildNotificationRequested(
     content: {
       type: NotificationType.Reminder,
       category: NotificationCategory.Goal,
-      ...buildReminderContent(goal, context.payload),
+      ...buildReminderContent(goal, payload),
     },
-    suggestedChannels: [NotificationChannelType.InApp, NotificationChannelType.Push],
-    correlationId: context.schedulingKey,
+    suggestedChannels: [NotificationChannelType.InApp, deliveryChannel],
+    correlationId: occurrenceKey,
+  });
+  return {
+    operationId: buildGoalReminderOperationId({ schedulingKey: occurrenceKey }),
+    envelope,
   };
-  return NotificationRequestedSchema.parse(envelope);
 }
 
-export function buildGoalReminderOperationId(context: ScheduledInvocationContext): string {
+export function buildGoalReminderOperationId(
+  context: Pick<ScheduledInvocationContext, 'schedulingKey'>,
+): string {
   return `goal-reminder:${context.schedulingKey}`;
 }
 
@@ -236,11 +241,12 @@ export async function executeGoalReminderFire(
     };
   }
 
-  const envelope = buildNotificationRequested(context, goal);
-  const input: NotificationRequestedOutboxInput = {
-    operationId: buildGoalReminderOperationId(context),
-    envelope,
-  };
+  const input = buildGoalReminderNotificationRequest(
+    String(goal.identityId),
+    context.schedulingKey,
+    goal,
+    context.payload,
+  );
   const receipt = await deps.requestedWriter.enqueueNotificationRequested(input);
 
   return {
@@ -251,7 +257,7 @@ export async function executeGoalReminderFire(
       triggerType: context.payload.triggerType,
       triggerValue: context.payload.triggerValue,
       operationId: receipt.operationId,
-      idempotencyKey: envelope.idempotencyKey,
+      idempotencyKey: input.envelope.idempotencyKey,
     },
   };
 }

@@ -73,6 +73,28 @@ import { createGoalElectronModule, type GoalElectronModuleDef } from '@memoflow/
 import type { GoalDependencyReadPort } from '@memoflow/reliable-messaging-contracts';
 import type { UserTimeContextPort } from '@memoflow/time';
 
+import {
+  createDesktopLocalNotificationPort,
+  createPowerSyncClosureChecker,
+} from '@memoflow/notification';
+import {
+  createGoalLocalReminderPowerSync,
+  type GoalLocalReminderOptions,
+} from '@memoflow/goal/schedule-projection';
+
+/** Dormant Goal participant for the same profile sweep and Notification Owner as Task. */
+export function composeGoalLocalReminders(
+  db: IElectronDatabase,
+  options: Omit<GoalLocalReminderOptions, 'notifications'>,
+) {
+  const isClosed = createPowerSyncClosureChecker(db);
+  return createGoalLocalReminderPowerSync(db, {
+    ...options,
+    isActive: async () => (await options.isActive()) && !(await isClosed(options.identityId)),
+    notifications: createDesktopLocalNotificationPort(db),
+  });
+}
+
 /**
  * Dependencies the goal composer needs from the desktop host runtime.
  * 目标 composer 需要从 desktop 宿主运行时拿到的依赖。
