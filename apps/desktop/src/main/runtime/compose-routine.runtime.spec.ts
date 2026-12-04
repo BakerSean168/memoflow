@@ -968,6 +968,71 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
   });
 
+  it('adopts a legacy Open occurrence during cutover without a second business item or reminder', async () => {
+    const clock = { now: T0 };
+    const trigger = elapsed();
+    const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
+      activatedAt: new Date(T0).toISOString(),
+    });
+    db.seedOccurrence({
+      occurrenceKey: 'legacy:open',
+      triggerKind: 'Elapsed',
+      sourceRevision: '1',
+      becameDueAt: T0,
+      resolutionState: 'Open',
+    });
+
+    const { composed } = createDurableComposition({
+      clock,
+      routineTrigger: trigger,
+      activatedAt: T0,
+      db,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 5_000;
+    await composed.durableLocalRuntime!.advance();
+
+    // The legacy Open is adopted as the single pending item; the local lane
+    // must not generate a second occurrence nor re-notify the cloud-created one.
+    expect(db.occurrenceCount()).toBe(1);
+    expect(db.occurrence('legacy:open')).toMatchObject({ resolution_state: 'Open' });
+    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+  });
+
+  it('recovers from a legacy terminal occurrence instead of treating its key as stuck', async () => {
+    const clock = { now: T0 };
+    const trigger = elapsed();
+    const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
+      activatedAt: new Date(T0).toISOString(),
+    });
+    db.seedOccurrence({
+      occurrenceKey: 'legacy:terminal',
+      triggerKind: 'Elapsed',
+      sourceRevision: '1',
+      becameDueAt: T0,
+      resolutionState: 'Satisfied',
+      resolvedAt: T0,
+    });
+
+    const { composed } = createDurableComposition({
+      clock,
+      routineTrigger: trigger,
+      activatedAt: T0,
+      db,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 1_000;
+    await composed.durableLocalRuntime!.advance();
+
+    // Last-satisfied re-anchors from the persisted terminal fact and produces a
+    // distinct next occurrence rather than colliding with the old terminal key.
+    expect(db.occurrenceCount()).toBe(2);
+    expect(db.occurrence('legacy:terminal')).toMatchObject({ resolution_state: 'Satisfied' });
+    const fresh = db.occurrenceKeys().find((key) => key !== 'legacy:terminal');
+    expect(db.occurrence(fresh!)).toMatchObject({ resolution_state: 'Open' });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
   it('rolls back the occurrence when the atomic requested intent fails, then retries once', async () => {
     const clock = { now: T0 };
     const { composed, db } = createDurableComposition({
