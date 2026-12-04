@@ -46,6 +46,7 @@ function delayedRunAt(dueAt: Instant, override: RoutineTemporaryOverride | null)
  * the generation number.
  */
 export function computeDurableElapsedNextOccurrence(input: {
+  readonly scheduleRevision?: string;
   readonly routineId: string;
   readonly trigger: Extract<ElapsedTrigger, { timingOwner: 'scheduler' }>;
   readonly activatedAt: Date | Instant | number | null;
@@ -56,14 +57,26 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.activatedAt instanceof Date ? input.activatedAt.getTime() : Number(input.activatedAt);
   if (!Number.isFinite(activatedAtMs)) return null;
 
+  const namespace =
+    'routine:' +
+    input.routineId +
+    ':elapsed:' +
+    (input.scheduleRevision == null
+      ? ''
+      : 'revision-' + encodeURIComponent(input.scheduleRevision) + ':');
+  const occurrences =
+    input.scheduleRevision == null
+      ? input.occurrences
+      : input.occurrences.filter((occurrence) => occurrence.occurrenceKey.startsWith(namespace));
+
   // An unresolved occurrence owns the reminder across anchor changes, including
   // completion facts synced from another host. Do not arm a second occurrence
   // merely because last-satisfied selected a different anchor revision.
-  if (input.occurrences.some((occurrence) => occurrence.resolutionState === 'Open')) {
+  if (occurrences.some((occurrence) => occurrence.resolutionState === 'Open')) {
     return null;
   }
 
-  const satisfied = [...input.occurrences]
+  const satisfied = [...occurrences]
     .filter(
       (occurrence) =>
         occurrence.resolutionState === 'Satisfied' &&
@@ -79,8 +92,8 @@ export function computeDurableElapsedNextOccurrence(input: {
     ? 'satisfied-' + Number(anchorAt)
     : 'activation-' + Number(anchorAt);
 
-  const prefix = 'routine:' + input.routineId + ':elapsed:' + anchorRevision + ':';
-  const matching = input.occurrences
+  const prefix = namespace + anchorRevision + ':';
+  const matching = occurrences
     .map((occurrence) => ({
       occurrence,
       generation: generationFromKey(occurrence.occurrenceKey),

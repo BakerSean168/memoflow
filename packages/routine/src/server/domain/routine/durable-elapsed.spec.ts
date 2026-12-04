@@ -218,4 +218,42 @@ describe('computeDurableElapsedNextOccurrence', () => {
       occurrenceKey: 'routine:move:elapsed:activation-' + activatedAt + ':1',
     });
   });
+  it('isolates revision history and advances multiple generations with stable keys', () => {
+    const trigger = createElapsedTrigger({ durationMs: 60_000, anchor: 'routine-activation' });
+    if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler trigger');
+    const input = {
+      routineId: 'move',
+      trigger,
+      activatedAt,
+      scheduleRevision: 'v2',
+      occurrences: [] as Array<{
+        occurrenceKey: string;
+        sourceRevision: null;
+        resolutionState: 'Open' | 'Satisfied';
+        resolvedAt: number | null;
+      }>,
+    };
+    input.occurrences.push({
+      occurrenceKey: 'routine:move:elapsed:revision-v1:activation-' + activatedAt + ':1',
+      sourceRevision: null,
+      resolutionState: 'Open',
+      resolvedAt: null,
+    });
+    for (let generation = 1; generation <= 3; generation++) {
+      const next = computeDurableElapsedNextOccurrence(input)!;
+      expect(next.generation).toBe(generation);
+      expect(computeDurableElapsedNextOccurrence(input)).toEqual(next);
+      input.occurrences.push({
+        occurrenceKey: next.occurrenceKey,
+        sourceRevision: null,
+        resolutionState: 'Open',
+        resolvedAt: null,
+      });
+      expect(computeDurableElapsedNextOccurrence(input)).toBeNull();
+      Object.assign(input.occurrences.at(-1)!, {
+        resolutionState: 'Satisfied',
+        resolvedAt: Number(next.dueAt),
+      });
+    }
+  });
 });
