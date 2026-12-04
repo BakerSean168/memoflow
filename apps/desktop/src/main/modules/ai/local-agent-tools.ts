@@ -409,7 +409,7 @@ export function createDesktopLocalAgentTools(
       }
       await registerWorkflowGuides(server);
       // External agents use the same versioned owner form and authorized submit path.
-      const panels = context.origin === 'run' ? panelBridge : undefined;
+      const panels = panelBridge;
       if (panelBridge) registerGoalPanelPresentation(server, panelBridge, context);
       if (knowledge) {
         const reference = z.object({
@@ -1075,7 +1075,7 @@ export function createDesktopLocalAgentTools(
             assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(parsed.goal));
           }
           // With the visible form available, a hidden write would leave the user nothing to review operations.
-          if (panels) assertGoalDirectWriteAllowed(context.goalIntent);
+          if (context.origin === 'run' && panels) assertGoalDirectWriteAllowed(context.goalIntent);
           return goalWrites.create(parsed, cx, mutationAuthority('goals:write'));
         },
         goalUpdate(input, cx) {
