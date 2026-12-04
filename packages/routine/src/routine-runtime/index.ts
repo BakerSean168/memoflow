@@ -119,3 +119,4 @@ export {
   type DurableElapsedNextOccurrence,
 } from '../server/domain/routine/durable-elapsed';
 export { computeRoutineNextEligibleOccurrence } from '../server/domain/routine';
+export { computeRoutineLocalElapsedPlan } from '../server/runtime/routine-local-plan';
