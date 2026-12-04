@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
   ROUTINE_INTERACTION_ACTIONS,
@@ -110,6 +111,10 @@ function assertInteractionReplayMatches(
     row.routineId !== input.routineId ||
     row.occurrenceKey !== input.occurrenceKey ||
     row.action !== input.action ||
+    ((input.action === 'Completed' || input.action === 'Skipped') &&
+      (row.actedAt.getTime() !== Number(input.actedAt) ||
+        row.responseLatencyMs !== (input.responseLatencyMs ?? null) ||
+        !isDeepStrictEqual(parseMetadata(row.metadataJson), input.metadata ?? null))) ||
     row.snoozeDurationMs !== snoozeDurationMs
   ) {
     throw new Error(

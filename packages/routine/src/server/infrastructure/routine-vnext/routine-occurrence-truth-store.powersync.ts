@@ -131,7 +131,7 @@ function assertInteractionReplayMatches(
     row.routine_id !== input.routineId ||
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
-    (input.action === 'Completed' &&
+    ((input.action === 'Completed' || input.action === 'Skipped') &&
       (Date.parse(row.acted_at) !== Number(input.actedAt) ||
         row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
         !isDeepStrictEqual(
