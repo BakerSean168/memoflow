@@ -76,6 +76,8 @@ model Account {
   knowledgeRepositoryInstallationIntents KnowledgeRepositoryInstallationIntent[]
   knowledgeWriteRequests         KnowledgeWriteRequest[]
 
+  profileImportOwnerPresence ProfileImportOwnerPresence[]
+
   @@map("accounts")
 }
 
@@ -94,4 +96,19 @@ model AccountAvatar {
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@map("account_avatars")
+}
+
+/// Internal per-owner counter; PowerSync publishes only the coverage and presence bit.
+model ProfileImportOwnerPresence {
+  id              String  @id
+  identityId      String  @map("identity_id")
+  owner           String
+  coverageVersion Int?    @map("coverage_version")
+  factCount       BigInt  @default(0) @map("fact_count")
+  present         Boolean @default(false)
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, owner])
+  @@map("profile_import_owner_presence")
 }

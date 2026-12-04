@@ -830,6 +830,16 @@ const notification_sync_events = new Table(
   { indexes: { identity_request: ['identity_id', 'request_id'] } },
 );
 
+const profile_import_owner_presence = new Table(
+  {
+    identity_id: column.text,
+    owner: column.text,
+    coverage_version: column.integer,
+    present: column.integer,
+  },
+  { indexes: { identity_owner: ['identity_id', 'owner'] } },
+);
+
 const notification_desktop_cutovers = new Table({
   protocol_version: column.integer,
   watermark: column.integer,
@@ -1319,6 +1329,7 @@ export const PowerSyncAppSchema = new Schema({
   notification_interactions,
   notification_sync_events,
   notification_desktop_cutovers,
+  profile_import_owner_presence,
   task_reminder_consumptions,
   goal_reminder_consumptions,
   notification_desktop_sync_receipts,
