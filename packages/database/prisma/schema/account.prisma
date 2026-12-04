@@ -78,6 +78,8 @@ model Account {
 
   profileImportOwnerPresence ProfileImportOwnerPresence[]
 
+  profileImportAccountRevision ProfileImportAccountRevision?
+
   @@map("accounts")
 }
 
@@ -111,4 +113,15 @@ model ProfileImportOwnerPresence {
 
   @@unique([identityId, owner])
   @@map("profile_import_owner_presence")
+}
+
+/// Server-authored opaque business generation; null coverage is not usable.
+model ProfileImportAccountRevision {
+  id              String @id
+  revision        BigInt @default(0)
+  coverageVersion Int?   @map("coverage_version")
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("profile_import_account_revisions")
 }

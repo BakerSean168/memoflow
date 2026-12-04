@@ -23,6 +23,8 @@ export type ProfileImportCheckpointObservation =
       readonly proof: ProfileImportCheckpointScope & {
         readonly stream: 'user_data';
         readonly coverageVersion: 1;
+        readonly revisionCoverageVersion: 1;
+        readonly businessRevision: string;
         readonly checkpoint: number;
         readonly watermarks: readonly { name: string; applied: string }[];
         readonly writeGeneration: string;
@@ -105,6 +107,13 @@ export function createProfileImportCheckpointTracker(
             );
             if (local.pending !== 0 || !decimal.test(local.generation)) return unknown;
 
+            const business = await tx.getOptional<{ revision: string; coverage_version: number }>(
+              'SELECT CAST(revision AS TEXT) AS revision, coverage_version FROM profile_import_account_revisions WHERE id = ?',
+              [scope.identityId],
+            );
+            if (business?.coverage_version !== 1 || !decimal.test(business.revision))
+              return unknown;
+
             const rows = await tx.getAll<{
               owner: unknown;
               coverage_version: unknown;
@@ -142,6 +151,8 @@ export function createProfileImportCheckpointTracker(
                 ...scope,
                 stream: 'user_data',
                 coverageVersion,
+                revisionCoverageVersion: 1,
+                businessRevision: business.revision,
                 checkpoint: boundary,
                 watermarks: buckets.map(({ name, applied }) => ({ name, applied })),
                 writeGeneration: local.generation,
