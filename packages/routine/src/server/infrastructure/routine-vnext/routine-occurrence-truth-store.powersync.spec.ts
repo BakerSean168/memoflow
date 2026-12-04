@@ -108,6 +108,47 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('validates local-v2 definition ownership inside the write transaction', async () => {
+    const db = createDb();
+    try {
+      db.exec('CREATE TABLE routine_definitions (id TEXT PRIMARY KEY, identity_id TEXT NOT NULL)');
+      db.exec("INSERT INTO routine_definitions VALUES ('routine', 'owner')");
+      const store = new PowerSyncRoutineOccurrenceTruthStore(db);
+      const input = {
+        idempotencyKey: 'owned-command',
+        identityId: 'owner',
+        routineId: 'routine',
+        occurrenceKey: 'occurrence',
+        action: 'Completed' as const,
+        actedAt: asInstant(2000),
+        metadata: {
+          protocolVersion: 'local-v2',
+          deviceId: 'device',
+          scheduleRevision: 'revision',
+          authorityEpoch: 'epoch',
+          dueAt: 1000,
+        },
+      };
+      for (const change of [{ identityId: 'other' }, { routineId: 'missing' }]) {
+        await expect(store.applyInteraction({ ...input, ...change })).rejects.toThrow(
+          'Routine definition is unavailable for this identity',
+        );
+        expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(0);
+      }
+      await store.ensureOpenOccurrence({
+        identityId: input.identityId,
+        routineId: input.routineId,
+        occurrenceKey: input.occurrenceKey,
+        triggerKind: 'ActiveUsage',
+        becameDueAt: asInstant(1000),
+      });
+      await store.applyInteraction(input);
+      expect(await db.getAll('SELECT * FROM routine_interactions')).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
   it('rejects incomplete local-v2 context before opening a transaction', async () => {
     const store = new PowerSyncRoutineOccurrenceTruthStore({
       writeTransaction: () => {
