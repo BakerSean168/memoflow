@@ -80,7 +80,8 @@ test.describe('AI workspace performance', () => {
     await bootstrapFreshAiWorkspace(
       page,
       testInfo.title.includes('Web AI unavailable') ||
-        testInfo.title.includes('First Contentful Paint'),
+        testInfo.title.includes('First Contentful Paint') ||
+        testInfo.title.includes('Largest Contentful Paint'),
     );
   });
 
@@ -129,6 +130,8 @@ test.describe('AI workspace performance', () => {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT_CONFIG.NAVIGATION,
     });
+
+    await expect(webAiUnavailable(page)).toBeVisible();
 
     const lcp = await page.evaluate(() => {
       return new Promise<number>((resolve) => {
