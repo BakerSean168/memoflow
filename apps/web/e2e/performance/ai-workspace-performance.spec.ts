@@ -23,7 +23,7 @@ function createAiPerformanceEmail(): string {
   return `e2e-ai-performance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.com`;
 }
 
-async function bootstrapFreshAiWorkspace(page: Page): Promise<void> {
+async function bootstrapFreshAiWorkspace(page: Page, unavailable = false): Promise<void> {
   await registerAndLogin(page, {
     email: createAiPerformanceEmail(),
     password: 'Test123456!',
@@ -35,6 +35,10 @@ async function bootstrapFreshAiWorkspace(page: Page): Promise<void> {
     state: 'visible',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
+  if (unavailable) {
+    await expect(webAiUnavailable(page)).toBeVisible();
+    return;
+  }
   await page.getByTestId('ai-chat-view').waitFor({
     state: 'visible',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
@@ -67,15 +71,23 @@ async function openMentionMenu(page: Page): Promise<void> {
   });
 }
 
+function webAiUnavailable(page: Page) {
+  return page.getByRole('status').filter({ hasText: 'Web AI 不可用，请使用桌面端 BYOA。' });
+}
+
 test.describe('AI workspace performance', () => {
-  test.beforeEach(async ({ page }) => {
-    await bootstrapFreshAiWorkspace(page);
+  test.beforeEach(async ({ page }, testInfo) => {
+    await bootstrapFreshAiWorkspace(page, testInfo.title.includes('Web AI unavailable'));
   });
 
-  test('[P0] renders the current AI workspace owner after navigation', async ({ page }) => {
-    await reloadAiWorkspace(page);
-    await expect(page.getByTestId('ai-message-panel')).toBeVisible();
-    await expect(page.getByTestId('ai-footer-composer')).toBeVisible();
+  test('[P0] renders Web AI unavailable after navigation', async ({ page }) => {
+    await page.goto(WEB_CONFIG.getFullUrl('/'), {
+      waitUntil: 'domcontentloaded',
+      timeout: TIMEOUT_CONFIG.NAVIGATION,
+    });
+    await expect(webAiUnavailable(page)).toBeVisible();
+    await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
+    await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
   });
 
   test('[P0] reaches First Contentful Paint within 1 second', async ({ page }) => {
