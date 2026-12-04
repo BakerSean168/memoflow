@@ -96,6 +96,8 @@ import {
   type ReadToolCall,
 } from '@memoflow/agent-gateway/server';
 import type { KnowledgeDocumentRefResolver, RelationService } from '@memoflow/relation';
+import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
+import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
 import type { SubjectRef } from '@memoflow/relation-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -126,6 +128,7 @@ import type { PluginToolRegistry } from '../../plugins/plugin-tool-registry';
 import { registerContextTools } from '../../plugins/plugin-mcp-aggregation';
 
 export interface DesktopLocalAgentToolsDomains {
+  readonly bindKnowledgeNote?: Pick<BindGoalKnowledgeNoteService, 'bind'>;
   readonly pluginTools?: PluginToolRegistry;
   /** Host-owned context read seam; joined into the one MemoFlow MCP server. */
   readonly context?: {
@@ -414,6 +417,7 @@ export function createDesktopLocalAgentTools(
       if (knowledge) {
         const reference = z.object({
           documentId: KnowledgeDocumentIdWireSchema.nullable(),
+          referenceTool: z.literal('knowledge_note_bind'),
           source: KnowledgeContextSourceSchema,
           url: z.string().max(16 * 1024),
           spaceId: z.string(),
@@ -426,6 +430,7 @@ export function createDesktopLocalAgentTools(
           if (note.identityId !== context.identityId) throw new GatewayReadError('FORBIDDEN');
           return reference.parse({
             documentId: note.knowledgeDocumentId,
+            referenceTool: 'knowledge_note_bind',
             url: note.knowledgeDocumentId
               ? `/repository?note=${note.knowledgeDocumentId}`
               : `/repository?notePath=${encodeURIComponent(note.sourcePath)}&sourceBindingId=${encodeURIComponent(note.repositoryId)}`,
@@ -670,6 +675,46 @@ export function createDesktopLocalAgentTools(
               ),
           );
         }
+      }
+      if (
+        domains?.bindKnowledgeNote &&
+        context.writeScopes.includes('knowledge:write') &&
+        context.writeScopes.includes('goals:write')
+      ) {
+        const binder = domains.bindKnowledgeNote;
+        server.registerTool(
+          'knowledge_note_bind',
+          {
+            description:
+              'Reference an existing whole Vault note and bind it to a Goal. Writes only a stable frontmatter identity marker; preserves the body. Retry the same requestId and candidate idempotently; partial results require retry.',
+            inputSchema: BindGoalKnowledgeNoteReqSchema.shape,
+          },
+          async (input) => {
+            try {
+              const value = await context.executeAuthorized(
+                'knowledge.note.update',
+                'knowledge_note_bind',
+                async () => {
+                  await context.authorize('knowledge:write');
+                  await context.authorize('goals:write');
+                  return context.track(() =>
+                    binder.bind(context.identityId, BindGoalKnowledgeNoteReqSchema.parse(input)),
+                  );
+                },
+              );
+              return {
+                content: [{ type: 'text' as const, text: JSON.stringify(value) }],
+                structuredContent: value,
+              };
+            } catch (error) {
+              const code =
+                error instanceof Error && 'code' in error && typeof error.code === 'string'
+                  ? error.code
+                  : 'INTERNAL_ERROR';
+              return { isError: true, content: [{ type: 'text' as const, text: code }] };
+            }
+          },
+        );
       }
       // Direct Vault writes are a native-session capability. External MCP
       // clients keep the draft/deliver contract, so this retirement does not

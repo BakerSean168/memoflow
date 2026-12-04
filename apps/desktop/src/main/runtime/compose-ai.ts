@@ -55,6 +55,7 @@ import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
 
 export interface ComposeAIElectronDependencies {
+  readonly bindKnowledgeNote?: import('../modules/relation/bind-goal-knowledge-note').BindGoalKnowledgeNoteService;
   readonly pluginTools?: import('../plugins/plugin-tool-registry').PluginToolRegistry;
   /** Profile-owned Markdown context root; when present its tools join the single MCP server. */
   readonly contextRoot?: string;
@@ -135,6 +136,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
         discoveryPath: dependencies.localAgent.discoveryPath,
       },
       {
+        bindKnowledgeNote: dependencies.bindKnowledgeNote,
         pluginTools: dependencies.pluginTools,
         ...(contextService ? { context: { service: contextService, readableDatasets } } : {}),
         notifications: dependencies.notificationInbox,
