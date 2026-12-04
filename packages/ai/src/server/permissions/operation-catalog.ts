@@ -143,6 +143,7 @@ const TOOL_OPERATIONS: Readonly<Record<string, string>> = {
   knowledge_draft_create: 'knowledge.note.create',
   knowledge_draft_update: 'knowledge.note.update',
   knowledge_draft_deliver: 'knowledge.note.create',
+  knowledge_note_bind: 'knowledge.note.update',
   routine_create: 'routine.create',
   routine_get: 'routine.read',
   routine_list: 'routine.read',

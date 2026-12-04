@@ -761,6 +761,7 @@ async function registerBusinessModules(
     goalApplicationPort: goalComposed.applicationPort,
     taskApplicationPort: taskComposed.applicationPort,
     goalKnowledgeService,
+    bindKnowledgeNote: bindGoalKnowledgeNoteService,
     knowledgeDocumentRefResolver: localVaultKnowledgeRefResolver,
     relationService: new RelationService(relationRepository),
     routineCommandPort: routineComposed.routineCommandPort,
