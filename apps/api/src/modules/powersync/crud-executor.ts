@@ -225,9 +225,9 @@ export async function executeCrudBatch(
       if (
         ['notification_sync_events', 'notification_desktop_cutovers'].includes(operation.type) ||
         (operation.type === 'notifications' &&
-          operation.data &&
-          (Object.hasOwn(operation.data, 'desktop_historic') ||
-            Object.hasOwn(operation.data, 'desktopHistoric')))
+          Object.keys(operation.data ?? {}).some(
+            (key) => key === 'desktop_historic' || key === 'desktopHistoric',
+          ))
       ) {
         throw new PowerSyncNotificationEventWriteForbidden();
       }
