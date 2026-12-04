@@ -22,7 +22,9 @@ export function profileImportSyncReadbackKey(
     batchId,
     expectedRevision,
     sourceDigest,
-    operationsDigest: createHash('sha256').update(canonicalProfileImportSyncOperations(ops)).digest('hex'),
+    operationsDigest: createHash('sha256')
+      .update(canonicalProfileImportSyncOperations(ops))
+      .digest('hex'),
     operationCount: ops.length,
   };
 }
@@ -126,8 +128,8 @@ export async function stageProfileImport<T>(
   await tx.execute('ROLLBACK TO profile_import_stage');
   await tx.execute('RELEASE profile_import_stage');
   await requireUnchangedProof();
-  await tx.execute('INSERT INTO profile_import_local_intents (id, encrypted_intent) VALUES (?, ?)', [
-    input.batchId,
-    input.seal({ request, result }),
-  ]);
+  await tx.execute(
+    'INSERT INTO profile_import_local_intents (id, encrypted_intent) VALUES (?, ?)',
+    [input.batchId, input.seal({ request, result })],
+  );
 }
