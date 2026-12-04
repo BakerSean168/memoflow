@@ -14,13 +14,44 @@ import {
   type RoutineNotificationOwnerCommandRegistry,
   type RoutineTrigger,
 } from '@memoflow/routine/server';
-import type {
-  IdleSensorPort,
+import {
+  createDurableLocalRoutineRuntime,
+  type IdleSensorPort,
   ProtocolBreakCompletionFact,
   UserIdleObserved,
   UserResumeObserved,
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
+
+it('drives an independent Owner on the same durable Routine sweep and deadline timer', async () => {
+  vi.useFakeTimers();
+  const base = Date.parse('2030-01-01T00:00:00Z');
+  vi.setSystemTime(base);
+  const sweep = vi
+    .fn()
+    .mockResolvedValueOnce(base + 15)
+    .mockResolvedValue(null);
+  const routine = vi.fn();
+  const runtime = createDurableLocalRoutineRuntime({
+    onOccurrenceDue: routine,
+    sweepParticipants: [{ sweep }],
+  });
+  try {
+    await runtime.start();
+    expect(sweep).toHaveBeenCalledWith(base);
+    await vi.advanceTimersByTimeAsync(15);
+    expect(sweep).toHaveBeenCalledWith(base + 15);
+    expect(routine).not.toHaveBeenCalled();
+    await runtime.wake(base + 20);
+    expect(sweep).toHaveBeenCalledWith(base + 20);
+    runtime.stop();
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(sweep).toHaveBeenCalledTimes(3);
+  } finally {
+    runtime.stop();
+    vi.useRealTimers();
+  }
+});
 
 class RoutineDb implements IElectronDatabase {
   private occurrences = new Map<string, Record<string, unknown>>();

@@ -11,6 +11,8 @@ import {
   aRelativeReminder,
   aTaskOccurrence,
   aTimePointTiming,
+  aTimeRangeTiming,
+  anAllDayTiming,
   anIdentityId,
 } from '../../testing';
 import {
@@ -163,6 +165,111 @@ describe('task schedule projection source -> ScheduledIntent', () => {
       vi.useRealTimers();
     }
   });
+
+  it('includes missed local deadlines after cutover without changing the cloud future-only projection', async () => {
+    const identityId = anIdentityId();
+    const day = new Date('2030-01-10T00:00:00Z');
+    const timing = aTimePointTiming(14 * 60);
+    const schedule = canonicalTaskPlanScheduleForTest(
+      TaskPlanScheduleKind.OneTime,
+      day,
+      timing,
+      null,
+    );
+    const reminderConfig = aRelativeReminder(30);
+    const plan = aLoadedTaskPlan({ identityId, title: 'Original name', schedule, reminderConfig });
+    const renamed = aLoadedTaskPlan({
+      identityId,
+      id: plan.id,
+      title: 'New name',
+      schedule,
+      reminderConfig,
+      version: 3,
+    });
+    const occurrence = await aTaskOccurrence({
+      identityId,
+      planId: plan.id,
+      occurrenceDate: day.getTime(),
+      timing,
+    });
+    const localCutoverAt = day.getTime();
+    const first = createTaskScheduleProjectionSource({
+      ...repos({ plan, occurrences: [occurrence] }),
+      localCutoverAt,
+    });
+    const second = createTaskScheduleProjectionSource({
+      ...repos({ plan: renamed, occurrences: [occurrence] }),
+      localCutoverAt,
+    });
+    const original = (await first.buildPlanProjection(plan.id, String(identityId))).desired[0]!;
+    const renamedIntent = (await second.buildPlanProjection(plan.id, String(identityId)))
+      .desired[0]!;
+    expect(renamedIntent.schedulingKey).toBe(original.schedulingKey);
+    expect(renamedIntent.payload.taskTitle).toBe('New name');
+    const localAfter = createTaskScheduleProjectionSource({
+      ...repos({ plan, occurrences: [occurrence] }),
+      localCutoverAt: original.runAt + 1,
+    });
+    expect(
+      (await localAfter.buildPlanProjection(plan.id, String(identityId))).desired,
+    ).toHaveLength(0);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(original.runAt + 60_000);
+      const cloud = createTaskScheduleProjectionSource(repos({ plan, occurrences: [occurrence] }));
+      expect((await cloud.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
+        0,
+      );
+      expect((await first.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
+        1,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['window start', aTimeRangeTiming(14 * 60, 15 * 60), '13:30:00'],
+    ['all-day 09:00', anAllDayTiming(), '08:30:00'],
+  ] as const)(
+    'reuses %s and gives a replanned reminder a new local key',
+    async (_label, timing, expected) => {
+      const identityId = anIdentityId();
+      const day = new Date('2030-01-10T00:00:00Z');
+      const schedule = canonicalTaskPlanScheduleForTest(
+        TaskPlanScheduleKind.OneTime,
+        day,
+        timing,
+        null,
+      );
+      const plan = aLoadedTaskPlan({ identityId, schedule, reminderConfig: aRelativeReminder(30) });
+      const replanned = aLoadedTaskPlan({
+        identityId,
+        id: plan.id,
+        schedule,
+        reminderConfig: aRelativeReminder(45),
+      });
+      const occurrence = await aTaskOccurrence({
+        identityId,
+        planId: plan.id,
+        occurrenceDate: day.getTime(),
+        timing,
+      });
+      const makeSource = (p: typeof plan) =>
+        createTaskScheduleProjectionSource({
+          ...repos({ plan: p, occurrences: [occurrence] }),
+          localCutoverAt: day.getTime(),
+        });
+      const [original] = (await makeSource(plan).buildPlanProjection(plan.id, String(identityId)))
+        .desired;
+      const [revised] = (
+        await makeSource(replanned).buildPlanProjection(plan.id, String(identityId))
+      ).desired;
+      expect(original!.runAt).toBe(Date.parse(`2030-01-10T${expected}Z`));
+      expect(revised!.runAt).toBe(original!.runAt - 15 * 60_000);
+      expect(revised!.schedulingKey).not.toBe(original!.schedulingKey);
+    },
+  );
 
   it('repeated projection keeps the same owner/key and identical reminder triggers do not duplicate', async () => {
     vi.useFakeTimers();

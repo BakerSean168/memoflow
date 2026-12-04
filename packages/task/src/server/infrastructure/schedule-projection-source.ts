@@ -5,6 +5,7 @@ import type {
   TaskPlanServerDTO,
 } from '@memoflow/task-contracts';
 import { TaskOccurrenceStatus } from '@memoflow/task-contracts';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import type {
   ScheduledIntent,
   SchedulingOwner,
@@ -231,6 +232,7 @@ export function createTaskScheduleProjectionSource(deps: {
   taskPlanRepository: ITaskPlanRepository;
   taskOccurrenceRepository: ITaskOccurrenceRepository;
   userTimeContextPort: UserTimeContextPort;
+  localCutoverAt?: number;
 }): TaskScheduleProjectionSource {
   return {
     buildPlanOwner(planId, identityId) {
@@ -252,7 +254,11 @@ export function createTaskScheduleProjectionSource(deps: {
       const timeContext = await deps.userTimeContextPort.getUserTimeContext(identityId);
       const planDTO = plan.toServerDTO();
       const canonicalOwner = taskOwner(planId, String(planDTO.identityId));
-      if (!shouldSchedulePlan(planDTO) || !planDTO.reminderConfig) {
+      if (
+        !shouldSchedulePlan(planDTO) ||
+        !planDTO.reminderConfig ||
+        (deps.localCutoverAt !== undefined && planDTO.archivedAt !== null)
+      ) {
         return { owner: canonicalOwner, desired: [] };
       }
 
@@ -269,13 +275,40 @@ export function createTaskScheduleProjectionSource(deps: {
 
         for (const trigger of planDTO.reminderConfig.triggers) {
           const reminderAt = calculateReminderAt(occurrence, trigger, timeContext);
-          if (reminderAt === null || reminderAt <= now) continue;
+          const cutover = deps.localCutoverAt;
+          if (
+            reminderAt === null ||
+            (cutover === undefined ? reminderAt <= now : reminderAt < cutover)
+          )
+            continue;
 
-          const schedulingKey = buildSchedulingKey(
-            'task.reminder',
-            occurrenceIdentity,
-            reminderIdentity(trigger),
-          );
+          // A cosmetic title/importance/version change is not a new deadline.
+          // Include the occurrence's wall-clock inputs and the trigger identity,
+          // not broad aggregate revision numbers, for stable cross-device keys.
+          const revision =
+            cutover === undefined
+              ? `${planDTO.version}:${occurrence.version}`
+              : derivePrefixedId('TaskReminderSchedule', [
+                  String(occurrence.scheduleDate),
+                  (() => {
+                    const timing = occurrence.scheduleSnapshot.timing;
+                    if (timing.kind === 'At') return `At:${timing.time}`;
+                    if (timing.kind === 'Window') return `Window:${timing.start}:${timing.end}`;
+                    return timing.kind;
+                  })(),
+                  String(timeContext.timeZone),
+                  reminderIdentity(trigger),
+                ]);
+          const schedulingKey =
+            cutover === undefined
+              ? buildSchedulingKey('task.reminder', occurrenceIdentity, reminderIdentity(trigger))
+              : derivePrefixedId('TaskReminder', [
+                  identityId,
+                  planId,
+                  occurrenceIdentity,
+                  revision,
+                  String(reminderAt),
+                ]);
 
           // Identical reminder semantics for the same occurrence are one logical
           // invocation even if a malformed/legacy config contains duplicates.
@@ -298,7 +331,7 @@ export function createTaskScheduleProjectionSource(deps: {
               anchorTime,
               reminderTime: reminderAt,
             },
-            sourceRevision: `${planDTO.version}:${occurrence.version}`,
+            sourceRevision: revision,
             priority: neutralPriority(planDTO.importance),
             timeoutMs: null,
             observability: {

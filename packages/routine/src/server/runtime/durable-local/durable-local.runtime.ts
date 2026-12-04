@@ -75,10 +75,20 @@ export interface DurableLocalOccurrenceDue {
   readonly notificationOccurrenceKey?: string;
 }
 
+/**
+ * Non-Routine Owner contribution to the existing per-profile durable sweep.
+ * The contribution persists its own plans; it never registers a fake Routine.
+ */
+export interface DurableLocalSweepParticipant {
+  sweep(at: number): Promise<number | null>;
+  subscribe?(wake: () => void): () => void;
+}
+
 export interface CreateDurableLocalRoutineRuntimeOptions {
   /** Serial materializer: ensure the business occurrence and its requested intent atomically. */
   readonly onOccurrenceDue: (event: DurableLocalOccurrenceDue) => void | Promise<void>;
   readonly recurrenceEngine?: RecurrenceEnginePort;
+  readonly sweepParticipants?: readonly DurableLocalSweepParticipant[];
   readonly now?: () => number;
   /** Compensation sweep that also recovers after system sleep. */
   readonly compensationIntervalMs?: number;
@@ -174,6 +184,22 @@ export function createDurableLocalRoutineRuntime(
   let started = false;
   let timer: ReturnType<typeof globalThis.setInterval> | null = null;
   let tail: Promise<void> = Promise.resolve();
+  let deadline: ReturnType<typeof globalThis.setTimeout> | undefined;
+  let disposers: (() => void)[] = [];
+  const participants = options.sweepParticipants ?? [];
+  const arm = (dueAt: number | null) => {
+    if (deadline) clearTimeout(deadline);
+    deadline = undefined;
+    if (started && dueAt !== null) {
+      // The same serial sweep handles the earliest Owner deadline and the
+      // existing compensation interval. Cap the timeout to the host timer range.
+      deadline = setTimeout(
+        () => void run(now()).catch(() => {}),
+        Math.max(1, Math.min(2_147_483_647, dueAt - now())),
+      );
+      deadline.unref?.();
+    }
+  };
 
   const laneKey = (identityId: string, routineId: string): string =>
     `${identityId}\u0000${routineId}`;
@@ -304,6 +330,14 @@ export function createDurableLocalRoutineRuntime(
           throw error;
         }
       }
+      let nextDeadline: number | null = null;
+      for (const participant of participants) {
+        const candidate = await participant.sweep(at);
+        if (candidate !== null && (nextDeadline === null || candidate < nextDeadline)) {
+          nextDeadline = candidate;
+        }
+      }
+      arm(nextDeadline);
     };
     const next = tail.then(work);
     // Keep the serial queue alive after a failed sweep; the caller still sees
@@ -341,7 +375,14 @@ export function createDurableLocalRoutineRuntime(
     async start() {
       if (started) return;
       started = true;
+      disposers = participants.flatMap((participant) => {
+        const dispose = participant.subscribe?.(() => {
+          if (started) void run(now()).catch(() => {});
+        });
+        return dispose ? [dispose] : [];
+      });
       await run(now()).catch(() => {});
+      if (!started) return;
       timer = setIntervalFn(() => {
         void run(now()).catch(() => {});
       }, compensationIntervalMs);
@@ -350,6 +391,9 @@ export function createDurableLocalRoutineRuntime(
     stop() {
       if (!started) return;
       started = false;
+      disposers.forEach((dispose) => dispose());
+      disposers = [];
+      arm(null);
       if (timer) clearIntervalFn(timer);
       timer = null;
     },

@@ -24,6 +24,7 @@ export {
   createNotificationPowerSyncModule,
   createNotificationPowerSyncRepositories,
   createDesktopNotificationSyncIntake,
+  createDesktopLocalNotificationPort,
   createNotificationRuntimeContribution,
   createNotificationDurableRuntime,
   createNotificationScheduleNotificationPort,

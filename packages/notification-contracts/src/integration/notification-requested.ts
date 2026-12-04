@@ -105,3 +105,11 @@ export interface NotificationRequestedWriterPort {
     options?: { txClient?: unknown },
   ): Promise<BusinessOperationReceipt>;
 }
+
+/** Owner-to-Notification port for device-local requests and atomic revocation. */
+export interface DesktopLocalNotificationPort extends NotificationRequestedWriterPort {
+  revoke(
+    input: { identityId: string; idempotencyKey: string; at: number },
+    options: { txClient: unknown },
+  ): Promise<string | null>;
+}
