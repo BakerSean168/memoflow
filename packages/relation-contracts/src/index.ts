@@ -35,7 +35,7 @@ export const SubjectRefSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('note'),
-      id: KnowledgeDocumentIdWireSchema as typeof KnowledgeDocumentIdSchema,
+      id: KnowledgeDocumentIdWireSchema as z.ZodType<KnowledgeDocumentId>,
     })
     .strict(),
   z.object({ type: z.literal('goal'), id: brandedId<GoalId>() }).strict(),

@@ -44,6 +44,7 @@ let generation = 0;
 let disposed = false;
 
 const scopes = [
+  { value: 'relations:write' as const, label: t('setting.ai.localMcp.scopeRelations') },
   { value: 'tasks:write' as const, label: t('setting.ai.localMcp.scopeTasks') },
   { value: 'goals:write' as const, label: t('setting.ai.localMcp.scopeGoals') },
   {

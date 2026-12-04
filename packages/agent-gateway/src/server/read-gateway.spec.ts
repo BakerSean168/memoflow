@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { LocalVaultRuntime } from '../../../repository/src/electron/local-vault-runtime';
-import { LocalVaultKnowledgeDocumentRefResolver } from '../../../../apps/desktop/src/main/modules/relation/local-vault-knowledge-document-ref.resolver';
 import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
 import { assertRelationWriteVisible } from './relation-neighbors';
 import { RelationService } from '../../../relation/src/application/relation-service';
@@ -2056,11 +2055,10 @@ it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
           try {
             await vault.selectVault();
             await fs.writeFile(path.join(root, 'unrelated.md'), '# Visible vault note');
-            const knowledge = new LocalVaultKnowledgeDocumentRefResolver(vault);
             const input = await assertRelationWriteVisible(raw, cx, {
               goal: async () => true,
-              note: async (id, identityId) =>
-                (await knowledge.resolve(identityId, KnowledgeDocumentIdSchema.parse(id))) !== null,
+              note: async (id) =>
+                (await vault.findNoteById(KnowledgeDocumentIdSchema.parse(id))) !== null,
             });
             await owner.add(cx.identityId, input);
           } finally {
