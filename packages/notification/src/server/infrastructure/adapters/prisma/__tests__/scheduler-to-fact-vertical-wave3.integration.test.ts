@@ -47,6 +47,12 @@ import {
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { ROUTINE_SCHEDULING_OWNER_TYPE } from '@memoflow/routine/schedule-projection/routine';
 // eslint-disable-next-line @nx/enforce-module-boundaries
+import { createScheduleOrchestrationModule } from '@memoflow/schedule-orchestration';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createGoalPrismaScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createTaskPrismaScheduleProjectionSource } from '@memoflow/task/schedule-projection';
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import {
   ScheduledHandlerRegistry,
   ScheduledInvocationQueue,
@@ -457,6 +463,31 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
         where: { identityId, idempotencyKey: shared.idempotencyKey! },
       }),
     ).toBe(1);
+  });
+  it('G: retires the Routine cloud lane so a Routine intent can never reach a handler or Fact', async () => {
+    await seedRoutineDefinition();
+    const module = createScheduleOrchestrationModule({
+      scheduler: {
+        invocationRepository:
+          createSchedulerPrismaRepositories(prisma).scheduledInvocationRepository,
+      },
+      taskProjection: {
+        source: createTaskPrismaScheduleProjectionSource(prisma, TEST_USER_TIME_CONTEXT_PORT),
+      },
+      goalProjection: {
+        source: createGoalPrismaScheduleProjectionSource(prisma, TEST_USER_TIME_CONTEXT_PORT),
+      },
+    });
+
+    // Task and Goal keep their lanes; Routine registers no cloud handler.
+    expect(module.handlerRegistry.has('routine.wallclock.fire')).toBe(false);
+    expect(module.handlerRegistry.has('routine.elapsed.fire')).toBe(false);
+    expect(module.handlerRegistry.keys()).toEqual([]);
+    const routineOwners = await createSchedulerPrismaRepositories(
+      prisma,
+    ).scheduledInvocationRepository.listOwnersByType(ROUTINE_SCHEDULING_OWNER_TYPE);
+    expect(routineOwners).toEqual([]);
+    expect(module.projectionRepairMetrics.snapshot().routine.repaired).toBe(0);
   });
 });
 
