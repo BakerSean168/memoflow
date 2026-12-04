@@ -473,6 +473,11 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
   });
   it('G: retires the Routine cloud lane so a Routine intent can never reach a handler or Fact', async () => {
     await seedRoutineDefinition();
+    const owner: SchedulingOwner = {
+      identityId,
+      type: ROUTINE_SCHEDULING_OWNER_TYPE,
+      id: FIXTURE_F.routineId,
+    };
     const module = createScheduleOrchestrationModule({
       scheduler: {
         invocationRepository:
@@ -490,10 +495,20 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     expect(module.handlerRegistry.has('routine.wallclock.fire')).toBe(false);
     expect(module.handlerRegistry.has('routine.elapsed.fire')).toBe(false);
     expect(module.handlerRegistry.keys()).toEqual([]);
+
+    // The projection/repair lane no longer materializes a Routine invocation
+    // for the seeded definition.
+    await module.projectionRuntime.start();
+    await module.projectionRuntime.stop();
     const routineOwners = await createSchedulerPrismaRepositories(
       prisma,
     ).scheduledInvocationRepository.listOwnersByType(ROUTINE_SCHEDULING_OWNER_TYPE);
     expect(routineOwners).toEqual([]);
+    expect(
+      await createSchedulerPrismaRepositories(prisma).scheduledInvocationRepository.findByOwner(
+        owner,
+      ),
+    ).toEqual([]);
     expect(module.projectionRepairMetrics.snapshot().routine.repaired).toBe(0);
   });
 
