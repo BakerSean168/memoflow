@@ -5,3 +5,4 @@
 
 export * from './notification-requested';
 export * from './notification-attention';
+export * from './notification-sync-request';

@@ -767,6 +767,14 @@ const goal_operation_receipts = new Table(
   { localOnly: true },
 );
 
+const notification_sync_events = new Table({
+  identity_id: column.text,
+  request_id: column.text,
+  kind: column.text,
+  event_json: column.text,
+  created_at: column.text,
+});
+
 const notification_interactions = new Table({
   idempotency_key: column.text,
   identity_id: column.text,
@@ -1214,6 +1222,7 @@ export const PowerSyncAppSchema = new Schema({
   desktop_delivery_acks,
   routine_local_desktop_delivery_acks,
   notification_interactions,
+  notification_sync_events,
   notification_preferences,
   // AI
   ai_conversations,

@@ -22,6 +22,7 @@ import {
   NotificationReliableOperationPrismaAdapter,
 } from './adapters/prisma';
 import { NotificationRequestedPrismaWriterAdapter } from './adapters/prisma/notification-requested-writer.prisma.adapter';
+import { createNotificationSyncEventStore } from './adapters/prisma/notification-sync-event.store';
 import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
 import {
   createNotificationRuntimeContribution,
@@ -86,6 +87,7 @@ export interface NotificationPrismaRepositorySet {
   readonly notificationInteractionRepository: INotificationInteractionRepository;
   readonly reliableAdapter: NotificationReliableOperationPort;
   readonly requestedWriter: NotificationRequestedWriterPort;
+  readonly syncEvents: ReturnType<typeof createNotificationSyncEventStore>;
   readonly auditRepository: OperationAuditRepository;
 }
 
@@ -114,6 +116,7 @@ export function createNotificationPrismaRepositories(
     notificationInteractionRepository: new NotificationInteractionPrismaRepository(db),
     reliableAdapter: new NotificationReliableOperationPrismaAdapter(db, service),
     requestedWriter: new NotificationRequestedPrismaWriterAdapter(db),
+    syncEvents: createNotificationSyncEventStore(db),
     auditRepository: new PrismaOperationAuditRepository(db),
   };
 }

@@ -216,7 +216,7 @@ describe('PowerSync Notification delivery execution', () => {
       await new PowerSyncNotificationRepository(db).save(fact('scope-user', 'shared-fact'));
       expect(sqlite.prepare('SELECT * FROM notifications').all()).toHaveLength(1);
       expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(1);
-      await new PowerSyncNotificationRepository(db, undefined, 'routine-local').save(notification);
+      await new PowerSyncNotificationRepository(db, undefined, 'desktop-local').save(notification);
       expect(sqlite.prepare('SELECT * FROM routine_local_notifications').all()).toHaveLength(1);
     } finally {
       sqlite.close();

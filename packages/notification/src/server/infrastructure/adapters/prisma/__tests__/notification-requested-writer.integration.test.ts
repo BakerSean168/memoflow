@@ -1,3 +1,4 @@
+import { createNotificationSyncEventStore } from '../notification-sync-event.store';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'crypto';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
@@ -107,6 +108,37 @@ describe('NotificationRequested durable envelope consumer (NOTIF-3301)', () => {
       delivererRegistry,
     });
   }
+
+  it('stores immutable requests and cancellations with owner isolation and idempotent replays', async () => {
+    const store = createNotificationSyncEventStore(prisma);
+    const base = {
+      protocolVersion: 1,
+      requestId: randomUUID(),
+      identityId,
+      createdAt: '2026-12-04T00:00:00Z',
+    } as const;
+    const requested = {
+      ...base,
+      kind: 'requested',
+      businessKey: 'business-1',
+      audience: 'both',
+      sourceRevision: 'schedule-1',
+      envelope: buildEnvelope(),
+    } as const;
+    await store.append(identityId, { ...base, kind: 'cancelled' });
+    await Promise.all([store.append(identityId, requested), store.append(identityId, requested)]);
+    await expect(store.append('other-identity', requested)).rejects.toThrow('producer identity');
+    await expect(store.append(identityId, { ...requested, audience: 'desktop' })).rejects.toThrow(
+      'immutable fact',
+    );
+    const rows = await prisma.notificationSyncEvent.findMany({
+      where: { identityId, requestId: base.requestId },
+      orderBy: { kind: 'asc' },
+    });
+    expect(rows.map((row) => row.kind)).toEqual(['cancelled', 'requested']);
+    expect(JSON.parse(rows[1]!.eventJson)).toMatchObject({ audience: 'both' });
+    expect(await prisma.notification.count({ where: { identityId } })).toBe(0);
+  });
 
   it('1. Writes the notification.requested envelope durably; handler commit never touches a deliverer', async () => {
     const opId = randomUUID();

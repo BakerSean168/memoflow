@@ -141,11 +141,11 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   constructor(
     private readonly db: IElectronDatabase,
     private readonly metricsService?: NotificationMetricsService,
-    private readonly scope: 'shared' | 'routine-local' = 'shared',
+    private readonly scope: 'shared' | 'routine-local' | 'desktop-local' = 'shared',
   ) {}
 
   private get tables() {
-    return this.scope === 'routine-local'
+    return this.scope !== 'shared'
       ? {
           facts: 'routine_local_notifications',
           decisions: 'routine_local_notification_delivery_decisions',

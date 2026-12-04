@@ -137,18 +137,18 @@ export class PowerSyncDesktopTransportAckStore implements DesktopTransportAckSto
 
   constructor(
     private readonly db: IElectronDatabase,
-    private readonly scope: 'shared' | 'routine-local' = 'shared',
+    private readonly scope: 'shared' | 'routine-local' | 'desktop-local' = 'shared',
   ) {}
 
   private get ackTable(): string {
-    return this.scope === 'routine-local'
+    return this.scope !== 'shared'
       ? 'routine_local_desktop_delivery_acks'
       : 'desktop_delivery_acks';
   }
 
   private async ensureTable(): Promise<void> {
     if (this.tableInitialized) return;
-    if (this.scope === 'routine-local') {
+    if (this.scope !== 'shared') {
       this.tableInitialized = true;
       return;
     }

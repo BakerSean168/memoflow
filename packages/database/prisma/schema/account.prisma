@@ -66,6 +66,7 @@ model Account {
   taskPlanHistory            TaskPlanHistory[]           @relation("AccountTaskPlanHistory")
   routineOccurrences             RoutineOccurrence[]             @relation("AccountRoutineOccurrences")
   routineInteractions             RoutineInteraction[]
+  notificationSyncEvents NotificationSyncEvent[]
   notificationInteractions       NotificationInteraction[]        @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes   NotificationDispatchOutbox[]    @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings        KnowledgeRemoteBinding[]

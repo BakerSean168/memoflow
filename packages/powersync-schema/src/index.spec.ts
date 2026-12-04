@@ -25,6 +25,18 @@ describe('PowerSyncAppSchema', () => {
       expect(table?.columns.find((column) => column.name === 'identity_id')?.type).toBe('TEXT');
     }
   });
+  it('syncs Notification events without exposing desktop materialization or delivery receipts', () => {
+    expect(PowerSyncAppSchema.props.notification_sync_events.localOnly).toBe(false);
+    for (const table of [
+      'routine_local_notification_requested_outbox',
+      'routine_local_notifications',
+      'routine_local_notification_delivery_decisions',
+      'routine_local_notification_dispatch_outbox',
+      'routine_local_desktop_delivery_acks',
+    ] as const)
+      expect(PowerSyncAppSchema.props[table].localOnly).toBe(true);
+  });
+
   it('syncs GoalRecord authorship separately from correlation and recordedAt', () => {
     for (const name of ['authorship', 'source_type', 'source_id', 'recorded_at'])
       expect(getColumnType('goal_records', name)).toBe('TEXT');

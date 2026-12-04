@@ -134,3 +134,19 @@ model NotificationDispatchOutbox {
   @@map("notification_dispatch_outbox")
 }
 
+
+/// Immutable logical requests and cancellation facts, not worker state.
+/// A cancellation may arrive before the request; do not FK the two events.
+model NotificationSyncEvent {
+  id        String   @id
+  identityId String  @map("identity_id")
+  requestId String   @map("request_id")
+  kind      String
+  eventJson String   @map("event_json")
+  createdAt DateTime @map("created_at")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, requestId, kind])
+  @@map("notification_sync_events")
+}

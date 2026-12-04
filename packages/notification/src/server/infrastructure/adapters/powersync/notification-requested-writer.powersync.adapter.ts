@@ -34,11 +34,11 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
 
   constructor(
     private readonly db: IElectronDatabase,
-    private readonly scope: 'shared' | 'routine-local' = 'shared',
+    private readonly scope: 'shared' | 'routine-local' | 'desktop-local' = 'shared',
   ) {}
 
   private get table(): string {
-    return this.scope === 'routine-local'
+    return this.scope !== 'shared'
       ? 'routine_local_notification_requested_outbox'
       : 'outbox_messages';
   }

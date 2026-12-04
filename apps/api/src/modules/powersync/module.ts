@@ -35,7 +35,7 @@ import type { AuthenticatedRequest } from '../../shared/infrastructure/http/midd
 import { createApiResponseBuilder } from '../../shared/infrastructure/http/response-builder.js';
 import { readStoredProfileSnapshotManifest } from './snapshot-storage.js';
 import { issuePowerSyncToken } from './token-issuer.js';
-import { executeCrudBatch } from './crud-executor.js';
+import { executeCrudBatch, PowerSyncNotificationEventWriteForbidden } from './crud-executor.js';
 import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
@@ -246,6 +246,9 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
           });
           return res.json(responseBuilder.success(result));
         } catch (error) {
+          if (error instanceof PowerSyncNotificationEventWriteForbidden) {
+            return res.status(403).json(responseBuilder.error(ResultCode.FORBIDDEN, error.message));
+          }
           if (error instanceof PowerSyncRowVersionConflictError) {
             logger.warn('PowerSync row version conflict', {
               identityId: authenticatedReq.user?.identityId,
