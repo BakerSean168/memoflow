@@ -81,6 +81,30 @@ export class PowerSyncRoutineLocalStore {
     return id;
   }
 
+  /** Dormant replay boundary: read persisted facts and project in the same transaction. */
+  async projectPersistedInteractions(
+    partition: RoutineLocalPartition,
+    occurrenceKey: string,
+  ): Promise<void> {
+    await this.write(async (store, tx) => {
+      const rows = await tx.getAll<{ id: string; action: string; acted_at: string }>(
+        `SELECT id, action, acted_at FROM routine_interactions
+          WHERE identity_id = ? AND routine_id = ? AND occurrence_key = ?
+            AND action IN ('Completed', 'Skipped')`,
+        [partition.identityId, partition.routineId, occurrenceKey],
+      );
+      await store.projectResolution(
+        partition,
+        occurrenceKey,
+        rows.map((row) => ({
+          factId: row.id,
+          state: row.action === 'Completed' ? 'Satisfied' : 'Skipped',
+          actedAt: Date.parse(row.acted_at),
+        })),
+      );
+    });
+  }
+
   /** Rebuild from the complete validated fact set, never from arrival order. */
   async projectResolution(
     partition: RoutineLocalPartition,
