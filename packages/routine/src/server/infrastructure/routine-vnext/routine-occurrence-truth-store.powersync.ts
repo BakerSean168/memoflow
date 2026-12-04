@@ -1,3 +1,7 @@
+import {
+  PowerSyncRoutineLocalStore,
+  type RoutineLocalPartition,
+} from './routine-local-store.powersync';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import {
@@ -253,7 +257,27 @@ function normalizeOptionalNumber(
 
 /** PowerSync/local counterpart of PrismaRoutineOccurrenceTruthStore. */
 export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTruthStore {
-  constructor(private readonly db: IElectronDatabaseTransaction) {}
+  constructor(
+    private readonly db: IElectronDatabaseTransaction,
+    private readonly localPartition?: RoutineLocalPartition,
+  ) {}
+
+  private async projectLocalInteraction(
+    tx: Db,
+    input: ApplyRoutineInteractionInput,
+  ): Promise<void> {
+    if (!this.localPartition) return;
+    if (
+      this.localPartition.identityId !== input.identityId ||
+      this.localPartition.routineId !== input.routineId
+    ) {
+      throw new Error('Routine local interaction partition mismatch');
+    }
+    await new PowerSyncRoutineLocalStore(tx).projectPersistedInteractions(
+      this.localPartition,
+      input.occurrenceKey,
+    );
+  }
 
   async ensureOpenOccurrence(input: EnsureRoutineOccurrenceInput): Promise<RoutineOccurrenceFact> {
     return withRoutineWriteTransaction(this.db, async (tx) => {
@@ -414,6 +438,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
       );
       if (replay) {
         assertInteractionReplayMatches(replay, input, snoozeDurationMs);
+        await this.projectLocalInteraction(tx, input);
         const occurrence = await requireOccurrenceRow(tx, input);
         return {
           interaction: mapInteraction(replay),
@@ -499,6 +524,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         [id],
       );
       if (!interaction) throw new Error(`Routine interaction '${idempotencyKey}' insert failed`);
+      await this.projectLocalInteraction(tx, input);
       return {
         interaction: mapInteraction(interaction),
         occurrence: mapOccurrence(occurrence),
