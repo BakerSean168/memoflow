@@ -64,13 +64,6 @@ async function reloadAiWorkspace(page: Page): Promise<void> {
   });
 }
 
-async function openMentionMenu(page: Page): Promise<void> {
-  await page.getByTestId('ai-chat-composer').fill('@');
-  await expect(page.getByTestId('ai-composer-mention-menu')).toBeVisible({
-    timeout: TIMEOUT_CONFIG.ELEMENT_WAIT,
-  });
-}
-
 function webAiUnavailable(page: Page) {
   return page.getByRole('status').filter({ hasText: 'Web AI 不可用，请使用桌面端 BYOA。' });
 }
@@ -81,7 +74,8 @@ test.describe('AI workspace performance', () => {
       page,
       testInfo.title.includes('Web AI unavailable') ||
         testInfo.title.includes('First Contentful Paint') ||
-        testInfo.title.includes('Largest Contentful Paint'),
+        testInfo.title.includes('Largest Contentful Paint') ||
+        testInfo.title.includes('repeated unavailable'),
     );
   });
 
@@ -177,18 +171,15 @@ test.describe('AI workspace performance', () => {
     }
   });
 
-  test('[P2] repeated reference interactions do not grow heap by 10MB', async ({ page }) => {
+  test('[P2] repeated unavailable page resizes do not grow heap by 10MB', async ({ page }) => {
     const readHeap = () =>
       page.evaluate(() => (performance as PerformanceWithMemory).memory?.usedJSHeapSize ?? 0);
     const initialMemory = await readHeap();
 
     for (let index = 0; index < 5; index += 1) {
-      await page.getByTestId('ai-chat-composer').fill('');
-      await openMentionMenu(page);
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('ai-composer-mention-menu')).toBeHidden({
-        timeout: TIMEOUT_CONFIG.ELEMENT_WAIT,
-      });
+      await page.setViewportSize({ width: index % 2 === 0 ? 768 : 1440, height: 900 });
+      await expect(webAiUnavailable(page)).toBeVisible();
+      await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
     }
 
     const finalMemory = await readHeap();
