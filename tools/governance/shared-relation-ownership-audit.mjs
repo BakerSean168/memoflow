@@ -89,7 +89,7 @@ for (const retiredPath of [
 }
 
 requireTokens('packages/relation-contracts/src/index.ts', [
-  "z.object({ type: z.literal('note'), id: KnowledgeDocumentIdSchema }).strict()",
+  'id: KnowledgeDocumentIdWireSchema as unknown as z.ZodType<KnowledgeDocumentId>',
   'KnowledgeDocumentRefSchema',
   'GoalKnowledgeLinkReqSchema',
   'GoalsForKnowledgeReqSchema',

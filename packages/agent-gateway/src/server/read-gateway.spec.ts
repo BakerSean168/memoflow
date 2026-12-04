@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { LocalVaultRuntime } from '../../../repository/src/electron/local-vault-runtime';
+import { LocalVaultRuntime } from '@memoflow/repository/electron';
 import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
 import { assertRelationWriteVisible } from './relation-neighbors';
-import { RelationService } from '../../../relation/src/application/relation-service';
+import { RelationService } from '@memoflow/relation';
 import type { GatewayToolCheckpoint } from '../ports';
 import { describe, expect, it, vi } from 'vitest';
 import type { GatewayWriteAuthority } from '../ports';
