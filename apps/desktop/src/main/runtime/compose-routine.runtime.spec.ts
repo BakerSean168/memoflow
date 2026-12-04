@@ -9,8 +9,10 @@ import type { NotificationRequestedWriterPort } from '@memoflow/notification';
 import {
   createActiveUsageTrigger,
   createElapsedTrigger,
+  createWallClockTrigger,
   registerRoutineNotificationOwnerCommands,
   type RoutineNotificationOwnerCommandRegistry,
+  type RoutineTrigger,
 } from '@memoflow/routine/server';
 import type {
   IdleSensorPort,
@@ -21,13 +23,33 @@ import type {
 import { composeRoutine } from './compose-routine';
 
 class RoutineDb implements IElectronDatabase {
-  private readonly occurrences = new Map<string, Record<string, unknown>>();
-  private readonly interactions = new Map<string, Record<string, unknown>>();
+  private occurrences = new Map<string, Record<string, unknown>>();
+  private interactions = new Map<string, Record<string, unknown>>();
+  private overrides = new Map<string, Record<string, unknown>>();
+  private definitionEnabled: boolean;
+  private readonly definitionActivatedAt: string;
+  private readonly definitionName: string;
+  private readonly definitionDescription: string | null;
 
   constructor(
     private readonly triggerJson: string,
     private readonly definitionUpdatedAt = new Date().toISOString(),
-  ) {}
+    options: {
+      activatedAt?: string;
+      enabled?: boolean;
+      name?: string;
+      description?: string | null;
+    } = {},
+  ) {
+    this.definitionActivatedAt = options.activatedAt ?? definitionUpdatedAt;
+    this.definitionEnabled = options.enabled ?? true;
+    this.definitionName = options.name ?? 'Stand & Move';
+    this.definitionDescription = options.description ?? 'Take a short movement break.';
+  }
+
+  setDefinitionEnabled(enabled: boolean): void {
+    this.definitionEnabled = enabled;
+  }
 
   private occurrenceKey(identityId: unknown, routineId: unknown, occurrenceKey: unknown): string {
     return `${String(identityId)}\u0000${String(routineId)}\u0000${String(occurrenceKey)}`;
@@ -39,8 +61,11 @@ class RoutineDb implements IElectronDatabase {
         {
           id: 'routine-opaque',
           identity_id: 'identity-1',
-          enabled: 1,
+          name: this.definitionName,
+          description: this.definitionDescription,
+          enabled: this.definitionEnabled ? 1 : 0,
           trigger_json: this.triggerJson,
+          activated_at: this.definitionActivatedAt,
           version: 1,
           updated_at: this.definitionUpdatedAt,
         },
@@ -57,13 +82,18 @@ class RoutineDb implements IElectronDatabase {
       ] as T[];
     }
     if (sql.includes('FROM routine_preferences')) return [] as T[];
-    if (sql.includes('FROM routine_temporary_overrides')) return [] as T[];
+    if (sql.includes('FROM routine_temporary_overrides')) {
+      return [...this.overrides.values()] as T[];
+    }
     if (sql.includes('FROM routine_occurrences')) {
+      const kinds = sql.includes("IN ('WallClock', 'Elapsed')")
+        ? ['WallClock', 'Elapsed']
+        : sql.includes("= 'ActiveUsage'")
+          ? ['ActiveUsage']
+          : ['Elapsed', 'ActiveUsage'];
       return [...this.occurrences.values()]
         .filter(
-          (row) =>
-            row.identity_id === 'identity-1' &&
-            (row.trigger_kind === 'Elapsed' || row.trigger_kind === 'ActiveUsage'),
+          (row) => row.identity_id === 'identity-1' && kinds.includes(String(row.trigger_kind)),
         )
         .sort((a, b) => String(b.became_due_at).localeCompare(String(a.became_due_at)))
         .map((row) => ({
@@ -87,10 +117,11 @@ class RoutineDb implements IElectronDatabase {
       return {
         id: 'routine-opaque',
         identity_id: 'identity-1',
-        name: 'Stand & Move',
-        description: 'Take a short movement break.',
-        enabled: 1,
+        name: this.definitionName,
+        description: this.definitionDescription,
+        enabled: this.definitionEnabled ? 1 : 0,
         trigger_json: this.triggerJson,
+        activated_at: this.definitionActivatedAt,
         version: 1,
         created_at: this.definitionUpdatedAt,
         updated_at: this.definitionUpdatedAt,
@@ -107,6 +138,15 @@ class RoutineDb implements IElectronDatabase {
         created_at: 1,
         updated_at: 1,
       } as T;
+    }
+    if (sql.includes('FROM routine_temporary_overrides')) {
+      if (sql.includes('COUNT(*)')) {
+        return { count: [...this.overrides.values()].length } as T;
+      }
+      const row = [...this.overrides.values()].find(
+        (entry) => entry.identity_id === parameters[0] && entry.routine_id === parameters[1],
+      );
+      return (row as T | undefined) ?? null;
     }
     if (sql.includes('FROM routine_interactions')) {
       if (sql.includes('idempotency_key = ?')) {
@@ -229,6 +269,28 @@ class RoutineDb implements IElectronDatabase {
       });
       return { rowsAffected: 1 };
     }
+    if (sql.includes('INSERT INTO routine_temporary_overrides')) {
+      const [identityId, routineId, overrideJson, version, createdAt, updatedAt, id] = parameters;
+      this.overrides.set(String(routineId), {
+        id,
+        identity_id: identityId,
+        routine_id: routineId,
+        override_json: overrideJson,
+        version,
+        created_at: createdAt,
+        updated_at: updatedAt,
+      });
+      return { rowsAffected: 1 };
+    }
+    if (sql.includes('UPDATE routine_temporary_overrides')) {
+      const [overrideJson, updatedAt, identityId, routineId] = parameters;
+      const entry = this.overrides.get(String(routineId));
+      if (!entry || entry.identity_id !== identityId) return { rowsAffected: 0 };
+      entry.override_json = overrideJson;
+      entry.version = Number(entry.version) + 1;
+      entry.updated_at = updatedAt;
+      return { rowsAffected: 1 };
+    }
     if (sql.includes('UPDATE routine_occurrences')) {
       const [
         state,
@@ -260,7 +322,7 @@ class RoutineDb implements IElectronDatabase {
 
   seedOccurrence(input: {
     occurrenceKey: string;
-    triggerKind: 'Elapsed' | 'ActiveUsage';
+    triggerKind: 'Elapsed' | 'ActiveUsage' | 'WallClock';
     sourceRevision: string;
     becameDueAt: number;
     resolutionState: 'Open' | 'Satisfied' | 'Skipped' | 'Expired';
@@ -290,10 +352,34 @@ class RoutineDb implements IElectronDatabase {
     );
   }
 
+  occurrenceCount(): number {
+    return this.occurrences.size;
+  }
+
+  occurrenceKeys(): string[] {
+    return [...this.occurrences.values()].map((row) => String(row.occurrence_key));
+  }
+
   async writeTransaction<T>(
     callback: (tx: IElectronDatabaseTransaction) => Promise<T>,
   ): Promise<T> {
-    return callback(this);
+    const occurrences = new Map(this.occurrences);
+    const interactions = new Map(this.interactions);
+    const overrides = new Map(this.overrides);
+    const tx: IElectronDatabaseTransaction = {
+      execute: this.execute.bind(this),
+      getAll: this.getAll.bind(this),
+      get: this.get.bind(this),
+      getOptional: this.getOptional.bind(this),
+    };
+    try {
+      return await callback(tx);
+    } catch (error) {
+      this.occurrences = occurrences;
+      this.interactions = interactions;
+      this.overrides = overrides;
+      throw error;
+    }
   }
 }
 
@@ -396,6 +482,44 @@ function createComposition(
       },
     }),
   };
+}
+
+function createDurableComposition(options: {
+  readonly clock: { now: number };
+  readonly routineTrigger: RoutineTrigger;
+  readonly db?: RoutineDb;
+  readonly activatedAt?: number;
+  readonly enabled?: boolean;
+  readonly compensationIntervalMs?: number;
+}) {
+  const activatedAt = options.activatedAt ?? options.clock.now;
+  const definitionUpdatedAt = new Date(activatedAt).toISOString();
+  const db =
+    options.db ??
+    new RoutineDb(JSON.stringify(options.routineTrigger), definitionUpdatedAt, {
+      activatedAt: definitionUpdatedAt,
+      enabled: options.enabled ?? true,
+    });
+  const composed = composeRoutine({
+    db,
+    identityId: 'identity-1',
+    notificationRequestedWriter: notificationWriter,
+    idleSensor: new ControlledIdleSensor(),
+    durableLocalExecution: {
+      enabled: true,
+      now: () => options.clock.now,
+      compensationIntervalMs: options.compensationIntervalMs ?? 3_600_000,
+    },
+  });
+  return { db, composed };
+}
+
+async function activateProfile(composed: ReturnType<typeof composeRoutine>) {
+  await composed.routineCommandPort.setProfileActive({
+    identityId: 'identity-1',
+    profileId: 'profile-1',
+    active: true,
+  });
 }
 
 describe('composeRoutine local Routine vertical slice', () => {
@@ -741,4 +865,250 @@ describe('composeRoutine local Routine vertical slice', () => {
       expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, default off)', () => {
+  const T0 = Date.parse('2026-09-17T04:00:00.000Z');
+  const elapsed = () => createElapsedTrigger({ durationMs: 1_000, anchor: 'last-satisfied' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('materializes durable last-satisfied Elapsed locally and re-arms across offline completions', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: elapsed(),
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    expect(db.occurrenceCount()).toBe(0);
+
+    clock.now = T0 + 1_000;
+    await composed.durableLocalRuntime!.advance();
+    expect(db.occurrenceCount()).toBe(1);
+    const firstKey = db.occurrenceKeys()[0];
+    expect(db.occurrence(firstKey)).toMatchObject({
+      trigger_kind: 'Elapsed',
+      resolution_state: 'Open',
+    });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'complete-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: firstKey,
+      action: 'complete',
+      at: T0 + 1_100,
+    });
+    expect(db.occurrence(firstKey)).toMatchObject({ resolution_state: 'Satisfied' });
+
+    clock.now = T0 + 2_100;
+    await composed.durableLocalRuntime!.advance();
+    expect(db.occurrenceCount()).toBe(2);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers an open occurrence after restart without creating a second business item or dispatch', async () => {
+    const clock = { now: T0 };
+    const trigger = elapsed();
+    const first = createDurableComposition({ clock, routineTrigger: trigger, activatedAt: T0 });
+    await activateProfile(first.composed);
+    clock.now = T0 + 1_000;
+    await first.composed.durableLocalRuntime!.advance();
+    expect(first.db.occurrenceCount()).toBe(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    const key = first.db.occurrenceKeys()[0];
+
+    clock.now = T0 + 1_500;
+    const restarted = createDurableComposition({
+      clock,
+      routineTrigger: trigger,
+      activatedAt: T0,
+      db: first.db,
+    });
+    await activateProfile(restarted.composed);
+    await restarted.composed.durableLocalRuntime!.advance();
+
+    expect(restarted.db.occurrenceCount()).toBe(1);
+    expect(restarted.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back the occurrence when the atomic requested intent fails, then retries once', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: elapsed(),
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    writerFn.mockRejectedValueOnce(new Error('notification store offline'));
+
+    clock.now = T0 + 1_000;
+    await expect(composed.durableLocalRuntime!.advance()).rejects.toThrow(
+      'notification store offline',
+    );
+    expect(db.occurrenceCount()).toBe(0);
+    expect(writerFn).toHaveBeenCalledTimes(1);
+
+    await composed.durableLocalRuntime!.advance();
+    expect(db.occurrenceCount()).toBe(1);
+    expect(writerFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-presents the same business occurrence at snooze expiry without creating a second item', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: elapsed(),
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 1_000;
+    await composed.durableLocalRuntime!.advance();
+    const key = db.occurrenceKeys()[0];
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'snooze-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: key,
+      action: 'snooze',
+      snoozeDurationMs: 60_000,
+      at: T0 + 1_100,
+    });
+
+    clock.now = T0 + 30_000;
+    await composed.durableLocalRuntime!.advance();
+    expect(writerFn).toHaveBeenCalledTimes(1);
+
+    clock.now = T0 + 61_100;
+    await composed.durableLocalRuntime!.advance();
+    expect(writerFn).toHaveBeenCalledTimes(2);
+    expect(db.occurrenceCount()).toBe(1);
+    expect(db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
+    const presented = writerFn.mock.calls[1][0] as {
+      envelope: { occurrenceKey: string; actions: readonly unknown[] };
+    };
+    expect(presented.envelope.occurrenceKey).toBe(`${key}:snooze:${T0 + 61_100}`);
+  });
+
+  it('stops generating when the routine is disabled', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: elapsed(),
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 1_000;
+    await composed.durableLocalRuntime!.advance();
+    const key = db.occurrenceKeys()[0];
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'complete-disable',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: key,
+      action: 'complete',
+      at: T0 + 1_100,
+    });
+
+    db.setDefinitionEnabled(false);
+    clock.now = T0 + 2_100;
+    await composed.refreshLocalRoutineRegistrations();
+
+    expect(db.occurrenceCount()).toBe(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not resurrect completed work when the device clock moves backwards', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: elapsed(),
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    clock.now = T0 + 1_000;
+    await composed.durableLocalRuntime!.advance();
+    const key = db.occurrenceKeys()[0];
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'complete-backwards',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: key,
+      action: 'complete',
+      at: T0 + 1_100,
+    });
+
+    clock.now = T0 - 120_000;
+    await composed.refreshLocalRoutineRegistrations();
+
+    expect(db.occurrence(key)).toMatchObject({ resolution_state: 'Satisfied' });
+    expect(db.occurrenceCount()).toBe(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('materializes only the most recent missed WallClock occurrence after a forward clock jump', async () => {
+    const clock = { now: T0 };
+    const wallClock = createWallClockTrigger({
+      localTime: '09:00',
+      timeZone: 'UTC',
+      recurrence: { startDate: '2026-09-14', frequency: 'daily', interval: 1 },
+    });
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: wallClock,
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+    expect(db.occurrenceCount()).toBe(0);
+
+    clock.now = T0 + 3 * 24 * 60 * 60 * 1_000;
+    await composed.durableLocalRuntime!.advance();
+    expect(db.occurrenceCount()).toBe(1);
+    const key = db.occurrenceKeys()[0];
+    expect(db.occurrence(key)).toMatchObject({
+      trigger_kind: 'WallClock',
+      became_due_at: '2026-09-19T09:00:00.000Z',
+      resolution_state: 'Open',
+    });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+
+    await composed.durableLocalRuntime!.advance();
+    expect(db.occurrenceCount()).toBe(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original ActiveUsage lane working while durable takeover is enabled', async () => {
+    const clock = { now: T0 };
+    const { composed, db } = createDurableComposition({
+      clock,
+      routineTrigger: trigger,
+      activatedAt: T0,
+    });
+    await activateProfile(composed);
+
+    composed.activeUsageRuntime.advance(asInstant(T0));
+    composed.activeUsageRuntime.advance(asInstant(T0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    const occurrenceKey = 'routine:routine-opaque:active-usage:1';
+    expect(composed.interventionRuntime.getSnapshot(occurrenceKey)).toMatchObject({
+      state: 'Due',
+    });
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    expect(db.occurrence(occurrenceKey)).toMatchObject({ resolution_state: 'Open' });
+    expect(db.occurrenceCount()).toBe(1);
+    expect(composed.durableLocalRuntime).not.toBeNull();
+  });
 });

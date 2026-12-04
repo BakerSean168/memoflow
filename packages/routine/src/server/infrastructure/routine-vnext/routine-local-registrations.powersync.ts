@@ -1,8 +1,14 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { ActiveUsageRoutineRegistration } from '../../runtime/active-usage';
 import type { ElapsedRoutineRegistration } from '../../runtime/elapsed';
+import type {
+  DurableLocalOccurrenceSnapshot,
+  DurableLocalRoutineRegistration,
+} from '../../runtime/durable-local';
 import { asInstant } from '@memoflow/time';
 import type { RoutineRuntimeContext } from '../../domain/routine';
+import { computeRoutineScheduleRevision } from '../../domain/routine/durable-elapsed';
+import { requiresDurableScheduleProjection } from '../../domain/routine/trigger';
 import type { AmbientBreakCreditRegistration } from '../../runtime/protocol-break-credit';
 import {
   deserializeRoutineTemporaryOverride,
@@ -16,6 +22,22 @@ interface RoutineDefinitionRow {
   trigger_json: string | null;
   version: number;
   updated_at: string;
+}
+
+interface DurableRoutineDefinitionRow extends RoutineDefinitionRow {
+  name: string;
+  description: string | null;
+  activated_at: string | null;
+}
+
+interface DurableRoutineOccurrenceRow {
+  routine_id: string;
+  occurrence_key: string;
+  trigger_kind: 'WallClock' | 'Elapsed';
+  source_revision: string | null;
+  resolution_state: 'Open' | 'Satisfied' | 'Skipped' | 'Expired';
+  resolved_at: string | null;
+  became_due_at: string;
 }
 
 interface RoutineTemporaryOverrideRow {
@@ -256,4 +278,149 @@ export async function loadPowerSyncRoutineLocalRegistrations(
   }
 
   return { elapsed, activeUsage, protocolBreakCredits };
+}
+
+/**
+ * Projects Scheduler-owned (durable) definitions into the desktop local
+ * coordinator. Kept separate from the ActiveUsage/profile-activation snapshot
+ * so the new execution path can stay dormant until explicitly enabled.
+ */
+export async function loadPowerSyncDurableLocalRoutineRegistrations(
+  db: IElectronDatabase,
+  identityId: string,
+  runtimeContext: RoutineRuntimeContext,
+): Promise<DurableLocalRoutineRegistration[]> {
+  const owner = identityId.trim();
+  if (!owner) throw new TypeError('Routine local registration identityId must not be empty');
+
+  const [definitions, membershipPaths, preferenceRows, overrideRows, occurrenceRows] =
+    await Promise.all([
+      db.getAll<DurableRoutineDefinitionRow>(
+        `SELECT id, identity_id, name, description, enabled, trigger_json, activated_at, version, updated_at
+           FROM routine_definitions
+          WHERE identity_id = ?
+          ORDER BY id`,
+        [owner],
+      ),
+      db.getAll<RoutineMembershipPathRow>(
+        `SELECT m.routine_id,
+                m.profile_id,
+                m.enabled AS membership_enabled,
+                p.enabled AS profile_enabled
+           FROM routine_profile_memberships m
+           JOIN routine_profiles p
+             ON p.identity_id = m.identity_id
+            AND p.id = m.profile_id
+          WHERE m.identity_id = ?
+          ORDER BY m.routine_id, m.profile_id`,
+        [owner],
+      ),
+      db.getAll<RoutinePreferenceRow>(
+        `SELECT global_enabled
+           FROM routine_preferences
+          WHERE identity_id = ?
+          LIMIT 1`,
+        [owner],
+      ),
+      db.getAll<RoutineTemporaryOverrideRow>(
+        `SELECT routine_id, override_json
+           FROM routine_temporary_overrides
+          WHERE identity_id = ?
+          ORDER BY routine_id`,
+        [owner],
+      ),
+      db.getAll<DurableRoutineOccurrenceRow>(
+        `SELECT routine_id, occurrence_key, trigger_kind, source_revision,
+                resolution_state, resolved_at, became_due_at
+           FROM routine_occurrences
+          WHERE identity_id = ?
+            AND trigger_kind IN ('WallClock', 'Elapsed')
+          ORDER BY routine_id, became_due_at DESC, created_at DESC`,
+        [owner],
+      ),
+    ]);
+
+  const globalEnabled = preferenceRows[0]?.global_enabled !== 0;
+  const pathsByRoutine = new Map<string, RoutineMembershipPathRow[]>();
+  for (const row of membershipPaths) {
+    const paths = pathsByRoutine.get(row.routine_id) ?? [];
+    paths.push(row);
+    pathsByRoutine.set(row.routine_id, paths);
+  }
+  const overridesByRoutine = new Map(
+    overrideRows.map(
+      (row) => [row.routine_id, deserializeRoutineTemporaryOverride(row.override_json)] as const,
+    ),
+  );
+  const occurrencesByRoutine = new Map<string, DurableLocalOccurrenceSnapshot[]>();
+  for (const row of occurrenceRows) {
+    const resolvedAt = row.resolved_at == null ? null : Date.parse(row.resolved_at);
+    const becameDueAt = Date.parse(row.became_due_at);
+    if (!Number.isFinite(becameDueAt) || (resolvedAt != null && !Number.isFinite(resolvedAt))) {
+      throw new TypeError(`Routine occurrence '${row.occurrence_key}' has invalid instants`);
+    }
+    const occurrences = occurrencesByRoutine.get(row.routine_id) ?? [];
+    occurrences.push({
+      occurrenceKey: row.occurrence_key,
+      triggerKind: row.trigger_kind,
+      sourceRevision: row.source_revision,
+      resolutionState: row.resolution_state,
+      resolvedAt,
+      becameDueAt,
+    });
+    occurrencesByRoutine.set(row.routine_id, occurrences);
+  }
+
+  const registrations: DurableLocalRoutineRegistration[] = [];
+  for (const row of definitions) {
+    if (row.identity_id !== owner) {
+      throw new TypeError(`Routine local registration ownership mismatch for '${row.id}'`);
+    }
+    const trigger = deserializeRoutineTrigger(row.trigger_json);
+    if (!trigger || !requiresDurableScheduleProjection(trigger)) continue;
+
+    const activatedAt = row.activated_at == null ? null : Date.parse(row.activated_at);
+    if (activatedAt != null && !Number.isFinite(activatedAt)) {
+      throw new TypeError(`Routine '${row.id}' has an invalid activated_at`);
+    }
+
+    const paths = pathsByRoutine.get(row.id) ?? [];
+    const membershipPathEnabled =
+      paths.length === 0
+        ? null
+        : paths.some(
+            (path) =>
+              path.membership_enabled === 1 &&
+              path.profile_enabled === 1 &&
+              runtimeContext.activeProfileIds.includes(path.profile_id),
+          );
+
+    const gates = {
+      ...(globalEnabled ? {} : { globalEnabled: false }),
+      routineEnabled: row.enabled === 1,
+      ...(overridesByRoutine.has(row.id)
+        ? { temporaryOverride: overridesByRoutine.get(row.id)! }
+        : {}),
+      ...(membershipPathEnabled == null
+        ? {}
+        : {
+            profileEnabled: membershipPathEnabled,
+            membershipEnabled: membershipPathEnabled,
+          }),
+    };
+
+    registrations.push({
+      identityId: owner,
+      routineId: row.id,
+      routineName: row.name,
+      routineDescription: row.description,
+      trigger,
+      scheduleRevision: computeRoutineScheduleRevision({ trigger, activatedAt }),
+      sourceRevision: String(row.version),
+      activatedAt,
+      occurrences: occurrencesByRoutine.get(row.id) ?? [],
+      gates,
+    });
+  }
+  return registrations;
 }
