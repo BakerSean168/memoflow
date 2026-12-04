@@ -40,6 +40,7 @@ import type { DesktopPresentationResult } from '@memoflow/notification-contracts
 import type { UserTimeContextPort } from '@memoflow/time';
 import {
   createDefaultElectronDesktopTransport,
+  createDesktopNotificationSyncIntake,
   createNotificationDurableRuntime,
   createNotificationModule,
   createNotificationPowerSyncRepositories,
@@ -68,6 +69,8 @@ export interface ComposeNotificationDesktopDependencies {
   readonly channelCapabilities: readonly ChannelCapabilitySpec[];
   /** Custom Electron desktop transport with durable presentation acknowledgements. 自定义桌面通知传输，确认呈现后持久化回执。 */
   readonly desktopTransport?: unknown;
+  /** Explicit isolated opt-in; production cutover is intentionally not wired here. */
+  readonly desktopSync?: { readonly identityId: string };
   /** Late-bound device renderer used by the durable Desktop transport. */
   readonly desktopRenderer?: (
     dto: unknown,
@@ -136,7 +139,11 @@ export interface ComposedNotificationDesktop {
 export function composeNotification(
   dependencies: ComposeNotificationDesktopDependencies,
 ): ComposedNotificationDesktop {
-  const repositories = createNotificationPowerSyncRepositories(dependencies.db);
+  const scope = dependencies.desktopSync ? 'desktop-local' : 'shared';
+  const repositories = createNotificationPowerSyncRepositories(dependencies.db, undefined, scope);
+  const desktopSyncIntake = dependencies.desktopSync
+    ? createDesktopNotificationSyncIntake(dependencies.db, dependencies.desktopSync)
+    : undefined;
 
   const closureChecker = createPowerSyncClosureChecker(dependencies.db);
 
@@ -146,12 +153,14 @@ export function composeNotification(
     closureChecker,
     userTimeContextPort: dependencies.userTimeContextPort,
     reliableAdapter: repositories.reliableAdapter,
+    desktopSyncIntake,
     channelCapabilities: Array.from(dependencies.channelCapabilities),
     transport:
       dependencies.desktopTransport ??
       createDefaultElectronDesktopTransport({
         db: dependencies.db,
         renderer: dependencies.desktopRenderer,
+        scope,
       }),
   });
 

@@ -23,6 +23,7 @@ export {
   createNotificationPrismaScheduleNotificationPort,
   createNotificationPowerSyncModule,
   createNotificationPowerSyncRepositories,
+  createDesktopNotificationSyncIntake,
   createNotificationRuntimeContribution,
   createNotificationDurableRuntime,
   createNotificationScheduleNotificationPort,

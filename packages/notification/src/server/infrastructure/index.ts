@@ -32,6 +32,7 @@ export type {
 export { createNotificationPowerSyncModule } from './powersync';
 export {
   createNotificationPowerSyncRepositories,
+  createDesktopNotificationSyncIntake,
   createPowerSyncClosureChecker,
   createDefaultElectronDesktopTransport,
   type CreateNotificationPowerSyncModuleOptions,

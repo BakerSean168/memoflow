@@ -399,8 +399,11 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     id: string,
     _options?: { includeChildren?: boolean },
   ): Promise<Notification | null> {
+    // Cancelled desktop requests remain tombstoned for deduplication but
+    // a stale window must not be able to invoke an Owner action through them.
+    const status = this.scope === 'desktop-local' ? 'AND deleted_at IS NULL' : '';
     const row = await this.db.getOptional<NotificationRow>(
-      `SELECT * FROM ${this.tables.facts} WHERE id = ? AND identity_id = ? LIMIT 1`,
+      `SELECT * FROM ${this.tables.facts} WHERE id = ? AND identity_id = ? ${status} LIMIT 1`,
       [id, identityId],
     );
     if (!row) return null;

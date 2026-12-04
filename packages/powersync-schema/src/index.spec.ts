@@ -33,6 +33,8 @@ describe('PowerSyncAppSchema', () => {
       'routine_local_notification_delivery_decisions',
       'routine_local_notification_dispatch_outbox',
       'routine_local_desktop_delivery_acks',
+      'notification_desktop_sync_receipts',
+      'notification_desktop_interactions',
     ] as const)
       expect(PowerSyncAppSchema.props[table].localOnly).toBe(true);
   });
