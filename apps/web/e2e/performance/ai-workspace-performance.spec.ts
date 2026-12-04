@@ -144,12 +144,10 @@ test.describe('AI workspace performance', () => {
     expect(lcp).toBeLessThanOrEqual(2000);
   });
 
-  test('[P1] opens the @ reference menu within 300ms of the browser interaction', async ({
-    page,
-  }) => {
-    const startedAt = Date.now();
-    await openMentionMenu(page);
-    expect(Date.now() - startedAt).toBeLessThanOrEqual(300);
+  test('[P1] Web AI unavailable exposes no @ reference menu', async ({ page }) => {
+    await expect(webAiUnavailable(page)).toBeVisible();
+    await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
+    await expect(page.getByTestId('ai-composer-mention-menu')).toHaveCount(0);
   });
 
   test('[P1] preserves one AI workspace while resizing', async ({ page }) => {
