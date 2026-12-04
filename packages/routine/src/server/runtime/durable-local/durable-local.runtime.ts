@@ -342,7 +342,6 @@ export function createDurableLocalRoutineRuntime(
       const deferred = earliestDeferredDue(registration, at);
       if (deferred) {
         emittedPresentationKeys.add(deferred.occurrenceKey);
-        deferredOpenOccurrences.delete(deferred.occurrenceKey);
         due.push({
           identityId: registration.identityId,
           routineId: registration.routineId,
@@ -374,6 +373,7 @@ export function createDurableLocalRoutineRuntime(
       for (const event of collectDue(at)) {
         try {
           await options.onOccurrenceDue(event);
+          deferredOpenOccurrences.delete(event.occurrenceKey);
         } catch (error) {
           // A transient persistence failure must not wedge the lane: drop the
           // presentation marker so the next sweep retries the same occurrence.
@@ -417,9 +417,10 @@ export function createDurableLocalRoutineRuntime(
           wallClockScans.delete(key);
       }
 
-      // Classify legacy not-yet-due Open facts once, at takeover time. A fact
-      // that was already due means the retired lane presented it, so it stays a
-      // silent pending item; a future one still owes its local reminder.
+      // Classify legacy not-yet-due Open facts. A fact that was already due
+      // means the retired lane presented it, so it stays a silent pending item;
+      // a future one still owes its local reminder. Refreshes re-run this so a
+      // late sync arrival is classified too, while presented keys are skipped.
       const nowMs = now();
       for (const [occurrenceKey, deferred] of deferredOpenOccurrences) {
         const registration = owned.get(deferred.laneKey);

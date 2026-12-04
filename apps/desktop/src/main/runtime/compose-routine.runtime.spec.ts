@@ -1046,6 +1046,15 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
 
     clock.now = firstDue;
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    writerFn.mockRejectedValueOnce(new Error('notification store offline'));
+    await expect(composed.durableLocalRuntime!.advance()).rejects.toThrow(
+      'notification store offline',
+    );
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+
     await composed.durableLocalRuntime!.advance();
 
     // One business row, adopted in place, with exactly one local reminder.
@@ -1053,7 +1062,7 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(db.occurrence(`routine:routine-opaque:oc:${firstDue}`)).toMatchObject({
       resolution_state: 'Open',
     });
-    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
   it('recovers two legacy routines whose exact terminal keys blocked regeneration', async () => {
