@@ -32,6 +32,37 @@ describe('Routine upcoming projection cache', () => {
     }
   });
 
+  it('keeps already-due and pending rows cached until the normal stale window', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    const queryClient = new QueryClient();
+    const getUpcomingOccurrences = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        occurrences: [
+          { occurrenceAt: 9_000, timingStatus: 'overdue' },
+          { occurrenceAt: 9_500, timingStatus: 'awaiting-completion' },
+        ],
+      },
+    });
+    const input = {
+      queryClient,
+      identityScope: 'identity-1',
+      service: { getUpcomingOccurrences },
+      start: 0,
+      end: 20_000,
+      includeElapsed: true,
+    };
+    try {
+      await fetchRoutineUpcomingCached(input);
+      clock.mockReturnValue(20_000);
+      await fetchRoutineUpcomingCached(input);
+      expect(getUpcomingOccurrences).toHaveBeenCalledTimes(1);
+    } finally {
+      queryClient.clear();
+      clock.mockRestore();
+    }
+  });
+
   it('separates interval summaries from the Planner wall-clock projection', async () => {
     const queryClient = new QueryClient();
     const getUpcomingOccurrences = vi

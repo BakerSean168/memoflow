@@ -14,7 +14,11 @@ export default {
     empty: 'No remaining routines today',
     awaitingCompletion: 'Pending',
     localRuntime: 'Desktop timer',
+    overdue: 'Overdue',
+    due: 'Due',
     everyMinutes: 'Every {minutes} min',
+    desktopExecutionNote:
+      'Reminders run on the Desktop app. Web only syncs definitions and completion history; it does not generate or show reminders.',
   },
   filter: {
     status: 'Routine status',

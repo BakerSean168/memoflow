@@ -41,13 +41,21 @@
             :data-testid="`routine-capsule-open-${occurrence.routineId}`"
             @click="emit('select', occurrence.routineId)"
           >
-            <span class="w-20 shrink-0 text-xs tabular-nums">{{
-              occurrence.timingStatus === 'awaiting-completion'
-                ? t('routine.home.awaitingCompletion')
-                : occurrence.timingStatus === 'local-runtime'
-                  ? t('routine.home.localRuntime')
-                  : formatProductHm(occurrence.occurrenceAt)
-            }}</span>
+            <span class="w-20 shrink-0 text-xs tabular-nums">
+              <template v-if="occurrence.timingStatus === 'awaiting-completion'">{{
+                t('routine.home.awaitingCompletion')
+              }}</template>
+              <template v-else-if="occurrence.timingStatus === 'local-runtime'">{{
+                t('routine.home.localRuntime')
+              }}</template>
+              <template v-else-if="occurrence.timingStatus === 'overdue'">{{
+                t('routine.home.overdue')
+              }}</template>
+              <template v-else-if="occurrence.timingStatus === 'due'">{{
+                t('routine.home.due')
+              }}</template>
+              <template v-else>{{ formatProductHm(occurrence.occurrenceAt) }}</template>
+            </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm">{{ occurrence.title }}</span>
               <span
@@ -134,8 +142,19 @@ const groups = computed(() =>
       rows: occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion'),
     },
     {
+      title: '已到期',
+      rows: occurrences.value.filter(
+        (row) => row.timingStatus === 'overdue' || row.timingStatus === 'due',
+      ),
+    },
+    {
       title: '接下来',
-      rows: occurrences.value.filter((row) => row.timingStatus !== 'awaiting-completion'),
+      rows: occurrences.value.filter(
+        (row) =>
+          row.timingStatus !== 'awaiting-completion' &&
+          row.timingStatus !== 'overdue' &&
+          row.timingStatus !== 'due',
+      ),
     },
   ].filter((group) => group.rows.length),
 );
@@ -153,7 +172,14 @@ function todayRange(now = Date.now()) {
 function applyUpcoming(source: RoutineUpcomingOccurrence[], now = Date.now()): void {
   atLimit.value = source.length >= 500;
   occurrences.value = source
-    .filter((occurrence) => occurrence.intervalMs != null || occurrence.occurrenceAt >= now)
+    .filter(
+      (occurrence) =>
+        occurrence.intervalMs != null ||
+        occurrence.occurrenceAt >= now ||
+        occurrence.timingStatus === 'overdue' ||
+        occurrence.timingStatus === 'due' ||
+        occurrence.timingStatus === 'awaiting-completion',
+    )
     .sort(
       (a, b) => a.occurrenceAt - b.occurrenceAt || a.occurrenceKey.localeCompare(b.occurrenceKey),
     );

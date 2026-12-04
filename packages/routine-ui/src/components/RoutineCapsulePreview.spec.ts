@@ -28,6 +28,8 @@ const i18n = createI18n({
           viewAll: 'View all',
           everyMinutes: 'Every {minutes} min',
           awaitingCompletion: 'Pending',
+          overdue: 'Overdue',
+          due: 'Due',
         },
         card: { snooze30: 'Snooze 30m' },
       },
@@ -169,6 +171,50 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Every minute');
     expect(wrapper.text()).toContain('Every 1 min');
     expect(wrapper.text()).toContain('Pending');
+    wrapper.unmount();
+  });
+
+  it('keeps a past scheduled WallClock occurrence and labels it overdue', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-28T09:00:00Z'));
+    getUpcomingOccurrences.mockResolvedValue({
+      ok: true,
+      data: {
+        occurrences: [
+          {
+            identityId: 'identity-1',
+            routineId: 'wall-overdue',
+            occurrenceKey: 'routine:wall-overdue:oc:1',
+            title: 'Morning walk',
+            description: null,
+            occurrenceAt: Date.parse('2026-09-28T08:30:00Z'),
+            timingStatus: 'overdue',
+            endAt: null,
+            revision: 1,
+            editable: false,
+          },
+          {
+            identityId: 'identity-1',
+            routineId: 'wall-future',
+            occurrenceKey: 'routine:wall-future:oc:2',
+            title: 'Lunch',
+            description: null,
+            occurrenceAt: Date.parse('2026-09-28T12:00:00Z'),
+            timingStatus: 'scheduled',
+            endAt: null,
+            revision: 1,
+            editable: false,
+          },
+        ],
+      },
+    });
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-testid="routine-capsule-occurrence"]')).toHaveLength(2);
+    expect(wrapper.text()).toContain('Morning walk');
+    expect(wrapper.text()).toContain('Overdue');
+    expect(wrapper.text()).toContain('Lunch');
     wrapper.unmount();
   });
 

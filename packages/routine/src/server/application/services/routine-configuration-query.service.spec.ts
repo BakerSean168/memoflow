@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createRecurrenceEngine } from '@memoflow/time';
 import {
   ProfileMembership,
   RoutineDefinition,
@@ -13,6 +14,7 @@ import type {
   RoutineRuntimeContextStore,
   RoutineTemporaryOverrideStore,
 } from '../../domain/ports';
+import { createRoutineScheduleProjectionSource } from '../../infrastructure/routine-schedule/routine-schedule-projection-source';
 import { createRoutineConfigurationQueryService } from './routine-configuration-query.service';
 
 describe('RoutineConfigurationQueryService', () => {
@@ -151,6 +153,102 @@ describe('RoutineConfigurationQueryService', () => {
       `routine:routine-wall-clock:oc:${Date.parse('2026-09-21T01:30:00.000Z')}`,
     );
   });
+  it('marks WallClock instants before now as overdue and future instants as scheduled', async () => {
+    const now = new Date('2026-09-21T10:00:00.000Z');
+    const routine = RoutineDefinition.create({
+      id: 'routine-overdue',
+      identityId: 'identity-1',
+      name: 'Lunch walk',
+      trigger: createWallClockTrigger({
+        localTime: '09:30',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+      }),
+      now,
+    });
+    const query = createRoutineConfigurationQueryService({
+      routineProfileStore: {
+        listDefinitions: vi.fn().mockResolvedValue([routine]),
+        listMembershipsForRoutines: vi.fn().mockResolvedValue([]),
+        findProfilesByIds: vi.fn().mockResolvedValue([]),
+      } as unknown as RoutineProfileStore,
+      runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
+      temporaryOverrideStore: {
+        findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+      } as unknown as RoutineTemporaryOverrideStore,
+      now: () => now.getTime(),
+    });
+
+    const result = await query.getUpcomingOccurrences('identity-1', {
+      start: Date.parse('2026-09-21T00:00:00.000Z'),
+      end: Date.parse('2026-09-22T23:59:59.999Z'),
+      limit: 10,
+    });
+
+    expect(result.occurrences).toEqual([
+      expect.objectContaining({
+        occurrenceAt: Date.parse('2026-09-21T09:30:00.000Z'),
+        timingStatus: 'overdue',
+      }),
+      expect.objectContaining({
+        occurrenceAt: Date.parse('2026-09-22T09:30:00.000Z'),
+        timingStatus: 'scheduled',
+      }),
+    ]);
+  });
+
+  it('previews the exact occurrence key and runAt the durable trigger will use', async () => {
+    const now = new Date('2026-09-21T00:00:00.000Z');
+    const routine = RoutineDefinition.create({
+      id: 'routine-consistent',
+      identityId: 'identity-1',
+      name: 'Drink water',
+      trigger: createWallClockTrigger({
+        localTime: '09:30',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+      }),
+      now,
+    });
+    const query = createRoutineConfigurationQueryService({
+      routineProfileStore: {
+        listDefinitions: vi.fn().mockResolvedValue([routine]),
+        listMembershipsForRoutines: vi.fn().mockResolvedValue([]),
+        findProfilesByIds: vi.fn().mockResolvedValue([]),
+      } as unknown as RoutineProfileStore,
+      runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
+      temporaryOverrideStore: {
+        findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+      } as unknown as RoutineTemporaryOverrideStore,
+      now: () => now.getTime(),
+    });
+    const projection = createRoutineScheduleProjectionSource({
+      reader: {
+        readRoutineScheduleSnapshot: vi.fn().mockResolvedValue({
+          definition: routine,
+          durableProfileGateOpen: true,
+          lastWallClockScheduledFor: null,
+        }),
+        listRoutineRefs: vi.fn().mockResolvedValue([]),
+      },
+      recurrenceEngine: createRecurrenceEngine(),
+      now: () => now.getTime(),
+    });
+
+    const preview = await query.getUpcomingOccurrences('identity-1', {
+      start: now.getTime(),
+      end: now.getTime() + 86_400_000 - 1,
+      limit: 10,
+    });
+    const plan = await projection.buildRoutinePlan(routine.id, 'identity-1');
+    const intent = plan.desired[0]!;
+
+    expect(preview.occurrences[0]).toMatchObject({
+      occurrenceKey: intent.payload.occurrenceKey,
+      occurrenceAt: intent.runAt,
+    });
+  });
+
   it('mixes WallClock with one canonical Elapsed next occurrence and retains an open overdue reminder', async () => {
     const now = new Date('2026-09-21T00:00:00Z');
     const elapsed = RoutineDefinition.create({
