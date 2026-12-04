@@ -1,3 +1,4 @@
+import { KnowledgeDocumentIdWireSchema } from '@memoflow/repository-contracts';
 import {
   GoalKnowledgeNoteCandidateSchema,
   RelationDTOSchema,
@@ -71,7 +72,13 @@ export const GatewayGoalPlanSchema = z
             type: RelationTypeSchema,
             to: z.union([
               SubjectRefSchema,
-              z.object({ candidate: GoalKnowledgeNoteCandidateSchema }).strict(),
+              z
+                .object({
+                  candidate: GoalKnowledgeNoteCandidateSchema.extend({
+                    documentId: KnowledgeDocumentIdWireSchema.optional(),
+                  }),
+                })
+                .strict(),
             ]),
           })
           .strict(),
