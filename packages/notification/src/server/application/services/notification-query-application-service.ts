@@ -112,7 +112,12 @@ export class NotificationQueryApplicationService {
 
   async getNotification(id: string, identityId: string): Promise<Result<NotificationClientDTO>> {
     const notification = await this.notificationRepository.findByIdForIdentity(identityId, id);
-    if (!notification) return fail({ code: 'NOT_FOUND', message: 'notification not found' });
+    if (!notification) {
+      const [historic] =
+        (await this.notificationRepository.findReadonlyHistory?.(identityId, id)) ?? [];
+      if (historic) return ok(toNotificationClientDTO(historic.toServerDTO()));
+      return fail({ code: 'NOT_FOUND', message: 'notification not found' });
+    }
     const dto = toNotificationClientDTO(notification.toServerDTO());
     const projected = await this.projectIdentity(identityId, dto);
     return ok(projected.find((candidate) => candidate.id === dto.id)!);
@@ -179,7 +184,7 @@ export class NotificationQueryApplicationService {
       keys.add(interaction.actionKey);
       accepted.set(String(interaction.notificationId), keys);
     }
-    return notifications.map((notification) => {
+    const projected = notifications.map((notification) => {
       const id = String(notification.id);
       const owner = owners.get(id);
       const visible =
@@ -226,6 +231,20 @@ export class NotificationQueryApplicationService {
         }),
       };
     });
+    // Do not pass historical rows through attention, owner-action or cleanup
+    // evaluation. Their archive/read projection is strictly display-only.
+    if (!cleanupCandidates && this.notificationRepository.findReadonlyHistory) {
+      const history = (await this.notificationRepository.findReadonlyHistory(identityId)) ?? [];
+      projected.push(
+        ...history.map((fact) => ({
+          ...toNotificationClientDTO(fact.toServerDTO()),
+          needsAttention: false,
+          nextAttentionAt: null,
+          actions: undefined,
+        })),
+      );
+    }
+    return projected;
   }
 
   private nextBoundary(notifications: readonly NotificationClientDTO[]): number | null {

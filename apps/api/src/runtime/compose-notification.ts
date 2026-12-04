@@ -64,6 +64,8 @@ export interface ComposeNotificationDependencies {
   readonly userTimeContextPort: UserTimeContextPort;
   /** Explicit channel capabilities selected by the host. 宿主显式选择的 channel capabilities。 */
   readonly channelCapabilities: readonly ChannelCapabilitySpec[];
+  /** Opted in only by the isolated cutover harness. */
+  readonly isolatedDesktopCutover?: true;
 }
 
 /**
@@ -125,7 +127,9 @@ export interface ComposedNotification {
 export function composeNotification(
   dependencies: ComposeNotificationDependencies,
 ): ComposedNotification {
-  const repositories = createNotificationPrismaRepositories(dependencies.db);
+  const repositories = dependencies.isolatedDesktopCutover
+    ? createNotificationPrismaRepositories(dependencies.db, undefined, true)
+    : createNotificationPrismaRepositories(dependencies.db);
 
   const durableRuntime = createNotificationDurableRuntime({
     notificationRepository: repositories.notificationRepository,
@@ -133,6 +137,14 @@ export function composeNotification(
     closureChecker: dependencies.closureChecker,
     userTimeContextPort: dependencies.userTimeContextPort,
     reliableAdapter: repositories.reliableAdapter,
+    allowsLegacyDesktopDispatch: dependencies.isolatedDesktopCutover
+      ? async (id) => {
+          const cutover = await dependencies.db.notificationDesktopCutover.findUnique({
+            where: { id },
+          });
+          return cutover === null || (cutover.protocolVersion === 1 && cutover.mode === 'legacy');
+        }
+      : undefined,
     channelCapabilities: Array.from(dependencies.channelCapabilities),
   });
 

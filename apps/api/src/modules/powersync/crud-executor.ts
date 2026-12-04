@@ -222,7 +222,13 @@ export async function executeCrudBatch(
     for (const operation of transaction.ops || transaction.crud || []) {
       // This slice enables an owner-scoped download, not arbitrary client authorship.
       // Reject before opening a transaction so an unsupported batch cannot partly apply.
-      if (operation.type === 'notification_sync_events') {
+      if (
+        ['notification_sync_events', 'notification_desktop_cutovers'].includes(operation.type) ||
+        (operation.type === 'notifications' &&
+          operation.data &&
+          (Object.hasOwn(operation.data, 'desktop_historic') ||
+            Object.hasOwn(operation.data, 'desktopHistoric')))
+      ) {
         throw new PowerSyncNotificationEventWriteForbidden();
       }
       if (operation.type === 'routine_preferences') dirtyAllRoutines = true;

@@ -36,9 +36,14 @@ streams:
       - SELECT * FROM routine_protocol_definitions WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_protocol_sessions WHERE identity_id = auth.user_id()
       - SELECT * FROM notifications WHERE identity_id = auth.user_id()
-      - SELECT * FROM notification_delivery_decisions WHERE identity_id = auth.user_id()
-      - SELECT * FROM notification_dispatch_outbox WHERE identity_id = auth.user_id()
+      - >-
+        SELECT * FROM notification_delivery_decisions WHERE identity_id = auth.user_id()
+        AND ifnull(connection.parameter('notification_scope'), 'shared') != 'desktop-local'
+      - >-
+        SELECT * FROM notification_dispatch_outbox WHERE identity_id = auth.user_id()
+        AND ifnull(connection.parameter('notification_scope'), 'shared') != 'desktop-local'
       - SELECT * FROM notification_sync_events WHERE identity_id = auth.user_id()
+      - SELECT * FROM notification_desktop_cutovers WHERE id = auth.user_id()
       - SELECT * FROM notification_interactions WHERE identity_id = auth.user_id()
       - SELECT * FROM notification_preferences WHERE identity_id = auth.user_id()
       - SELECT * FROM ai_conversations WHERE identity_id = auth.user_id()

@@ -154,6 +154,7 @@ export class NotificationReliableOperationPrismaAdapter implements NotificationR
   constructor(
     private readonly prisma: PrismaClient,
     private readonly metricsService?: import('../../../domain/services/notification-metrics-service').NotificationMetricsService,
+    private readonly isolatedDesktopCutover = false,
   ) {}
 
   /**
@@ -240,8 +241,17 @@ export class NotificationReliableOperationPrismaAdapter implements NotificationR
     const leaseDurationMs = input.leaseDurationMs || 30000;
     const limit = input.limit || 10;
 
+    const desktopFence: Prisma.NotificationDispatchOutboxWhereInput = this.isolatedDesktopCutover
+      ? {
+          NOT: {
+            channel: 'Desktop',
+            account: { notificationDesktopCutover: { is: { mode: 'desktop-local' } } },
+          },
+        }
+      : {};
     const candidates = await this.prisma.notificationDispatchOutbox.findMany({
       where: {
+        ...desktopFence,
         OR: [
           { status: 'pending' },
           {
@@ -267,6 +277,7 @@ export class NotificationReliableOperationPrismaAdapter implements NotificationR
 
       const updateResult = await this.prisma.notificationDispatchOutbox.updateMany({
         where: {
+          ...desktopFence,
           id: candidate.id,
           fencingToken: candidate.fencingToken,
           OR: [

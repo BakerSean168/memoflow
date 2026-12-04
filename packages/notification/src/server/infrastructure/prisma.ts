@@ -108,14 +108,19 @@ export interface NotificationPrismaRepositorySet {
 export function createNotificationPrismaRepositories(
   db: PrismaClient,
   metricsService?: NotificationMetricsService,
+  isolatedDesktopCutover = false,
 ): NotificationPrismaRepositorySet {
   const service = metricsService ?? globalNotificationMetrics;
   return {
     notificationRepository: new NotificationPrismaRepository(db, service),
     notificationPreferenceRepository: new NotificationPreferencePrismaRepository(db),
     notificationInteractionRepository: new NotificationInteractionPrismaRepository(db),
-    reliableAdapter: new NotificationReliableOperationPrismaAdapter(db, service),
-    requestedWriter: new NotificationRequestedPrismaWriterAdapter(db),
+    reliableAdapter: new NotificationReliableOperationPrismaAdapter(
+      db,
+      service,
+      isolatedDesktopCutover,
+    ),
+    requestedWriter: new NotificationRequestedPrismaWriterAdapter(db, isolatedDesktopCutover),
     syncEvents: createNotificationSyncEventStore(db),
     auditRepository: new PrismaOperationAuditRepository(db),
   };

@@ -180,6 +180,7 @@ export interface NotificationRuntimeDeps {
   readonly deadLetterThreshold?: number;
   readonly ownerToken?: string;
   readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
+  readonly allowsLegacyDesktopDispatch?: (identityId: string) => Promise<boolean>;
   readonly allowsLocalNotification?: (
     identityId: string,
     idempotencyKey: string,
@@ -535,6 +536,7 @@ export function createNotificationDurableRuntime(deps: {
   readonly channelCapabilities: ChannelCapabilitySpec[];
   readonly transport?: unknown;
   readonly desktopSyncIntake?: DesktopNotificationSyncIntake;
+  readonly allowsLegacyDesktopDispatch?: (identityId: string) => Promise<boolean>;
   readonly allowsLocalNotification?: (
     identityId: string,
     idempotencyKey: string,
@@ -556,6 +558,7 @@ export function createNotificationDurableRuntime(deps: {
     userTimeContextPort: deps.userTimeContextPort,
     reliableAdapter: deps.reliableAdapter,
     desktopSyncIntake: deps.desktopSyncIntake,
+    allowsLegacyDesktopDispatch: deps.allowsLegacyDesktopDispatch,
     allowsLocalNotification: deps.allowsLocalNotification,
     delivererRegistry: defaultDeliverers,
     channelCapabilities: deps.channelCapabilities,

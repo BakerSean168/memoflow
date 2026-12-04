@@ -83,14 +83,31 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     await fs.promises.rm(snapshotRootDir, { recursive: true, force: true });
   });
 
-  it.each(['PUT', 'PATCH', 'DELETE'])(
-    'rejects a generic sync %s for owner-authored notification events',
-    async (op) => {
+  it.each(
+    ['PUT', 'PATCH', 'DELETE'].flatMap((op) => [
+      [op, 'notification_sync_events'],
+      [op, 'notification_desktop_cutovers'],
+    ]),
+  )('rejects a generic sync %s for owner-authored %s', async (op, type) => {
+    const app = await createTestApp();
+    await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [{ ops: [{ op, type, id: 'forged-event' }] }],
+      })
+      .expect(403);
+  });
+
+  it.each(['desktop_historic', 'desktopHistoric'])(
+    'does not let sync upload write the server-owned %s projection',
+    async (key) => {
       const app = await createTestApp();
       await request(app)
         .put('/api/v1/powersync/crud')
         .send({
-          transactions: [{ ops: [{ op, type: 'notification_sync_events', id: 'forged-event' }] }],
+          transactions: [
+            { ops: [{ op: 'PATCH', type: 'notifications', id: 'fact-1', data: { [key]: true } }] },
+          ],
         })
         .expect(403);
     },

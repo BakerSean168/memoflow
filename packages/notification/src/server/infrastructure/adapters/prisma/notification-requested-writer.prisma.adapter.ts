@@ -24,6 +24,8 @@ import {
   parseIdempotencyKeyString,
 } from '@memoflow/reliable-messaging-contracts';
 
+import { lockNotificationRouting, retainDesktopRequest } from './notification-desktop-cutover';
+
 /**
  * Map a shared `outboxMessage` row to a unified BusinessOperationReceipt used by
  * the W0 shared port boundary. The row has a terminal-less subset of receipt
@@ -83,16 +85,25 @@ function buildSharedOutboxKey(identityId: string, source: string, occurrenceKey:
 }
 
 export class NotificationRequestedPrismaWriterAdapter implements NotificationRequestedWriterPort {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly desktopCutoverEnabled = false,
+  ) {}
 
   async enqueueNotificationRequested(
     input: NotificationRequestedOutboxInput,
     options?: { txClient?: Prisma.TransactionClient },
   ): Promise<BusinessOperationReceipt> {
     const validated = NotificationRequestedOutboxInputSchema.parse(input);
+    if (this.desktopCutoverEnabled && !options?.txClient) {
+      return this.prisma.$transaction((txClient) =>
+        this.enqueueNotificationRequested(validated, { txClient }),
+      );
+    }
     const client = options?.txClient ?? this.prisma;
     const now = new Date();
     const envelope = validated.envelope;
+    if (this.desktopCutoverEnabled) await lockNotificationRouting(client, envelope.identityId);
 
     const existing = await client.outboxMessage.findUnique({
       where: { id: validated.operationId },
@@ -136,8 +147,20 @@ export class NotificationRequestedPrismaWriterAdapter implements NotificationReq
         },
       });
 
+      if (this.desktopCutoverEnabled) {
+        const cutover = await client.notificationDesktopCutover.findUnique({
+          where: { id: envelope.identityId },
+        });
+        if (cutover?.mode === 'desktop-local') {
+          if (cutover.protocolVersion !== 1)
+            throw new Error('Unknown Notification cutover protocol');
+          await retainDesktopRequest(client, created.id, envelope, created.createdAt);
+        }
+      }
       return mapPrismaSharedOutboxToReceipt(created);
     } catch (cause) {
+      // Any error in the atomic cutover lane must roll back both stores.
+      if (this.desktopCutoverEnabled) throw cause;
       // A unique-constraint violation (P2002) here means a concurrent winner
       // created the durable row first — either under our operationId or under
       // the canonical idempotencyKey. Re-fetch by both anchors and return the

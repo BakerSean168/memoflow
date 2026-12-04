@@ -100,13 +100,17 @@ describe('notification mutations on real PowerSync views', () => {
       },
     };
     await db.execute(
-      'INSERT INTO notification_sync_events (id, identity_id, request_id, kind, event_json) VALUES (?, ?, ?, ?, ?)',
+      "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode) VALUES (?, 1, 1, 'desktop-local')",
+      [identityId],
+    );
+    await db.execute(
+      'INSERT INTO notification_sync_events (id, identity_id, request_id, kind, event_json, stream_position) VALUES (?, ?, ?, ?, ?, 2)',
       ['download', identityId, requestId, event.kind, JSON.stringify(event)],
     );
     // The fixture inserts through the writable view; discard that synthetic upload
     // before exercising paths that would follow a real server download.
     const fixture = await db.getCrudBatch();
-    expect(fixture?.crud).toHaveLength(1);
+    expect(fixture?.crud).toHaveLength(2);
     await fixture?.complete();
 
     const intake = createDesktopNotificationSyncIntake(db, { identityId });

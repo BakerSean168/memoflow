@@ -133,6 +133,14 @@ export function createNotificationDispatchLoop(
       ) {
         deliveryResult = { status: 'suppressed', reason: 'owner-reminder-revoked' };
       }
+      if (
+        !deliveryResult &&
+        outbox.channel === ChannelTypeEnum.Desktop &&
+        ctx.deps.allowsLegacyDesktopDispatch &&
+        !(await ctx.deps.allowsLegacyDesktopDispatch(outbox.identityId))
+      ) {
+        deliveryResult = { status: 'suppressed', reason: 'desktop-cutover' };
+      }
       if (!deliveryResult) {
         if (notification) {
           deliveryResult = await deliverer.deliver(notification, deliveryTarget, deliveryContext);

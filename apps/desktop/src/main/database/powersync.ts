@@ -67,6 +67,7 @@ interface ProfileDatabaseInstance {
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
   syncConnected: boolean;
+  notificationSyncScope?: 'desktop-local';
   syncTail: Promise<void>;
   syncGeneration: number;
   syncController: AbortController | null;
@@ -508,6 +509,7 @@ function closeProfileDatabase(instance: ProfileDatabaseInstance): Promise<void> 
  */
 export async function ensurePowerSyncSyncMode(
   credentialProvider: CloudCredentialProvider,
+  options?: { notificationScope?: 'desktop-local' },
 ): Promise<PowerSyncDatabase> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') {
@@ -523,17 +525,30 @@ export async function ensurePowerSyncSyncMode(
   return runSyncOperation(instance, async () => {
     await instance.disconnecting;
     assertSyncCurrent();
-    if (instance.syncConnected) return instance.db;
+    if (instance.syncConnected) {
+      if (instance.notificationSyncScope !== options?.notificationScope) {
+        throw new Error('Disconnect PowerSync before changing notification scope');
+      }
+      return instance.db;
+    }
     await purgeNonSyncableLocalCrud(instance.db);
     // Canonical preference CRUD must be reconciled with server authority, not
     // deleted using bucket metadata: it may contain real offline user edits.
     assertSyncCurrent();
     const controller = new AbortController();
     instance.syncController = controller;
-    await instance.db.connect(new DesktopPowerSyncConnector(credentialProvider, controller.signal));
+    const connector = new DesktopPowerSyncConnector(credentialProvider, controller.signal);
+    if (options?.notificationScope) {
+      await instance.db.connect(connector, {
+        params: { notification_scope: options.notificationScope },
+      });
+    } else {
+      await instance.db.connect(connector);
+    }
     assertSyncCurrent();
     // SDK connect() may resolve after an initial download error. This only
     // records that the connector was attached, NOT that the cloud is hydrated.
+    instance.notificationSyncScope = options?.notificationScope;
     instance.syncConnected = true;
     const health = await projectSyncHealth(instance.db);
     syncLogger.info('Sync connector attached; first-download status', health);

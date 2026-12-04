@@ -67,6 +67,7 @@ model Account {
   routineOccurrences             RoutineOccurrence[]             @relation("AccountRoutineOccurrences")
   routineInteractions             RoutineInteraction[]
   notificationSyncEvents NotificationSyncEvent[]
+  notificationDesktopCutover NotificationDesktopCutover?
   notificationInteractions       NotificationInteraction[]        @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes   NotificationDispatchOutbox[]    @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings        KnowledgeRemoteBinding[]
