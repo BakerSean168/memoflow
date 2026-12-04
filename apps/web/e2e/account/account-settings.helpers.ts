@@ -60,11 +60,8 @@ export async function confirmGlobalDialog(page: Page): Promise<void> {
   await page.getByTestId('global-confirm-confirm').click();
 }
 
-/** Profile editing moved out of Settings in #857/#860. */
+/** Open the account editor from Settings, independently of AI availability. */
 export async function openProfileEditor(page: Page): Promise<void> {
-  const back = page.getByTestId('settings-close').first();
-  if (await back.isVisible()) await back.click();
-  await page.getByTestId('shell-account-card').click();
-  await page.getByTestId('shell-edit-profile').click();
+  await page.getByTestId('account-settings-profile-edit').click();
   await expect(page.getByTestId('profile-editor-dialog')).toBeVisible();
 }
