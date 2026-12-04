@@ -1,3 +1,7 @@
+import {
+  reduceRoutineLocalResolution,
+  type RoutineLocalResolutionFact,
+} from '../../domain/routine/local-resolution';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { EnsureRoutineOccurrenceInput } from '../../domain/ports';
@@ -75,6 +79,30 @@ export class PowerSyncRoutineLocalStore {
       ],
     );
     return id;
+  }
+
+  /** Rebuild from the complete validated fact set, never from arrival order. */
+  async projectResolution(
+    partition: RoutineLocalPartition,
+    occurrenceKey: string,
+    facts: readonly RoutineLocalResolutionFact[],
+  ): Promise<void> {
+    const winner = reduceRoutineLocalResolution(facts);
+    if (!winner) return;
+    await this.db.execute(
+      `UPDATE routine_local_occurrences
+          SET resolution_state = ?, resolved_at = ?, updated_at = ?
+        WHERE identity_id = ? AND device_id = ? AND routine_id = ? AND occurrence_key = ?`,
+      [
+        winner.state,
+        new Date(winner.actedAt).toISOString(),
+        new Date(winner.actedAt).toISOString(),
+        partition.identityId,
+        partition.deviceId,
+        partition.routineId,
+        occurrenceKey,
+      ],
+    );
   }
 
   async saveRuntime(
