@@ -405,6 +405,22 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     nonEmpty(input.routineId, 'routineId');
     nonEmpty(input.occurrenceKey, 'occurrenceKey');
     const idempotencyKey = nonEmpty(input.idempotencyKey, 'idempotencyKey');
+    if (input.metadata?.protocolVersion === 'local-v2') {
+      for (const field of ['deviceId', 'scheduleRevision', 'authorityEpoch']) {
+        const value = input.metadata[field];
+        if (typeof value !== 'string')
+          throw new TypeError(`Routine local interaction requires ${field}`);
+        nonEmpty(value, field);
+      }
+      const dueAt = input.metadata.dueAt;
+      if (
+        typeof dueAt !== 'number' ||
+        !Number.isFinite(dueAt) ||
+        Number.isNaN(new Date(dueAt).getTime())
+      ) {
+        throw new TypeError('Routine local interaction requires a valid dueAt');
+      }
+    }
     const responseLatencyMs = normalizeOptionalNumber(
       input.responseLatencyMs,
       'responseLatencyMs',
@@ -432,6 +448,13 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
     const temporaryOverrideJson = serializeRoutineTemporaryOverride(temporaryOverride);
 
     return withRoutineWriteTransaction(this.db, async (tx) => {
+      if (input.metadata?.protocolVersion === 'local-v2') {
+        const definition = await tx.getOptional<{ id: string }>(
+          'SELECT id FROM routine_definitions WHERE id = ? AND identity_id = ? LIMIT 1',
+          [input.routineId, input.identityId],
+        );
+        if (!definition) throw new Error('Routine definition is unavailable for this identity');
+      }
       const replay = await tx.getOptional<RoutineInteractionRow>(
         `SELECT id, idempotency_key, identity_id, routine_id, occurrence_key, action,
                 acted_at, response_latency_ms, snooze_duration_ms, metadata_json
