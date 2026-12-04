@@ -1,5 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { asInstant } from '@memoflow/time';
+import { asInstant, createTimeContext } from '@memoflow/time';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { PowerSyncDatabase } from '@powersync/node';
+import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { derivePrefixedId } from '@memoflow/utils/shared';
+import { createTaskPowerSyncRepositories } from '@memoflow/task';
+import { createGoalPowerSyncRepositories } from '@memoflow/goal';
+import { composeTaskLocalReminders } from './compose-task';
+import { composeGoalLocalReminders } from './compose-goal';
+import { createNotificationPowerSyncRepositories } from '@memoflow/notification';
 import type {
   IElectronDatabase,
   IElectronDatabaseQueryResult,
@@ -52,6 +63,156 @@ it('drives an independent Owner on the same durable Routine sweep and deadline t
     vi.useRealTimers();
   }
 });
+
+it('runs real Task and Goal Owners on one offline Profile sweep across edits, wake, completion and restart', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-reminder-pair-'));
+  const open = () =>
+    new PowerSyncDatabase({
+      schema: PowerSyncAppSchema,
+      database: { dbFilename: path.join(root, 'test-profile.sqlite'), readWorkerCount: 1 },
+    });
+  const at = (minute: number) => Date.UTC(2030, 0, 1, 10, minute);
+  const cutover = new Date(at(0)).toISOString();
+  const identityId = derivePrefixedId('IdentityId', ['isolated-sweep']);
+  const taskId = derivePrefixedId('ITaskPlanId', ['isolated-sweep']);
+  const occurrenceId = derivePrefixedId('ITaskOccurrenceId', ['isolated-sweep']);
+  const goalId = derivePrefixedId('IGoalId', ['isolated-sweep']);
+  const goalReminder = (minute: number) =>
+    JSON.stringify({
+      enabled: true,
+      triggers: [{ type: 'AbsoluteAt', value: at(minute), enabled: true }],
+    });
+  const time = (minute: number) => ({ kind: 'At', time: `10:0${minute}` });
+  const taskSchedule = (minute: number) =>
+    JSON.stringify({
+      kind: 'OneTime',
+      date: '2030-01-01',
+      timing: time(minute),
+    });
+  const taskReminder = JSON.stringify({
+    enabled: true,
+    triggers: [{ type: 'Relative', absoluteTime: null, relativeValue: 1, relativeUnit: 'Minutes' }],
+  });
+  let now = at(0);
+  let active = false;
+  let db = open();
+  let runtime: ReturnType<typeof composeRoutine>['durableLocalRuntime'] = null;
+  const compose = () => {
+    const userTimeContextPort = {
+      getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+    };
+    const options = { identityId, isActive: () => active, userTimeContextPort };
+    return composeRoutine({
+      db,
+      identityId,
+      notificationRequestedWriter: createNotificationPowerSyncRepositories(db).requestedWriter,
+      // No Routine definition or activation: only the existing shared driver
+      // runs the two test-profile participation ports.
+      durableLocalExecution: { enabled: false, now: () => now },
+      durableSweepParticipants: [
+        composeTaskLocalReminders(db, options),
+        composeGoalLocalReminders(db, options),
+      ],
+    }).durableLocalRuntime!;
+  };
+  const consumptions = () =>
+    db.getAll<{ due_at: number; owner: string }>(`
+    SELECT due_at, 'goal' AS owner FROM goal_reminder_consumptions
+    UNION ALL SELECT due_at, 'task' AS owner FROM task_reminder_consumptions ORDER BY owner`);
+  const requested = () => db.getAll('SELECT id FROM routine_local_notification_requested_outbox');
+  try {
+    await db.waitForReady();
+    // Seed only the synthetic local profile's sync views. The Owners, not the
+    // test, perform cutover acquisition, projection and durable intent writes.
+    await db.execute('INSERT INTO accounts (id, status) VALUES (?, ?)', [identityId, 'Active']);
+    await db.execute(
+      `
+      INSERT INTO notification_desktop_cutovers
+        (id, protocol_version, mode, task_reminders_local, task_reminder_cutover_at, goal_reminders_local, goal_reminder_cutover_at)
+      VALUES (?, 1, 'desktop-local', 1, ?, 1, ?)`,
+      [identityId, cutover, cutover],
+    );
+    await db.execute(
+      `
+      INSERT INTO task_plans (id, identity_id, name, status, importance, schedule, reminder_config, version, created_at, updated_at)
+      VALUES (?, ?, 'Offline Task', 'Active', 'Moderate', ?, ?, 1, ?, ?)`,
+      [taskId, identityId, taskSchedule(4), taskReminder, cutover, cutover],
+    );
+    await db.execute(
+      `
+      INSERT INTO task_occurrences (id, identity_id, plan_id, occurrence_key, schedule_date, schedule_timing, importance_snapshot, status, version, created_at, updated_at)
+      VALUES (?, ?, ?, 'acceptance-occurrence', '2030-01-01', ?, 'Moderate', 'Pending', 1, ?, ?)`,
+      [occurrenceId, identityId, taskId, JSON.stringify(time(4)), cutover, cutover],
+    );
+    await db.execute(
+      `
+      INSERT INTO goals (id, identity_id, name, status, reminder_config, version, created_at, updated_at)
+      VALUES (?, ?, 'Offline Goal', 'InProgress', ?, 1, ?, ?)`,
+      [goalId, identityId, goalReminder(3), cutover, cutover],
+    );
+    runtime = compose();
+    await runtime.advance();
+    expect(await requested()).toHaveLength(0);
+    expect(await db.getAll('SELECT id FROM task_local_reminder_plans')).toHaveLength(0);
+
+    active = true;
+    await runtime.advance();
+    expect(await db.getAll('SELECT id FROM task_local_reminder_plans')).toHaveLength(1);
+    expect(await db.getAll('SELECT id FROM goal_local_reminder_plans')).toHaveLength(1);
+
+    // An offline edit moves both reminders past their original deadline.
+    await db.execute('UPDATE task_plans SET schedule = ?, version = 2 WHERE id = ?', [
+      taskSchedule(7),
+      taskId,
+    ]);
+    await db.execute('UPDATE task_occurrences SET schedule_timing = ?, version = 2 WHERE id = ?', [
+      JSON.stringify(time(7)),
+      occurrenceId,
+    ]);
+    await db.execute('UPDATE goals SET reminder_config = ?, version = 2 WHERE id = ?', [
+      goalReminder(6),
+      goalId,
+    ]);
+    now = at(3);
+    await runtime.wake(now);
+    expect(await requested()).toHaveLength(0);
+    now = at(6);
+    await runtime.wake(now);
+    expect(await requested()).toHaveLength(2);
+    expect(await consumptions()).toEqual([
+      { due_at: at(6), owner: 'goal' },
+      { due_at: at(6), owner: 'task' },
+    ]);
+    runtime.stop();
+
+    // Restart from disk, not from the earlier in-memory projection.
+    await db.close();
+    db = open();
+    await db.waitForReady();
+    runtime = compose();
+    await runtime.wake(now);
+    expect(await requested()).toHaveLength(2);
+    expect(await consumptions()).toHaveLength(2);
+    const taskOccurrences = createTaskPowerSyncRepositories(db).taskOccurrenceRepository;
+    const occurrence = (await taskOccurrences.findByIdForIdentity(identityId, occurrenceId))!;
+    occurrence.complete(undefined, undefined, undefined, undefined, now);
+    await taskOccurrences.save(occurrence);
+    const goals = createGoalPowerSyncRepositories(db).goalRepository;
+    const goal = (await goals.findByIdForIdentity(identityId, goalId))!;
+    goal.markAsCompleted();
+    await goals.save(goal);
+    await runtime.wake(now + 1);
+    for (const table of ['task_local_reminder_plans', 'goal_local_reminder_plans']) {
+      const rows = await db.getAll(`SELECT state FROM ${table} ORDER BY state`);
+      expect(rows).toEqual([{ state: 'closed' }, { state: 'revoked' }]);
+    }
+    expect(await consumptions()).toHaveLength(2);
+  } finally {
+    runtime?.stop();
+    await db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20_000);
 
 class RoutineDb implements IElectronDatabase {
   private occurrences = new Map<string, Record<string, unknown>>();

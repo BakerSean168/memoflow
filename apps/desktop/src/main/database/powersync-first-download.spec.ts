@@ -1,12 +1,17 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { ProfileImportSyncRequestSchema } from '@memoflow/data-portability-contracts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PowerSyncDatabase } from '@powersync/node';
 import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
 import { createProfileImportCheckpointTracker } from './profile-import-checkpoint';
-import { readStagedProfileImport, stageProfileImport } from './profile-import-staging';
+import {
+  profileImportSyncReadbackKey,
+  readStagedProfileImport,
+  stageProfileImport,
+} from './profile-import-staging';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { ProfileImportCheckpointObservation } from './profile-import-checkpoint';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
@@ -254,6 +259,199 @@ describe('Desktop PowerSync first-download checkpoint (real SDK)', () => {
     expect(await db.getAll('SELECT id FROM labels')).toEqual([]);
     expect(await db.getNextCrudTransaction()).toBeNull();
   });
+
+  it('remembers a staged Profile copy while its accepted batch waits for actual SDK readback', async () => {
+    const profileId = 'p_222222222222222222222222';
+    const batchId = 'profile-copy-durable-evidence';
+    const revision = '7';
+    const bucket = 'user_data[1]';
+    const empty = [
+      ...BusinessDataOwnerSchema.options.map((owner) => ({
+        type: 'profile_import_owner_presence',
+        id: `${OWNER}:${owner}`,
+        row: { identity_id: OWNER, owner, coverage_version: 1, present: 0 },
+      })),
+      {
+        type: 'profile_import_account_revisions',
+        id: OWNER,
+        row: { revision: Number(revision), coverage_version: 1 },
+      },
+    ];
+    const lastInitial = String(empty.length);
+    const openConnection = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    const stageReady = Promise.withResolvers<ReturnType<typeof profileImportSyncReadbackKey>>();
+    const releaseSecond = Promise.withResolvers<void>();
+    const secondPayload = Promise.withResolvers<void>();
+    let initialConnectionCount = 0;
+    server = createServer(async (request, response) => {
+      if (request.url !== '/sync/stream' || request.method !== 'POST') {
+        response.writeHead(404).end();
+        return;
+      }
+      initialConnectionCount++;
+      for await (const _ of request) {
+        // Test credentials and request metadata are intentionally not retained.
+      }
+      response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+      const send = (frame: unknown) => response.write(JSON.stringify(frame) + '\n');
+      const streamRows = (
+        rows: readonly { type: string; id: string; row: object }[],
+        start: number,
+      ) => {
+        const last = String(start + rows.length);
+        send({
+          checkpoint: {
+            last_op_id: last,
+            buckets: [{ bucket, checksum: 0, count: Number(last), priority: 3 }],
+          },
+        });
+        send({
+          data: {
+            bucket,
+            after: String(start),
+            next_after: last,
+            has_more: false,
+            data: rows.map(({ type, id, row }, i) => ({
+              op_id: String(start + i + 1),
+              op: 'PUT',
+              object_type: type,
+              object_id: id,
+              data: JSON.stringify(row),
+              checksum: 0,
+            })),
+          },
+        });
+        return last;
+      };
+      streamRows(empty, 0);
+      openConnection.resolve();
+      await releaseFirst.promise;
+      send({ checkpoint_complete: { last_op_id: lastInitial } });
+      const key = await stageReady.promise;
+      const last = streamRows(
+        [
+          {
+            type: 'labels',
+            id: 'label-accepted-via-sync',
+            row: { identity_id: OWNER, name: 'Imported label' },
+          },
+          {
+            type: 'profile_import_owner_presence',
+            id: `${OWNER}:label`,
+            row: { identity_id: OWNER, owner: 'label', coverage_version: 1, present: 1 },
+          },
+          {
+            type: 'profile_import_account_revisions',
+            id: OWNER,
+            row: { revision: 8, coverage_version: 1 },
+          },
+          {
+            type: 'profile_import_sync_receipts',
+            id: batchId,
+            row: {
+              identity_id: OWNER,
+              protocol_version: 1,
+              batch_id: key.batchId,
+              source_digest: key.sourceDigest,
+              operations_digest: key.operationsDigest,
+              expected_revision: Number(key.expectedRevision),
+              accepted_revision: 8,
+              operation_count: key.operationCount,
+            },
+          },
+        ],
+        empty.length,
+      );
+      secondPayload.resolve();
+      await releaseSecond.promise;
+      send({ checkpoint_complete: { last_op_id: last } });
+    });
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'profile-import-actual-readback-'));
+    database = new PowerSyncDatabase({
+      schema: PowerSyncAppSchema,
+      remoteOptions: { customFetch: powerSyncHttpFetch },
+      database: { dbFilename: path.join(root, 'profile.sqlite'), readWorkerCount: 1 },
+    });
+    const db = database;
+    await db.waitForReady();
+    const tracker = createProfileImportCheckpointTracker(
+      {
+        profileId,
+        identityId: OWNER,
+        profileGeneration: 'readback-fixture-generation',
+      },
+      db.currentStatus,
+    );
+    const unsubscribe = db.registerListener({ statusChanged: tracker.observe });
+    const connection = db.connect({
+      fetchCredentials: async () => ({
+        endpoint: `http://127.0.0.1:${port}`,
+        token: 'isolated-evidence-only',
+        expiresAt: new Date(Date.now() + 60_000),
+      }),
+      uploadData: async () => undefined,
+    });
+    try {
+      await openConnection.promise;
+      expect(await tracker.read(db)).toEqual({ state: 'unknown' });
+      releaseFirst.resolve();
+      await connection;
+      await vi.waitFor(async () =>
+        expect(await tracker.read(db)).toMatchObject({
+          state: 'observed',
+          summary: { state: 'empty' },
+          proof: { businessRevision: revision },
+        }),
+      );
+      const first = await tracker.read(db);
+      if (first.state !== 'observed') throw new Error('Expected an isolated empty Profile');
+      await db.writeTransaction((tx) =>
+        stageProfileImport(tx, {
+          proof: first.proof,
+          observe: () => tracker.read({ readTransaction: (work) => work(tx) }),
+          batchId,
+          sourceDigest: 'a'.repeat(64),
+          apply: (ownerDb) =>
+            ownerDb.execute('INSERT INTO labels (id, identity_id, name) VALUES (?, ?, ?)', [
+              'label-accepted-via-sync',
+              OWNER,
+              'Imported label',
+            ]),
+          seal: ({ request }) => JSON.stringify(request),
+        }),
+      );
+      const intent = await readStagedProfileImport(db, batchId);
+      const request = ProfileImportSyncRequestSchema.parse(JSON.parse(intent!.encrypted_intent));
+      const key = profileImportSyncReadbackKey(request);
+      stageReady.resolve(key);
+      await secondPayload.promise;
+      expect(await tracker.read(db, key)).toEqual({ state: 'unknown' });
+      expect(await db.getAll('SELECT id FROM labels')).toEqual([]);
+      expect(await db.getNextCrudTransaction()).toBeNull();
+      releaseSecond.resolve();
+      await vi.waitFor(async () =>
+        expect(await tracker.read(db, key)).toMatchObject({
+          state: 'observed',
+          replicatedAcceptance: { ...key, acceptedRevision: '8' },
+          summary: {
+            state: 'non_empty',
+            owners: expect.arrayContaining([{ owner: 'label', state: 'non_empty' }]),
+          },
+        }),
+      );
+      expect(await db.getAll('SELECT name FROM labels')).toEqual([{ name: 'Imported label' }]);
+      expect(await db.getNextCrudTransaction()).toBeNull();
+      expect(initialConnectionCount).toBe(1);
+    } finally {
+      unsubscribe();
+      releaseFirst.resolve();
+      releaseSecond.resolve();
+      stageReady.resolve(expectedReceipt);
+    }
+  }, 20_000);
 
   it('hydrates routines and invocations and retains the checkpoint on restart', async () => {
     const operations = fixtureOperations();

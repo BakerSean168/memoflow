@@ -144,6 +144,9 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     await expect(notice.getByTestId('notification-open')).toContainText(
       'Ordinary attention acceptance',
     );
+    // This is also the live renderer boundary used by Desktop's local
+    // reminder/notification transport; SQLite facts alone are not evidence.
+    await expectCustomPresented(storageRoot, ordinary.id);
     // Exercise the real 30 second presentation timer, without replacing any product clock.
     await expect(notice.getByTestId('notification-open')).toHaveCount(0, { timeout: 36_000 });
     expect(
