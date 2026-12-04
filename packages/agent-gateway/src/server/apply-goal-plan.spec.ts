@@ -320,3 +320,40 @@ it.each([
   expect(result.apply.prerequisites.slice(0, -1)).toEqual(missing);
   expect(f.goalCreate).not.toHaveBeenCalled();
 });
+
+it.each(['goal', 'task:a'])(
+  'preserves owner receipts when relation from %s fails',
+  async (fromRef) => {
+    const f = fixture();
+    const relationCreate = vi.fn().mockRejectedValue(new GatewayReadError('PERMISSION_DENIED'));
+    f.options.writes.relationCreate = relationCreate;
+    f.options.authority.scopes = [...f.options.authority.scopes, 'relations:write'];
+    const request = input();
+    request.plan.relations = [
+      {
+        fromRef,
+        type: 'related',
+        to: { type: 'note', id: 'kdoc_00000000-0000-4000-8000-000000000001' },
+      },
+    ];
+    const result = await applyGoalPlan(request, f.options);
+    expect(result.status).toBe('partial');
+    expect(result.receipts).toHaveLength(3);
+    expect(result.failures).toEqual([
+      expect.objectContaining({
+        ref: 'relation:0',
+        tool: 'relation_create',
+        code: 'PERMISSION_DENIED',
+      }),
+    ]);
+    expect(relationCreate).toHaveBeenCalledWith(
+      {
+        subject: { type: fromRef === 'goal' ? 'goal' : 'task', id: result.referenceMap[fromRef] },
+        relationType: 'related',
+        object: { type: 'note', id: 'kdoc_00000000-0000-4000-8000-000000000001' },
+      },
+      f.options.context,
+      f.options.authority,
+    );
+  },
+);
