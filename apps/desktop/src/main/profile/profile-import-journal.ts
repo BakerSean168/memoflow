@@ -124,7 +124,9 @@ export class ProfileImportJournal {
     const envelope = await fs.readFile(this.filename(entry.requestId, 'bin'));
     return this.open(entry, envelope, key);
   }
-  sealStaged(entry: ProfileImportJournalEntry, intent: StagedProfileImport, key: Buffer) {
+  sealStaged(entry: ProfileImportJournalEntry, intent: unknown, key: Buffer) {
+    // Owner receipts expose readonly arrays; parse them at the durable boundary
+    // instead of treating the Owner result as an already-decoded journal entry.
     const value = StagedProfileImportSchema.parse(intent);
     return this.seal(entry, JSON.stringify(value), key, 'conditional-power-sync-v1').toString(
       'base64',
