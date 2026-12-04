@@ -45,6 +45,12 @@ export { createRoutinePowerSyncScheduleProjectionSource } from './routine-schedu
 export { createPowerSyncRoutineScheduleStateReader } from './routine-schedule/routine-schedule-state-reader.powersync';
 export { PowerSyncRoutineOccurrenceStore } from './routine-schedule/routine-occurrence-store.powersync';
 export { createRoutinePowerSyncScheduleExecutionDeps } from './routine-schedule/routine-schedule-execution-source.powersync';
+export {
+  createRoutineLocalOccurrenceMaterializer,
+  type RoutineLocalMaterializationInput,
+  type RoutineLocalMaterializationResult,
+  type RoutineLocalOccurrenceMaterializer,
+} from './routine-schedule/routine-local-occurrence-materializer.powersync';
 export { createInMemoryRoutineOccurrenceStore } from './routine-schedule/routine-occurrence-store.in-memory';
 export {
   createInMemoryRoutineNotificationWriter,
@@ -59,6 +65,7 @@ export { PrismaRoutineOccurrenceTruthStore } from './routine-vnext/routine-occur
 export { PowerSyncRoutineOccurrenceTruthStore } from './routine-vnext/routine-occurrence-truth-store.powersync';
 export {
   loadPowerSyncRoutineLocalRegistrations,
+  loadPowerSyncDurableLocalRoutineRegistrations,
   type RoutineLocalRegistrationsSnapshot,
 } from './routine-vnext/routine-local-registrations.powersync';
 export { RoutineAccountClosedConsumer } from './consumers/routine-account-closed.consumer';

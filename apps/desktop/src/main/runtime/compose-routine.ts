@@ -13,12 +13,15 @@
 
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type { RecurrenceEnginePort } from '@memoflow/time';
 import {
   buildRoutineOccurrenceNotificationRequest,
+  createRoutineLocalOccurrenceMaterializer,
   createRoutineOccurrenceNotificationWriter,
   createRoutinePowerSyncRepositories,
   createRoutinePortableCapability,
   createRoutineNotificationAttentionReader,
+  loadPowerSyncDurableLocalRoutineRegistrations,
   loadPowerSyncRoutineLocalRegistrations,
 } from '@memoflow/routine';
 import {
@@ -27,6 +30,8 @@ import {
   createActiveUsageRuntime,
   createRoutineActivitySensorRuntime,
   createProtocolBreakCreditRuntime,
+  createDurableLocalRoutineRuntime,
+  type DurableLocalRoutineRuntime,
   type ProtocolBreakCreditRuntime,
   type InterventionPolicy,
   type InterventionRuntime,
@@ -64,6 +69,17 @@ export interface ComposeRoutineDesktopDependencies {
   readonly protocolBreakRegistrations?: readonly AmbientBreakCreditRegistration[];
   /** Presentation escalation timing only; method configuration will replace this default in ROUTINE-5301/5302. */
   readonly interventionPolicy?: InterventionPolicy;
+  /**
+   * Slice 3 durable Elapsed/WallClock takeover. Defaults to OFF: unless
+   * `enabled` is explicitly true the desktop keeps the existing Scheduler-owned
+   * behavior and never materializes durable occurrences locally.
+   */
+  readonly durableLocalExecution?: {
+    readonly enabled?: boolean;
+    readonly now?: () => number;
+    readonly recurrenceEngine?: RecurrenceEnginePort;
+    readonly compensationIntervalMs?: number;
+  };
 }
 
 const DEFAULT_DESKTOP_INTERVENTION_POLICY: InterventionPolicy = {
@@ -102,6 +118,11 @@ export interface ComposedRoutineDesktop {
   readonly refreshLocalRoutineRegistrations: () => Promise<void>;
   /** Wait until queued local occurrence/interaction persistence has settled. */
   readonly flushRoutineOccurrencePersistence: () => Promise<void>;
+  /**
+   * Durable Elapsed/WallClock local coordinator. Present only when the slice 3
+   * path is explicitly enabled; the host must start/stop it with the profile.
+   */
+  readonly durableLocalRuntime: DurableLocalRoutineRuntime | null;
 }
 
 /**
@@ -117,6 +138,36 @@ export function composeRoutine(
     dependencies.notificationRequestedWriter,
   );
   const runtimeContextStore = createInMemoryRoutineRuntimeContextStore();
+  const durableLocalEnabled = dependencies.durableLocalExecution?.enabled === true;
+  const durableMaterializer = durableLocalEnabled
+    ? createRoutineLocalOccurrenceMaterializer({
+        db: dependencies.db,
+        notificationRequestedWriter: dependencies.notificationRequestedWriter,
+      })
+    : null;
+  const durableLocalRuntime = durableMaterializer
+    ? createDurableLocalRoutineRuntime({
+        now: dependencies.durableLocalExecution?.now,
+        recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
+        compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
+        onOccurrenceDue: async (event) => {
+          await durableMaterializer.materialize({
+            identityId: event.identityId,
+            routineId: event.routineId,
+            occurrenceKey: event.occurrenceKey,
+            triggerKind: event.triggerKind,
+            scheduledFor: event.scheduledFor,
+            dueAt: event.dueAt,
+            sourceRevision: event.sourceRevision,
+            ...(event.notificationOccurrenceKey
+              ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+              : {}),
+            routineName: event.routineName,
+            routineDescription: event.routineDescription,
+          });
+        },
+      })
+    : null;
   let refreshLocalRoutineRegistrations: () => Promise<void> = async () => {};
   let occurrencePersistenceTail: Promise<void> = Promise.resolve();
   let occurrencePersistenceFailure: unknown = null;
@@ -276,6 +327,8 @@ export function composeRoutine(
   // Completion feedback is part of the command seam so every response surface
   // (desktop popup, in-app notification, InterventionWindow, AI) re-arms the
   // same local lane through respondToOccurrence instead of re-implementing it.
+  const overrideChangedNotifier = createRoutineOverrideChangedNotifier();
+  const scheduleChangedNotifier = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
@@ -283,14 +336,21 @@ export function composeRoutine(
     temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     occurrenceTruthStore: repositories.routineOccurrenceTruthStore,
     protocolSessionStore: repositories.protocolSessionStore,
-    onOverrideChanged: createRoutineOverrideChangedNotifier(),
-    onScheduleChanged: createRoutineScheduleChangedNotifier(),
-    onOccurrenceCompleted: ({ identityId, routineId, triggerKind, at }) => {
+    onOverrideChanged: async (input) => {
+      overrideChangedNotifier(input);
+      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
+    },
+    onScheduleChanged: async (input) => {
+      scheduleChangedNotifier(input);
+      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
+    },
+    onOccurrenceCompleted: async ({ identityId, routineId, triggerKind, at }) => {
       if (triggerKind === 'ActiveUsage') {
         activeUsageRuntime.markSatisfied({ identityId, routineId, at });
       } else if (triggerKind === 'Elapsed') {
         elapsedRuntime.markSatisfied({ identityId, routineId, at });
       }
+      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
     },
     onProfileActiveChanged: async ({ identityId }) => {
       if (identityId === dependencies.identityId) await refreshLocalRoutineRegistrations();
@@ -353,11 +413,21 @@ export function composeRoutine(
     readonly activeUsage: ActiveUsageRoutineRegistration;
   }): void => registerActiveUsageRoutine(input);
   refreshLocalRoutineRegistrations = async (): Promise<void> => {
-    const snapshot = await loadPowerSyncRoutineLocalRegistrations(
-      dependencies.db,
-      dependencies.identityId,
-      runtimeContextStore.get({ identityId: dependencies.identityId }),
-    );
+    const runtimeContext = runtimeContextStore.get({ identityId: dependencies.identityId });
+    const [snapshot, durableRegistrations] = await Promise.all([
+      loadPowerSyncRoutineLocalRegistrations(
+        dependencies.db,
+        dependencies.identityId,
+        runtimeContext,
+      ),
+      durableLocalRuntime
+        ? loadPowerSyncDurableLocalRoutineRegistrations(
+            dependencies.db,
+            dependencies.identityId,
+            runtimeContext,
+          )
+        : Promise.resolve([]),
+    ]);
     const restoredElapsedSnapshots = new Map(
       [...locallyRegisteredElapsedRoutineIds].flatMap((routineId) => {
         const restored = elapsedRuntime.getSnapshot(dependencies.identityId, routineId);
@@ -403,6 +473,11 @@ export function composeRoutine(
       });
       locallyRegisteredActiveUsageRoutineIds.add(activeUsage.routineId);
     }
+
+    if (durableLocalRuntime) {
+      durableLocalRuntime.replaceRegistrations(durableRegistrations);
+      await durableLocalRuntime.advance();
+    }
   };
 
   return {
@@ -422,5 +497,6 @@ export function composeRoutine(
     registerProtocolBreakRoutine,
     refreshLocalRoutineRegistrations,
     flushRoutineOccurrencePersistence,
+    durableLocalRuntime,
   };
 }

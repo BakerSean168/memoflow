@@ -120,3 +120,13 @@ export {
 } from '../server/domain/routine/durable-elapsed';
 export { computeRoutineNextEligibleOccurrence } from '../server/domain/routine';
 export { computeRoutineLocalElapsedPlan } from '../server/runtime/routine-local-plan';
+export {
+  createDurableLocalRoutineRuntime,
+  type CreateDurableLocalRoutineRuntimeOptions,
+  type DurableLocalGateState,
+  type DurableLocalOccurrenceDue,
+  type DurableLocalOccurrenceSnapshot,
+  type DurableLocalRoutineRegistration,
+  type DurableLocalRoutineRuntime,
+  type DurableLocalTrigger,
+} from '../server/runtime/durable-local';

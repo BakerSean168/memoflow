@@ -174,6 +174,7 @@ type StartStopRuntime = { start: () => void; stop: () => void };
 let activeReminderActivityRuntime: StartStopRuntime | null = null;
 let activeReminderElapsedRuntime: StartStopRuntime | null = null;
 let activeReminderUsageRuntime: StartStopRuntime | null = null;
+let activeReminderDurableLocalRuntime: StartStopRuntime | null = null;
 let activeReminderOccurrenceFlush: (() => Promise<void>) | null = null;
 /**
  * Per-Profile entry point for an immediate profile-sync flush after the cloud
@@ -314,9 +315,11 @@ async function registerBusinessModules(
   routineComposed.activityRuntime.start();
   routineComposed.elapsedRuntime.start();
   routineComposed.activeUsageRuntime.start();
+  routineComposed.durableLocalRuntime?.start();
   activeReminderActivityRuntime = routineComposed.activityRuntime;
   activeReminderElapsedRuntime = routineComposed.elapsedRuntime;
   activeReminderUsageRuntime = routineComposed.activeUsageRuntime;
+  activeReminderDurableLocalRuntime = routineComposed.durableLocalRuntime;
   activeReminderOccurrenceFlush = routineComposed.flushRoutineOccurrencePersistence;
 
   // Routine InterventionWindow is a Main Process projection over the per-profile
@@ -1051,9 +1054,11 @@ async function initializeShellRuntime(): Promise<void> {
     const usageRuntime = activeReminderUsageRuntime;
     const elapsedRuntime = activeReminderElapsedRuntime;
     const activityRuntime = activeReminderActivityRuntime;
+    const durableLocalRuntime = activeReminderDurableLocalRuntime;
     usageRuntime?.stop();
     elapsedRuntime?.stop();
     activityRuntime?.stop();
+    durableLocalRuntime?.stop();
     try {
       await activeReminderOccurrenceFlush?.();
     } catch (error) {
@@ -1063,11 +1068,13 @@ async function initializeShellRuntime(): Promise<void> {
       activityRuntime?.start();
       elapsedRuntime?.start();
       usageRuntime?.start();
+      durableLocalRuntime?.start();
       throw error;
     }
     activeReminderUsageRuntime = null;
     activeReminderElapsedRuntime = null;
     activeReminderActivityRuntime = null;
+    activeReminderDurableLocalRuntime = null;
     activeReminderOccurrenceFlush = null;
     await cloudConnectionManager.cancel();
     mainRuntime?.notification?.clearPresentation();
