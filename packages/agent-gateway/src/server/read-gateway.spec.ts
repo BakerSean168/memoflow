@@ -2006,3 +2006,52 @@ it.each(['relation_create', 'relation_delete'] as const)(
     expect(await response.text()).toContain('KNOWLEDGE_DOCUMENT_ID_REQUIRED');
   },
 );
+
+it.each(['KNOWLEDGE_DOCUMENT_ID_REQUIRED', 'FORBIDDEN'])(
+  'preserves relation failure %s in goal_plan_apply over MCP',
+  async (code) => {
+    const f = fixture();
+    f.authenticate.mockResolvedValue({
+      identityId: 'owner-a',
+      credentialId: 'pat-a',
+      credentialType: 'pat',
+      scopes: ['goals:write', 'relations:write'],
+    });
+    const gateway = createReadGateway({
+      ...f.options,
+      writes: {
+        relationCreate: async () => {
+          throw new GatewayReadError(code);
+        },
+      } as unknown as import('../ports').GatewayWritePort,
+    });
+    const response = await gateway.fetch(
+      request(
+        'tools/call',
+        {
+          idempotencyKey: 'relation-error-plan',
+          plan: {
+            target: {
+              mode: 'existing',
+              goalId: 'GoalId_00000000-0000-4000-8000-000000000001',
+              expectedVersion: 1,
+            },
+            relations: [
+              {
+                fromRef: 'goal',
+                type: 'related',
+                to: { type: 'note', id: 'kdoc_550e8400-e29b-41d4-a716-446655440090' },
+              },
+            ],
+          },
+        },
+        'goal_plan_apply',
+      ),
+      context,
+    );
+    expect((await response.json()).result).toMatchObject({
+      isError: true,
+      structuredContent: { status: 'failed', failures: [{ ref: 'relation:0', code }] },
+    });
+  },
+);
