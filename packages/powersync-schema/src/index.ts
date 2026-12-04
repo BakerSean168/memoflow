@@ -689,6 +689,36 @@ const routine_local_notification_dispatch_outbox = new Table(
   { localOnly: true },
 );
 
+// Dormant requested queue for the explicit Routine local notification scope.
+// Keep the shared durable envelope fields so the existing worker can consume it
+// through a fixed table mapping without uploading device delivery work.
+const routine_local_notification_requested_outbox = new Table(
+  {
+    aggregate_type: column.text,
+    aggregate_id: column.text,
+    message_type: column.text,
+    payload_json: column.text,
+    status: column.text,
+    attempts: column.integer,
+    owner_token: column.text,
+    claim_id: column.text,
+    fencing_token: column.integer,
+    lease_expires_at: column.text,
+    last_heartbeat_at: column.text,
+    last_error: column.text,
+    next_retry_at: column.text,
+    identity_id: column.text,
+    idempotency_key: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+    correlation_id: column.text,
+    causation_id: column.text,
+    schema_version: column.integer,
+    dispatched_at: column.text,
+  },
+  { localOnly: true },
+);
+
 // Durable desktop transport delivery receipts / acknowledgments
 const desktop_delivery_acks = new Table(
   {
@@ -1161,6 +1191,7 @@ export const PowerSyncAppSchema = new Schema({
   routine_protocol_sessions,
   routine_agent_mutation_receipts,
   // Notification
+  routine_local_notification_requested_outbox,
   routine_local_notifications,
   routine_local_notification_delivery_decisions,
   routine_local_notification_dispatch_outbox,
