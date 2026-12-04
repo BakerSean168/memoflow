@@ -171,6 +171,7 @@ describe('RoutineConfigurationQueryService', () => {
         recurrence: { startDate: '2026-09-21', frequency: 'daily' },
       }),
     });
+    let queryNow = now.getTime();
     const listOccurrences = vi.fn().mockResolvedValue([]);
     const query = createRoutineConfigurationQueryService({
       routineProfileStore: {
@@ -182,7 +183,7 @@ describe('RoutineConfigurationQueryService', () => {
       temporaryOverrideStore: {
         findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
       } as unknown as RoutineTemporaryOverrideStore,
-      now: () => now.getTime(),
+      now: () => queryNow,
       occurrenceTruthStore: {
         listOccurrences,
       } as unknown as import('../../domain/ports').RoutineOccurrenceTruthStore,
@@ -205,7 +206,7 @@ describe('RoutineConfigurationQueryService', () => {
       (await query.getUpcomingOccurrences('identity-1', range)).occurrences[0]!.occurrenceKey,
     ).toBe(key);
 
-    now.setTime(now.getTime() + 120_000);
+    queryNow += 120_000;
     const due = await query.getUpcomingOccurrences('identity-1', {
       ...range,
       start: now.getTime() + 120_000,
@@ -215,7 +216,7 @@ describe('RoutineConfigurationQueryService', () => {
       timingStatus: 'due',
     });
 
-    now.setTime(now.getTime() - 120_000);
+    queryNow -= 120_000;
     listOccurrences.mockResolvedValue([
       {
         routineId: 'elapsed',
