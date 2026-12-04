@@ -7,6 +7,7 @@ import {
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { asInstant } from '@memoflow/time';
@@ -130,6 +131,12 @@ function assertInteractionReplayMatches(
     row.routine_id !== input.routineId ||
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
+    Date.parse(row.acted_at) !== Number(input.actedAt) ||
+    row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
+    !isDeepStrictEqual(
+      row.metadata_json == null ? null : JSON.parse(row.metadata_json),
+      input.metadata ?? null,
+    ) ||
     row.snooze_duration_ms !== snoozeDurationMs
   ) {
     throw new Error(

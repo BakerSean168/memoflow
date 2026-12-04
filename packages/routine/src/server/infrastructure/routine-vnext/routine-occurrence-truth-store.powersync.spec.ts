@@ -170,6 +170,26 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       });
       expect(replay.replayed).toBe(true);
       expect(replay.interaction.id).toBe(completed.interaction.id);
+      for (const changed of [
+        { actedAt: asInstant(Number(dueAt) + 16_000) },
+        { responseLatencyMs: 16_000 },
+        { metadata: { surface: 'Changed' } },
+      ]) {
+        await expect(
+          store.applyInteraction({
+            idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+            identityId: 'identity-1',
+            routineId: 'routine-1',
+            occurrenceKey: first.occurrenceKey,
+            action: 'Completed',
+            actedAt: asInstant(Number(dueAt) + 15_000),
+            responseLatencyMs: 15_000,
+            metadata: { surface: 'InterventionWindow' },
+            ...changed,
+          }),
+        ).rejects.toThrow('was reused for a different command');
+      }
+
       expect(
         await store.listInteractions({
           identityId: 'identity-1',
