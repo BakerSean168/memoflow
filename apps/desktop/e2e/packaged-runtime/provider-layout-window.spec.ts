@@ -7,6 +7,17 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import { createIsolatedNativeAgentEnvironment } from './isolated-native-env';
 
 const packagedExe = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
+// Fresh Desktop profiles expose these eight native Agents; Mastra is retired.
+const expectedProviderIds = [
+  'codex',
+  'claude',
+  'pi',
+  'dsh',
+  'antigravity',
+  'gemini',
+  'opencode',
+  'goose',
+];
 
 test.skip(process.platform !== 'win32', 'Windows packaged Provider layout acceptance');
 
@@ -36,22 +47,14 @@ test('packaged Windows Providers maintain 80px rows and responsive details at 84
     await expect(settings).toBeVisible({ timeout: 45_000 });
     const list = settings.getByTestId('ai-provider-list');
     // The settings panel mounts before its async native Registry query finishes.
-    // Prove all nine rows arrived before taking the ordered DOM snapshot.
-    await expect(list.getByRole('listitem')).toHaveCount(9, { timeout: 30_000 });
+    // Prove all current native rows arrived before taking the ordered DOM snapshot.
+    await expect(list.getByRole('listitem')).toHaveCount(expectedProviderIds.length, {
+      timeout: 30_000,
+    });
     const order = await list
       .locator('[data-testid^="ai-provider-select-agent:"]')
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')?.split(':')[1]));
-    expect(order).toEqual([
-      'codex',
-      'claude',
-      'pi',
-      'dsh',
-      'antigravity',
-      'gemini',
-      'opencode',
-      'goose',
-      'mastra',
-    ]);
+    expect(order).toEqual(expectedProviderIds);
     await settings.getByTestId('ai-provider-select-agent:codex').click();
     await expect(settings.getByTestId('ai-provider-detail')).toBeVisible();
     await expect(settings.getByText(/已认证为|Authenticated as/i)).toHaveCount(0); // Empty native Home must not expose real account metadata.
@@ -80,7 +83,7 @@ test('packaged Windows Providers maintain 80px rows and responsive details at 84
         });
         expect(metrics.innerWidth).toBe(width);
         expect(metrics.scrollWidth).toBeLessThanOrEqual(width + 1);
-        expect(metrics.rowHeights).toHaveLength(6);
+        expect(metrics.rowHeights).toHaveLength(expectedProviderIds.length);
         for (const rowHeight of metrics.rowHeights) {
           expect(Math.abs(rowHeight - 80)).toBeLessThan(1);
         }
