@@ -70,9 +70,11 @@ describe('plugin business capability consumer', () => {
     const ids = new Set(catalog.list().map((entry) => entry.id));
     let generation = 1;
     const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
+    const knowledgeSpaceId = 'KnowledgeSpaceId_550e8400-e29b-41d4-a716-446655440091';
+    const knowledgeDocumentId = 'kdoc_550e8400-e29b-41d4-a716-446655440090';
     const note = {
       relativePath: 'training.md',
-      knowledgeDocumentId: null,
+      knowledgeDocumentId,
       excerpt: '',
       contentHash: 'abc',
       aliases: [],
@@ -90,7 +92,10 @@ describe('plugin business capability consumer', () => {
       new Set(['goal-1']),
     );
     const knowledgeFacade = createKnowledgeCapabilityFacade(
-      { readNote: async () => note as never },
+      {
+        readNote: async () => note as never,
+        getBinding: async () => ({ binding: { knowledgeSpaceId } }) as never,
+      },
       new Set(['training.md']),
     );
     const taskFacade = createTaskCapabilityFacade();
@@ -123,7 +128,12 @@ describe('plugin business capability consumer', () => {
     ).resolves.toMatchObject({ name: 'Train' });
     await expect(
       capabilities.require('memoflow.knowledge.read:selected')({ relativePath: 'training.md' }),
-    ).resolves.toMatchObject({ contentMarkdown: '# Training' });
+    ).resolves.toMatchObject({
+      contentMarkdown: '# Training',
+      // Acceptance ①: the consumer can cite the complete ref plus the source path.
+      documentRef: { knowledgeSpaceId, documentId: knowledgeDocumentId },
+      relativePath: 'training.md',
+    });
     const foreign = createPluginCapabilityProxy(catalog, bindings, {
       ...session,
       granted: new Set(),

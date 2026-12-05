@@ -214,6 +214,30 @@ describe('RepositoryHttpAdapter knowledge repository connections', () => {
   });
 });
 
+describe('RepositoryHttpAdapter local Vault note-side boundary', () => {
+  it('returns SERVICE_UNAVAILABLE for every local Vault read and never hits transport', async () => {
+    const httpClient = createResultHttpClientStub();
+    const adapter = new RepositoryHttpAdapter(httpClient);
+
+    const unavailable = { ok: false, error: { code: 'SERVICE_UNAVAILABLE' } };
+    await expect(adapter.readLocalVaultNote({ relativePath: 'notes/a.md' })).resolves.toMatchObject(
+      unavailable,
+    );
+    await expect(adapter.listKnowledgeNotes({ limit: 50 })).resolves.toMatchObject(unavailable);
+    await expect(adapter.scanLocalVault()).resolves.toMatchObject(unavailable);
+    await expect(adapter.getNoteCollectionSettings()).resolves.toMatchObject(unavailable);
+    await expect(
+      adapter.updateNoteCollectionSettings({
+        settings: { includedFolders: ['.'], excludedDirectoryNames: [] },
+      }),
+    ).resolves.toMatchObject(unavailable);
+    await expect(adapter.resetNoteCollectionSettings()).resolves.toMatchObject(unavailable);
+
+    expect(httpClient.get).not.toHaveBeenCalled();
+    expect(httpClient.post).not.toHaveBeenCalled();
+  });
+});
+
 describe('RepositoryHttpAdapter retired surface', () => {
   it('does not keep hard-fail stubs for retired CRUD methods', () => {
     const adapter = new RepositoryHttpAdapter(createResultHttpClientStub()) as Record<

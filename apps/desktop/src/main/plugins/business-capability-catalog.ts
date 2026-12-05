@@ -37,7 +37,7 @@ export const BUSINESS_CAPABILITIES: readonly CapabilityDescriptor[] = [
     owner: 'knowledge',
     kind: 'query',
     inputSchemaRef: 'repository-contracts/ReadLocalVaultNoteReqSchema',
-    outputSchemaRef: 'repository-contracts/LocalVaultNoteDTOSchema',
+    outputSchemaRef: 'repository-contracts/KnowledgeNoteReadResSchema',
     effects: ['read'],
     surfaces: ['desktop'],
     timeoutMs: 5000,
