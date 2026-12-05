@@ -63,8 +63,11 @@ class FakeReferences implements PortableReferencePort {
   }
 }
 
-function context(references: PortableReferencePort): PortableCapabilityExecutionContext {
-  return { identityId: 'identity-routine', batchId: 'batch-routine-v3', references };
+function context(
+  references: PortableReferencePort,
+  batchId = 'batch-routine-v3',
+): PortableCapabilityExecutionContext {
+  return { identityId: 'identity-routine', batchId, references };
 }
 
 function makeStores() {
@@ -450,6 +453,40 @@ describe('RoutinePortableCapability', () => {
     await targetCapability.apply(payload, context(new FakeReferences()));
     const roundTripped = await targetCapability.export(context(new FakeReferences()));
     expect(roundTripped).toEqual(payload);
+  });
+
+  it('re-imports the same backup without duplicates across distinct import operations', async () => {
+    const source = makeStores();
+    seedSource(source);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const payload = await new RoutinePortableCapability(
+      source.profileStore,
+      source.overrideStore,
+      source.occurrenceStore,
+    ).export(context(new FakeReferences()));
+
+    const target = makeStores();
+    const capability = new RoutinePortableCapability(
+      target.profileStore,
+      target.overrideStore,
+      target.occurrenceStore,
+    );
+    const first = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-1'),
+    );
+    expect(first.created).toBeGreaterThan(0);
+
+    const second = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-2'),
+    );
+    expect(second).toMatchObject({ created: 0, updated: 0 });
+    expect(target.state.definitions).toHaveLength(1);
+    expect(target.state.profiles).toHaveLength(1);
+    expect(target.state.memberships).toHaveLength(1);
+    expect(target.state.occurrences).toHaveLength(1);
+    expect(target.state.interactions).toHaveLength(1);
   });
 
   it('converges an existing open occurrence to an imported durable resolution', async () => {
