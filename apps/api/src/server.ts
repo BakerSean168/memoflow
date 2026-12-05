@@ -37,7 +37,6 @@ import { createScopedPatService } from '@memoflow/cloud-auth/server';
 import { createGoalPrismaPageQuery } from '@memoflow/goal';
 import { bindGatewayWrites } from './modules/agent-gateway/write.port';
 import { composeAgentGatewayModule } from './modules/agent-gateway/module';
-import { createAiMessageExportCapability } from '@memoflow/ai';
 import { createPilotAdmission } from './modules/agent-gateway/pilot-admission';
 import { createApiRedisClient } from './shared/infrastructure/redis/create-redis-client';
 import { createSettingPrismaTimeQuery } from '@memoflow/setting';
@@ -438,10 +437,6 @@ async function bootstrap(): Promise<void> {
       goalComposed.portableCapability,
       taskComposed.portableCapability,
       aiComposed.portableCapability,
-      // Manifest-only export capability: the Web export surface rejects an
-      // envelope that carries messages because it cannot deliver the sidecar
-      // archive (#865 §2.5).
-      createAiMessageExportCapability(prisma),
     ],
   });
   // App-local infrastructure modules: DB-backed dependencies are bound by the

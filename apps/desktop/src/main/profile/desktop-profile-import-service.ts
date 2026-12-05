@@ -111,7 +111,7 @@ export class DesktopProfileImportService {
         const exported = await composeProfilePortability(db, exportedAt).export(
           profile.localOwnerId,
         );
-        const inventory = await inspectProfileSource(db, paths.profileDir, { messages: null });
+        const inventory = await inspectProfileSource(db, paths.profileDir);
         return {
           sourceLastActiveAt: profile.lastActiveAt,
           content: JSON.stringify(exported.envelope),

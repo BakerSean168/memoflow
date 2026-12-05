@@ -1,4 +1,4 @@
-/** Product-only AI infrastructure clients after the Mastra runtime cutover. */
+/** Product-only AI infrastructure clients after the BYOA runtime cutover. */
 
 export type {
   IResultHttpClient,

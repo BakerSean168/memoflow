@@ -7,7 +7,7 @@ import { createLogger } from '@memoflow/utils/logger';
 const logger = createLogger('GetConversationUseCase');
 
 /**
- * 获取产品拥有的对话 shell；消息历史由 Mastra runtime 提供
+ * 获取产品拥有的对话 shell；消息历史由 BYOA runtime 提供
  */
 export class GetConversationUseCase {
   constructor(private readonly conversationRepository: IAIConversationRepository) {}

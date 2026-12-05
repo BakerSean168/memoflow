@@ -8,10 +8,10 @@ import {
 } from '../wire-projections';
 
 /**
- * Canonical product contract for ADR-052-style `task.create` Mastra Workflow.
+ * Canonical product contract for ADR-052-style `task.create` BYOA Workflow.
  *
  * Mirrors `goal.create` conventions: typed, deterministic, safe to persist in
- * Mastra snapshots and to project to HTTP/IPC clients. No credentials, provider
+ * BYOA run state and to project to HTTP/IPC clients. No credentials, provider
  * configuration or framework-private workflow state belongs here, and the
  * client schema rejects any client-supplied identityId.
  */

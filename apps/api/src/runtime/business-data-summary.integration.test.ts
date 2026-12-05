@@ -86,14 +86,23 @@ it('counts Knowledge bindings even when the ten portable capabilities have no bu
   });
 });
 
-it('counts Mastra message history with no conversation shell and keeps identities isolated', async () => {
+it('ignores retired transcript rows and counts product-owned AI records', async () => {
   const db = await getPrisma();
   const account = await seedAccount();
   const other = await seedAccount();
   try {
     await db.$executeRaw`INSERT INTO mastra.mastra_messages (id, "resourceId") VALUES ('summary-message', ${account.id})`;
+    expect((await composeBusinessDataSummary(db)(account.id)).state).toBe('empty');
+    await db.aiProviderSecret.create({
+      data: {
+        id: 'summary-secret',
+        identityId: account.id,
+        encryptedValue: 'synthetic-test-only',
+      },
+    });
     expect((await composeBusinessDataSummary(db)(account.id)).state).toBe('non_empty');
     expect((await composeBusinessDataSummary(db)(other.id)).state).toBe('empty');
+    await db.aiProviderSecret.delete({ where: { id: 'summary-secret' } });
   } finally {
     await db.$executeRaw`DELETE FROM mastra.mastra_messages WHERE id = 'summary-message'`;
   }
@@ -103,7 +112,6 @@ it('backfills all nine owner projections, keeps missing sources unknown, and tra
   const db = await getPrisma();
   const account = await seedAccount();
   const other = await seedAccount();
-  await db.$executeRaw`INSERT INTO mastra.mastra_messages (id, "resourceId") VALUES ('presence-existing', ${account.id})`;
   try {
     await backfillPresence();
     await backfillPresence();
@@ -124,7 +132,7 @@ it('backfills all nine owner projections, keeps missing sources unknown, and tra
     );
     expect(await rows(account.id)).toEqual(
       expect.arrayContaining([
-        { owner: 'ai', coverageVersion: 1, present: true },
+        { owner: 'ai', coverageVersion: 1, present: false },
         { owner: 'repository', coverageVersion: 1, present: false },
       ]),
     );
@@ -200,26 +208,6 @@ it('backfills all nine owner projections, keeps missing sources unknown, and tra
       present: false,
     });
 
-    await Promise.all(
-      ['presence-parallel-1', 'presence-parallel-2'].map(
-        (id) => db.$executeRaw`
-        INSERT INTO mastra.mastra_messages (id, "resourceId") VALUES (${id}, ${account.id})
-      `,
-      ),
-    );
-    await db.$executeRaw`DELETE FROM mastra.mastra_messages WHERE id IN ('presence-existing', 'presence-parallel-1')`;
-    expect(await rows(account.id)).toContainEqual({
-      owner: 'ai',
-      coverageVersion: 1,
-      present: true,
-    });
-    await db.$executeRaw`DELETE FROM mastra.mastra_messages WHERE id = 'presence-parallel-2'`;
-    expect(await rows(account.id)).toContainEqual({
-      owner: 'ai',
-      coverageVersion: 1,
-      present: false,
-    });
-
     await db.aiProviderSecret.create({
       data: {
         id: 'secret-presence',
@@ -252,6 +240,6 @@ it('backfills all nine owner projections, keeps missing sources unknown, and tra
       await backfillPresence();
     }
   } finally {
-    await db.$executeRaw`DELETE FROM mastra.mastra_messages WHERE id IN ('presence-existing', 'presence-parallel-1', 'presence-parallel-2')`;
+    await db.$executeRaw`DELETE FROM public.ai_provider_secrets WHERE id = 'secret-presence'`;
   }
 });

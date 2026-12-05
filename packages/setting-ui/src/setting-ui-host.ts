@@ -122,7 +122,7 @@ export interface SettingKeyboardRuntime {
   applyKeymap(input: unknown): void;
 }
 
-/** Native (non-Mastra) agent transport consumed by the AI settings surfaces. */
+/** Native (non-BYOA) agent transport consumed by the AI settings surfaces. */
 export interface SettingLocalAgentPort {
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   listConnections(): Promise<LocalAgentConnection[]>;

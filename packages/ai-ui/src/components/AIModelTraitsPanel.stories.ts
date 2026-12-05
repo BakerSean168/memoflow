@@ -3,9 +3,9 @@ import type { ComposerModel } from '../composables/useAIModelCatalog';
 import AIModelTraitsPanel from './AIModelTraitsPanel.vue';
 
 const model = {
-  key: 'agent:mastra-main::provider-demo-1::claude-sonnet-4.5',
-  agentKey: 'mastra-main',
-  agentInstanceId: 'mastra-main',
+  key: 'agent:codex-main::provider-demo-1::claude-sonnet-4.5',
+  agentKey: 'codex-main',
+  agentInstanceId: 'codex-main',
   providerId: 'provider-demo-1',
   providerName: 'Anthropic',
   modelId: 'claude-sonnet-4.5',

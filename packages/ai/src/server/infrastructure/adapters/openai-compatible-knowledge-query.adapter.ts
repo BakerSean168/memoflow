@@ -102,7 +102,7 @@ function providerRequest(
 }
 
 /**
- * Mastra-vNext knowledge answer adapter. Retrieval/index state remains owned by
+ * BYOA knowledge answer adapter. Retrieval/index state remains owned by
  * MemoFlow's deterministic repositories; the selected BYOK provider is used
  * only to synthesize an answer from explicitly supplied untrusted note text.
  */

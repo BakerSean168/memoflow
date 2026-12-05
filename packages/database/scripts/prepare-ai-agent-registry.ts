@@ -11,7 +11,7 @@ async function main(): Promise<void> {
   await client.connect();
   try {
     await prepareAIAgentRegistry(client);
-    console.log('Agent Registry V2 schema and legacy Mastra cutover: ready');
+    console.log('Agent Registry V2 schema and legacy built-in runtime cutover: ready');
   } finally {
     await client.end();
   }

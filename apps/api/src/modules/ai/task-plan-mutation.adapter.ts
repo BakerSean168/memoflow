@@ -7,7 +7,7 @@ import type { LabelService } from '@memoflow/label';
 import type { TaskApplicationPort } from '@memoflow/task';
 
 /**
- * API-host binding for the Mastra `task.create` workflow. It delegates to the
+ * API-host binding for the `task.create` workflow. It delegates to the
  * canonical `@memoflow/ai/adapters` implementation.
  */
 export class TaskPlanMutationAdapter implements TaskPlanMutationPort {

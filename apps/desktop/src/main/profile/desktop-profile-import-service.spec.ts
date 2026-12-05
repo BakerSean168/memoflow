@@ -473,7 +473,7 @@ it('never treats a sync receipt as manifest proof or skips source password autho
   }
 });
 
-it('does not send a partial copy when the source has non-portable Mastra messages', async () => {
+it('treats a legacy transcript sidecar as ordinary ignored data during prepare', async () => {
   const f = await fixture();
   const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
   await mkdir(f.source.storageDir, { recursive: true });
@@ -486,14 +486,9 @@ it('does not send a partial copy when the source has non-portable Mastra message
       INSERT INTO mastra_messages VALUES ('local-message','old-thread');
     `);
     const prepared = await f.service().prepare(input);
-    expect(prepared.blockers).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ reason: 'storage/mastra.db:orphan-thread' }),
-      ]),
-    );
-    await expect(f.service().commit({ ...input, deleteSource: false })).rejects.toMatchObject({
-      code: 'IMPORT_UNSUPPORTED_CAPABILITY',
-    });
+    expect(
+      prepared.blockers.some((blocker) => blocker.field.startsWith('storage/mastra.db')),
+    ).toBe(false);
     expect(f.http).not.toHaveBeenCalled();
     expect(f.remove).not.toHaveBeenCalled();
   } finally {

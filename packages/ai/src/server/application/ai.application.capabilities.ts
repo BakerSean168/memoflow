@@ -84,7 +84,7 @@ export interface AIProviderManagementPort {
   ): Promise<Result<AIProviderModelCatalogSnapshot>>;
 }
 
-/** Assistant conversation shell capability; Mastra remains runtime authority. */
+/** Assistant conversation shell capability; BYOA remains runtime authority. */
 export interface AssistantConversationPort {
   createConversation(cx: ExecutionContext, name?: string): Promise<Result<AIConversationClientDTO>>;
   updateConversation(

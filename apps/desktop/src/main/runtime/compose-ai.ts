@@ -4,14 +4,14 @@
  *
  * This is the desktop-lane composition root for AI. The desktop main runtime
  * owns the per-profile PowerSync database (IElectronDatabase), so it selects the
- * PowerSync persistence adapters, builds the Mastra runtime, wires the host-owned
+ * PowerSync persistence adapters, builds the BYOA runtime, wires the host-owned
  * knowledge persistence/source and analytics read ports plus canonical Goal/Task
  * workflow mutation ports, assembles the transport-neutral
  * `AIModuleInstance`, and turns it into an already-bound `IElectronModule`-
  * compatible handle via `createAIElectronModule`. Stream/session handling stays
  * in the Electron transport file.
  *
- * ADR-120: Mastra owns built-in conversations and workflows; local Agents are optional. The Python AIService adapters and
+ * ADR-120: BYOA owns built-in conversations and workflows; local Agents are optional. The Python AIService adapters and
  * ai-service runtime config are removed.
  */
 

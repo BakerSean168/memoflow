@@ -19,15 +19,6 @@ import { composeBusinessDataSummary } from './compose-business-data-summary';
 import { PrismaClient } from '@memoflow/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 
-beforeAll(async () => {
-  const db = await getPrisma();
-  await db.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS mastra');
-  for (const table of ['mastra_threads', 'mastra_messages', 'mastra_workflow_snapshot']) {
-    await db.$executeRawUnsafe(
-      `CREATE TABLE IF NOT EXISTS mastra.${table} (id text PRIMARY KEY, "resourceId" text)`,
-    );
-  }
-});
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
 

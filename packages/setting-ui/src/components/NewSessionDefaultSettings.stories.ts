@@ -29,7 +29,7 @@ const provider = {
 } as AIProviderConfigClientDTO;
 
 const instance: AgentInstance = {
-  instanceId: 'mastra-main',
+  instanceId: 'codex-main',
   driver: 'codex',
   name: 'MemoFlow Assistant',
   accentColor: '#6469da',
@@ -40,15 +40,15 @@ const instance: AgentInstance = {
 } as AgentInstance;
 
 const binding: AgentInstanceModelBinding = {
-  instanceId: 'mastra-main',
+  instanceId: 'codex-main',
   connectionId: 'provider-demo-1',
   modelId: 'claude-sonnet-4.5',
 };
 
 const selection = {
   runtimeKind: 'builtin' as const,
-  agentInstanceId: 'mastra-main',
-  modelKey: 'agent:mastra-main::provider-demo-1::claude-sonnet-4.5',
+  agentInstanceId: 'codex-main',
+  modelKey: 'agent:codex-main::provider-demo-1::claude-sonnet-4.5',
   reasoningEffort: 'medium',
   permissionMode: 'approval-required' as const,
 };

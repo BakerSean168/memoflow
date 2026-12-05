@@ -7,7 +7,7 @@ import type {
 import { OpenAICompatibleGateway } from '../gateways/openai-compatible.gateway';
 
 /**
- * Direct OpenAI-compatible chat execution adapter (Mastra-only runtime).
+ * Direct OpenAI-compatible chat execution adapter (BYOA-only runtime).
  *
  * AI-VNEXT-07: replaces the deleted `DirectProviderChatExecutionAdapter` that
  * routed through the legacy CustomModelGateway. Provider connection tests and
@@ -44,7 +44,7 @@ export class OpenAICompatibleChatExecutionAdapter implements IAIChatExecutionPor
     input: ChatExecutionCompleteInput,
   ): AsyncGenerator<ChatExecutionStreamChunk, void, void> {
     // OpenAICompatibleGateway currently only exposes complete(); streaming is
-    // handled by the Mastra assistant runtime. Yield a single completion chunk
+    // handled by the BYOA assistant runtime. Yield a single completion chunk
     // to keep the port contract satisfied without a second gateway.
     const completion = await this.complete(input);
     yield { content: completion.content, finishReason: completion.finishReason };

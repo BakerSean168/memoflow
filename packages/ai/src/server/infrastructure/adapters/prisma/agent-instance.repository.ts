@@ -12,15 +12,6 @@ import {
   type IAgentInstanceRepository,
 } from '../../../application/agent-instance/agent-instance.repository';
 
-/**
- * Rows written by the retired built-in runtime remain in the shared database as
- * historical configuration. They are filtered before schema parsing so the
- * BYOA-only contract never exposes them as executable instances.
- */
-function isRetiredBuiltinDriver(driver: string): boolean {
-  return driver === 'mastra';
-}
-
 function fromRow(row: PrismaAgent): AgentInstance {
   return AgentInstanceSchema.parse({
     instanceId: row.instanceId,
@@ -52,9 +43,7 @@ export class AgentInstancePrismaRepository implements IAgentInstanceRepository {
       this.prisma.aiAgentInstanceBinding.findMany({ where: { identityId: owner } }),
     ]);
     return {
-      instances: instances
-        .filter((row) => !isRetiredBuiltinDriver(row.driver))
-        .map((row) => fromRow(row)),
+      instances: instances.map((row) => fromRow(row)),
       bindings: bindings.map((binding) =>
         AgentInstanceModelBindingSchema.parse({
           instanceId: binding.instanceId,

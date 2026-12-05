@@ -21,7 +21,7 @@ export interface AIConversationState {
   version: number;
 }
 
-/** Product conversation shell. Mastra Memory owns Assistant message history. */
+/** Product conversation shell. BYOA runtime store owns Assistant message history. */
 export class AIConversation extends AggregateRoot<AiConversationId> {
   private _props: Omit<AIConversationState, 'id'>;
 

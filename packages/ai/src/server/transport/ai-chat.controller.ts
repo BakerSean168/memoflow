@@ -31,7 +31,7 @@ interface AIConversationControllerService {
 /**
  * Product conversation-shell controller.
  *
- * Message execution/history is intentionally absent: Mastra runtime endpoints
+ * Message execution/history is intentionally absent: BYOA runtime endpoints
  * are authoritative for Assistant messages after AI-VNEXT-03.
  */
 export class AIChatController {

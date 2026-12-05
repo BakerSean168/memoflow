@@ -7,7 +7,7 @@ import type { AIProviderConfigModelsUpdatedEvent } from '../domain/events/ai-pro
 import type { AIProviderConfigSetDefaultEvent } from '../domain/events/ai-provider-config-set-default.event';
 import type { AssistantRuntimeEvent } from '../api/ai-runtime.dto';
 
-/** AI domain events plus the canonical Mastra Assistant transport projection. */
+/** AI domain events plus the canonical BYOA Assistant transport projection. */
 export type AIEventMap = {
   'ai:conversation-created': AIConversationCreatedEvent;
   'ai:conversation-updated': AIConversationUpdatedEvent;

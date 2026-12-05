@@ -17,7 +17,7 @@ interface ComposerAgentOption {
 
 const agents: ComposerAgentOption[] = [
   {
-    id: 'agent:mastra-main',
+    id: 'agent:codex-main',
     name: 'MemoFlow AI',
     driver: 'codex',
     enabled: true,
@@ -27,18 +27,18 @@ const agents: ComposerAgentOption[] = [
 
 const models: ComposerModel[] = [
   {
-    key: 'agent:mastra-main::anthropic::claude-sonnet-4.5',
-    agentKey: 'agent:mastra-main',
-    agentInstanceId: 'mastra-main',
+    key: 'agent:codex-main::anthropic::claude-sonnet-4.5',
+    agentKey: 'agent:codex-main',
+    agentInstanceId: 'codex-main',
     providerId: 'anthropic',
     providerName: 'Anthropic',
     modelId: 'claude-sonnet-4.5',
     modelName: 'Claude Sonnet 4.5',
   },
   {
-    key: 'agent:mastra-main::anthropic::claude-haiku-4.5',
-    agentKey: 'agent:mastra-main',
-    agentInstanceId: 'mastra-main',
+    key: 'agent:codex-main::anthropic::claude-haiku-4.5',
+    agentKey: 'agent:codex-main',
+    agentInstanceId: 'codex-main',
     providerId: 'anthropic',
     providerName: 'Anthropic',
     modelId: 'claude-haiku-4.5',
@@ -72,9 +72,9 @@ const nativeModels: ComposerModel[] = [
 ];
 
 const unavailableCatalog: ModelCatalog = {
-  'mastra-main': {
-    instanceId: 'mastra-main',
-    agentKey: 'agent:mastra-main',
+  'codex-main': {
+    instanceId: 'codex-main',
+    agentKey: 'agent:codex-main',
     status: 'error',
     models: [],
     reason: 'discovery_failed',
@@ -104,7 +104,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: {
     agents,
-    selectedAgentId: 'agent:mastra-main',
+    selectedAgentId: 'agent:codex-main',
     models,
     selectedModelKey: models[0]!.key,
     native: false,

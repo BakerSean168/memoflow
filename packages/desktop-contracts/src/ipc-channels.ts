@@ -189,7 +189,7 @@ export const AIChannels = {
   CONVERSATION_LIST: 'ai:chat:conversation:list',
   CONVERSATION_GET: 'ai:chat:conversation:get',
   CONVERSATION_DELETE: 'ai:chat:conversation:delete',
-  /** AI vNext canonical Mastra Assistant stream start/cancel. */
+  /** AI vNext canonical BYOA Assistant stream start/cancel. */
   RUNTIME_ASSISTANT_START: 'ai:runtime:assistant:start',
   LOCAL_AGENT: 'ai:local-agent',
   LOCAL_AGENT_PANEL_COMMAND: 'ai:local-agent:panel:command',

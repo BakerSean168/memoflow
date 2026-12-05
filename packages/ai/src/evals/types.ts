@@ -44,7 +44,7 @@ export interface AIEvalDataset {
 
 export interface AIEvalConfigurationBundle {
   readonly id: string;
-  readonly runtime: 'mastra';
+  readonly runtime: 'byoa';
   readonly provider: string;
   readonly model: string;
   readonly promptVersion: string;

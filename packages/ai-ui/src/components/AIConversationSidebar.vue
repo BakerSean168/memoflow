@@ -111,7 +111,7 @@
           >{{ t('shell.conversation.nextPage') }}</Button
         >
       </div>
-      <!-- Recent Goal / Knowledge shortcuts; runtime runs are Mastra-owned and are not listed here. -->
+      <!-- Recent Goal / Knowledge shortcuts; runtime runs are BYOA-owned and are not listed here. -->
       <Collapsible v-model:open="recentGoalsOpen" class="mt-1">
         <CollapsibleTrigger
           class="flex w-full items-center justify-between rounded px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"

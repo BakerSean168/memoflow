@@ -7,7 +7,7 @@
  *
  * AI-VNEXT-07: legacy chat-execution, turn-engine, workflow, proposal-kernel,
  * capability-resolver, model-gateway and assistant-facade exports are removed —
- * Mastra is the only runtime.
+ * BYOA is the only runtime.
  */
 
 // ---------------------------------------------------------------------------
@@ -65,8 +65,8 @@ export {
 } from './adapters/fs';
 
 // ---------------------------------------------------------------------------
-// OpenAI-compatible BYOK gateway + chat execution adapter (Mastra-only runtime)
-// OpenAI-compatible BYOK gateway + chat execution adapter（Mastra-only runtime）
+// OpenAI-compatible BYOK gateway + chat execution adapter (BYOA-only runtime)
+// OpenAI-compatible BYOK gateway + chat execution adapter（BYOA-only runtime）
 // ---------------------------------------------------------------------------
 export { OpenAICompatibleChatExecutionAdapter } from './adapters/openai-compatible-chat-execution.adapter';
 export { OpenAICompatibleGateway } from './gateways/openai-compatible.gateway';

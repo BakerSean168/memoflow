@@ -78,7 +78,7 @@ async function awaitStableWorkflowRun(
   return current;
 }
 
-/** Canonical cross-host Workflow client. No Mastra private type crosses this seam. */
+/** Canonical cross-host Workflow client. No BYOA private type crosses this seam. */
 export interface WorkflowRuntimeClient {
   streamWorkspaceEvents?(options: WorkspaceEventStreamOptions): Promise<void>;
   start(request: AIWorkflowStartClientRequest): Promise<AIWorkflowRunView>;

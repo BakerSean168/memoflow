@@ -24,7 +24,7 @@ interface PlatformMiddleware {
 
 /**
  * Conversation-shell routes only. Assistant messages/history are served by
- * `/ai/runtime/assistant/*`, whose storage authority is Mastra Memory.
+ * `/ai/runtime/assistant/*`, whose storage authority is BYOA runtime store.
  */
 export function registerAIChatRoutes(
   controller: AIChatController,

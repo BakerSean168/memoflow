@@ -57,11 +57,11 @@ export type IGoalKnowledgeService = GoalKnowledgeClientPort;
 export type ISettingService = SettingClientPort;
 export type IDataPortabilityService = DataPortabilityClientPort;
 export type IAIClient = AIClientPort;
-/** Mastra-native open-chat execution/history seam; separate from the legacy AI facade. */
+/** BYOA-native open-chat execution/history seam; separate from the legacy AI facade. */
 export type IAssistantRuntimeService = AssistantRuntimeClient;
 /** Durable cross-runtime token/cost projection by conversation or workflow run. */
 export type IRuntimeUsageService = RuntimeUsageClient;
-/** Mastra-native durable Workflow seam for goal/task/knowledge product workflows. */
+/** BYOA-native durable Workflow seam for goal/task/knowledge product workflows. */
 export type IWorkflowRuntimeService = WorkflowRuntimeClient;
 
 /**

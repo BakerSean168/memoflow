@@ -11,7 +11,7 @@ import {
 
 /**
  * A recoverable UI pointer and optional unsaved editor overlay are the only
- * workflow values that may cross a browser reload. Mastra owns the run.
+ * workflow values that may cross a browser reload. BYOA owns the run.
  */
 export const AI_WORKFLOW_STORAGE_KEY = 'ai:conversation-workflow-map:v3';
 const RETIRED_WORKFLOW_STORAGE_KEYS = ['ai:conversation-workflow-map:v2'] as const;

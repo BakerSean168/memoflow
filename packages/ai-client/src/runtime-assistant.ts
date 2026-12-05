@@ -44,7 +44,7 @@ export interface AssistantRuntimeHandlers {
   onEvent?: (event: AssistantRuntimeEvent) => void;
 }
 
-/** Thin client-side vNext seam; no Mastra private type crosses this interface. */
+/** Thin client-side vNext seam; no BYOA private type crosses this interface. */
 export interface AssistantRuntimeClient {
   listAttention(
     conversationIds: string[],

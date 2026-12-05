@@ -50,13 +50,13 @@ function buildHistoryEntry(
 }
 
 export interface AIEvaluationReportFileAdapterOptions {
-  /** Canonical Mastra-native report root. */
+  /** Canonical BYOA-native report root. */
   reportsRoot?: string;
   defaultHistoryLimit?: number;
 }
 
 /**
- * Reads canonical Mastra-native evaluation reports.
+ * Reads canonical BYOA-native evaluation reports.
  *
  * Retired Python report formats are intentionally not accepted here. Historical
  * data must be migrated explicitly instead of keeping a second runtime-era wire

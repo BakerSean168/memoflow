@@ -53,8 +53,8 @@ export const ProfileImportBlockerSchema = z
       'preserved_target',
       'unsupported_user_data',
       'unknown',
-      // #865 design §2.7/§6: per-table Mastra coverage blockers keep their own
-      // stable codes so an explicit exclusion is distinguishable from unknown data.
+      // #865 design §2.7/§6: per-table legacy transcript coverage blockers keep
+      // their own stable codes so an explicit exclusion is distinguishable from unknown data.
       'storage/mastra.db:messages-uncovered',
       'storage/mastra.db:resources',
       'storage/mastra.db:unsupported-runtime-state',

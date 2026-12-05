@@ -434,7 +434,7 @@ export function useAssistantStream(input: {
     }
   }
 
-  /** Stop the local stream and best-effort cancel the authenticated Mastra run. */
+  /** Stop the local stream and best-effort cancel the authenticated BYOA run. */
   function stopGenerating() {
     if (!chatLoading.value) return;
     const runId = activeRuntimeRunId.value;

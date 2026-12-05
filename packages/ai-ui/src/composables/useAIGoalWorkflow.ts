@@ -31,9 +31,9 @@ import { useGoalWorkflowEvents } from './useGoalWorkflowEvents';
 /**
  * ADR-112 Goal native review over the ADR-052 durable Workflow.
  *
- * The durable Mastra Workflow is authoritative. This composable owns only
+ * The durable BYOA Workflow is authoritative. This composable owns only
  * supporting Task/Knowledge presentation state and maps actions onto typed
- * Workflow commands. GoalDialog owns the first Goal/KR mutation; Mastra owns
+ * Workflow commands. GoalDialog owns the first Goal/KR mutation; BYOA owns
  * durable idempotent replay and supporting work.
  */
 export function useAIGoalWorkflow(options: UseAIGoalWorkflowOptions) {
