@@ -55,8 +55,7 @@ export function createKnowledgeCapabilityFacade(
           'The selected note has no stable knowledge identity',
         );
       const snapshot = await port.getBinding();
-      if (!snapshot)
-        throw new BusinessCapabilityError('UNAVAILABLE', 'No Local Vault is selected');
+      if (!snapshot) throw new BusinessCapabilityError('UNAVAILABLE', 'No Local Vault is selected');
       // The plugin never sees the binding; the owner resolves the complete ref for it.
       return KnowledgeNoteReadResSchema.parse({
         ...note,
