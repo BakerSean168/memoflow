@@ -7,10 +7,10 @@ import {
   LOCAL_PASSWORD,
 } from '../support/profile-access';
 import {
-  ProfileImportRequestSchema,
-  type ProfileImportPlan,
-  type ProfileImportCommitted,
+  ProfileImportSyncRequestSchema,
+  canonicalProfileImportSyncOperations,
 } from '@memoflow/data-portability-contracts';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -83,6 +83,18 @@ interface ProfileRegistryFile {
 }
 
 const CLOUD_IDENTITY_ID = 'IdentityId_00000000-0000-4000-8000-0000000000e2';
+/** Owner set the Profile import checkpoint requires before it is observed. */
+const BUSINESS_OWNERS = [
+  'goal',
+  'task',
+  'label',
+  'schedule',
+  'routine',
+  'repository',
+  'ai',
+  'notification',
+  'relation',
+] as const;
 
 async function startCloudAuthFixture(
   handle?: (
@@ -90,6 +102,7 @@ async function startCloudAuthFixture(
     pathname: string,
     body: string,
   ) => { status: number; body: unknown } | null,
+  options: { sync?: boolean } = {},
 ): Promise<{
   origin: string;
   requests: string[];
@@ -110,6 +123,56 @@ async function startCloudAuthFixture(
       response.writeHead(status, { 'content-type': 'application/json' });
       response.end(JSON.stringify(body));
     };
+
+    // O6 imports wait for one complete download checkpoint before the local
+    // plan/apply path may run. Deliver the empty target's owner presence and
+    // account revision over the real sync protocol instead of the removed
+    // profile-import HTTP endpoints.
+    if (options.sync && request.method === 'POST' && url.pathname === '/powersync/sync/stream') {
+      const identity = authenticatedIdentityId;
+      response.on('error', () => undefined);
+      const rows = [
+        ...BUSINESS_OWNERS.map((owner) => ({
+          type: 'profile_import_owner_presence',
+          id: `${identity}:${owner}`,
+          row: { identity_id: identity, owner, coverage_version: 1, present: 0 },
+        })),
+        {
+          type: 'profile_import_account_revisions',
+          id: identity,
+          row: { revision: 1, coverage_version: 1 },
+        },
+      ];
+      const bucket = 'user_data[1]';
+      const last = String(rows.length);
+      const frame = (value: unknown) => response.write(`${JSON.stringify(value)}\n`);
+      response.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      frame({
+        checkpoint: {
+          last_op_id: last,
+          buckets: [{ bucket, checksum: 0, count: rows.length, priority: 3 }],
+        },
+      });
+      frame({
+        data: {
+          bucket,
+          after: '0',
+          next_after: last,
+          has_more: false,
+          data: rows.map(({ type, id, row }, index) => ({
+            op_id: String(index + 1),
+            op: 'PUT',
+            object_type: type,
+            object_id: id,
+            data: JSON.stringify(row),
+            checksum: 0,
+          })),
+        },
+      });
+      frame({ checkpoint_complete: { last_op_id: last } });
+      // Keep the stream open; the SDK ends it when the Profile disconnects.
+      return;
+    }
 
     const handled = handle?.(request.method ?? 'GET', url.pathname, body);
     if (handled) {
@@ -197,6 +260,8 @@ async function startCloudAuthFixture(
     },
     close: () =>
       new Promise<void>((resolve, reject) => {
+        // Streaming sync responses stay open until the client disconnects.
+        server.closeAllConnections();
         server.close((error) => (error ? reject(error) : resolve()));
       }),
   };
@@ -215,6 +280,31 @@ function appMainWindow(app: ElectronApplication): Page {
     .at(-1);
   if (!page) throw new Error('Main window is not available');
   return page;
+}
+
+/** O6 import recovery requires a fresh complete download checkpoint. */
+async function waitForBusinessSync(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page
+          .evaluate(async () => {
+            const bridge = (
+              window as Window & {
+                electronAPI: {
+                  invoke(channel: string, input: unknown): Promise<unknown>;
+                };
+              }
+            ).electronAPI;
+            const result = (await bridge.invoke('sync-status:get-snapshot', {})) as {
+              data?: { business?: { hasSynced?: boolean } };
+            } | null;
+            return result?.data?.business?.hasSynced === true;
+          })
+          .catch(() => false),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
 }
 
 async function openLoginGate(app: ElectronApplication, page: Page): Promise<Page> {
@@ -650,91 +740,47 @@ test('a second local account keeps independent data and its password selection a
 });
 
 test('local account copy preview persists across restart and waits for local content without repeating the cloud commit', async () => {
-  // Inventory lists this suite before runtime libraries are built. Load the
-  // fixture helper only when the E2E runs, after desktop:e2e builds its closure.
-  const portabilityPackage = '@memoflow/data-portability';
-  const { profileImportDigest }: typeof import('@memoflow/data-portability') = await import(
-    portabilityPackage
-  );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-copy-e2e-'));
   const userData = path.join(root, 'user-data');
-  let plan: ProfileImportPlan | null = null;
-  let committed: ProfileImportCommitted | null = null;
   let commitCount = 0;
-  const cloud = await startCloudAuthFixture((method, pathname, body) => {
-    if (pathname.endsWith('/accounts/me/data-summary'))
+  const cloud = await startCloudAuthFixture(
+    (method, pathname, body) => {
+      if (method !== 'PUT' || pathname !== '/api/v1/powersync/crud') return null;
+      const parsed = (() => {
+        try {
+          return ProfileImportSyncRequestSchema.safeParse(JSON.parse(body));
+        } catch {
+          return null;
+        }
+      })();
+      // Ordinary business CRUD shares this endpoint; only the staged Profile
+      // copy carries `profileImport` and needs an acceptance receipt.
+      if (!parsed || !parsed.success) return { status: 200, body: { ok: true } };
+      const request = parsed.data;
+      const ops = request.transactions[0].ops;
+      commitCount += 1;
       return {
         status: 200,
         body: {
           ok: true,
           data: {
-            schemaVersion: 1,
-            state: 'empty',
-            observedAt: new Date().toISOString(),
-            owners: [
-              'goal',
-              'task',
-              'label',
-              'schedule',
-              'routine',
-              'repository',
-              'ai',
-              'notification',
-              'relation',
-            ].map((owner) => ({ owner, state: 'empty' })),
+            profileImportReceipt: {
+              protocolVersion: 1,
+              batchId: request.profileImport.batchId,
+              expectedRevision: request.profileImport.expectedRevision,
+              acceptedRevision: String(BigInt(request.profileImport.expectedRevision) + 1n),
+              sourceDigest: request.profileImport.sourceDigest,
+              operationsDigest: createHash('sha256')
+                .update(canonicalProfileImportSyncOperations(ops))
+                .digest('hex'),
+              operationCount: ops.length,
+            },
           },
         },
       };
-    if (pathname.endsWith('/profile-import/preflight')) {
-      const input = ProfileImportRequestSchema.parse(JSON.parse(body));
-      const digest = profileImportDigest(JSON.parse(input.content));
-      plan = {
-        schemaVersion: 1,
-        requestId: input.requestId,
-        operationId: 'e2e-copy',
-        batchId: 'e2e-copy',
-        sourceDigest: digest,
-        effectiveDigest: digest,
-        blockers: [],
-        preview: {
-          batchId: 'e2e-copy',
-          dryRun: true,
-          capabilities: [
-            { key: 'labels', schemaVersion: 3, created: 1, updated: 0, skipped: 0, warnings: [] },
-          ],
-          created: { labels: 1 },
-          updated: {},
-          skipped: {},
-          warnings: [],
-        },
-      };
-      return { status: 200, body: { ok: true, data: plan } };
-    }
-    if (pathname.endsWith('/profile-import/commit') && plan) {
-      commitCount += 1;
-      committed = {
-        status: 'committed',
-        plan,
-        receipt: { ...plan.preview, dryRun: false },
-        bindings: [{ ref: 'labels:1', targetKey: 'not-yet-synced-label' }],
-        manifests: [
-          {
-            key: 'labels',
-            schemaVersion: 3,
-            digest: profileImportDigest({
-              labels: [{ ref: 'labels:1', name: 'Copy E2E', color: null }],
-            }),
-          },
-        ],
-        serverVerified: true,
-        committedAt: new Date().toISOString(),
-      };
-      return { status: 200, body: { ok: true, data: committed } };
-    }
-    if (method === 'GET' && pathname.includes('/profile-import/') && plan)
-      return { status: 200, body: { ok: true, data: committed ?? { status: 'pending', plan } } };
-    return null;
-  });
+    },
+    { sync: true },
+  );
   let app: ElectronApplication | null = null;
   try {
     app = await launchDesktop(userData, cloud.origin);
@@ -808,6 +854,7 @@ test('local account copy preview persists across restart and waits for local con
     await expect.poll(() => readRegistry(userData).profiles.length).toBe(2);
     await expect.poll(() => guest.isClosed()).toBe(true);
     const targetWindow = await targetWindowPromise;
+    await waitForBusinessSync(targetWindow);
     const dialog = targetWindow.getByTestId('profile-import-dialog');
     await expect(dialog).toBeVisible({ timeout: 45_000 });
     await dialog.getByRole('button', { name: '预览导入', exact: true }).click();
@@ -823,6 +870,8 @@ test('local account copy preview persists across restart and waits for local con
     const restarted = await selectRememberedProfile(app, await app.firstWindow());
     await expect(restarted.getByTestId('app-shell')).toBeVisible();
     await expect(restarted.getByTestId('profile-import-dialog')).not.toBeVisible();
+    // Recovery re-reads the checkpoint; wait for the restarted sync session.
+    await waitForBusinessSync(restarted);
     const recoveryGate = await openLoginGate(app, restarted);
     await recoveryGate.getByTestId('desktop-profile-import-profile').click();
     const recovered = recoveryGate.getByTestId('profile-import-dialog');
