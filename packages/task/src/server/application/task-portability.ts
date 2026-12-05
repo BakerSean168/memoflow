@@ -20,11 +20,6 @@ function stableUuid(seed: string): string {
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
 }
 
-function requireBatchId(context: PortableCapabilityExecutionContext): string {
-  if (!context.batchId) throw new Error('tasks@3 requires a portability batch id');
-  return context.batchId;
-}
-
 function requireImportedReference(
   context: PortableCapabilityExecutionContext,
   portableRef: PortableReferenceV3,
@@ -74,28 +69,21 @@ function isImportedReferenceResolved(
   }
 }
 
-function deterministicPlanId(
-  identityId: string,
-  batchId: string,
-  ref: PortableReferenceV3,
-): string {
-  return `ITaskPlanId_${stableUuid(`portable:${identityId}:${batchId}:task-plan:${ref}`)}`;
+/**
+ * Target identities bind the export-local portable ref, never the import
+ * operation. A repeated import of the same backup must resolve to the rows
+ * created by the previous import instead of minting new operation-scoped ids.
+ */
+function deterministicPlanId(identityId: string, ref: PortableReferenceV3): string {
+  return `ITaskPlanId_${stableUuid(`portable:${identityId}:task-plan:${ref}`)}`;
 }
 
-function deterministicOccurrenceId(
-  identityId: string,
-  batchId: string,
-  ref: PortableReferenceV3,
-): string {
-  return `ITaskOccurrenceId_${stableUuid(`portable:${identityId}:${batchId}:task-occurrence:${ref}`)}`;
+function deterministicOccurrenceId(identityId: string, ref: PortableReferenceV3): string {
+  return `ITaskOccurrenceId_${stableUuid(`portable:${identityId}:task-occurrence:${ref}`)}`;
 }
 
-function deterministicChecklistId(
-  identityId: string,
-  batchId: string,
-  ref: PortableReferenceV3,
-): string {
-  return `portable-checklist-${stableUuid(`portable:${identityId}:${batchId}:task-checklist:${ref}`)}`;
+function deterministicChecklistId(identityId: string, ref: PortableReferenceV3): string {
+  return `portable-checklist-${stableUuid(`portable:${identityId}:task-checklist:${ref}`)}`;
 }
 
 function checklistSourceKey(planId: string, definitionId: string): string {
@@ -118,7 +106,6 @@ function throwIfPlanConflict(
   current: import('../domain/aggregates/task-plan').TaskPlan,
   incoming: TaskPortablePayloadV3['plans'][number],
   context: PortableCapabilityExecutionContext,
-  batchId: string,
 ): void {
   const dto = current.toServerDTO();
   // The restore seam ignores deleted existing plans and would instead attempt to
@@ -156,7 +143,7 @@ function throwIfPlanConflict(
     isImportedReferenceResolved(context, ref),
   );
   const incomingChecklist = incoming.checklist.map((definition) => ({
-    id: deterministicChecklistId(context.identityId, batchId, definition.ref),
+    id: deterministicChecklistId(context.identityId, definition.ref),
     title: definition.title,
     order: definition.order,
   }));
@@ -190,7 +177,7 @@ function throwIfPlanConflict(
     JSON.stringify(currentChecklist) === JSON.stringify(incomingChecklist);
   if (!same) {
     throw new Error(
-      `tasks@3 deterministic plan target conflicts with imported state: ${batchId}:${incoming.ref}`,
+      `tasks@3 deterministic plan target conflicts with imported state: ${context.identityId}:${incoming.ref}`,
     );
   }
 }
@@ -336,7 +323,6 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     context: PortableCapabilityExecutionContext,
   ): Promise<PortableCapabilityReceipt> {
     const target = TaskPortablePayloadV3Schema.parse(payload);
-    const batchId = requireBatchId(context);
     const planIdsByRef = new Map<PortableReferenceV3, string>();
     const checklistRefs = new Set<PortableReferenceV3>();
     const checklistIdsByRef = new Map<PortableReferenceV3, string>();
@@ -344,7 +330,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     let skipped = 0;
 
     for (const plan of target.plans) {
-      const id = deterministicPlanId(context.identityId, batchId, plan.ref);
+      const id = deterministicPlanId(context.identityId, plan.ref);
       planIdsByRef.set(plan.ref, id);
       for (const definition of plan.checklist) {
         if (!checklistRefs.add(definition.ref)) {
@@ -352,19 +338,19 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
         }
         checklistIdsByRef.set(
           definition.ref,
-          deterministicChecklistId(context.identityId, batchId, definition.ref),
+          deterministicChecklistId(context.identityId, definition.ref),
         );
       }
       const current = await this.planRepository.findByIdForIdentity(context.identityId, id);
       if (current) {
-        throwIfPlanConflict(current, plan, context, batchId);
+        throwIfPlanConflict(current, plan, context);
         skipped += 1;
       } else {
         created += 1;
       }
     }
     for (const occurrence of target.occurrences) {
-      const id = deterministicOccurrenceId(context.identityId, batchId, occurrence.ref);
+      const id = deterministicOccurrenceId(context.identityId, occurrence.ref);
       const planId = planIdsByRef.get(occurrence.planRef);
       if (!planId)
         throw new Error(`tasks@3 occurrence references an unknown plan: ${occurrence.planRef}`);
@@ -385,17 +371,16 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     context: PortableCapabilityExecutionContext,
   ): Promise<PortableCapabilityReceipt> {
     const target = TaskPortablePayloadV3Schema.parse(payload);
-    const batchId = requireBatchId(context);
     const restoredAt = this.now();
     const planIdsByRef = new Map<PortableReferenceV3, string>();
     const checklistIdsByRef = new Map<PortableReferenceV3, string>();
 
     for (const plan of target.plans) {
-      planIdsByRef.set(plan.ref, deterministicPlanId(context.identityId, batchId, plan.ref));
+      planIdsByRef.set(plan.ref, deterministicPlanId(context.identityId, plan.ref));
       for (const definition of plan.checklist) {
         checklistIdsByRef.set(
           definition.ref,
-          deterministicChecklistId(context.identityId, batchId, definition.ref),
+          deterministicChecklistId(context.identityId, definition.ref),
         );
       }
     }
@@ -437,7 +422,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
         updatedAt: restoredAt,
       })),
       occurrences: target.occurrences.map((occurrence) => ({
-        id: deterministicOccurrenceId(context.identityId, batchId, occurrence.ref),
+        id: deterministicOccurrenceId(context.identityId, occurrence.ref),
         planId: planIdsByRef.get(occurrence.planRef)!,
         scheduleSnapshot: occurrence.scheduleSnapshot,
         importanceSnapshot: occurrence.importanceSnapshot,
@@ -468,7 +453,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     for (const occurrence of target.occurrences) {
       context.references.bindImportedReference(
         occurrence.ref,
-        deterministicOccurrenceId(context.identityId, batchId, occurrence.ref),
+        deterministicOccurrenceId(context.identityId, occurrence.ref),
       );
     }
 
