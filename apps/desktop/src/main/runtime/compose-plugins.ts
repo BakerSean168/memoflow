@@ -1,10 +1,12 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { GoalApplicationPort } from '@memoflow/goal';
-import type { LocalVaultElectronPort } from '@memoflow/repository/electron';
 import type { CapabilityId } from '@memoflow/plugin-contracts';
 import { BusinessCapabilityCatalog } from '../plugins/business-capability-catalog';
 import { createGoalCapabilityFacade } from '../plugins/goal-capability-facade';
-import { createKnowledgeCapabilityFacade } from '../plugins/knowledge-capability-facade';
+import {
+  createKnowledgeCapabilityFacade,
+  type KnowledgeCapabilityPort,
+} from '../plugins/knowledge-capability-facade';
 import { createTaskCapabilityFacade } from '../plugins/task-capability-facade';
 import {
   createPluginCapabilityProxy,
@@ -22,7 +24,7 @@ import { createPluginElectronModule } from '../plugins/plugin.electron-module';
 
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
-  readonly knowledge?: Pick<LocalVaultElectronPort, 'readNote'>;
+  readonly knowledge?: KnowledgeCapabilityPort;
 }
 
 /** Host-owned selection; a plugin can never substitute its own identity or scope. */
@@ -89,6 +91,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
         selection.selectedKnowledgePaths ?? new Set(),
       );
       bindings['memoflow.knowledge.read:selected'] = knowledge.readSelected;
+      bindings['memoflow.knowledge.write:report'] = knowledge.saveReport;
     }
     return bindings;
   }
