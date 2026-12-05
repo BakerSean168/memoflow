@@ -127,7 +127,7 @@ describe('AI application capability boundaries', () => {
     const assistant = between(
       electron,
       '// -- Conversations --',
-      '// AI vNext canonical Mastra Assistant transport.',
+      '// AI vNext canonical BYOA Assistant transport.',
     );
     const knowledge = between(
       electron,
