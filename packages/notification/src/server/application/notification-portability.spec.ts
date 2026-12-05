@@ -36,8 +36,11 @@ class FakeReferences implements PortableReferencePort {
   }
 }
 
-function context(references: PortableReferencePort): PortableCapabilityExecutionContext {
-  return { identityId: 'identity-notification', batchId: 'batch-notification-v3', references };
+function context(
+  references: PortableReferencePort,
+  batchId = 'batch-notification-v3',
+): PortableCapabilityExecutionContext {
+  return { identityId: 'identity-notification', batchId, references };
 }
 
 function makeRepositories(
@@ -215,6 +218,34 @@ describe('NotificationPortableCapability', () => {
     expect(roundTripped).toEqual(payload);
     expect(target.notifications[0]?.toServerDTO().metadata?.sound).toBeNull();
     expect(target.notifications[0]?.toServerDTO().metadata?.badge).toBeNull();
+  });
+
+  it('re-imports the same backup without duplicates across distinct import operations', async () => {
+    const notification = sourceNotification();
+    const source = makeRepositories([notification], [sourceInteraction(notification)]);
+    const payload = await new NotificationPortableCapability(
+      source.notificationRepository,
+      source.interactionRepository,
+    ).export(context(new FakeReferences()));
+
+    const target = makeRepositories();
+    const capability = new NotificationPortableCapability(
+      target.notificationRepository,
+      target.interactionRepository,
+    );
+    const first = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-1'),
+    );
+    expect(first).toMatchObject({ created: 2, skipped: 0 });
+
+    const second = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-2'),
+    );
+    expect(second).toMatchObject({ created: 0, updated: 0, skipped: 2 });
+    expect(target.notifications).toHaveLength(1);
+    expect(target.interactions).toHaveLength(1);
   });
 
   it('fails closed on unknown or incorrectly typed Interaction references', async () => {
