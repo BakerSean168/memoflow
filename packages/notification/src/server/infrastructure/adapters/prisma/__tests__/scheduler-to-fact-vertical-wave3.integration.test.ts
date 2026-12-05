@@ -52,6 +52,7 @@ import {
 import { ROUTINE_SCHEDULING_OWNER_TYPE } from '@memoflow/routine/schedule-projection/routine';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import {
+  buildRoutineOccurrenceNotificationRequest,
   createRoutineOccurrenceNotificationWriter,
   isRetiredRoutineReminderRequest,
 } from '@memoflow/routine/server';
@@ -594,15 +595,17 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     const routineId = FIXTURE_F.routineId;
     const occurrenceKey = `routine:${routineId}:oc:${FIXTURE_F.firstOccurrenceAt}`;
     const routineWriter = createRoutineOccurrenceNotificationWriter(writer);
-    await routineWriter.enqueueRoutineOccurrenceRequested({
-      identityId,
-      routineId,
-      occurrenceKey,
-      scheduledFor: FIXTURE_F.firstOccurrenceAt,
-      sourceRevision: FIXTURE_F.version,
-      routineName: '晚间熄灯',
-      routineDescription: '屋内灯光关闭，进入休息时间。',
-    });
+    await routineWriter.enqueueRoutineOccurrenceRequested(
+      buildRoutineOccurrenceNotificationRequest({
+        identityId,
+        routineId,
+        occurrenceKey,
+        scheduledFor: FIXTURE_F.firstOccurrenceAt,
+        sourceRevision: FIXTURE_F.version,
+        routineName: '晚间熄灯',
+        routineDescription: '屋内灯光关闭，进入休息时间。',
+      }),
+    );
     const shared = await prisma.outboxMessage.findFirstOrThrow({
       where: { messageType: 'notification.requested' },
     });
