@@ -227,6 +227,8 @@ export default {
     viewLinkedKnowledge: 'View linked knowledge',
     addKnowledge: 'Add knowledge note…',
     knowledgePartial: 'Stable reference created; binding failed. Click to retry.',
+    knowledgeMissing: 'Deleted or not visible',
+    knowledgeMissingReason: 'This note was deleted or is not visible in the current vault',
     knowledgeIncomplete: 'The note collection is incomplete. Load more or retry.',
     loadMoreKnowledge: 'Load more notes',
     searchKnowledge: 'Search all notes…',

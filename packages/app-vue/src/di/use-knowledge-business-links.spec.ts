@@ -3,13 +3,63 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
-import { GOAL_KNOWLEDGE_SERVICE_KEY, GOAL_SERVICE_KEY } from './keys';
+import { GOAL_KNOWLEDGE_SERVICE_KEY } from './keys';
 import { useKnowledgeBusinessLinks } from './use-knowledge-business-links';
+
+type LinkEdge = {
+  relationId: string;
+  knowledgeDocument: KnowledgeDocumentRef;
+  subject:
+    | { type: 'goal'; id: string }
+    | {
+        type: 'external';
+        pluginId: string;
+        datasetId: string;
+        objectType: string;
+        objectId: string;
+      };
+  state: 'resolved' | 'missing';
+  title: string | null;
+  reason: 'goal-not-found' | null;
+  createdAt: number;
+};
+
+function goalEdge(overrides: Partial<LinkEdge> = {}): LinkEdge {
+  return {
+    relationId: 'rel-1',
+    knowledgeDocument: document,
+    subject: { type: 'goal', id: 'goal-1' },
+    state: 'resolved',
+    title: 'Knowledge workflow',
+    reason: null,
+    createdAt: 1,
+    ...overrides,
+  };
+}
+
+function externalEdge(): LinkEdge {
+  return {
+    relationId: 'rel-2',
+    knowledgeDocument: document,
+    subject: {
+      type: 'external',
+      pluginId: 'bodysense.body',
+      datasetId: 'bodysense.body',
+      objectType: 'assessment',
+      objectId: 'assessment-1',
+    },
+    state: 'resolved',
+    title: 'bodysense.body/assessment/assessment-1',
+    reason: null,
+    createdAt: 1,
+  };
+}
 
 function fixture() {
   let read!: ReturnType<typeof useKnowledgeBusinessLinks>;
-  const relations = { listGoalsForKnowledge: vi.fn(async () => ok([{ goalId: 'goal-1' }])) };
-  const goals = { getGoal: vi.fn(async () => ok({ name: 'Knowledge workflow' })) };
+  const relations = {
+    listKnowledgeSubjectLinks: vi.fn(async () => ok([goalEdge()])),
+  };
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -21,7 +71,6 @@ function fixture() {
       global: {
         provide: {
           [GOAL_KNOWLEDGE_SERVICE_KEY as symbol]: relations,
-          [GOAL_SERVICE_KEY as symbol]: goals,
         },
       },
     },
@@ -29,7 +78,6 @@ function fixture() {
   return {
     read: (documents: KnowledgeDocumentRef[]) => read(documents),
     relations,
-    goals,
     wrapper,
   };
 }
@@ -42,27 +90,34 @@ const second = {
   documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440102',
 } as KnowledgeDocumentRef;
 describe('Knowledge business labels', () => {
-  it('uses stable document refs, deduplicates documents and reads a shared goal label once', async () => {
+  it('uses stable document refs, deduplicates documents and reads one edge set per note', async () => {
     const f = fixture();
     const links = await f.read([document, second, document]);
-    expect(f.relations.listGoalsForKnowledge).toHaveBeenCalledTimes(2);
-    expect(f.relations.listGoalsForKnowledge).toHaveBeenCalledWith({ knowledgeDocument: document });
-    expect(f.goals.getGoal).toHaveBeenCalledTimes(1);
+    expect(f.relations.listKnowledgeSubjectLinks).toHaveBeenCalledTimes(2);
+    expect(f.relations.listKnowledgeSubjectLinks).toHaveBeenCalledWith({
+      knowledgeDocument: document,
+    });
     expect(links.links.map((link) => link.documentId)).toEqual([
       document.documentId,
       second.documentId,
     ]);
-    expect(links.links.every((link) => link.title === 'Knowledge workflow')).toBe(true);
+    expect(links.links[0]).toMatchObject({
+      subjectType: 'goal',
+      subjectId: 'goal-1',
+      title: 'Knowledge workflow',
+      state: 'resolved',
+      reason: null,
+    });
     expect(links.failures).toEqual([]);
     f.wrapper.unmount();
   });
   it('keeps sibling links when one relation query fails', async () => {
     const f = fixture();
-    f.relations.listGoalsForKnowledge.mockImplementation(
+    f.relations.listKnowledgeSubjectLinks.mockImplementation(
       (request: { knowledgeDocument: KnowledgeDocumentRef }) =>
         request.knowledgeDocument.documentId === document.documentId
           ? fail({ code: 'INTERNAL_ERROR', message: 'Read failed' })
-          : ok([{ goalId: 'goal-1' }]),
+          : ok([goalEdge()]),
     );
     const links = await f.read([document, second]);
     expect(links.links.map((link) => link.documentId)).toEqual([second.documentId]);
@@ -73,11 +128,11 @@ describe('Knowledge business labels', () => {
   });
   it('records a structured failure and keeps confirmed links when a thrown query rejects', async () => {
     const f = fixture();
-    f.relations.listGoalsForKnowledge.mockImplementation(
+    f.relations.listKnowledgeSubjectLinks.mockImplementation(
       (request: { knowledgeDocument: KnowledgeDocumentRef }) => {
         if (request.knowledgeDocument.documentId === document.documentId)
           return Promise.reject(new Error('socket hang up'));
-        return ok([{ goalId: 'goal-1' }]);
+        return ok([goalEdge()]);
       },
     );
     const links = await f.read([document, second]);
@@ -87,10 +142,10 @@ describe('Knowledge business labels', () => {
     ]);
     f.wrapper.unmount();
   });
-  it('keeps the confirmed relation when the Goal title read fails, falling back to the id', async () => {
+  it('keeps a missing Goal as a tombstone with its original reference', async () => {
     const f = fixture();
-    f.goals.getGoal.mockResolvedValueOnce(
-      fail({ code: 'SERVICE_UNAVAILABLE', message: 'Goals down' }),
+    f.relations.listKnowledgeSubjectLinks.mockResolvedValueOnce(
+      ok([goalEdge({ state: 'missing', title: null, reason: 'goal-not-found' })]),
     );
     const links = await f.read([document]);
     expect(links.links).toEqual([
@@ -99,31 +154,27 @@ describe('Knowledge business labels', () => {
         subjectType: 'goal',
         subjectId: 'goal-1',
         title: 'goal-1',
+        state: 'missing',
+        reason: 'goal-not-found',
       },
     ]);
-    expect(links.failures).toEqual([
-      {
-        stage: 'goal-title',
-        code: 'SERVICE_UNAVAILABLE',
-        subjectId: 'goal-1',
-        documentId: document.documentId,
-      },
-    ]);
+    expect(links.failures).toEqual([]);
     f.wrapper.unmount();
   });
-  it('degrades a missing Goal to its id without recording a failure', async () => {
+  it('labels an external plugin object without impersonating a Goal', async () => {
     const f = fixture();
-    f.goals.getGoal.mockResolvedValueOnce(fail({ code: 'NOT_FOUND', message: 'gone' }));
+    f.relations.listKnowledgeSubjectLinks.mockResolvedValueOnce(ok([externalEdge()]));
     const links = await f.read([document]);
     expect(links.links).toEqual([
       {
         documentId: document.documentId,
-        subjectType: 'goal',
-        subjectId: 'goal-1',
-        title: 'goal-1',
+        subjectType: 'external',
+        subjectId: 'bodysense.body/bodysense.body/assessment/assessment-1',
+        title: 'bodysense.body/assessment/assessment-1',
+        state: 'resolved',
+        reason: null,
       },
     ]);
-    expect(links.failures).toEqual([]);
     f.wrapper.unmount();
   });
   it('reads no relations without the owners bound', async () => {
