@@ -52,6 +52,10 @@ async function mountView(
   path: string,
   props: { initialTab?: string } = {},
   stubs: Record<string, Component> = {},
+  provides: Record<symbol, unknown> = {
+    [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+    [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+  },
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -81,8 +85,7 @@ async function mountView(
         }),
       ],
       provide: {
-        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        ...provides,
       },
       stubs: { SettingsNavigation: SettingsNavigationStub, ...stubs },
     },
@@ -273,6 +276,32 @@ describe('UserSettingsView embedded mode', () => {
     await wrapper.get('[data-testid="settings-tab-updates"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-testid="settings-restore-defaults"]').exists()).toBe(false);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
+  it('hides the Desktop-only knowledge section on Web without offering a Vault write entry', async () => {
+    const { wrapper, storeSpy } = await mountView(
+      '/settings?tab=knowledge',
+      { initialTab: 'knowledge' },
+      {},
+      {},
+    );
+
+    expect(wrapper.find('[data-testid="settings-tab-knowledge"]').exists()).toBe(false);
+    // The unavailable section falls back to a section Web really owns.
+    expect(wrapper.get('nav').attributes('data-active')).toBe('appearance');
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
+  it('keeps the knowledge section on Desktop', async () => {
+    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'knowledge' });
+
+    expect(wrapper.find('[data-testid="settings-tab-knowledge"]').exists()).toBe(true);
+    expect(wrapper.get('nav').attributes('data-active')).toBe('knowledge');
 
     wrapper.unmount();
     storeSpy.mockRestore();
