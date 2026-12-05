@@ -529,7 +529,7 @@ export function useConversationProjection(input: {
       kind === 'local_agent'
         ? await options.runtime.listMessages(conversationId, kind)
         : await options.runtime.listMessages(conversationId);
-    // Ask-user suspensions live in Mastra's durable run store rather than
+    // Ask-user suspensions live in BYOA's durable run store rather than
     // ordinary text history. Restore them even if the turn never wrote a text
     // message before pausing, so a reload does not strand the pending answer.
     // Pending approvals are a separate runtime projection. A transient failure
@@ -813,7 +813,7 @@ export function useConversationProjection(input: {
     silent = false,
   ) {
     try {
-      // Delete authoritative Mastra memory first. If the legacy shell delete
+      // Delete authoritative BYOA runtime store first. If the legacy shell delete
       // subsequently fails, the still-existing shell/transcript can bootstrap
       // the thread again; the reverse order could leave an invisible orphan.
       const kind =

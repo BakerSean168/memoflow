@@ -68,7 +68,7 @@ function bundle(
     recordedAt: '2026-08-22T04:00:00.000Z',
     config: {
       id,
-      runtime: 'mastra',
+      runtime: 'byoa',
       provider: 'offline-replay',
       model: id,
       promptVersion: 'prompt-v1',

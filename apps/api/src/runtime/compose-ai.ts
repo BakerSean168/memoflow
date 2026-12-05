@@ -103,7 +103,7 @@ export function composeAI(dependencies: ComposeAIDependencies): ComposedAI {
     assistantConversationExternal: createAssistantConversationExternalReadPort(
       createAssistantConversationExternalSource({
         shells: repositorySet.conversationRepository,
-        counts: createAssistantConversationMessageCountSource(dependencies.db),
+        counts: createAssistantConversationMessageCountSource(),
         history: {
           readMessages: async () => {
             throw new Error('Web AI 不可用，请使用桌面端 BYOA');

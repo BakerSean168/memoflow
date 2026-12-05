@@ -32,10 +32,6 @@ function key(owner: string, id: string, extra = ''): string {
     .update(JSON.stringify([owner, id, extra]))
     .digest('hex');
 }
-/** Rows written by the retired built-in runtime stay historical, never executable. */
-function isRetiredBuiltinDriver(driver: string): boolean {
-  return driver === 'mastra';
-}
 function fromLegacy(connection: LocalAgentConnection): AgentInstance {
   return AgentInstanceSchema.parse({
     instanceId:
@@ -77,12 +73,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       ),
       this.local.listConnections(owner),
     ]);
-    const instances = rows
-      .map((row) => JSON.parse(recordRow(row)) as { driver?: string })
-      .filter(
-        (record) => typeof record.driver !== 'string' || !isRetiredBuiltinDriver(record.driver),
-      )
-      .map((record) => AgentInstanceSchema.parse(record));
+    const instances = rows.map((row) => AgentInstanceSchema.parse(JSON.parse(recordRow(row))));
     // Persist the mapping, not a second native configuration. Removing a competing
     // default later must never change another connection's published identity.
     if (legacy.length) {

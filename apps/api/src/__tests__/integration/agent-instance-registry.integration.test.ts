@@ -56,17 +56,20 @@ beforeAll(async () => {
       'utf8',
     ),
   );
-  // Retired built-in rows stay in the shared database as historical
-  // configuration; the current Web archive must never expose them as Agents.
+  // The historical Web constraint only admitted the retired driver. The
+  // current fixture stores owner-scoped external Agent identities instead.
+  await sql.query(
+    'ALTER TABLE ai_agent_instances DROP CONSTRAINT IF EXISTS ai_agent_instances_web_driver_check',
+  );
   await sql.query(`
     INSERT INTO ai_agent_instances (id, identity_id, instance_id, driver, name, accent_color, enabled, revision)
-    VALUES ('instance-owner', 'owner', 'mastra-work', 'mastra', 'Archived', '#6469da', TRUE, 3),
-           ('instance-other', 'other', 'mastra-other', 'mastra', 'Other', '#6469da', TRUE, 1);
+    VALUES ('instance-owner', 'owner', 'codex-work', 'codex', 'Archived', '#6469da', TRUE, 3),
+           ('instance-other', 'other', 'codex-other', 'codex', 'Other', '#6469da', TRUE, 1);
     INSERT INTO ai_agent_instance_bindings (id, identity_id, instance_id, connection_id, model_id)
-    VALUES ('binding-owner', 'owner', 'mastra-work', 'provider', 'model');
+    VALUES ('binding-owner', 'owner', 'codex-work', 'provider', 'model');
     INSERT INTO ai_agent_conversation_bindings
       (id, identity_id, conversation_id, provider_id, model_id, instance_id)
-    VALUES ('conversation-binding', 'owner', 'conversation', 'provider', 'model', 'mastra-work');
+    VALUES ('conversation-binding', 'owner', 'conversation', 'provider', 'model', 'codex-work');
   `);
 });
 afterAll(async () => {
@@ -76,24 +79,46 @@ afterAll(async () => {
   await admin.end();
 });
 
-it('reads the owner-scoped archive without exposing retired built-in instances', async () => {
+it('reads the owner-scoped archive', async () => {
   expect(await repository.list('owner')).toEqual({
-    instances: [],
-    bindings: [{ instanceId: 'mastra-work', connectionId: 'provider', modelId: 'model' }],
+    instances: [
+      {
+        instanceId: 'codex-work',
+        driver: 'codex',
+        name: 'Archived',
+        accentColor: '#6469da',
+        enabled: true,
+        revision: 3,
+        createdAt: expect.any(Number),
+        updatedAt: expect.any(Number),
+      },
+    ],
+    bindings: [{ instanceId: 'codex-work', connectionId: 'provider', modelId: 'model' }],
   });
   expect(await repository.list('other')).toEqual({
-    instances: [],
+    instances: [
+      {
+        instanceId: 'codex-other',
+        driver: 'codex',
+        name: 'Other',
+        accentColor: '#6469da',
+        enabled: true,
+        revision: 1,
+        createdAt: expect.any(Number),
+        updatedAt: expect.any(Number),
+      },
+    ],
     bindings: [],
   });
-  expect(await repository.hasConversationBindings('owner', 'mastra-work')).toBe(true);
-  expect(await repository.hasConversationBindings('other', 'mastra-work')).toBe(false);
+  expect(await repository.hasConversationBindings('owner', 'codex-work')).toBe(true);
+  expect(await repository.hasConversationBindings('other', 'codex-work')).toBe(false);
   expect(await repository.hasConnectionBindings('owner', 'provider')).toBe(true);
   expect(await repository.hasConnectionBindings('other', 'provider')).toBe(false);
 });
 
 it('returns only the caller-owned conversation selection from the shared archive', async () => {
   expect(await repository.getConversationSelection('owner', 'conversation')).toEqual({
-    agentInstanceId: 'mastra-work',
+    agentInstanceId: 'codex-work',
     providerId: 'provider',
     modelId: 'model',
   });
@@ -103,7 +128,7 @@ it('returns only the caller-owned conversation selection from the shared archive
       action: 'conversation_selection',
       conversationId: 'conversation',
     }),
-  ).toEqual({ agentInstanceId: 'mastra-work', providerId: 'provider', modelId: 'model' });
+  ).toEqual({ agentInstanceId: 'codex-work', providerId: 'provider', modelId: 'model' });
   expect(
     await registry.execute('other', {
       action: 'conversation_selection',
@@ -120,7 +145,7 @@ it('keeps the Prisma/Web host a read-only archive for every execution mutation',
   await expect(repository.replace('owner', executableInstance, 1)).rejects.toMatchObject({
     code: 'FORBIDDEN',
   });
-  await expect(repository.remove('owner', 'mastra-work', 3)).rejects.toMatchObject({
+  await expect(repository.remove('owner', 'codex-work', 3)).rejects.toMatchObject({
     code: 'FORBIDDEN',
   });
   await expect(
@@ -138,7 +163,7 @@ it('keeps the Prisma/Web host a read-only archive for every execution mutation',
   expect(
     (await sql.query('SELECT instance_id, driver FROM ai_agent_instances ORDER BY id')).rows,
   ).toEqual([
-    { instance_id: 'mastra-other', driver: 'mastra' },
-    { instance_id: 'mastra-work', driver: 'mastra' },
+    { instance_id: 'codex-other', driver: 'codex' },
+    { instance_id: 'codex-work', driver: 'codex' },
   ]);
 });

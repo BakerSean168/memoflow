@@ -548,8 +548,8 @@ if (params.get('acceptance') === '484') {
     list: async () => ({
       instances: [
         {
-          instanceId: 'mastra',
-          driver: 'mastra',
+          instanceId: 'codex',
+          driver: 'codex',
           name: 'Layout acceptance',
           accentColor: '#6366f1',
           enabled: true,

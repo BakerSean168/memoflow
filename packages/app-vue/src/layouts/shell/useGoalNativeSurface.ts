@@ -33,7 +33,7 @@ export function provideGoalNativeSurface(): GoalNativeSurfaceHost {
   );
   function releaseHostControl() {
     // A BYOA run cannot resume after this renderer/host is disposed. Unlike a
-    // durable Mastra workflow, its run marker must not strand the saved draft.
+    // durable BYOA workflow, its run marker must not strand the saved draft.
     try {
       if (activeControlledOwnerId?.startsWith('local-agent:')) {
         activeControlledSession?.detachWorkflow();

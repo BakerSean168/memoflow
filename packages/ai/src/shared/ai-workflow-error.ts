@@ -22,6 +22,6 @@ export class AIWorkflowPublicError extends Error {
         details: publicError.details,
         retryHint: publicError.retryHint,
       });
-    // No raw cause: Mastra serializes enumerable errors into durable snapshots.
+    // No raw cause: BYOA serializes enumerable errors into durable snapshots.
   }
 }

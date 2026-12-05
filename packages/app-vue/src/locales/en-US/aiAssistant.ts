@@ -198,7 +198,7 @@ export default {
     noteSaveFailed:
       'Could not confirm the saved note. Check the selected Vault and destination, then retry the same reviewed content.',
     runtime: 'Assistant',
-    builtin: 'Built-in · Mastra',
+    builtin: 'Built-in',
     missingConnection: 'Connection unavailable',
     model: 'Model',
     chooseModel: 'Choose a model',

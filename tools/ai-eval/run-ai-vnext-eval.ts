@@ -13,8 +13,8 @@ import {
 const root = process.cwd();
 const defaults = {
   dataset: 'packages/ai/evals/core-cases.json',
-  baseline: 'packages/ai/evals/bundles/mastra-reference-baseline.json',
-  candidate: 'packages/ai/evals/bundles/mastra-vnext-candidate.json',
+  baseline: 'packages/ai/evals/bundles/byoa-reference-baseline.json',
+  candidate: 'packages/ai/evals/bundles/byoa-vnext-candidate.json',
   out: 'reports/apps/ai/evals',
 };
 

@@ -16,15 +16,15 @@ import type { AIChatPermissionMode, LocalAgentModelOptions } from '@memoflow/ai-
  * through `resolveCompatibleRuntimeMode`.
  */
 export interface ComposerSessionSelection {
-  /** `local_agent` is a native instance connection; `builtin` covers Mastra agents. */
+  /** `local_agent` is a native instance connection; `builtin` covers BYOA agents. */
   runtimeKind: 'local_agent' | 'builtin';
   /** Native Agent connection id (identity-bound). */
   connectionId?: string;
   /** Native model id. */
   modelId?: string;
-  /** Mastra Agent instance id. */
+  /** BYOA Agent instance id. */
   agentInstanceId?: string;
-  /** Mastra composer model key (`agent:<instance>::<connection>::<model>`). */
+  /** BYOA composer model key (`agent:<instance>::<connection>::<model>`). */
   modelKey?: string;
   reasoningEffort?: string;
   serviceTier?: string;

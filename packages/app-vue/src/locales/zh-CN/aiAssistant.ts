@@ -185,7 +185,7 @@ export default {
     saveNote: '审核并保存笔记',
     noteSaveFailed: '无法确认笔记保存结果。请检查所选知识库和目标路径，并使用原审核内容重试。',
     runtime: '助手',
-    builtin: '内置 · Mastra',
+    builtin: '内置',
     missingConnection: '连接不可用',
     model: '模型',
     chooseModel: '选择模型',

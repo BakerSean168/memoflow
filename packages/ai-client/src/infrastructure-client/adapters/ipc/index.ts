@@ -1,4 +1,4 @@
-/** Product-only AI IPC adapters. Runtime execution uses dedicated Mastra clients. */
+/** Product-only AI IPC adapters. Runtime execution uses dedicated BYOA clients. */
 
 import type { IResultIpcClient } from '../types';
 import { AICapabilitiesIpcAdapter } from './ai-capabilities-ipc.adapter';

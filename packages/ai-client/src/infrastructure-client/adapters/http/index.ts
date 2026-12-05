@@ -1,4 +1,4 @@
-/** Product-only AI HTTP adapters. Runtime execution uses dedicated Mastra clients. */
+/** Product-only AI HTTP adapters. Runtime execution uses dedicated BYOA clients. */
 
 import type { IResultHttpClient } from '../types';
 import { AICapabilitiesHttpAdapter } from './ai-capabilities-http.adapter';

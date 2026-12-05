@@ -49,8 +49,8 @@ const MESSAGES_CAPABILITY = 'ai-conversation-messages';
 
 /**
  * V1 bounded import fence. PostgreSQL writers acquire ROW EXCLUSIVE table locks,
- * including API, sync uploads, agents, jobs, raw Mastra writes and FK cascades.
- * This conflicts with SHARE ROW EXCLUSIVE, including writers unaware of imports.
+ * including API, sync uploads, agents, jobs and FK cascades. This conflicts
+ * with SHARE ROW EXCLUSIVE, including writers unaware of imports.
  * ponytail: all accounts pause writes during this <= 15s transaction; replace with
  * a proven per-account write fence if import throughput requires finer granularity.
  */
@@ -62,7 +62,7 @@ async function lockProfileImportWrites(tx: Prisma.TransactionClient): Promise<vo
     await tx.$queryRaw`
     SELECT n.nspname AS schema, c.relname AS name FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname IN ('public', 'mastra') AND c.relkind IN ('r', 'p')
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
     ORDER BY n.nspname, c.relname
   `,
   );

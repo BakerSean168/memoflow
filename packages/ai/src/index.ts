@@ -32,9 +32,7 @@ export {
   type AIPowerSyncRepositorySet,
   type AIPrismaRepositorySet,
   AIConversationPortableCapability,
-  AIConversationMessagesPortableCapability,
   createAIConversationPortableCapability,
-  createAIConversationMessagesPortableCapability,
   type IAIConversationRepository,
   type IAIProviderConfigRepository,
 } from './server';
@@ -188,8 +186,6 @@ export { createAiBusinessDataPresence } from './server/infrastructure/business-d
 export {
   createAiPrismaPortableCapability,
   createAiProfileImportCapabilities,
-  createAiMessageExportCapability,
-  type AiProfileImportCapabilityOptions,
 } from './server/infrastructure/ai-profile-import';
 
 export type {

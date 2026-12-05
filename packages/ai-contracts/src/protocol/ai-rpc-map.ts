@@ -42,7 +42,7 @@ import type {
 } from '../api/ai-runtime.dto';
 import type { AiProviderConfigId, AiConversationId } from '../ids';
 
-/** Canonical cross-process AI RPC map after the Mastra cutover. */
+/** Canonical cross-process AI RPC map after the BYOA cutover. */
 export type AIRpcMap = {
   'ai:provider:update': [UpdateAIProviderConfigReq, UpdateAIProviderConfigRes];
   'ai:provider:list': [void, ListAIProviderConfigsRes];

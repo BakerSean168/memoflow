@@ -10,7 +10,7 @@ export class AiAssistedWorkflowError extends Error {
   }
 }
 
-/** AI owns durable external run bindings; snapshots remain in the existing Mastra store. */
+/** AI owns durable external run bindings; snapshots remain in the existing BYOA run store. */
 export class AiAssistedWorkflowRepository {
   constructor(
     private readonly db: PrismaClient,

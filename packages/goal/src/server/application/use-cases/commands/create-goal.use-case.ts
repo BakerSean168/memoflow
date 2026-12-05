@@ -197,7 +197,7 @@ export class CreateGoalUseCase implements GoalPortabilityApplicationPort {
       return error('UNAUTHORIZED', 'Identity ID is required');
     }
 
-    // 2. Caller-supplied IDs are the durable idempotency seam used by Mastra
+    // 2. Caller-supplied IDs are the durable idempotency seam used by BYOA
     // workflows and local-first clients. Replaying the same create after a
     // disconnect/restart returns the existing aggregate instead of creating a
     // second business fact.

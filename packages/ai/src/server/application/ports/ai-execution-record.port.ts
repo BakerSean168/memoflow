@@ -9,7 +9,7 @@ export interface AICostEstimate {
   pricingModel: string;
 }
 
-/** Terminal operations projection. Mastra remains workflow/runtime authority. */
+/** Terminal operations projection. BYOA remains workflow/runtime authority. */
 export type AIExecutionOutcome = 'succeeded' | 'failed' | 'cancelled';
 
 /**

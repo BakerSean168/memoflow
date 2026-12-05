@@ -14,14 +14,14 @@
  * （每个流的 AbortController、按发送方取消）与通道清理。
  *
  * The host (apps/desktop) is responsible for composition: it selects the
- * PowerSync adapters, builds the repository set, the canonical Mastra runtime,
+ * PowerSync adapters, builds the repository set, the canonical BYOA runtime,
  * evaluation report and host knowledge/analytics/product-mutation ports, calls
  * `createAIModule(...)`, and passes the resulting instance
  * in through `AIElectronModuleOptions`. This factory never reads `ctx.db`,
  * never constructs repositories/adapters, and never starts a runtime adapter.
  *
  * 宿主（apps/desktop）负责组合：选择 PowerSync 适配器、构建 repository set、
- * canonical Mastra runtime、evaluation report 与宿主 knowledge/analytics/
+ * canonical BYOA runtime、evaluation report 与宿主 knowledge/analytics/
  * product-mutation ports，调用 `createAIModule(...)`，再把组装结果通过
  * `AIElectronModuleOptions` 传入。本工厂不读取 `ctx.db`，不创建
  * repository/adapter，也不启动任何 runtime adapter。

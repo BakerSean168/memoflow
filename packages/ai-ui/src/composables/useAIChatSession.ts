@@ -29,7 +29,7 @@ export interface UseAIChatSessionOptions {
   getPermissionMode?: () => AIChatPermissionMode;
   getNativeModelOptions?: () => import('@memoflow/ai-contracts').LocalAgentModelOptions | undefined;
   getDefaultRuntimeChoice?: () => import('@memoflow/ai-contracts').AssistantRuntimeChoice;
-  /** Mastra-native authoritative history/stream/cancel client. */
+  /** BYOA-native authoritative history/stream/cancel client. */
   runtime: AssistantRuntimeClient;
   workspaceRuntime?: WorkflowRuntimeClient;
   /** Durable conversation/run usage projection. */

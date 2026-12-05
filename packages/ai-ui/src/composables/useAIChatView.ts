@@ -54,7 +54,7 @@ export interface UseAIChatViewOptions {
 }
 
 /**
- * Thin AI workspace projection over the canonical Mastra Assistant/Workflow clients.
+ * Thin AI workspace projection over the canonical BYOA Assistant/Workflow clients.
  * The UI owns presentation state only; runtime lifecycle stays server-owned.
  */
 export function useAIChatView(options: UseAIChatViewOptions) {

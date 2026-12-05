@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { KnowledgeDocumentIdSchema } from '../wire-projections';
 
 /**
- * Canonical product contract for the ADR-052-style `knowledge.capture` Mastra
+ * Canonical product contract for the ADR-052-style `knowledge.capture`
  * Workflow.
  *
  * Mirrors `goal.create` / `task.create` conventions: typed, deterministic, safe
- * to persist in Mastra snapshots and to project to HTTP/IPC clients. No
+ * to persist in BYOA run state and to project to HTTP/IPC clients. No
  * credentials, framework-private workflow state or raw repository provider data
  * belongs here, and the client schema rejects any client-supplied identityId.
  */
@@ -40,7 +40,7 @@ export const KnowledgeCaptureWorkflowInputSchema = KnowledgeCaptureClientInputSc
 export type KnowledgeCaptureWorkflowInput = z.infer<typeof KnowledgeCaptureWorkflowInputSchema>;
 
 /**
- * A single reviewed Markdown note, safe to persist in the Mastra snapshot and
+ * A single reviewed Markdown note, safe to persist in the BYOA run state and
  * to project to the UI for draft review. `path` is vault-relative (no absolute
  * local filesystem path is ever carried across the boundary — Protected
  * Business Invariant 4).

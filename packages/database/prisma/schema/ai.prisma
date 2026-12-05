@@ -162,7 +162,7 @@ model AiProviderConfig {
 
 /**
  * An Agent's identity/configuration is independent from model-service credential onboarding.
- * Web only persists Mastra; Desktop uses localOnly PowerSync for the same domain contract.
+ * Web persists product-owned Agent rows; Desktop uses localOnly PowerSync for the same domain contract.
  */
 model AiAgentInstance {
   id                 String    @id @default(uuid())
@@ -307,7 +307,7 @@ model AiAgentRegistryMigration {
   @@map("ai_agent_registry_migrations")
 }
 
-/// External lifecycle metadata. Mastra snapshots remain the workflow state authority.
+/// External lifecycle metadata. BYOA owns the workflow state authority.
 model AiAssistedWorkflow {
   id String @id
   identityId String @map("identity_id")

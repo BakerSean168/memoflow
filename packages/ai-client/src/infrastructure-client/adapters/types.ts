@@ -1,4 +1,4 @@
-/** Product-only AI client adapter contracts after the Mastra cutover. */
+/** Product-only AI client adapter contracts after the BYOA cutover. */
 
 import type { IResultHttpClient } from '@memoflow/http-client';
 import type { Result } from '@memoflow/transport-contracts/result';

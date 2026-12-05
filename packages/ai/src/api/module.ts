@@ -4,27 +4,27 @@
  *
  * This factory is host-composed: `apps/api` owns every ingredient via
  * `apps/api/src/runtime/compose-ai.ts`, which selects the Prisma repositories,
- * builds the Mastra runtime and host capability ports, and hands an
+ * builds the BYOA runtime and host capability ports, and hands an
  * already-assembled `AIModuleInstance` to `createAIApiModule({ instance })`.
  * This file never reads the database from the registration context, never reads
  * environment configuration, and never constructs repositories, service
  * adapters, or a package-level active instance.
  *
  * 本工厂由宿主组合：`apps/api` 通过 `apps/api/src/runtime/compose-ai.ts` 拥有全部
- * 原料——选择 Prisma repository、构建 Mastra runtime 与宿主能力 port，并把
+ * 原料——选择 Prisma repository、构建 BYOA runtime 与宿主能力 port，并把
  * 已装配好的 `AIModuleInstance` 交给 `createAIApiModule({ instance })`。本文件不从
  * 注册 context 读取数据库、不读取环境配置，也不构造 repository、service adapter
  * 或包级全局实例。
  *
- * AI-VNEXT-07: Mastra is the only runtime. Legacy Python AIService adapters,
+ * AI-VNEXT-07: BYOA is the only runtime. Legacy Python AIService adapters,
  * AgentHost runtime, goal-generation, agent-runtime, assistant-facade and
  * checkpoint controllers/routes are removed. The remaining surface is provider
- * config, conversations, open chat (Mastra-owned), knowledge and analytics.
+ * config, conversations, open chat (BYOA-owned), knowledge and analytics.
  *
- * AI-VNEXT-07：Mastra 是唯一 runtime。旧 Python AIService adapter、AgentHost
+ * AI-VNEXT-07：BYOA 是唯一 runtime。旧 Python AIService adapter、AgentHost
  * runtime、goal-generation、agent-runtime、assistant-facade 与 checkpoint
  * controller/route 已删除。剩余 surface 为 provider config、conversations、
- * open chat (Mastra 托管)、knowledge 与 analytics。
+ * open chat (BYOA 托管)、knowledge 与 analytics。
  *
  * Registration and lifecycle follow the shared feature-module pattern:
  * 1. Controllers wired to their proven application capability port.
@@ -87,12 +87,12 @@ type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
 
 /**
  * Create the transport-only AI API module definition from a host-assembled
- * `AIModuleInstance`. The host (`apps/api`) owns repository selection, Mastra
+ * `AIModuleInstance`. The host (`apps/api`) owns repository selection, BYOA
  * runtime construction, capability ports and all business composition; this
  * factory only wires controllers/routes and the shared lifecycle.
  *
  * 从宿主已经装配好的 `AIModuleInstance` 创建纯传输层 AI API 模块。repository 选择、
- * Mastra runtime 构建、能力 port 与业务组合均由 `apps/api` 负责；本工厂只负责
+ * BYOA runtime 构建、能力 port 与业务组合均由 `apps/api` 负责；本工厂只负责
  * controller/route 接线以及统一模块生命周期。
  *
  * @param options The already-assembled AI module instance supplied by the host. / 宿主提供的、已完成组合的 AI 模块实例选项。

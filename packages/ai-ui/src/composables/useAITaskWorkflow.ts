@@ -15,7 +15,7 @@ import {
 import type { TaskWorkflowStage, UseAITaskWorkflowOptions } from './types';
 import { useTaskNativeReviewCoordinator } from './useTaskNativeReviewCoordinator';
 
-/** Thin presentation projection for the durable task.create Mastra Workflow. */
+/** Thin presentation projection for the durable task.create BYOA Workflow. */
 export function useAITaskWorkflow(options: UseAITaskWorkflowOptions) {
   const { t, locale } = useI18n();
   const taskWorkflowRun = ref<Extract<AIWorkflowRunView, { kind: 'task.create' }> | null>(null);

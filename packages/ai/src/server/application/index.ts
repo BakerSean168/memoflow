@@ -12,14 +12,6 @@ export {
   createAIConversationPortableCapability,
 } from './ai-conversation-portability';
 export {
-  AIConversationMessagesPortableCapability,
-  createAIConversationMessagesPortableCapability,
-  deriveImportedMessageId,
-  type AiMessageArchive,
-  type AiMessageArchiveLoader,
-  type AIConversationMessagesPortabilityDependencies,
-} from './ai-conversation-messages-portability';
-export {
   ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
   createAssistantConversationExternalReadPort,
 } from './services/assistant-conversation-external-projection';

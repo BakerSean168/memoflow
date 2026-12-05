@@ -9,7 +9,7 @@ import type {
 /**
  * Owner-scoped message counts without loading message bodies.
  *
- * The transcript lives in Mastra storage, but a list page only needs the count
+ * The transcript is not held in product storage, but a list page only needs the count
  * so the projection can report `total`/`hasMore` without recalling every
  * conversation. Implementations must scope by `identityId` and ignore deleted
  * shells.

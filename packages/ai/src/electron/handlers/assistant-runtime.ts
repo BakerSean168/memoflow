@@ -172,8 +172,8 @@ export function registerWorkspaceHandlers(
 }
 
 /**
- * Canonical Mastra Assistant runtime and usage channels.
- * 规范 Mastra Assistant 运行时与用量通道。
+ * Canonical BYOA Assistant runtime and usage channels.
+ * 规范 BYOA Assistant 运行时与用量通道。
  */
 export function registerAssistantRuntimeHandlers(
   ctx: IElectronModuleContext,
@@ -184,7 +184,7 @@ export function registerAssistantRuntimeHandlers(
     ? new ConversationAttentionObserver(aiModule.conversationAttentionPort)
     : null;
 
-  // AI vNext canonical Mastra Assistant transport. The renderer sends only
+  // AI vNext canonical BYOA Assistant transport. The renderer sends only
   // a typed client command; authenticated identity is injected here. All
   // runtime events are validated against the shared contract before push.
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_START, async (event, dto) =>

@@ -1,2 +1,2 @@
-/** AI has no product-owned message entity after Mastra runtime authority cutover. */
+/** AI has no product-owned message entity after BYOA runtime authority cutover. */
 export {};

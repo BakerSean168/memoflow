@@ -684,16 +684,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "apps/api/src/runtime/message-export-composition.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/api/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "apps/api/vitest.config.ts"
-      ]
-    },
-    {
       "path": "apps/api/src/runtime/profile-import-capabilities.integration.test.ts",
       "primarySuite": "integration",
       "collectors": [
@@ -4194,16 +4184,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/application/ai-conversation-messages-portability.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4805,16 +4785,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/tokenize-keep-boundary.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/ai-profile-import.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -6485,16 +6455,6 @@
     },
     {
       "path": "packages/data-portability/src/server/infrastructure/prisma-profile-import-archive.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/data-portability/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/data-portability/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/data-portability/src/server/infrastructure/prisma-profile-import-message-archive.test.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/data-portability/vitest.config.ts"
@@ -13414,7 +13374,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 73
+      "fileCount": 72
     },
     {
       "id": "packages/account/vitest.config.ts",
@@ -13428,7 +13388,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 119
+      "fileCount": 117
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -13442,7 +13402,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 18
+      "fileCount": 17
     },
     {
       "id": "packages/goal/vitest.config.ts",
@@ -13894,7 +13854,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 73
+      "fileCount": 72
     },
     {
       "id": "apps/desktop/vitest.config.ts",
@@ -13978,7 +13938,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 119
+      "fileCount": 117
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14020,7 +13980,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 18
+      "fileCount": 17
     },
     {
       "id": "packages/database/vitest.config.ts",
@@ -14452,7 +14412,6 @@
       "apps/api/src/runtime/compose-schedule.spec.ts",
       "apps/api/src/runtime/compose-setting.spec.ts",
       "apps/api/src/runtime/compose-task.spec.ts",
-      "apps/api/src/runtime/message-export-composition.surface.spec.ts",
       "apps/api/src/scripts/database-startup-chain.test.ts",
       "apps/api/src/scripts/oauth-client-admin.spec.ts",
       "apps/api/src/shared/infrastructure/config/env.schema.spec.ts",
@@ -14515,7 +14474,6 @@
       "packages/ai/src/evals/eval-runner.spec.ts",
       "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts",
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
-      "packages/ai/src/server/application/ai-conversation-messages-portability.spec.ts",
       "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
       "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
@@ -14577,7 +14535,6 @@
       "packages/ai/src/server/infrastructure/adapters/provider-secret-vault.contract.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-web-research.adapter.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/tokenize-keep-boundary.surface.spec.ts",
-      "packages/ai/src/server/infrastructure/ai-profile-import.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible-model-catalog.gateway.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway.spec.ts",
       "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
@@ -14729,7 +14686,6 @@
       "packages/data-portability/src/server/infrastructure/__tests__/data-portability-module-partial-start.spec.ts",
       "packages/data-portability/src/server/infrastructure/data-portability.module.test.ts",
       "packages/data-portability/src/server/infrastructure/prisma-profile-import-archive.test.ts",
-      "packages/data-portability/src/server/infrastructure/prisma-profile-import-message-archive.test.ts",
       "packages/data-portability/src/server/infrastructure/prisma-profile-import.test.ts",
       "packages/data-portability/src/server/infrastructure/prisma-server-held-data-disclosure.source.test.ts",
       "packages/data-portability/src/server/transport/data-portability.controller.test.ts",
@@ -15048,7 +15004,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1244,
+    "unit": 1240,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,

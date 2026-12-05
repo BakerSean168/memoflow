@@ -327,7 +327,7 @@ export type EditableGoalKnowledge = GoalPlanKnowledge;
  *
  * `activeRunId` is a recoverable pointer, not a workflow projection. The
  * optional overlay contains only edits the user has made locally and not yet
- * accepted by the authoritative Mastra Workflow. Runtime status, suspension,
+ * accepted by the authoritative BYOA Workflow. Runtime status, suspension,
  * result, and draft state deliberately do not belong here.
  */
 export type PersistedWorkflowEditorOverlay =
@@ -335,7 +335,7 @@ export type PersistedWorkflowEditorOverlay =
       kind: 'goal.create';
       phase: 'clarification';
       runId: string;
-      /** Mastra run updatedAt for a clarification suspension. */
+      /** BYOA run updatedAt for a clarification suspension. */
       revision: number;
       answers: string[];
     }

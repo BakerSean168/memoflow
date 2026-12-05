@@ -216,7 +216,6 @@ export default {
     accent: 'Accent color',
     assignedIdHint: 'This Agent receives a stable ID when saved; credential setup is optional.',
     identityError: 'Enter a name and a unique valid instance ID.',
-    mastraConfigHint: 'Select a model API service for Mastra.',
     saveBeforeConfigHint:
       'Save this Agent now. API keys and model services can be configured later in the right panel.',
     savedInstance: 'Agent instance saved',
@@ -239,8 +238,6 @@ export default {
     discoveredModels: 'Discovered {count} models · inference not tested',
     builtinDetail: 'The built-in Agent uses a verified model API service connection.',
     configure: 'Configure model service',
-    serviceTitle: 'Mastra model API service',
-    serviceDescription: 'Choose the model service used by the built-in Mastra Agent.',
     serviceLabel: 'model API service',
   },
   title: 'App Settings',

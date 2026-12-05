@@ -15,16 +15,16 @@ const now = Date.now();
 
 const models: ChatModelOption[] = [
   {
-    key: 'agent:mastra-main::provider-demo-1::claude-sonnet-4.5',
-    agentInstanceId: 'mastra-main',
+    key: 'agent:codex-main::provider-demo-1::claude-sonnet-4.5',
+    agentInstanceId: 'codex-main',
     providerId: 'provider-demo-1',
     providerName: 'Anthropic',
     modelId: 'claude-sonnet-4.5',
     modelName: 'Claude Sonnet 4.5',
   },
   {
-    key: 'agent:mastra-main::provider-demo-1::claude-haiku-4.5',
-    agentInstanceId: 'mastra-main',
+    key: 'agent:codex-main::provider-demo-1::claude-haiku-4.5',
+    agentInstanceId: 'codex-main',
     providerId: 'provider-demo-1',
     providerName: 'Anthropic',
     modelId: 'claude-haiku-4.5',

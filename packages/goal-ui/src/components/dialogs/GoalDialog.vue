@@ -865,7 +865,7 @@ async function checkCheckpoint(
       restoredWorkflowRunId.value === record.workflowRunId &&
       controlOwnerId.value === null
     ) {
-      // Local Agent ownership is renderer-local, not a resumable Mastra run.
+      // Local Agent ownership is renderer-local, not a resumable BYOA run.
       // Any submit_pending receipt has already been checked above. A missing
       // receipt stays pending with its original ID/payload for explicit retry.
       if (await checkpoint.detachTransientWorkflow(record.workflowRunId)) {

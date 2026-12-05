@@ -9,7 +9,7 @@ import {
 /**
  * MemoFlow AI vNext cross-boundary contracts.
  *
- * These schemas intentionally do not expose Mastra private event/snapshot types.
+ * These schemas intentionally do not expose BYOA private event/snapshot types.
  * The host owns authentication and injects identity from ExecutionContext; any
  * client payload that attempts to smuggle identityId is rejected.
  */
@@ -294,7 +294,7 @@ export const AssistantRuntimeClientCommandSchema = z
         surface: AIRuntimeSurfaceSchema,
         providerId: z.string().min(1).optional(),
         modelId: z.string().min(1).optional(),
-        /** Stable Mastra instance chosen in the composer (never API vendor ID). */
+        /** Stable BYOA instance chosen in the composer (never API vendor ID). */
         agentInstanceId: AgentInstanceSlugSchema.optional(),
         permissionMode: AIChatPermissionModeSchema.optional(),
         conversationBusinessPreset: PermissionPresetSchema.optional(),

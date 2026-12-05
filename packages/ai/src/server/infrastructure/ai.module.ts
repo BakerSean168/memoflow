@@ -14,16 +14,16 @@
  * AI 模块遵循真实业务 owner 组合模式：每个模块一个组合根，
  * 仅使用构造器注入，不使用隐藏的服务定位器。
  *
- * AI-VNEXT-07: Mastra is the ONLY runtime. The legacy Python AIService,
+ * AI-VNEXT-07: BYOA is the ONLY runtime. The legacy Python AIService,
  * DirectTurn, LangGraph bridge and AgentHost runtime selection are removed.
  * The module assembles provider/conversation/knowledge services directly from
- * canonical use cases and owns the Mastra runtime lifecycle. Legacy AgentRun /
+ * canonical use cases and owns the BYOA runtime lifecycle. Legacy AgentRun /
  * AssistantFacade / checkpoint application methods fail closed with
  * SERVICE_UNAVAILABLE — they are never backed by a second runtime.
  *
- * AI-VNEXT-07：Mastra 是唯一 runtime。旧 Python AIService / DirectTurn /
+ * AI-VNEXT-07：BYOA 是唯一 runtime。旧 Python AIService / DirectTurn /
  * LangGraph bridge / AgentHost runtime 选择已删除。模块直接从规范 use case
- * 组装 provider/conversation/knowledge 服务，并托管 Mastra runtime 生命周期。
+ * 组装 provider/conversation/knowledge 服务，并托管 BYOA runtime 生命周期。
  * 旧 AgentRun / AssistantFacade / checkpoint 应用方法以 SERVICE_UNAVAILABLE
  * fail closed——绝不回退到第二个 runtime。
  *
@@ -135,12 +135,12 @@ const logger = createLogger('AIModule');
  *
  * AI-VNEXT-07: legacy service ports (chat execution, goal planning, knowledge
  * ingestion/note generation, analytics query, agent runtime, checkpoints) are
- * removed — Mastra is the only runtime and the module no longer composes
+ * removed — BYOA is the only runtime and the module no longer composes
  * Python AIService adapters.
  *
  * AI-VNEXT-07：旧服务 ports（chat execution、goal planning、knowledge
  * ingestion/note generation、analytics query、agent runtime、checkpoint）已删除——
- * Mastra 是唯一 runtime，模块不再组装 Python AIService adapter。
+ * BYOA 是唯一 runtime，模块不再组装 Python AIService adapter。
  *
  * Refactor rule for other modules:
  * - only put ports or runtime contributions here
@@ -168,7 +168,7 @@ export interface AIModuleDependencies {
   readonly providerOnboardingCommitPort?: IAIProviderOnboardingCommitPort;
 
   readonly localAgentRuntime?: LocalAgentRuntime;
-  /** Host-selected external Agent title execution; never falls back to Mastra. */
+  /** Host-selected external Agent title execution; never falls back to a built-in runtime. */
   readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
   /**
    * Canonical workflow runtime seam. The BYOA-only product composes no
@@ -284,10 +284,10 @@ export interface AIEvaluationReportService {
  *
  * AI-VNEXT-07: `chatServices`, `goalGenerationService`, `agentRuntimeService`
  * and the checkpoint surface are removed — open chat and workflows are owned by
- * the Mastra runtime.
+ * the BYOA runtime.
  *
  * AI-VNEXT-07：`chatServices`、`goalGenerationService`、`agentRuntimeService`
- * 与 checkpoint surface 已删除——open chat 与 workflow 由 Mastra runtime 承载。
+ * 与 checkpoint surface 已删除——open chat 与 workflow 由 BYOA runtime 承载。
  */
 export interface AIModuleServices {
   readonly providerServices: AIProviderServices;
@@ -312,7 +312,7 @@ export interface AIModuleServices {
  *
  * AI-VNEXT-07: `turnEngine`, `readonlyTurnEngine`, `workflowAdapter`,
  * `proposalKernel`, `capabilityResolver`, `modelGateway` and `assistantFacade`
- * are removed — Mastra is the only runtime.
+ * are removed — BYOA is the only runtime.
  */
 export interface AIModuleInstance {
   readonly agentRegistry?: AgentInstanceRegistry | null;
@@ -711,11 +711,11 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
  * 规范化的 AI 模块主组合根。
  *
  * AI-VNEXT-07: services are assembled directly from canonical use cases; the
- * Mastra runtime is the only runtime. Legacy dual-runtime selection and
+ * BYOA runtime is the only runtime. Legacy dual-runtime selection and
  * AgentHost lifecycle objects are gone. Legacy AgentRun / AssistantFacade /
  * checkpoint application methods fail closed.
  *
- * AI-VNEXT-07：服务直接从规范 use case 组装；Mastra runtime 是唯一 runtime。
+ * AI-VNEXT-07：服务直接从规范 use case 组装；BYOA runtime 是唯一 runtime。
  * 旧双 runtime 选择与 AgentHost lifecycle 对象已删除。旧 AgentRun /
  * AssistantFacade / checkpoint 应用方法 fail closed。
  */

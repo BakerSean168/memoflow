@@ -4,7 +4,7 @@ import { AttentionEventsPostgres } from './adapters/prisma/attention-events.post
  * AI Module — Prisma persistence ingredients for the API lane.
  *
  * AI-VNEXT-07 keeps only product-owned persistence. AgentRun/LangGraph
- * checkpoint stores are retired because Mastra owns runtime execution state.
+ * checkpoint stores are retired because BYOA owns runtime execution state.
  */
 
 import type { PrismaClient } from '@memoflow/database';

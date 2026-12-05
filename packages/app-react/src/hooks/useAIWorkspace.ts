@@ -59,7 +59,7 @@ function withRuntimeHistory(
   return { ...shell, messages: history.messages.map(toWorkspaceMessage) };
 }
 
-/** Mobile projection of the canonical Mastra Assistant runtime. */
+/** Mobile projection of the canonical BYOA Assistant runtime. */
 export function useAIWorkspace() {
   const { aiClient, aiAssistantRuntime: runtime } = useAppClientRegistry();
   const { isRemoteAuthenticated } = useAppSession();

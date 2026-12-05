@@ -10,7 +10,7 @@ import {
 import type { KnowledgeCaptureWorkflowStage, UseAIKnowledgeCaptureOptions } from './types';
 
 /**
- * Projection for the durable knowledge.capture Mastra Workflow.
+ * Projection for the durable knowledge.capture BYOA Workflow.
  *
  * #1097 retired the draft-review dialogue: once the planner produces a draft it
  * is written directly to the owner-selected local Vault. This composable only

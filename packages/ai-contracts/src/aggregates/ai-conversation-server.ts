@@ -1,4 +1,4 @@
-/** Product-owned AI conversation shell. Message history is Mastra-owned. */
+/** Product-owned AI conversation shell. Message history is BYOA-owned. */
 
 import type { IdentityId, TransferDate } from '@memoflow/shared-primitives';
 import type { AiConversationId } from '../ids';

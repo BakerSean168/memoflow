@@ -16,8 +16,8 @@ import { toAITransportFailure } from '../../server/transport';
 import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
 
 /**
- * Canonical Mastra workflow channels.
- * 规范 Mastra workflow 通道。
+ * Canonical BYOA workflow channels.
+ * 规范 BYOA workflow 通道。
  */
 export function registerWorkflowHandlers(
   ctx: IElectronModuleContext,
@@ -25,7 +25,7 @@ export function registerWorkflowHandlers(
 ): void {
   const { instance: aiModule, installed } = deps;
 
-  // AI vNext canonical Workflow request/response transport. Mastra owns
+  // AI vNext canonical Workflow request/response transport. BYOA owns
   // workflow execution/snapshots; MemoFlow owns authenticated product mutations.
   ipcMain.handle(AIChannels.RUNTIME_WORKFLOW_START, async (_, request) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
