@@ -70,9 +70,11 @@ function memoryDb(rows: Array<{ id: string; metadata: string }> = []) {
 }
 
 const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
+const knowledgeSpaceId = 'KnowledgeSpaceId_550e8400-e29b-41d4-a716-446655440091';
+const knowledgeDocumentId = 'kdoc_550e8400-e29b-41d4-a716-446655440090';
 const note = {
   relativePath: 'training.md',
-  knowledgeDocumentId: null,
+  knowledgeDocumentId,
   excerpt: '',
   contentHash: 'abc',
   aliases: [],
@@ -98,7 +100,10 @@ describe('plugin composition and capability proxy skeleton', () => {
       tools: new PluginToolRegistry(),
       capabilitySources: {
         goals: { getGoal: async () => goal as never },
-        knowledge: { readNote: async () => note as never },
+        knowledge: {
+          readNote: async () => note as never,
+          getBinding: async () => ({ binding: { knowledgeSpaceId } }) as never,
+        },
       },
     });
     expect(composed.module.name).toBe('plugins');
@@ -121,7 +126,12 @@ describe('plugin composition and capability proxy skeleton', () => {
     ).resolves.toMatchObject({ name: 'Train' });
     await expect(
       capabilities.require('memoflow.knowledge.read:selected')({ relativePath: 'training.md' }),
-    ).resolves.toMatchObject({ contentMarkdown: '# Training' });
+    ).resolves.toMatchObject({
+      contentMarkdown: '# Training',
+      // Acceptance ①: the consumer can cite the complete ref plus the source path.
+      documentRef: { knowledgeSpaceId, documentId: knowledgeDocumentId },
+      relativePath: 'training.md',
+    });
 
     const handle = capabilities.require('memoflow.task.propose');
     record.generation++;

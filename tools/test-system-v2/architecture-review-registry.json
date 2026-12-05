@@ -529,7 +529,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "ddbfb110df973877a387edaec5f1d16af79e8626abda04393da6e8f1dc4b438b"
+      "sourceSha256": "8e3667c2c749f2a78ac3ae6044045e5712873b92df5fcd5bc8a2796ce3e1da3a"
     },
     {
       "path": "packages/cloud-auth/src/index.spec.ts",
