@@ -2,9 +2,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipcMain } from 'electron';
 import { RelationChannels } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import { GoalKnowledgeService } from '@memoflow/relation';
+import {
+  GoalKnowledgeService,
+  KnowledgeSubjectLinkService,
+  RelationService,
+  type RelationRepository,
+} from '@memoflow/relation';
+import {
+  subjectFromStorage,
+  subjectStorageId,
+  type RelationDTO,
+  type RelationType,
+  type SubjectRef,
+  type SubjectType,
+} from '@memoflow/relation-contracts';
 import { LocalVaultRuntime, LocalVaultRuntimeError } from '@memoflow/repository/electron';
 import { createGoalKnowledgeElectronModule } from './relation.electron-module';
+import { LocalVaultKnowledgeDocumentRefResolver } from './local-vault-knowledge-document-ref.resolver';
+import { createKnowledgeCapabilityFacade } from '../../plugins/knowledge-capability-facade';
 import {
   BindGoalKnowledgeNoteError,
   BindGoalKnowledgeNoteService,
@@ -432,6 +447,269 @@ describe('binding a discovered Vault note end to end', () => {
         } as never),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(rows).toHaveLength(2);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * In-memory Relation adapter that still round-trips through the real
+ * `subjectStorageId`/`subjectFromStorage` codec, so external identities are
+ * persisted and parsed exactly as the production adapters do.
+ */
+function memoryRelationRepository() {
+  type Row = {
+    id: string;
+    identityId: string;
+    subjectType: string;
+    subjectId: string;
+    relationType: RelationType;
+    objectType: string;
+    objectId: string;
+    createdAt: number;
+  };
+  const rows: Row[] = [];
+  const key = (row: Omit<Row, 'id' | 'createdAt'>) =>
+    [
+      row.identityId,
+      row.subjectType,
+      row.subjectId,
+      row.relationType,
+      row.objectType,
+      row.objectId,
+    ].join('\u0000');
+  const toDTO = (row: Row): RelationDTO => ({
+    id: row.id,
+    subject: subjectFromStorage(row.subjectType, row.subjectId),
+    relationType: row.relationType,
+    object: subjectFromStorage(row.objectType, row.objectId),
+    createdAt: row.createdAt,
+  });
+  const column = (subject: SubjectRef) => ({
+    type: subject.type as SubjectType,
+    id: subjectStorageId(subject),
+  });
+  const matches = (row: Row, subject: SubjectRef) => {
+    const { type, id } = column(subject);
+    return row.subjectType === type && row.subjectId === id;
+  };
+  const repository: RelationRepository = {
+    async add(input) {
+      const subject = column(input.subject);
+      const object = column(input.object);
+      const candidate = {
+        identityId: input.identityId,
+        subjectType: subject.type,
+        subjectId: subject.id,
+        relationType: input.relationType,
+        objectType: object.type,
+        objectId: object.id,
+      };
+      const existing = rows.find((row) => key(row) === key(candidate));
+      if (existing) return toDTO(existing);
+      const row: Row = { id: `rel-${rows.length + 1}`, createdAt: 1, ...candidate };
+      rows.push(row);
+      return toDTO(row);
+    },
+    async deleteById(identityId, relationId) {
+      const index = rows.findIndex((row) => row.identityId === identityId && row.id === relationId);
+      if (index < 0) return false;
+      rows.splice(index, 1);
+      return true;
+    },
+    async deleteExact(input) {
+      const target = key({
+        identityId: input.identityId,
+        subjectType: input.subject.type,
+        subjectId: subjectStorageId(input.subject),
+        relationType: input.relationType,
+        objectType: input.object.type,
+        objectId: subjectStorageId(input.object),
+      });
+      const index = rows.findIndex((row) => key(row) === target);
+      if (index < 0) return false;
+      rows.splice(index, 1);
+      return true;
+    },
+    async deleteAllForEntity(identityId, entity) {
+      const before = rows.length;
+      for (let index = rows.length - 1; index >= 0; index--) {
+        const row = rows[index]!;
+        if (row.identityId === identityId && matches(row, entity)) rows.splice(index, 1);
+      }
+      return before - rows.length;
+    },
+    async findBySubject(identityId, subject) {
+      return rows
+        .filter((row) => row.identityId === identityId && matches(row, subject))
+        .map(toDTO);
+    },
+    async findPageBySubject(query) {
+      const filtered = rows.filter(
+        (row) =>
+          row.identityId === query.identityId &&
+          matches(row, query.subject) &&
+          (!query.relationType || row.relationType === query.relationType) &&
+          (!query.objectType || row.objectType === query.objectType),
+      );
+      return {
+        items: filtered.slice(query.offset, query.offset + query.limit).map(toDTO),
+        total: filtered.length,
+        limit: query.limit,
+        offset: query.offset,
+      };
+    },
+    async findByObject(identityId, object) {
+      const { type, id } = column(object);
+      return rows
+        .filter(
+          (row) =>
+            row.identityId === identityId && row.objectType === type && row.objectId === id,
+        )
+        .map(toDTO);
+    },
+  };
+  return { repository, rows };
+}
+
+const LINKED_GOAL_ID = LINK.goalId;
+
+describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
+  it('resolves both directions, keeps a deleted Goal as a tombstone and matches the IPC surface', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+
+    const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'memoflow-goal-knowledge-'));
+    try {
+      const vault = path.join(root, 'Vault');
+      await fs.promises.mkdir(vault, { recursive: true });
+      const runtime = new LocalVaultRuntime({
+        bindingFilePath: path.join(root, 'profile/binding.json'),
+        writeLedgerFilePath: path.join(root, 'profile/ledger.json'),
+        localProfileId: 'p_links',
+        platform: {
+          selectDirectory: async () => vault,
+          openExternal: async () => undefined,
+        },
+        now: () => 1,
+      });
+      await runtime.selectVault();
+
+      // S4 slice 1 carrier: a report saved through the Knowledge capability.
+      const report = await createKnowledgeCapabilityFacade(runtime, new Set()).saveReport({
+        requestId: 'report-1',
+        title: 'Weekly review',
+        contentMarkdown: '# Weekly review\n\n- one\n',
+      });
+      expect(
+        await fs.promises.readFile(path.join(vault, 'notes/Weekly review.md'), 'utf8'),
+      ).toContain('# Weekly review');
+
+      const { repository } = memoryRelationRepository();
+      const knowledgeResolver = new LocalVaultKnowledgeDocumentRefResolver(runtime);
+      const goalLinks = new GoalKnowledgeService(repository, knowledgeResolver);
+      await goalLinks.link('identity-1', {
+        goalId: LINKED_GOAL_ID,
+        knowledgeDocument: report,
+      } as never);
+
+      // Goal → Knowledge: the durable edge resolves to the current note.
+      const forGoal = await goalLinks.listForGoal('identity-1', {
+        goalId: LINKED_GOAL_ID,
+      } as never);
+      expect(forGoal).toHaveLength(1);
+      expect(forGoal[0]!.knowledgeDocument.documentId).toBe(report.documentId);
+      expect(forGoal[0]!.knowledgeDocument.knowledgeSpaceId).toBe(report.knowledgeSpaceId);
+
+      // External plugin object → the same report note, through the real relation service.
+      const external: SubjectRef = {
+        type: 'external',
+        pluginId: 'bodysense.body',
+        datasetId: 'bodysense.body',
+        objectType: 'report',
+        objectId: 'report-1',
+      };
+      await new RelationService(repository).add('identity-1', {
+        subject: external,
+        relationType: 'related',
+        object: { type: 'note', id: report.documentId },
+      });
+
+      const goals = new Map<string, { title: string }>([[LINKED_GOAL_ID, { title: 'Ship S4' }]]);
+      const subjects = new KnowledgeSubjectLinkService(repository, knowledgeResolver, {
+        resolve: async (_identityId, goalId) => goals.get(String(goalId)) ?? null,
+      });
+
+      // Knowledge → Goal and Knowledge → external, from one note-side read.
+      const links = await subjects.listForKnowledge('identity-1', {
+        knowledgeDocument: report,
+      });
+      expect(links).toHaveLength(2);
+      expect(links).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            subject: { type: 'goal', id: LINKED_GOAL_ID },
+            state: 'resolved',
+            title: 'Ship S4',
+            reason: null,
+          }),
+          expect.objectContaining({
+            subject: external,
+            state: 'resolved',
+            title: 'bodysense.body/report/report-1',
+            reason: null,
+          }),
+        ]),
+      );
+      expect(new Set(links.map((link) => link.relationId)).size).toBe(2);
+
+      // The capability surface returns exactly what the internal port returned.
+      const module = createGoalKnowledgeElectronModule({
+        service: goalLinks,
+        listKnowledgeSubjectLinks: (identityId, request) =>
+          subjects.listForKnowledge(identityId, request),
+      });
+      module.register({
+        db: {} as never,
+        auth: { requireRequestContext: vi.fn().mockResolvedValue({ identityId: 'identity-1' }) },
+      });
+      const viaIpc = await handlers.get(RelationChannels.GOAL_KNOWLEDGE_SUBJECTS)?.(
+        {},
+        { knowledgeDocument: report },
+      );
+      expect(viaIpc).toEqual(ok(links));
+
+      // A Goal that can no longer be read keeps its edge and original reference.
+      goals.clear();
+      const afterDelete = await subjects.listForKnowledge('identity-1', {
+        knowledgeDocument: report,
+      });
+      expect(afterDelete).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            relationId: links.find((link) => link.subject.type === 'goal')!.relationId,
+            subject: { type: 'goal', id: LINKED_GOAL_ID },
+            state: 'missing',
+            title: null,
+            reason: 'goal-not-found',
+          }),
+          expect.objectContaining({ subject: external, state: 'resolved' }),
+        ]),
+      );
+      expect(
+        await handlers.get(RelationChannels.GOAL_KNOWLEDGE_SUBJECTS)?.(
+          {},
+          { knowledgeDocument: report },
+        ),
+      ).toEqual(ok(afterDelete));
+
+      // A note deleted from the Vault is not silently recreated; the read is empty.
+      await fs.promises.rm(path.join(vault, 'notes/Weekly review.md'));
+      expect(
+        await subjects.listForKnowledge('identity-1', { knowledgeDocument: report }),
+      ).toEqual([]);
     } finally {
       await fs.promises.rm(root, { recursive: true, force: true });
     }

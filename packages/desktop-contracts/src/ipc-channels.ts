@@ -34,6 +34,7 @@ export const RelationChannels = {
   GOAL_KNOWLEDGE_UNLINK: 'relation:goal-knowledge:unlink',
   GOAL_KNOWLEDGE_LIST: 'relation:goal-knowledge:list',
   GOAL_KNOWLEDGE_REVERSE_LIST: 'relation:goal-knowledge:reverse-list',
+  GOAL_KNOWLEDGE_SUBJECTS: 'relation:goal-knowledge:subjects',
   GOAL_KNOWLEDGE_BIND: 'relation:goal-knowledge:bind',
 } as const;
 

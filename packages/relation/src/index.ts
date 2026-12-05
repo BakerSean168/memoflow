@@ -10,6 +10,10 @@ export {
   GoalKnowledgeService,
   type KnowledgeDocumentRefResolver,
 } from './application/goal-knowledge-service';
+export {
+  KnowledgeSubjectLinkService,
+  type KnowledgeGoalLabelPort,
+} from './application/knowledge-subject-link-service';
 export { TaskKnowledgeService } from './application/task-knowledge-service';
 export type { TaskKnowledgeEdgeListReq, TaskKnowledgeEdgePage } from '@memoflow/relation-contracts';
 export { PrismaRelationRepository } from './infrastructure/prisma/prisma-relation.repository';

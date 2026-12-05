@@ -12,6 +12,8 @@ import {
   GoalsForKnowledgeReqSchema,
   type BindGoalKnowledgeNoteReq,
   type BindGoalKnowledgeNoteRes,
+  type GoalsForKnowledgeReq,
+  type KnowledgeSubjectLink,
 } from '@memoflow/relation-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { GoalKnowledgeService } from '@memoflow/relation';
@@ -28,6 +30,11 @@ export interface GoalKnowledgeElectronModuleOptions {
     identityId: string,
     request: BindGoalKnowledgeNoteReq,
   ) => Promise<BindGoalKnowledgeNoteRes>;
+  /** Desktop-only note-side link read; joins Goal and external plugin subjects. */
+  readonly listKnowledgeSubjectLinks?: (
+    identityId: string,
+    request: GoalsForKnowledgeReq,
+  ) => Promise<KnowledgeSubjectLink[]>;
 }
 
 export function createGoalKnowledgeElectronModule(
@@ -78,6 +85,22 @@ export function createGoalKnowledgeElectronModule(
           return ok(await options.service.listGoalsForKnowledge(identityId, parsed.data));
         }),
       );
+      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_SUBJECTS, (_event, request: unknown) =>
+        withAuthenticatedIdentity(context, async (identityId) => {
+          const parsed = GoalsForKnowledgeReqSchema.safeParse(request);
+          if (!parsed.success)
+            return fail({
+              code: 'VALIDATION_ERROR',
+              message: 'Invalid Knowledge document reference',
+            });
+          if (!options.listKnowledgeSubjectLinks)
+            return fail({
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'Knowledge note links require the Desktop Local Vault',
+            });
+          return ok(await options.listKnowledgeSubjectLinks(identityId, parsed.data));
+        }),
+      );
       ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_BIND, (_event, request: unknown) =>
         withAuthenticatedIdentity(context, async (identityId) => {
           const parsed = BindGoalKnowledgeNoteReqSchema.safeParse(request);
@@ -115,6 +138,7 @@ export function createGoalKnowledgeElectronModule(
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_UNLINK);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_LIST);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST);
+      ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_SUBJECTS);
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_BIND);
     },
   };
