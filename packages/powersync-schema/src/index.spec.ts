@@ -29,6 +29,15 @@ describe('PowerSyncAppSchema', () => {
       expect(table?.columns.find((column) => column.name === 'identity_id')?.type).toBe('TEXT');
     }
   });
+  it('keeps the local Account row out of the sync upload surface', () => {
+    // The Account row is device-local truth (absent from sync rules). A synced
+    // declaration queued the bootstrap account write as local data, which the
+    // SDK then refused to reconcile, blocking the first user_data checkpoint.
+    const table = PowerSyncAppSchema.tables.find((candidate) => candidate.name === 'accounts');
+    expect(table).toBeDefined();
+    expect(table?.localOnly).toBe(true);
+  });
+
   it('syncs Notification events without exposing desktop materialization or delivery receipts', () => {
     expect(PowerSyncAppSchema.props.notification_sync_events.localOnly).toBe(false);
     for (const table of [

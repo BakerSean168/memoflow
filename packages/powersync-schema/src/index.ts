@@ -24,13 +24,20 @@ import { column, Schema, Table } from '@powersync/common';
 // Account
 // ──────────────────────────────────────────────
 
-const accounts = new Table({
-  status: column.text,
-  profile: column.text, // JSON
-  created_at: column.text, // DateTime
-  updated_at: column.text, // DateTime
-  closed_at: column.text, // DateTime
-});
+// The Account row is this device's local identity truth: sync rules never
+// stream it, and cloud profile delivery goes through account_profile_sync_*.
+// Declaring it local-only keeps the bootstrap row out of the upload queue, so
+// it cannot pin the first user_data checkpoint as un-applied local data.
+const accounts = new Table(
+  {
+    status: column.text,
+    profile: column.text, // JSON
+    created_at: column.text, // DateTime
+    updated_at: column.text, // DateTime
+    closed_at: column.text, // DateTime
+  },
+  { localOnly: true },
+);
 
 /**
  * Coalesced local intent for projecting the registered Profile display data
