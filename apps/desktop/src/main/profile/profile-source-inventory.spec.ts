@@ -56,7 +56,9 @@ it('ignores a retired transcript sidecar without reading, blocking, or changing 
       readProfileSqliteSnapshot(filename, (db) => inspectProfileSource(db, dir));
     const before = await inspect();
     expect(before.blockers).toEqual([]);
-    sidecar.prepare('INSERT INTO messages VALUES (?, ?)').run('one', Buffer.from('private message'));
+    sidecar
+      .prepare('INSERT INTO messages VALUES (?, ?)')
+      .run('one', Buffer.from('private message'));
     const after = await inspect();
     expect(after.blockers).toEqual([]);
     expect(after.digest).toBe(before.digest);

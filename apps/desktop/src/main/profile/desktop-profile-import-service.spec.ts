@@ -486,9 +486,9 @@ it('treats a legacy transcript sidecar as ordinary ignored data during prepare',
       INSERT INTO mastra_messages VALUES ('local-message','old-thread');
     `);
     const prepared = await f.service().prepare(input);
-    expect(
-      prepared.blockers.some((blocker) => blocker.field.startsWith('storage/mastra.db')),
-    ).toBe(false);
+    expect(prepared.blockers.some((blocker) => blocker.field.startsWith('storage/mastra.db'))).toBe(
+      false,
+    );
     expect(f.http).not.toHaveBeenCalled();
     expect(f.remove).not.toHaveBeenCalled();
   } finally {

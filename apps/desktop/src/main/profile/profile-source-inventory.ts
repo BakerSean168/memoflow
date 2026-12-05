@@ -89,10 +89,7 @@ const retiredSidecarFiles = new Set([
   'storage/mastra.db-shm',
 ]);
 
-export async function inspectProfileSource(
-  db: IElectronDatabase,
-  profileDir: string,
-) {
+export async function inspectProfileSource(db: IElectronDatabase, profileDir: string) {
   const blockers: ProfileImportBlocker[] = [];
   const proof: { name: string; digest: string }[] = [];
   const block = (field: string, reason: ProfileImportBlocker['reason'] = 'unsupported_user_data') =>

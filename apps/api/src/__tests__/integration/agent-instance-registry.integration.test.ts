@@ -58,7 +58,9 @@ beforeAll(async () => {
   );
   // The historical Web constraint only admitted the retired driver. The
   // current fixture stores owner-scoped external Agent identities instead.
-  await sql.query('ALTER TABLE ai_agent_instances DROP CONSTRAINT IF EXISTS ai_agent_instances_web_driver_check');
+  await sql.query(
+    'ALTER TABLE ai_agent_instances DROP CONSTRAINT IF EXISTS ai_agent_instances_web_driver_check',
+  );
   await sql.query(`
     INSERT INTO ai_agent_instances (id, identity_id, instance_id, driver, name, accent_color, enabled, revision)
     VALUES ('instance-owner', 'owner', 'codex-work', 'codex', 'Archived', '#6469da', TRUE, 3),
