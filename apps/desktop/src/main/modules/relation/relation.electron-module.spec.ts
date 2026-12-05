@@ -665,6 +665,16 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
       );
       expect(new Set(links.map((link) => link.relationId)).size).toBe(2);
 
+      // The Goal slice of the new read agrees with the pre-existing reverse port.
+      const legacy = await goalLinks.listGoalsForKnowledge('identity-1', {
+        knowledgeDocument: report,
+      } as never);
+      const goalLink = links.find((link) => link.subject.type === 'goal')!;
+      expect(legacy).toHaveLength(1);
+      expect(goalLink.relationId).toBe(legacy[0]!.relationId);
+      expect(goalLink.knowledgeDocument).toEqual(legacy[0]!.knowledgeDocument);
+      expect(goalLink.subject).toEqual({ type: 'goal', id: legacy[0]!.goalId });
+
       // The capability surface returns exactly what the internal port returned.
       const module = createGoalKnowledgeElectronModule({
         service: goalLinks,
