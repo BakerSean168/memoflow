@@ -20,7 +20,8 @@ describe('legacy local Account migration', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-legacy-account-'));
     const file = path.join(root, 'powersync.sqlite');
     const db = new Database(file);
-    for (const table of tables) db.exec(`CREATE TABLE "${table}"(id TEXT PRIMARY KEY NOT NULL, data TEXT)`);
+    for (const table of tables)
+      db.exec(`CREATE TABLE "${table}"(id TEXT PRIMARY KEY NOT NULL, data TEXT)`);
     db.prepare('INSERT INTO "ps_data__accounts" (id, data) VALUES (?, ?)').run(
       'identity-1',
       JSON.stringify({ status: 'Active', profile: '{"nickname":"Kept"}' }),
