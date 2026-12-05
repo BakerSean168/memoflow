@@ -17,6 +17,7 @@ import {
   type SubjectType,
 } from '@memoflow/relation-contracts';
 import { LocalVaultRuntime, LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import { createGoalKnowledgeHttpClient } from '@memoflow/relation/client';
 import { createGoalKnowledgeElectronModule } from './relation.electron-module';
 import { LocalVaultKnowledgeDocumentRefResolver } from './local-vault-knowledge-document-ref.resolver';
 import { createKnowledgeCapabilityFacade } from '../../plugins/knowledge-capability-facade';
@@ -602,9 +603,38 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
         title: 'Weekly review',
         contentMarkdown: '# Weekly review\n\n- one\n',
       });
-      expect(
-        await fs.promises.readFile(path.join(vault, 'notes/Weekly review.md'), 'utf8'),
-      ).toContain('# Weekly review');
+      const reportPath = 'notes/Weekly review.md';
+      expect(await fs.promises.readFile(path.join(vault, reportPath), 'utf8')).toContain(
+        '# Weekly review',
+      );
+
+      // Acceptance ③: the file tree lists the saved note immediately (no index lag).
+      const tree = await runtime.listKnowledgeNotes({ limit: 100 });
+      expect(tree.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            relativePath: reportPath,
+            documentId: report.documentId,
+          }),
+        ]),
+      );
+
+      // Acceptance ①: a consumer reads the selected note through the capability and
+      // gets the complete documentRef plus the source path it cites.
+      const reader = createKnowledgeCapabilityFacade(runtime, new Set([reportPath]));
+      const read = await reader.readSelected({ relativePath: reportPath });
+      expect(read.documentRef).toEqual(report);
+      expect(read.relativePath).toBe(reportPath);
+      expect(read.contentMarkdown).toContain('# Weekly review');
+
+      // Web boundary: the note-side relation read is unavailable, never an empty success.
+      const web = createGoalKnowledgeHttpClient({} as never);
+      await expect(
+        web.listKnowledgeSubjectLinks({ knowledgeDocument: report }),
+      ).resolves.toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
+      await expect(
+        web.bindGoalKnowledgeNote({ relativePath: reportPath } as never),
+      ).resolves.toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
 
       const { repository } = memoryRelationRepository();
       const knowledgeResolver = new LocalVaultKnowledgeDocumentRefResolver(runtime);
