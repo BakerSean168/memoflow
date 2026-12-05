@@ -226,3 +226,39 @@ it('treats local MCP runtime metadata as technical data without discarding adjac
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('ignores exact context technical databases but retains Markdown user data', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'profile-context-inventory-'));
+  mkdirSync(path.join(dir, 'db'));
+  const context = path.join(dir, 'storage/context');
+  mkdirSync(context, { recursive: true });
+  const filename = path.join(dir, 'db/powersync.sqlite');
+  const writer = new Database(filename);
+  try {
+    for (const name of ['.context-lock.db', 'context-index.db']) {
+      writeFileSync(path.join(context, name), 'technical database');
+    }
+    const inspect = () =>
+      readProfileSqliteSnapshot(filename, (db) => inspectProfileSource(db, dir));
+    const before = await inspect();
+    expect(before.blockers).toEqual([]);
+    for (const name of ['.context-lock.db', 'context-index.db']) {
+      for (const suffix of ['-wal', '-shm', '-journal']) {
+        writeFileSync(path.join(context, name + suffix), 'technical sidecar');
+      }
+    }
+    expect((await inspect()).blockers).toEqual([]);
+    expect((await inspect()).digest).toBe(before.digest);
+    writeFileSync(path.join(context, 'notes.md'), '# Keep user context');
+    expect((await inspect()).blockers).toEqual([
+      {
+        capability: 'local-source',
+        field: 'storage/context/notes.md',
+        reason: 'unsupported_user_data',
+      },
+    ]);
+  } finally {
+    writer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
