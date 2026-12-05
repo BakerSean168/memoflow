@@ -8,6 +8,7 @@ import {
   NotificationCategory,
   NotificationChannelType,
   NotificationType,
+  type NotificationRequested,
   type NotificationRequestedOutboxInput,
   type NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
@@ -17,6 +18,19 @@ import type {
 } from '../../domain/ports/routine-occurrence-notification-writer.port';
 
 export const ROUTINE_NOTIFICATION_SOURCE = 'routine';
+
+/**
+ * Routine reminder generation is desktop-local. The retired cloud lane must not
+ * materialize a queued Routine requested envelope into a cloud Fact, whether it
+ * was written before retirement or by an old client. Task and Goal reminders
+ * keep their own cutover fences.
+ */
+export function isRetiredRoutineReminderRequest(envelope: NotificationRequested): boolean {
+  return (
+    envelope.source === ROUTINE_NOTIFICATION_SOURCE &&
+    envelope.workflowKey === 'routine.intervention'
+  );
+}
 
 export function buildRoutineOccurrenceNotificationRequest(input: {
   readonly identityId: string;

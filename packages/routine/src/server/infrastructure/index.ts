@@ -55,6 +55,7 @@ export { createInMemoryRoutineOccurrenceStore } from './routine-schedule/routine
 export {
   createInMemoryRoutineNotificationWriter,
   createRoutineOccurrenceNotificationWriter,
+  isRetiredRoutineReminderRequest,
   ROUTINE_NOTIFICATION_SOURCE,
   buildRoutineOccurrenceNotificationRequest,
   buildRoutineNotificationRequestedOutboxInput,
