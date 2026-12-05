@@ -975,7 +975,13 @@ const knowledgeCount = computed(() =>
 );
 const knowledgePreviewItems = computed(() =>
   workspace.value?.knowledgeContext.availability === 'Available'
-    ? workspace.value.knowledgeContext.preview.slice(0, 3)
+    ? workspace.value.knowledgeContext.preview.slice(0, 3).map((item) => ({
+        relationId: item.relationId,
+        documentId: item.documentId,
+        state: item.state,
+        // Union narrowing stays here so the template only reads plain fields.
+        title: item.state === 'Resolved' ? item.title : null,
+      }))
     : [],
 );
 const linkedKnowledgeDocumentIds = computed(() =>
