@@ -1713,7 +1713,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5be307087b816cb8dd4afe1990f2f3ad9640d69f2601c062847f321a7af9143d"
+      "sourceSha256": "b8fc5897a075a688782ae09043eaaae4a6fc798e1ab2c4838c083f24c84fa0c3"
     },
     {
       "path": "packages/relation-contracts/src/relation-contract.spec.ts",
@@ -1730,7 +1730,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5ea34b25c4230c8e35c78ec640b13a03286354af3df8e75245c0d53057d40c14"
+      "sourceSha256": "5be307087b816cb8dd4afe1990f2f3ad9640d69f2601c062847f321a7af9143d"
     },
     {
       "path": "packages/repository-contracts/src/api/knowledge-document-identity.spec.ts",
