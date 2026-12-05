@@ -4,9 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { LocalVaultRuntime } from '@memoflow/repository/electron';
-import {
-  LocalVaultKnowledgeDocumentRefResolver,
-} from '../modules/relation/local-vault-knowledge-document-ref.resolver';
+import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry } from './plugin-tool-registry';
 import { DesktopPluginHost } from './plugin-host';
