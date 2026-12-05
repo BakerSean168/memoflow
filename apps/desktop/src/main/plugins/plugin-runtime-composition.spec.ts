@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import { LocalVaultRuntime } from '@memoflow/repository/electron';
+import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry } from './plugin-tool-registry';
 import { DesktopPluginHost } from './plugin-host';
@@ -151,6 +153,143 @@ describe('plugin composition and capability proxy skeleton', () => {
     expect(() => capabilities.require('memoflow.goal.read:selected')).toThrow(
       expect.objectContaining({ code: 'NOT_DECLARED' }),
     );
+  });
+});
+
+describe('knowledge capability owner-write boundary', () => {
+  async function createRuntime() {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-knowledge-'));
+    const vault = join(root, 'Vault');
+    await fs.mkdir(vault, { recursive: true });
+    const runtime = new LocalVaultRuntime({
+      bindingFilePath: join(root, 'profile', 'local-vault-binding.json'),
+      writeLedgerFilePath: join(root, 'profile', 'local-vault-write-ledger.json'),
+      localProfileId: 'profile-1',
+      platform: { selectDirectory: async () => vault, openExternal: async () => undefined },
+      now: () => 1_750_000_000_000,
+    });
+    await runtime.selectVault();
+    return { root, vault, runtime };
+  }
+
+  function knowledgeRecord(imports: readonly string[]): PluginInstallation {
+    return {
+      ...installation(),
+      manifest: manifest({ capabilities: { imports: [...imports], exports: [] } }),
+    };
+  }
+
+  it('writes a report through the capability facade and the existing owner port consistently', async () => {
+    const { root, vault, runtime } = await createRuntime();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const record = knowledgeRecord(['memoflow.knowledge.write:report']);
+      registry.installations.set('demo.body', record);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { knowledge: runtime },
+      });
+
+      const capabilities = composed.createCapabilityProxy(record, { identityId: 'profile-1' });
+      const input = {
+        title: 'Weekly report',
+        contentMarkdown: '# Weekly report\n\nProgress and risks.',
+        relativePath: 'reports/weekly.md',
+        requestId: 'report-weekly-1',
+      };
+
+      const ref = await capabilities.require('memoflow.knowledge.write:report')(input);
+      expect(ref.documentId).toMatch(/^kdoc_/);
+
+      // The file is visible immediately in the selected Vault.
+      const written = await runtime.readNote({ relativePath: input.relativePath });
+      expect(written.contentMarkdown).toContain('Progress and risks');
+      expect(written.knowledgeDocumentId).toBe(ref.documentId);
+
+      // The same input through the existing owner port replays the same note.
+      const replay = await runtime.writeNote({
+        relativePath: input.relativePath,
+        contentMarkdown: input.contentMarkdown,
+        requestId: input.requestId,
+        knowledgeDocumentId: ref.documentId,
+      });
+      expect(replay.created).toBe(false);
+      expect(replay.note.knowledgeDocumentId).toBe(ref.documentId);
+
+      // The returned documentRef is what Relation resolves from the same identity.
+      const resolved = await new LocalVaultKnowledgeDocumentRefResolver(runtime).resolve(
+        'profile-1',
+        ref.documentId,
+      );
+      expect(resolved).toEqual(ref);
+
+      // Re-submitting the report is idempotent and creates no duplicate note.
+      const again = await capabilities.require('memoflow.knowledge.write:report')(input);
+      expect(again).toEqual(ref);
+      expect(await fs.readdir(join(vault, 'reports'))).toEqual(['weekly.md']);
+    } finally {
+      await runtime.dispose();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an undeclared knowledge write and a selection owned by another plugin', async () => {
+    const { root, runtime } = await createRuntime();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = knowledgeRecord(['memoflow.knowledge.write:report']);
+      const reader: PluginInstallation = {
+        ...knowledgeRecord(['memoflow.knowledge.read:selected']),
+        manifest: manifest({
+          id: 'demo.reader',
+          capabilities: { imports: ['memoflow.knowledge.read:selected'], exports: [] },
+        }),
+      };
+      const bystander: PluginInstallation = {
+        ...knowledgeRecord([]),
+        manifest: manifest({
+          id: 'demo.bystander',
+          capabilities: { imports: [], exports: [] },
+        }),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.reader', reader);
+      registry.installations.set('demo.bystander', bystander);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { knowledge: runtime },
+      });
+
+      // A plugin that never declared the capability cannot acquire it.
+      const bystanderProxy = composed.createCapabilityProxy(bystander, { identityId: 'profile-1' });
+      expect(() => bystanderProxy.require('memoflow.knowledge.write:report')).toThrow(
+        expect.objectContaining({ code: 'NOT_DECLARED' }),
+      );
+      expect(() => bystanderProxy.require('memoflow.knowledge.read:selected')).toThrow(
+        expect.objectContaining({ code: 'NOT_DECLARED' }),
+      );
+
+      // A reader cannot widen its own host selection to a path owned by another plugin.
+      const readerProxy = composed.createCapabilityProxy(reader, {
+        identityId: 'profile-1',
+        selectedKnowledgePaths: new Set(['shared.md']),
+      });
+      const outside = { relativePath: 'other-plugin.md' };
+      await expect(
+        readerProxy.require('memoflow.knowledge.read:selected')(outside),
+      ).rejects.toMatchObject({ code: 'NOT_AUTHORIZED' });
+    } finally {
+      await runtime.dispose();
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 });
 

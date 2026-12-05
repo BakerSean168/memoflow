@@ -108,7 +108,7 @@ describe('plugin business capability consumer', () => {
       enabled: () => true,
     };
     const capabilities = createPluginCapabilityProxy(catalog, bindings, session);
-    expect(catalog.list()).toHaveLength(3);
+    expect(catalog.list()).toHaveLength(4);
     expect(await capabilities.require('memoflow.goal.read:selected')('goal-1')).toEqual(goal);
     await expect(
       capabilities.require('memoflow.goal.read:selected')('other-goal'),

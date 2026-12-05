@@ -10,6 +10,9 @@ export interface BusinessCapabilityBindings {
   'memoflow.knowledge.read:selected': ReturnType<
     typeof createKnowledgeCapabilityFacade
   >['readSelected'];
+  'memoflow.knowledge.write:report': ReturnType<
+    typeof createKnowledgeCapabilityFacade
+  >['saveReport'];
 }
 
 /** Host-owned session. Never accept identity, grants or generation from a plugin request. */

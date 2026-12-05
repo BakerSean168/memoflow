@@ -172,6 +172,22 @@ export const LocalVaultNoteWriteResSchema = z.object({
 });
 export type LocalVaultNoteWriteRes = z.infer<typeof LocalVaultNoteWriteResSchema>;
 
+/**
+ * A generated report saved as a Knowledge note through the owner write chain.
+ *
+ * `requestId` is the public idempotency key: replaying the same report returns
+ * the existing note instead of creating a duplicate. The writer derives the
+ * stable document identity from it, so the caller never mints handles.
+ */
+export const KnowledgeReportSaveReqSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  contentMarkdown: z.string().min(1),
+  /** Optional Vault-relative `.md` path; defaults to `notes/<title>.md`. */
+  relativePath: z.string().min(1).optional(),
+  requestId: z.string().min(1),
+});
+export type KnowledgeReportSaveReq = z.infer<typeof KnowledgeReportSaveReqSchema>;
+
 /** Successful MemoFlow deliveries into the currently selected Vault. */
 export const LocalVaultWriteReceiptSchema = z.object({
   documentId: KnowledgeDocumentIdSchema,
