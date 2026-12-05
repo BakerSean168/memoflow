@@ -113,6 +113,8 @@ const GROUP_DEFINITIONS: ReadonlyArray<{
 const GROUP_VALUES: SettingsGroup[] = GROUP_DEFINITIONS.map((group) => group.value);
 
 function isGroupAvailable(group: SettingsGroup): boolean {
+  // Local Vault binding is a Desktop-only write surface; Web must not offer it.
+  if (group === 'knowledge') return desktopStartupService !== null;
   if (group === 'startup') return desktopStartupService !== null;
   return group !== 'updates' || desktopUpdateService !== null;
 }
