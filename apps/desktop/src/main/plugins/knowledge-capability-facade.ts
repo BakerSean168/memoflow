@@ -2,19 +2,23 @@ import { createHash } from 'node:crypto';
 import {
   ReadLocalVaultNoteReqSchema,
   LocalVaultNoteDTOSchema,
+  KnowledgeNoteReadResSchema,
   KnowledgeReportSaveReqSchema,
   KnowledgeDocumentRefSchema,
   KnowledgeDocumentIdSchema,
   type ReadLocalVaultNoteReq,
-  type LocalVaultNoteDTO,
+  type KnowledgeNoteReadRes,
   type KnowledgeReportSaveReq,
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
 import type { LocalVaultElectronPort } from '@memoflow/repository/electron';
 import { BusinessCapabilityError } from './business-capability-catalog';
 
-/** Read is always bound; the owner write chain is bound when the source exposes it. */
-export type KnowledgeCapabilityPort = Pick<LocalVaultElectronPort, 'readNote'> &
+/**
+ * Read and binding are always bound so a plugin can cite a complete document
+ * reference; the owner write chain is bound when the source exposes it.
+ */
+export type KnowledgeCapabilityPort = Pick<LocalVaultElectronPort, 'readNote' | 'getBinding'> &
   Partial<Pick<LocalVaultElectronPort, 'writeNote' | 'findNoteById'>>;
 
 function safeReportPath(title: string): string {
@@ -38,12 +42,29 @@ export function createKnowledgeCapabilityFacade(
   selectedPaths: ReadonlySet<string>,
 ) {
   return Object.freeze({
-    async readSelected(input: ReadLocalVaultNoteReq): Promise<LocalVaultNoteDTO> {
+    async readSelected(input: ReadLocalVaultNoteReq): Promise<KnowledgeNoteReadRes> {
       const parsed = ReadLocalVaultNoteReqSchema.safeParse(input);
       if (!parsed.success) throw new BusinessCapabilityError('INVALID_INPUT', parsed.error.message);
       if (!selectedPaths.has(parsed.data.relativePath))
         throw new BusinessCapabilityError('NOT_AUTHORIZED', 'Note is not selected');
-      return LocalVaultNoteDTOSchema.parse(await port.readNote(parsed.data));
+      const note = LocalVaultNoteDTOSchema.parse(await port.readNote(parsed.data));
+      const documentId = note.knowledgeDocumentId;
+      if (!documentId)
+        throw new BusinessCapabilityError(
+          'INVALID_INPUT',
+          'The selected note has no stable knowledge identity',
+        );
+      const snapshot = await port.getBinding();
+      if (!snapshot)
+        throw new BusinessCapabilityError('UNAVAILABLE', 'No Local Vault is selected');
+      // The plugin never sees the binding; the owner resolves the complete ref for it.
+      return KnowledgeNoteReadResSchema.parse({
+        ...note,
+        documentRef: {
+          knowledgeSpaceId: snapshot.binding.knowledgeSpaceId,
+          documentId,
+        },
+      });
     },
 
     /**
