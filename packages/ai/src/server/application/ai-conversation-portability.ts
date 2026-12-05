@@ -35,15 +35,14 @@ function requireHostIdentity(context: PortableCapabilityExecutionContext): strin
   return context.identityId;
 }
 
-function requireBatchId(context: PortableCapabilityExecutionContext): string {
-  const batchId = context.batchId?.trim();
-  if (!batchId) throw new Error('ai-conversations@3 requires a portability batch id');
-  return batchId;
-}
-
+/**
+ * Target identity binds the export-local portable ref, never the import
+ * operation. Re-importing the same backup must resolve to the shell created by
+ * the previous import instead of minting a new operation-scoped id.
+ */
 function targetId(context: PortableCapabilityExecutionContext, ref: string): string {
   const hex = createHash('sha256')
-    .update(JSON.stringify([requireHostIdentity(context), requireBatchId(context), ref]))
+    .update(JSON.stringify([requireHostIdentity(context), ref]))
     .digest('hex');
   return `IAiConversationId_${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

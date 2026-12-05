@@ -70,19 +70,13 @@ function makeContext(references: FakeReferences, batchId = 'batch-task-v3') {
 }
 
 /** Independent re-derivation of the deterministic checklist id seed. */
-function expectedChecklistId(
-  identityId: string,
-  batchId: string,
-  ref: PortableReferenceV3,
-): string {
-  return `portable-checklist-${stableUuidForTest(
-    `portable:${identityId}:${batchId}:task-checklist:${ref}`,
-  )}`;
+function expectedChecklistId(identityId: string, ref: PortableReferenceV3): string {
+  return `portable-checklist-${stableUuidForTest(`portable:${identityId}:task-checklist:${ref}`)}`;
 }
 
 /** Independent re-derivation of the deterministic plan id seed. */
-function expectedPlanId(identityId: string, batchId: string, ref: PortableReferenceV3): string {
-  return `ITaskPlanId_${stableUuidForTest(`portable:${identityId}:${batchId}:task-plan:${ref}`)}`;
+function expectedPlanId(identityId: string, ref: PortableReferenceV3): string {
+  return `ITaskPlanId_${stableUuidForTest(`portable:${identityId}:task-plan:${ref}`)}`;
 }
 
 function stableUuidForTest(seed: string): string {
@@ -489,11 +483,7 @@ describe('TaskPortableCapability', () => {
             // checklist conflict and never exercises the Goal binding branch.
             checklist: [
               {
-                id: expectedChecklistId(
-                  TASK_IDENTITY_ID,
-                  'batch-task-v3',
-                  payload.plans[0]!.checklist[0]!.ref,
-                ),
+                id: expectedChecklistId(TASK_IDENTITY_ID, payload.plans[0]!.checklist[0]!.ref),
                 title: 'Proof',
                 order: 0,
               },
@@ -563,25 +553,55 @@ describe('TaskPortableCapability', () => {
     );
   });
 
-  it('derives the same host identities for the same batch during replay', async () => {
-    const firstRefs = new FakeReferences();
-    firstRefs.seedImport('labels:1', 'LabelId_target');
-    firstRefs.seedImport('goals:1', 'GoalId_target');
-    const first = makeCapability();
-    await first.capability.apply(portablePayload(), makeContext(firstRefs, 'same-batch'));
+  it('re-imports the same backup without duplicates across distinct import operations', async () => {
+    const planIds = new Set<string>();
+    const occurrenceIds = new Set<string>();
+    const restore = async (bundle: {
+      plans: Array<{ id: string }>;
+      occurrences: Array<{ id: string }>;
+    }) => {
+      let plansCreated = 0;
+      let plansSkipped = 0;
+      let occurrencesCreated = 0;
+      let occurrencesSkipped = 0;
+      for (const plan of bundle.plans) {
+        if (planIds.has(plan.id)) plansSkipped += 1;
+        else {
+          planIds.add(plan.id);
+          plansCreated += 1;
+        }
+      }
+      for (const occurrence of bundle.occurrences) {
+        if (occurrenceIds.has(occurrence.id)) occurrencesSkipped += 1;
+        else {
+          occurrenceIds.add(occurrence.id);
+          occurrencesCreated += 1;
+        }
+      }
+      return { plansCreated, plansSkipped, occurrencesCreated, occurrencesSkipped };
+    };
+    const { capability, restore: restoreSpy } = makeCapability({ restore });
+    const payload = portablePayload();
+    const targetContext = (batchId: string) => {
+      const references = new FakeReferences();
+      references.seedImport('labels:1', 'LabelId_target');
+      references.seedImport('goals:1', 'GoalId_target');
+      return makeContext(references, batchId);
+    };
 
-    const secondRefs = new FakeReferences();
-    secondRefs.seedImport('labels:1', 'LabelId_target');
-    secondRefs.seedImport('goals:1', 'GoalId_target');
-    const second = makeCapability();
-    await second.capability.apply(portablePayload(), makeContext(secondRefs, 'same-batch'));
+    await expect(
+      capability.apply(payload, targetContext('import-operation-1')),
+    ).resolves.toMatchObject({ created: 2, updated: 0, skipped: 0 });
+    await expect(
+      capability.apply(payload, targetContext('import-operation-2')),
+    ).resolves.toMatchObject({ created: 0, updated: 0, skipped: 2 });
 
-    expect(second.restore.mock.calls[0]![0].plans[0].id).toBe(
-      first.restore.mock.calls[0]![0].plans[0].id,
-    );
-    expect(second.restore.mock.calls[0]![0].occurrences[0].id).toBe(
-      first.restore.mock.calls[0]![0].occurrences[0].id,
-    );
+    expect(planIds.size).toBe(1);
+    expect(occurrenceIds.size).toBe(1);
+    const firstBundle = restoreSpy.mock.calls[0]![0];
+    const secondBundle = restoreSpy.mock.calls[1]![0];
+    expect(firstBundle.plans[0]!.id).toBe(secondBundle.plans[0]!.id);
+    expect(firstBundle.occurrences[0]!.id).toBe(secondBundle.occurrences[0]!.id);
   });
 
   it('reports a label assignment conflict during replay', async () => {
@@ -610,11 +630,7 @@ describe('TaskPortableCapability', () => {
     references.seedImport('goals:1', 'GoalId_target');
     const payload = structuredClone(portablePayload());
     payload.plans[0]!.goalLink = null;
-    const definitionId = expectedChecklistId(
-      TASK_IDENTITY_ID,
-      'batch-task-v3',
-      payload.plans[0]!.checklist[0]!.ref,
-    );
+    const definitionId = expectedChecklistId(TASK_IDENTITY_ID, payload.plans[0]!.checklist[0]!.ref);
     const { capability } = makeCapability({
       planRepository: {
         findByIdForIdentity: vi.fn(async () =>
@@ -641,8 +657,8 @@ describe('TaskPortableCapability', () => {
     references.seedImport('goals:1', 'GoalId_target');
     const payload = portablePayload();
     const definitionRef = payload.plans[0]!.checklist[0]!.ref;
-    const wrongId = expectedChecklistId(TASK_IDENTITY_ID, 'batch-task-v3', ref('tasks:99'));
-    const matchId = expectedChecklistId(TASK_IDENTITY_ID, 'batch-task-v3', definitionRef);
+    const wrongId = expectedChecklistId(TASK_IDENTITY_ID, ref('tasks:99'));
+    const matchId = expectedChecklistId(TASK_IDENTITY_ID, definitionRef);
     expect(wrongId).not.toBe(matchId);
 
     const conflicting = makeCapability({
@@ -680,11 +696,7 @@ describe('TaskPortableCapability', () => {
     references.seedImport('labels:1', 'LabelId_target');
     references.seedImport('goals:1', 'GoalId_target');
     const payload = portablePayload();
-    const definitionId = expectedChecklistId(
-      TASK_IDENTITY_ID,
-      'batch-task-v3',
-      payload.plans[0]!.checklist[0]!.ref,
-    );
+    const definitionId = expectedChecklistId(TASK_IDENTITY_ID, payload.plans[0]!.checklist[0]!.ref);
     const { capability } = makeCapability({
       planRepository: {
         findByIdForIdentity: vi.fn(async () =>
@@ -694,7 +706,7 @@ describe('TaskPortableCapability', () => {
       occurrenceRepository: {
         findByIdForIdentity: vi.fn(async () =>
           currentOccurrence({
-            planId: expectedPlanId(TASK_IDENTITY_ID, 'batch-task-v3', payload.plans[0]!.ref),
+            planId: expectedPlanId(TASK_IDENTITY_ID, payload.plans[0]!.ref),
             // Incoming state is incomplete; the persisted state is complete.
             checklistState: [
               {
@@ -720,18 +732,14 @@ describe('TaskPortableCapability', () => {
     references.seedImport('labels:1', 'LabelId_target');
     references.seedImport('goals:1', 'GoalId_target');
     const payload = portablePayload();
-    const definitionId = expectedChecklistId(
-      TASK_IDENTITY_ID,
-      'batch-task-v3',
-      payload.plans[0]!.checklist[0]!.ref,
-    );
+    const definitionId = expectedChecklistId(TASK_IDENTITY_ID, payload.plans[0]!.checklist[0]!.ref);
     const planDto = currentPlan({ checklist: [{ id: definitionId, title: 'Proof', order: 0 }] });
     const { capability } = makeCapability({
       planRepository: { findByIdForIdentity: vi.fn(async () => planDto) },
       occurrenceRepository: {
         findByIdForIdentity: vi.fn(async () =>
           currentOccurrence({
-            planId: expectedPlanId(TASK_IDENTITY_ID, 'batch-task-v3', payload.plans[0]!.ref),
+            planId: expectedPlanId(TASK_IDENTITY_ID, payload.plans[0]!.ref),
             checklistState: [
               {
                 definitionId,

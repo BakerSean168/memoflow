@@ -25,15 +25,15 @@ function stableUuidForTest(seed: string): string {
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
 }
 
-function deterministicGoalId(identityId: string, batchId: string, ref: string): string {
-  return `IGoalId_${stableUuidForTest(`portable:${identityId}:${batchId}:goal:${ref}`)}`;
+function deterministicGoalId(identityId: string, ref: string): string {
+  return `IGoalId_${stableUuidForTest(`portable:${identityId}:goal:${ref}`)}`;
 }
 
-function deterministicKeyResultId(identityId: string, batchId: string, ref: string): string {
-  return `IKeyResultId_${stableUuidForTest(`portable:${identityId}:${batchId}:key-result:${ref}`)}`;
+function deterministicKeyResultId(identityId: string, ref: string): string {
+  return `IKeyResultId_${stableUuidForTest(`portable:${identityId}:key-result:${ref}`)}`;
 }
 
-function referenceContext() {
+function referenceContext(batchId = 'batch-1') {
   let seq = 0;
   const exports = new Map<string, PortableReferenceV3>();
   const imports = new Map<PortableReferenceV3, string>([
@@ -64,7 +64,7 @@ function referenceContext() {
   return {
     context: {
       identityId: 'identity-1',
-      batchId: 'batch-1',
+      batchId,
       references,
     } satisfies PortableCapabilityExecutionContext,
     imports,
@@ -357,8 +357,8 @@ describe('GoalPortableCapability', () => {
     // Predictions only: no mutation-capable Goal application call happens.
     expect(createGoal).not.toHaveBeenCalled();
     expect(api.activateGoal).toBeUndefined();
-    const goalId = deterministicGoalId(context.identityId, context.batchId!, 'goals:1');
-    const keyResultId = deterministicKeyResultId(context.identityId, context.batchId!, 'goals:2');
+    const goalId = deterministicGoalId(context.identityId, 'goals:1');
+    const keyResultId = deterministicKeyResultId(context.identityId, 'goals:2');
     expect(goalId).toMatch(/^IGoalId_[0-9a-f-]{36}$/);
     expect(keyResultId).toMatch(/^IKeyResultId_[0-9a-f-]{36}$/);
     expect(imports.get('goals:1')).toBe(goalId);
@@ -369,7 +369,7 @@ describe('GoalPortableCapability', () => {
   it('dry-run re-binds the same deterministic predictions when the Goal already exists', async () => {
     const existing = readModelFromCreateInput(
       {
-        id: deterministicGoalId('identity-1', 'batch-1', 'goals:1') as never,
+        id: deterministicGoalId('identity-1', 'goals:1') as never,
         name: 'Ship vNext',
         summary: null,
         start: null,
@@ -378,7 +378,7 @@ describe('GoalPortableCapability', () => {
         labelIds: ['label-host-1'],
         initialKeyResults: [
           {
-            id: deterministicKeyResultId('identity-1', 'batch-1', 'goals:2') as never,
+            id: deterministicKeyResultId('identity-1', 'goals:2') as never,
             title: 'Finish cutover',
             description: null,
             calculationMethod: KeyResultCalculationMethod.Sum,
@@ -414,10 +414,8 @@ describe('GoalPortableCapability', () => {
     });
 
     expect(api.createGoal).not.toHaveBeenCalled();
-    expect(imports.get('goals:1')).toBe(deterministicGoalId('identity-1', 'batch-1', 'goals:1'));
-    expect(imports.get('goals:2')).toBe(
-      deterministicKeyResultId('identity-1', 'batch-1', 'goals:2'),
-    );
+    expect(imports.get('goals:1')).toBe(deterministicGoalId('identity-1', 'goals:1'));
+    expect(imports.get('goals:2')).toBe(deterministicKeyResultId('identity-1', 'goals:2'));
   });
 
   it('dry-run keeps predicted Goal and Key Result bindings operation-local', async () => {
@@ -440,7 +438,7 @@ describe('GoalPortableCapability', () => {
     expect(first.imports.get('goals:1')).toBe(second.imports.get('goals:1'));
   });
 
-  it('dry-run detects same-batch replay through deterministic host ids', async () => {
+  it('dry-run detects replay through deterministic host ids', async () => {
     const getGoal = vi
       .fn()
       .mockResolvedValueOnce(error('NOT_FOUND', 'missing'))
@@ -533,7 +531,7 @@ describe('GoalPortableCapability', () => {
     expect(imports.get('goals:2')).toMatch(/^IKeyResultId_[0-9a-f-]{36}$/);
   });
 
-  it('treats a semantically identical deterministic Goal as replay and resumes lifecycle', async () => {
+  it('replays a semantically identical Goal across distinct import operations without duplicates', async () => {
     const seedApi = {
       getGoal: vi.fn().mockResolvedValue(error('NOT_FOUND', 'missing')),
       createGoal: vi.fn().mockImplementation(async (input) =>
@@ -573,11 +571,11 @@ describe('GoalPortableCapability', () => {
       createGoal: vi.fn().mockResolvedValue(ok(replayReceipt)),
       activateGoal: vi.fn().mockResolvedValue(ok(active)),
     } as unknown as GoalApplicationPort;
-    const { context, imports } = referenceContext();
+    const { context: replayContext, imports } = referenceContext('import-operation-2');
 
     const result = await new GoalPortableCapability(replayApi, portabilityFromApi(replayApi)).apply(
       portableGoalPayload(GoalStatus.InProgress),
-      context,
+      replayContext,
     );
 
     expect(result).toMatchObject({ created: 0, updated: 0, skipped: 1 });

@@ -22,18 +22,17 @@ function stableUuid(seed: string): string {
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
 }
 
-function requireBatchId(context: PortableCapabilityExecutionContext): string {
-  if (!context.batchId) throw new Error('schedules@3 requires a portability batch id');
-  return context.batchId;
-}
-
+/**
+ * Target identity binds the portable ref, never the import operation. The ref is
+ * the export-local source identity, so re-importing the same backup must resolve
+ * every entry to the row created by the previous import instead of minting a new
+ * operation-scoped id (which duplicated data on every re-import).
+ */
 function deterministicScheduleId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
 ): string {
-  return `IScheduleId_${stableUuid(
-    `portable:${context.identityId}:${requireBatchId(context)}:schedule:${ref}`,
-  )}`;
+  return `IScheduleId_${stableUuid(`portable:${context.identityId}:schedule:${ref}`)}`;
 }
 
 function same(left: unknown, right: unknown): boolean {

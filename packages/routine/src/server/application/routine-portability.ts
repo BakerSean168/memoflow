@@ -39,18 +39,17 @@ function stableUuid(seed: string): string {
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
 }
 
+/**
+ * Target identities bind the export-local portable ref, never the import
+ * operation. Re-importing the same backup must resolve to the rows created by
+ * the previous import instead of minting new operation-scoped ids.
+ */
 function targetId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
   kind: string,
 ): string {
-  if (!context.batchId) throw new Error('routines@3 requires a portability batch id');
-  return `portable-${kind}-${stableUuid(`portable:${context.identityId}:${context.batchId}:routine:${kind}:${ref}`)}`;
-}
-
-function requireBatchId(context: PortableCapabilityExecutionContext): string {
-  if (!context.batchId) throw new Error('routines@3 requires a portability batch id');
-  return context.batchId;
+  return `portable-${kind}-${stableUuid(`portable:${context.identityId}:routine:${kind}:${ref}`)}`;
 }
 
 function occurrenceKey(routineId: string, key: string): string {
@@ -190,7 +189,7 @@ function interactionInput(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
 ): string {
-  return `portable:${context.identityId}:${requireBatchId(context)}:routine-interaction:${ref}`;
+  return `portable:${context.identityId}:routine-interaction:${ref}`;
 }
 
 function toDomainOverride(

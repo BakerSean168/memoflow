@@ -30,25 +30,23 @@ function stableUuid(seed: string): string {
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
 }
 
-function requireBatchId(context: PortableCapabilityExecutionContext): string {
-  if (!context.batchId) throw new Error('notifications@3 requires a portability batch id');
-  return context.batchId;
-}
-
+/**
+ * Target identities bind the export-local portable ref, never the import
+ * operation. Re-importing the same backup must resolve to the rows created by
+ * the previous import instead of minting new operation-scoped ids.
+ */
 function deterministicNotificationId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
 ): string {
-  return `INotificationId_${stableUuid(
-    `portable:${context.identityId}:${requireBatchId(context)}:notification:${ref}`,
-  )}`;
+  return `INotificationId_${stableUuid(`portable:${context.identityId}:notification:${ref}`)}`;
 }
 
 function importedNotificationKey(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
 ): string {
-  return `portable:${context.identityId}:${requireBatchId(context)}:notification:${ref}`;
+  return `portable:${context.identityId}:notification:${ref}`;
 }
 
 function same(left: unknown, right: unknown): boolean {

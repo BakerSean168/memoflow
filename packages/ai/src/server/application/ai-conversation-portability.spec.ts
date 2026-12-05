@@ -50,7 +50,7 @@ function context(
 }
 
 describe('AIConversationPortableCapability', () => {
-  it('replays one batch without duplicate shells and rejects changed content', async () => {
+  it('replays the same backup across import operations without duplicate shells', async () => {
     const repository = new AIConversationMemoryRepository();
     const capability = new AIConversationPortableCapability(repository);
     const payload = {
@@ -62,7 +62,10 @@ describe('AIConversationPortableCapability', () => {
     await capability.apply(payload, context('target-user', first.references));
     const second = createReferences();
     expect(
-      await capability.apply(payload, context('target-user', second.references)),
+      await capability.apply(
+        payload,
+        context('target-user', second.references, 'import-operation-2'),
+      ),
     ).toMatchObject({ created: 0, skipped: 1 });
     expect(await repository.findByIdentityId('target-user')).toHaveLength(1);
     expect(second.imported).toEqual(first.imported);
