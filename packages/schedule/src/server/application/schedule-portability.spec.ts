@@ -33,8 +33,11 @@ class FakeReferences implements PortableReferencePort {
   }
 }
 
-function context(references: PortableReferencePort): PortableCapabilityExecutionContext {
-  return { identityId: 'identity-schedule', batchId: 'batch-schedule-v3', references };
+function context(
+  references: PortableReferencePort,
+  batchId = 'batch-schedule-v3',
+): PortableCapabilityExecutionContext {
+  return { identityId: 'identity-schedule', batchId, references };
 }
 
 function makeRepository(initial: CalendarEntry[] = []) {
@@ -106,6 +109,28 @@ describe('SchedulePortableCapability', () => {
     await targetCapability.apply(payload, context(new FakeReferences()));
     const roundTripped = await targetCapability.export(context(new FakeReferences()));
     expect(roundTripped).toEqual(payload);
+  });
+
+  it('re-imports the same backup idempotently across distinct import operations', async () => {
+    const source = makeRepository(sourceEntries());
+    const payload = await new SchedulePortableCapability(source.repository).export(
+      context(new FakeReferences()),
+    );
+
+    const target = makeRepository();
+    const capability = new SchedulePortableCapability(target.repository);
+    const first = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-1'),
+    );
+    expect(first).toMatchObject({ created: 2, skipped: 0 });
+
+    const second = await capability.apply(
+      payload,
+      context(new FakeReferences(), 'import-operation-2'),
+    );
+    expect(second).toMatchObject({ created: 0, updated: 0, skipped: 2 });
+    expect(target.entries).toHaveLength(2);
   });
 
   it('fails closed for a reference owned by another capability', async () => {
