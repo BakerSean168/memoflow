@@ -994,7 +994,9 @@ async function initializeShellRuntime(): Promise<void> {
     state: desktopUpdateSnapshot.state.type,
   });
   registerProfileImportIpc(
-    new DesktopProfileImportService(profileRuntimeManager, cloudSessionStore),
+    new DesktopProfileImportService(profileRuntimeManager, cloudSessionStore, {
+      enableLocalImport: true,
+    }),
   );
   registerProfileAccessIpc(
     profileRegistry,
