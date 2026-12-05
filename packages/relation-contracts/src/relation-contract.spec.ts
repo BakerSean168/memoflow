@@ -3,6 +3,7 @@ import {
   GoalKnowledgeEdgeListReqSchema,
   GoalKnowledgeEdgePageSchema,
   GoalKnowledgeLinkReqSchema,
+  KnowledgeSubjectLinkSchema,
   RelationDTOSchema,
   SubjectRefSchema,
 } from './index';
@@ -79,6 +80,57 @@ describe('Shared Relation contracts', () => {
         total: 1,
         limit: 5,
         offset: 0,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('keeps a missing Goal link as a tombstone and labels external subjects', () => {
+    const base = {
+      relationId: 'relation-1',
+      knowledgeDocument: { knowledgeSpaceId: SPACE_ID, documentId: DOCUMENT_ID },
+      createdAt: 1,
+    };
+    expect(
+      KnowledgeSubjectLinkSchema.parse({
+        ...base,
+        subject: { type: 'goal', id: GOAL_ID },
+        state: 'missing',
+        title: null,
+        reason: 'goal-not-found',
+      }),
+    ).toMatchObject({ state: 'missing', title: null, reason: 'goal-not-found' });
+    expect(
+      KnowledgeSubjectLinkSchema.parse({
+        ...base,
+        subject: {
+          type: 'external',
+          pluginId: 'bodysense.body',
+          datasetId: 'bodysense.body',
+          objectType: 'report',
+          objectId: 'report-1',
+        },
+        state: 'resolved',
+        title: 'bodysense.body/report/report-1',
+        reason: null,
+      }),
+    ).toMatchObject({ state: 'resolved' });
+    // A resolved link must carry a title and a tombstone must carry a reason.
+    expect(
+      KnowledgeSubjectLinkSchema.safeParse({
+        ...base,
+        subject: { type: 'goal', id: GOAL_ID },
+        state: 'resolved',
+        title: null,
+        reason: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      KnowledgeSubjectLinkSchema.safeParse({
+        ...base,
+        subject: { type: 'goal', id: GOAL_ID },
+        state: 'missing',
+        title: null,
+        reason: null,
       }).success,
     ).toBe(false);
   });

@@ -59,6 +59,7 @@ import {
 } from '@memoflow/label';
 import {
   GoalKnowledgeService,
+  KnowledgeSubjectLinkService,
   TaskKnowledgeService,
   PowerSyncRelationRepository,
   PowerSyncGoalRelationCleanupCapability,
@@ -472,6 +473,18 @@ async function registerBusinessModules(
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     relationCleanupFactory: (tx) => new PowerSyncGoalRelationCleanupCapability(tx),
   });
+  const knowledgeSubjectLinkService = new KnowledgeSubjectLinkService(
+    relationRepository,
+    localVaultKnowledgeRefResolver,
+    {
+      // A Goal outside this identity reads as NOT_FOUND, which is exactly the
+      // tombstone signal: deleted and not-visible are indistinguishable here.
+      resolve: async (identityId, goalId) => {
+        const goal = await goalComposed.applicationPort.getGoal(goalId, identityId, false);
+        return goal.ok ? { title: goal.data.name } : null;
+      },
+    },
+  );
   const goalWorkspaceService = new GoalWorkspaceQueryService({
     goalRepository: goalComposed.repositories.goalRepository,
     goalRecordRepository: goalComposed.repositories.goalRecordRepository,
@@ -516,6 +529,8 @@ async function registerBusinessModules(
     service: goalKnowledgeService,
     bindGoalKnowledgeNote: (identityId, request) =>
       bindGoalKnowledgeNoteService.bind(identityId, request),
+    listKnowledgeSubjectLinks: (identityId, request) =>
+      knowledgeSubjectLinkService.listForKnowledge(identityId, request),
   });
   const goalWorkspaceElectronModule = createGoalWorkspaceElectronModule({
     port: goalWorkspaceService,

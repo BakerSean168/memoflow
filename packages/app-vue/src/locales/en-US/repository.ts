@@ -240,6 +240,8 @@ export default {
     bindingChanged: 'The selected vault changed. Refresh to try again.',
     renamedFrom: 'Previously: {path}',
     goalLink: 'Goal · {title}',
+    linkMissing: 'Goal deleted or not visible',
+    linkMissingReason: 'The linked goal was deleted or is not visible',
     openNote: 'Open “{title}” in Obsidian',
     deletedNote: 'This note has been deleted and cannot be opened',
     status: {

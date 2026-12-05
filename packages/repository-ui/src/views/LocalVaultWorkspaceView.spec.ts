@@ -109,6 +109,19 @@ function businessLinks(
 ) {
   return { links, failures };
 }
+function goalLink(
+  overrides: Partial<KnowledgeBusinessLinks['links'][number]> = {},
+): KnowledgeBusinessLinks['links'][number] {
+  return {
+    documentId: 'document-1',
+    subjectType: 'goal',
+    subjectId: 'goal-1',
+    title: 'Build a calmer workspace',
+    state: 'resolved',
+    reason: null,
+    ...overrides,
+  };
+}
 function linksRead(
   links: KnowledgeBusinessLinks['links'],
   failures: KnowledgeBusinessLinks['failures'] = [],
@@ -138,14 +151,7 @@ beforeEach(() => {
   route.name = 'repository';
   route.query = {};
   vi.clearAllMocks();
-  linksRead([
-    {
-      documentId: 'document-1',
-      subjectType: 'goal',
-      subjectId: 'goal-1',
-      title: 'Build a calmer workspace',
-    },
-  ]);
+  linksRead([goalLink()]);
 });
 afterEach(() => vi.restoreAllMocks());
 describe('Local Vault connection workspace', () => {
@@ -169,7 +175,7 @@ describe('Local Vault connection workspace', () => {
     expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
-  it('renders notes and linked notes as a plain file tree with names only', async () => {
+  it('renders the default tree with names only and the linked filter as a relation index', async () => {
     const api = service();
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
     await flushPromises();
@@ -182,11 +188,36 @@ describe('Local Vault connection workspace', () => {
     expect(note.text()).not.toContain('Saved note');
     expect(note.text()).not.toContain('notes/saved.md');
     expect(note.find('[data-change-status]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Build a calmer workspace');
     await wrapper.get('select').setValue('linked');
     const linked = wrapper.get('[data-note-path="notes/saved.md"]');
-    expect(linked.text()).toBe('saved');
+    expect(linked.text()).toContain('saved');
+    expect(linked.text()).toContain('Build a calmer workspace');
+    expect(linked.get('[data-link-state="resolved"]').attributes('data-link-type')).toBe('goal');
     expect(linked.find('[data-change-status]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain('Build a calmer workspace');
+    wrapper.unmount();
+  });
+  it('keeps an unreachable Goal edge as a tombstone in the relation index', async () => {
+    linksRead([
+      goalLink({ state: 'missing', title: 'goal-1', reason: 'goal-not-found' }),
+      {
+        documentId: 'document-1',
+        subjectType: 'external',
+        subjectId: 'bodysense.body/bodysense.body/assessment/assessment-1',
+        title: 'bodysense.body/assessment/assessment-1',
+        state: 'resolved',
+        reason: null,
+      },
+    ]);
+    const wrapper = mount(LocalVaultWorkspaceView, options(service()));
+    await flushPromises();
+    await wrapper.get('select').setValue('linked');
+    const row = wrapper.get('[data-note-path="notes/saved.md"]');
+    const tombstone = row.get('[data-link-state="missing"]');
+    expect(tombstone.text()).toContain('goal-1');
+    expect(tombstone.text()).toContain(repository.workspace.linkMissing);
+    expect(tombstone.attributes('title')).toContain(repository.workspace.linkMissingReason);
+    expect(row.get('[data-link-type="external"]').text()).toContain('assessment-1');
     wrapper.unmount();
   });
   it('keeps the folders the user opened when the collection reloads', async () => {
@@ -256,14 +287,7 @@ describe('Local Vault connection workspace', () => {
   it('keeps successful links and the Git change marks when one link read fails', async () => {
     const api = service();
     linksRead(
-      [
-        {
-          documentId: 'document-1',
-          subjectType: 'goal',
-          subjectId: 'goal-1',
-          title: 'Build a calmer workspace',
-        },
-      ],
+      [goalLink()],
       [{ stage: 'relations', code: 'INTERNAL_ERROR', documentId: 'document-9' }],
     );
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
@@ -323,14 +347,7 @@ describe('Local Vault connection workspace', () => {
   it('retries only the business link read and recovers the notice', async () => {
     const api = service();
     const read = linksRead(
-      [
-        {
-          documentId: 'document-1',
-          subjectType: 'goal',
-          subjectId: 'goal-1',
-          title: 'Build a calmer workspace',
-        },
-      ],
+      [goalLink()],
       [{ stage: 'relations', code: 'INTERNAL_ERROR', documentId: 'document-9' }],
     );
     const wrapper = mount(LocalVaultWorkspaceView, options(api));
@@ -338,16 +355,7 @@ describe('Local Vault connection workspace', () => {
     await wrapper.get('[data-note-path="notes"] button').trigger('click');
     expect(read).toHaveBeenCalledTimes(1);
     expect(api.listKnowledgeNotes).toHaveBeenCalledTimes(1);
-    read.mockResolvedValueOnce(
-      businessLinks([
-        {
-          documentId: 'document-1',
-          subjectType: 'goal',
-          subjectId: 'goal-1',
-          title: 'Build a calmer workspace',
-        },
-      ]),
-    );
+    read.mockResolvedValueOnce(businessLinks([goalLink()]));
     await wrapper.get('[data-testid="knowledge-links-retry"]').trigger('click');
     await flushPromises();
     expect(read).toHaveBeenCalledTimes(2);

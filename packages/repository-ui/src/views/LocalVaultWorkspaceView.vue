@@ -112,6 +112,56 @@
           test-id="knowledge-notes-empty"
         />
         <TransitionGroup
+          v-else-if="linkedIndex"
+          name="vault-note"
+          tag="ul"
+          class="space-y-0.5"
+          data-testid="knowledge-linked-list"
+        >
+          <li
+            v-for="row in visibleRows"
+            :key="row.relativePath"
+            class="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-muted/40"
+            :data-note-path="row.relativePath"
+          >
+            <span class="min-w-0 shrink truncate text-sm">{{
+              noteFileName(row.relativePath)
+            }}</span>
+            <Badge
+              v-for="link in row.links"
+              :key="link.subjectId"
+              variant="outline"
+              class="h-6 max-w-56 rounded-full px-2 font-normal"
+              :class="{ 'text-muted-foreground': link.state === 'missing' }"
+              :data-link-state="link.state"
+              :data-link-type="link.subjectType"
+              :title="
+                link.state === 'missing'
+                  ? `${link.title} · ${t('repository.workspace.linkMissingReason')}`
+                  : link.title
+              "
+            >
+              <span class="truncate" :class="{ 'line-through': link.state === 'missing' }">
+                {{ link.title }}
+              </span>
+              <span v-if="link.state === 'missing'" class="ml-1 shrink-0 text-xs">
+                {{ t('repository.workspace.linkMissing') }}
+              </span>
+            </Badge>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="ml-auto size-8 shrink-0 text-muted-foreground hover:text-foreground"
+              :aria-label="
+                t('repository.workspace.openNote', { title: noteFileName(row.relativePath) })
+              "
+              data-testid="knowledge-note-open"
+              @click="openObsidian(row.relativePath)"
+              ><ExternalLink class="size-4" aria-hidden="true"
+            /></Button>
+          </li>
+        </TransitionGroup>
+        <TransitionGroup
           v-else
           name="vault-note"
           tag="ul"
@@ -203,7 +253,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, ExternalLink, FolderOpen } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { Badge, Button } from '@memoflow/ui-vue-shadcn';
 import type {
   LocalVaultBindingSnapshotDTO,
   LocalVaultGitChanges,
@@ -259,8 +309,9 @@ const visibleRows = computed(() =>
         : row.change?.status !== 'deleted',
   ),
 );
-/** Notes and linked notes render as a plain file tree; workspace changes renders one compact row per change. */
-const plainTree = computed(() => filter.value !== 'changes');
+/** Notes and linked notes render as a plain file tree; the linked filter is a relation index. */
+const linkedIndex = computed(() => filter.value === 'linked');
+const plainTree = computed(() => filter.value !== 'changes' && !linkedIndex.value);
 const collapsed = ref(new Set<string>());
 // A large vault must not render every note on first paint: collapse every folder
 // once, when the tree first has rows. Later refreshes keep the user's state.
@@ -282,7 +333,8 @@ function toggleFolder(path: string) {
 }
 const treeRows = computed(() => {
   const entries = visibleRows.value.map((row) => ({ ...row, folder: false, depth: 0 }));
-  if (filter.value === 'changes') return entries;
+  // Only the default view keeps folder structure; linked and changes are flat.
+  if (filter.value !== 'all') return entries;
   const folders = new Map<string, (typeof entries)[number]>();
   for (const row of entries) {
     const parts = row.relativePath.split('/');

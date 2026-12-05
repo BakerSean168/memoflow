@@ -216,6 +216,8 @@ export default {
     viewLinkedKnowledge: '查看已关联知识',
     addKnowledge: '添加知识笔记…',
     knowledgePartial: '稳定引用已建立，绑定失败；请点击重试。',
+    knowledgeMissing: '已删除或不可见',
+    knowledgeMissingReason: '笔记已删除或不在当前知识库中',
     knowledgeIncomplete: '笔记集合尚不完整，请继续加载或重试。',
     loadMoreKnowledge: '加载更多笔记',
     searchKnowledge: '搜索全部笔记…',

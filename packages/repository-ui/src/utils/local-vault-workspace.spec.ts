@@ -14,7 +14,16 @@ describe('Knowledge workspace rows', () => {
         { relativePath: 'new-name.md', previousPath: 'old-name.md', status: 'renamed' },
         { relativePath: 'deleted.md', status: 'deleted' },
       ],
-      [{ documentId: 'doc-1', subjectType: 'goal', subjectId: 'goal-1', title: 'My goal' }],
+      [
+        {
+          documentId: 'doc-1',
+          subjectType: 'goal',
+          subjectId: 'goal-1',
+          title: 'My goal',
+          state: 'resolved',
+          reason: null,
+        },
+      ],
     );
     expect(rows).toHaveLength(3);
     expect(rows.find((row) => row.relativePath === 'unrelated.md')).toMatchObject({

@@ -55,6 +55,7 @@ export const SUPPORTED_RELATION_CHANNELS = [
   RelationChannels.GOAL_KNOWLEDGE_UNLINK,
   RelationChannels.GOAL_KNOWLEDGE_LIST,
   RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST,
+  RelationChannels.GOAL_KNOWLEDGE_SUBJECTS,
   RelationChannels.GOAL_KNOWLEDGE_BIND,
 ] as const;
 

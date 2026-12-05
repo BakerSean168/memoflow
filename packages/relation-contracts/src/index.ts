@@ -31,6 +31,8 @@ export const ExternalSubjectRefSchema = z
   })
   .strict();
 
+export type ExternalSubjectRef = z.infer<typeof ExternalSubjectRefSchema>;
+
 export const SubjectRefSchema = z.discriminatedUnion('type', [
   z
     .object({
@@ -99,6 +101,50 @@ export const GoalKnowledgeRelationSchema = z
   .strict();
 export type GoalKnowledgeRelation = z.infer<typeof GoalKnowledgeRelationSchema>;
 
+/** Subjects a Knowledge note may be linked to beyond Goal: external plugin objects. */
+export const KnowledgeSubjectLinkSubjectSchema = z.union([
+  z.object({ type: z.literal('goal'), id: brandedId<GoalId>() }).strict(),
+  ExternalSubjectRefSchema,
+]);
+export type KnowledgeSubjectLinkSubject = z.infer<typeof KnowledgeSubjectLinkSubjectSchema>;
+
+/**
+ * Reverse link read from one Knowledge note. A Goal that no longer resolves
+ * stays in the list as a tombstone carrying its original reference and reason;
+ * it is never dropped silently.
+ */
+export const KnowledgeSubjectLinkSchema = z
+  .object({
+    relationId: z.string().min(1),
+    knowledgeDocument: KnowledgeDocumentRefSchema,
+    subject: KnowledgeSubjectLinkSubjectSchema,
+    state: z.enum(['resolved', 'missing']),
+    title: z.string().min(1).nullable(),
+    reason: z.literal('goal-not-found').nullable(),
+    createdAt: z.number().finite(),
+  })
+  .strict()
+  .superRefine((link, context) => {
+    const expectingTombstone = link.subject.type === 'goal' && link.state === 'missing';
+    if (expectingTombstone !== (link.reason === 'goal-not-found')) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'Only a missing Goal link carries goal-not-found',
+      });
+    }
+    if ((link.state === 'resolved') !== (link.title !== null)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['title'],
+        message: 'Resolved links carry a title; tombstones keep the original reference',
+      });
+    }
+  });
+export type KnowledgeSubjectLink = z.infer<typeof KnowledgeSubjectLinkSchema>;
+
+export const KnowledgeSubjectLinkListSchema = z.array(KnowledgeSubjectLinkSchema);
+
 export type GoalKnowledgeDocumentRef = KnowledgeDocumentRef;
 
 /**
@@ -152,6 +198,12 @@ export interface GoalKnowledgeClientPort {
   bindGoalKnowledgeNote(
     request: BindGoalKnowledgeNoteReq,
   ): Promise<Result<BindGoalKnowledgeNoteRes>>;
+  /**
+   * Every link from one note to a business subject (Goal or external plugin
+   * object). Desktop joins the Goal owner to label a link or keep a tombstone;
+   * Web has no Local Vault note identity and answers with a typed failure.
+   */
+  listKnowledgeSubjectLinks(request: GoalsForKnowledgeReq): Promise<Result<KnowledgeSubjectLink[]>>;
 }
 
 export const GoalKnowledgeEdgePageRequestSchema = z

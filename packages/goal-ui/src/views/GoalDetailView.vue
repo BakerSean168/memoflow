@@ -388,22 +388,32 @@
               data-testid="goal-knowledge-row"
             >
               <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                <button
-                  v-for="note in knowledgePreviewItems"
-                  :key="note.relationId"
-                  type="button"
-                  class="max-w-56"
-                  @click="openKnowledge(note.documentId)"
-                >
-                  <Badge
-                    variant="outline"
-                    class="h-7 max-w-full rounded-full border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.46)] px-2 font-normal hover:bg-[hsl(var(--hover))]"
+                <template v-for="note in knowledgePreviewItems" :key="note.relationId">
+                  <button
+                    v-if="note.state === 'Resolved'"
+                    type="button"
+                    class="max-w-56"
+                    @click="openKnowledge(note.documentId)"
                   >
-                    <span class="truncate">
-                      {{ note.state === 'Resolved' ? note.title : note.documentId }}
-                    </span>
+                    <Badge
+                      variant="outline"
+                      class="h-7 max-w-full rounded-full border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.46)] px-2 font-normal hover:bg-[hsl(var(--hover))]"
+                    >
+                      <span class="truncate">{{ note.title }}</span>
+                    </Badge>
+                  </button>
+                  <!-- A durable edge whose note no longer resolves stays visible as a tombstone. -->
+                  <Badge
+                    v-else
+                    variant="outline"
+                    class="h-7 max-w-56 rounded-full border-dashed border-[hsl(var(--border-subtle))] px-2 font-normal text-muted-foreground"
+                    data-testid="goal-knowledge-missing"
+                    :title="`${note.documentId} · ${t('goal.detail.knowledgeMissingReason')}`"
+                  >
+                    <span class="truncate line-through">{{ note.documentId }}</span>
+                    <span class="ml-1 shrink-0">{{ t('goal.detail.knowledgeMissing') }}</span>
                   </Badge>
-                </button>
+                </template>
                 <Badge
                   v-if="knowledgeCount > knowledgePreviewItems.length"
                   variant="secondary"
@@ -965,7 +975,13 @@ const knowledgeCount = computed(() =>
 );
 const knowledgePreviewItems = computed(() =>
   workspace.value?.knowledgeContext.availability === 'Available'
-    ? workspace.value.knowledgeContext.preview.slice(0, 3)
+    ? workspace.value.knowledgeContext.preview.slice(0, 3).map((item) => ({
+        relationId: item.relationId,
+        documentId: item.documentId,
+        state: item.state,
+        // Union narrowing stays here so the template only reads plain fields.
+        title: item.state === 'Resolved' ? item.title : null,
+      }))
     : [],
 );
 const linkedKnowledgeDocumentIds = computed(() =>
