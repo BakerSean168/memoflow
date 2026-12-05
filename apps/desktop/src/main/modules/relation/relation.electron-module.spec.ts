@@ -564,8 +564,7 @@ function memoryRelationRepository() {
       const { type, id } = column(object);
       return rows
         .filter(
-          (row) =>
-            row.identityId === identityId && row.objectType === type && row.objectId === id,
+          (row) => row.identityId === identityId && row.objectType === type && row.objectId === id,
         )
         .map(toDTO);
     },
@@ -717,9 +716,9 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
 
       // A note deleted from the Vault is not silently recreated; the read is empty.
       await fs.promises.rm(path.join(vault, 'notes/Weekly review.md'));
-      expect(
-        await subjects.listForKnowledge('identity-1', { knowledgeDocument: report }),
-      ).toEqual([]);
+      expect(await subjects.listForKnowledge('identity-1', { knowledgeDocument: report })).toEqual(
+        [],
+      );
     } finally {
       await fs.promises.rm(root, { recursive: true, force: true });
     }

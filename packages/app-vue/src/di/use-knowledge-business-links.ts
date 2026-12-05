@@ -57,9 +57,7 @@ export function useKnowledgeBusinessLinks() {
             if (listed.ok) {
               for (const edge of listed.data) {
                 const subjectId =
-                  edge.subject.type === 'goal'
-                    ? edge.subject.id
-                    : externalSubjectKey(edge.subject);
+                  edge.subject.type === 'goal' ? edge.subject.id : externalSubjectKey(edge.subject);
                 links.push({
                   documentId: document.documentId,
                   subjectType: edge.subject.type,

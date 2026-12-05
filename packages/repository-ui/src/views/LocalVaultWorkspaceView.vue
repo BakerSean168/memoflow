@@ -124,7 +124,9 @@
             class="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-muted/40"
             :data-note-path="row.relativePath"
           >
-            <span class="min-w-0 shrink truncate text-sm">{{ noteFileName(row.relativePath) }}</span>
+            <span class="min-w-0 shrink truncate text-sm">{{
+              noteFileName(row.relativePath)
+            }}</span>
             <Badge
               v-for="link in row.links"
               :key="link.subjectId"

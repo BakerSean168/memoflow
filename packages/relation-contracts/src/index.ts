@@ -203,9 +203,7 @@ export interface GoalKnowledgeClientPort {
    * object). Desktop joins the Goal owner to label a link or keep a tombstone;
    * Web has no Local Vault note identity and answers with a typed failure.
    */
-  listKnowledgeSubjectLinks(
-    request: GoalsForKnowledgeReq,
-  ): Promise<Result<KnowledgeSubjectLink[]>>;
+  listKnowledgeSubjectLinks(request: GoalsForKnowledgeReq): Promise<Result<KnowledgeSubjectLink[]>>;
 }
 
 export const GoalKnowledgeEdgePageRequestSchema = z
