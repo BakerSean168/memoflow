@@ -24,6 +24,7 @@ describe('Task Goal context read contracts', () => {
         status: TaskPlanStatus.Active,
         outcome: TaskPlanOutcome.Open,
         keyResultId: null,
+        dueAt: null,
         hasContribution: false,
       }),
     ).toMatchObject({ keyResultId: null, hasContribution: false });
@@ -36,6 +37,7 @@ describe('Task Goal context read contracts', () => {
       status: TaskPlanStatus.Closed,
       outcome: TaskPlanOutcome.Succeeded,
       keyResultId: 'kr-1',
+      dueAt: null,
       hasContribution: true,
     };
     expect(

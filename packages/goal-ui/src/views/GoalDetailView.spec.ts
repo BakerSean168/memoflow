@@ -1,7 +1,7 @@
 import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@goal-ui-test-host/di/keys';
 import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { flushPromises, shallowMount } from '@vue/test-utils';
-import { defineComponent, ref } from 'vue';
+import { defineComponent, inject, provide, ref, toRef, type Ref } from 'vue';
 import { createI18n, useI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@memoflow/goal-contracts/test-support/goal.mock';
 import { productionLocaleMessages } from '@goal-ui-test-host/locales/production-messages';
 import GoalDetailView from './GoalDetailView.vue';
+import LinkedCollectionExpander from '../components/LinkedCollectionExpander.vue';
 import { Select } from '@memoflow/ui-vue-shadcn';
 import { goalTimeframeLabel } from '@memoflow/goal-contracts';
 import GoalKeyResultTrajectoryPlot from '../components/GoalKeyResultTrajectoryPlot.vue';
@@ -19,6 +20,8 @@ import { KEY_RESULT_CALCULATION_METHODS } from '../utils';
 
 const actions = vi.hoisted(() => ({
   aggregate: vi.fn(),
+  getGoalWorkspaceTasks: vi.fn(),
+  getGoalWorkspaceKnowledge: vi.fn(),
   openLocalVaultInObsidian: vi.fn(),
   toastError: vi.fn(),
   openDialog: vi.fn(),
@@ -120,7 +123,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   workspace.value = createWorkspace();
 });
-function mountDetail(locale = 'en-US', slots?: Record<string, string>, desktop = false) {
+function mountDetail(
+  locale = 'en-US',
+  slots?: Record<string, string>,
+  desktop = false,
+  collections = false,
+) {
   return shallowMount(GoalDetailView, {
     slots,
     global: {
@@ -142,9 +150,11 @@ function mountDetail(locale = 'en-US', slots?: Record<string, string>, desktop =
         SelectTrigger: { template: '<button type="button"><slot /></button>' },
         SelectContent: SlotStub,
         SelectItem: SlotStub,
-        Popover: SlotStub,
-        PopoverTrigger: SlotStub,
-        PopoverContent: SlotStub,
+        Badge: SlotStub,
+        LinkedCollectionExpander: collections ? false : true,
+        Popover: collections ? CollectionPopoverStub : SlotStub,
+        PopoverTrigger: collections ? CollectionTriggerStub : SlotStub,
+        PopoverContent: collections ? CollectionContentStub : SlotStub,
         ProductPopoverSurface: SlotStub,
         DropdownMenu: SlotStub,
         DropdownMenuTrigger: SlotStub,
@@ -157,6 +167,25 @@ function mountDetail(locale = 'en-US', slots?: Record<string, string>, desktop =
   });
 }
 const SlotStub = defineComponent({ template: '<div><slot /></div>' });
+const collectionOpenKey = Symbol('collection open');
+const collectionSetOpenKey = Symbol('set collection open');
+const CollectionPopoverStub = defineComponent({
+  props: { open: Boolean },
+  emits: ['update:open'],
+  setup(props, { emit }) {
+    provide(collectionOpenKey, toRef(props, 'open'));
+    provide(collectionSetOpenKey, () => emit('update:open', true));
+  },
+  template: '<div><slot /></div>',
+});
+const CollectionTriggerStub = defineComponent({
+  setup: () => ({ open: inject(collectionSetOpenKey) }),
+  template: '<div @click="open"><slot /></div>',
+});
+const CollectionContentStub = defineComponent({
+  setup: () => ({ open: inject<Ref<boolean>>(collectionOpenKey) }),
+  template: '<div v-if="open"><slot /></div>',
+});
 const TimeframeStub = defineComponent({
   props: ['modelValue', 'placeholder', 'testId', 'disabled'],
   template:
@@ -647,6 +676,134 @@ describe('Goal Detail linked knowledge', () => {
       wrapper.unmount();
     },
   );
+});
+
+describe('Goal Detail linked collection popovers', () => {
+  function task(index: number) {
+    return {
+      taskPlanId: `task-${index}`,
+      name: `Linked task ${index}`,
+      status: index === 1 ? 'Closed' : 'Active',
+      outcome: index === 1 ? 'Succeeded' : 'Open',
+      dueAt: index === 1 ? 1_800_000_000_000 : null,
+    };
+  }
+
+  it.each([3, 18])(
+    'loads all %i linked tasks only when the count button is opened',
+    async (total) => {
+      workspace.value.taskContext.summary.total = total;
+      const tasks = Array.from({ length: total }, (_, index) => task(index + 1));
+      actions.getGoalWorkspaceTasks.mockResolvedValueOnce({
+        ok: true,
+        data: { items: tasks, total },
+      });
+      const wrapper = mountDetail('zh-CN', undefined, false, true);
+      const expansion = wrapper.get('[data-testid="goal-linked-tasks"]');
+      expect(expansion.text()).toContain(`共 ${total} 个`);
+      expect(actions.getGoalWorkspaceTasks).not.toHaveBeenCalled();
+      await expansion.get('button').trigger('click');
+      await flushPromises();
+      expect(actions.getGoalWorkspaceTasks).toHaveBeenCalledExactlyOnceWith('goal-1', {
+        limit: 100,
+        offset: 0,
+      });
+      const rows = expansion.findAll('li');
+      expect(rows).toHaveLength(total);
+      expect(rows[0]!.text()).toContain('已达成');
+      expect(rows[0]!.get('time').attributes('datetime')).toBe('2027-01-15T08:00:00.000Z');
+      expect(rows[1]!.find('time').exists()).toBe(false);
+      await rows.at(-1)!.get('button').trigger('click');
+      expect(actions.push).toHaveBeenLastCalledWith({
+        name: 'task-detail',
+        params: { id: `task-${total}` },
+      });
+      wrapper.unmount();
+    },
+  );
+
+  it('loads later pages and offers retry on failure', async () => {
+    workspace.value.taskContext.summary.total = 102;
+    let resolve!: (result: unknown) => void;
+    actions.getGoalWorkspaceTasks.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    actions.getGoalWorkspaceTasks
+      .mockResolvedValueOnce({ ok: false, error: { message: 'Offline' } })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { items: Array.from({ length: 100 }, (_, index) => task(index + 1)), total: 102 },
+      })
+      .mockResolvedValueOnce({ ok: true, data: { items: [task(101), task(102)], total: 102 } });
+    const wrapper = mountDetail('en-US', undefined, false, true);
+    const expansion = wrapper.get('[data-testid="goal-linked-tasks"]');
+    await expansion.get('button').trigger('click');
+    expect(expansion.get('[role="status"]').text()).toBe('Loading...');
+    resolve({
+      ok: true,
+      data: { items: Array.from({ length: 100 }, (_, index) => task(index + 1)), total: 102 },
+    });
+    await flushPromises();
+    expect(expansion.get('[role="alert"]').text()).toBe('Could not load the linked items.');
+    await expansion
+      .findAll('button')
+      .find((button) => button.text() === 'Retry')!
+      .trigger('click');
+    await flushPromises();
+    expect(actions.getGoalWorkspaceTasks.mock.calls.map(([, page]) => page.offset)).toEqual([
+      0, 100, 0, 100,
+    ]);
+    expect(expansion.findAll('li')).toHaveLength(102);
+    wrapper.unmount();
+  });
+
+  it('uses the same expander for notes and opens a resolved row without navigating', async () => {
+    workspace.value.knowledgeContext = {
+      availability: 'Available',
+      summary: { total: 2 },
+      preview: [],
+    };
+    actions.getGoalWorkspaceKnowledge.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        total: 2,
+        items: [
+          {
+            relationId: 'edge-1',
+            documentId: 'note-1',
+            title: 'Actual note',
+            relativePath: 'Notes/Actual.md',
+            state: 'Resolved',
+            updatedAt: 1000,
+          },
+          { relationId: 'edge-2', documentId: 'missing-note', state: 'Missing' },
+        ],
+      },
+    });
+    actions.openLocalVaultInObsidian.mockResolvedValueOnce({ ok: true });
+    const wrapper = mountDetail('en-US', undefined, true, true);
+    expect(wrapper.findAllComponents(LinkedCollectionExpander)).toHaveLength(2);
+    expect(actions.getGoalWorkspaceKnowledge).not.toHaveBeenCalled();
+    const expansion = wrapper.get('[data-testid="goal-linked-knowledge"]');
+    await expansion.get('button').trigger('click');
+    await flushPromises();
+    expect(actions.getGoalWorkspaceKnowledge).toHaveBeenCalledExactlyOnceWith('goal-1', {
+      limit: 100,
+      offset: 0,
+    });
+    const rows = expansion.findAll('li');
+    expect(rows[0]!.get('time').attributes('datetime')).toBe('1970-01-01T00:00:01.000Z');
+    expect(rows[1]!.find('button').exists()).toBe(false);
+    await rows[0]!.get('button').trigger('click');
+    await flushPromises();
+    expect(actions.openLocalVaultInObsidian).toHaveBeenCalledExactlyOnceWith({
+      relativePath: 'Notes/Actual.md',
+    });
+    expect(actions.push).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
 });
 
 installGoalUiHost();

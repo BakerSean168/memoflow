@@ -44,7 +44,7 @@ beforeEach(async () => {
   const goal = composeGoal({
     db,
     userTimeContextPort,
-    taskBindingReadPort: new PrismaTaskBindingReadPort(db),
+    taskBindingReadPort: new PrismaTaskBindingReadPort(db, userTimeContextPort),
     relationCleanupFactory: (tx) => new PrismaGoalRelationCleanupCapability(tx),
   });
   const task = composeTask({ db, userTimeContextPort, goalReadPort: goal.applicationPort });

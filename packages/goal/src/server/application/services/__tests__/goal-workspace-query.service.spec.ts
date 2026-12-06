@@ -36,6 +36,7 @@ function createHarness() {
           status: 'Active',
           outcome: 'Open',
           keyResultId: null,
+          dueAt: null,
           hasContribution: false,
         },
       ],

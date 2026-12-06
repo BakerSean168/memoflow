@@ -1,3 +1,5 @@
+import type { TimeContext, UserTimeContextPort } from '@memoflow/time';
+import { taskTimingDueAt } from '../../../domain/value-objects/task-timing-conversion';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   GoalTaskBindingQueryInputSchema,
@@ -9,6 +11,7 @@ import {
   TaskGoalContextPageRequestSchema,
   TaskGoalContextPageSchema,
   TaskGoalContextSummarySchema,
+  TaskPlanScheduleSchema,
   type TaskGoalContextPage,
   type TaskGoalContextPageRequest,
   type TaskGoalContextSummary,
@@ -20,17 +23,21 @@ interface ContextRow {
   name: string;
   status: string;
   outcome: string;
+  schedule: string;
   key_result_id: string | null;
   goal_record_value: number | null;
   goal_progress_trigger: string | null;
 }
 
-function toContextItem(row: ContextRow) {
+function toContextItem(row: ContextRow, time: TimeContext) {
+  const schedule = TaskPlanScheduleSchema.parse(JSON.parse(row.schedule));
   return TaskGoalContextItemSchema.parse({
     taskPlanId: row.id,
     name: row.name,
     status: row.status,
     outcome: row.outcome,
+    dueAt:
+      schedule.kind === 'OneTime' ? taskTimingDueAt(schedule.timing, schedule.date, time) : null,
     keyResultId: row.key_result_id,
     hasContribution: row.goal_record_value != null && row.goal_progress_trigger != null,
   });
@@ -39,7 +46,10 @@ function toContextItem(row: ContextRow) {
 export class PowerSyncTaskBindingReadPort
   implements GoalDependencyReadPort, TaskGoalContextReadPort
 {
-  constructor(private readonly db: IElectronDatabase) {}
+  constructor(
+    private readonly db: IElectronDatabase,
+    private readonly time: UserTimeContextPort,
+  ) {}
 
   async checkActiveTaskBindings(input: GoalTaskBindingQueryInput): Promise<{
     hasActiveBindings: boolean;
@@ -98,10 +108,10 @@ export class PowerSyncTaskBindingReadPort
     const params: unknown[] = [identityId, goalId];
     if (keyResultId !== null) params.push(keyResultId);
     const rows = await this.db.getAll<ContextRow>(
-      `SELECT id, name, status, outcome, key_result_id, goal_record_value, goal_progress_trigger
+      `SELECT id, name, status, outcome, schedule, key_result_id, goal_record_value, goal_progress_trigger
        FROM task_plans
        WHERE identity_id = ? AND goal_id = ?${keyResultClause} AND deleted_at IS NULL
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, id DESC
        LIMIT ? OFFSET ?`,
       [...params, paging.limit, paging.offset],
     );
@@ -110,8 +120,9 @@ export class PowerSyncTaskBindingReadPort
        WHERE identity_id = ? AND goal_id = ?${keyResultClause} AND deleted_at IS NULL`,
       params,
     );
+    const time = rows.length ? await this.time.getUserTimeContext(identityId) : null;
     return TaskGoalContextPageSchema.parse({
-      items: rows.map(toContextItem),
+      items: time ? rows.map((row) => toContextItem(row, time)) : [],
       total: Number(counts[0]?.count ?? 0),
       limit: paging.limit,
       offset: paging.offset,

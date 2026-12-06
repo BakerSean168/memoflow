@@ -470,7 +470,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "75a2949b4bbc247fc711d8b9cc8a03479ac60124d6c93ee2ce5703429727956b"
+      "sourceSha256": "6c7550693edefc7ded4ad0b965fca1a967f7066a17d1f6c94d3de3d14d712c16"
     },
     {
       "path": "apps/desktop/src/main/desktop-update-shell-ownership.surface.spec.ts",
@@ -529,7 +529,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "428be362f0b238f266557b5da741d80476809e66a9adb7c6650b7d942f8c0c36"
+      "sourceSha256": "fc3086d0ea8574f5f2cc83fc2606b22db8ae1fd26d921dfa16f8e34bfcbcfcf5"
     },
     {
       "path": "packages/cloud-auth/src/index.spec.ts",
@@ -1866,7 +1866,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "028a0d22a04668ae66f814db2083080785c5c9ae7ef37fca61eb317250b923ff"
+      "sourceSha256": "0eba9d66c218479b714f575f611ea0e37f3758bccfd8318a061124e5241a022a"
     },
     {
       "path": "packages/task-contracts/src/domain/events/task-goal-progress-outbox.event.spec.ts",

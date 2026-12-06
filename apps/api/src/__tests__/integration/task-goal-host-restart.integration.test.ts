@@ -30,7 +30,7 @@ const execFileAsync = promisify(execFile);
 
 function composeGoalHost() {
   return createGoalPrismaModule(prisma, {
-    taskBindingReadPort: new PrismaTaskBindingReadPort(prisma),
+    taskBindingReadPort: new PrismaTaskBindingReadPort(prisma, TASK_TEST_USER_TIME_CONTEXT_PORT),
     userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
     relationCleanupFactory: (tx) => new PrismaGoalRelationCleanupCapability(tx),
   });

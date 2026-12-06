@@ -463,7 +463,10 @@ async function registerBusinessModules(
   );
   const taskElectronModule = taskComposed.module;
 
-  const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(db);
+  const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(
+    db,
+    settingElectronModule.userTimeContextPort,
+  );
   const relationRepository = new PowerSyncRelationRepository(db);
   const localVaultKnowledgeRefResolver = new LocalVaultKnowledgeDocumentRefResolver(
     localVaultRuntime,

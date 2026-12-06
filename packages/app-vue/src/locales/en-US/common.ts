@@ -12,6 +12,8 @@ export default {
   loading: 'Loading...',
   empty: 'Empty',
   noData: 'No data',
+  linkedCollectionCount: '{count} total',
+  linkedCollectionLoadFailed: 'Could not load the linked items.',
   success: 'Success',
   error: 'Error',
   warning: 'Warning',

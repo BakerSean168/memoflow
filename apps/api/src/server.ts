@@ -384,7 +384,10 @@ async function bootstrap(): Promise<void> {
       runCloudReminder: taskReminderFence.runCloudReminder,
     }),
   );
-  const taskGoalContextReadPort = new PrismaTaskBindingReadPort(prisma);
+  const taskGoalContextReadPort = new PrismaTaskBindingReadPort(
+    prisma,
+    settingApiModule.userTimeContextPort,
+  );
   const relationRepository = new PrismaRelationRepository(prisma);
   const relationService = new RelationService(relationRepository);
   const goalKnowledgeService = new GoalKnowledgeService(

@@ -148,7 +148,7 @@ requireTokens('packages/relation/src/infrastructure/powersync/powersync-relation
 ]);
 
 requireTokens('apps/api/src/server.ts', [
-  'const taskGoalContextReadPort = new PrismaTaskBindingReadPort(prisma)',
+  'const taskGoalContextReadPort = new PrismaTaskBindingReadPort(',
   'taskBindingReadPort: taskGoalContextReadPort',
   'taskContextReadPort: taskGoalContextReadPort',
   'const goalKnowledgeService = new GoalKnowledgeService(',
@@ -160,7 +160,7 @@ requireTokens('apps/api/src/server.ts', [
   'getGoalReference: async (goalId, keyResultId, identityId) => {',
 ]);
 requireTokens('apps/desktop/src/main/main.ts', [
-  'const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(db)',
+  'const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(',
   'taskBindingReadPort: taskGoalContextReadPort',
   'taskContextReadPort: taskGoalContextReadPort',
   'const goalKnowledgeService = new GoalKnowledgeService(',
