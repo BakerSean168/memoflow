@@ -452,6 +452,11 @@ export default {
     localDetachTitle: '解除本地知识库绑定？',
     localDetachDescription: '解除绑定不会删除本地文件，你可以随时重新选择。',
     localDesktopOnly: '本地知识库仅在桌面端可用。',
+    desktopOnlyTitle: '在桌面端管理',
+    desktopOnlyDescription:
+      '知识库设置管理的是你电脑上的本地文件夹。Web 端没有本地 Vault，因此这里没有可配置项。',
+    desktopOnlyGuidance:
+      '请在桌面端打开 MemoFlow，在「设置 → 知识」中绑定 Vault 并选择要纳入的文件夹。',
     localSelectFailed: '选择本地知识库失败',
     localDetachFailed: '解除本地知识库绑定失败',
     githubTitle: 'GitHub 仓库',

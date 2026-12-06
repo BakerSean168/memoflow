@@ -482,6 +482,11 @@ export default {
     localDetachDescription:
       'This only removes the MemoFlow binding. No local files will be deleted or moved.',
     localDesktopOnly: 'Local Vault selection and management are available in Desktop only.',
+    desktopOnlyTitle: 'Managed in the desktop app',
+    desktopOnlyDescription:
+      'Knowledge settings manage a folder on your computer. Web has no local Vault, so there is nothing to configure here.',
+    desktopOnlyGuidance:
+      'Open MemoFlow on desktop and go to Settings → Knowledge to bind a Vault and choose which folders are included.',
     localSelectFailed: 'Failed to select the local Vault',
     localDetachFailed: 'Failed to detach the local Vault',
     githubTitle: 'GitHub Knowledge Repository',

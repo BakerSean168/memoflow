@@ -1,10 +1,11 @@
 import { defineComponent, h, type Component } from 'vue';
-import { flushPromises, shallowMount } from '@vue/test-utils';
+import { flushPromises, mount, shallowMount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
 import { settingUiHost } from '../setting-ui-host';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
+import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
 import UserSettingsView from './UserSettingsView.vue';
 import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 
@@ -48,6 +49,20 @@ const SettingsNavigationStub = defineComponent({
   },
 });
 
+function createTestI18n() {
+  return createI18n({
+    legacy: false,
+    locale: 'en-US',
+    messages: {
+      'en-US': {
+        common: { close: 'Close' },
+        setting: enSetting,
+        repository: { hub: { title: 'Knowledge' } },
+      },
+    },
+  });
+}
+
 async function mountView(
   path: string,
   props: { initialTab?: string } = {},
@@ -76,14 +91,7 @@ async function mountView(
   const wrapper = shallowMount(UserSettingsView, {
     props,
     global: {
-      plugins: [
-        router,
-        createI18n({
-          legacy: false,
-          locale: 'en-US',
-          messages: { 'en-US': { common: { close: 'Close' }, setting: enSetting } },
-        }),
-      ],
+      plugins: [router, createTestI18n()],
       provide: {
         ...provides,
       },
@@ -281,27 +289,65 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('hides the Desktop-only knowledge section on Web without offering a Vault write entry', async () => {
+  it('keeps the knowledge entry but shows a read-only page on Web', async () => {
+    const WebKnowledgeSection = defineComponent({
+      setup: () => () => h('div', { 'data-testid': 'web-knowledge-page' }),
+    });
+    const EditableKnowledgeSection = defineComponent({
+      setup: () => () => h('div', { 'data-testid': 'editable-knowledge-page' }),
+    });
     const { wrapper, storeSpy } = await mountView(
       '/settings?tab=knowledge',
       { initialTab: 'knowledge' },
-      {},
+      {
+        KnowledgeDesktopOnlySection: WebKnowledgeSection,
+        KnowledgeSettingsSection: EditableKnowledgeSection,
+      },
       {},
     );
 
-    expect(wrapper.find('[data-testid="settings-tab-knowledge"]').exists()).toBe(false);
-    // The unavailable section falls back to a section Web really owns.
-    expect(wrapper.get('nav').attributes('data-active')).toBe('appearance');
+    expect(wrapper.find('[data-testid="settings-tab-knowledge"]').exists()).toBe(true);
+    expect(wrapper.get('nav').attributes('data-active')).toBe('knowledge');
+    expect(wrapper.find('[data-testid="web-knowledge-page"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="editable-knowledge-page"]').exists()).toBe(false);
 
     wrapper.unmount();
     storeSpy.mockRestore();
   });
 
-  it('keeps the knowledge section on Desktop', async () => {
-    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'knowledge' });
+  it('renders the Web knowledge page without any write control', async () => {
+    const wrapper = mount(KnowledgeDesktopOnlySection, {
+      global: { plugins: [createTestI18n()] },
+    });
+
+    expect(wrapper.get('[data-testid="knowledge-desktop-only"]').text()).toContain(
+      'Settings → Knowledge',
+    );
+    expect(wrapper.findAll('button, input, textarea, select, form')).toHaveLength(0);
+
+    wrapper.unmount();
+  });
+
+  it('keeps the editable knowledge section on Desktop', async () => {
+    const WebKnowledgeSection = defineComponent({
+      setup: () => () => h('div', { 'data-testid': 'web-knowledge-page' }),
+    });
+    const EditableKnowledgeSection = defineComponent({
+      setup: () => () => h('div', { 'data-testid': 'editable-knowledge-page' }),
+    });
+    const { wrapper, storeSpy } = await mountView(
+      '/settings',
+      { initialTab: 'knowledge' },
+      {
+        KnowledgeDesktopOnlySection: WebKnowledgeSection,
+        KnowledgeSettingsSection: EditableKnowledgeSection,
+      },
+    );
 
     expect(wrapper.find('[data-testid="settings-tab-knowledge"]').exists()).toBe(true);
     expect(wrapper.get('nav').attributes('data-active')).toBe('knowledge');
+    expect(wrapper.find('[data-testid="editable-knowledge-page"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="web-knowledge-page"]').exists()).toBe(false);
 
     wrapper.unmount();
     storeSpy.mockRestore();

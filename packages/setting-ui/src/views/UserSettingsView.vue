@@ -34,6 +34,7 @@ import {
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import UserPreferenceSettingsSection from '../components/UserPreferenceSettingsSection.vue';
+import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
 import SettingsNavigation from '../components/SettingsNavigation.vue';
 import {
   createSettingsSectionResetRegistry,
@@ -113,8 +114,6 @@ const GROUP_DEFINITIONS: ReadonlyArray<{
 const GROUP_VALUES: SettingsGroup[] = GROUP_DEFINITIONS.map((group) => group.value);
 
 function isGroupAvailable(group: SettingsGroup): boolean {
-  // Local Vault binding is a Desktop-only write surface; Web must not offer it.
-  if (group === 'knowledge') return desktopStartupService !== null;
   if (group === 'startup') return desktopStartupService !== null;
   return group !== 'updates' || desktopUpdateService !== null;
 }
@@ -346,7 +345,8 @@ onBeforeUnmount(() => {
               v-else-if="activeTab === 'account'"
               v-model:page="accountPage"
             />
-            <KnowledgeSettingsSection v-else-if="activeTab === 'knowledge'" />
+            <KnowledgeSettingsSection v-if="activeTab === 'knowledge' && desktopStartupService" />
+            <KnowledgeDesktopOnlySection v-else-if="activeTab === 'knowledge'" />
             <DataSettingsSection v-else-if="activeTab === 'data'" />
             <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
             <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
