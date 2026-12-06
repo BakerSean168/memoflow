@@ -442,4 +442,11 @@ export const PluginChannels = {
   CARDS_READ: 'plugin:cards:read',
   /** Renderer → Main: one surface aggregated across every enabled plugin. */
   CARDS_READ_ALL: 'plugin:cards:read-all',
+  /** Renderer → Main: installed plugins with declaration and effective grants. */
+  MANAGEMENT_LIST: 'plugin:management:list',
+  MANAGEMENT_ENABLE: 'plugin:management:enable',
+  MANAGEMENT_DISABLE: 'plugin:management:disable',
+  MANAGEMENT_UNINSTALL: 'plugin:management:uninstall',
+  /** Renderer → Main: write the explicit grant subset for one plugin. */
+  MANAGEMENT_GRANTS_WRITE: 'plugin:management:grants:write',
 } as const;

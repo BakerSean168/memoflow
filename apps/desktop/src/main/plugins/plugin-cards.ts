@@ -22,9 +22,10 @@ export interface PluginCardServiceDeps {
   readonly registry: Pick<PluginRegistry, 'installations' | 'cardsForSurface'>;
   readonly exports: PluginCardExportPort;
   /**
-   * Export ids granted to a plugin. Follows the same first-party default as
-   * imports: the composition root seeds this with the manifest's declared
-   * exports until the grants UI writes an explicit subset to `plugin_grants`.
+   * Export ids granted to a plugin, resolved by the composition root from
+   * `plugin_grants`. A plugin with no explicit row keeps the manifest's full
+   * declaration; the callback is invoked on every fetch, so a grants-UI write
+   * applies to the next read without restarting the plugin.
    */
   readonly granted: (pluginId: string) => ReadonlySet<string>;
 }
