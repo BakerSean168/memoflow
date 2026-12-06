@@ -392,8 +392,10 @@
                   <button
                     v-if="note.state === 'Resolved'"
                     type="button"
-                    class="max-w-56"
-                    @click="openKnowledge(note.documentId)"
+                    class="max-w-56 disabled:cursor-default disabled:opacity-60"
+                    :disabled="!openLocalVaultNote"
+                    data-testid="goal-knowledge-note"
+                    @click="openKnowledge(note.relativePath)"
                   >
                     <Badge
                       variant="outline"
@@ -755,6 +757,7 @@ import {
   type NavigationGuard,
 } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { toast } from 'vue-sonner';
 import {
   ArrowLeft,
   BellRing,
@@ -830,6 +833,7 @@ const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const service = useStrictInject(GOAL_SERVICE_KEY, 'GoalService');
+const openLocalVaultNote = goalUiHost.useOpenLocalVaultNote();
 const goalId = computed(() => String(route.params.id ?? route.params.goalId ?? ''));
 const inspectedKrId = computed(() => String(route.params.keyResultId ?? ''));
 const reviewCreateOpen = computed(() => route.name === 'goal-review-create');
@@ -984,6 +988,7 @@ const knowledgePreviewItems = computed(() =>
         state: item.state,
         // Union narrowing stays here so the template only reads plain fields.
         title: item.state === 'Resolved' ? item.title : null,
+        relativePath: item.state === 'Resolved' ? item.relativePath : null,
       }))
     : [],
 );
@@ -1528,14 +1533,14 @@ async function handleKnowledgeChanged(): Promise<void> {
   await refresh();
 }
 
-function openKnowledge(documentId?: string): void {
-  void router.push({
-    path: '/repository',
-    query: {
-      ...(documentId ? { note: documentId } : {}),
-      goalId: goalId.value,
-    },
-  });
+async function openKnowledge(relativePath: string | null): Promise<void> {
+  if (!openLocalVaultNote || !relativePath) return;
+  try {
+    if (await openLocalVaultNote(relativePath)) return;
+  } catch {
+    // Both a failed command and a failed transport get the same short feedback.
+  }
+  toast.error(t('setting.knowledgeRepository.sync.openInObsidianFailed'));
 }
 
 function openReviewCreate(): void {
