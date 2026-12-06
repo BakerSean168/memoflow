@@ -812,9 +812,10 @@ onBeforeUnmount(() => {
           :avatar-aligned-at="cloudAlignedAt"
           @request-avatar-refresh="() => void refreshAccountAvatar()"
           @dismiss-avatar-alignment="dismissCloudAlignment"
+          @connect-cloud="openCloudConnection"
         />
         <button
-          class="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
+          class="flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :aria-label="t('shell.account.settings')"
           :title="t('shell.account.settings')"
           data-testid="shell-open-settings"

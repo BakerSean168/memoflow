@@ -122,14 +122,24 @@ function mountIndicator(
 }
 
 describe('SyncStatusIndicator', () => {
-  it('renders nothing for a local account or without the host capability', async () => {
+  it('offers cloud connection for a local account and shows unavailable capability honestly', async () => {
     const local = mountIndicator({ cloudAccountBound: false });
     await flushPromises();
-    expect(local.wrapper.find('[data-testid="sync-status-indicator"]').exists()).toBe(false);
+    expect(
+      local.wrapper.get('[data-testid="sync-status-indicator"]').attributes('data-state'),
+    ).toBe('unbound');
+    await local.wrapper.get('[data-testid="sync-status-indicator"]').trigger('click');
+    expect(local.wrapper.emitted('connect-cloud')).toHaveLength(1);
+    expect(local.harness.service.syncNow).not.toHaveBeenCalled();
 
     const web = mountIndicator({ service: null });
     await flushPromises();
-    expect(web.wrapper.find('[data-testid="sync-status-indicator"]').exists()).toBe(false);
+    expect(
+      web.wrapper.get('[data-testid="sync-status-indicator"]').attributes('disabled'),
+    ).toBeDefined();
+    expect(web.wrapper.get('[data-testid="sync-status-indicator"]').attributes('data-state')).toBe(
+      'unavailable',
+    );
   });
 
   it('shows the synced state without a badge and the latest sync time', async () => {

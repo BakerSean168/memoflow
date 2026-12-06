@@ -65,7 +65,12 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const primaryCapsules = computed(() => props.capsules ?? []);
+const primaryCapsules = computed(() =>
+  (props.capsules ?? []).filter((entry) => entry.placement !== 'utility'),
+);
+const utilityCapsules = computed(() =>
+  (props.capsules ?? []).filter((entry) => entry.placement === 'utility'),
+);
 </script>
 
 <template>
@@ -117,14 +122,41 @@ const primaryCapsules = computed(() => props.capsules ?? []);
     </div>
 
     <!-- 右：轻量状态动作、日程/通知入口、面板与桌面窗控。 -->
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-1">
+      <nav
+        v-if="props.mode !== 'settings' && utilityCapsules.length"
+        class="no-drag flex items-center gap-0.5"
+        :aria-label="t('shell.moduleNav')"
+        data-testid="shell-utility-capsules"
+      >
+        <ModuleCapsule
+          v-for="entry in utilityCapsules"
+          :key="entry.id"
+          :id="entry.id"
+          :label="entry.label"
+          :route="entry.route"
+          :icon="entry.icon"
+          :badge="entry.badge"
+          :preview-size="entry.previewSize"
+          @open="emit('open-module', $event)"
+          v-slot="{ closePreview }"
+        >
+          <slot :name="`capsule-preview-${entry.id}`" :close-preview="closePreview" />
+        </ModuleCapsule>
+      </nav>
       <div
         v-if="$slots['status-actions']"
-        class="no-drag flex items-center"
+        class="no-drag flex items-center gap-0.5"
         data-testid="shell-status-actions"
       >
         <slot name="status-actions" />
       </div>
+      <span
+        v-if="$slots['status-actions']"
+        class="mx-1 h-4 w-px shrink-0 bg-border"
+        aria-hidden="true"
+        data-testid="shell-account-divider"
+      />
       <button
         v-if="props.mode !== 'settings'"
         type="button"

@@ -230,3 +230,16 @@ export const SyncNowBusy: Story = {
     await expect(page.getByTestId('sync-status-sync-now')).toBeDisabled();
   },
 };
+
+export const LocalAccount: Story = {
+  render: () => ({
+    components: { SyncStatusIndicator },
+    template: '<div class="p-4"><SyncStatusIndicator :cloud-account-bound="false" /></div>',
+  }),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByTestId('sync-status-indicator')).toHaveAttribute(
+      'data-state',
+      'unbound',
+    );
+  },
+};

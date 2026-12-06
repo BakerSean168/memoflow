@@ -142,6 +142,8 @@ export default {
       error: '同步出错',
     },
     tooltip: {
+      connectCloud: '连接云端以启用同步',
+      unavailable: '同步状态暂不可用',
       synced: '已同步 · 最近同步 {time}',
       syncedNoTime: '已同步',
       pending: '{count} 项待同步',

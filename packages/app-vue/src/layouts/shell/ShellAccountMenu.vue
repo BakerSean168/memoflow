@@ -127,7 +127,7 @@ function requestEditProfile(): void {
         class="flex h-8 w-8 items-center justify-center rounded-md px-1.5 text-left transition-colors hover:bg-[hsl(var(--hover))] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <span
-          class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/90 text-[10px] font-semibold text-primary-foreground shadow-[0_0_0_1px_hsl(var(--primary)/0.18)]"
+          class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-medium text-muted-foreground ring-1 ring-border/60"
           data-testid="shell-account-avatar"
         >
           <img
