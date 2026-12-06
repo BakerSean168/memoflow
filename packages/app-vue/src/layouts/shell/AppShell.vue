@@ -51,7 +51,7 @@ import {
 } from './conversation-selection';
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
-import { PanelLeft, SquarePen, Settings } from '@lucide/vue';
+import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
 import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellAccountMenu from './ShellAccountMenu.vue';
 import WindowHeader, { type WindowHeaderCapsule } from './WindowHeader.vue';
@@ -869,7 +869,7 @@ onBeforeUnmount(() => {
             ref="aiWorkspaceRef"
             v-model:open="overlaySidebarOpen"
           >
-            <template #navigation>
+            <template #navigation="{ overlay, close }">
               <ConversationSidebar
                 v-if="aiControlsAvailable"
                 class="h-full w-full"
@@ -894,6 +894,16 @@ onBeforeUnmount(() => {
                 @select-conversation="handleSelectConversation"
                 @delete-conversation="handleDeleteConversation"
               >
+                <template v-if="overlay" #toolbar-end>
+                  <button
+                    type="button"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                    :aria-label="t('common.close')"
+                    @click="close"
+                  >
+                    <X class="h-4 w-4" />
+                  </button>
+                </template>
               </ConversationSidebar>
             </template>
             <template #default="{ docked }">

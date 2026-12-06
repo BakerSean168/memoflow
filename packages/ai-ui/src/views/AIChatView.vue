@@ -90,7 +90,7 @@
       -->
         <header
           v-show="!composerOnly"
-          class="flex h-9 shrink-0 items-center px-4 @md/ai:px-5"
+          class="flex h-9 shrink-0 items-center border-b border-[hsl(var(--border-subtle))] px-2"
           data-testid="ai-chat-header"
         >
           <div class="grid w-full grid-cols-[1fr_minmax(0,1fr)_1fr] items-center gap-2">

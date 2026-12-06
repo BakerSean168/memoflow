@@ -62,9 +62,11 @@ it('docks within a wide AI pane and preserves the chat instance when resized to 
   expect(wrapper.find('aside').exists()).toBe(false);
   wrapper.vm.toggle();
   await nextTick();
-  expect(wrapper.get('[data-sidebar-presentation="overlay"]').element.parentElement).toBe(
-    wrapper.element,
-  );
+  expect(
+    wrapper
+      .get('[data-sidebar-presentation="overlay"]')
+      .element.closest('[data-testid="ai-workspace-pane"]'),
+  ).toBe(wrapper.element);
   expect(wrapper.get('textarea').element).toBe(draft);
   await wrapper.get('[data-testid="conversation-local-backdrop"]').trigger('click');
   expect(wrapper.find('aside').exists()).toBe(false);

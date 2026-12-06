@@ -389,7 +389,10 @@ async function closeSearch() {
     @keydown.escape="exitSelection"
   >
     <!-- 搜索与新会话保持同一工具行，搜索展开时高度不变 -->
-    <div class="flex h-11 shrink-0 items-center gap-1.5 px-2" data-testid="conversation-toolbar">
+    <div
+      class="flex h-9 shrink-0 items-center gap-1.5 border-b border-[hsl(var(--border-subtle))] px-2"
+      data-testid="conversation-toolbar"
+    >
       <div
         class="flex h-8 min-w-0 flex-1 items-center rounded-md bg-[hsl(var(--surface-raised)/0.35)] transition-colors hover:bg-[hsl(var(--hover))]"
         data-testid="conversation-search"
@@ -445,6 +448,7 @@ async function closeSearch() {
       >
         <SquarePen class="h-4 w-4" />
       </button>
+      <slot name="toolbar-end" />
     </div>
 
     <!-- 多选没有常驻工具栏（T3 Code 同款）：数量只给读屏播报，操作在右键菜单里。 -->

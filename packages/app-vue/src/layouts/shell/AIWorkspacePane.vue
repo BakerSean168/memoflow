@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { X } from '@lucide/vue';
 
 const open = defineModel<boolean>('open', { default: false });
 const root = ref<HTMLElement | null>(null);
@@ -15,6 +14,14 @@ const overlay = computed(() => !wide.value && open.value);
 const { t } = useI18n();
 let observer: ResizeObserver | undefined;
 let returnFocus: HTMLElement | null = null;
+function hideLeavingNavigation(el: Element) {
+  el.setAttribute('inert', '');
+  el.setAttribute('aria-hidden', 'true');
+}
+function restoreNavigation(el: Element) {
+  el.removeAttribute('inert');
+  el.removeAttribute('aria-hidden');
+}
 function close() {
   open.value = false;
 }
@@ -58,42 +65,88 @@ defineExpose({ toggle, reveal, close });
     data-testid="ai-workspace-pane"
     @keydown.esc="close"
   >
-    <button
-      type="button"
-      v-if="overlay"
-      class="absolute inset-0 z-20 bg-black/15"
-      :aria-label="t('common.close')"
-      data-testid="conversation-local-backdrop"
-      @click="close"
-    />
-    <aside
-      v-if="docked || overlay"
-      ref="navigation"
-      class="z-30 flex min-h-0 shrink-0 flex-col border-r border-border bg-[hsl(var(--workspace-navigation))]"
-      :class="docked ? 'relative w-60' : 'absolute inset-y-0 left-0 shadow-xl'"
-      :style="docked ? undefined : { width: 'min(18rem, calc(100% - 3rem))' }"
-      :data-sidebar-presentation="docked ? 'docked' : 'overlay'"
-      data-testid="shell-sidebar-pane"
-      :aria-label="t('shell.conversation.navigation')"
-    >
-      <div
+    <Transition name="conversation-backdrop">
+      <button
+        type="button"
         v-if="overlay"
-        class="flex h-9 shrink-0 items-center justify-between border-b border-border px-2 text-xs text-muted-foreground"
+        class="absolute inset-0 z-20 bg-black/15"
+        :aria-label="t('common.close')"
+        data-testid="conversation-local-backdrop"
+        @click="close"
+      />
+    </Transition>
+    <Transition
+      name="conversation-navigation"
+      @before-leave="hideLeavingNavigation"
+      @before-enter="restoreNavigation"
+      @leave-cancelled="restoreNavigation"
+    >
+      <aside
+        v-if="docked || overlay"
+        ref="navigation"
+        class="conversation-navigation z-30 flex min-h-0 shrink-0 flex-col overflow-hidden border-r border-border bg-[hsl(var(--workspace-navigation))]"
+        :class="docked ? 'relative' : 'absolute inset-y-0 left-0 shadow-xl'"
+        :style="{
+          '--conversation-navigation-width':
+            (wide ? 240 : Math.max(0, Math.min(288, width - 48))) + 'px',
+        }"
+        :data-sidebar-presentation="docked ? 'docked' : 'overlay'"
+        data-testid="shell-sidebar-pane"
+        :aria-label="t('shell.conversation.navigation')"
       >
-        <span>{{ t('shell.conversation.navigation') }}</span>
-        <button
-          type="button"
-          class="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
-          :aria-label="t('common.close')"
-          @click="close"
-        >
-          <X class="h-4 w-4" />
-        </button>
-      </div>
-      <slot name="navigation" />
-    </aside>
+        <div class="conversation-navigation-content flex h-full min-h-0 flex-col">
+          <slot name="navigation" :overlay="overlay" :close="close" />
+        </div>
+      </aside>
+    </Transition>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="ai-workspace-chat">
       <slot :docked="docked" />
     </div>
   </div>
 </template>
+
+<style scoped>
+.conversation-navigation,
+.conversation-navigation-content {
+  width: var(--conversation-navigation-width);
+}
+
+.conversation-navigation-enter-active,
+.conversation-navigation-leave-active {
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.conversation-navigation-enter-from[data-sidebar-presentation='docked'],
+.conversation-navigation-leave-to[data-sidebar-presentation='docked'] {
+  width: 0;
+  opacity: 0;
+  border-right-width: 0;
+}
+
+.conversation-navigation-enter-from[data-sidebar-presentation='overlay'],
+.conversation-navigation-leave-to[data-sidebar-presentation='overlay'] {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+.conversation-backdrop-enter-active,
+.conversation-backdrop-leave-active {
+  transition: opacity 220ms ease;
+}
+.conversation-backdrop-enter-from,
+.conversation-backdrop-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-navigation-enter-active,
+  .conversation-navigation-leave-active,
+  .conversation-backdrop-enter-active,
+  .conversation-backdrop-leave-active {
+    transition: none;
+  }
+}
+</style>

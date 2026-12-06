@@ -482,7 +482,7 @@ describe('ConversationSidebar compact toolbar', () => {
     }
   });
 
-  it('keeps searchable conversations and new chat in a single 44px row', async () => {
+  it('keeps searchable conversations and new chat in a single 36px row', async () => {
     const wrapper = mount(ConversationSidebar, {
       props: { groups, activeConversationId: 'a' },
       global: { plugins: [i18n] },
@@ -491,7 +491,7 @@ describe('ConversationSidebar compact toolbar', () => {
       const toolbar = wrapper.get('[data-testid="conversation-toolbar"]');
       const search = toolbar.get('[data-testid="conversation-search-toggle"]');
       const create = toolbar.get('[data-testid="shell-new-conversation"]');
-      expect(toolbar.classes()).toContain('h-11');
+      expect(toolbar.classes()).toContain('h-9');
       expect(create.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8', 'shrink-0']));
       expect(create.attributes('aria-label')).toBe('New Chat');
       expect(create.text()).toBe('');
