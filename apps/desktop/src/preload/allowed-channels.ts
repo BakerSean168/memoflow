@@ -29,6 +29,7 @@ import {
   TaskChannels,
   TaskWorkspaceChannels,
   WindowChannels,
+  PluginChannels,
 } from '@memoflow/desktop-contracts';
 
 export const SUPPORTED_REPOSITORY_CHANNELS = [
@@ -99,6 +100,7 @@ export const ALLOWED_CHANNELS = [
   ...Object.values(AIChannels),
   ...Object.values(AIStreamChannels),
   ...Object.values(DataPortabilityChannels),
+  ...Object.values(PluginChannels),
 ] as const;
 
 export type AllowedIpcChannel = (typeof ALLOWED_CHANNELS)[number];

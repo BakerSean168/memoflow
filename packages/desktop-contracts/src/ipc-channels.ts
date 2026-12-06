@@ -430,3 +430,12 @@ export const RoutineWindowChannels = {
   FOCUS_WINDOW_COMMAND: 'routine:focus-window:command',
   FOCUS_WINDOW_PROJECTION: 'routine:focus-window:projection',
 } as const;
+
+/** Host renderer ↔ Main bridge for the sandboxed plugin UI session. */
+export const PluginChannels = {
+  UI_OPEN_SESSION: 'plugin:ui:open-session',
+  UI_CLOSE_SESSION: 'plugin:ui:close-session',
+  UI_REQUEST: 'plugin:ui:request',
+  /** Main → renderer push: the plugin left the enabled state; drop the frame. */
+  UI_SESSION_CLOSED: 'plugin:ui:session-closed',
+} as const;
