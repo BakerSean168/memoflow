@@ -11,6 +11,7 @@ import { useDialogCloseGuard } from '../shared/composables/useDialogCloseGuard';
 import { useLabelCatalog } from '../shared/composables/useLabelCatalog';
 import { vKeyboardList } from '../shared/keyboard/list-adapter';
 import { usePanelSurfaceStatus } from '../layouts/shell/usePanelSurfaceStatus';
+import { useTabObjectTitle } from '../layouts/shell/useTabTitle';
 import { usePanelWidth } from '../layouts/shell/usePanelWidth';
 import { getI18nGlobal } from '../plugins/i18n';
 import { useServerStateIdentityScope, useServerStateRuntime } from '../platform/server-state';
@@ -39,6 +40,7 @@ export function createPlatformRendererHost(): PlatformRendererHost {
     useServerStateIdentityScope,
     useDialogCloseGuard,
     usePanelSurfaceStatus,
+    useTabObjectTitle,
     usePanelWidth,
     useLabelCatalog,
     getI18nGlobal,

@@ -172,7 +172,7 @@
   </main>
 </template>
 <script setup lang="ts">
-import { inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { repositoryUiHost } from '../repository-ui-host';
 import { useI18n } from 'vue-i18n';
@@ -184,6 +184,7 @@ const { t } = useI18n();
 const route = useRoute();
 const service = inject(repositoryUiHost.REPOSITORY_SERVICE_KEY)!;
 const linkedNote = ref<{ title: string; path: string; url: string } | null>(null);
+repositoryUiHost.useTabObjectTitle(computed(() => linkedNote.value?.title ?? null));
 const linkedNoteError = ref('');
 let active = true;
 let epoch = 0;

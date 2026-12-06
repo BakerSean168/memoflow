@@ -8,7 +8,7 @@
  *
  * 契约（docs/UI_REDESIGN_V2_PLAN.md + 2026-07-14 壳层诊断修订）：
  * - §2.3 多 Tab：胶囊/深链落 Tab（同 module 已开则激活，否则新开）；
- *   上限 8，超限时最久未激活的 Tab 作为候选返回给 UI 提示（不自动关，避免丢状态）。
+ *   上限 30，超限时最久未激活的 Tab 作为候选返回给 UI 提示（不自动关，避免丢状态）。
  * - 右侧面板显隐、活动 surface、左侧栏与 focus 互相独立；
  * - Home 是右侧面板无活动业务 Tab 时的 surface，不是 BusinessTab；
  * - STATE D 独立 Settings 不属于 BusinessTab / ShellModule。
@@ -25,8 +25,8 @@ import { BUSINESS_HARD_MIN, SIDEBAR_HARD_MIN, computePanelGeometry } from './pan
 import { clamp } from './clamp';
 import { canonicalizePersistedBusinessRoute } from './persisted-business-route';
 
-/** 面板可容纳的最大 Tab 数（V2 §2.3 建议 8）。 */
-export const MAX_BUSINESS_TABS = 8;
+/** 面板可容纳的最大 Tab 数（与 KeepAlive 容量保持一致）。 */
+export const MAX_BUSINESS_TABS = 30;
 
 const SIDEBAR_DEFAULT = 260;
 // 面板绝对像素上下限由 panel-geometry 动态计算；此处仅保留偏好默认值种子。
@@ -64,7 +64,7 @@ export interface ShellOrigin {
 /** 胶囊/深链可落地的业务模块标识。Settings 已升为独立场景，不在此列。 */
 export type ShellModule = 'goal' | 'task' | 'routine' | 'note' | 'notification' | 'schedule';
 
-/** 模块 Tab 标题的 i18n key（S1 用模块名；S2 起换具体对象名）。 */
+/** 模块 Tab 标题的 i18n key（详情未就绪及列表页使用）。 */
 export const MODULE_TITLE_KEYS: Record<ShellModule, string> = {
   goal: 'nav.capsule.goal',
   task: 'nav.capsule.task',
@@ -450,26 +450,30 @@ export const useAppShellStore = defineStore('app-shell', {
         return;
       const tab = this.tabs.find((t) => t.id === tabId);
       if (tab) {
+        if (tab.route !== route) this.setTabTitle(tabId, null);
         tab.route = route;
         this.rightPanelOpen = true;
         this.panelSurface = 'business';
       }
     },
 
-    /**
-     * 更新当前激活 Tab 的标题（Phase 1：详情视图加载到对象名后调用，
-     * 格式由视图拼装为「模块名 · 对象标题」；列表路由保持模块名）。
-     *
-     * 对象标题是数据而不是翻译结果：写入时清除模块标题键并标记为 object，
-     * 语言切换不得改写它。
-     */
-    setActiveTabTitle(title: string): void {
-      const tab = this.tabs.find((t) => t.id === this.activeTabId);
-      if (tab) {
+    /** Object titles are data, not translation keys; null restores the module label. */
+    setTabTitle(tabId: string, title: string | null): void {
+      const tab = this.tabs.find((t) => t.id === tabId);
+      if (!tab) return;
+      if (title) {
         tab.title = title;
         tab.titleSource = 'object';
         delete tab.titleKey;
+      } else {
+        tab.title = '';
+        tab.titleSource = 'module';
+        tab.titleKey = MODULE_TITLE_KEYS[tab.module];
       }
+    },
+
+    setActiveTabTitle(title: string): void {
+      if (this.activeTabId) this.setTabTitle(this.activeTabId, title);
     },
 
     setLayout(layout: ShellLayout, reason: ShellLayoutReason = 'default'): void {

@@ -34,6 +34,7 @@ import { ok } from '@memoflow/transport-contracts/result';
 import { fetchRoutineUpcomingCached } from '@memoflow/routine-ui/composables/routineUpcomingCache';
 import { usePanelWidth } from '@schedule-ui-test-host/layouts/shell/usePanelWidth';
 import { usePanelSurfaceStatus } from '@schedule-ui-test-host/layouts/shell/usePanelSurfaceStatus';
+import { useTabObjectTitle } from '@schedule-ui-test-host/layouts/shell/useTabTitle';
 import {
   endOfDayMs,
   formatProductDateTime,
@@ -105,6 +106,7 @@ export function createScheduleUiTestHost(overrides: Partial<ScheduleUiHost> = {}
     fetchRoutineUpcomingCached,
     usePanelWidth,
     usePanelSurfaceStatus,
+    useTabObjectTitle,
     getProductTime,
     productTimeRevision,
     startOfDayMs,
