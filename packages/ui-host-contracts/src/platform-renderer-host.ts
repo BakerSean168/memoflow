@@ -126,6 +126,7 @@ export interface PlatformRendererHost {
     busy?: MaybeRefOrGetter<boolean>;
     onClose(): void | Promise<void>;
   }): { confirming: Ref<boolean>; requestClose(): Promise<boolean> };
+  useTabObjectTitle(title: Ref<string | null | undefined>): void;
   usePanelSurfaceStatus(status: Ref<PanelSurfaceStatus>): void;
   usePanelWidth(): PanelWidthContext;
   useLabelCatalog(): PlatformLabelCatalog;

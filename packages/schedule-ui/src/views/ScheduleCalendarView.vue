@@ -215,6 +215,24 @@ const dayDetailOpen = ref(false);
 const selectedDate = ref<Date | null>(null);
 const eventDetailOpen = ref(false);
 const selectedDetailEvent = ref<CalendarEventProjection | null>(null);
+scheduleUiHost.useTabObjectTitle(
+  computed(() => {
+    const selected = selectedDetailEvent.value;
+    if (eventDetailOpen.value && selected) {
+      return (
+        projections.value.find(
+          (event) =>
+            event.sourceType === selected.sourceType && event.sourceId === selected.sourceId,
+        )?.title ?? null
+      );
+    }
+    const editing = editingSchedule.value;
+    if (showCreateDialog.value && editing) {
+      return schedule.calendarEntries.value.find((entry) => entry.id === editing.id)?.title ?? null;
+    }
+    return null;
+  }),
+);
 
 // Phase 0 / UI-004：日程创建/编辑弹窗打开即视为未完成操作——统一离开协议。
 const surfaceStatus = computed<PanelSurfaceStatus>(() =>

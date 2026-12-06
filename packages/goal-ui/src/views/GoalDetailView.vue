@@ -929,6 +929,12 @@ const workspaceErrorKey = computed(() =>
       : 'goal.inspect.goalLoadFailed',
 );
 const goal = computed(() => workspace.value?.goal ?? null);
+goalUiHost.useTabObjectTitle(
+  computed(() => {
+    const current = goal.value;
+    return current && String(current.id) === goalId.value ? current.name : null;
+  }),
+);
 const keyResults = computed(() => goal.value?.keyResults ?? []);
 const krDialog = ref<InstanceType<typeof KeyResultDialog> | null>(null);
 const recordDialog = ref<InstanceType<typeof GoalRecordDialog> | null>(null);

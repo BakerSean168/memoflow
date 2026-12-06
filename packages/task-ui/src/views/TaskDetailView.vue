@@ -821,6 +821,12 @@ const {
 } = taskUiHost.useLabelCatalog();
 
 const currentTemplate = computed(() => workspace.value?.plan ?? null);
+taskUiHost.useTabObjectTitle(
+  computed(() => {
+    const plan = currentTemplate.value;
+    return plan && String(plan.id) === id.value ? plan.name : null;
+  }),
+);
 const viewModel = computed(() =>
   currentTemplate.value ? mapTaskPlanDtoToViewModel(currentTemplate.value, t) : null,
 );

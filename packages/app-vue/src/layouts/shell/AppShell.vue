@@ -21,7 +21,20 @@ import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY, DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import {
+  cloneVNode,
+  computed,
+  defineComponent,
+  type Component,
+  type PropType,
+  type VNode,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
@@ -73,6 +86,7 @@ import BusinessPanel from './BusinessPanel.vue';
 import TodayOverviewPanel from './TodayOverviewPanel.vue';
 import PanelErrorBoundary from './PanelErrorBoundary.vue';
 import { resolvePanelRouteIdentity } from './panel-cache-key';
+import { BusinessTabIdKey } from './useTabTitle';
 import { DialogDraftScopeKey } from './dialog-draft-store';
 import CloudConnectionDialog from './CloudConnectionDialog.vue';
 import ProfileImportDialog from './ProfileImportDialog.vue';
@@ -102,6 +116,7 @@ const store = useAppShellStore();
 const {
   tabs,
   activeTabId,
+  keepAliveInclude,
   layout,
   sidebarCollapsed,
   sidebarWidth,
@@ -673,24 +688,32 @@ async function handleLogout() {
   await executeSignOut().catch(() => undefined);
 }
 
-/**
- * KeepAlive 缓存键 = 拥有该路由的 Tab id + 壳实际渲染的首个路由身份。
- * - Tab 维度：同模块多 Tab 各自保活（两个 note Tab 互不串状态）；
- * - 渲染记录维度：有 ModuleLayout 时列表 → 详情复用该布局；没有布局的
- *   Task 路由则按 leaf component 分键，避免 KeepAlive 以同 key 复用不同组件。
- * 过渡帧里路由还停在旧 Tab 的路由上时，归属仍解析到旧 Tab，避免缓存串键。
- */
-function panelCacheKey(
-  fullPath: string,
-  matched: readonly {
-    name?: unknown;
-    path?: string;
-    components?: Record<string, unknown> | null;
-  }[],
-): string {
-  const owner =
-    tabs.value.find((tab) => tab.route === fullPath)?.id ?? activeTabId.value ?? 'panel';
-  return `${owner}:${resolvePanelRouteIdentity(matched, fullPath)}`;
+// One KeepAlive entry per open tab. The child route identity still separates
+// incompatible leaves inside a tab (e.g. Task list vs. Task detail).
+const tabScopes = new Map<string, Component>();
+const renderedTabId = computed(() => tabs.value.find((tab) => tab.route === route.fullPath)?.id);
+watch(keepAliveInclude, (ids) => {
+  for (const id of tabScopes.keys()) if (!ids.includes(id)) tabScopes.delete(id);
+});
+function tabScope(id: string) {
+  let scope = tabScopes.get(id);
+  if (!scope) {
+    scope = defineComponent({
+      name: id,
+      props: {
+        view: { type: Object as PropType<VNode>, required: true },
+        viewKey: { type: String, required: true },
+      },
+      setup(props) {
+        provide(BusinessTabIdKey, id);
+        // Cached views keep the last rendered route VNode and its key. Do not
+        // close over the global route in a slot invoked by an inactive scope.
+        return () => cloneVNode(props.view, { key: props.viewKey });
+      },
+    });
+    tabScopes.set(id, scope);
+  }
+  return scope;
 }
 const keyboardDisposers: Array<() => void> = [];
 for (const module of keyboardModules) {
@@ -994,13 +1017,19 @@ onBeforeUnmount(() => {
 
               <PanelErrorBoundary :reset-key="activeTabId">
                 <router-view v-slot="{ Component }">
-                  <KeepAlive :max="MAX_BUSINESS_TABS">
+                  <KeepAlive :max="MAX_BUSINESS_TABS" :include="keepAliveInclude">
                     <component
-                      :is="Component"
-                      v-if="Component"
-                      :key="panelCacheKey($route.fullPath, $route.matched)"
+                      :is="tabScope(renderedTabId)"
+                      v-if="Component && renderedTabId"
+                      :key="renderedTabId"
+                      :view="Component"
+                      :view-key="resolvePanelRouteIdentity($route.matched, $route.fullPath)"
                     />
                   </KeepAlive>
+                  <component
+                    :is="Component"
+                    v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
+                  />
                 </router-view>
               </PanelErrorBoundary>
             </BusinessPanel>
