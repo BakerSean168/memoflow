@@ -18,7 +18,20 @@ export interface PluginCardExportPort {
 export interface PluginCardServiceDeps {
   readonly registry: Pick<PluginRegistry, 'installations' | 'cardsForSurface'>;
   readonly exports: PluginCardExportPort;
+  /**
+   * Export ids granted to a plugin. Follows the same first-party default as
+   * imports: the composition root seeds this with the manifest's declared
+   * exports until the grants UI writes an explicit subset to `plugin_grants`.
+   */
+  readonly granted: (pluginId: string) => ReadonlySet<string>;
 }
+
+/**
+ * The most a single card fetch may hold the host surface. Card fetches are
+ * decoupled from the export tool's own timeout: a slow export must not keep the
+ * whole plugin-home surface waiting for its full 120s tool budget.
+ */
+export const PLUGIN_CARD_FETCH_TIMEOUT_MS = 10_000;
 
 /**
  * A card handle pins one enabled generation, mirroring the tool registry: a
@@ -41,6 +54,30 @@ const unavailable = (
   card: PluginCardDescriptor,
   reason: 'CAPABILITY_UNAVAILABLE' | 'VALUE_INVALID',
 ): PluginCardView => ({ state: 'unavailable', card, reason });
+
+/**
+ * Races one export call against the card budget. A late result after the
+ * timeout is discarded: the promise has already settled, so it can never write
+ * into a view that the host already rendered.
+ */
+function fetchWithinCardBudget<T>(work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('PLUGIN_CARD_FETCH_TIMEOUT')),
+      PLUGIN_CARD_FETCH_TIMEOUT_MS,
+    );
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 /** Metric exports answer `{ value: number }`, summaries `{ value: string }`. */
 function readValue(
@@ -77,9 +114,10 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
 
   /**
    * Returns host-renderable views for one surface. Link cards are static; every
-   * other card fetches its value through the export port. A failing, missing or
-   * non-read export degrades to `unavailable` with a closed reason code — the
-   * plugin's own error text never becomes part of the view.
+   * other card fetches its value through the export port only when the manifest
+   * declares the source export and the plugin is granted it. A failing,
+   * missing, ungranted or slow export degrades to `unavailable` with a closed
+   * reason code — the plugin's own error text never becomes part of the view.
    */
   async function read(
     handle: PluginCardHandle,
@@ -87,11 +125,17 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
   ): Promise<PluginCardView[]> {
     const installation = current(handle);
     const cards = deps.registry.cardsForSurface(installation.manifest.id, surface);
+    const declared = new Set(installation.manifest.capabilities.exports);
+    const granted = deps.granted(installation.manifest.id);
     return Promise.all(
       cards.map(async (card) => {
         if (card.kind === 'link') return { state: 'ready' as const, card, value: card.value };
+        if (!declared.has(card.source.capability) || !granted.has(card.source.capability))
+          return unavailable(card, 'CAPABILITY_UNAVAILABLE');
         try {
-          const raw = await deps.exports.call(card.source.capability, card.source.input);
+          const raw = await fetchWithinCardBudget(
+            deps.exports.call(card.source.capability, card.source.input),
+          );
           return readValue(card, raw);
         } catch {
           return unavailable(card, 'CAPABILITY_UNAVAILABLE');

@@ -31,12 +31,70 @@ const label = z.string().min(1).max(160);
 const sourceRef = z.string().min(1).max(240);
 const revision = z.string().min(1).max(64);
 const asOf = z.iso.datetime({ offset: true });
-/** Host-owned route only; a card can never carry an arbitrary URL. */
+/**
+ * Host-owned routes a link card may target. Enumerated from the real router:
+ *
+ * - `packages/app-vue/src/router/index.ts` — the app shell's own `''` (AI
+ *   workspace) plus the module route tables injected below and the
+ *   `additionalRoutes` seam.
+ * - `packages/goal-ui|task-ui|routine-ui|schedule-ui|repository-ui|notification-ui/src/router/index.ts`
+ *   — `/goals`, `/tasks`, `/routines`, `/schedule`, `/repository`,
+ *   `/notifications`.
+ * - `packages/ai-ui/src/router/index.ts` — `/ai/chat`, a deep-link redirect to `/`.
+ * - `apps/desktop/src/renderer/plugins/routes.ts` (injected through
+ *   `additionalRoutes` in `bootstrap/app.ts`) — the plugin page `/plugins/:pluginId`.
+ *
+ * Deliberately absent: `/settings` (settings), `/auth` (authentication),
+ * `/account` (account management, which redirects into Settings), and the
+ * dev-only `/sse-monitor` diagnostic. Anything else — including the catch-all
+ * and arbitrary URLs — is rejected because it is not listed here.
+ */
+export const PLUGIN_CARD_LINK_ROUTES = [
+  '/',
+  '/goals',
+  '/tasks',
+  '/routines',
+  '/schedule',
+  '/repository',
+  '/notifications',
+  '/ai/chat',
+  '/plugins',
+] as const;
+export type PluginCardLinkRoute = (typeof PLUGIN_CARD_LINK_ROUTES)[number];
+
+/** Normalizes the route to a pathname and returns `undefined` if it is not one. */
+function cardLinkPathname(route: string): string | undefined {
+  let pathname: string;
+  let segments: string[];
+  try {
+    pathname = new URL(route, 'https://host.invalid').pathname;
+    // Decode per segment so `%2e%2e` cannot smuggle a path the router would
+    // resolve elsewhere; malformed escapes fail the whole route.
+    segments = pathname.split('/').map((segment) => decodeURIComponent(segment));
+  } catch {
+    return undefined;
+  }
+  if (segments.some((segment) => segment === '.' || segment === '..' || segment.includes('\\')))
+    return undefined;
+  return '/' + segments.slice(1).join('/');
+}
+
+/** True when a card link targets a governed host surface, never settings/auth/admin. */
+export function isPluginCardLinkRoute(route: string): boolean {
+  const pathname = cardLinkPathname(route);
+  if (pathname === undefined) return false;
+  return PLUGIN_CARD_LINK_ROUTES.some((base) =>
+    base === '/' ? pathname === '/' : pathname === base || pathname.startsWith(`${base}/`),
+  );
+}
+
+/** Host-owned route only; a card can never carry an arbitrary URL or leave the allowlist. */
 const hostRoute = z
   .string()
   .min(1)
   .max(240)
-  .regex(/^\/(?!\/)[^\s]*$/, 'Expected a host route');
+  .regex(/^\/(?!\/)[^\s]*$/, 'Expected a host route')
+  .refine(isPluginCardLinkRoute, 'Expected a host-owned card link route');
 
 const base = {
   id: cardId,

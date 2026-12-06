@@ -15,6 +15,7 @@ import {
 } from '@memoflow/plugin-contracts';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
+import { createPluginCardService, PLUGIN_CARD_FETCH_TIMEOUT_MS } from './plugin-cards';
 import { composePlugins } from '../runtime/compose-plugins';
 import PluginSummaryCards from '../../renderer/plugins/PluginSummaryCards.vue';
 
@@ -98,7 +99,7 @@ function rawManifest(overrides: Partial<Record<string, unknown>> = {}): Record<s
   };
 }
 
-function readTool(name: string, run: () => unknown): PluginTool {
+function readTool(name: string, run: () => unknown, timeoutMs = 500): PluginTool {
   return {
     name,
     description: name,
@@ -106,13 +107,26 @@ function readTool(name: string, run: () => unknown): PluginTool {
     outputSchema: z.object({ value: z.union([z.number(), z.string()]) }).strict(),
     effect: 'read',
     requiredScope: 'plugin.read',
-    timeoutMs: 500,
+    timeoutMs,
     idempotency: 'none',
     execute: async () => run(),
   };
 }
 
-async function setup(noteExport: 'ok' | 'missing' | 'throws' = 'ok') {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function setup(
+  noteExport: 'ok' | 'missing' | 'throws' | 'slow' = 'ok',
+  note: { delay?: Promise<unknown>; timeoutMs?: number } = {},
+) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-cards-'));
   const db = memoryDb();
   const registry = new PluginRegistry(db as never);
@@ -140,6 +154,8 @@ async function setup(noteExport: 'ok' | 'missing' | 'throws' = 'ok') {
             throw new Error('remote exploded: secret-token=abc123');
           }),
         );
+      if (noteExport === 'slow')
+        provided.push(readTool(NOTE, () => note.delay, note.timeoutMs ?? 120_000));
       return provided;
     },
   });
@@ -161,8 +177,41 @@ async function mountCards(views: readonly PluginCardView[], loading = false) {
   });
 }
 
+/** Real registry, tool registry and export port; only the grant set varies. */
+function grantHarness(granted: ReadonlySet<string>) {
+  const db = memoryDb();
+  const registry = new PluginRegistry(db as never);
+  const record: PluginInstallation = {
+    manifest: manifest(),
+    repository: 'https://github.com/demo/body',
+    codeDirectory: '/tmp/memoflow-card-grant',
+    state: 'enabled',
+    generation: 2,
+  };
+  registry.installations.set(PLUGIN_ID, record);
+  const calls: string[] = [];
+  const tools = new PluginToolRegistry();
+  tools.register(record.manifest, record.generation, () => record.generation, [
+    readTool(WEIGHT, () => {
+      calls.push(WEIGHT);
+      return { value: 72.4 };
+    }),
+    readTool(NOTE, () => {
+      calls.push(NOTE);
+      return { value: 'Steady progress this week' };
+    }),
+  ]);
+  const service = createPluginCardService({
+    registry,
+    exports: { call: (capability, input) => tools.invokeRead(capability, input) },
+    granted: () => granted,
+  });
+  return { registry, record, tools, service, calls };
+}
+
 const roots: string[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -277,6 +326,135 @@ describe('host summary cards: enabled generations', () => {
     });
     expect(JSON.stringify(throwingViews)).not.toContain('secret-token');
     expect(JSON.stringify(throwingViews)).not.toContain('remote exploded');
+  });
+});
+
+describe('host summary cards: fetch budget', () => {
+  it('caps a slow export at the card budget and discards its late value', async () => {
+    vi.useFakeTimers();
+    const delay = deferred<unknown>();
+    const { root, composed } = await setup('slow', {
+      delay: delay.promise,
+      timeoutMs: 120_000,
+    });
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    const pending = composed.cards.read(handle, 'plugin-home');
+    await vi.advanceTimersByTimeAsync(PLUGIN_CARD_FETCH_TIMEOUT_MS);
+    const views = await pending;
+
+    expect(views[0]).toMatchObject({ state: 'ready', value: 72.4 });
+    expect(views[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+    expect(views[2]).toMatchObject({ state: 'ready', value: 'Open training goal' });
+
+    // The export finally answers inside its own 120s tool budget, long after the
+    // card budget expired. The settled view must not change.
+    delay.resolve({ value: 'too late' });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(views[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+  });
+});
+
+describe('host summary cards: link target allowlist', () => {
+  function parseTarget(route: string) {
+    const raw = rawManifest();
+    (raw.contributes as { cards: unknown[] }).cards = [{ ...cards()[2], target: { route } }];
+    return PluginManifestSchema.safeParse(raw);
+  }
+
+  it('accepts the plugin page and every enumerated public surface', () => {
+    for (const route of [
+      '/',
+      '/plugins/bodysense/body',
+      '/goals/goal-1',
+      '/tasks/task-1',
+      '/routines',
+      '/schedule/calendar',
+      '/repository',
+      '/notifications',
+      '/ai/chat',
+      '/goals/goal-1?tab=review',
+    ]) {
+      expect(parseTarget(route).success, route).toBe(true);
+    }
+  });
+
+  it('rejects settings, auth, account management, diagnostics and anything else', () => {
+    for (const route of [
+      '/settings',
+      '/settings/privacy',
+      '/auth/login',
+      '/account/center',
+      '/sse-monitor',
+      '/unknown-surface',
+      'https://example.com/goal',
+      '//evil.example/goal',
+      '/plugins/../settings',
+      '/plugins/%2e%2e/settings',
+    ]) {
+      expect(parseTarget(route).success, route).toBe(false);
+    }
+  });
+});
+
+describe('host summary cards: export grants', () => {
+  it('never calls an export the manifest does not declare', async () => {
+    const { registry, tools } = grantHarness(new Set());
+    const calls: string[] = [];
+    const undeclared = {
+      ...cards()[0],
+      source: { capability: 'plugin.demo.body.secret' },
+    } as PluginCardDescriptor;
+    const service = createPluginCardService({
+      registry: {
+        installations: registry.installations,
+        cardsForSurface: () => [undeclared],
+      },
+      exports: {
+        call: (capability, input) => {
+          calls.push(capability);
+          return tools.invokeRead(capability, input);
+        },
+      },
+      granted: () => new Set(['plugin.demo.body.secret']),
+    });
+
+    const views = await service.read({ pluginId: PLUGIN_ID, generation: 2 }, 'plugin-home');
+    expect(views[0]).toMatchObject({ state: 'unavailable', reason: 'CAPABILITY_UNAVAILABLE' });
+    expect(calls).toEqual([]);
+  });
+
+  it('skips a declared export outside the granted subset and reads the full set', async () => {
+    const subset = grantHarness(new Set([WEIGHT]));
+    const subsetViews = await subset.service.read(subset.service.open(PLUGIN_ID), 'plugin-home');
+    expect(subsetViews[0]).toMatchObject({ state: 'ready', value: 72.4 });
+    expect(subsetViews[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+    expect(subset.calls).toEqual([WEIGHT]);
+
+    const full = grantHarness(new Set(manifest().capabilities.exports));
+    const fullViews = await full.service.read(full.service.open(PLUGIN_ID), 'plugin-home');
+    expect(fullViews.map((view) => view.state)).toEqual(['ready', 'ready', 'ready']);
+    expect(full.calls).toEqual([WEIGHT, NOTE]);
+  });
+
+  it('still fails a stale generation with CARD_STALE_HANDLE, not a grant reason', async () => {
+    const { record, service } = grantHarness(new Set(manifest().capabilities.exports));
+    const handle = service.open(PLUGIN_ID);
+    record.generation = 3;
+
+    await expect(service.read(handle, 'plugin-home')).rejects.toMatchObject({
+      code: 'CARD_STALE_HANDLE',
+    });
   });
 });
 

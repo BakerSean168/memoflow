@@ -161,14 +161,21 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
 
   /**
    * Cards read manifest descriptors from the registry and live values from the
-   * plugin's declared exports; link cards stay static. The export port is the
-   * existing tool registry, so cards obey the same generation and timeout rules.
+   * plugin's declared exports; link cards stay static. Export grants follow the
+   * same first-party default as imports (`createCapabilityProxy`): the manifest's
+   * declared exports are granted until the grants UI writes an explicit subset
+   * to the same `plugin_grants` table. The card service caps each fetch at its
+   * own budget so a slow export cannot hold the plugin-home surface.
    */
   const cards = createPluginCardService({
     registry: dependencies.registry,
     exports: {
       call: (capability, input) => dependencies.tools.invokeRead(capability, input),
     },
+    granted: (pluginId) =>
+      new Set(
+        dependencies.registry.installations.get(pluginId)?.manifest.capabilities.exports ?? [],
+      ),
   });
 
   return {
