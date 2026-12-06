@@ -1,9 +1,12 @@
+import { inject } from 'vue';
 import { bindGoalUiHost } from '@memoflow/goal-ui/host';
 import ActionableWrapper from '../components/shared/ActionableWrapper.vue';
 import AppEmptyState from '../components/shared/AppEmptyState.vue';
 import ModuleHeader from '../components/shared/ModuleHeader.vue';
 import {
   AI_WORKFLOW_RUNTIME_KEY,
+  DESKTOP_BRIDGE_KEY,
+  REPOSITORY_SERVICE_KEY,
   GOAL_DRAFT_CHECKPOINT_KEY,
   GOAL_KNOWLEDGE_SERVICE_KEY,
   GOAL_SERVICE_KEY,
@@ -60,6 +63,13 @@ export function installGoalUiHost(): void {
     subscribeWorkspaceEvents,
     useReferenceableKnowledgeNotes,
     useKnowledgeNoteCollection,
+    useOpenLocalVaultNote: () => {
+      if (!inject(DESKTOP_BRIDGE_KEY, null)) return undefined;
+      const repository = inject(REPOSITORY_SERVICE_KEY, null);
+      if (!repository) return undefined;
+      return async (relativePath) =>
+        (await repository.openLocalVaultInObsidian({ relativePath })).ok;
+    },
     useTransientFeedback,
     components: {
       ActionableWrapper,

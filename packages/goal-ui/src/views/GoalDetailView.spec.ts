@@ -1,3 +1,4 @@
+import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@goal-ui-test-host/di/keys';
 import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 import { defineComponent, ref } from 'vue';
@@ -18,6 +19,8 @@ import { KEY_RESULT_CALCULATION_METHODS } from '../utils';
 
 const actions = vi.hoisted(() => ({
   aggregate: vi.fn(),
+  openLocalVaultInObsidian: vi.fn(),
+  toastError: vi.fn(),
   openDialog: vi.fn(),
   push: vi.fn(),
   refresh: vi.fn(),
@@ -27,6 +30,7 @@ const actions = vi.hoisted(() => ({
   confirm: vi.fn(),
   createDialog: vi.fn(),
 }));
+vi.mock('vue-sonner', () => ({ toast: { error: actions.toastError } }));
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'goal-1' } }),
   useRouter: () => ({ push: actions.push }),
@@ -87,7 +91,18 @@ function createWorkspace() {
       summary: { total: 3, byKeyResult: [{ keyResultId: 'kr-1', total: 3 }] },
       preview: [],
     },
-    knowledgeContext: { availability: 'Unavailable' },
+    knowledgeContext: {
+      availability: 'Unavailable',
+      summary: { total: 0 },
+      preview: [] as Array<{
+        relationId: string;
+        documentId: string;
+        state: 'Resolved' | 'Missing';
+        title: string | null;
+        relativePath: string | null;
+        updatedAt: number | null;
+      }>,
+    },
     recentReviews: [],
     recentProgress: ['Manual', 'TaskUserMeasurement', 'TaskAutomatic'].map((authorship, index) =>
       createMockGoalRecord({
@@ -105,13 +120,20 @@ beforeEach(() => {
   vi.clearAllMocks();
   workspace.value = createWorkspace();
 });
-function mountDetail(locale = 'en-US', slots?: Record<string, string>) {
+function mountDetail(locale = 'en-US', slots?: Record<string, string>, desktop = false) {
   return shallowMount(GoalDetailView, {
     slots,
     global: {
+      provide: {
+        [REPOSITORY_SERVICE_KEY as symbol]: {
+          openLocalVaultInObsidian: actions.openLocalVaultInObsidian,
+        },
+        ...(desktop ? { [DESKTOP_BRIDGE_KEY as symbol]: {} } : {}),
+      },
       plugins: [createI18n({ legacy: false, locale, messages: productionLocaleMessages })],
       stubs: {
         GoalRecordDialog: DialogStub,
+        ProductMetadataRow: SlotStub,
         GoalKeyResultTrajectoryPlot: false,
         GoalKeyResultDirectControls: false,
         ProductAutoTextarea: false,
@@ -558,6 +580,73 @@ describe('Goal Detail plugin-cards slot', () => {
     expect(description).toBeGreaterThan(injected);
     wrapper.unmount();
   });
+});
+
+describe('Goal Detail linked knowledge', () => {
+  beforeEach(() => {
+    workspace.value.knowledgeContext = {
+      availability: 'Available',
+      summary: { total: 2 },
+      preview: [
+        {
+          relationId: 'resolved',
+          documentId: 'doc-1',
+          state: 'Resolved',
+          title: 'Linked note',
+          relativePath: 'Folder/Actual note.md',
+          updatedAt: 1,
+        },
+        {
+          relationId: 'missing',
+          documentId: 'doc-2',
+          state: 'Missing',
+          title: null,
+          relativePath: null,
+          updatedAt: null,
+        },
+      ],
+    };
+  });
+
+  it('opens only the resolved note through the Desktop repository service without routing', async () => {
+    actions.openLocalVaultInObsidian.mockResolvedValueOnce({ ok: true });
+    const wrapper = mountDetail('en-US', undefined, true);
+    await wrapper.get('[data-testid="goal-knowledge-missing"]').trigger('click');
+    expect(actions.openLocalVaultInObsidian).not.toHaveBeenCalled();
+    await wrapper.get('[data-testid="goal-knowledge-note"]').trigger('click');
+    await flushPromises();
+    expect(actions.openLocalVaultInObsidian).toHaveBeenCalledExactlyOnceWith({
+      relativePath: 'Folder/Actual note.md',
+    });
+    expect(actions.push).not.toHaveBeenCalled();
+    expect(actions.toastError).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('keeps resolved and missing notes non-interactive without the Desktop bridge', async () => {
+    const wrapper = mountDetail();
+    const button = wrapper.get<HTMLButtonElement>('[data-testid="goal-knowledge-note"]');
+    expect(button.element.disabled).toBe(true);
+    await button.trigger('click');
+    await wrapper.get('[data-testid="goal-knowledge-missing"]').trigger('click');
+    expect(actions.openLocalVaultInObsidian).not.toHaveBeenCalled();
+    expect(actions.push).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it.each(['result', 'throw'])(
+    'reports a transient failure for %s errors without routing',
+    async (kind) => {
+      if (kind === 'result') actions.openLocalVaultInObsidian.mockResolvedValueOnce({ ok: false });
+      else actions.openLocalVaultInObsidian.mockRejectedValueOnce(new Error('Transport failure'));
+      const wrapper = mountDetail('en-US', undefined, true);
+      await wrapper.get('[data-testid="goal-knowledge-note"]').trigger('click');
+      await flushPromises();
+      expect(actions.toastError).toHaveBeenCalledExactlyOnceWith('Failed to open in Obsidian');
+      expect(actions.push).not.toHaveBeenCalled();
+      wrapper.unmount();
+    },
+  );
 });
 
 installGoalUiHost();
