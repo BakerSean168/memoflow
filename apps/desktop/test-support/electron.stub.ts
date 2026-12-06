@@ -227,6 +227,7 @@ export class BrowserWindow extends EventEmitter {
 export const app = createEmitterApi({
   isPackaged: false,
   commandLine: {
+    getSwitchValue: vi.fn(() => ''),
     appendSwitch: vi.fn(),
   },
   getPath: vi.fn((name: string) => path.join(electronTestRoot, name)),

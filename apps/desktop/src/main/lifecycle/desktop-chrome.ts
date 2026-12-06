@@ -46,7 +46,8 @@ export function createNativeWindowChromeOptions(): Pick<
     autoHideMenuBar: true,
     backgroundColor: palette.background,
     transparent: false,
-    frame: true,
+    // Wayland rounded corners use frameless client-side decorations on Linux.
+    frame: process.platform !== 'linux',
     roundedCorners: true,
     title: '',
     titleBarStyle: 'hidden',

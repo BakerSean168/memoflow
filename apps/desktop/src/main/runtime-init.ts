@@ -1,9 +1,13 @@
 import { app } from 'electron';
+import { configureDesktopDisplay } from './lifecycle/desktop-display';
 import { LoggerFactory, createLogger } from '@memoflow/utils/logger';
 import { WinstonLogger } from '@memoflow/utils/winston';
 import { resolveDesktopStorageRoots, createSharedPathResolver } from './paths';
 import { configureDesktopStorage } from './storage-bootstrap';
 import type { SharedPathResolver } from './paths';
+
+// Select Ozone before WindowManager/nativeTheme imports initialize the Linux toolkit.
+configureDesktopDisplay(app.commandLine);
 
 if (process.platform !== 'win32' && process.platform !== 'linux' && process.platform !== 'darwin') {
   throw new Error('Unsupported desktop storage platform');
@@ -32,6 +36,12 @@ LoggerFactory.registerProvider((context) => new WinstonLogger(context));
 LoggerFactory.configure({ enableInProduction: true, level: 'info' });
 
 const logger = createLogger('DesktopRuntime');
+logger.info('Desktop display backend', {
+  platform: process.platform,
+  waylandAvailable: Boolean(process.env.WAYLAND_DISPLAY),
+  sessionType: process.env.XDG_SESSION_TYPE ?? null,
+  ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') || 'auto',
+});
 
 process.on('uncaughtException', (error) => {
   logger.error('Uncaught exception in Electron main process', error);
