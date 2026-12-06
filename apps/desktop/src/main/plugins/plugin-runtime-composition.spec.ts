@@ -735,6 +735,8 @@ describe('relation and notification write closure', () => {
       id?: string;
       state?: PluginInstallation['state'];
       selectedGoalIds?: ReadonlySet<string>;
+      /** `false` omits `pluginUi.selection`, i.e. a caller that never passes one. */
+      withSelection?: boolean;
     } = {},
   ) {
     const { db } = memoryDb();
@@ -746,24 +748,29 @@ describe('relation and notification write closure', () => {
     registry.installations.set(record.manifest.id, record);
     const relation = relationRepository();
     const notification = notificationWriter();
+    const goals = { getGoal: vi.fn(async (id: string) => ({ id, title: 'Train' })) };
     const composed = composePlugins({
       db: db as never,
       paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
       registry,
       tools: new PluginToolRegistry(),
       capabilitySources: {
+        goals: goals as never,
         relation: new RelationService(relation.repository),
         notification: notification.writer,
       },
-      pluginUi: {
-        ports: noopPorts,
-        selection: {
-          identityId: 'profile-1',
-          selectedGoalIds: options.selectedGoalIds ?? new Set([GOAL_ID]),
-        },
-      },
+      pluginUi:
+        options.withSelection === false
+          ? { ports: noopPorts }
+          : {
+              ports: noopPorts,
+              selection: {
+                identityId: 'profile-1',
+                selectedGoalIds: options.selectedGoalIds ?? new Set([GOAL_ID]),
+              },
+            },
     });
-    return { registry, record, composed, relation, notification };
+    return { registry, record, composed, relation, notification, goals };
   }
 
   async function callTool(
@@ -965,6 +972,109 @@ describe('relation and notification write closure', () => {
         error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
       });
     }
+  });
+
+  it('binds host-owned goal, relation and notification through the bridge when a selection is supplied', async () => {
+    const { composed, relation, notification, goals } = await composeWriteClosure({
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.relation.link:selected',
+        'memoflow.notification.emit:self',
+      ],
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    // Identity is host-owned: the facade reads the selected Goal for the host
+    // identity, never a value the plugin supplied.
+    const goalResponse = await callTool(composed, session, 'memoflow.goal.read:selected', GOAL_ID);
+    expect(goalResponse).toMatchObject({
+      ok: true,
+      result: { result: { id: GOAL_ID, title: 'Train' } },
+    });
+    expect(goals.getGoal).toHaveBeenCalledWith(GOAL_ID, 'profile-1');
+
+    // The edge lands in the shared RelationService, attributed to the caller.
+    const linkResponse = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(linkResponse).toMatchObject({ ok: true });
+    expect(relation.rows).toHaveLength(1);
+    expect(relation.rows[0]).toMatchObject({
+      identityId: 'profile-1',
+      relationType: 'references',
+      object: { pluginId: 'demo.body', datasetId: 'demo.body', objectType: 'assessment' },
+    });
+
+    // The durable writer receives a request sourced from the calling plugin.
+    const emitResponse = await callTool(composed, session, 'memoflow.notification.emit:self', {
+      title: '评估完成',
+      content: '膝盖无痛',
+    });
+    expect(emitResponse).toMatchObject({
+      ok: true,
+      result: { result: { operationId: expect.any(String) } },
+    });
+    expect(notification.sent).toHaveLength(1);
+    expect(notification.sent[0]).toMatchObject({
+      envelope: { identityId: 'profile-1', source: 'demo.body' },
+    });
+  });
+
+  it('keeps goal, relation and notification unavailable when no selection is supplied', async () => {
+    const { composed } = await composeWriteClosure({
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.relation.link:selected',
+        'memoflow.notification.emit:self',
+      ],
+      withSelection: false,
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    for (const [capability, input] of [
+      ['memoflow.goal.read:selected', GOAL_ID],
+      [
+        'memoflow.relation.link:selected',
+        {
+          subject: { type: 'goal', id: GOAL_ID },
+          relationType: 'references',
+          object: externalAssessment,
+        },
+      ],
+      ['memoflow.notification.emit:self', { title: 'Title', content: 'Body' }],
+    ] as const) {
+      const response = await callTool(composed, session, capability, input);
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'UNAVAILABLE' },
+      });
+    }
+  });
+
+  it('keeps the goal selection empty and rejects an unselected Goal link', async () => {
+    const { composed } = await composeWriteClosure({
+      imports: ['memoflow.goal.read:selected', 'memoflow.relation.link:selected'],
+      selectedGoalIds: new Set<string>(),
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    const goalResponse = await callTool(composed, session, 'memoflow.goal.read:selected', GOAL_ID);
+    expect(goalResponse).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+    });
+
+    const linkResponse = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(linkResponse).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+    });
   });
 });
 
