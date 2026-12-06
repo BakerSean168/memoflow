@@ -107,9 +107,7 @@ export function createPluginManagementService(deps: PluginManagementServiceDeps)
     }
   }
 
-  async function writeGrantsRequest(
-    payload: unknown,
-  ): Promise<PluginManagementCommandResponse> {
+  async function writeGrantsRequest(payload: unknown): Promise<PluginManagementCommandResponse> {
     const parsed = PluginManagementGrantsRequestSchema.safeParse(payload);
     if (!parsed.success) return failure('INVALID_REQUEST');
     try {

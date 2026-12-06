@@ -12,12 +12,7 @@ import { PluginIdSchema } from './manifest';
  */
 
 /** Mirrors the registry lifecycle; `not_installed` is the absence of a row. */
-export const PLUGIN_MANAGEMENT_STATES = [
-  'installed',
-  'disabled',
-  'enabling',
-  'enabled',
-] as const;
+export const PLUGIN_MANAGEMENT_STATES = ['installed', 'disabled', 'enabling', 'enabled'] as const;
 export const PluginManagementStateSchema = z.enum(PLUGIN_MANAGEMENT_STATES);
 export type PluginManagementState = z.infer<typeof PluginManagementStateSchema>;
 
