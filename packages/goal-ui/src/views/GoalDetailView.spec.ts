@@ -105,8 +105,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   workspace.value = createWorkspace();
 });
-function mountDetail(locale = 'en-US') {
+function mountDetail(locale = 'en-US', slots?: Record<string, string>) {
   return shallowMount(GoalDetailView, {
+    slots,
     global: {
       plugins: [createI18n({ legacy: false, locale, messages: productionLocaleMessages })],
       stubs: {
@@ -532,6 +533,29 @@ describe('KR direct metadata commands', () => {
     expect(actions.deleteKeyResult).toHaveBeenCalledWith('goal-1', 'kr-1', {
       expectedVersion: workspace.value.goal.version,
     });
+    wrapper.unmount();
+  });
+});
+
+describe('Goal Detail plugin-cards slot', () => {
+  it('renders no card area when the host leaves the slot empty', () => {
+    const wrapper = mountDetail();
+    expect(wrapper.find('[data-testid="goal-plugin-cards"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="goal-workspace-header"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('places host-provided cards after the header block and before the description', () => {
+    const wrapper = mountDetail('en-US', {
+      'plugin-cards': '<div data-testid="goal-plugin-cards">cards</div>',
+    });
+    const html = wrapper.html();
+    const header = html.indexOf('goal-workspace-header');
+    const injected = html.indexOf('goal-plugin-cards');
+    const description = html.indexOf('goal-workspace-description');
+    expect(header).toBeGreaterThanOrEqual(0);
+    expect(injected).toBeGreaterThan(header);
+    expect(description).toBeGreaterThan(injected);
     wrapper.unmount();
   });
 });

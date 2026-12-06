@@ -44,4 +44,23 @@ describe('createAppRouter', () => {
     const name = mod.default.name ?? mod.default.__name ?? '';
     expect(name).toMatch(/AuthPlatformEntry/i);
   });
+
+  it('replaces a named module route component only when a host passes overrides', () => {
+    const Marker = { name: 'GoalDetailRouteMarker', template: '<div />' };
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+      routeComponentOverrides: { 'goal-detail': Marker },
+    });
+
+    const overridden = router.resolve('/goals/goal-1');
+    expect(overridden.name).toBe('goal-detail');
+    expect(overridden.matched.at(-1)?.components?.default).toBe(Marker);
+
+    const untouched = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+    expect(untouched.resolve('/goals/goal-1').matched.at(-1)?.components?.default).not.toBe(Marker);
+  });
 });

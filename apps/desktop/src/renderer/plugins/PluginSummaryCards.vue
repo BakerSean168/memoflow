@@ -12,7 +12,7 @@
     <template v-else>
       <article
         v-for="view in cards"
-        :key="view.card.id"
+        :key="`${keyPrefix}${view.card.id}`"
         class="plugin-card"
         :data-testid="`plugin-card-${view.card.id}`"
         :data-card-kind="view.card.kind"
@@ -58,9 +58,15 @@
 <script setup lang="ts">
 import type { PluginCardView } from '@memoflow/plugin-contracts';
 
-withDefaults(defineProps<{ cards: readonly PluginCardView[]; loading?: boolean }>(), {
-  loading: false,
-});
+withDefaults(
+  defineProps<{
+    cards: readonly PluginCardView[];
+    loading?: boolean;
+    /** Disambiguates identical card ids contributed by different plugins. */
+    keyPrefix?: string;
+  }>(),
+  { loading: false, keyPrefix: '' },
+);
 const skeletonRows = 2;
 
 /** Timestamps are display-only; keep the host's ISO instant, minus seconds. */

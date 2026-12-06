@@ -38,6 +38,9 @@ import { createCloudAuthIpcClient } from '@memoflow/cloud-auth';
 import { createResultIpcClient } from '@memoflow/ipc-client';
 import { createAccountIpcClient } from '@memoflow/account-client';
 
+/** Desktop-only wrapper: fills GoalDetailView's plugin-cards slot. */
+const GoalDetailRoute = () => import('../routes/GoalDetailRoute.vue');
+
 export async function bootstrapMainApp() {
   const app = createApp(App);
 
@@ -72,6 +75,14 @@ export async function bootstrapMainApp() {
     history: createWebHashHistory(),
     canAccessApp: () => desktopAccessSnapshot?.unlockState === 'UNLOCKED',
     additionalRoutes: pluginRoutes,
+    // Every Goal detail route name shares GoalDetailView; the wrapper adds the
+    // desktop plugin-cards slot without touching goal-ui's route table.
+    routeComponentOverrides: {
+      'goal-detail': GoalDetailRoute,
+      'goal-review-create': GoalDetailRoute,
+      'goal-review-detail': GoalDetailRoute,
+      'key-result-detail': GoalDetailRoute,
+    },
   });
 
   router.beforeEach(() => {

@@ -4,6 +4,7 @@ import {
   type RouteRecordRaw,
   type RouterHistory,
 } from 'vue-router';
+import type { Component } from 'vue';
 import { createAppAccessGuard } from './guards';
 import { createSettingsSceneGuard } from '../layouts/shell/surface-leave-protocol';
 // The Schedule surfaces consume a host port bound by this composition root.
@@ -25,6 +26,25 @@ import { notificationRoutes } from '@memoflow/notification-ui';
 import { settingRoutes } from '@memoflow/setting-ui';
 import { aiRoutes } from '@memoflow/ai-ui/router';
 
+/** Nested-route clone that swaps the component of every named match. */
+function withComponentOverrides(
+  routes: RouteRecordRaw[],
+  overrides: Readonly<Record<string, Component>>,
+): RouteRecordRaw[] {
+  return routes.map((route) => {
+    const next = { ...route } as RouteRecordRaw;
+    const override = typeof route.name === 'string' ? overrides[route.name] : undefined;
+    if (override) (next as { component?: Component }).component = override;
+    if ('children' in route && route.children) {
+      (next as { children?: RouteRecordRaw[] }).children = withComponentOverrides(
+        route.children,
+        overrides,
+      );
+    }
+    return next;
+  });
+}
+
 export function createAppRouter(options?: {
   history?: RouterHistory;
   canAccessApp?: () => boolean;
@@ -32,6 +52,12 @@ export function createAppRouter(options?: {
   authView?: RouteRecordRaw['component'];
   additionalRoutes?: RouteRecordRaw[];
   additionalTopLevelRoutes?: RouteRecordRaw[];
+  /**
+   * Replaces a shared module route's component by name. Desktop wraps the Goal
+   * detail view to fill a slot only it can provision; Web passes none, so its
+   * route records stay byte-for-byte the same.
+   */
+  routeComponentOverrides?: Readonly<Record<string, Component>>;
 }) {
   const {
     history = createWebHistory(),
@@ -40,6 +66,7 @@ export function createAppRouter(options?: {
     authView,
     additionalRoutes = [],
     additionalTopLevelRoutes = [],
+    routeComponentOverrides,
   } = options ?? {};
 
   const routes: RouteRecordRaw[] = [
@@ -85,7 +112,9 @@ export function createAppRouter(options?: {
 
   const router = createRouter({
     history,
-    routes,
+    routes: routeComponentOverrides
+      ? withComponentOverrides(routes, routeComponentOverrides)
+      : routes,
   });
 
   router.beforeEach(createAppAccessGuard({ canAccessApp, accessEntryRoute: loginRoute }));
