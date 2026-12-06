@@ -43,8 +43,12 @@ export interface CapabilityAvailability {
 export {
   PluginIdSchema,
   PluginManifestSchema,
+  PluginSidecarSchema,
   PluginChecksumsSchema,
+  PLUGIN_PLATFORMS,
   type PluginManifest,
+  type PluginSidecar,
+  type PluginPlatform,
   type PluginChecksums,
 } from './manifest';
 export * from './cards';

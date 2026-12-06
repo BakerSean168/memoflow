@@ -10,6 +10,12 @@ export interface PluginLocalToolProvider {
   toolsFor(
     installation: Readonly<PluginInstallation>,
   ): readonly PluginTool[] | Promise<readonly PluginTool[]>;
+  /**
+   * Optional teardown for providers that own a process or other resources.
+   * The composition root calls it after the runtime handle's own dispose when
+   * a plugin is disabled, uninstalled or the profile shuts down.
+   */
+  dispose?(installation: Readonly<PluginInstallation>): Promise<void>;
 }
 
 /**

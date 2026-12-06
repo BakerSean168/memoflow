@@ -18,8 +18,11 @@ import { PluginRegistry } from '../plugins/plugin-registry';
 import { PluginInstaller } from '../plugins/plugin-installer';
 import { DesktopPluginHost } from '../plugins/plugin-host';
 import type { PluginLocalToolProvider } from '../plugins/plugin-local-tool-provider';
-import { createLocalToolsFor } from '../plugins/plugin-local-tool-provider';
-import { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
+import { createSidecarToolProvider } from '../plugins/plugin-sidecar-adapter';
+import {
+  PluginRuntimeSupervisor,
+  type PluginRuntimeHost,
+} from '../plugins/plugin-runtime-supervisor';
 import type { PluginTool } from '../plugins/plugin-tool-registry';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
@@ -75,17 +78,58 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   const catalog = new BusinessCapabilityCatalog();
   const installer =
     dependencies.installer ?? new PluginInstaller(dependencies.paths.pluginCodeRoot);
-  const toolsFor =
-    dependencies.toolsFor ??
-    (dependencies.localToolProviders
-      ? createLocalToolsFor(dependencies.localToolProviders)
-      : undefined);
-  const host = new DesktopPluginHost(
+  const sidecarProviders = new Map<string, PluginLocalToolProvider>();
+  /**
+   * Providers are consulted at enable time, so a sidecar-backed provider is
+   * created only for installations whose manifest declares one. A plugin
+   * without `sidecar` keeps the previous zero-tool behavior.
+   */
+  const localToolsFor = async (
+    installation: Readonly<PluginInstallation>,
+  ): Promise<readonly PluginTool[]> => {
+    const pluginId = installation.manifest.id;
+    let provider = dependencies.localToolProviders?.get(pluginId);
+    if (!provider && installation.manifest.sidecar) {
+      provider =
+        sidecarProviders.get(pluginId) ??
+        createSidecarToolProvider({
+          currentGeneration: () =>
+            dependencies.registry.installations.get(pluginId)?.generation ?? -1,
+        });
+      sidecarProviders.set(pluginId, provider);
+    }
+    return provider ? provider.toolsFor(installation) : [];
+  };
+  const toolsFor = dependencies.toolsFor ?? localToolsFor;
+  const desktopHost = new DesktopPluginHost(
     dependencies.paths.pluginCodeRoot,
     dependencies.paths.pluginDataRoot,
     dependencies.db,
     toolsFor,
   );
+  /**
+   * Wraps the existing host handle only to release a provider-owned process
+   * after the handle's own dispose. `DesktopPluginHost` and the supervisor keep
+   * their public shape; disable/uninstall therefore leave no sidecar behind.
+   */
+  const host: PluginRuntimeHost = {
+    async start(installation) {
+      const handle = await desktopHost.start(installation);
+      return {
+        tools: handle.tools,
+        async dispose() {
+          try {
+            await handle.dispose();
+          } finally {
+            await sidecarProviders.get(installation.manifest.id)?.dispose?.(installation);
+          }
+        },
+      };
+    },
+    removeCode: (installation) => desktopHost.removeCode(installation),
+    deleteData: (pluginId) => desktopHost.deleteData(pluginId),
+    setSourceDisabled: (pluginId, disabled) => desktopHost.setSourceDisabled(pluginId, disabled),
+  };
 
   function capabilityBindings(
     selection: PluginCapabilitySelection,

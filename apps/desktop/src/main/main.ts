@@ -759,9 +759,10 @@ async function registerBusinessModules(
   // AI composes first, then plugin activation fills the same registry.
   const pluginRegistry = new PluginRegistry(db);
   const pluginTools = new PluginToolRegistry();
-  // Host-owned local tool providers. This slice ships the seam with no
-  // providers, so an enabled plugin still exposes no tools; a future sidecar
-  // adapter registers here and the composition root stays unchanged.
+  // Host-owned local tool providers. This registry stays the explicit override
+  // point; sidecar-backed providers are composed in `composePlugins` only for
+  // installations whose manifest declares `sidecar`, so other plugins keep the
+  // zero-tool behavior they had before the seam existed.
   const pluginLocalToolProviders = new PluginLocalToolProviderRegistry();
   const aiComposed = composeAI({
     db,
