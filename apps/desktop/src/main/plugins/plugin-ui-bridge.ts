@@ -86,11 +86,13 @@ export class PluginUiBridgeHost {
       protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
       plugin: { id: installation.manifest.id, version: installation.manifest.version },
       generation: installation.generation,
-      url: pluginUiResourceUrl(
+      // The session id rides in the URL so the sandboxed frame can learn it
+      // before its first envelope; the resource parser ignores the query.
+      url: `${pluginUiResourceUrl(
         installation.manifest.id,
         installation.manifest.version,
         installation.manifest.ui.entry,
-      ),
+      )}?session=${encodeURIComponent(session)}`,
       capabilities: [...installation.manifest.capabilities.imports],
       datasets: installation.manifest.context.datasets.map((dataset) => ({
         id: dataset.id,
