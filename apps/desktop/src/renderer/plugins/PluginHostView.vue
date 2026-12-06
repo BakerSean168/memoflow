@@ -1,0 +1,173 @@
+<template>
+  <section class="plugin-host" data-testid="plugin-host-view">
+    <header class="plugin-host__header">
+      <span class="plugin-host__title">{{ pluginId }}</span>
+    </header>
+    <p v-if="error" class="plugin-host__error">{{ error }}</p>
+    <iframe
+      v-if="descriptor"
+      ref="frame"
+      class="plugin-host__frame"
+      :src="descriptor.url"
+      :style="{ height: `${height}px` }"
+      sandbox="allow-scripts"
+      allow=""
+      referrerpolicy="no-referrer"
+      :title="pluginId"
+    />
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import type {
+  PluginUiOpenSessionResponse,
+  PluginUiRemoteResponse,
+  PluginUiSessionDescriptor,
+  PluginThemeTokens,
+} from '@memoflow/plugin-contracts';
+import { PluginUiSessionClosedEventSchema } from '@memoflow/plugin-contracts';
+import { PluginChannels } from '@memoflow/desktop-contracts';
+import { requireElectronBridge } from '../platform/electron-bridge';
+import { PluginUiFrameSession } from './plugin-ui-frame';
+import { createPluginThemeTokens } from './plugin-theme-tokens';
+
+const route = useRoute();
+const pluginId = computed(() => String(route.params.pluginId ?? ''));
+const bridge = requireElectronBridge('PluginHostView');
+
+const frame = ref<HTMLIFrameElement | null>(null);
+const descriptor = ref<PluginUiSessionDescriptor | null>(null);
+const error = ref('');
+const height = ref(600);
+
+let session: PluginUiFrameSession | undefined;
+let listener: ((event: MessageEvent) => void) | undefined;
+let closedListener: ((payload: unknown) => void) | undefined;
+
+function readTheme(): PluginThemeTokens {
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  return createPluginThemeTokens({
+    mode: root.dataset.theme === 'dark' ? 'dark' : 'light',
+    accent: root.dataset.accent ?? 'brand-gold',
+    read: (token) => style.getPropertyValue(token),
+    fontSizeBase: style.fontSize,
+  });
+}
+
+async function close(): Promise<void> {
+  if (listener) window.removeEventListener('message', listener);
+  listener = undefined;
+  if (closedListener) {
+    bridge.off(PluginChannels.UI_SESSION_CLOSED, closedListener);
+    closedListener = undefined;
+  }
+  const current = session;
+  session?.dispose();
+  session = undefined;
+  if (current) {
+    await Promise.resolve(
+      bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: current.session }),
+    ).catch(() => undefined);
+  }
+}
+
+async function mount(): Promise<void> {
+  error.value = '';
+  const response = await bridge
+    .invoke<PluginUiOpenSessionResponse>(PluginChannels.UI_OPEN_SESSION, {
+      pluginId: pluginId.value,
+    })
+    .catch((cause: unknown) => {
+      error.value = cause instanceof Error ? cause.message : 'PLUGIN_UI_SESSION_UNAVAILABLE';
+      return undefined;
+    });
+  if (!response) return;
+  if (!response.ok) {
+    error.value = response.error.message;
+    return;
+  }
+  const opened = response.session;
+  descriptor.value = opened;
+  await nextTick();
+  const frameWindow = frame.value?.contentWindow;
+  if (!frameWindow) {
+    error.value = 'PLUGIN_FRAME_UNAVAILABLE';
+    void bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: opened.session });
+    return;
+  }
+  session = new PluginUiFrameSession({
+    frameWindow,
+    descriptor: opened,
+    theme: readTheme(),
+    transport: {
+      request: (request) =>
+        bridge.invoke<PluginUiRemoteResponse>(PluginChannels.UI_REQUEST, request),
+    },
+    onResize: (next) => {
+      height.value = next;
+    },
+    onDispose: () => {
+      void close();
+    },
+  });
+  listener = (event: MessageEvent) => {
+    void session
+      ?.handleMessage({ source: event.source, data: event.data })
+      .then((outcome) => {
+        if (outcome.action === 'reply' && !frameWindow.closed)
+          frameWindow.postMessage(outcome.response, '*');
+      })
+      .catch(() => undefined);
+  };
+  window.addEventListener('message', listener);
+
+  // Disable/update/uninstall invalidates the nonce in Main; drop the frame here.
+  closedListener = (payload: unknown) => {
+    const event = PluginUiSessionClosedEventSchema.safeParse(payload);
+    if (!event.success || event.data.session !== opened.session) return;
+    void close();
+    descriptor.value = null;
+    error.value = 'PLUGIN_UI_DISABLED';
+  };
+  bridge.on(PluginChannels.UI_SESSION_CLOSED, closedListener);
+}
+
+onMounted(() => {
+  void mount();
+});
+onBeforeUnmount(() => {
+  void close();
+});
+</script>
+
+<style scoped>
+.plugin-host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.plugin-host__header {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+}
+.plugin-host__title {
+  font-size: 0.875rem;
+  opacity: 0.7;
+}
+.plugin-host__error {
+  padding: 8px 16px;
+  color: hsl(var(--destructive));
+}
+.plugin-host__frame {
+  flex: 1;
+  width: 100%;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+}
+</style>

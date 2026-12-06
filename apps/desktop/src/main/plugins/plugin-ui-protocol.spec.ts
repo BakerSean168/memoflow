@@ -1,0 +1,392 @@
+import { createHash } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  PLUGIN_UI_PROTOCOL_VERSION,
+  PLUGIN_UI_SCHEME,
+  PluginManifestSchema,
+  type PluginManifest,
+  type PluginThemeTokens,
+} from '@memoflow/plugin-contracts';
+import { PluginChannels } from '@memoflow/desktop-contracts';
+import { PluginInstaller } from './plugin-installer';
+import { PluginRegistry, type PluginInstallation } from './plugin-registry';
+import { PluginToolRegistry } from './plugin-tool-registry';
+import { composePlugins } from '../runtime/compose-plugins';
+import { PluginUiFrameSession } from '../../renderer/plugins/plugin-ui-frame';
+
+function memoryDb() {
+  const db = {
+    getAll: async <T>() => [] as T[],
+    execute: vi.fn(async () => ({})),
+    writeTransaction: async <T>(work: (tx: unknown) => Promise<T>) => work(db),
+  };
+  return db;
+}
+
+/** Minimal ustar writer: the installer must see a real tar.gz, not a fixture shortcut. */
+function tarEntry(name: string, content: Buffer): Buffer {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100, 'utf8');
+  header.write('0000644\0', 100);
+  header.write('0000000\0', 108);
+  header.write('0000000\0', 116);
+  header.write(`${content.length.toString(8).padStart(11, '0')}\0`, 124);
+  header.write('00000000000\0', 136);
+  header.write('        ', 148);
+  header.write('0', 156);
+  let checksum = 0;
+  for (const byte of header) checksum += byte;
+  header.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148);
+  const padding = Buffer.alloc((512 - (content.length % 512)) % 512);
+  return Buffer.concat([header, content, padding]);
+}
+
+function pluginArchive(files: Readonly<Record<string, string | Buffer>>): Buffer {
+  const checksums: Record<string, { sha256: string; size: number }> = {};
+  const entries: Buffer[] = [];
+  for (const [name, value] of Object.entries(files)) {
+    const content = Buffer.isBuffer(value) ? value : Buffer.from(value, 'utf8');
+    checksums[name] = {
+      sha256: createHash('sha256').update(content).digest('hex'),
+      size: content.length,
+    };
+    entries.push(tarEntry(name, content));
+  }
+  entries.push(tarEntry('checksums.json', Buffer.from(JSON.stringify(checksums))));
+  return gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
+}
+
+function manifest(overrides: Partial<Record<string, unknown>> = {}): PluginManifest {
+  return PluginManifestSchema.parse({
+    manifestVersion: 1,
+    id: 'demo.body',
+    version: '1.0.0',
+    publisher: { id: 'demo' },
+    engines: { memoflowPluginApi: '^1.0.0' },
+    platforms: ['desktop'],
+    artifacts: ['ui/index.html', 'context/schema.json'],
+    ui: { entry: 'ui/index.html', bridge: 1 },
+    capabilities: {
+      imports: ['memoflow.goal.read:selected', 'memoflow.task.propose'],
+      exports: [],
+    },
+    context: {
+      datasets: [
+        {
+          id: 'demo.body',
+          schemaVersion: 1,
+          objectTypes: ['metric'],
+          layers: ['daily'],
+          retention: {},
+          sensitivity: 'private',
+          writePolicy: 'user_confirmed',
+        },
+      ],
+    },
+    contributes: {},
+    ...overrides,
+  });
+}
+
+const theme: PluginThemeTokens = {
+  mode: 'light',
+  accent: 'brand-gold',
+  color: {
+    background: 'hsl(0 0% 100%)',
+    surface: 'hsl(0 0% 100%)',
+    foreground: 'hsl(240 10% 3.9%)',
+    muted: 'hsl(240 3.8% 46%)',
+    border: 'hsl(240 5.9% 90%)',
+    accent: 'hsl(37 91% 40%)',
+    danger: 'hsl(0 84.2% 60.2%)',
+  },
+  radius: { sm: '0.1875rem', md: '0.375rem', lg: '0.5625rem' },
+  typography: { fontFamily: 'Inter, sans-serif', fontSizeBase: '16px' },
+};
+
+const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
+
+async function installedRuntime(options: { includeOutsideSymlink?: boolean } = {}) {
+  const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
+  const codeRoot = join(root, 'code');
+  const files: Record<string, string | Buffer> = {
+    'manifest.json': JSON.stringify(manifest()),
+    'ui/index.html': '<!doctype html><html><body><script src="./app.js"></script></body></html>',
+    'ui/app.js': 'window.parent.postMessage({ ok: true }, "*");',
+    'context/schema.json': '{}',
+  };
+  const archive = pluginArchive(files);
+  const installer = new PluginInstaller(codeRoot, (async (url: string) => {
+    if (url.includes('/releases/'))
+      return new Response(JSON.stringify({ tag_name: '1.0.0', assets: [] }), { status: 200 });
+    return new Response(archive, { status: 200 });
+  }) as never);
+  const installed = await installer.install('demo/body@1.0.0');
+  const db = memoryDb();
+  const registry = new PluginRegistry(db as never);
+  const record: PluginInstallation = {
+    ...installed,
+    codeDirectory: installed.codeDirectory,
+    state: 'enabled',
+    generation: 1,
+  };
+  registry.installations.set(record.manifest.id, record);
+  if (options.includeOutsideSymlink) {
+    const outside = join(root, 'outside.html');
+    await fs.writeFile(outside, '<html>outside</html>');
+    await fs.symlink(outside, join(installed.codeDirectory, 'ui', 'escape.html'));
+  }
+  const goals = { getGoal: vi.fn(async () => goal) };
+  const composed = composePlugins({
+    db: db as never,
+    paths: { pluginCodeRoot: codeRoot, pluginDataRoot: join(root, 'data') },
+    registry,
+    tools: new PluginToolRegistry(),
+    capabilitySources: { goals: goals as never },
+    pluginUi: {
+      selection: { identityId: 'profile-1', selectedGoalIds: new Set(['goal-1']) },
+    },
+  });
+  return { root, codeRoot, record, registry, composed, goals };
+}
+
+describe('plugin UI sandbox: verified resource protocol', () => {
+  const roots: string[] = [];
+  afterEach(async () => {
+    for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it('serves only the verified installer cache and rejects traversal and symlink escapes', async () => {
+    const runtime = await installedRuntime({ includeOutsideSymlink: true });
+    roots.push(runtime.root);
+    const descriptor = runtime.composed.ui.openSession('demo.body');
+
+    expect(descriptor.url).toBe('memoflow-plugin://demo.body/1.0.0/ui/index.html');
+    const entry = await runtime.composed.ui.resources({ url: descriptor.url, method: 'GET' });
+    expect(entry.status).toBe(200);
+    expect(entry.body?.toString()).toContain('./app.js');
+    expect(entry.headers['content-type']).toContain('text/html');
+    // Sandbox defaults: no network, only the plugin's own scheme origin.
+    expect(entry.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(entry.headers['content-security-policy']).toContain(
+      'script-src memoflow-plugin://demo.body',
+    );
+    expect(entry.headers['permissions-policy']).toContain('geolocation=()');
+
+    const script = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/1.0.0/ui/app.js',
+      method: 'GET',
+    });
+    expect(script.status).toBe(200);
+    expect(script.headers['content-type']).toContain('text/javascript');
+
+    const encodedTraversal = await runtime.composed.ui.resources({
+      // Encoded separators survive URL normalization; decoding must reject them.
+      url: 'memoflow-plugin://demo.body/1.0.0/ui/%2e%2e%2fmanifest.json',
+      method: 'GET',
+    });
+    expect(encodedTraversal.status).toBe(400);
+    expect(encodedTraversal.headers['x-memoflow-plugin-error']).toBe('INVALID_REQUEST');
+
+    const absolute = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/1.0.0/%2Fetc%2Fpasswd',
+      method: 'GET',
+    });
+    expect(absolute.status).toBe(400);
+
+    const symlink = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/1.0.0/ui/escape.html',
+      method: 'GET',
+    });
+    expect(symlink.status).toBe(404);
+
+    const wrongVersion = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/2.0.0/ui/index.html',
+      method: 'GET',
+    });
+    expect(wrongVersion.status).toBe(404);
+    expect(wrongVersion.headers['x-memoflow-plugin-error']).toBe('VERSION_MISMATCH');
+
+    const unknown = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://other.plugin/1.0.0/ui/index.html',
+      method: 'GET',
+    });
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers['x-memoflow-plugin-error']).toBe('NOT_INSTALLED');
+
+    // A disabled plugin has no servable UI even though the verified files remain.
+    runtime.record.state = 'disabled';
+    const disabled = await runtime.composed.ui.resources({ url: descriptor.url, method: 'GET' });
+    expect(disabled.status).toBe(403);
+    expect(disabled.headers['x-memoflow-plugin-error']).toBe('PLUGIN_NOT_ENABLED');
+  });
+
+  it('ignores non-GET requests', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const response = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/1.0.0/ui/index.html',
+      method: 'POST',
+    });
+    expect(response.status).toBe(405);
+  });
+});
+
+describe('plugin UI sandbox: bridge validation and capability calls', () => {
+  const roots: string[] = [];
+  afterEach(async () => {
+    for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true });
+  });
+
+  async function frameSession(runtime: Awaited<ReturnType<typeof installedRuntime>>) {
+    const descriptor = runtime.composed.ui.openSession('demo.body');
+    const frameWindow = { name: 'plugin-frame' };
+    const session = new PluginUiFrameSession({
+      frameWindow,
+      descriptor,
+      theme,
+      transport: { request: (request) => runtime.composed.ui.remoteRequest(request) },
+    });
+    const message = (data: unknown, source: unknown = frameWindow) =>
+      session.handleMessage({ source, data });
+    const envelope = (method: string, params: unknown = {}, id = 'req-1') => ({
+      protocol: PLUGIN_UI_PROTOCOL_VERSION,
+      session: descriptor.session,
+      id,
+      method,
+      params,
+    });
+    return { descriptor, frameWindow, session, message, envelope };
+  }
+
+  it('validates source, nonce, protocol version, whitelist and schema', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { frameWindow, session, message, envelope, descriptor } = await frameSession(runtime);
+
+    expect(await message(envelope('initialize'), { name: 'foreign' })).toMatchObject({
+      action: 'ignore',
+      error: { code: 'BRIDGE_BAD_SOURCE' },
+    });
+    expect(await message({ ...envelope('initialize'), session: 'x'.repeat(32) })).toMatchObject({
+      action: 'reply',
+      response: { ok: false, error: { code: 'BRIDGE_BAD_NONCE' } },
+    });
+    expect(await message({ ...envelope('initialize'), protocol: 2 })).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_UNSUPPORTED_VERSION' } },
+    });
+    expect(await message(envelope('runShell'))).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_UNKNOWN_METHOD' } },
+    });
+    expect(await message(envelope('callTool', { input: {} }))).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_INVALID_MESSAGE' } },
+    });
+
+    const init = await message(envelope('initialize'));
+    expect(init).toMatchObject({
+      action: 'reply',
+      response: {
+        ok: true,
+        result: {
+          protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
+          plugin: { id: 'demo.body', version: '1.0.0' },
+          theme: { mode: 'light' },
+        },
+      },
+    });
+    const context = await message(envelope('hostContext'));
+    expect(context).toMatchObject({
+      response: {
+        ok: true,
+        result: {
+          capabilities: ['memoflow.goal.read:selected', 'memoflow.task.propose'],
+          datasets: [{ id: 'demo.body', layers: ['daily'] }],
+        },
+      },
+    });
+
+    session.dispose();
+    expect(await message(envelope('initialize'))).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+    expect(frameWindow).toBeTruthy();
+    expect(descriptor.session).toBe(session.session);
+  });
+
+  it('routes callTool through the capability proxy and matches the owner port result', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    const call = await message(
+      envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+    );
+    expect(call).toMatchObject({ response: { ok: true, result: { result: goal } } });
+    // Same input, same answer as the existing owner port the facade wraps.
+    expect(await runtime.goals.getGoal('goal-1', 'profile-1')).toEqual(goal);
+
+    const undeclared = await message(
+      envelope('callTool', { capability: 'memoflow.knowledge.read:selected', input: {} }),
+    );
+    expect(undeclared).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_DECLARED' } },
+    });
+
+    const hostileMethod = await runtime.composed.ui.remoteRequest({
+      protocol: PLUGIN_UI_PROTOCOL_VERSION,
+      session: (await frameSession(runtime)).descriptor.session,
+      method: 'initialize',
+      params: {},
+    });
+    expect(hostileMethod).toMatchObject({ ok: false, error: { code: 'BRIDGE_UNKNOWN_METHOD' } });
+  });
+
+  it('invalidates the old nonce and pushes a frame-close when the supervisor disables', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { descriptor, message, envelope } = await frameSession(runtime);
+    const sent: Array<{ channel: string; payload: unknown }> = [];
+    const handed = new Map<string, (event: unknown, payload: unknown) => unknown>();
+    const schemes: string[] = [];
+    runtime.composed.ui.attach({
+      protocol: {
+        handle: (scheme) => schemes.push(scheme),
+        unhandle: () => undefined,
+      },
+      ipc: {
+        handle: (channel, listener) => handed.set(channel, listener),
+        removeHandler: (channel) => handed.delete(channel),
+        send: (channel, payload) => sent.push({ channel, payload }),
+      },
+    });
+    expect(schemes).toEqual([PLUGIN_UI_SCHEME]);
+    expect(handed.has(PluginChannels.UI_REQUEST)).toBe(true);
+
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+
+    // Real supervisor path: generation++ + state='disabled' + frame teardown push.
+    await runtime.composed.supervisor.disable('demo.body');
+    expect(runtime.record.state).toBe('disabled');
+    expect(sent).toContainEqual({
+      channel: PluginChannels.UI_SESSION_CLOSED,
+      payload: { pluginId: 'demo.body', session: descriptor.session },
+    });
+
+    const stale = await message(
+      envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+    );
+    expect(stale).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+
+    runtime.composed.ui.detach();
+    expect(handed.size).toBe(0);
+  });
+});
