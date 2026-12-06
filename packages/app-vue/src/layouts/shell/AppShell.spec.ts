@@ -103,7 +103,7 @@ const AIChatViewStub = defineComponent({
   props: {
     composerVisible: { type: Boolean, default: true },
   },
-  setup(props, { expose }) {
+  setup(props, { expose, slots }) {
     const aiControlsAvailable = inject('memoflow.aiControlsAvailable', true);
     expose({
       conversationList,
@@ -118,37 +118,27 @@ const AIChatViewStub = defineComponent({
 
     return () =>
       aiControlsAvailable
-        ? h('div', {
-            'data-testid': 'ai-chat-view',
-            'data-composer-visible': String(props.composerVisible),
-          })
+        ? h(
+            'div',
+            {
+              'data-testid': 'ai-chat-view',
+              'data-composer-visible': String(props.composerVisible),
+            },
+            slots['header-start']?.(),
+          )
         : h('p', { role: 'status' }, 'Web AI 不可用，请使用桌面端 BYOA。');
   },
 });
 
 const WindowHeaderStub = defineComponent({
   name: 'WindowHeader',
-  props: {
-    sidebarCollapsed: { type: Boolean, default: false },
-  },
-  emits: ['toggle-sidebar'],
-  setup(props, { emit, slots }) {
-    return () =>
-      h('header', { 'data-testid': 'window-header-stub' }, [
-        h(
-          'button',
-          {
-            type: 'button',
-            'data-testid': 'shell-sidebar-toggle',
-            'aria-expanded': String(!props.sidebarCollapsed),
-            onClick: () => emit('toggle-sidebar'),
-          },
-          'Toggle sidebar',
-        ),
-        slots['status-actions']?.(),
-      ]);
+  setup(_props, { slots }) {
+    return () => h('header', { 'data-testid': 'window-header-stub' }, slots['status-actions']?.());
   },
 });
+
+let aiPaneWidth = 720;
+let resizeAiPane: (width: number) => void;
 
 interface SidebarConversationEntry {
   id: string;
@@ -427,6 +417,23 @@ async function mountShell(
 
 describe('AppShell right-panel integration', () => {
   beforeEach(() => {
+    aiPaneWidth = 720;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          if (target.getAttribute('data-testid') !== 'ai-workspace-pane') return;
+          resizeAiPane = (width) =>
+            this.callback(
+              [{ contentRect: { width } } as ResizeObserverEntry],
+              this as unknown as ResizeObserver,
+            );
+          resizeAiPane(aiPaneWidth);
+        }
+        disconnect() {}
+      },
+    );
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
       value: 1280,
@@ -620,32 +627,21 @@ describe('AppShell right-panel integration', () => {
     });
   });
 
-  it.each(['sidebar', 'panel'] as const)(
-    'releases an interrupted %s resize on unmount',
-    async (pane) => {
-      const originalUserSelect = document.body.style.userSelect;
-      const originalCursor = document.body.style.cursor;
-      const { wrapper, store } = await mountShell('/goals');
-      const sidebar = pane === 'sidebar';
-      await wrapper
-        .get(`[data-testid="${sidebar ? 'conversation-sidebar' : 'business-panel'}-resizer"]`)
-        .trigger(sidebar ? 'mousedown' : 'pointerdown', {
-          pointerId: 31,
-          clientX: 700,
-        });
-
-      wrapper.unmount();
-      expect(document.body.style.userSelect).toBe(originalUserSelect);
-      expect(document.body.style.cursor).toBe(originalCursor);
-      const state = JSON.stringify(store.$state);
-      window.dispatchEvent(
-        sidebar
-          ? new MouseEvent('mousemove', { clientX: 320 })
-          : new PointerEvent('pointermove', { pointerId: 31, clientX: 650 }),
-      );
-      expect(JSON.stringify(store.$state)).toBe(state);
-    },
-  );
+  it('releases an interrupted business resize on unmount', async () => {
+    const originalUserSelect = document.body.style.userSelect;
+    const originalCursor = document.body.style.cursor;
+    const { wrapper, store } = await mountShell('/goals');
+    await wrapper.get('[data-testid="business-panel-resizer"]').trigger('pointerdown', {
+      pointerId: 31,
+      clientX: 700,
+    });
+    wrapper.unmount();
+    expect(document.body.style.userSelect).toBe(originalUserSelect);
+    expect(document.body.style.cursor).toBe(originalCursor);
+    const state = JSON.stringify(store.$state);
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 31, clientX: 650 }));
+    expect(JSON.stringify(store.$state)).toBe(state);
+  });
 
   it.each(['frame', 'guard'] as const)('cancels the resize focus %s on unmount', async (stage) => {
     const host = document.createElement('div');
@@ -754,7 +750,7 @@ describe('AppShell right-panel integration', () => {
     const { wrapper, router, store } = await mountShell('/goals');
     const businessView = wrapper.get('[data-testid="goal-draft-probe"]').element;
 
-    wrapper.getComponent(ConversationSidebarStub).vm.$emit('open-settings');
+    await wrapper.get('[data-testid="shell-open-settings"]').trigger('click');
     await flushPromises();
 
     expect(router.currentRoute.value.fullPath).toBe('/goals');
@@ -788,7 +784,7 @@ describe('AppShell right-panel integration', () => {
     expect(router.currentRoute.value.fullPath).toBe('/goals');
 
     // Reopened: the same close event still ends the dialog.
-    wrapper.getComponent(ConversationSidebarStub).vm.$emit('open-settings');
+    await wrapper.get('[data-testid="shell-open-settings"]').trigger('click');
     await flushPromises();
     clickSettingsClose();
     await flushPromises();
@@ -810,7 +806,7 @@ describe('AppShell right-panel integration', () => {
 
   it('stacks a later dialog above the settings dialog at equal z-index', async () => {
     const { wrapper } = await mountShell('/goals');
-    wrapper.getComponent(ConversationSidebarStub).vm.$emit('open-settings');
+    await wrapper.get('[data-testid="shell-open-settings"]').trigger('click');
     await flushPromises();
 
     const settingsDialog = document.querySelector<HTMLElement>(
@@ -851,128 +847,71 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
-  it('renders a flush sidebar beside one rounded Chat + Business content well', async () => {
+  it('keeps conversation navigation inside the AI pane with only a business resizer', async () => {
     const { wrapper } = await mountShell();
-
-    expect(wrapper.get('[data-testid="shell-workspace-stage"]').classes()).toContain(
-      'workspace-stage',
-    );
-    expect(wrapper.get('[data-testid="shell-sidebar-pane"]').classes()).toContain(
-      'workspace-sidebar-shell',
-    );
-    expect(wrapper.get('[data-testid="shell-workspace-main"]').classes()).toContain(
-      'workspace-content-well',
-    );
-    expect(wrapper.get('[data-testid="shell-ai-column"]').classes()).toContain(
-      'workspace-primary-surface',
-    );
-    expect(wrapper.get('[data-testid="shell-business-pane"]').classes()).toContain(
-      'workspace-business-surface',
-    );
-
-    expect(wrapper.get('[data-testid="shell-sidebar-pane"]').classes()).not.toContain(
-      'workspace-pane',
-    );
-    expect(wrapper.get('[data-testid="shell-business-pane"]').classes()).not.toContain(
-      'workspace-pane',
-    );
-
-    const sidebarResizer = wrapper.get('[data-testid="conversation-sidebar-resizer"]');
-    expect(sidebarResizer.attributes()).toMatchObject({
-      role: 'separator',
-      tabindex: '0',
-      'aria-orientation': 'vertical',
-    });
-    expect(sidebarResizer.classes()).toContain('workspace-resizer--right');
-
-    const businessResizer = wrapper.get('[data-testid="business-panel-resizer"]');
-    expect(businessResizer.attributes()).toMatchObject({
-      role: 'separator',
-      tabindex: '0',
-      'aria-orientation': 'vertical',
-    });
-    expect(businessResizer.classes()).toContain('workspace-resizer--left');
-    wrapper.unmount();
-  });
-
-  it('uses an off-canvas overlay sidebar below 960px without mutating the docked preference', async () => {
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 900,
-    });
-    const { wrapper, store } = await mountShell('/goals');
-
-    expect(store.sidebarCollapsed).toBe(false);
-    expect(wrapper.find('[data-testid="shell-sidebar-pane-host"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="shell-sidebar-toggle"]').attributes('aria-expanded')).toBe(
-      'false',
-    );
-
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    await nextTick();
-
-    const overlay = document.querySelector<HTMLElement>(
-      '[data-testid="shell-sidebar-pane-host"][data-sidebar-presentation="overlay"]',
-    );
-    expect(overlay).not.toBeNull();
-    expect(overlay?.getAttribute('role')).toBe('dialog');
+    const aiPane = wrapper.get('[data-testid="ai-workspace-pane"]');
+    expect(
+      aiPane.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
+    ).toBe('docked');
     expect(wrapper.find('[data-testid="conversation-sidebar-resizer"]').exists()).toBe(false);
-    expect(store.sidebarCollapsed).toBe(false);
-
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await flushPromises();
-    expect(
-      document.querySelector(
-        '[data-testid="shell-sidebar-pane-host"][data-sidebar-presentation="overlay"]',
-      ),
-    ).toBeNull();
-    expect(store.sidebarCollapsed).toBe(false);
-
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 1280,
+    expect(wrapper.get('[data-testid="business-panel-resizer"]').attributes()).toMatchObject({
+      role: 'separator',
+      tabindex: '0',
+      'aria-orientation': 'vertical',
     });
-    window.dispatchEvent(new Event('resize'));
-    await nextTick();
-
-    const docked = wrapper.get('[data-testid="shell-sidebar-pane-host"]');
-    expect(docked.attributes('data-sidebar-presentation')).toBe('docked');
-    expect(wrapper.get('[data-testid="conversation-sidebar-resizer"]').exists()).toBe(true);
-    expect(store.sidebarCollapsed).toBe(false);
+    expect(
+      wrapper
+        .get('[data-testid="window-header-stub"]')
+        .find('[data-testid="shell-sidebar-toggle"]')
+        .exists(),
+    ).toBe(false);
+    expect(
+      wrapper
+        .get('[data-testid="ai-chat-view"]')
+        .find('[data-testid="shell-sidebar-toggle"]')
+        .exists(),
+    ).toBe(true);
     wrapper.unmount();
   });
 
-  it('keeps a collapsed desktop preference while still allowing narrow overlay navigation', async () => {
+  it('uses the AI pane width for local overlay navigation without changing business geometry', async () => {
+    aiPaneWidth = 400;
     const { wrapper, store } = await mountShell('/goals');
-    store.setSidebarCollapsed(true);
-    await nextTick();
-
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 900,
-    });
-    window.dispatchEvent(new Event('resize'));
-    await nextTick();
-
-    expect(wrapper.find('[data-testid="shell-sidebar-pane-host"]').exists()).toBe(false);
+    const state = JSON.stringify(store.$state);
+    const business = wrapper.get('[data-testid="shell-business-pane-host"]').element;
+    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
     await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
+    const aiPane = wrapper.get('[data-testid="ai-workspace-pane"]');
+    expect(
+      aiPane.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
+    ).toBe('overlay');
+    expect(aiPane.find('[data-testid="conversation-local-backdrop"]').exists()).toBe(true);
+    await aiPane.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
+    expect(JSON.stringify(store.$state)).toBe(state);
+    expect(wrapper.get('[data-testid="shell-business-pane-host"]').element).toBe(business);
+    resizeAiPane(720);
     await nextTick();
     expect(
-      document
-        .querySelector('[data-testid="shell-sidebar-pane-host"]')
-        ?.getAttribute('data-sidebar-presentation'),
-    ).toBe('overlay');
-    expect(store.sidebarCollapsed).toBe(true);
+      wrapper.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
+    ).toBe('docked');
+    wrapper.unmount();
+  });
 
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 1280,
-    });
-    window.dispatchEvent(new Event('resize'));
+  it('preserves a manually collapsed AI sidebar across narrow and wide pane sizes', async () => {
+    const { wrapper } = await mountShell('/goals');
+    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
+    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
+    resizeAiPane(400);
     await nextTick();
-    expect(wrapper.find('[data-testid="shell-sidebar-pane-host"]').exists()).toBe(false);
-    expect(store.sidebarCollapsed).toBe(true);
+    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
+    expect(
+      wrapper.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
+    ).toBe('overlay');
+    resizeAiPane(720);
+    await nextTick();
+    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -1016,14 +955,14 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
-  it('collapses the panel from the focus control when 1024px cannot hold a split (#965)', async () => {
+  it('collapses the panel from the focus control when 800px cannot hold two panes', async () => {
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
-      value: 1024,
+      value: 800,
     });
     const { wrapper, store } = await mountShell('/goals');
 
-    // 1024 - docked sidebar 260 - chrome 8 = 756px 内容区 < AI 320 + 业务 520。
+    // Two-pane minimum is AI 320 + business 520, without a separate sidebar budget.
     expect(store.layout).toBe('focus');
     expect(store.layoutReason).toBe('viewport');
     expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(

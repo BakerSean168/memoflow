@@ -2827,7 +2827,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3c99d7f94c70cc2af790364db9fb62dd8198a484c41835a60a4e7281d797823b"
+      "sourceSha256": "162cb1079efc07bbfa79a48a61045e44b4540b63515fd00bcf0adc0e321de6d7"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
@@ -2844,7 +2844,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "1a7f07a43b7a1faecdd474ace3c01bb1e00ca20f496d797250f1823559ffe6b4"
+      "sourceSha256": "597ac36d04b06489bc118c1e4960757e0ea8680475b6eeb90e1a868e1082169d"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",

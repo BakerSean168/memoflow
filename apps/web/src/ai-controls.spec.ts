@@ -66,7 +66,7 @@ describe('Web AI controls availability', () => {
       expect(result.errors).toEqual([]);
       if (file.endsWith('AppShell.vue')) {
         const entries = source.match(/<ConversationSidebar\s+v-if="aiControlsAvailable"/g);
-        expect(entries).toHaveLength(2);
+        expect(entries).toHaveLength(1);
       } else {
         expect(descriptor.template!.content.trim()).toMatch(/^<p v-if="!aiControlsAvailable"/);
         expect(descriptor.template!.content).toContain('<template v-else>');

@@ -816,7 +816,9 @@ onBeforeUnmount(() => {
           @dismiss-avatar-alignment="dismissCloudAlignment"
           @connect-cloud="openCloudConnection"
         />
-        <button
+        <Button
+          variant="ghost"
+          size="icon"
           class="flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :aria-label="t('shell.account.settings')"
           :title="t('shell.account.settings')"
@@ -824,7 +826,7 @@ onBeforeUnmount(() => {
           @click="openSettings()"
         >
           <Settings class="h-4 w-4" />
-        </button>
+        </Button>
         <ShellAccountMenu
           :is-desktop="isDesktop"
           :profiles="desktopProfiles"
@@ -919,14 +921,16 @@ onBeforeUnmount(() => {
                 @delete-conversation="handleDeleteConversation"
               >
                 <template v-if="overlay" #toolbar-end>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     type="button"
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
                     :aria-label="t('common.close')"
                     @click="close"
                   >
                     <X class="h-4 w-4" />
-                  </button>
+                  </Button>
                 </template>
               </ConversationSidebar>
             </template>
@@ -938,15 +942,19 @@ onBeforeUnmount(() => {
                 :composer-visible="shellState !== 'focus'"
               >
                 <template #header-start>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
                     :aria-label="t('shell.conversation.navigation')"
                     data-testid="shell-sidebar-toggle"
                     @click="handleShellSidebarToggle"
                   >
                     <PanelLeft class="h-4 w-4" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     v-if="!docked"
                     data-testid="chat-new-conversation"
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
@@ -954,7 +962,7 @@ onBeforeUnmount(() => {
                     @click="handleNewConversation"
                   >
                     <SquarePen class="h-4 w-4" />
-                  </button>
+                  </Button>
                   <span
                     v-if="!docked"
                     class="mx-1 h-4 w-px shrink-0 bg-border"

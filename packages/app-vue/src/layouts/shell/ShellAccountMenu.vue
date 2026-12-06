@@ -3,6 +3,7 @@ import { computed, inject, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowLeftRight, Check, Cloud, LockKeyhole, LogOut, UserPen, UserPlus } from '@lucide/vue';
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -33,14 +34,14 @@ const emit = defineEmits<{
   (e: 'refresh-profiles'): void;
 }>();
 const { t } = useI18n();
-const accountMenuTrigger = ref<HTMLButtonElement | null>(null);
+const accountMenuTrigger = ref<InstanceType<typeof Button> | null>(null);
 // In a nested dropdown Reka can defer focus restoration until after the
 // submenu has unmounted. Own the return-to-trigger on the root close event.
 async function restoreAccountMenuFocus(event: Event): Promise<void> {
-  if (!accountMenuTrigger.value?.isConnected) return;
+  if (!accountMenuTrigger.value?.$el?.isConnected) return;
   event.preventDefault();
   await nextTick();
-  accountMenuTrigger.value?.focus({ preventScroll: true });
+  accountMenuTrigger.value?.$el?.focus({ preventScroll: true });
 }
 
 const orderedProfiles = computed(() =>
@@ -118,7 +119,9 @@ function requestEditProfile(): void {
     "
   >
     <DropdownMenuTrigger as-child>
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
         type="button"
         ref="accountMenuTrigger"
         data-testid="shell-account-card"
@@ -139,7 +142,7 @@ function requestEditProfile(): void {
           />
           <template v-else>{{ displayName().slice(0, 1).toUpperCase() }}</template>
         </span>
-      </button>
+      </Button>
     </DropdownMenuTrigger>
     <!-- 个人卡片：#801 的菜单语义（子菜单、键盘导航、关闭后焦点归还）保留，
              外观改为卡片；卡面自身不设滚动容器，长内容靠 truncate 裁剪。 -->

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Button } from '@memoflow/ui-vue-shadcn';
 
 const open = defineModel<boolean>('open', { default: false });
 const root = ref<HTMLElement | null>(null);
@@ -66,10 +67,12 @@ defineExpose({ toggle, reveal, close });
     @keydown.esc="close"
   >
     <Transition name="conversation-backdrop">
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
         type="button"
         v-if="overlay"
-        class="absolute inset-0 z-20 bg-black/15"
+        class="absolute inset-0 z-20 h-auto w-auto rounded-none bg-black/15 hover:bg-black/15"
         :aria-label="t('common.close')"
         data-testid="conversation-local-backdrop"
         @click="close"
