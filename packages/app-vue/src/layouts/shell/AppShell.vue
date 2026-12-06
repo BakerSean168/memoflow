@@ -889,7 +889,7 @@ onBeforeUnmount(() => {
         >
           <AIWorkspacePane
             v-if="aiControlsAvailable"
-            class="min-w-[320px]"
+            class="min-w-80"
             ref="aiWorkspaceRef"
             v-model:open="overlaySidebarOpen"
           >
