@@ -17,6 +17,8 @@ import type { PluginInstallation } from '../plugins/plugin-registry';
 import { PluginRegistry } from '../plugins/plugin-registry';
 import { PluginInstaller } from '../plugins/plugin-installer';
 import { DesktopPluginHost } from '../plugins/plugin-host';
+import type { PluginLocalToolProvider } from '../plugins/plugin-local-tool-provider';
+import { createLocalToolsFor } from '../plugins/plugin-local-tool-provider';
 import { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginTool } from '../plugins/plugin-tool-registry';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
@@ -50,6 +52,11 @@ export interface ComposePluginsDependencies {
   readonly toolsFor?: (
     installation: Readonly<PluginInstallation>,
   ) => readonly PluginTool[] | Promise<readonly PluginTool[]>;
+  /**
+   * Local providers keyed by plugin id. Composed into the host's `toolsFor`;
+   * an explicit `toolsFor` above still wins when both are supplied.
+   */
+  readonly localToolProviders?: ReadonlyMap<string, PluginLocalToolProvider>;
   readonly installer?: PluginInstaller;
   /** Electron ports for the UI sandbox; absent in tests and non-Electron hosts. */
   readonly pluginUi?: {
@@ -68,11 +75,16 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   const catalog = new BusinessCapabilityCatalog();
   const installer =
     dependencies.installer ?? new PluginInstaller(dependencies.paths.pluginCodeRoot);
+  const toolsFor =
+    dependencies.toolsFor ??
+    (dependencies.localToolProviders
+      ? createLocalToolsFor(dependencies.localToolProviders)
+      : undefined);
   const host = new DesktopPluginHost(
     dependencies.paths.pluginCodeRoot,
     dependencies.paths.pluginDataRoot,
     dependencies.db,
-    dependencies.toolsFor,
+    toolsFor,
   );
 
   function capabilityBindings(

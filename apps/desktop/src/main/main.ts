@@ -104,6 +104,7 @@ import {
   registerPluginUiSchemePrivileges,
 } from './plugins/plugin-ui-electron';
 import { PluginRegistry } from './plugins/plugin-registry';
+import { PluginLocalToolProviderRegistry } from './plugins/plugin-local-tool-provider';
 import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
 import { composeRepository } from './runtime/compose-repository';
@@ -758,6 +759,10 @@ async function registerBusinessModules(
   // AI composes first, then plugin activation fills the same registry.
   const pluginRegistry = new PluginRegistry(db);
   const pluginTools = new PluginToolRegistry();
+  // Host-owned local tool providers. This slice ships the seam with no
+  // providers, so an enabled plugin still exposes no tools; a future sidecar
+  // adapter registers here and the composition root stays unchanged.
+  const pluginLocalToolProviders = new PluginLocalToolProviderRegistry();
   const aiComposed = composeAI({
     db,
     pluginTools,
@@ -809,6 +814,7 @@ async function registerBusinessModules(
     },
     registry: pluginRegistry,
     tools: pluginTools,
+    localToolProviders: pluginLocalToolProviders.providers,
     capabilitySources: {
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
