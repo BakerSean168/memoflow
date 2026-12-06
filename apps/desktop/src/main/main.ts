@@ -468,6 +468,8 @@ async function registerBusinessModules(
     settingElectronModule.userTimeContextPort,
   );
   const relationRepository = new PowerSyncRelationRepository(db);
+  // One owner service shared by AI and the plugin capability facade.
+  const relationService = new RelationService(relationRepository);
   const localVaultKnowledgeRefResolver = new LocalVaultKnowledgeDocumentRefResolver(
     localVaultRuntime,
   );
@@ -800,7 +802,7 @@ async function registerBusinessModules(
     goalKnowledgeService,
     bindKnowledgeNote: bindGoalKnowledgeNoteService,
     knowledgeDocumentRefResolver: localVaultKnowledgeRefResolver,
-    relationService: new RelationService(relationRepository),
+    relationService,
     routineCommandPort: routineComposed.routineCommandPort,
     scheduleEventApi: scheduleComposed.eventApi,
     notificationInbox: notificationComposed.inbox,
@@ -823,6 +825,8 @@ async function registerBusinessModules(
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
       ...(aiComposed.contextService ? { context: aiComposed.contextService } : {}),
+      relation: relationService,
+      notification: notificationComposed.requestedWriter,
     },
     pluginUi: {
       // The main window is partition-isolated, so bind the plugin scheme there.

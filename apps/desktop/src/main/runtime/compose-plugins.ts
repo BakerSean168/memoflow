@@ -1,10 +1,14 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { GoalApplicationPort } from '@memoflow/goal';
 import type { PlatformContextService } from '@memoflow/ai';
+import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type { RelationService } from '@memoflow/relation';
 import type { CapabilityId } from '@memoflow/plugin-contracts';
 import { BusinessCapabilityCatalog } from '../plugins/business-capability-catalog';
 import { createContextCapabilityFacade } from '../plugins/context-capability-facade';
 import { createGoalCapabilityFacade } from '../plugins/goal-capability-facade';
+import { createNotificationCapabilityFacade } from '../plugins/notification-capability-facade';
+import { createRelationCapabilityFacade } from '../plugins/relation-capability-facade';
 import {
   createKnowledgeCapabilityFacade,
   type KnowledgeCapabilityPort,
@@ -39,6 +43,10 @@ export interface PluginCapabilitySources {
   readonly knowledge?: KnowledgeCapabilityPort;
   /** Shared profile context repository; bound to each plugin's own datasets. */
   readonly context?: PlatformContextService;
+  /** Shared relation service; bound to the plugin's own selection and datasets. */
+  readonly relation?: Pick<RelationService, 'add'>;
+  /** Durable NotificationRequested writer; attribution is fixed to the plugin. */
+  readonly notification?: NotificationRequestedWriterPort;
 }
 
 /** Host-owned selection; a plugin can never substitute its own identity or scope. */
@@ -169,6 +177,28 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       });
       bindings['memoflow.context.read:own'] = context.readOwn;
       bindings['memoflow.context.write:own'] = context.writeOwn;
+    }
+    if (dependencies.capabilitySources?.relation && selection.identityId) {
+      // The plugin's own selection plus its own declared datasets; the facade
+      // owns the goal↔assessment shape, RelationService owns the edge.
+      const relation = createRelationCapabilityFacade(dependencies.capabilitySources.relation, {
+        pluginId: installation.manifest.id,
+        identityId: selection.identityId,
+        selectedGoalIds: selection.selectedGoalIds ?? new Set(),
+        datasetIds: new Set(installation.manifest.context.datasets.map((dataset) => dataset.id)),
+      });
+      bindings['memoflow.relation.link:selected'] = relation.linkSelected;
+    }
+    if (dependencies.capabilitySources?.notification && selection.identityId) {
+      // Attribution and identity are host-owned; the caller supplies text only.
+      const notification = createNotificationCapabilityFacade(
+        dependencies.capabilitySources.notification,
+        {
+          pluginId: installation.manifest.id,
+          identityId: selection.identityId,
+        },
+      );
+      bindings['memoflow.notification.emit:self'] = notification.emitSelf;
     }
     return bindings;
   }
