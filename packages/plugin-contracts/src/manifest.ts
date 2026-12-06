@@ -14,6 +14,28 @@ const relativePath = z
   );
 const version = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
+/** Platform keys a sidecar binary table may use; mirrors the desktop storage roots. */
+export const PLUGIN_PLATFORMS = ['linux', 'darwin', 'win32'] as const;
+export type PluginPlatform = (typeof PLUGIN_PLATFORMS)[number];
+
+/**
+ * A sidecar is a package-local domain kernel the host starts and speaks MCP
+ * stdio to. Paths stay package-relative and are resolved under the installed
+ * code directory; an absolute path or traversal was already rejected above.
+ */
+export const PluginSidecarSchema = z
+  .object({
+    protocol: z.literal('mcp-stdio'),
+    binaries: z
+      .partialRecord(z.enum(PLUGIN_PLATFORMS), relativePath)
+      .refine((binaries) => Object.keys(binaries).length > 0, {
+        message: 'Expected at least one platform binary',
+      }),
+    handshakeTimeoutMs: z.number().int().positive().default(10_000),
+  })
+  .strict();
+export type PluginSidecar = z.infer<typeof PluginSidecarSchema>;
+
 /** Versioned package metadata. Imports describe intent, never host authorization. */
 export const PluginManifestSchema = z
   .object({
@@ -54,6 +76,8 @@ export const PluginManifestSchema = z
       .strict(),
     settingsSchema: z.record(z.string(), z.unknown()).default({}),
     network: z.array(z.string().url()).default([]),
+    /** Absent for UI-only plugins, which keep exposing no local tools. */
+    sidecar: PluginSidecarSchema.optional(),
   })
   .strict()
   .superRefine((manifest, ctx) => {
