@@ -744,7 +744,6 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
-    :class="isDesktop && !windowControls.windowControlsState.isMaximized ? 'rounded-xl' : ''"
     data-testid="app-shell"
     :data-shell-state="shellState"
   >

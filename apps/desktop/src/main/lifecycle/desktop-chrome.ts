@@ -1,3 +1,4 @@
+import { nativeTheme } from 'electron';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 
 export type DesktopChromeTheme = 'light' | 'dark';
@@ -29,6 +30,9 @@ export function createNativeWindowChromeOptions(): Pick<
   | 'frame'
   | 'roundedCorners'
 > {
+  const palette = getDesktopChromePaletteForTheme(
+    nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+  );
   const options: Pick<
     BrowserWindowConstructorOptions,
     | 'autoHideMenuBar'
@@ -40,9 +44,9 @@ export function createNativeWindowChromeOptions(): Pick<
     | 'roundedCorners'
   > = {
     autoHideMenuBar: true,
-    backgroundColor: '#00000000',
-    transparent: true,
-    frame: process.platform === 'darwin',
+    backgroundColor: palette.background,
+    transparent: false,
+    frame: true,
     roundedCorners: true,
     title: '',
     titleBarStyle: 'hidden',
@@ -57,8 +61,7 @@ export function applyWindowChromeTheme(
 ): DesktopChromePalette {
   const palette = getDesktopChromePaletteForTheme(theme);
 
-  // The renderer paints the surface; retain transparent pixels outside its rounded corners.
-  window.setBackgroundColor('#00000000');
+  window.setBackgroundColor(palette.background);
 
   return palette;
 }

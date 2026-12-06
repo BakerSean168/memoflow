@@ -736,7 +736,9 @@ export class WindowManager {
         return fail({ code: 'UNAVAILABLE', message: 'Window is not available' });
       }
 
-      applyWindowChromeTheme(window, theme);
+      // Only the main workspace uses opaque system chrome. The profile gate and
+      // notification windows own their existing transparent surfaces separately.
+      if (window === this.mainWindow) applyWindowChromeTheme(window, theme);
       return ok(null);
     });
 
