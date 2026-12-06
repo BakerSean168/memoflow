@@ -109,15 +109,8 @@ const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const store = useAppShellStore();
-const {
-  tabs,
-  activeTabId,
-  keepAliveInclude,
-  layout,
-  panelWidth,
-  rightPanelOpen,
-  panelSurface,
-} = storeToRefs(store);
+const { tabs, activeTabId, keepAliveInclude, layout, panelWidth, rightPanelOpen, panelSurface } =
+  storeToRefs(store);
 
 provide(DialogDraftScopeKey, activeTabId);
 
