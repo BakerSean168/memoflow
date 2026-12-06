@@ -76,14 +76,14 @@ async function close(): Promise<void> {
 
 async function mount(): Promise<void> {
   error.value = '';
-  const response = await bridge
-    .invoke<PluginUiOpenSessionResponse>(PluginChannels.UI_OPEN_SESSION, {
+  const response = (await bridge
+    .invoke(PluginChannels.UI_OPEN_SESSION, {
       pluginId: pluginId.value,
     })
     .catch((cause: unknown) => {
       error.value = cause instanceof Error ? cause.message : 'PLUGIN_UI_SESSION_UNAVAILABLE';
       return undefined;
-    });
+    })) as PluginUiOpenSessionResponse | undefined;
   if (!response) return;
   if (!response.ok) {
     error.value = response.error.message;
@@ -103,8 +103,8 @@ async function mount(): Promise<void> {
     descriptor: opened,
     theme: readTheme(),
     transport: {
-      request: (request) =>
-        bridge.invoke<PluginUiRemoteResponse>(PluginChannels.UI_REQUEST, request),
+      request: async (request) =>
+        (await bridge.invoke(PluginChannels.UI_REQUEST, request)) as PluginUiRemoteResponse,
     },
     onResize: (next) => {
       height.value = next;
