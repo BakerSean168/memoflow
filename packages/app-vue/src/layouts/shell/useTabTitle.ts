@@ -34,11 +34,11 @@ export function useTabObjectTitle(title: Ref<string | null | undefined>): void {
   const route = useRoute();
   const ownedRoute = computed(() => store.tabs.find((tab) => tab.id === ownerId)?.route);
   let active = true;
-  function publish() {
+  const publish = () => {
     if (active && store.activeTabId === ownerId && ownedRoute.value === route.fullPath) {
       store.setTabTitle(ownerId, title.value ?? null);
     }
-  }
+  };
   watch([title, ownedRoute, () => route.fullPath, () => store.activeTabId], publish, {
     immediate: true,
   });
