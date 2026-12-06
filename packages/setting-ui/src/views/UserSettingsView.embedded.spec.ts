@@ -49,6 +49,23 @@ const SettingsNavigationStub = defineComponent({
   },
 });
 
+const PluginSettingsSectionStub = defineComponent({
+  name: 'PluginSettingsSection',
+  emits: ['openManagement'],
+  setup(_, { emit }) {
+    return () =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'plugin-settings-open',
+          onClick: () => emit('openManagement'),
+        },
+        'Open plugin management',
+      );
+  },
+});
+
 function createTestI18n() {
   return createI18n({
     legacy: false,
@@ -74,7 +91,10 @@ async function mountView(
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/settings', component: UserSettingsView }],
+    routes: [
+      { path: '/settings', component: UserSettingsView },
+      { path: '/plugins', component: defineComponent({ render: () => null }) },
+    ],
   });
   await router.push(path);
   await router.isReady();
@@ -348,6 +368,59 @@ describe('UserSettingsView embedded mode', () => {
     expect(wrapper.get('nav').attributes('data-active')).toBe('knowledge');
     expect(wrapper.find('[data-testid="editable-knowledge-page"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="web-knowledge-page"]').exists()).toBe(false);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
+  it('shows the plugins section on Desktop and honors the plugins deep link', async () => {
+    const { wrapper, storeSpy } = await mountView(
+      '/settings?tab=plugins',
+      { initialTab: 'plugins' },
+      { PluginSettingsSection: PluginSettingsSectionStub },
+    );
+
+    // The shell maps `?tab=plugins` to `initialTab`; the injected desktop signal
+    // keeps the section both in the navigation and on the active surface.
+    expect(wrapper.find('[data-testid="settings-tab-plugins"]').exists()).toBe(true);
+    expect(wrapper.get('nav').attributes('data-active')).toBe('plugins');
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Plugins');
+    expect(wrapper.find('[data-testid="plugin-settings-open"]').exists()).toBe(true);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
+  it('hides the plugins section and falls back on Web', async () => {
+    const { wrapper, storeSpy } = await mountView(
+      '/settings?tab=plugins',
+      { initialTab: 'plugins' },
+      { PluginSettingsSection: PluginSettingsSectionStub },
+      {},
+    );
+
+    // Without the desktop capability there is no navigation entry and the deep
+    // link lands on the default section instead of a blank plugins surface.
+    expect(wrapper.find('[data-testid="settings-tab-plugins"]').exists()).toBe(false);
+    expect(wrapper.get('nav').attributes('data-active')).toBe('appearance');
+    expect(wrapper.find('[data-testid="plugin-settings-open"]').exists()).toBe(false);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
+  it('opens plugin management and closes settings once the scene is reached', async () => {
+    const { router, wrapper, storeSpy } = await mountView(
+      '/settings',
+      { initialTab: 'plugins' },
+      { PluginSettingsSection: PluginSettingsSectionStub },
+    );
+
+    await wrapper.get('[data-testid="plugin-settings-open"]').trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe('/plugins');
+    expect(wrapper.emitted('close')).toHaveLength(1);
 
     wrapper.unmount();
     storeSpy.mockRestore();
