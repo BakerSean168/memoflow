@@ -4,10 +4,13 @@
     data-testid="routine-capsule-preview"
     data-capsule-workspace="routine"
   >
-    <CapsulePreviewHeader :title="t('routine.title')" :subtitle="`今日 · 待处理 ${pendingCount}`">
-      <template #actions>
-        <span class="text-xs tabular-nums text-muted-foreground"
-          >{{ loading && !occurrences.length ? '—' : `已载入 ${occurrences.length} 项`
+    <CapsulePreviewHeader :title="t('routine.title')" subtitle="今日">
+      <template #summary>
+        <span
+          >{{
+            loading && !occurrences.length
+              ? '—'
+              : `待处理 ${pendingCount} · 已载入 ${occurrences.length} 项`
           }}{{ loading && occurrences.length ? ' · 更新中' : '' }}</span
         >
       </template>
@@ -201,7 +204,7 @@ async function load(force = false): Promise<void> {
     });
     if (version !== request) return;
     applyUpcoming(next, now);
-  } catch (cause) {
+  } catch {
     if (version !== request) return;
     error.value = t('common.operationFailed');
   } finally {

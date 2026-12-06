@@ -132,8 +132,20 @@ async function createQuickTask() {
   <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
     <CapsulePreviewHeader
       :title="title"
-      :subtitle="`${subtitle || '今日与逾期'} · 逾期 ${occurrences.filter((item) => groupIndex(item) === 0).length}${loading ? ' · 更新中' : ''}`"
+      :subtitle="`${subtitle || '今日与逾期'}${loading ? ' · 更新中' : ''}`"
     >
+      <template v-if="summary" #summary>
+        <span v-if="!loading || occurrences.length"
+          >逾期 {{ occurrences.filter((item) => groupIndex(item) === 0).length }} ·
+        </span>
+        <span v-if="summary" data-testid="task-quick-count">
+          {{
+            loading && !occurrences.length
+              ? '—'
+              : `完成 ${completedCount} / 可执行 ${actionableCount}`
+          }}
+        </span>
+      </template>
       <template #actions>
         <Button
           v-if="quickCreate"
@@ -144,17 +156,6 @@ async function createQuickTask() {
           @click="quickTaskOpen = !quickTaskOpen"
           ><Plus
         /></Button>
-        <span
-          v-if="summary"
-          class="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
-          data-testid="task-quick-count"
-        >
-          {{
-            loading && !occurrences.length
-              ? '—'
-              : `完成 ${completedCount} / 可执行 ${actionableCount}`
-          }}
-        </span>
       </template>
 
       <div
@@ -223,10 +224,10 @@ async function createQuickTask() {
     <CapsulePreviewState
       v-else-if="occurrences.length === 0"
       kind="empty"
+      :icon="CheckCircle2"
       data-testid="task-quick-empty"
     >
-      <CheckCircle2 class="h-6 w-6 text-muted-foreground/45" />
-      <p class="text-xs text-muted-foreground">{{ t('task.quickSurface.empty') }}</p>
+      {{ t('task.quickSurface.empty') }}
     </CapsulePreviewState>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5" data-testid="task-quick-list">

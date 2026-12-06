@@ -79,15 +79,9 @@ onMounted(() => {
     data-testid="goal-capsule-preview"
     data-capsule-workspace="goal"
   >
-    <CapsulePreviewHeader
-      :title="t('nav.capsule.goal')"
-      :subtitle="`最近更新的 ${items.length} 项 · 按目标期限排序`"
-    >
-      <template #actions>
-        <span
-          class="rounded-full bg-muted/70 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
-          data-testid="goal-capsule-count"
-        >
+    <CapsulePreviewHeader :title="t('nav.capsule.goal')" subtitle="最近更新 · 按目标期限排序">
+      <template #summary>
+        <span data-testid="goal-capsule-count">
           {{ isLoading && !items.length ? '—' : `活跃 ${activeCount}` }}
         </span>
       </template>
@@ -121,10 +115,10 @@ onMounted(() => {
     <CapsulePreviewState
       v-else-if="items.length === 0"
       kind="empty"
+      :icon="Target"
       data-testid="goal-capsule-empty"
     >
-      <Target class="h-6 w-6 text-muted-foreground/45" />
-      <p class="text-sm text-muted-foreground">暂无活跃目标</p>
+      暂无活跃目标
     </CapsulePreviewState>
 
     <p v-if="localError && items.length" class="text-xs text-destructive">

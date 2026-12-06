@@ -124,13 +124,13 @@ onMounted(() => {
     data-capsule-workspace="schedule"
   >
     <CapsulePreviewHeader :title="t('nav.schedule')" :subtitle="t('shell.schedule.today')">
-      <template #actions>
-        <span v-if="hasLoaded" class="text-xs tabular-nums" data-testid="schedule-capsule-count">
+      <template #summary>
+        <span v-if="hasLoaded" data-testid="schedule-capsule-count">
           {{ t('shell.schedule.loadedCount', { count: loadedCount }) }}
         </span>
         <span
           v-else
-          class="text-xs tabular-nums text-muted-foreground/60"
+          class="text-muted-foreground/60"
           data-testid="schedule-capsule-count"
           aria-hidden="true"
         >
@@ -215,7 +215,7 @@ onMounted(() => {
         </div>
 
         <CapsulePreviewState v-if="showsEmpty" kind="empty" data-testid="schedule-capsule-empty">
-          <p class="text-xs text-muted-foreground">{{ t('shell.schedule.emptyToday') }}</p>
+          {{ t('shell.schedule.emptyToday') }}
         </CapsulePreviewState>
 
         <div v-else-if="loadedCount" class="space-y-3 p-1">

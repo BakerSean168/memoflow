@@ -12,6 +12,7 @@ import { repositoryUiHost } from '../repository-ui-host';
 import { useKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 import { buildVaultWorkspaceRows, noteFileName } from '../utils/local-vault-workspace';
 const { t } = useI18n();
+const { CapsulePreviewHeader, CapsulePreviewState } = repositoryUiHost.components;
 const desktop = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
 const service = repositoryUiHost.useStrictInject(
   repositoryUiHost.REPOSITORY_SERVICE_KEY,
@@ -132,16 +133,17 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <section class="flex min-h-0 flex-col gap-3" aria-label="知识">
-    <header class="shrink-0">
-      <div class="flex justify-between text-sm font-semibold">
-        <span>知识</span><span>工作区变更 {{ loaded && !busy ? rows.length : '—' }}</span>
-      </div>
-      <p v-if="snapshot" class="text-xs text-muted-foreground">
-        {{ snapshot.binding.displayName }} ·
-        {{ busy ? '更新中' : git ? new Date(git.observedAt).toLocaleTimeString() + ' 检查' : '' }}
-      </p>
-    </header>
+  <section class="flex min-h-0 flex-col" aria-label="知识">
+    <CapsulePreviewHeader
+      title="知识"
+      :subtitle="
+        snapshot
+          ? `${snapshot.binding.displayName} · ${busy ? '更新中' : git ? new Date(git.observedAt).toLocaleTimeString() + ' 检查' : ''}`
+          : '本地工作区变更'
+      "
+    >
+      <template #summary>工作区变更 {{ loaded && !busy && snapshot ? rows.length : '—' }}</template>
+    </CapsulePreviewHeader>
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div v-if="error" role="alert" class="text-sm">
         工作区变更暂不可用 <Button size="xs" @click="load">{{ t('common.retry') }}</Button>
@@ -157,14 +159,14 @@ onScopeDispose(() => {
           class="h-8 animate-pulse rounded-md bg-muted motion-reduce:animate-none"
         />
       </div>
-      <p v-else-if="state && !error" role="status" class="text-sm text-muted-foreground">
-        {{ state }}
-      </p>
+      <CapsulePreviewState v-else-if="state && !error" kind="info">{{ state }}</CapsulePreviewState>
       <template v-else>
         <p v-if="!collection.complete.value" class="text-xs text-muted-foreground">
           {{ t('repository.workspace.scanIncomplete') }}
         </p>
-        <p v-if="!rows.length && !error" class="text-sm">工作区暂无变更</p>
+        <CapsulePreviewState v-if="!rows.length && !error" kind="empty"
+          >工作区暂无变更</CapsulePreviewState
+        >
         <ul class="space-y-1">
           <li
             v-for="row in rows"
