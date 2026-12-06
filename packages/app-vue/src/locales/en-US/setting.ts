@@ -112,6 +112,13 @@ export default {
     failure: 'Could not save startup settings. The actual state has been restored.',
     unavailable: 'Auto-launch is unavailable on this device.',
   },
+  plugins: {
+    title: 'Plugins',
+    description:
+      'Plugins are managed by the desktop host. Install, enable, disable and grant access on the plugin management page.',
+    open: 'Open plugin management',
+    openFailure: 'Could not open plugin management. Try again.',
+  },
   agentInstances: {
     antigravityDownloadTitle: 'Official Antigravity ACP Server',
     antigravityDownloadHint:
@@ -268,6 +275,7 @@ export default {
     notifications: 'Notifications & Reminders',
     account: 'Account & Privacy',
     data: 'Data',
+    plugins: 'Plugins',
     updates: 'About & Updates',
   },
   keyboard: {
