@@ -189,6 +189,8 @@ export const PluginUiSessionDescriptorSchema = z
     session,
     protocolVersion: z.literal(PLUGIN_UI_PROTOCOL_VERSION),
     plugin: PluginUiPluginRefSchema,
+    /** The generation this session was opened for; card reads must match it. */
+    generation: z.number().int().nonnegative(),
     url: z.string().min(1),
     capabilities: z.array(z.string()),
     datasets: z.array(PluginUiDatasetSummarySchema),

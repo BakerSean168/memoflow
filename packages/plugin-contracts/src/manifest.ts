@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PluginCardDescriptorSchema } from './cards';
 
 export const PluginIdSchema = z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
 const relativePath = z
@@ -48,7 +49,7 @@ export const PluginManifestSchema = z
     contributes: z
       .object({
         pages: z.array(z.record(z.string(), z.unknown())).default([]),
-        cards: z.array(z.record(z.string(), z.unknown())).default([]),
+        cards: z.array(PluginCardDescriptorSchema).default([]),
       })
       .strict(),
     settingsSchema: z.record(z.string(), z.unknown()).default({}),
@@ -65,6 +66,20 @@ export const PluginManifestSchema = z
     const ids = manifest.context.datasets.map((dataset) => dataset.id);
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({ code: 'custom', path: ['context'], message: 'Duplicate dataset' });
+    const cardIds = manifest.contributes.cards.map((card) => card.id);
+    if (new Set(cardIds).size !== cardIds.length)
+      ctx.addIssue({ code: 'custom', path: ['contributes', 'cards'], message: 'Duplicate card' });
+    // A card may only read through an export it declared; the host never calls
+    // an undeclared capability on the plugin's behalf.
+    manifest.contributes.cards.forEach((card, index) => {
+      if (card.kind === 'link') return;
+      if (!manifest.capabilities.exports.includes(card.source.capability))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['contributes', 'cards', index, 'source'],
+          message: 'Card source must be a declared export',
+        });
+    });
   });
 export type PluginManifest = z.infer<typeof PluginManifestSchema>;
 
