@@ -4,6 +4,8 @@ import type { createGoalCapabilityFacade } from './goal-capability-facade';
 import type { createTaskCapabilityFacade } from './task-capability-facade';
 import type { createKnowledgeCapabilityFacade } from './knowledge-capability-facade';
 import type { createContextCapabilityFacade } from './context-capability-facade';
+import type { createRelationCapabilityFacade } from './relation-capability-facade';
+import type { createNotificationCapabilityFacade } from './notification-capability-facade';
 
 export interface BusinessCapabilityBindings {
   'memoflow.goal.read:selected': ReturnType<typeof createGoalCapabilityFacade>['readSelected'];
@@ -16,6 +18,12 @@ export interface BusinessCapabilityBindings {
   >['saveReport'];
   'memoflow.context.read:own': ReturnType<typeof createContextCapabilityFacade>['readOwn'];
   'memoflow.context.write:own': ReturnType<typeof createContextCapabilityFacade>['writeOwn'];
+  'memoflow.relation.link:selected': ReturnType<
+    typeof createRelationCapabilityFacade
+  >['linkSelected'];
+  'memoflow.notification.emit:self': ReturnType<
+    typeof createNotificationCapabilityFacade
+  >['emitSelf'];
 }
 
 /** Host-owned session. Never accept identity, grants or generation from a plugin request. */
