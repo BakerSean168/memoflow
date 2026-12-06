@@ -18,7 +18,7 @@ const items = shallowRef<readonly T[]>([]);
 const status = ref<'loading' | 'ready' | 'error'>('loading');
 let generation = 0;
 
-async function load() {
+async function loadItems() {
   const request = ++generation;
   status.value = 'loading';
   items.value = [];
@@ -37,7 +37,7 @@ function close() {
 }
 
 watch(open, (visible) => {
-  if (visible) void load();
+  if (visible) void loadItems();
   else ++generation;
 });
 </script>
@@ -65,7 +65,7 @@ watch(open, (visible) => {
         <p role="alert" class="text-sm text-muted-foreground">
           {{ t('common.linkedCollectionLoadFailed') }}
         </p>
-        <Button type="button" variant="outline" size="sm" @click="load">
+        <Button type="button" variant="outline" size="sm" @click="loadItems">
           {{ t('common.retry') }}
         </Button>
       </div>
