@@ -3,6 +3,7 @@ import { BusinessCapabilityCatalog, BusinessCapabilityError } from './business-c
 import type { createGoalCapabilityFacade } from './goal-capability-facade';
 import type { createTaskCapabilityFacade } from './task-capability-facade';
 import type { createKnowledgeCapabilityFacade } from './knowledge-capability-facade';
+import type { createContextCapabilityFacade } from './context-capability-facade';
 
 export interface BusinessCapabilityBindings {
   'memoflow.goal.read:selected': ReturnType<typeof createGoalCapabilityFacade>['readSelected'];
@@ -13,6 +14,8 @@ export interface BusinessCapabilityBindings {
   'memoflow.knowledge.write:report': ReturnType<
     typeof createKnowledgeCapabilityFacade
   >['saveReport'];
+  'memoflow.context.read:own': ReturnType<typeof createContextCapabilityFacade>['readOwn'];
+  'memoflow.context.write:own': ReturnType<typeof createContextCapabilityFacade>['writeOwn'];
 }
 
 /** Host-owned session. Never accept identity, grants or generation from a plugin request. */

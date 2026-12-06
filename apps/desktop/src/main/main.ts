@@ -822,6 +822,7 @@ async function registerBusinessModules(
     capabilitySources: {
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
+      ...(aiComposed.contextService ? { context: aiComposed.contextService } : {}),
     },
     pluginUi: {
       // The main window is partition-isolated, so bind the plugin scheme there.

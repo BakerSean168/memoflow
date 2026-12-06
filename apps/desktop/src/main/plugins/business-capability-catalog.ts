@@ -55,6 +55,30 @@ export const BUSINESS_CAPABILITIES: readonly CapabilityDescriptor[] = [
     timeoutMs: 10000,
     idempotency: 'required',
   },
+  {
+    id: 'memoflow.context.read:own',
+    apiVersion: 1,
+    owner: 'context',
+    kind: 'query',
+    inputSchemaRef: 'ai/ContextReadOwnInput',
+    outputSchemaRef: 'ai/ContextDocument',
+    effects: ['read'],
+    surfaces: ['desktop'],
+    timeoutMs: 5000,
+    idempotency: 'none',
+  },
+  {
+    id: 'memoflow.context.write:own',
+    apiVersion: 1,
+    owner: 'context',
+    kind: 'command',
+    inputSchemaRef: 'ai/ContextWriteOwnInput',
+    outputSchemaRef: 'ai/ContextDocument',
+    effects: ['write'],
+    surfaces: ['desktop'],
+    timeoutMs: 10000,
+    idempotency: 'none',
+  },
 ];
 
 /** Stable failure code for the public capability boundary. */
