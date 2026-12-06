@@ -57,7 +57,7 @@ export function createNotificationCapabilityFacade(
       for (const field of Object.keys(input)) {
         if (!ALLOWED_FIELDS.has(field)) throw new BusinessCapabilityError('INVALID_INPUT', field);
       }
-      const record = input as Record<string, unknown>;
+      const record = input as unknown as Record<string, unknown>;
       const title = requireText(record.title, 'title', TITLE_MAX_LENGTH);
       const content = requireText(record.content, 'content', CONTENT_MAX_LENGTH);
 

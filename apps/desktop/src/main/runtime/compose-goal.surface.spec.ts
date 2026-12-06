@@ -115,7 +115,7 @@ describe('plugin business capability consumer', () => {
       enabled: () => true,
     };
     const capabilities = createPluginCapabilityProxy(catalog, bindings, session);
-    expect(catalog.list()).toHaveLength(6);
+    expect(catalog.list()).toHaveLength(8);
     expect(catalog.get('memoflow.context.read:own')).toMatchObject({
       owner: 'context',
       kind: 'query',
@@ -130,6 +130,22 @@ describe('plugin business capability consumer', () => {
       effects: ['write'],
       surfaces: ['desktop'],
       timeoutMs: 10000,
+      idempotency: 'none',
+    });
+    expect(catalog.get('memoflow.relation.link:selected')).toMatchObject({
+      owner: 'relation',
+      kind: 'command',
+      effects: ['write'],
+      surfaces: ['desktop'],
+      timeoutMs: 5000,
+      idempotency: 'none',
+    });
+    expect(catalog.get('memoflow.notification.emit:self')).toMatchObject({
+      owner: 'notification',
+      kind: 'command',
+      effects: ['write'],
+      surfaces: ['desktop'],
+      timeoutMs: 5000,
       idempotency: 'none',
     });
     expect(await capabilities.require('memoflow.goal.read:selected')('goal-1')).toEqual(goal);
