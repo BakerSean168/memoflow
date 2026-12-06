@@ -2,8 +2,9 @@
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -19,7 +20,14 @@ import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { createPluginCardService, PLUGIN_CARD_FETCH_TIMEOUT_MS } from './plugin-cards';
 import { composePlugins } from '../runtime/compose-plugins';
+import { productionLocaleMessages } from '@memoflow/app-vue/locales/production-messages';
 import PluginSummaryCards from '../../renderer/plugins/PluginSummaryCards.vue';
+import PluginManagementView from '../../renderer/plugins/PluginManagementView.vue';
+
+const managementInvoke = vi.hoisted(() => vi.fn());
+vi.mock('../../renderer/platform/electron-bridge', () => ({
+  requireElectronBridge: () => ({ invoke: managementInvoke }),
+}));
 
 const AS_OF = '2026-12-06T09:30:00Z';
 const PLUGIN_ID = 'demo.body';
@@ -458,6 +466,38 @@ describe('host summary cards: export grants', () => {
       code: 'CARD_STALE_HANDLE',
     });
   });
+
+  it('re-reads the registry subset on each fetch so a grants-UI write applies without restarting', async () => {
+    const { root, registry, composed } = await setup('ok');
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    // No explicit row: every declared export is granted.
+    expect((await composed.cards.read(handle, 'plugin-home')).map((view) => view.state)).toEqual([
+      'ready',
+      'ready',
+      'ready',
+    ]);
+
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [WEIGHT] });
+    const subset = await composed.cards.read(handle, 'plugin-home');
+    expect(subset[0]).toMatchObject({ state: 'ready', value: 72.4 });
+    expect(subset[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+
+    // Re-granting the full declaration restores the fetch on the same handle.
+    await registry.saveGrants(PLUGIN_ID, {
+      imports: [],
+      exports: [WEIGHT, NOTE],
+    });
+    expect((await composed.cards.read(handle, 'plugin-home')).map((view) => view.state)).toEqual([
+      'ready',
+      'ready',
+      'ready',
+    ]);
+  });
 });
 
 interface AggregatePlugin {
@@ -710,5 +750,60 @@ describe('host summary cards: renderer', () => {
     const loading = await mountCards([], true);
     expect(loading.find('[data-testid="plugin-summary-cards"]').exists()).toBe(true);
     expect(loading.findAll('[data-testid="plugin-card-skeleton"]').length).toBeGreaterThan(0);
+  });
+});
+
+describe('plugin management page: renderer smoke', () => {
+  function mountPage() {
+    const i18n = createI18n({
+      legacy: false,
+      locale: 'en-US',
+      messages: productionLocaleMessages,
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    return mount(PluginManagementView, { global: { plugins: [i18n, router] } });
+  }
+
+  it('renders the empty state when no plugin is installed', async () => {
+    managementInvoke.mockResolvedValueOnce({ ok: true, plugins: [] });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="plugin-management-empty"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('No plugins installed');
+    expect(managementInvoke).toHaveBeenCalledWith('plugin:management:list', {});
+  });
+
+  it('renders one row per installed plugin with its declaration summary', async () => {
+    managementInvoke.mockResolvedValueOnce({
+      ok: true,
+      plugins: [
+        {
+          id: 'demo.body',
+          version: '1.0.0',
+          state: 'enabled',
+          imports: ['memoflow.task.propose'],
+          exports: ['plugin.demo.body.summary'],
+          grants: {
+            imports: ['memoflow.task.propose'],
+            exports: ['plugin.demo.body.summary'],
+          },
+          pages: ['home'],
+          cards: [{ id: 'weight', surface: 'plugin-home', kind: 'metric' }],
+        },
+      ],
+    });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const row = wrapper.get('[data-testid="plugin-row-demo.body"]');
+    expect(row.text()).toContain('demo.body');
+    expect(row.text()).toContain('1.0.0');
+    expect(row.text()).toContain('Enabled');
+    expect(row.text()).toContain('1 imports');
+    expect(row.text()).toContain('1 cards');
   });
 });

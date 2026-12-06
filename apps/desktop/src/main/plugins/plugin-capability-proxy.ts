@@ -19,7 +19,14 @@ export interface BusinessCapabilityBindings {
 export interface PluginCapabilitySession {
   readonly pluginId: string;
   readonly declared: ReadonlySet<CapabilityId>;
+  /** Creation-time grants; used only when `currentGranted` is absent. */
   readonly granted: ReadonlySet<CapabilityId>;
+  /**
+   * Re-reads the effective grants at call time. The composition root supplies
+   * this so a grants-UI write takes effect without restarting the plugin;
+   * tests and minimal hosts may keep the static `granted` snapshot.
+   */
+  readonly currentGranted?: () => ReadonlySet<CapabilityId>;
   readonly generation: number;
   readonly currentGeneration: () => number;
   readonly enabled: () => boolean;
@@ -38,7 +45,10 @@ export function createPluginCapabilityProxy(
       throw new BusinessCapabilityError('STALE_HANDLE', session.pluginId);
     }
     if (!declared.has(id)) throw new BusinessCapabilityError('NOT_DECLARED', id);
-    if (!granted.has(id)) throw new BusinessCapabilityError('NOT_AUTHORIZED', id);
+    // Grants are host policy, not session data: a revoke between two calls must
+    // reject the second one even though this proxy was built earlier.
+    const effective = session.currentGranted ? session.currentGranted() : granted;
+    if (!effective.has(id)) throw new BusinessCapabilityError('NOT_AUTHORIZED', id);
     if (!catalog.get(id) || !bindings[id]) throw new BusinessCapabilityError('UNAVAILABLE', id);
   }
   function requireCapability<K extends keyof BusinessCapabilityBindings>(
@@ -59,7 +69,8 @@ export function createPluginCapabilityProxy(
     optional<K extends keyof BusinessCapabilityBindings>(
       id: K,
     ): BusinessCapabilityBindings[K] | undefined {
-      if (!declared.has(id) || !granted.has(id) || !catalog.get(id) || !bindings[id])
+      const effective = session.currentGranted ? session.currentGranted() : granted;
+      if (!declared.has(id) || !effective.has(id) || !catalog.get(id) || !bindings[id])
         return undefined;
       return requireCapability(id);
     },

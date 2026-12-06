@@ -166,6 +166,59 @@ describe('plugin composition and capability proxy skeleton', () => {
       expect.objectContaining({ code: 'NOT_DECLARED' }),
     );
   });
+
+  it('re-reads import grants on every call so a grants-UI write applies without re-enabling', async () => {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record = installation();
+    registry.installations.set('demo.body', record);
+    const composed = composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools: new PluginToolRegistry(),
+      capabilitySources: { goals: { getGoal: async () => goal as never } },
+    });
+    const capabilities = composed.createCapabilityProxy(record, {
+      identityId: 'profile-1',
+      selectedGoalIds: new Set(['goal-1']),
+    });
+    const input = {
+      name: 'Train',
+      importance: 'Moderate',
+      schedule: { kind: 'OneTime', date: '2026-12-03', timing: { kind: 'AllDay' } },
+    } as never;
+
+    // No explicit row yet: the manifest declaration is granted in full.
+    const propose = capabilities.require('memoflow.task.propose');
+    await expect(propose(input)).resolves.toMatchObject({
+      name: 'Train',
+    });
+
+    // Revoking an import rejects the next call on the same handle, generation
+    // unchanged: the plugin keeps running, only the grant changed.
+    await registry.saveGrants('demo.body', {
+      imports: ['memoflow.goal.read:selected'],
+      exports: [],
+    });
+    await expect(propose(input)).rejects.toMatchObject({
+      code: 'NOT_AUTHORIZED',
+    });
+    expect(record.generation).toBe(1);
+
+    // Re-granting restores the call immediately as well.
+    await registry.saveGrants('demo.body', {
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.task.propose',
+        'memoflow.knowledge.read:selected',
+      ],
+      exports: [],
+    });
+    await expect(propose(input)).resolves.toMatchObject({
+      name: 'Train',
+    });
+  });
 });
 
 describe('knowledge capability owner-write boundary', () => {

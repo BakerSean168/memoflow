@@ -29,6 +29,7 @@ import { createPluginElectronModule } from '../plugins/plugin.electron-module';
 import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
 import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
 import { createPluginCardService } from '../plugins/plugin-cards';
+import { createPluginManagementService } from '../plugins/plugin-management';
 import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
 
 export interface PluginCapabilitySources {
@@ -159,8 +160,9 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
 
   /**
    * Builds one bounded capability facade for an active plugin generation.
-   * Declared imports are the manifest contract; first-party grants default to
-   * the same set until the grants UI writes an explicit subset.
+   * Declared imports are the manifest contract; the grant set is re-read on
+   * every call from `plugin_grants` so a grants-UI write applies immediately,
+   * while a plugin with no explicit row keeps the full declaration.
    */
   function createCapabilityProxy(
     installation: Readonly<PluginInstallation>,
@@ -173,6 +175,10 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       pluginId: installation.manifest.id,
       declared,
       granted: declared,
+      currentGranted: () =>
+        new Set([
+          ...dependencies.registry.grantedImports(installation.manifest.id),
+        ] as CapabilityId[]),
       generation: installation.generation,
       currentGeneration: () =>
         dependencies.registry.installations.get(installation.manifest.id)?.generation ?? -1,
@@ -204,22 +210,29 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   );
 
   /**
+   * Host management face: list, lifecycle transitions and explicit grant
+   * writes. IPC handlers delegate here; the supervisor stays the owner of
+   * lifecycle rules and the registry owns grant persistence.
+   */
+  const management = createPluginManagementService({
+    registry: dependencies.registry,
+    supervisor,
+  });
+
+  /**
    * Cards read manifest descriptors from the registry and live values from the
-   * plugin's declared exports; link cards stay static. Export grants follow the
-   * same first-party default as imports (`createCapabilityProxy`): the manifest's
-   * declared exports are granted until the grants UI writes an explicit subset
-   * to the same `plugin_grants` table. The card service caps each fetch at its
-   * own budget so a slow export cannot hold the plugin-home surface.
+   * plugin's declared exports; link cards stay static. Export grants come from
+   * `plugin_grants` on each fetch, so a grants-UI write applies to the next
+   * read; a plugin without an explicit row keeps the full declaration. The card
+   * service caps each fetch at its own budget so a slow export cannot hold the
+   * plugin-home surface.
    */
   const cards = createPluginCardService({
     registry: dependencies.registry,
     exports: {
       call: (capability, input) => dependencies.tools.invokeRead(capability, input),
     },
-    granted: (pluginId) =>
-      new Set(
-        dependencies.registry.installations.get(pluginId)?.manifest.capabilities.exports ?? [],
-      ),
+    granted: (pluginId) => dependencies.registry.grantedExports(pluginId),
   });
 
   return {
@@ -227,8 +240,10 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       runtime: ui,
       ports: dependencies.pluginUi?.ports,
       cards,
+      management,
     }),
     supervisor,
+    management,
     installer,
     catalog,
     createCapabilityProxy,

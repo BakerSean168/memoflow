@@ -52,4 +52,5 @@ export {
   type PluginChecksums,
 } from './manifest';
 export * from './cards';
+export * from './management';
 export * from './ui-protocol';
