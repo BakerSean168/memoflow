@@ -17,7 +17,7 @@ import { registerProfileImportIpc } from './profile/profile-import-ipc';
  */
 
 import path from 'node:path';
-import { app, session, BrowserWindow } from 'electron';
+import { app, session, BrowserWindow, shell } from 'electron';
 import { clearDesktopStorageCache } from './paths/clear-storage-cache';
 import { runIdentityResetOnce } from './profile/identity-reset';
 import { initMemoryMonitorForDev, registerCacheIpcHandlers } from './utils';
@@ -98,6 +98,11 @@ import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
 import { composePlugins } from './runtime/compose-plugins';
+import { getProfilePartition } from './profile/profile-partition';
+import {
+  createElectronPluginUiHost,
+  registerPluginUiSchemePrivileges,
+} from './plugins/plugin-ui-electron';
 import { PluginRegistry } from './plugins/plugin-registry';
 import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
@@ -808,6 +813,11 @@ async function registerBusinessModules(
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
     },
+    pluginUi: {
+      // The main window is partition-isolated, so bind the plugin scheme there.
+      ports: createElectronPluginUiHost(getProfilePartition(profilePaths.profileId)),
+      openExternal: (url) => shell.openExternal(url).then(() => undefined),
+    },
   });
 
   const dataPortabilityElectronModule = composeDataPortability({
@@ -1125,6 +1135,9 @@ async function initializeShellRuntime(): Promise<void> {
 // ═══════════════════════════════════════════════════════════════════════
 // Lifecycle
 // ═══════════════════════════════════════════════════════════════════════
+
+// Must run before `app.ready`; the handler itself is bound per Profile partition.
+registerPluginUiSchemePrivileges();
 
 registerAppLifecycleHandlers(
   initializeShellRuntime,

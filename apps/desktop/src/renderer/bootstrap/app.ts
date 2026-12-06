@@ -33,6 +33,7 @@ import {
   registerDesktopServerStateStartupCancel,
 } from '../platform/server-state';
 import { shouldRedirectAuthenticatedDesktopEntry } from './route-entry';
+import { pluginRoutes } from '../plugins/routes';
 import { createCloudAuthIpcClient } from '@memoflow/cloud-auth';
 import { createResultIpcClient } from '@memoflow/ipc-client';
 import { createAccountIpcClient } from '@memoflow/account-client';
@@ -70,6 +71,7 @@ export async function bootstrapMainApp() {
   const router = createAppRouter({
     history: createWebHashHistory(),
     canAccessApp: () => desktopAccessSnapshot?.unlockState === 'UNLOCKED',
+    additionalRoutes: pluginRoutes,
   });
 
   router.beforeEach(() => {

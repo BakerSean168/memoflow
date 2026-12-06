@@ -21,6 +21,9 @@ import { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginTool } from '../plugins/plugin-tool-registry';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
+import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
+import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
+import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
 
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
@@ -47,6 +50,13 @@ export interface ComposePluginsDependencies {
     installation: Readonly<PluginInstallation>,
   ) => readonly PluginTool[] | Promise<readonly PluginTool[]>;
   readonly installer?: PluginInstaller;
+  /** Electron ports for the UI sandbox; absent in tests and non-Electron hosts. */
+  readonly pluginUi?: {
+    readonly ports: PluginUiHostPorts;
+    readonly openExternal?: (url: string) => Promise<void>;
+    /** Host-owned selection the plugin can never widen. */
+    readonly selection?: PluginCapabilitySelection;
+  };
 }
 
 /**
@@ -62,12 +72,6 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     dependencies.paths.pluginDataRoot,
     dependencies.db,
     dependencies.toolsFor,
-  );
-  const supervisor = new PluginRuntimeSupervisor(
-    dependencies.registry,
-    dependencies.tools,
-    installer,
-    host,
   );
 
   function capabilityBindings(
@@ -121,11 +125,36 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     return createPluginCapabilityProxy(catalog, capabilityBindings(selection), session);
   }
 
+  const ui = createPluginUiRuntime({
+    registry: dependencies.registry,
+    codeRoot: dependencies.paths.pluginCodeRoot,
+    createCapabilities: (installation) => {
+      const proxy = createCapabilityProxy(installation, dependencies.pluginUi?.selection);
+      // The proxy's generic `require` is narrowed to the catalogued keys; the
+      // bridge face takes the wire value and the proxy re-checks declaration,
+      // grant and generation at call time.
+      return { require: proxy.require as unknown as PluginUiCapabilityFace['require'] };
+    },
+    openExternal: dependencies.pluginUi?.openExternal,
+  });
+
+  const supervisor = new PluginRuntimeSupervisor(
+    dependencies.registry,
+    dependencies.tools,
+    installer,
+    host,
+    (pluginId) => ui.notifyInvalidated(pluginId),
+  );
+
   return {
-    module: createPluginElectronModule(supervisor),
+    module: createPluginElectronModule(supervisor, {
+      runtime: ui,
+      ports: dependencies.pluginUi?.ports,
+    }),
     supervisor,
     installer,
     catalog,
     createCapabilityProxy,
+    ui,
   };
 }
