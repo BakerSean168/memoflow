@@ -16,7 +16,7 @@ export interface PluginCardExportPort {
 }
 
 export interface PluginCardServiceDeps {
-  readonly registry: Pick<PluginRegistry, 'installations'>;
+  readonly registry: Pick<PluginRegistry, 'installations' | 'cardsForSurface'>;
   readonly exports: PluginCardExportPort;
 }
 
@@ -86,9 +86,7 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
     surface: PluginCardSurface,
   ): Promise<PluginCardView[]> {
     const installation = current(handle);
-    const cards = installation.manifest.contributes.cards.filter(
-      (card) => card.surface === surface,
-    );
+    const cards = deps.registry.cardsForSurface(installation.manifest.id, surface);
     return Promise.all(
       cards.map(async (card) => {
         if (card.kind === 'link') return { state: 'ready' as const, card, value: card.value };
