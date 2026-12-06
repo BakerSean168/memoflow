@@ -71,6 +71,8 @@ function resolveBinary(
   const key = platformKey(platform);
   const relative = key ? declaration.binaries[key] : undefined;
   if (!relative) throw new Error(SIDECAR_ERRORS.unexpectedPlatform);
+  // Schema already rejects these; a tampered in-memory manifest still cannot escape.
+  if (/^[A-Za-z]:/.test(relative)) throw new Error(SIDECAR_ERRORS.invalidPath);
   const root = resolve(installation.codeDirectory);
   const target = resolve(root, relative);
   if (target === root || !target.startsWith(root + sep))
@@ -120,7 +122,11 @@ class SidecarProcess {
   private buffer = '';
   private dead = false;
 
-  constructor(binary: string, cwd: string, private readonly platform: NodeJS.Platform) {
+  constructor(
+    binary: string,
+    cwd: string,
+    private readonly platform: NodeJS.Platform,
+  ) {
     this.exitPromise = new Promise<void>((resolvePromise) => {
       this.resolveExit = resolvePromise;
     });
@@ -261,12 +267,11 @@ class SidecarProcess {
     signal: AbortSignal,
   ): Promise<unknown> {
     if (this.dead) throw new Error(SIDECAR_ERRORS.unavailable);
-    const result = await this.request(
-      'tools/call',
-      { name, arguments: input ?? {} },
-      timeoutMs,
-      { onTimeout: SIDECAR_ERRORS.unavailable, onError: SIDECAR_ERRORS.toolFailed, signal },
-    );
+    const result = await this.request('tools/call', { name, arguments: input ?? {} }, timeoutMs, {
+      onTimeout: SIDECAR_ERRORS.unavailable,
+      onError: SIDECAR_ERRORS.toolFailed,
+      signal,
+    });
     if ((result as { isError?: unknown } | undefined)?.isError === true)
       throw new Error(SIDECAR_ERRORS.toolFailed);
     return resultValue(result);
@@ -344,9 +349,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     this.platform = options.platform ?? process.platform;
   }
 
-  async toolsFor(
-    installation: Readonly<PluginInstallation>,
-  ): Promise<readonly PluginTool[]> {
+  async toolsFor(installation: Readonly<PluginInstallation>): Promise<readonly PluginTool[]> {
     const declaration = installation.manifest.sidecar;
     if (!declaration) return [];
     const pluginId = installation.manifest.id;

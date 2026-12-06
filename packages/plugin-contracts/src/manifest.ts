@@ -18,6 +18,12 @@ const version = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 export const PLUGIN_PLATFORMS = ['linux', 'darwin', 'win32'] as const;
 export type PluginPlatform = (typeof PLUGIN_PLATFORMS)[number];
 
+/** `relativePath` plus drive-letter rejection, so a Windows absolute path cannot slip through. */
+const sidecarBinaryPath = relativePath.refine(
+  (path) => !/^[A-Za-z]:/.test(path),
+  'Expected a safe package-relative path',
+);
+
 /**
  * A sidecar is a package-local domain kernel the host starts and speaks MCP
  * stdio to. Paths stay package-relative and are resolved under the installed
@@ -27,7 +33,7 @@ export const PluginSidecarSchema = z
   .object({
     protocol: z.literal('mcp-stdio'),
     binaries: z
-      .partialRecord(z.enum(PLUGIN_PLATFORMS), relativePath)
+      .partialRecord(z.enum(PLUGIN_PLATFORMS), sidecarBinaryPath)
       .refine((binaries) => Object.keys(binaries).length > 0, {
         message: 'Expected at least one platform binary',
       }),

@@ -163,10 +163,7 @@ describe('plugin sidecar adapter', () => {
     try {
       await composed.supervisor.enable(PLUGIN_ID);
       expect(registry.installations.get(PLUGIN_ID)?.state).toBe('enabled');
-      expect(tools.list()).toEqual([
-        'plugin_fixture_sidecar_echo',
-        'plugin_fixture_sidecar_crash',
-      ]);
+      expect(tools.list()).toEqual(['plugin_fixture_sidecar_echo', 'plugin_fixture_sidecar_crash']);
 
       const server = fakeMcpServer();
       tools.registerTools(server as never, toolContext());
@@ -199,10 +196,7 @@ describe('plugin sidecar adapter', () => {
 
   it('fails enable on a handshake timeout and leaves no orphan process', async () => {
     const { root, codeDirectory } = await prepare(SILENT);
-    const { registry, tools, composed } = composedFor(
-      root,
-      makeRecord(codeDirectory, true, 1_000),
-    );
+    const { registry, tools, composed } = composedFor(root, makeRecord(codeDirectory, true, 1_000));
     try {
       await expect(composed.supervisor.enable(PLUGIN_ID)).rejects.toThrow(
         'SIDECAR_HANDSHAKE_TIMEOUT',
@@ -266,7 +260,7 @@ describe('plugin sidecar adapter', () => {
 
   it('rejects traversal and absolute binary paths before spawning', async () => {
     const base = rawManifest();
-    for (const binary of ['../escape', '/usr/bin/node', '']) {
+    for (const binary of ['../escape', '/usr/bin/node', 'C:/windows/system32', '']) {
       expect(() =>
         PluginManifestSchema.parse({
           ...base,
@@ -280,7 +274,7 @@ describe('plugin sidecar adapter', () => {
       currentGeneration: () => record.generation,
       platform: 'linux',
     });
-    for (const binary of ['../escape', '/usr/bin/node']) {
+    for (const binary of ['../escape', '/usr/bin/node', 'C:/windows/system32']) {
       const tampered = {
         ...record,
         manifest: {
@@ -296,9 +290,9 @@ describe('plugin sidecar adapter', () => {
       ...rawManifest(),
       sidecar: { protocol: 'mcp-stdio', binaries: { darwin: 'bin/sidecar' } },
     });
-    await expect(
-      provider.toolsFor({ ...record, manifest: darwinOnly }),
-    ).rejects.toThrow('SIDECAR_UNSUPPORTED_PLATFORM');
+    await expect(provider.toolsFor({ ...record, manifest: darwinOnly })).rejects.toThrow(
+      'SIDECAR_UNSUPPORTED_PLATFORM',
+    );
   });
 
   it('rejects a duplicate provider for the same plugin id', () => {
