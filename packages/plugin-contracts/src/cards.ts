@@ -10,7 +10,7 @@ import { z } from 'zod';
  * plugin markup never enters the host page.
  */
 
-export const PLUGIN_CARD_SURFACES = ['plugin-home'] as const;
+export const PLUGIN_CARD_SURFACES = ['plugin-home', 'goal-detail'] as const;
 export const PluginCardSurfaceSchema = z.enum(PLUGIN_CARD_SURFACES);
 export type PluginCardSurface = z.infer<typeof PluginCardSurfaceSchema>;
 
@@ -231,3 +231,35 @@ export const PluginCardsReadResponseSchema = z.union([
     .strict(),
 ]);
 export type PluginCardsReadResponse = z.infer<typeof PluginCardsReadResponseSchema>;
+
+/**
+ * Cross-plugin read used by surfaces that do not own one plugin session (the
+ * Goal detail page): the host aggregates every enabled plugin that contributes
+ * cards to the surface. There is no generation on the wire — the host opens and
+ * validates a fresh handle per plugin inside Main.
+ */
+export const PluginCardsReadAllRequestSchema = z
+  .object({
+    surface: PluginCardSurfaceSchema,
+  })
+  .strict();
+export type PluginCardsReadAllRequest = z.infer<typeof PluginCardsReadAllRequestSchema>;
+
+export const PluginCardGroupSchema = z
+  .object({
+    pluginId: z.string().min(1),
+    cards: z.array(PluginCardViewSchema),
+  })
+  .strict();
+export type PluginCardGroup = z.infer<typeof PluginCardGroupSchema>;
+
+export const PluginCardsReadAllResponseSchema = z.union([
+  z.object({ ok: z.literal(true), groups: z.array(PluginCardGroupSchema) }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.object({ code: PluginCardErrorCodeSchema, message: z.string().max(200) }).strict(),
+    })
+    .strict(),
+]);
+export type PluginCardsReadAllResponse = z.infer<typeof PluginCardsReadAllResponseSchema>;

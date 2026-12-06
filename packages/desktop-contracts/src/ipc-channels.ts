@@ -440,4 +440,6 @@ export const PluginChannels = {
   UI_SESSION_CLOSED: 'plugin:ui:session-closed',
   /** Renderer → Main: host-native summary cards for one plugin surface. */
   CARDS_READ: 'plugin:cards:read',
+  /** Renderer → Main: one surface aggregated across every enabled plugin. */
+  CARDS_READ_ALL: 'plugin:cards:read-all',
 } as const;

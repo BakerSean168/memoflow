@@ -7,9 +7,11 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  PluginCardsReadAllResponseSchema,
   PluginCardsReadResponseSchema,
   PluginManifestSchema,
   type PluginCardDescriptor,
+  type PluginCardSurface,
   type PluginCardView,
   type PluginManifest,
 } from '@memoflow/plugin-contracts';
@@ -455,6 +457,206 @@ describe('host summary cards: export grants', () => {
     await expect(service.read(handle, 'plugin-home')).rejects.toMatchObject({
       code: 'CARD_STALE_HANDLE',
     });
+  });
+});
+
+interface AggregatePlugin {
+  id: string;
+  surface: PluginCardSurface;
+  cardId: string;
+  capability: string;
+  value: number | string;
+  kind: 'metric' | 'summary';
+  /** Runs inside the real export call; used to simulate a concurrent lifecycle bump. */
+  onRead?: () => void;
+}
+
+function aggregateManifest(plugin: AggregatePlugin): PluginManifest {
+  const card =
+    plugin.kind === 'metric'
+      ? {
+          id: plugin.cardId,
+          kind: 'metric' as const,
+          surface: plugin.surface,
+          title: plugin.cardId,
+          value: 0,
+          label: plugin.cardId,
+          unit: 'kg',
+          sourceRef: `evidence/${plugin.cardId}.json`,
+          asOf: AS_OF,
+          revision: 'v1',
+          status: 'ok' as const,
+          source: { capability: plugin.capability },
+        }
+      : {
+          id: plugin.cardId,
+          kind: 'summary' as const,
+          surface: plugin.surface,
+          title: plugin.cardId,
+          value: 'placeholder',
+          label: plugin.cardId,
+          sourceRef: `evidence/${plugin.cardId}.md`,
+          asOf: AS_OF,
+          revision: 'v1',
+          status: 'ok' as const,
+          source: { capability: plugin.capability },
+        };
+  return PluginManifestSchema.parse({
+    manifestVersion: 1,
+    id: plugin.id,
+    version: '1.0.0',
+    publisher: { id: 'demo' },
+    engines: { memoflowPluginApi: '^1.0.0' },
+    platforms: ['desktop'],
+    artifacts: ['ui/index.html', 'context/schema.json'],
+    ui: { entry: 'ui/index.html', bridge: 1 },
+    capabilities: { imports: [], exports: [plugin.capability] },
+    context: { datasets: [] },
+    contributes: { cards: [card] },
+  });
+}
+
+/** Real registry, real tool registry and real card service for several plugins. */
+function aggregateHarness(plugins: readonly AggregatePlugin[]) {
+  const db = memoryDb();
+  const registry = new PluginRegistry(db as never);
+  const tools = new PluginToolRegistry();
+  for (const plugin of plugins) {
+    const manifest = aggregateManifest(plugin);
+    const record: PluginInstallation = {
+      manifest,
+      repository: `https://github.com/demo/${plugin.id}`,
+      codeDirectory: `/tmp/memoflow-${plugin.id}`,
+      state: 'enabled',
+      generation: 2,
+    };
+    registry.installations.set(plugin.id, record);
+    tools.register(manifest, record.generation, () => record.generation, [
+      readTool(plugin.capability, () => {
+        plugin.onRead?.();
+        return { value: plugin.value };
+      }),
+    ]);
+  }
+  const service = createPluginCardService({
+    registry,
+    exports: { call: (capability, input) => tools.invokeRead(capability, input) },
+    granted: (pluginId) =>
+      new Set(registry.installations.get(pluginId)?.manifest.capabilities.exports ?? []),
+  });
+  return { registry, service };
+}
+
+function aggregatePlugin(overrides: Partial<AggregatePlugin> & Pick<AggregatePlugin, 'id'>) {
+  const plugin: AggregatePlugin = {
+    surface: 'goal-detail',
+    cardId: 'summary',
+    capability: `plugin.${overrides.id}.summary`,
+    value: 'latest assessment',
+    kind: 'summary',
+    ...overrides,
+  };
+  return plugin;
+}
+
+describe('host summary cards: cross-plugin aggregation', () => {
+  it('keeps plugin-home and goal-detail surfaces isolated', async () => {
+    const home = aggregatePlugin({
+      id: 'demo.home',
+      surface: 'plugin-home',
+      cardId: 'home-card',
+      value: 72,
+      kind: 'metric',
+    });
+    const detail = aggregatePlugin({ id: 'demo.detail', cardId: 'detail-card' });
+    const { service } = aggregateHarness([home, detail]);
+
+    const detailResponse = await service.readAllRequest({ surface: 'goal-detail' });
+    expect(detailResponse.ok).toBe(true);
+    if (!detailResponse.ok) return;
+    expect(
+      detailResponse.groups.flatMap((group) => group.cards.map((view) => view.card.id)),
+    ).toEqual(['detail-card']);
+
+    const homeResponse = await service.readAllRequest({ surface: 'plugin-home' });
+    expect(homeResponse.ok).toBe(true);
+    if (!homeResponse.ok) return;
+    expect(homeResponse.groups.flatMap((group) => group.cards.map((view) => view.card.id))).toEqual(
+      ['home-card'],
+    );
+  });
+
+  it('returns one group per enabled contributor in registry order', async () => {
+    const alpha = aggregatePlugin({ id: 'demo.alpha', cardId: 'alpha-summary' });
+    const beta = aggregatePlugin({
+      id: 'demo.beta',
+      cardId: 'beta-metric',
+      value: 5,
+      kind: 'metric',
+    });
+    const { service } = aggregateHarness([alpha, beta]);
+
+    const response = await service.readAllRequest({ surface: 'goal-detail' });
+    const parsed = PluginCardsReadAllResponseSchema.parse(response);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.groups.map((group) => group.pluginId)).toEqual(['demo.alpha', 'demo.beta']);
+    expect(parsed.groups.map((group) => group.cards[0]?.card.id)).toEqual([
+      'alpha-summary',
+      'beta-metric',
+    ]);
+  });
+
+  it('drops a disabled plugin while the other group and the response stay healthy', async () => {
+    const alpha = aggregatePlugin({ id: 'demo.alpha', cardId: 'alpha-summary' });
+    const beta = aggregatePlugin({ id: 'demo.beta', cardId: 'beta-summary' });
+    const { registry, service } = aggregateHarness([alpha, beta]);
+
+    const betaRecord = registry.installations.get(beta.id)!;
+    betaRecord.state = 'disabled';
+
+    const response = await service.readAllRequest({ surface: 'goal-detail' });
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.groups.map((group) => group.pluginId)).toEqual(['demo.alpha']);
+  });
+
+  it('drops only the plugin whose generation went stale during the read', async () => {
+    const alpha = aggregatePlugin({ id: 'demo.alpha', cardId: 'alpha-summary' });
+    const beta = aggregatePlugin({ id: 'demo.beta', cardId: 'beta-summary' });
+    const { registry, service } = aggregateHarness([alpha, beta]);
+    // Alpha's export runs first; bumping Beta's generation makes Beta's snapshotted handle stale.
+    alpha.onRead = () => {
+      registry.installations.get(beta.id)!.generation += 1;
+    };
+
+    const response = await service.readAllRequest({ surface: 'goal-detail' });
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.groups.map((group) => group.pluginId)).toEqual(['demo.alpha']);
+  });
+
+  it('rejects an unknown surface at the request schema with CARD_INVALID_REQUEST', async () => {
+    const { service } = aggregateHarness([aggregatePlugin({ id: 'demo.alpha' })]);
+
+    const response = await service.readAllRequest({ surface: 'settings' });
+    expect(PluginCardsReadAllResponseSchema.parse(response)).toMatchObject({
+      ok: false,
+      error: { code: 'CARD_INVALID_REQUEST' },
+    });
+    expect(await service.readAllRequest({ surface: 'goal-detail', generation: 2 })).toMatchObject({
+      ok: false,
+      error: { code: 'CARD_INVALID_REQUEST' },
+    });
+  });
+
+  it('freezes the aggregated groups and their card lists', async () => {
+    const { service } = aggregateHarness([aggregatePlugin({ id: 'demo.alpha' })]);
+
+    const groups = await service.readAll('goal-detail');
+    expect(Object.isFrozen(groups)).toBe(true);
+    expect(Object.isFrozen(groups[0])).toBe(true);
+    expect(Object.isFrozen(groups[0]!.cards)).toBe(true);
   });
 });
 
