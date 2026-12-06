@@ -855,17 +855,19 @@ onBeforeUnmount(() => {
       <div
         data-testid="shell-workspace-main"
         class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-        :class="shellState === 'focus' ? 'flex-col' : 'flex-row'"
+        :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
       >
         <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
         <div
-          v-show="!aiControlsAvailable || shellState !== 'focus'"
           data-testid="shell-ai-column"
           class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
+          :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
+          :inert="aiControlsAvailable && shellState === 'focus'"
           :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
         >
           <AIWorkspacePane
             v-if="aiControlsAvailable"
+            class="min-w-[320px]"
             ref="aiWorkspaceRef"
             v-model:open="overlaySidebarOpen"
           >
@@ -945,23 +947,18 @@ onBeforeUnmount(() => {
 
         <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
         <div
-          class="workspace-business-host relative"
+          class="workspace-business-host relative order-2 flex min-h-0 min-w-0 shrink-0 flex-col"
+          :inert="!showPanel"
           data-testid="shell-business-pane-host"
           :aria-hidden="showPanel ? undefined : 'true'"
-          :class="
-            shellState === 'focus'
-              ? 'order-1 flex min-h-0 min-w-0 flex-1 flex-col'
-              : [
-                  'order-2 flex h-full min-h-0 min-w-0 shrink-0 flex-col transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none md:flex',
-                  showPanel ? 'opacity-100' : 'pointer-events-none invisible w-0 opacity-0',
-                  isPanelResizing ? 'transition-none' : '',
-                ]
-          "
-          :style="
-            shellState === 'split'
-              ? { width: showPanel ? effectivePanelWidth() + 'px' : '0px' }
-              : {}
-          "
+          :class="{
+            'workspace-business-host--resizing': isPanelResizing,
+            'flex-1': !aiControlsAvailable && shellState === 'focus',
+          }"
+          :style="{
+            width:
+              shellState === 'focus' ? '100%' : showPanel ? effectivePanelWidth() + 'px' : '0px',
+          }"
         >
           <div
             class="workspace-business-surface h-full min-h-0 w-full overflow-hidden"
@@ -1103,6 +1100,37 @@ onBeforeUnmount(() => {
 
 .workspace-business-host {
   position: relative;
+  transition:
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    visibility 0s;
+}
+
+.workspace-business-host[aria-hidden='true'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, 280ms;
+}
+
+.workspace-business-host--resizing {
+  transition: none;
+}
+
+.workspace-primary-surface {
+  transition: opacity 180ms ease;
+}
+
+.workspace-primary-surface[aria-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-business-host,
+  .workspace-primary-surface {
+    transition: none;
+  }
 }
 
 .workspace-content-well.flex-row .workspace-business-host:not([aria-hidden='true']) {

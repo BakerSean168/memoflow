@@ -105,6 +105,30 @@ describe('AppShell panorama fixtures', () => {
 });
 
 describe('AppShell panorama host', () => {
+  it('preserves chat and business instances while entering and leaving business focus', async () => {
+    await mountHost();
+    const chat = document.querySelector('[data-testid="ai-chat-view"]');
+    const business = document.querySelector('[data-testid="business-panel"]');
+    const column = document.querySelector<HTMLElement>('[data-testid="shell-ai-column"]')!;
+    const panel = document.querySelector<HTMLElement>('[data-testid="shell-business-pane-host"]')!;
+    const toggle = document.querySelector<HTMLButtonElement>(
+      '[data-testid="business-panel-focus-toggle"]',
+    )!;
+    toggle.click();
+    await flushPromises();
+    expect(column.getAttribute('aria-hidden')).toBe('true');
+    expect(column.hasAttribute('inert')).toBe(true);
+    expect(panel.style.width).toBe('100%');
+    expect(document.querySelector('[data-testid="ai-chat-view"]')).toBe(chat);
+    expect(document.querySelector('[data-testid="business-panel"]')).toBe(business);
+    toggle.click();
+    await flushPromises();
+    expect(column.hasAttribute('aria-hidden')).toBe(false);
+    expect(column.hasAttribute('inert')).toBe(false);
+    expect(panel.style.width).not.toBe('100%');
+    expect(document.querySelector('[data-testid="ai-chat-view"]')).toBe(chat);
+  });
+
   it('opens transient conversation navigation without remounting chat or changing the business route', async () => {
     await mountHost();
     const chat = document.querySelector('[data-testid="ai-chat-view"]');

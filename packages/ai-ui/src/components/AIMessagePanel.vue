@@ -322,6 +322,7 @@
       >
         <div class="w-full max-w-xl text-center" data-testid="ai-welcome-state">
           <div
+            v-if="toolMode !== 'chat'"
             class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[hsl(var(--surface-raised)/0.72)] text-[hsl(var(--foreground-muted))]"
             :class="aiUiHost.semanticElevationClass('raised')"
           >
@@ -333,14 +334,15 @@
                     ? Sparkles
                     : toolMode === 'task-create'
                       ? ClipboardCheck
-                      : toolMode === 'knowledge-qa'
-                        ? Search
-                        : MemoFlowAiIcon
+                      : Search
               "
               class="h-[18px] w-[18px]"
             />
           </div>
-          <h2 class="mt-4 text-[22px] font-semibold tracking-[-0.025em] text-foreground">
+          <h2
+            class="text-[22px] font-semibold tracking-[-0.025em] text-foreground"
+            :class="toolMode !== 'chat' && 'mt-4'"
+          >
             {{
               toolMode === 'chat'
                 ? t('aiAssistant.chatPage.welcomeTitle')
@@ -466,7 +468,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   collectThreadFindMatches,
   collectRowFindRanges,
@@ -509,7 +511,6 @@ import {
   type ChatTimelineBoundary,
 } from '../t3-parity/chat-items-to-timeline';
 import type { MessagesTimelineRow } from '../t3-parity/messages-timeline.logic';
-import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
 import {
   getToolLocaleKey,
   type ChatAttachmentView,

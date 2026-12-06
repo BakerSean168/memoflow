@@ -160,3 +160,11 @@ export const WideAIWithSidebar: Story = {
     );
   },
 };
+
+export const BusinessFocus: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId('business-panel-focus-toggle'));
+    await expect(canvas.getByTestId('shell-ai-column')).toHaveAttribute('aria-hidden', 'true');
+  },
+};
