@@ -1,8 +1,13 @@
+import { createTimeContext } from '@memoflow/time';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IdentityId } from '@memoflow/utils/domain';
 import { GoalTaskBindingQueryInputSchema } from '@memoflow/reliable-messaging-contracts';
 import { getPrisma, seedAccount } from '../../../../__tests__/integration-helpers';
 import { PrismaTaskBindingReadPort } from './prisma-task-binding-read-port';
+
+const time = {
+  getUserTimeContext: async () => createTimeContext({ timeZone: 'Asia/Shanghai', weekStartsOn: 1 }),
+};
 
 describe('PrismaTaskBindingReadPort', () => {
   beforeAll(async () => {
@@ -165,7 +170,7 @@ describe('PrismaTaskBindingReadPort', () => {
       ],
     });
 
-    const port = new PrismaTaskBindingReadPort(prisma);
+    const port = new PrismaTaskBindingReadPort(prisma, time);
 
     await expect(
       port.checkActiveTaskBindings({ identityId: identityA, goalId: goalA }),
@@ -177,6 +182,8 @@ describe('PrismaTaskBindingReadPort', () => {
       'tpl-kr-completed',
       'tpl-kr-active',
     ]);
+
+    expect(page.items[0]?.dueAt).toBe(Date.parse('2026-09-13T15:59:59.999Z'));
 
     const krPage = await port.listTasksByKeyResult(identityA, goalA, keyResultA);
     expect(krPage.total).toBe(2);
@@ -196,7 +203,7 @@ describe('PrismaTaskBindingReadPort', () => {
 
   it('requires validated owner scope for Goal and Key Result reads', async () => {
     const prisma = await getPrisma();
-    const port = new PrismaTaskBindingReadPort(prisma);
+    const port = new PrismaTaskBindingReadPort(prisma, time);
 
     await expect(
       port.checkActiveTaskBindings({ identityId: '', goalId: 'goal-x' } as never),

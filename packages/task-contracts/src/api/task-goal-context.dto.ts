@@ -18,6 +18,7 @@ export const TaskGoalContextItemSchema = z
     name: z.string().min(1),
     status: z.enum(TaskPlanStatus),
     outcome: z.enum(TaskPlanOutcome),
+    dueAt: z.number().nullable(),
     keyResultId: z.string().min(1).nullable(),
     hasContribution: z.boolean(),
   })
