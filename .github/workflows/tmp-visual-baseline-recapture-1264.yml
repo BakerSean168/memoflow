@@ -8,6 +8,8 @@ name: TEMP Visual Baseline Recapture 1264
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/plugin-s4-web-boundary-acceptance]
 
 concurrency:
   group: visual-baseline-recapture-1264
