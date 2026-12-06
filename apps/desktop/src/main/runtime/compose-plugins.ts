@@ -23,6 +23,7 @@ import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
 import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
 import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
+import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
 
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
@@ -127,8 +128,13 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   const ui = createPluginUiRuntime({
     registry: dependencies.registry,
     codeRoot: dependencies.paths.pluginCodeRoot,
-    createCapabilities: (installation) =>
-      createCapabilityProxy(installation, dependencies.pluginUi?.selection),
+    createCapabilities: (installation) => {
+      const proxy = createCapabilityProxy(installation, dependencies.pluginUi?.selection);
+      // The proxy's generic `require` is narrowed to the catalogued keys; the
+      // bridge face takes the wire value and the proxy re-checks declaration,
+      // grant and generation at call time.
+      return { require: proxy.require as unknown as PluginUiCapabilityFace['require'] };
+    },
     openExternal: dependencies.pluginUi?.openExternal,
   });
 
