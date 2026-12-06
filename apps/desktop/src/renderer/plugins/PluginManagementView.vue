@@ -148,9 +148,9 @@
                 >
                   <Checkbox
                     class="mt-0.5"
-                    :checked="isGranted(plugin, 'imports', capability)"
+                    :model-value="isGranted(plugin, 'imports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
-                    @update:checked="onGrantChecked(plugin, 'imports', capability, $event)"
+                    @update:model-value="onGrantChecked(plugin, 'imports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
                 </label>
@@ -170,9 +170,9 @@
                 >
                   <Checkbox
                     class="mt-0.5"
-                    :checked="isGranted(plugin, 'exports', capability)"
+                    :model-value="isGranted(plugin, 'exports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
-                    @update:checked="onGrantChecked(plugin, 'exports', capability, $event)"
+                    @update:model-value="onGrantChecked(plugin, 'exports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
                 </label>
