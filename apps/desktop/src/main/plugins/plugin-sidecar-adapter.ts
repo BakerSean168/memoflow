@@ -1,0 +1,428 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { z } from 'zod';
+import {
+  PLUGIN_PLATFORMS,
+  type PluginManifest,
+  type PluginPlatform,
+} from '@memoflow/plugin-contracts';
+import type { PluginInstallation } from './plugin-registry';
+import type { PluginLocalToolProvider } from './plugin-local-tool-provider';
+import type { PluginTool } from './plugin-tool-registry';
+
+type SidecarDeclaration = NonNullable<PluginManifest['sidecar']>;
+
+/**
+ * Host-side half of §5 step 4: start a package-local Go kernel as an MCP stdio
+ * sidecar, hand its tools to the existing `PluginToolRegistry`, and reclaim the
+ * process tree on disable/uninstall. The real kernel and its tools are plugin
+ * payload and stay outside this slice.
+ *
+ * Failures stay on a closed set of codes; child stderr and protocol text never
+ * reach the caller.
+ */
+export const SIDECAR_ERRORS = {
+  unexpectedPlatform: 'SIDECAR_UNSUPPORTED_PLATFORM',
+  invalidPath: 'SIDECAR_INVALID_PATH',
+  startFailed: 'SIDECAR_START_FAILED',
+  handshakeTimeout: 'SIDECAR_HANDSHAKE_TIMEOUT',
+  handshakeFailed: 'SIDECAR_HANDSHAKE_FAILED',
+  unhealthy: 'SIDECAR_UNHEALTHY',
+  protocol: 'SIDECAR_PROTOCOL_ERROR',
+  toolFailed: 'SIDECAR_TOOL_FAILED',
+  unavailable: 'SIDECAR_UNAVAILABLE',
+} as const;
+
+const MCP_PROTOCOL_VERSION = '2024-11-05';
+/** Per-call budget stays bounded like any other host tool (registry max 120s). */
+const CALL_TIMEOUT_MS = 30_000;
+const KILL_GRACE_MS = 2_000;
+
+interface McpToolDescriptor {
+  readonly name?: unknown;
+  readonly description?: unknown;
+  readonly inputSchema?: unknown;
+  readonly annotations?: {
+    readonly readOnlyHint?: unknown;
+    readonly destructiveHint?: unknown;
+    readonly idempotentHint?: unknown;
+  };
+}
+
+interface PendingRequest {
+  resolve(value: unknown): void;
+  reject(code: string): void;
+  readonly errorCode: string;
+}
+
+function platformKey(platform: NodeJS.Platform): PluginPlatform | undefined {
+  return (PLUGIN_PLATFORMS as readonly string[]).includes(platform)
+    ? (platform as PluginPlatform)
+    : undefined;
+}
+
+/** Package-relative only: resolve under the installed code root, never outside it. */
+function resolveBinary(
+  installation: Readonly<PluginInstallation>,
+  declaration: SidecarDeclaration,
+  platform: NodeJS.Platform,
+): string {
+  const key = platformKey(platform);
+  const relative = key ? declaration.binaries[key] : undefined;
+  if (!relative) throw new Error(SIDECAR_ERRORS.unexpectedPlatform);
+  const root = resolve(installation.codeDirectory);
+  const target = resolve(root, relative);
+  if (target === root || !target.startsWith(root + sep))
+    throw new Error(SIDECAR_ERRORS.invalidPath);
+  return target;
+}
+
+/** MCP exposes JSON Schema; reuse the host's Zod parse when it can, else stay permissive. */
+function inputSchemaFrom(schema: unknown): z.ZodType {
+  if (schema && typeof schema === 'object') {
+    try {
+      return z.fromJSONSchema(schema as never) as z.ZodType;
+    } catch {
+      // Unsupported JSON Schema keyword: fall back to an object-shaped input.
+    }
+  }
+  return z.record(z.string(), z.unknown());
+}
+
+function resultValue(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const record = result as { structuredContent?: unknown; content?: unknown };
+  if (record.structuredContent !== undefined) return record.structuredContent;
+  const content = record.content;
+  if (Array.isArray(content)) {
+    const block = content.find(
+      (item) => item && typeof item === 'object' && (item as { type?: unknown }).type === 'text',
+    ) as { text?: unknown } | undefined;
+    if (typeof block?.text === 'string') {
+      try {
+        return JSON.parse(block.text);
+      } catch {
+        return block.text;
+      }
+    }
+  }
+  return result;
+}
+
+/** One spawned kernel. Owns framing, request correlation and tree teardown. */
+class SidecarProcess {
+  private readonly child: ChildProcess;
+  private readonly pending = new Map<number, PendingRequest>();
+  private readonly exitPromise: Promise<void>;
+  private resolveExit: () => void = () => {};
+  private nextId = 1;
+  private buffer = '';
+  private dead = false;
+
+  constructor(binary: string, cwd: string, private readonly platform: NodeJS.Platform) {
+    this.exitPromise = new Promise<void>((resolvePromise) => {
+      this.resolveExit = resolvePromise;
+    });
+    try {
+      this.child = spawn(binary, [], {
+        cwd,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        // A POSIX process group lets dispose reclaim the sidecar's own children.
+        detached: platform !== 'win32',
+        windowsHide: true,
+      });
+    } catch {
+      throw new Error(SIDECAR_ERRORS.startFailed);
+    }
+    this.child.stdout?.setEncoding('utf8');
+    this.child.stdout?.on('data', (chunk: string) => this.onData(chunk));
+    // Drain stderr so a chatty kernel cannot block; never surface its text.
+    this.child.stderr?.resume();
+    this.child.stdin?.on('error', () => undefined);
+    this.child.on('error', () => this.markDead());
+    this.child.on('exit', () => this.markDead());
+  }
+
+  get exited() {
+    return this.dead;
+  }
+
+  private markDead() {
+    if (this.dead) return;
+    this.dead = true;
+    for (const entry of [...this.pending.values()]) entry.reject(SIDECAR_ERRORS.unavailable);
+    this.pending.clear();
+    this.resolveExit();
+  }
+
+  private onData(chunk: string) {
+    this.buffer += chunk;
+    for (let index = this.buffer.indexOf('\n'); index >= 0; index = this.buffer.indexOf('\n')) {
+      const line = this.buffer.slice(0, index).trim();
+      this.buffer = this.buffer.slice(index + 1);
+      if (line) this.onLine(line);
+    }
+  }
+
+  private onLine(line: string) {
+    let message: { id?: unknown; result?: unknown; error?: unknown };
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (typeof message?.id !== 'number') return;
+    const entry = this.pending.get(message.id);
+    if (!entry) return;
+    if (message.error) entry.reject(entry.errorCode);
+    else entry.resolve(message.result);
+  }
+
+  private request(
+    method: string,
+    params: unknown,
+    timeoutMs: number,
+    options: { onTimeout?: string; onError?: string; signal?: AbortSignal } = {},
+  ): Promise<unknown> {
+    if (this.dead) return Promise.reject(new Error(SIDECAR_ERRORS.unavailable));
+    const id = this.nextId++;
+    return new Promise<unknown>((resolvePromise, rejectPromise) => {
+      const finish = (settle: () => void) => {
+        if (!this.pending.has(id)) return;
+        this.pending.delete(id);
+        clearTimeout(timer);
+        options.signal?.removeEventListener('abort', onAbort);
+        settle();
+      };
+      const timer = setTimeout(
+        () => finish(() => rejectPromise(new Error(options.onTimeout ?? SIDECAR_ERRORS.protocol))),
+        timeoutMs,
+      );
+      const onAbort = () => finish(() => rejectPromise(new Error(SIDECAR_ERRORS.unavailable)));
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+      this.pending.set(id, {
+        resolve: (value) => finish(() => resolvePromise(value)),
+        reject: (code) => finish(() => rejectPromise(new Error(code))),
+        errorCode: options.onError ?? SIDECAR_ERRORS.protocol,
+      });
+      try {
+        this.child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      } catch {
+        finish(() => rejectPromise(new Error(SIDECAR_ERRORS.unavailable)));
+      }
+    });
+  }
+
+  private notify(method: string, params: unknown) {
+    if (this.dead) return;
+    try {
+      this.child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n');
+    } catch {
+      // A dead pipe is observed through `exit`; a notification has no reply.
+    }
+  }
+
+  async handshake(timeoutMs: number) {
+    await this.request(
+      'initialize',
+      {
+        protocolVersion: MCP_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: 'memoflow-plugin-host', version: '1.0.0' },
+      },
+      timeoutMs,
+      {
+        onTimeout: SIDECAR_ERRORS.handshakeTimeout,
+        onError: SIDECAR_ERRORS.handshakeFailed,
+      },
+    );
+    this.notify('notifications/initialized', {});
+    // Health check: a kernel that cannot answer ping is not enabled.
+    await this.request('ping', {}, timeoutMs, {
+      onTimeout: SIDECAR_ERRORS.unhealthy,
+      onError: SIDECAR_ERRORS.unhealthy,
+    });
+  }
+
+  async listTools(timeoutMs: number): Promise<readonly McpToolDescriptor[]> {
+    const result = await this.request('tools/list', {}, timeoutMs, {
+      onTimeout: SIDECAR_ERRORS.unhealthy,
+    });
+    const tools = (result as { tools?: unknown } | undefined)?.tools;
+    if (!Array.isArray(tools)) throw new Error(SIDECAR_ERRORS.protocol);
+    return tools as readonly McpToolDescriptor[];
+  }
+
+  async call(
+    name: string,
+    input: unknown,
+    timeoutMs: number,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    if (this.dead) throw new Error(SIDECAR_ERRORS.unavailable);
+    const result = await this.request(
+      'tools/call',
+      { name, arguments: input ?? {} },
+      timeoutMs,
+      { onTimeout: SIDECAR_ERRORS.unavailable, onError: SIDECAR_ERRORS.toolFailed, signal },
+    );
+    if ((result as { isError?: unknown } | undefined)?.isError === true)
+      throw new Error(SIDECAR_ERRORS.toolFailed);
+    return resultValue(result);
+  }
+
+  private waitForExit(ms: number): Promise<boolean> {
+    if (this.dead) return Promise.resolve(true);
+    return new Promise<boolean>((resolvePromise) => {
+      const onExit = () => {
+        clearTimeout(timer);
+        resolvePromise(true);
+      };
+      const timer = setTimeout(() => {
+        this.child.off('exit', onExit);
+        resolvePromise(false);
+      }, ms);
+      this.child.once('exit', onExit);
+    });
+  }
+
+  private async signalTree(signal: NodeJS.Signals) {
+    const pid = this.child.pid;
+    if (!pid) return;
+    if (this.platform === 'win32') {
+      const args =
+        signal === 'SIGKILL' ? ['/pid', String(pid), '/T', '/F'] : ['/pid', String(pid), '/T'];
+      await new Promise<void>((resolvePromise) => {
+        execFile('taskkill', args, () => resolvePromise());
+      });
+      return;
+    }
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      // Already gone (or not a group leader); waiting below handles both.
+    }
+  }
+
+  async kill(): Promise<void> {
+    if (this.dead) {
+      await this.exitPromise;
+      return;
+    }
+    await this.signalTree('SIGTERM');
+    if (await this.waitForExit(KILL_GRACE_MS)) return;
+    await this.signalTree('SIGKILL');
+    await this.waitForExit(KILL_GRACE_MS);
+  }
+}
+
+interface SidecarSession {
+  readonly pluginId: string;
+  readonly generation: number;
+  readonly process: SidecarProcess;
+  readonly tools: readonly PluginTool[];
+}
+
+export interface SidecarToolProviderOptions {
+  /** Live generation oracle, matched against the enable that spawned the kernel. */
+  readonly currentGeneration: (pluginId: string) => number;
+  readonly platform?: NodeJS.Platform;
+}
+
+/**
+ * Per-installation provider. `toolsFor` spawns on enable; a dead or stale
+ * session is replaced on the next enable, never restarted in place. Every
+ * tool call checks both the live generation and the process liveness, so a
+ * late call after stop/dispose fails instead of returning a stale result.
+ */
+class SidecarToolProvider implements PluginLocalToolProvider {
+  private session?: SidecarSession;
+  private readonly platform: NodeJS.Platform;
+
+  constructor(private readonly options: SidecarToolProviderOptions) {
+    this.platform = options.platform ?? process.platform;
+  }
+
+  async toolsFor(
+    installation: Readonly<PluginInstallation>,
+  ): Promise<readonly PluginTool[]> {
+    const declaration = installation.manifest.sidecar;
+    if (!declaration) return [];
+    const pluginId = installation.manifest.id;
+    const generation = installation.generation;
+    const current = this.session;
+    if (
+      current &&
+      current.pluginId === pluginId &&
+      current.generation === generation &&
+      !current.process.exited
+    )
+      return current.tools;
+
+    await this.dispose();
+
+    const binary = resolveBinary(installation, declaration, this.platform);
+    const stat = await fs.stat(binary).catch(() => undefined);
+    if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
+
+    const sidecar = new SidecarProcess(binary, installation.codeDirectory, this.platform);
+    try {
+      await sidecar.handshake(declaration.handshakeTimeoutMs);
+      const descriptors = await sidecar.listTools(declaration.handshakeTimeoutMs);
+      const tools = descriptors.map((descriptor) =>
+        this.buildTool(pluginId, generation, sidecar, descriptor),
+      );
+      this.session = { pluginId, generation, process: sidecar, tools };
+      return tools;
+    } catch (error) {
+      // Handshake/health failures must not leave an orphan behind.
+      await sidecar.kill();
+      throw error;
+    }
+  }
+
+  async dispose(): Promise<void> {
+    const session = this.session;
+    this.session = undefined;
+    if (!session) return;
+    await session.process.kill();
+  }
+
+  private buildTool(
+    pluginId: string,
+    generation: number,
+    sidecar: SidecarProcess,
+    descriptor: McpToolDescriptor,
+  ): PluginTool {
+    if (typeof descriptor.name !== 'string' || !descriptor.name)
+      throw new Error(SIDECAR_ERRORS.protocol);
+    const annotations = descriptor.annotations;
+    const readOnly = annotations?.readOnlyHint === true;
+    const destructive = annotations?.destructiveHint === true;
+    const effect = readOnly ? 'read' : destructive ? 'write' : 'propose';
+    const requiredScope =
+      effect === 'write' ? 'plugin:write' : effect === 'propose' ? 'plugin:propose' : 'plugin:read';
+    return {
+      name: `plugin.${pluginId}.${descriptor.name}`,
+      description: typeof descriptor.description === 'string' ? descriptor.description : '',
+      inputSchema: inputSchemaFrom(descriptor.inputSchema),
+      outputSchema: z.unknown(),
+      effect,
+      requiredScope,
+      timeoutMs: CALL_TIMEOUT_MS,
+      idempotency: annotations?.idempotentHint === true ? 'required' : 'none',
+      execute: async (input, signal) => {
+        if (this.options.currentGeneration(pluginId) !== generation)
+          throw new Error(SIDECAR_ERRORS.unavailable);
+        return sidecar.call(descriptor.name as string, input, CALL_TIMEOUT_MS, signal);
+      },
+    };
+  }
+}
+
+export function createSidecarToolProvider(
+  options: SidecarToolProviderOptions,
+): PluginLocalToolProvider {
+  return new SidecarToolProvider(options);
+}
