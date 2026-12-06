@@ -2,11 +2,13 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { LocalVaultRuntime } from '@memoflow/repository/electron';
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
-import { PluginToolRegistry } from './plugin-tool-registry';
+import { PluginLocalToolProviderRegistry } from './plugin-local-tool-provider';
+import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { DesktopPluginHost } from './plugin-host';
 import { composePlugins } from '../runtime/compose-plugins';
 
@@ -340,5 +342,192 @@ describe('desktop plugin hosting skeleton', () => {
       'INVALID_PATH',
     );
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('plugin local tool providers', () => {
+  const PROVIDER_PLUGIN = 'fixture.demo';
+  type Provider = {
+    toolsFor: (
+      installation: Readonly<PluginInstallation>,
+    ) => readonly PluginTool[] | Promise<readonly PluginTool[]>;
+  };
+  type Handler = (input: Record<string, unknown>) => Promise<{
+    content: Array<{ type: 'text'; text: string }>;
+    isError?: boolean;
+  }>;
+
+  const readTool = (name: string, value = 72.4): PluginTool => ({
+    name,
+    description: 'fixture read',
+    inputSchema: z.object({}),
+    outputSchema: z.object({ value: z.number() }),
+    effect: 'read',
+    requiredScope: 'knowledge:read',
+    timeoutMs: 1000,
+    idempotency: 'none',
+    execute: async () => ({ value }),
+  });
+
+  const providerManifest = (exports: readonly string[] = []): PluginManifest =>
+    manifest({
+      id: PROVIDER_PLUGIN,
+      publisher: { id: 'fixture' },
+      capabilities: { imports: [], exports: [...exports] },
+      context: { datasets: [] },
+    });
+
+  function fakeMcpServer() {
+    const handlers = new Map<string, Handler>();
+    return {
+      handlers,
+      registerTool: vi.fn((name: string, _config: unknown, handler: Handler) => {
+        handlers.set(name, handler);
+      }),
+    };
+  }
+
+  function toolContext() {
+    return {
+      authorize: vi.fn(async () => {}),
+      track: async <T>(work: () => Promise<T>) => work(),
+      // The registry only listens for abort; a fresh signal is enough here.
+      signal: new AbortController().signal,
+    } as never;
+  }
+
+  async function setup(providers: ReadonlyMap<string, Provider> | undefined, exports: string[]) {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-local-tools-'));
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record: PluginInstallation = {
+      manifest: providerManifest(exports),
+      repository: 'https://github.com/fixture/demo',
+      codeDirectory: join(root, 'code', PROVIDER_PLUGIN),
+      state: 'installed',
+      generation: 1,
+    };
+    registry.installations.set(PROVIDER_PLUGIN, record);
+    const tools = new PluginToolRegistry();
+    const composed = composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: join(root, 'code'), pluginDataRoot: join(root, 'data') },
+      registry,
+      tools,
+      localToolProviders: providers,
+    });
+    return { root, registry, tools, composed };
+  }
+
+  it('registers a provider tool on enable, snapshots it into the single MCP server and unregisters on disable', async () => {
+    const providers = new Map<string, Provider>([
+      [PROVIDER_PLUGIN, { toolsFor: async () => [readTool('plugin.fixture.demo.get')] }],
+    ]);
+    const { root, registry, tools, composed } = await setup(providers, ['plugin.fixture.demo.get']);
+    try {
+      await composed.supervisor.enable(PROVIDER_PLUGIN);
+      expect(registry.installations.get(PROVIDER_PLUGIN)?.state).toBe('enabled');
+      expect(tools.list()).toEqual(['plugin_fixture_demo_get']);
+
+      const server = fakeMcpServer();
+      tools.registerTools(server as never, toolContext());
+      expect([...server.handlers.keys()]).toEqual(['plugin_fixture_demo_get']);
+      const handler = server.handlers.get('plugin_fixture_demo_get')!;
+      await expect(handler({})).resolves.toEqual({
+        content: [{ type: 'text', text: JSON.stringify({ value: 72.4 }) }],
+      });
+
+      // Disable invalidates the generation and clears the registry; a handler
+      // captured from an older request snapshot now reports UNAVAILABLE.
+      await composed.supervisor.disable(PROVIDER_PLUGIN);
+      expect(tools.list()).toEqual([]);
+      await expect(handler({})).resolves.toEqual({
+        isError: true,
+        content: [{ type: 'text', text: 'UNAVAILABLE' }],
+      });
+
+      const afterDisable = fakeMcpServer();
+      tools.registerTools(afterDisable as never, toolContext());
+      expect([...afterDisable.handlers.keys()]).toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back enable when the provider throws and when the tool is undeclared', async () => {
+    const throwing = new Map<string, Provider>([
+      [
+        PROVIDER_PLUGIN,
+        {
+          toolsFor: () => {
+            throw new Error('PROVIDER_FAILED');
+          },
+        },
+      ],
+    ]);
+    const thrown = await setup(throwing, ['plugin.fixture.demo.get']);
+    try {
+      await expect(thrown.composed.supervisor.enable(PROVIDER_PLUGIN)).rejects.toThrow(
+        'PROVIDER_FAILED',
+      );
+      expect(thrown.registry.installations.get(PROVIDER_PLUGIN)?.state).toBe('installed');
+      expect(thrown.tools.list()).toEqual([]);
+    } finally {
+      await fs.rm(thrown.root, { recursive: true, force: true });
+    }
+
+    const undeclared = new Map<string, Provider>([
+      [PROVIDER_PLUGIN, { toolsFor: async () => [readTool('plugin.fixture.demo.hidden')] }],
+    ]);
+    const hidden = await setup(undeclared, ['plugin.fixture.demo.get']);
+    try {
+      await expect(hidden.composed.supervisor.enable(PROVIDER_PLUGIN)).rejects.toThrow(
+        'NOT_DECLARED',
+      );
+      expect(hidden.registry.installations.get(PROVIDER_PLUGIN)?.state).toBe('installed');
+      expect(hidden.tools.list()).toEqual([]);
+    } finally {
+      await fs.rm(hidden.root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the registry tool limit and stays empty when no provider is registered', async () => {
+    const names = Array.from({ length: 11 }, (_, index) => `plugin.fixture.demo.t${index}`);
+    const overflowing = new Map<string, Provider>([
+      [PROVIDER_PLUGIN, { toolsFor: async () => names.map((name) => readTool(name)) }],
+    ]);
+    const limited = await setup(overflowing, names);
+    try {
+      await expect(limited.composed.supervisor.enable(PROVIDER_PLUGIN)).rejects.toThrow(
+        'TOOL_LIMIT',
+      );
+      expect(limited.registry.installations.get(PROVIDER_PLUGIN)?.state).toBe('installed');
+      expect(limited.tools.list()).toEqual([]);
+    } finally {
+      await fs.rm(limited.root, { recursive: true, force: true });
+    }
+
+    // Production regression: an enabled plugin with no provider still exposes
+    // no tools, exactly as before this seam existed.
+    const none = await setup(undefined, ['plugin.fixture.demo.get']);
+    try {
+      await none.composed.supervisor.enable(PROVIDER_PLUGIN);
+      expect(none.registry.installations.get(PROVIDER_PLUGIN)?.state).toBe('enabled');
+      expect(none.tools.list()).toEqual([]);
+      const server = fakeMcpServer();
+      none.tools.registerTools(server as never, toolContext());
+      expect([...server.handlers.keys()]).toEqual([]);
+    } finally {
+      await fs.rm(none.root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a second provider for the same plugin id', () => {
+    const registry = new PluginLocalToolProviderRegistry();
+    registry.register(PROVIDER_PLUGIN, { toolsFor: async () => [] });
+    expect(() => registry.register(PROVIDER_PLUGIN, { toolsFor: async () => [] })).toThrow(
+      'DUPLICATE_PROVIDER',
+    );
+    expect(registry.providers.size).toBe(1);
   });
 });
