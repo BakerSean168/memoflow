@@ -110,6 +110,7 @@ async function mount(): Promise<void> {
       height.value = next;
     },
     onDispose: () => {
+      descriptor.value = null;
       void close();
     },
   });
