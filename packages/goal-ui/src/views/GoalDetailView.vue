@@ -483,6 +483,9 @@
           </p>
         </article>
 
+        <!-- Desktop fills this slot with host-native plugin cards; Web leaves it empty. -->
+        <slot name="plugin-cards" />
+
         <section class="space-y-2" data-testid="goal-workspace-description">
           <h2 class="text-sm font-medium text-muted-foreground">
             {{ t('goal.dialog.description') }}

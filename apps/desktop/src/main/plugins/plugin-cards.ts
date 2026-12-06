@@ -1,11 +1,14 @@
 import {
   PLUGIN_CARD_ERROR_MESSAGES,
   PluginCardValueResultSchema,
+  PluginCardsReadAllRequestSchema,
   PluginCardsReadRequestSchema,
   type PluginCardDescriptor,
   type PluginCardErrorCode,
+  type PluginCardGroup,
   type PluginCardSurface,
   type PluginCardView,
+  type PluginCardsReadAllResponse,
   type PluginCardsReadResponse,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation, PluginRegistry } from './plugin-registry';
@@ -149,6 +152,44 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
     error: { code, message: PLUGIN_CARD_ERROR_MESSAGES[code] },
   });
 
+  /**
+   * Aggregates one surface across every enabled plugin, in registry order. The
+   * caller has no plugin session, so the host opens its own handle per plugin;
+   * handles are snapped first so a lifecycle bump during another plugin's fetch
+   * invalidates that plugin's handle instead of serving cards from newer code.
+   * A plugin that cannot be opened or read (disabled, stale generation, any
+   * other handle failure) contributes zero cards instead of failing the whole
+   * surface. Card-level failures still degrade through `read()` to `unavailable`
+   * and never leak plugin text.
+   */
+  async function readAll(surface: PluginCardSurface): Promise<readonly PluginCardGroup[]> {
+    const handles: PluginCardHandle[] = [];
+    for (const [pluginId, installation] of deps.registry.installations) {
+      if (installation.state !== 'enabled') continue;
+      try {
+        handles.push(open(pluginId));
+      } catch {
+        // Disabled between the scan and the open: contributes nothing.
+      }
+    }
+    const groups: PluginCardGroup[] = [];
+    for (const handle of handles) {
+      try {
+        const cards = await read(handle, surface);
+        if (cards.length)
+          groups.push(
+            Object.freeze({
+              pluginId: handle.pluginId,
+              cards: Object.freeze(cards) as PluginCardView[],
+            }),
+          );
+      } catch {
+        // Stale or disabled handle: this plugin contributes nothing to the surface.
+      }
+    }
+    return Object.freeze(groups);
+  }
+
   /** IPC adapter: validates the wire request and never throws across the boundary. */
   async function readRequest(payload: unknown): Promise<PluginCardsReadResponse> {
     const parsed = PluginCardsReadRequestSchema.safeParse(payload);
@@ -163,7 +204,26 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
     }
   }
 
-  return { open, read, readRequest };
+  /** Aggregating IPC adapter; an unknown surface is rejected before any plugin runs. */
+  async function readAllRequest(payload: unknown): Promise<PluginCardsReadAllResponse> {
+    const parsed = PluginCardsReadAllRequestSchema.safeParse(payload);
+    if (!parsed.success)
+      return {
+        ok: false,
+        error: {
+          code: 'CARD_INVALID_REQUEST',
+          message: PLUGIN_CARD_ERROR_MESSAGES.CARD_INVALID_REQUEST,
+        },
+      };
+    try {
+      return { ok: true, groups: [...(await readAll(parsed.data.surface))] };
+    } catch (error) {
+      const code = error instanceof PluginCardError ? error.code : 'CARD_NOT_ENABLED';
+      return { ok: false, error: { code, message: PLUGIN_CARD_ERROR_MESSAGES[code] } };
+    }
+  }
+
+  return { open, read, readRequest, readAll, readAllRequest };
 }
 
 export type PluginCardService = ReturnType<typeof createPluginCardService>;
