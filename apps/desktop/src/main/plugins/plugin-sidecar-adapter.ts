@@ -35,9 +35,10 @@ export const SIDECAR_ERRORS = {
 } as const;
 
 const MCP_PROTOCOL_VERSION = '2024-11-05';
-/** Per-call budget stays bounded like any other host tool (registry max 120s). */
-const CALL_TIMEOUT_MS = 30_000;
 const KILL_GRACE_MS = 2_000;
+/** Bounded in-place restart: at most three attempts, each with its own backoff. */
+const MAX_RESTART_ATTEMPTS = 3;
+const RESTART_BACKOFF_MS = [500, 1_000, 2_000] as const;
 
 interface McpToolDescriptor {
   readonly name?: unknown;
@@ -121,11 +122,13 @@ class SidecarProcess {
   private nextId = 1;
   private buffer = '';
   private dead = false;
+  private stopping = false;
 
   constructor(
     binary: string,
     cwd: string,
     private readonly platform: NodeJS.Platform,
+    private readonly onTerminated?: (intentional: boolean) => void,
   ) {
     this.exitPromise = new Promise<void>((resolvePromise) => {
       this.resolveExit = resolvePromise;
@@ -160,6 +163,7 @@ class SidecarProcess {
     for (const entry of [...this.pending.values()]) entry.reject(SIDECAR_ERRORS.unavailable);
     this.pending.clear();
     this.resolveExit();
+    this.onTerminated?.(this.stopping);
   }
 
   private onData(chunk: string) {
@@ -311,6 +315,7 @@ class SidecarProcess {
   }
 
   async kill(): Promise<void> {
+    this.stopping = true;
     if (this.dead) {
       await this.exitPromise;
       return;
@@ -325,8 +330,15 @@ class SidecarProcess {
 interface SidecarSession {
   readonly pluginId: string;
   readonly generation: number;
-  readonly process: SidecarProcess;
-  readonly tools: readonly PluginTool[];
+  readonly installation: Readonly<PluginInstallation>;
+  readonly declaration: SidecarDeclaration;
+  tools: readonly PluginTool[];
+  process?: SidecarProcess;
+  restartProcess?: SidecarProcess;
+  restartTimer?: ReturnType<typeof setTimeout>;
+  restartAttempts: number;
+  restarting: boolean;
+  disposed: boolean;
 }
 
 export interface SidecarToolProviderOptions {
@@ -336,10 +348,17 @@ export interface SidecarToolProviderOptions {
 }
 
 /**
- * Per-installation provider. `toolsFor` spawns on enable; a dead or stale
- * session is replaced on the next enable, never restarted in place. Every
- * tool call checks both the live generation and the process liveness, so a
- * late call after stop/dispose fails instead of returning a stale result.
+ * Per-installation provider. `toolsFor` spawns on enable. An unexpected exit
+ * (see `SidecarProcess.kill`) is retried in place, at most three times with
+ * 500ms/1s/2s backoff; the tool objects stay the same and route to whichever
+ * process is current, so the registry contract does not change. Calls made
+ * while a restart is pending fail on the closed `SIDECAR_UNAVAILABLE` code
+ * instead of waiting, replaying, or returning a stale result. When the budget
+ * is spent the session stays dead until the next enable replaces it.
+ *
+ * Every tool call checks both the live generation and the process liveness;
+ * `dispose()` cancels a pending restart, so stop/uninstall never revives a
+ * process and never leaves an orphan.
  */
 class SidecarToolProvider implements PluginLocalToolProvider {
   private session?: SidecarSession;
@@ -355,12 +374,9 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const pluginId = installation.manifest.id;
     const generation = installation.generation;
     const current = this.session;
-    if (
-      current &&
-      current.pluginId === pluginId &&
-      current.generation === generation &&
-      !current.process.exited
-    )
+    // Same generation keeps its tool objects and whatever restart state they
+    // own; a new generation replaces the session after disposing the old one.
+    if (current && current.pluginId === pluginId && current.generation === generation)
       return current.tools;
 
     await this.dispose();
@@ -369,14 +385,32 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const stat = await fs.stat(binary).catch(() => undefined);
     if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
 
-    const sidecar = new SidecarProcess(binary, installation.codeDirectory, this.platform);
+    const session: SidecarSession = {
+      pluginId,
+      generation,
+      installation,
+      declaration,
+      tools: [],
+      restartAttempts: 0,
+      restarting: false,
+      disposed: false,
+    };
+    const sidecar = new SidecarProcess(
+      binary,
+      installation.codeDirectory,
+      this.platform,
+      (intentional) => this.onTerminated(session, sidecar, intentional),
+    );
+    // Until the session is published below, an early exit is an enable failure
+    // and the catch block reaps it rather than scheduling a restart.
     try {
       await sidecar.handshake(declaration.handshakeTimeoutMs);
       const descriptors = await sidecar.listTools(declaration.handshakeTimeoutMs);
-      const tools = descriptors.map((descriptor) =>
-        this.buildTool(pluginId, generation, sidecar, descriptor),
-      );
-      this.session = { pluginId, generation, process: sidecar, tools };
+      if (sidecar.exited) throw new Error(SIDECAR_ERRORS.startFailed);
+      const tools = descriptors.map((descriptor) => this.buildTool(session, descriptor));
+      session.process = sidecar;
+      session.tools = tools;
+      this.session = session;
       return tools;
     } catch (error) {
       // Handshake/health failures must not leave an orphan behind.
@@ -389,15 +423,99 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const session = this.session;
     this.session = undefined;
     if (!session) return;
-    await session.process.kill();
+    session.disposed = true;
+    session.restarting = false;
+    if (session.restartTimer) {
+      clearTimeout(session.restartTimer);
+      session.restartTimer = undefined;
+    }
+    const processes = [session.process, session.restartProcess].filter(
+      (process): process is SidecarProcess => process !== undefined,
+    );
+    await Promise.all(processes.map((process) => process.kill()));
   }
 
-  private buildTool(
-    pluginId: string,
-    generation: number,
-    sidecar: SidecarProcess,
-    descriptor: McpToolDescriptor,
-  ): PluginTool {
+  private onTerminated(
+    session: SidecarSession,
+    process: SidecarProcess,
+    intentional: boolean,
+  ): void {
+    // A deliberate kill is teardown, not a crash. A stale or superseded
+    // session must never restart, and generation drift wins over everything.
+    if (intentional || session.disposed || this.session !== session) return;
+    if (session.process !== process || session.restarting) return;
+    if (this.options.currentGeneration(session.pluginId) !== session.generation) return;
+    this.scheduleRestart(session);
+  }
+
+  private scheduleRestart(session: SidecarSession): void {
+    if (session.disposed || session.restartAttempts >= MAX_RESTART_ATTEMPTS) return;
+    const delay =
+      RESTART_BACKOFF_MS[session.restartAttempts] ?? RESTART_BACKOFF_MS[MAX_RESTART_ATTEMPTS - 1];
+    session.restartAttempts += 1;
+    session.restarting = true;
+    session.restartTimer = setTimeout(() => {
+      session.restartTimer = undefined;
+      void this.restart(session);
+    }, delay);
+  }
+
+  private async restart(session: SidecarSession): Promise<void> {
+    if (session.disposed || this.session !== session) return;
+    if (this.options.currentGeneration(session.pluginId) !== session.generation) {
+      session.restarting = false;
+      return;
+    }
+    const { installation, declaration } = session;
+    let sidecar: SidecarProcess | undefined;
+    try {
+      const binary = resolveBinary(installation, declaration, this.platform);
+      const stat = await fs.stat(binary).catch(() => undefined);
+      if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
+      // Dispose or generation drift during the stat must not spawn a process.
+      if (session.disposed || this.session !== session) return;
+      if (this.options.currentGeneration(session.pluginId) !== session.generation) {
+        session.restarting = false;
+        return;
+      }
+      const attempt = new SidecarProcess(
+        binary,
+        installation.codeDirectory,
+        this.platform,
+        (intentional) => this.onTerminated(session, attempt, intentional),
+      );
+      sidecar = attempt;
+      // Registered before the handshake so dispose can reap an in-flight attempt.
+      session.restartProcess = attempt;
+      await attempt.handshake(declaration.handshakeTimeoutMs);
+      await attempt.listTools(declaration.handshakeTimeoutMs);
+      if (attempt.exited) throw new Error(SIDECAR_ERRORS.startFailed);
+      if (session.disposed || this.session !== session) {
+        await attempt.kill();
+        return;
+      }
+      if (this.options.currentGeneration(session.pluginId) !== session.generation) {
+        await attempt.kill();
+        session.restarting = false;
+        return;
+      }
+      session.process = attempt;
+      session.restartProcess = undefined;
+      session.restarting = false;
+    } catch {
+      await sidecar?.kill();
+      session.restartProcess = undefined;
+      if (session.disposed) {
+        session.restarting = false;
+        return;
+      }
+      if (session.restartAttempts < MAX_RESTART_ATTEMPTS) this.scheduleRestart(session);
+      else session.restarting = false;
+    }
+  }
+
+  private buildTool(session: SidecarSession, descriptor: McpToolDescriptor): PluginTool {
+    const { pluginId, generation, declaration } = session;
     if (typeof descriptor.name !== 'string' || !descriptor.name)
       throw new Error(SIDECAR_ERRORS.protocol);
     const annotations = descriptor.annotations;
@@ -413,12 +531,16 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       outputSchema: z.unknown(),
       effect,
       requiredScope,
-      timeoutMs: CALL_TIMEOUT_MS,
+      timeoutMs: declaration.callTimeoutMs,
       idempotency: annotations?.idempotentHint === true ? 'required' : 'none',
       execute: async (input, signal) => {
         if (this.options.currentGeneration(pluginId) !== generation)
           throw new Error(SIDECAR_ERRORS.unavailable);
-        return sidecar.call(descriptor.name as string, input, CALL_TIMEOUT_MS, signal);
+        const process = session.process;
+        // Restart window: fail now rather than queue or replay the call.
+        if (!process || session.disposed || session.restarting || process.exited)
+          throw new Error(SIDECAR_ERRORS.unavailable);
+        return process.call(descriptor.name as string, input, declaration.callTimeoutMs, signal);
       },
     };
   }

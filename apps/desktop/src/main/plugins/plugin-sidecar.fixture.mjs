@@ -29,6 +29,17 @@ const tools = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { destructiveHint: true },
   },
+  {
+    name: 'slow',
+    description: 'Answer after a delay',
+    inputSchema: {
+      type: 'object',
+      properties: { ms: { type: 'number' } },
+      required: ['ms'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
 ];
 
 createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line) => {
@@ -55,6 +66,17 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (line)
         content: [{ type: 'text', text: JSON.stringify({ echo: input?.value }) }],
       });
     if (name === 'crash') process.exit(1);
+    if (name === 'slow') {
+      setTimeout(
+        () =>
+          reply(message.id, {
+            structuredContent: { delayed: input?.ms },
+            content: [{ type: 'text', text: JSON.stringify({ delayed: input?.ms }) }],
+          }),
+        Number(input?.ms) || 0,
+      );
+      return;
+    }
     return fail(message.id, -32601, 'unknown tool');
   }
   return fail(message.id, -32601, 'unknown method');

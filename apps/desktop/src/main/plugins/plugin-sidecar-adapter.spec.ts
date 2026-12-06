@@ -26,14 +26,22 @@ function rawManifest(): Record<string, unknown> {
     ui: { entry: 'ui/index.html', bridge: 1 },
     capabilities: {
       imports: [],
-      exports: ['plugin.fixture.sidecar.echo', 'plugin.fixture.sidecar.crash'],
+      exports: [
+        'plugin.fixture.sidecar.echo',
+        'plugin.fixture.sidecar.crash',
+        'plugin.fixture.sidecar.slow',
+      ],
     },
     context: { datasets: [] },
     contributes: {},
   };
 }
 
-function manifest(withSidecar: boolean, handshakeTimeoutMs = 5_000): PluginManifest {
+function manifest(
+  withSidecar: boolean,
+  handshakeTimeoutMs = 5_000,
+  callTimeoutMs?: number,
+): PluginManifest {
   return PluginManifestSchema.parse({
     ...rawManifest(),
     ...(withSidecar
@@ -46,6 +54,7 @@ function manifest(withSidecar: boolean, handshakeTimeoutMs = 5_000): PluginManif
               win32: 'bin/sidecar.mjs',
             },
             handshakeTimeoutMs,
+            ...(callTimeoutMs === undefined ? {} : { callTimeoutMs }),
           },
         }
       : {}),
@@ -56,9 +65,10 @@ function makeRecord(
   codeDirectory: string,
   withSidecar: boolean,
   handshakeTimeoutMs?: number,
+  callTimeoutMs?: number,
 ): PluginInstallation {
   return {
-    manifest: manifest(withSidecar, handshakeTimeoutMs),
+    manifest: manifest(withSidecar, handshakeTimeoutMs, callTimeoutMs),
     repository: 'https://github.com/fixture/sidecar',
     codeDirectory,
     state: 'installed',
@@ -119,6 +129,40 @@ async function waitDead(pid: number): Promise<void> {
   throw new Error(`sidecar pid ${pid} is still alive`);
 }
 
+async function waitForPidChange(codeDirectory: string, previous: number): Promise<number> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const pid = await readPid(codeDirectory);
+    if (pid !== previous) return pid;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('sidecar was not restarted');
+}
+
+/** Retries a call until the restarted session answers, so the test does not race the handshake. */
+async function waitForEcho(
+  echo: { execute(input: unknown, signal: AbortSignal): Promise<unknown> },
+  value: string,
+  timeoutMs = 6_000,
+): Promise<unknown> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      return await echo.execute({ value }, new AbortController().signal);
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('sidecar never recovered');
+}
+
+function toolsByName<T extends { name: string }>(tools: readonly T[], suffix: string): T {
+  const tool = tools.find((candidate) => candidate.name === `plugin.${PLUGIN_ID}.${suffix}`);
+  if (!tool) throw new Error(`missing fixture tool ${suffix}`);
+  return tool;
+}
+
 function composedFor(root: string, record: PluginInstallation) {
   const db = memoryDb();
   const registry = new PluginRegistry(db as never);
@@ -163,7 +207,11 @@ describe('plugin sidecar adapter', () => {
     try {
       await composed.supervisor.enable(PLUGIN_ID);
       expect(registry.installations.get(PLUGIN_ID)?.state).toBe('enabled');
-      expect(tools.list()).toEqual(['plugin_fixture_sidecar_echo', 'plugin_fixture_sidecar_crash']);
+      expect(tools.list()).toEqual([
+        'plugin_fixture_sidecar_echo',
+        'plugin_fixture_sidecar_crash',
+        'plugin_fixture_sidecar_slow',
+      ]);
 
       const server = fakeMcpServer();
       tools.registerTools(server as never, toolContext());
@@ -226,7 +274,8 @@ describe('plugin sidecar adapter', () => {
         isError: true,
         content: [{ type: 'text', text: 'UNAVAILABLE' }],
       });
-      // No stale output: the dead kernel cannot answer a later call.
+      // No stale output while the restart window is open: the dead kernel
+      // cannot answer a later call, so it fails instead of replaying.
       await expect(echo({ value: 'after' })).resolves.toEqual({
         isError: true,
         content: [{ type: 'text', text: 'UNAVAILABLE' }],
@@ -246,7 +295,7 @@ describe('plugin sidecar adapter', () => {
     });
     try {
       const tools = await provider.toolsFor(record);
-      expect(tools).toHaveLength(2);
+      expect(tools).toHaveLength(3);
       const pid = await readPid(codeDirectory);
       await provider.dispose?.();
       await waitDead(pid);
@@ -254,6 +303,239 @@ describe('plugin sidecar adapter', () => {
         tools[0].execute({ value: 'late' }, new AbortController().signal),
       ).rejects.toThrow('SIDECAR_UNAVAILABLE');
     } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the declared call timeout as the tool budget', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true, 5_000, 5_000);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      expect(record.manifest.sidecar?.callTimeoutMs).toBe(5_000);
+      const tools = await provider.toolsFor(record);
+      expect(tools.map((tool) => tool.timeoutMs)).toEqual([5_000, 5_000, 5_000]);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the 30s default when the manifest omits a call timeout', async () => {
+    const base = rawManifest();
+    const defaulted = PluginManifestSchema.parse({
+      ...base,
+      sidecar: { protocol: 'mcp-stdio', binaries: { linux: 'bin/sidecar.mjs' } },
+    });
+    expect(defaulted.sidecar?.callTimeoutMs).toBe(30_000);
+    expect(defaulted.sidecar?.handshakeTimeoutMs).toBe(10_000);
+
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      const tools = await provider.toolsFor(record);
+      expect(tools.map((tool) => tool.timeoutMs)).toEqual([30_000, 30_000, 30_000]);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails a call once the declared call timeout elapses', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true, 5_000, 300);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      const slow = toolsByName(await provider.toolsFor(record), 'slow');
+      expect(slow.timeoutMs).toBe(300);
+      const started = Date.now();
+      await expect(slow.execute({ ms: 3_000 }, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+      const elapsed = Date.now() - started;
+      expect(elapsed).toBeGreaterThanOrEqual(200);
+      expect(elapsed).toBeLessThan(2_500);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a call timeout outside 1..120000 at the manifest layer', () => {
+    const base = rawManifest();
+    for (const callTimeoutMs of [0, -1, 120_001, 1.5]) {
+      expect(() =>
+        PluginManifestSchema.parse({
+          ...base,
+          sidecar: {
+            protocol: 'mcp-stdio',
+            binaries: { linux: 'bin/sidecar.mjs' },
+            callTimeoutMs,
+          },
+        }),
+      ).toThrow();
+    }
+    for (const callTimeoutMs of [1, 120_000]) {
+      expect(
+        PluginManifestSchema.parse({
+          ...base,
+          sidecar: {
+            protocol: 'mcp-stdio',
+            binaries: { linux: 'bin/sidecar.mjs' },
+            callTimeoutMs,
+          },
+        }).sidecar?.callTimeoutMs,
+      ).toBe(callTimeoutMs);
+    }
+  });
+
+  it('restarts a crashed sidecar in place and answers from the new process', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      const tools = await provider.toolsFor(record);
+      const echo = toolsByName(tools, 'echo');
+      const crash = toolsByName(tools, 'crash');
+      const firstPid = await readPid(codeDirectory);
+
+      await expect(crash.execute({}, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+      // The restart window fails calls immediately instead of queueing them.
+      const during = Date.now();
+      await expect(
+        echo.execute({ value: 'during-restart' }, new AbortController().signal),
+      ).rejects.toThrow('SIDECAR_UNAVAILABLE');
+      expect(Date.now() - during).toBeLessThan(400);
+
+      const fresh = await waitForEcho(echo, 'fresh');
+      expect(fresh).toEqual({ echo: 'fresh' });
+      const restartedPid = await waitForPidChange(codeDirectory, firstPid);
+      expect(restartedPid).not.toBe(firstPid);
+
+      await provider.dispose?.();
+      await waitDead(restartedPid);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('stops restarting after three attempts and recovers only on the next enable', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      let tools = await provider.toolsFor(record);
+      let echo = toolsByName(tools, 'echo');
+      const crash = toolsByName(tools, 'crash');
+      let pid = await readPid(codeDirectory);
+
+      for (let round = 0; round < 3; round++) {
+        await expect(crash.execute({}, new AbortController().signal)).rejects.toThrow(
+          'SIDECAR_UNAVAILABLE',
+        );
+        await expect(waitForEcho(echo, `round-${round}`)).resolves.toEqual({
+          echo: `round-${round}`,
+        });
+        pid = await waitForPidChange(codeDirectory, pid);
+      }
+
+      // Fourth crash spends nothing: the budget is gone and the session stays dead.
+      await expect(crash.execute({}, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      expect(await readPid(codeDirectory)).toBe(pid);
+      await expect(
+        echo.execute({ value: 'exhausted' }, new AbortController().signal),
+      ).rejects.toThrow('SIDECAR_UNAVAILABLE');
+
+      // The next enable bumps the generation and starts a fresh session.
+      record.generation += 1;
+      tools = await provider.toolsFor(record);
+      echo = toolsByName(tools, 'echo');
+      await expect(waitForEcho(echo, 'recovered')).resolves.toEqual({ echo: 'recovered' });
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('cancels a pending restart on dispose without leaving an orphan', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+    });
+    try {
+      const tools = await provider.toolsFor(record);
+      const echo = toolsByName(tools, 'echo');
+      const crash = toolsByName(tools, 'crash');
+      const pid = await readPid(codeDirectory);
+
+      await expect(crash.execute({}, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+      // Dispose lands inside the first backoff window, before any respawn.
+      await provider.dispose?.();
+      await waitDead(pid);
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      // No restart overwrote the pid record, so no process was revived.
+      expect(await readPid(codeDirectory)).toBe(pid);
+      await expect(echo.execute({ value: 'late' }, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not restart a session whose generation is no longer live', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    let liveGeneration = record.generation;
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => liveGeneration,
+      platform: 'linux',
+    });
+    try {
+      const tools = await provider.toolsFor(record);
+      const echo = toolsByName(tools, 'echo');
+      const crash = toolsByName(tools, 'crash');
+      const pid = await readPid(codeDirectory);
+
+      await expect(crash.execute({}, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+      // A disable/uninstall bumps the generation before the backoff fires.
+      liveGeneration += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      expect(await readPid(codeDirectory)).toBe(pid);
+      await expect(echo.execute({ value: 'stale' }, new AbortController().signal)).rejects.toThrow(
+        'SIDECAR_UNAVAILABLE',
+      );
+    } finally {
+      await provider.dispose?.();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
