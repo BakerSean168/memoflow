@@ -13,6 +13,7 @@ import routine from './routine';
 import notification from './notification';
 import repository from './repository';
 import setting from './setting';
+import pluginManagement from './pluginManagement';
 
 export default {
   common,
@@ -30,4 +31,5 @@ export default {
   notification,
   repository,
   setting,
+  pluginManagement,
 } as const;

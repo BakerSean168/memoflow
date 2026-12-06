@@ -1,0 +1,58 @@
+export default {
+  title: 'Plugins',
+  subtitle: 'Manage installed plugins and what they are allowed to use.',
+  empty: {
+    title: 'No plugins installed',
+    description:
+      'Installed plugins appear here. Enable, disable, uninstall and adjust their grants from this page.',
+  },
+  loading: 'Loading plugins…',
+  retry: 'Retry',
+  actions: {
+    enable: 'Enable',
+    disable: 'Disable',
+    uninstall: 'Uninstall',
+    grants: 'Grants',
+    hideGrants: 'Hide grants',
+  },
+  state: {
+    installed: 'Installed',
+    disabled: 'Disabled',
+    enabling: 'Enabling',
+    enabled: 'Enabled',
+  },
+  summary: {
+    imports: '{count} imports',
+    exports: '{count} exports',
+    pages: '{count} pages',
+    cards: '{count} cards',
+  },
+  grants: {
+    title: 'Granted scope',
+    description:
+      'Select only what this plugin may use. Selecting everything follows the manifest declaration.',
+    imports: 'Host capabilities it may call',
+    exports: 'Exports the host may call',
+    none: 'Not declared',
+  },
+  confirm: {
+    disableTitle: 'Disable this plugin?',
+    disableDescription:
+      'The plugin stops immediately. Saved data stays and you can enable it again later.',
+    uninstallTitle: 'Uninstall this plugin?',
+    uninstallDescription:
+      'Uninstalling removes its code, installation record and grants. This cannot be undone.',
+    confirm: 'Confirm',
+    cancel: 'Cancel',
+  },
+  errors: {
+    INVALID_REQUEST: 'The request was invalid',
+    NOT_INSTALLED: 'Plugin is not installed',
+    CONFLICT: 'Another plugin action is still running',
+    INVALID_STATE: 'The plugin cannot do that in its current state',
+    GRANT_NOT_DECLARED: 'That grant is not declared by the plugin',
+    INTERNAL: 'The action failed. Try again.',
+    LOAD_FAILED: 'Could not read the plugin list',
+    INVALID_RESPONSE: 'The host returned an invalid response',
+  },
+} as const;
