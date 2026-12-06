@@ -21,6 +21,8 @@ import { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginTool } from '../plugins/plugin-tool-registry';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
+import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
+import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
 
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
@@ -47,6 +49,13 @@ export interface ComposePluginsDependencies {
     installation: Readonly<PluginInstallation>,
   ) => readonly PluginTool[] | Promise<readonly PluginTool[]>;
   readonly installer?: PluginInstaller;
+  /** Electron ports for the UI sandbox; absent in tests and non-Electron hosts. */
+  readonly pluginUi?: {
+    readonly ports: PluginUiHostPorts;
+    readonly openExternal?: (url: string) => Promise<void>;
+    /** Host-owned selection the plugin can never widen. */
+    readonly selection?: PluginCapabilitySelection;
+  };
 }
 
 /**
@@ -62,12 +71,6 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     dependencies.paths.pluginDataRoot,
     dependencies.db,
     dependencies.toolsFor,
-  );
-  const supervisor = new PluginRuntimeSupervisor(
-    dependencies.registry,
-    dependencies.tools,
-    installer,
-    host,
   );
 
   function capabilityBindings(
@@ -121,11 +124,31 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     return createPluginCapabilityProxy(catalog, capabilityBindings(selection), session);
   }
 
+  const ui = createPluginUiRuntime({
+    registry: dependencies.registry,
+    codeRoot: dependencies.paths.pluginCodeRoot,
+    createCapabilities: (installation) =>
+      createCapabilityProxy(installation, dependencies.pluginUi?.selection),
+    openExternal: dependencies.pluginUi?.openExternal,
+  });
+
+  const supervisor = new PluginRuntimeSupervisor(
+    dependencies.registry,
+    dependencies.tools,
+    installer,
+    host,
+    (pluginId) => ui.notifyInvalidated(pluginId),
+  );
+
   return {
-    module: createPluginElectronModule(supervisor),
+    module: createPluginElectronModule(supervisor, {
+      runtime: ui,
+      ports: dependencies.pluginUi?.ports,
+    }),
     supervisor,
     installer,
     catalog,
     createCapabilityProxy,
+    ui,
   };
 }

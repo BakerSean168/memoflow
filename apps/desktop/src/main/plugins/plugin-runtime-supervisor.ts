@@ -29,6 +29,8 @@ export class PluginRuntimeSupervisor {
     readonly tools: PluginToolRegistry,
     private readonly installer: PluginInstaller,
     private readonly host: PluginRuntimeHost,
+    /** Called after generation++ so sandboxed UI frames can be torn down. */
+    private readonly onInvalidated?: (pluginId: string) => void,
   ) {}
   private async exclusive<T>(id: string, action: () => Promise<T>) {
     if (this.busy.has(id)) throw new Error('CONFLICT');
@@ -98,6 +100,7 @@ export class PluginRuntimeSupervisor {
     if (!record) return;
     if (record.state === 'installed' || record.state === 'disabled') return;
     record.generation++;
+    this.onInvalidated?.(id);
     this.tools.unregister(id);
     const handle = this.handles.get(id);
     this.handles.delete(id);
