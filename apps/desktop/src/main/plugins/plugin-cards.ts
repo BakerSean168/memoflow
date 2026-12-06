@@ -1,5 +1,6 @@
 import {
   PLUGIN_CARD_ERROR_MESSAGES,
+  PluginCardValueResultSchema,
   PluginCardsReadRequestSchema,
   type PluginCardDescriptor,
   type PluginCardErrorCode,
@@ -42,18 +43,17 @@ const unavailable = (
 ): PluginCardView => ({ state: 'unavailable', card, reason });
 
 /** Metric exports answer `{ value: number }`, summaries `{ value: string }`. */
-function readValue(card: PluginCardDescriptor, raw: unknown): PluginCardView {
-  if (card.kind === 'link') return { state: 'ready', card, value: card.value };
-  const value =
+function readValue(
+  card: Exclude<PluginCardDescriptor, { kind: 'link' }>,
+  raw: unknown,
+): PluginCardView {
+  const parsed = PluginCardValueResultSchema.safeParse(
     typeof raw === 'object' && raw !== null && 'value' in raw
-      ? (raw as { value: unknown }).value
-      : undefined;
-  if (card.kind === 'metric')
-    return typeof value === 'number' && Number.isFinite(value)
-      ? { state: 'ready', card, value }
-      : unavailable(card, 'VALUE_INVALID');
-  return typeof value === 'string' && value.length > 0 && value.length <= 500
-    ? { state: 'ready', card, value }
+      ? { kind: card.kind, value: (raw as { value: unknown }).value }
+      : undefined,
+  );
+  return parsed.success
+    ? { state: 'ready', card, value: parsed.data.value }
     : unavailable(card, 'VALUE_INVALID');
 }
 
