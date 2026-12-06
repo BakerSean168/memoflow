@@ -105,12 +105,33 @@ describe('AppShell panorama fixtures', () => {
 });
 
 describe('AppShell panorama host', () => {
+  it('opens transient conversation navigation without remounting chat or changing the business route', async () => {
+    await mountHost();
+    const chat = document.querySelector('[data-testid="ai-chat-view"]');
+    const business = document.querySelector('[data-testid="shell-business-pane"]');
+    const toggle = document.querySelector<HTMLButtonElement>(
+      '[data-testid="shell-sidebar-toggle"]',
+    )!;
+    toggle.click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="conversation-sidebar"]')).toBeTruthy();
+    expect(
+      document.querySelector('[data-testid="shell-ai-column"] [data-testid="ai-chat-view"]'),
+    ).toBe(chat);
+    expect(document.querySelector('[data-testid="shell-business-pane"]')).toBe(business);
+    expect(document.querySelector('[data-sidebar-presentation="docked"]')).toBeNull();
+  });
+
   it('mounts the real shell with six capsules, sidebar, chat and business panel', async () => {
     await mountHost();
 
     expect(document.querySelector('[data-testid="app-shell"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="window-header"]')).toBeTruthy();
-    expect(document.querySelector('[data-testid="shell-sidebar-pane"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="shell-sidebar-pane"]')).toBeNull();
+    expect(document.querySelector('[data-testid="conversation-sidebar-resizer"]')).toBeNull();
+    expect(
+      document.querySelector('[data-testid="window-header"] [data-testid="shell-account-card"]'),
+    ).toBeTruthy();
     expect(document.querySelector('[data-testid="shell-ai-column"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="shell-business-pane"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="today-overview-panel"]')).toBeTruthy();

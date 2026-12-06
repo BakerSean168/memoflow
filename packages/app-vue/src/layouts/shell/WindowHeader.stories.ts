@@ -110,7 +110,7 @@ export const SidebarCollapsedAndPanelOpen: Story = {
   args: { sidebarCollapsed: true, rightPanelOpen: true },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await expect(page.getByTestId('shell-sidebar-toggle')).toHaveAttribute('aria-label', 'Expand');
+    await expect(page.queryByTestId('shell-sidebar-toggle')).not.toBeInTheDocument();
     await expect(page.getByTestId('shell-right-panel-toggle')).toHaveAttribute(
       'aria-pressed',
       'true',

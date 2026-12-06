@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { Toaster, toast } from 'vue-sonner';
 import ConversationSidebar from './ConversationSidebar.vue';
+import ShellAccountMenu from './ShellAccountMenu.vue';
 import { listAdapterFor } from '../../shared/keyboard/list-adapter';
 import { PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
 import auth from '../../locales/en-US/auth';
@@ -508,11 +509,9 @@ describe('ConversationSidebar compact toolbar', () => {
 
 describe('ConversationSidebar account footer', () => {
   async function openCard(props = {}, provide: Record<symbol, unknown> = {}) {
-    const wrapper = mount(ConversationSidebar, {
+    const wrapper = mount(ShellAccountMenu, {
       attachTo: document.body,
       props: {
-        groups: [],
-        activeConversationId: null,
         userName: 'Alice',
         ...props,
       },
@@ -545,7 +544,7 @@ describe('ConversationSidebar account footer', () => {
         expect(item('shell-account-identity').textContent?.match(/Alice/g)).toHaveLength(1);
         // 设置入口是卡片外的独立齿轮，#801 菜单里的「设置」项已删除。
         expect(panel.querySelector('[data-testid="shell-open-settings"]')).toBeNull();
-        expect(panel).not.toBe(item('shell-open-settings'));
+
         expect(panel.querySelector('[data-testid="shell-edit-profile"]')?.textContent).toContain(
           'Edit profile',
         );
@@ -562,29 +561,10 @@ describe('ConversationSidebar account footer', () => {
     },
   );
 
-  it('keeps the settings entry reachable without opening the account card', async () => {
-    const wrapper = mount(ConversationSidebar, {
-      attachTo: document.body,
-      props: { groups: [], activeConversationId: null, userName: 'Alice' },
-      global: { plugins: [i18n] },
-    });
-    try {
-      const gear = wrapper.get('[data-testid="shell-open-settings"]');
-      expect(gear.attributes('aria-label')).toBe('Settings');
-      await gear.trigger('click');
-      expect(wrapper.emitted('open-settings')).toEqual([[]]);
-      expect(document.querySelector('[data-testid="shell-account-card-panel"]')).toBeNull();
-    } finally {
-      wrapper.unmount();
-    }
-  });
-
   it('shows the cloud email in the account block and the personal card', async () => {
-    const wrapper = mount(ConversationSidebar, {
+    const wrapper = mount(ShellAccountMenu, {
       attachTo: document.body,
       props: {
-        groups: [],
-        activeConversationId: null,
         userName: 'Alice',
         identityKind: 'cloud',
         cloudConnected: true,
@@ -594,7 +574,6 @@ describe('ConversationSidebar account footer', () => {
       global: { plugins: [i18n] },
     });
     try {
-      expect(wrapper.get('[data-testid="shell-account-email"]').text()).toBe('alice@example.com');
       await wrapper.get('[data-testid="shell-account-card"]').trigger('keydown', { key: 'Enter' });
       await flushPromises();
       expect(item('shell-account-card-email').textContent?.trim()).toBe('alice@example.com');

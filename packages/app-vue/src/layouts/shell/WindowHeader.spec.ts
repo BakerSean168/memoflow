@@ -144,10 +144,9 @@ describe('WindowHeader workspace navigation', () => {
     expect(wrapper.get('[data-testid="settings-window-header-title"]').text()).toContain(
       'Settings',
     );
-    expect(wrapper.get('[data-testid="shell-sidebar-toggle"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="shell-sidebar-toggle"]').exists()).toBe(false);
 
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    expect(wrapper.emitted('toggle-sidebar')).toHaveLength(1);
+    expect(wrapper.emitted('toggle-sidebar')).toBeUndefined();
   });
 
   it('exposes a dynamic right-panel toggle without changing sidebar state', async () => {

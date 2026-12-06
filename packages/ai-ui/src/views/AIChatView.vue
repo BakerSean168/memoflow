@@ -95,6 +95,7 @@
         >
           <div class="flex w-full items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2">
+              <slot name="header-start" />
               <h1 class="min-w-0 truncate text-sm font-medium text-foreground">
                 {{ currentConversationLabel }}
               </h1>
@@ -108,7 +109,7 @@
             </div>
             <div class="flex items-center gap-2">
               <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
-              <div class="flex items-center gap-1 md:hidden">
+              <div v-if="!hideConversationSidebar" class="flex items-center gap-1 md:hidden">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -332,7 +333,11 @@
                 data-testid="ai-scroll-to-end-summary"
               >
                 <span aria-hidden="true">· </span>
-                {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
+                {{
+                  t('aiAssistant.chatPage.scrollToEndNew', {
+                    count: unseenTimelineCount,
+                  })
+                }}
               </span>
             </Button>
           </div>
@@ -456,7 +461,11 @@ const props = withDefaults(
      */
     composerVisible?: boolean;
   }>(),
-  { hideConversationSidebar: false, composerOnly: false, composerVisible: true },
+  {
+    hideConversationSidebar: false,
+    composerOnly: false,
+    composerVisible: true,
+  },
 );
 
 const shellStore = aiUiHost.useAppShellStore();
@@ -972,7 +981,10 @@ async function deleteConversations(ids: string[]) {
   for (const id of new Set(ids)) {
     if (!bulkDeleteAlive) break;
     // 批量删除的逐条成功/失败提示由侧栏汇总成一条浮层提示。
-    results.push({ id, success: Boolean(await deleteConversationBase(id, true)) });
+    results.push({
+      id,
+      success: Boolean(await deleteConversationBase(id, true)),
+    });
   }
   return results;
 }

@@ -135,3 +135,14 @@ export const WebPanorama: Story = {
     await pinCapsule(canvasElement, 'note');
   },
 };
+
+export const TwoPaneDefault: Story = {};
+export const ConversationDrawerOpen: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId('shell-sidebar-toggle'));
+    await expect(
+      within(canvasElement.ownerDocument.body).getByTestId('conversation-sidebar'),
+    ).toBeVisible();
+  },
+};

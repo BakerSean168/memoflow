@@ -7,11 +7,7 @@
  */
 import { computed, ref, type Ref } from 'vue';
 import type { ShellLayout, useAppShellStore } from './useAppShellStore';
-import {
-  SIDEBAR_HARD_MIN,
-  resolveSidebarPresentation,
-  resolveWorkspaceChromeMetrics,
-} from './panel-geometry';
+import { SIDEBAR_HARD_MIN, resolveWorkspaceChromeMetrics } from './panel-geometry';
 
 type AppShellStore = ReturnType<typeof useAppShellStore>;
 
@@ -24,7 +20,7 @@ export interface ShellSceneOptions {
 }
 
 export function useShellScene(options: ShellSceneOptions) {
-  const { store, layout, rightPanelOpen, sidebarCollapsed, sidebarWidth } = options;
+  const { store, layout, rightPanelOpen } = options;
 
   /** STATE A/B/C 派生（§1.1）。 */
   const shellState = computed<'chat' | 'split' | 'focus'>(() => {
@@ -40,31 +36,13 @@ export function useShellScene(options: ShellSceneOptions) {
       '--workspace-sidebar-gap': `${gap}px`,
     };
   });
-  /**
-   * Responsive sidebar contract:
-   * - >= 960px: docked/persistent, consuming workspace width and honoring the persisted preference;
-   * - < 960px: off-canvas overlay, closed by default and controlled by transient shell state.
-   * Narrow geometry never mutates the user's docked preference.
-   */
-  const sidebarPresentation = computed(() =>
-    resolveSidebarPresentation(effectiveViewportWidth.value),
-  );
+  // Conversation navigation is always transient and never consumes workspace width.
+  const sidebarPresentation = computed(() => 'overlay' as const);
   const overlaySidebarOpen = ref(false);
-  const showDockedSidebar = computed(
-    () => sidebarPresentation.value === 'docked' && !sidebarCollapsed.value,
-  );
-  const headerSidebarCollapsed = computed(() =>
-    sidebarPresentation.value === 'overlay' ? !overlaySidebarOpen.value : sidebarCollapsed.value,
-  );
+  const showDockedSidebar = computed(() => false);
+  const headerSidebarCollapsed = computed(() => !overlaySidebarOpen.value);
   const overlaySidebarWidth = computed(() =>
-    Math.max(
-      SIDEBAR_HARD_MIN,
-      Math.min(
-        sidebarWidth.value,
-        360,
-        Math.max(SIDEBAR_HARD_MIN, effectiveViewportWidth.value - 48),
-      ),
-    ),
+    Math.max(SIDEBAR_HARD_MIN, Math.min(320, effectiveViewportWidth.value - 48)),
   );
 
   function closeOverlaySidebar(): void {
@@ -72,11 +50,8 @@ export function useShellScene(options: ShellSceneOptions) {
   }
 
   function handleShellSidebarToggle(): void {
-    if (sidebarPresentation.value === 'overlay') {
-      overlaySidebarOpen.value = !overlaySidebarOpen.value;
-      return;
-    }
-    store.toggleSidebar();
+    if (layout.value === 'focus') store.setLayout('split', 'user');
+    overlaySidebarOpen.value = !overlaySidebarOpen.value;
   }
 
   return {

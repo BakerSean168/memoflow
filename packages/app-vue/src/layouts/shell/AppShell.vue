@@ -58,6 +58,8 @@ import {
 } from './conversation-selection';
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
+import { PanelLeft, Plus, Settings } from '@lucide/vue';
+import ShellAccountMenu from './ShellAccountMenu.vue';
 import WindowHeader, { type WindowHeaderCapsule } from './WindowHeader.vue';
 import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
 import SyncStatusIndicator from './SyncStatusIndicator.vue';
@@ -80,7 +82,7 @@ import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';
 import { UserSettingsView } from '@memoflow/setting-ui';
 import { useDesktopProfiles } from '../../shared/composables/useDesktopProfiles';
 import { z } from 'zod';
-import { BUSINESS_HARD_MIN, SIDEBAR_HARD_MIN } from './panel-geometry';
+import { BUSINESS_HARD_MIN } from './panel-geometry';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import {
@@ -168,12 +170,8 @@ const headerCapsules = computed<WindowHeaderCapsule[]>(() =>
 );
 
 const {
-  isSidebarResizing,
   isPanelResizing,
   showPanel,
-  effectiveSidebarWidth,
-  startSidebarResize,
-  resizeSidebarBy,
   effectivePanelWidth,
   viewportFocusForced,
   onViewportGeometryChange,
@@ -187,10 +185,7 @@ const {
   layout,
   rightPanelOpen,
   panelWidth,
-  sidebarWidth,
   effectiveViewportWidth,
-  showDockedSidebar,
-  shellState,
 });
 // ── AI 常驻层（单实例；会话侧栏数据经 defineExpose 上浮） ──
 provide(ConversationSelectionKey, createConversationSelectionStore());
@@ -268,10 +263,10 @@ function handleToggleWorkspaceFocus(): void {
 }
 
 async function handleSelectConversation(id: string) {
-  closeOverlaySidebar();
   const summary = conversations.value.find((item) => String(item.id) === id);
   if (!summary) return;
   await aiRef.value?.selectConversation(summary);
+  closeOverlaySidebar();
 }
 
 /**
@@ -320,7 +315,7 @@ function handleNewConversation() {
   aiRef.value?.startNewConversation('chat');
 }
 
-// ── 用户 / 账户入口（侧栏底部菜单，§9） ──
+// ── 用户 / 账户入口（顶部账户菜单，§9） ──
 const authStore = useAuthenticationStore();
 const accountStore = useAccountStore();
 const { isAuthenticated } = storeToRefs(authStore);
@@ -491,10 +486,6 @@ watch(layout, (next, previous) => {
 watch([showDockedSidebar, sidebarWidth, sidebarCollapsed], () => {
   // 触发一次布局派生，便于 focus 自动恢复规则与宽度消费保持一致
   onViewportGeometryChange();
-});
-
-watch(sidebarPresentation, (presentation) => {
-  if (presentation === 'docked') closeOverlaySidebar();
 });
 
 watch(rightPanelOpen, (open) => {
@@ -726,8 +717,7 @@ keyboardDisposers.push(
   keyboard.register('layout.panel', () => sync.togglePanel()),
   keyboard.register('conversation.new', handleNewConversation),
   keyboard.register('conversation.search', async () => {
-    if (sidebarPresentation.value === 'overlay') overlaySidebarOpen.value = true;
-    else store.sidebarCollapsed = false;
+    overlaySidebarOpen.value = true;
     await nextTick();
     const sidebars = [
       ...document.querySelectorAll<HTMLElement>('[data-testid="conversation-sidebar"]'),
@@ -815,6 +805,38 @@ onBeforeUnmount(() => {
     >
       <template #status-actions>
         <DesktopUpdateShellIndicator @open-updates="openUpdateSettings" />
+        <SyncStatusIndicator
+          :cloud-account-bound="syncIndicatorVisible"
+          :cloud-state="desktopAccess?.cloudState"
+          :avatar-pending="cloudSyncPending"
+          :avatar-aligned-at="cloudAlignedAt"
+          @request-avatar-refresh="() => void refreshAccountAvatar()"
+          @dismiss-avatar-alignment="dismissCloudAlignment"
+        />
+        <button
+          class="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted"
+          :aria-label="t('shell.account.settings')"
+          :title="t('shell.account.settings')"
+          data-testid="shell-open-settings"
+          @click="openSettings()"
+        >
+          <Settings class="h-4 w-4" />
+        </button>
+        <ShellAccountMenu
+          :is-desktop="isDesktop"
+          :profiles="desktopProfiles"
+          :active-profile-id="desktopAccess?.profile?.profileId"
+          :user-name="userName"
+          :account-email="accountEmail"
+          :identity-kind="shellIdentityKind"
+          :cloud-connected="shellCloudConnected"
+          :cloud-state="desktopAccess?.cloudState"
+          @open-cloud-connection="openCloudConnection"
+          @add-account="addMenuAccount"
+          @switch-profile="switchProfile"
+          @refresh-profiles="refreshProfiles"
+          @logout="() => void handleLogout()"
+        />
       </template>
       <template #capsule-preview-goal="{ closePreview }">
         <GoalCapsulePreview @select="openHeaderGoalPreview(closePreview, $event)" />
@@ -846,86 +868,6 @@ onBeforeUnmount(() => {
       :style="workspaceChromeStyle"
       data-testid="shell-workspace-stage"
     >
-      <!-- 宽屏会话侧栏：docked/persistent，参与 workspace geometry。 -->
-      <Transition name="shell-sidebar">
-        <div
-          v-if="showDockedSidebar"
-          class="relative shrink-0"
-          :class="isSidebarResizing ? 'transition-none' : ''"
-          :style="{ width: effectiveSidebarWidth + 'px' }"
-          data-sidebar-presentation="docked"
-          :data-conversation-projection="aiRef?.conversationProjectionLive ? 'live' : 'calibrating'"
-          data-testid="shell-sidebar-pane-host"
-        >
-          <div
-            class="workspace-sidebar-shell h-full w-full overflow-hidden"
-            data-testid="shell-sidebar-pane"
-          >
-            <ConversationSidebar
-              v-if="aiControlsAvailable"
-              class="h-full w-full"
-              :groups="conversationGroups"
-              :archived-conversations="archivedConversations"
-              :archive-page="aiRef?.archivePage"
-              :archive-has-more="aiRef?.archiveHasMore"
-              @restore-conversation="handleRestoreConversation"
-              @change-archive-page="handleChangeArchivePage"
-              @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-              @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-              :title-busy="aiRef?.titleBusy"
-              :bulk-action="handleBulkConversationAction"
-              @archive-conversation="handleArchiveConversation"
-              @refresh-conversations="aiRef?.loadConversationList()"
-              :conversation-statuses="conversationStatuses"
-              :profiles="desktopProfiles"
-              :active-profile-id="desktopAccess?.profile?.profileId"
-              :active-conversation-id="activeConversationId"
-              :user-name="userName"
-              :account-email="accountEmail"
-              :identity-kind="shellIdentityKind"
-              :cloud-connected="shellCloudConnected"
-              :cloud-state="desktopAccess?.cloudState"
-              :loading="Boolean(aiRef?.conversationListLoading)"
-              :is-desktop="isDesktop"
-              @new-conversation="handleNewConversation"
-              @select-conversation="handleSelectConversation"
-              @delete-conversation="handleDeleteConversation"
-              @open-settings="openSettings"
-              @open-cloud-connection="openCloudConnection"
-              @add-account="addMenuAccount"
-              @switch-profile="switchProfile"
-              @refresh-profiles="refreshProfiles"
-              @logout="() => void handleLogout()"
-            >
-              <template #footer-actions>
-                <SyncStatusIndicator
-                  :cloud-account-bound="syncIndicatorVisible"
-                  :cloud-state="desktopAccess?.cloudState"
-                  :avatar-pending="cloudSyncPending"
-                  :avatar-aligned-at="cloudAlignedAt"
-                  @request-avatar-refresh="() => void refreshAccountAvatar()"
-                  @dismiss-avatar-alignment="dismissCloudAlignment"
-                />
-              </template>
-            </ConversationSidebar>
-          </div>
-
-          <div
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            :aria-label="t('shell.conversation.resize')"
-            :aria-valuemin="SIDEBAR_HARD_MIN"
-            :aria-valuenow="Math.round(effectiveSidebarWidth)"
-            class="workspace-resizer workspace-resizer--right"
-            data-testid="conversation-sidebar-resizer"
-            @mousedown="startSidebarResize"
-            @keydown.left.prevent="resizeSidebarBy(-24)"
-            @keydown.right.prevent="resizeSidebarBy(24)"
-          />
-        </div>
-      </Transition>
-
       <!-- 中央区：AI 常驻层 + 业务面板。
            三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局隐藏
            整个对话列，composer 随对话页一起离开（Issue #951）。 -->
@@ -946,7 +888,25 @@ onBeforeUnmount(() => {
             class="min-h-0 w-full flex-1"
             hide-conversation-sidebar
             :composer-visible="shellState !== 'focus'"
-          />
+          >
+            <template #header-start>
+              <button
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                :aria-label="t('shell.conversation.navigation')"
+                data-testid="shell-sidebar-toggle"
+                @click="handleShellSidebarToggle"
+              >
+                <PanelLeft class="h-4 w-4" />
+              </button>
+              <button
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
+                @click="handleNewConversation"
+              >
+                <Plus class="h-4 w-4" />
+              </button>
+            </template>
+          </AIChatView>
         </div>
 
         <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
@@ -1107,36 +1067,14 @@ onBeforeUnmount(() => {
             @archive-conversation="handleArchiveConversation"
             @refresh-conversations="aiRef?.loadConversationList()"
             :conversation-statuses="conversationStatuses"
-            :profiles="desktopProfiles"
             :active-profile-id="desktopAccess?.profile?.profileId"
             :active-conversation-id="activeConversationId"
-            :user-name="userName"
-            :account-email="accountEmail"
-            :identity-kind="shellIdentityKind"
-            :cloud-connected="shellCloudConnected"
-            :cloud-state="desktopAccess?.cloudState"
             :loading="Boolean(aiRef?.conversationListLoading)"
             :is-desktop="isDesktop"
             @new-conversation="handleNewConversation"
             @select-conversation="handleSelectConversation"
             @delete-conversation="handleDeleteConversation"
-            @open-settings="openSettings"
-            @open-cloud-connection="openCloudConnection"
-            @add-account="addMenuAccount"
-            @switch-profile="switchProfile"
-            @refresh-profiles="refreshProfiles"
-            @logout="() => void handleLogout()"
           >
-            <template #footer-actions>
-              <SyncStatusIndicator
-                :cloud-account-bound="syncIndicatorVisible"
-                :cloud-state="desktopAccess?.cloudState"
-                :avatar-pending="cloudSyncPending"
-                :avatar-aligned-at="cloudAlignedAt"
-                @request-avatar-refresh="() => void refreshAccountAvatar()"
-                @dismiss-avatar-alignment="dismissCloudAlignment"
-              />
-            </template>
           </ConversationSidebar>
         </div>
       </SheetContent>
