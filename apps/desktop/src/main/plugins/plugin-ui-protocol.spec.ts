@@ -14,6 +14,7 @@ import {
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { MarkdownContextService, type PlatformContextService } from '@memoflow/ai';
 import { PluginInstaller } from './plugin-installer';
+import { parsePluginUiUrl } from './plugin-ui-protocol';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry } from './plugin-tool-registry';
 import { composePlugins } from '../runtime/compose-plugins';
@@ -197,7 +198,16 @@ describe('plugin UI sandbox: verified resource protocol', () => {
     roots.push(runtime.root);
     const descriptor = runtime.composed.ui.openSession('demo.body');
 
-    expect(descriptor.url).toBe('memoflow-plugin://demo.body/1.0.0/ui/index.html');
+    expect(descriptor.url).toBe(
+      `memoflow-plugin://demo.body/1.0.0/ui/index.html?session=${descriptor.session}`,
+    );
+    // The session id rides in the URL: the sandboxed frame has no other
+    // channel to learn it before its first envelope.
+    expect(new URL(descriptor.url).searchParams.get('session')).toBe(descriptor.session);
+    // The query never participates in file resolution: same id/version/segments.
+    expect(parsePluginUiUrl(descriptor.url)).toEqual(
+      parsePluginUiUrl('memoflow-plugin://demo.body/1.0.0/ui/index.html'),
+    );
     const entry = await runtime.composed.ui.resources({ url: descriptor.url, method: 'GET' });
     expect(entry.status).toBe(200);
     expect(entry.body?.toString()).toContain('./app.js');
@@ -347,6 +357,46 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     expect(frameWindow).toBeTruthy();
     expect(descriptor.session).toBe(session.session);
+  });
+
+  it('delivers the session id via the entry URL so initialize can complete', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { descriptor, message } = await frameSession(runtime);
+    // Without the session in the URL the sandboxed frame cannot build a valid
+    // envelope: any guessed nonce is rejected with BRIDGE_BAD_NONCE.
+    const guessed = await message({
+      protocol: PLUGIN_UI_PROTOCOL_VERSION,
+      session: 'x'.repeat(32),
+      id: 'init-guessed',
+      method: 'initialize',
+      params: {},
+    });
+    expect(guessed).toMatchObject({
+      action: 'reply',
+      response: { ok: false, error: { code: 'BRIDGE_BAD_NONCE' } },
+    });
+    // The frame reads its session from the URL it was loaded with.
+    const delivered = new URL(descriptor.url).searchParams.get('session');
+    expect(delivered).toBe(descriptor.session);
+    const init = await message({
+      protocol: PLUGIN_UI_PROTOCOL_VERSION,
+      session: delivered,
+      id: 'init-from-url',
+      method: 'initialize',
+      params: {},
+    });
+    expect(init).toMatchObject({
+      action: 'reply',
+      response: {
+        ok: true,
+        result: {
+          protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
+          plugin: { id: 'demo.body', version: '1.0.0' },
+          theme: { mode: 'light' },
+        },
+      },
+    });
   });
 
   it('routes callTool through the capability proxy and matches the owner port result', async () => {
