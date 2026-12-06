@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createClient, type Client } from '@libsql/client';
 import { chunkMarkdown } from '../application/chunker';
+import { ContextServiceError } from '../application/platform-context-service';
 import type {
   ContextChunk,
   ContextDocument,
@@ -43,7 +44,7 @@ export class MarkdownContextService implements PlatformContextService {
   }
   private async initialize() {
     for (let path = this.root; ; path = dirname(path)) {
-      if ((await fs.lstat(path)).isSymbolicLink()) throw new Error('INVALID_PATH');
+      if ((await fs.lstat(path)).isSymbolicLink()) throw new ContextServiceError('INVALID_PATH');
       if (dirname(path) === path) break;
     }
     this.lockDb = createClient({ url: 'file:' + join(this.root, '.context-lock.db') });
@@ -66,7 +67,7 @@ export class MarkdownContextService implements PlatformContextService {
       try {
         transaction = await this.lockDb.transaction('write');
       } catch (error) {
-        if (String(error).includes('SQLITE_BUSY')) throw new Error('CONFLICT');
+        if (String(error).includes('SQLITE_BUSY')) throw new ContextServiceError('CONFLICT');
         throw error;
       }
       try {
@@ -82,13 +83,14 @@ export class MarkdownContextService implements PlatformContextService {
   }
   private async safe(path: string) {
     if (!/^[^/]+\/(daily|digest)\/[^/]+\.md$/.test(path) || path.split('/').some((p) => !valid(p)))
-      throw new Error('INVALID_PATH');
+      throw new ContextServiceError('INVALID_PATH');
     let current = this.root;
-    if ((await fs.lstat(current)).isSymbolicLink()) throw new Error('INVALID_PATH');
+    if ((await fs.lstat(current)).isSymbolicLink()) throw new ContextServiceError('INVALID_PATH');
     for (const part of path.split('/')) {
       current = join(current, part);
       try {
-        if ((await fs.lstat(current)).isSymbolicLink()) throw new Error('INVALID_PATH');
+        if ((await fs.lstat(current)).isSymbolicLink())
+          throw new ContextServiceError('INVALID_PATH');
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
       }
@@ -100,7 +102,7 @@ export class MarkdownContextService implements PlatformContextService {
       ![d.datasetId, d.objectType, d.objectId].every(valid) ||
       !['daily', 'digest'].includes(d.layer)
     )
-      throw new Error('INVALID_PATH');
+      throw new ContextServiceError('INVALID_PATH');
     return `${d.datasetId}/${d.layer}/${hash(JSON.stringify([d.objectType, d.objectId]))}.md`;
   }
   private encode(d: ContextDocument) {
@@ -133,7 +135,7 @@ export class MarkdownContextService implements PlatformContextService {
   private async files(dir = this.root, prefix = ''): Promise<string[]> {
     const result: string[] = [];
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) throw new Error('INVALID_PATH');
+      if (entry.isSymbolicLink()) throw new ContextServiceError('INVALID_PATH');
       const path = prefix + entry.name;
       if (entry.isDirectory())
         result.push(...(await this.files(join(dir, entry.name), path + '/')));
@@ -202,12 +204,13 @@ export class MarkdownContextService implements PlatformContextService {
       const path = this.path(input.document),
         file = await this.safe(path);
       const old = await this.read(path);
-      if ((old?.d.revision ?? null) !== input.expectedRevision) throw new Error('CONFLICT');
+      if ((old?.d.revision ?? null) !== input.expectedRevision)
+        throw new ContextServiceError('CONFLICT');
       if (
         input.expectedMtime !== undefined &&
         (!old || (await fs.stat(file)).mtimeMs !== input.expectedMtime)
       )
-        throw new Error('CONFLICT');
+        throw new ContextServiceError('CONFLICT');
       const source = this.encode({
         ...input.document,
         revision: hash(JSON.stringify(input.document)),
@@ -229,14 +232,14 @@ export class MarkdownContextService implements PlatformContextService {
     await this.ready;
     const item = await this.read(path);
     if (!item || chunk.path !== path || item.d.revision !== chunk.revision)
-      throw new Error('CONFLICT');
+      throw new ContextServiceError('CONFLICT');
     const actual = chunkMarkdown(path, item.source, item.d.revision).find(
       (c) =>
         c.lineStart === chunk.lineStart &&
         c.lineEnd === chunk.lineEnd &&
         c.content === chunk.content,
     );
-    if (!actual) throw new Error('CONFLICT');
+    if (!actual) throw new ContextServiceError('CONFLICT');
     const lines = item.source.split('\n');
     lines.splice(chunk.lineStart - 1, chunk.lineEnd - chunk.lineStart + 1, content);
     const body = lines.join('\n').replace(/^---\n[^\n]+\n---\n/, '');
@@ -246,7 +249,7 @@ export class MarkdownContextService implements PlatformContextService {
     await this.ready;
     return this.serial(async () => {
       const item = await this.read(path);
-      if (item?.d.revision !== expectedRevision) throw new Error('CONFLICT');
+      if (item?.d.revision !== expectedRevision) throw new ContextServiceError('CONFLICT');
       await fs.unlink(await this.safe(path));
       await this.removeDocument(path, item.d.datasetId);
     });

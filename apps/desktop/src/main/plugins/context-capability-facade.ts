@@ -1,3 +1,4 @@
+import { ContextServiceError } from '@memoflow/ai';
 import type {
   ContextDocument,
   ContextFilter,
@@ -110,10 +111,12 @@ export function createContextCapabilityFacade(
           expectedRevision: input.revision,
         });
       } catch (error) {
-        if (error instanceof Error && error.message === 'CONFLICT')
-          throw new BusinessCapabilityError('CONFLICT', 'Context revision is stale');
-        if (error instanceof Error && error.message === 'INVALID_PATH')
-          throw new BusinessCapabilityError('INVALID_INPUT', 'Context path is invalid');
+        if (error instanceof ContextServiceError) {
+          if (error.code === 'CONFLICT')
+            throw new BusinessCapabilityError('CONFLICT', 'Context revision is stale');
+          if (error.code === 'INVALID_PATH')
+            throw new BusinessCapabilityError('INVALID_INPUT', 'Context path is invalid');
+        }
         throw new BusinessCapabilityError('INTERNAL', 'Context write failed');
       }
     },
