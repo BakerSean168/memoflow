@@ -5,7 +5,7 @@ import { installAccountUiHost } from '../../di/account-ui-host';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { createMemoryHistory, createRouter, useRoute } from 'vue-router';
 import { defineComponent, h, inject, nextTick, onMounted, reactive, ref } from 'vue';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ACCOUNT_SERVICE_KEY, DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
@@ -14,7 +14,8 @@ import { ok } from '@memoflow/transport-contracts/result';
 import type { DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
 import AppShell from './AppShell.vue';
 import BusinessPanel from './BusinessPanel.vue';
-import { useAppShellStore } from './useAppShellStore';
+import { MAX_BUSINESS_TABS, MODULE_TITLE_KEYS, useAppShellStore } from './useAppShellStore';
+import { useTabObjectTitle } from './useTabTitle';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import { installNotificationUiHost } from '../../di/notification-ui-host';
@@ -272,6 +273,18 @@ const GoalRouteProbe = defineComponent({
   },
 });
 
+const objectTitles = new Map<string, ReturnType<typeof ref<string | null>>>();
+const GoalObjectProbe = defineComponent({
+  name: 'GoalObjectProbe',
+  setup() {
+    const id = String(useRoute().params.id);
+    const title = ref<string | null>(null);
+    objectTitles.set(id, title);
+    useTabObjectTitle(title);
+    return () => h('input', { 'data-testid': 'goal-object-draft', 'data-goal-id': id });
+  },
+});
+
 const i18n = createI18n({
   legacy: false,
   locale: 'en-US',
@@ -375,6 +388,7 @@ async function mountShell(
     routes: [
       { path: '/', component: { template: '<div />' } },
       { path: '/goals', component: GoalRouteProbe },
+      { path: '/goals/:id', component: GoalObjectProbe },
       {
         path: '/settings',
         // No named `settings` view: the route is only a dialog deep link now.
@@ -418,8 +432,54 @@ describe('AppShell right-panel integration', () => {
       value: 1280,
     });
     goalRouteMountCount = 0;
+    objectTitles.clear();
     activeChatConversationId.value = null;
     requestComposerFocus.mockClear();
+  });
+
+  it('keeps thirteen object tabs, scopes late titles, and preserves each draft on return', async () => {
+    const { wrapper, router, store } = await mountShell('/goals/0');
+    const initialDraft = wrapper.get<HTMLInputElement>('[data-testid="goal-object-draft"]');
+    await initialDraft.setValue('draft 0');
+    expect(store.activeTab?.titleKey).toBe(MODULE_TITLE_KEYS.goal);
+    const titles = ['获取机动车驾驶证', ...Array.from({ length: 12 }, (_, i) => `Goal ${i + 1}`)];
+    for (let i = 1; i < titles.length; i++) {
+      const route = `/goals/${i}`;
+      expect(
+        store.openTab({
+          module: 'goal',
+          route,
+          title: 'Goals',
+          titleKey: MODULE_TITLE_KEYS.goal,
+          intent: 'deeplink',
+        }).evictionCandidateId,
+      ).toBeNull();
+      await router.push(route);
+      await flushPromises();
+      await wrapper.get('[data-testid="goal-object-draft"]').setValue(`draft ${i}`);
+      objectTitles.get(String(i))!.value = titles[i]!;
+      await nextTick();
+      expect(store.activeTab?.title).toBe(titles[i]);
+    }
+    expect(MAX_BUSINESS_TABS).toBe(30);
+    expect(store.tabs).toHaveLength(13);
+    objectTitles.get('0')!.value = titles[0]!;
+    await nextTick();
+    expect(store.activeTab?.title).toBe(titles[12]);
+    for (let i = 0; i < titles.length; i++) {
+      await router.push(`/goals/${i}`);
+      await flushPromises();
+      const input = wrapper.get<HTMLInputElement>('[data-testid="goal-object-draft"]');
+      expect(input.element.value).toBe(`draft ${i}`);
+      expect(store.activeTab?.title).toBe(titles[i]);
+    }
+    objectTitles.get('12')!.value = 'Renamed goal';
+    await nextTick();
+    expect(store.activeTab?.title).toBe('Renamed goal');
+    await router.push('/goals');
+    await flushPromises();
+    expect(store.activeTab?.titleKey).toBe(MODULE_TITLE_KEYS.goal);
+    wrapper.unmount();
   });
 
   it('keeps one visible Web unavailable status mounted across repeated viewport focus changes', async () => {

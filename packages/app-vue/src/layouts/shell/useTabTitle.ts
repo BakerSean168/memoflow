@@ -1,4 +1,13 @@
-import { watch, type Ref } from 'vue';
+import {
+  computed,
+  inject,
+  onActivated,
+  onDeactivated,
+  watch,
+  type InjectionKey,
+  type Ref,
+} from 'vue';
+import { useRoute } from 'vue-router';
 import { getActivePinia } from 'pinia';
 import { useAppShellStore, type BusinessTab } from './useAppShellStore';
 
@@ -15,20 +24,29 @@ export function resolveTabTitle(
   return tab.titleKey ? translate(tab.titleKey) : tab.title;
 }
 
-/**
- * 把详情视图加载到的对象标题上报为当前激活 Tab 的标题（Phase 1）。
- *
- * 标题格式由视图拼装为「模块名 · 对象标题」（如 "Goals · 提升英语"）；
- * 列表路由的 Tab 保持模块名不变。对象未加载（title 为 null/undefined）时
- * 不改写 Tab 标题，避免覆盖模块名。
- */
+export const BusinessTabIdKey: InjectionKey<string> = Symbol('BusinessTabId');
+
+/** Treat the host tab's ID and route as the title's owner, never another active tab. */
 export function useTabObjectTitle(title: Ref<string | null | undefined>): void {
-  const store = getActivePinia() ? useAppShellStore() : null;
-  watch(
-    title,
-    (value) => {
-      if (store && value) store.setActiveTabTitle(value);
-    },
-    { immediate: true },
-  );
+  const ownerId = inject(BusinessTabIdKey, null);
+  if (!ownerId || !getActivePinia()) return;
+  const store = useAppShellStore();
+  const route = useRoute();
+  const ownedRoute = computed(() => store.tabs.find((tab) => tab.id === ownerId)?.route);
+  let active = true;
+  const publish = () => {
+    if (active && store.activeTabId === ownerId && ownedRoute.value === route.fullPath) {
+      store.setTabTitle(ownerId, title.value ?? null);
+    }
+  };
+  watch([title, ownedRoute, () => route.fullPath, () => store.activeTabId], publish, {
+    immediate: true,
+  });
+  onActivated(() => {
+    active = true;
+    publish();
+  });
+  onDeactivated(() => {
+    active = false;
+  });
 }

@@ -538,6 +538,15 @@ usePanelSurfaceStatus(
 const routineSubmitError = ref('');
 const profileSubmitError = ref('');
 const editingRoutine = ref<RoutineDefinitionDto | null>(null);
+routineUiHost.useTabObjectTitle(
+  computed(() => {
+    if (!routineDialogOpen.value || !editingRoutine.value) return null;
+    return (
+      snapshot.value.definitions.find((item) => item.id === editingRoutine.value?.id)?.name ??
+      editingRoutine.value.name
+    );
+  }),
+);
 const routinePreset = ref<RoutineEditorPreset | null>(null);
 const profileDialogOpen = ref(false);
 const editingProfile = ref<RoutineProfileDto | null>(null);

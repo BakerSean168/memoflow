@@ -78,6 +78,7 @@ beforeEach(() => {
           keyResultId: kr.id,
           status: 'Active',
           outcome: 'None',
+          dueAt: null,
           hasContribution: true,
         },
       ],

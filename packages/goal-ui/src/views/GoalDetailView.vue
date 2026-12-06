@@ -363,13 +363,39 @@
                     <span class="truncate">{{ task.name }}</span>
                   </Badge>
                 </button>
-                <Badge
-                  v-if="taskCount > taskPreviewItems.length"
-                  variant="secondary"
-                  class="h-7 rounded-full px-2 font-normal"
+                <LinkedCollectionExpander
+                  :key="goalId"
+                  :title="t('goal.list.tasks')"
+                  :total="taskCount"
+                  :load="loadLinkedTasks"
+                  :item-key="(task) => task.taskPlanId"
+                  data-testid="goal-linked-tasks"
                 >
-                  +{{ taskCount - taskPreviewItems.length }}
-                </Badge>
+                  <template #row="{ item: task, close }">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      class="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 text-left"
+                      @click="
+                        close();
+                        openTask(task.taskPlanId);
+                      "
+                    >
+                      <Badge variant="outline" class="shrink-0 font-normal">
+                        {{ taskStateLabel(task) }}
+                      </Badge>
+                      <span class="min-w-0 flex-1 truncate" :title="task.name">{{
+                        task.name
+                      }}</span>
+                      <time
+                        v-if="task.dueAt != null"
+                        class="shrink-0 text-xs text-muted-foreground"
+                        :datetime="new Date(task.dueAt).toISOString()"
+                        >{{ formatProductDateTime(task.dueAt) }}</time
+                      >
+                    </Button>
+                  </template>
+                </LinkedCollectionExpander>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -392,8 +418,10 @@
                   <button
                     v-if="note.state === 'Resolved'"
                     type="button"
-                    class="max-w-56"
-                    @click="openKnowledge(note.documentId)"
+                    class="max-w-56 disabled:cursor-default disabled:opacity-60"
+                    :disabled="!openLocalVaultNote"
+                    data-testid="goal-knowledge-note"
+                    @click="openKnowledge(note.relativePath)"
                   >
                     <Badge
                       variant="outline"
@@ -414,13 +442,44 @@
                     <span class="ml-1 shrink-0">{{ t('goal.detail.knowledgeMissing') }}</span>
                   </Badge>
                 </template>
-                <Badge
-                  v-if="knowledgeCount > knowledgePreviewItems.length"
-                  variant="secondary"
-                  class="h-7 rounded-full px-2 font-normal"
+                <LinkedCollectionExpander
+                  :key="goalId"
+                  :title="t('goal.list.knowledge')"
+                  :total="knowledgeCount"
+                  :load="loadLinkedKnowledge"
+                  :item-key="(note) => note.relationId"
+                  data-testid="goal-linked-knowledge"
                 >
-                  +{{ knowledgeCount - knowledgePreviewItems.length }}
-                </Badge>
+                  <template #row="{ item: note }">
+                    <Button
+                      v-if="note.state === 'Resolved'"
+                      type="button"
+                      variant="ghost"
+                      class="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 text-left"
+                      :disabled="!openLocalVaultNote"
+                      @click="openKnowledge(note.relativePath)"
+                    >
+                      <span class="min-w-0 flex-1 truncate" :title="note.title">{{
+                        note.title
+                      }}</span>
+                      <time
+                        class="shrink-0 text-xs text-muted-foreground"
+                        :datetime="new Date(note.updatedAt).toISOString()"
+                        >{{ formatProductDateTime(note.updatedAt) }}</time
+                      >
+                    </Button>
+                    <div v-else class="flex items-center gap-2 px-2 py-1">
+                      <Badge
+                        variant="outline"
+                        class="max-w-full rounded-full border-dashed border-[hsl(var(--border-subtle))] px-2 font-normal text-muted-foreground"
+                        :title="`${note.documentId} · ${t('goal.detail.knowledgeMissingReason')}`"
+                      >
+                        <span class="truncate line-through">{{ note.documentId }}</span>
+                        <span class="ml-1 shrink-0">{{ t('goal.detail.knowledgeMissing') }}</span>
+                      </Badge>
+                    </div>
+                  </template>
+                </LinkedCollectionExpander>
                 <DropdownMenu>
                   <DropdownMenuTrigger as-child>
                     <Button
@@ -755,6 +814,7 @@ import {
   type NavigationGuard,
 } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { toast } from 'vue-sonner';
 import {
   ArrowLeft,
   BellRing,
@@ -803,6 +863,8 @@ import {
   type UpdateKeyResultReq,
   type UpdateGoalReq,
 } from '@memoflow/goal-contracts';
+import type { GoalWorkspaceTaskPage } from '@memoflow/goal-workspace-contracts';
+import type { Result } from '@memoflow/transport-contracts/result';
 import { presentErrorMessage } from '@memoflow/http-client';
 import { addYmdDays } from '@memoflow/time';
 
@@ -814,6 +876,7 @@ import GoalKeyResultDirectControls from '../components/GoalKeyResultDirectContro
 import KeyResultDialog from '../components/dialogs/KeyResultDialog.vue';
 import GoalRecordDialog from '../components/dialogs/GoalRecordDialog.vue';
 import { useGoal } from '../composables/useGoal';
+import LinkedCollectionExpander from '../components/LinkedCollectionExpander.vue';
 import GoalKnowledgeMenuItems from '../components/GoalKnowledgeMenuItems.vue';
 import GoalReminderMenuItems from '../components/GoalReminderMenuItems.vue';
 import GoalStatusPicker from '../components/GoalStatusPicker.vue';
@@ -830,6 +893,7 @@ const route = useRoute();
 const router = useRouter();
 const { t, locale } = useI18n();
 const service = useStrictInject(GOAL_SERVICE_KEY, 'GoalService');
+const openLocalVaultNote = goalUiHost.useOpenLocalVaultNote();
 const goalId = computed(() => String(route.params.id ?? route.params.goalId ?? ''));
 const inspectedKrId = computed(() => String(route.params.keyResultId ?? ''));
 const reviewCreateOpen = computed(() => route.name === 'goal-review-create');
@@ -865,6 +929,12 @@ const workspaceErrorKey = computed(() =>
       : 'goal.inspect.goalLoadFailed',
 );
 const goal = computed(() => workspace.value?.goal ?? null);
+goalUiHost.useTabObjectTitle(
+  computed(() => {
+    const current = goal.value;
+    return current && String(current.id) === goalId.value ? current.name : null;
+  }),
+);
 const keyResults = computed(() => goal.value?.keyResults ?? []);
 const krDialog = ref<InstanceType<typeof KeyResultDialog> | null>(null);
 const recordDialog = ref<InstanceType<typeof GoalRecordDialog> | null>(null);
@@ -984,6 +1054,7 @@ const knowledgePreviewItems = computed(() =>
         state: item.state,
         // Union narrowing stays here so the template only reads plain fields.
         title: item.state === 'Resolved' ? item.title : null,
+        relativePath: item.state === 'Resolved' ? item.relativePath : null,
       }))
     : [],
 );
@@ -992,6 +1063,42 @@ const linkedKnowledgeDocumentIds = computed(() =>
     ? workspace.value.knowledgeContext.preview.map((item) => item.documentId)
     : [],
 );
+
+const linkedPageSize = 100;
+
+async function loadLinkedItems<T>(
+  read: (request: {
+    limit: number;
+    offset: number;
+  }) => Promise<Result<{ items: T[]; total: number }>>,
+): Promise<T[]> {
+  const items: T[] = [];
+  do {
+    const page = await read({ limit: linkedPageSize, offset: items.length });
+    if (!page.ok) throw new Error(page.error.message);
+    items.push(...page.data.items);
+    if (items.length >= page.data.total) return items;
+    if (!page.data.items.length) throw new Error('Linked collection pagination did not advance');
+  } while (true);
+}
+
+function loadLinkedTasks() {
+  const id = goalId.value;
+  return loadLinkedItems((page) => service.getGoalWorkspaceTasks(id, page));
+}
+
+function loadLinkedKnowledge() {
+  const id = goalId.value;
+  return loadLinkedItems((page) => service.getGoalWorkspaceKnowledge(id, page));
+}
+
+function taskStateLabel(task: GoalWorkspaceTaskPage['items'][number]): string {
+  return t(
+    task.outcome === 'Open'
+      ? `task.templateCard.status${task.status}`
+      : `task.templateCard.outcome${task.outcome}`,
+  );
+}
 
 const reviewDetail = ref<GoalReviewClientDTO | null>(null);
 const reviewDetailLoading = ref(false);
@@ -1528,14 +1635,14 @@ async function handleKnowledgeChanged(): Promise<void> {
   await refresh();
 }
 
-function openKnowledge(documentId?: string): void {
-  void router.push({
-    path: '/repository',
-    query: {
-      ...(documentId ? { note: documentId } : {}),
-      goalId: goalId.value,
-    },
-  });
+async function openKnowledge(relativePath: string | null): Promise<void> {
+  if (!openLocalVaultNote || !relativePath) return;
+  try {
+    if (await openLocalVaultNote(relativePath)) return;
+  } catch {
+    // Both a failed command and a failed transport get the same short feedback.
+  }
+  toast.error(t('setting.knowledgeRepository.sync.openInObsidianFailed'));
 }
 
 function openReviewCreate(): void {

@@ -1,3 +1,5 @@
+import type { TimeContext, UserTimeContextPort } from '@memoflow/time';
+import { taskTimingDueAt } from '../../../domain/value-objects/task-timing-conversion';
 import type { PrismaClient } from '@memoflow/database';
 import {
   GoalTaskBindingQueryInputSchema,
@@ -9,6 +11,7 @@ import {
   TaskGoalContextPageRequestSchema,
   TaskGoalContextPageSchema,
   TaskGoalContextSummarySchema,
+  TaskPlanScheduleSchema,
   TaskPlanOutcome,
   TaskPlanStatus,
   type TaskGoalContextPage,
@@ -22,32 +25,43 @@ const contextSelect = {
   name: true,
   status: true,
   outcome: true,
+  schedule: true,
   keyResultId: true,
   goalRecordValue: true,
   goalProgressTrigger: true,
 } as const;
 
-function toContextItem(row: {
-  id: string;
-  name: string;
-  status: string;
-  outcome: string;
-  keyResultId: string | null;
-  goalRecordValue: number | null;
-  goalProgressTrigger: string | null;
-}) {
+function toContextItem(
+  row: {
+    id: string;
+    name: string;
+    status: string;
+    outcome: string;
+    schedule: unknown;
+    keyResultId: string | null;
+    goalRecordValue: number | null;
+    goalProgressTrigger: string | null;
+  },
+  time: TimeContext,
+) {
+  const schedule = TaskPlanScheduleSchema.parse(row.schedule);
   return TaskGoalContextItemSchema.parse({
     taskPlanId: row.id,
     name: row.name,
     status: row.status,
     outcome: row.outcome,
+    dueAt:
+      schedule.kind === 'OneTime' ? taskTimingDueAt(schedule.timing, schedule.date, time) : null,
     keyResultId: row.keyResultId,
     hasContribution: row.goalRecordValue != null && row.goalProgressTrigger != null,
   });
 }
 
 export class PrismaTaskBindingReadPort implements GoalDependencyReadPort, TaskGoalContextReadPort {
-  constructor(private readonly db: PrismaClient) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly time: UserTimeContextPort,
+  ) {}
 
   async checkActiveTaskBindings(input: GoalTaskBindingQueryInput): Promise<{
     hasActiveBindings: boolean;
@@ -79,14 +93,15 @@ export class PrismaTaskBindingReadPort implements GoalDependencyReadPort, TaskGo
       this.db.taskPlan.findMany({
         where,
         select: contextSelect,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: paging.limit,
         skip: paging.offset,
       }),
       this.db.taskPlan.count({ where }),
     ]);
+    const time = rows.length ? await this.time.getUserTimeContext(identityId) : null;
     return TaskGoalContextPageSchema.parse({
-      items: rows.map(toContextItem),
+      items: time ? rows.map((row) => toContextItem(row, time)) : [],
       total,
       limit: paging.limit,
       offset: paging.offset,
@@ -113,14 +128,15 @@ export class PrismaTaskBindingReadPort implements GoalDependencyReadPort, TaskGo
       this.db.taskPlan.findMany({
         where,
         select: contextSelect,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: paging.limit,
         skip: paging.offset,
       }),
       this.db.taskPlan.count({ where }),
     ]);
+    const time = rows.length ? await this.time.getUserTimeContext(identityId) : null;
     return TaskGoalContextPageSchema.parse({
-      items: rows.map(toContextItem),
+      items: time ? rows.map((row) => toContextItem(row, time)) : [],
       total,
       limit: paging.limit,
       offset: paging.offset,

@@ -22,8 +22,8 @@ describe('goal API runtime composer surface', () => {
 
   it('server.ts reuses owner read instances across Goal core, Goal Workspace and Goal Knowledge transports', () => {
     expect(server).toContain("from './runtime/compose-goal'");
-    expect(server).toContain(
-      'const taskGoalContextReadPort = new PrismaTaskBindingReadPort(prisma);',
+    expect(server).toMatch(
+      /const taskGoalContextReadPort = new PrismaTaskBindingReadPort\(\s*prisma,\s*settingApiModule\.userTimeContextPort,?\s*\)/,
     );
     expect(server).toContain('const relationRepository = new PrismaRelationRepository(prisma);');
     expect(server).toContain('const goalKnowledgeService = new GoalKnowledgeService(');

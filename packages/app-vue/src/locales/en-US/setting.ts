@@ -578,7 +578,7 @@ export default {
       conflictLocalHead: 'Local HEAD: {sha}',
       conflictRemoteHead: 'Remote HEAD: {sha}',
       openInObsidian: 'Open conflict in Obsidian',
-      openInObsidianFailed: 'Failed to open the conflict in Obsidian',
+      openInObsidianFailed: 'Failed to open in Obsidian',
       pendingTitle: 'Local commit saved; upload pending',
       pendingDescription:
         'Your Vault changes are safe in local commit {sha}. Recheck sync when GitHub is available.',

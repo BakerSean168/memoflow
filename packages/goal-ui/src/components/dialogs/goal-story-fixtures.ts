@@ -141,6 +141,7 @@ export function createStoryGoalWorkspace(goal = createStoryGoal()) {
           status: 'Active' as const,
           outcome: 'Open' as const,
           keyResultId: storyKeyResultId,
+          dueAt: null,
           hasContribution: true,
         },
         {
@@ -149,6 +150,7 @@ export function createStoryGoalWorkspace(goal = createStoryGoal()) {
           status: 'Active' as const,
           outcome: 'Open' as const,
           keyResultId: storyKeyResultId,
+          dueAt: null,
           hasContribution: false,
         },
       ],

@@ -23,7 +23,9 @@ describe('goal desktop runtime composer surface', () => {
 
   it('main.ts reuses owner read instances across Goal core, Goal Workspace and Goal Knowledge transports', () => {
     expect(main).toContain("from './runtime/compose-goal'");
-    expect(main).toContain('const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(db);');
+    expect(main).toMatch(
+      /const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort\(\s*db,\s*settingElectronModule\.userTimeContextPort,?\s*\)/,
+    );
     expect(main).toContain('const relationRepository = new PowerSyncRelationRepository(db);');
     expect(main).toContain('const goalKnowledgeService = new GoalKnowledgeService(');
     expect(main).toMatch(/taskBindingReadPort:\s*taskGoalContextReadPort/);

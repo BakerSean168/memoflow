@@ -12,6 +12,8 @@ export default {
   loading: '加载中...',
   empty: '暂无内容',
   noData: '暂无数据',
+  linkedCollectionCount: '共 {count} 个',
+  linkedCollectionLoadFailed: '无法加载关联条目。',
   success: '操作成功',
   error: '操作失败',
   warning: '警告',

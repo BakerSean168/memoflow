@@ -1,8 +1,14 @@
+import { createTimeContext } from '@memoflow/time';
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
 import type { IElectronDatabase, IElectronDatabaseQueryResult } from '@memoflow/desktop-contracts';
 import { GoalTaskBindingQueryInputSchema } from '@memoflow/reliable-messaging-contracts';
 import { PowerSyncTaskBindingReadPort } from './powersync-task-binding-read-port';
+
+const time = {
+  getUserTimeContext: async () =>
+    createTimeContext({ timeZone: 'America/New_York', weekStartsOn: 1 }),
+};
 
 function createDb(): IElectronDatabase {
   const sqlite = new Database(':memory:');
@@ -12,6 +18,7 @@ function createDb(): IElectronDatabase {
     name TEXT NOT NULL,
     status TEXT NOT NULL,
     outcome TEXT NOT NULL DEFAULT 'Open',
+    schedule TEXT NOT NULL DEFAULT '{"kind":"OneTime","date":"2026-11-02","timing":{"kind":"AllDay"}}',
     goal_id TEXT,
     key_result_id TEXT,
     goal_progress_mode TEXT,
@@ -60,7 +67,7 @@ describe('PowerSyncTaskBindingReadPort', () => {
   it('counts non-deleted Goal bindings with identity isolation, including Goal-only links', async () => {
     const db = createDb();
     await seedContext(db);
-    const port = new PowerSyncTaskBindingReadPort(db);
+    const port = new PowerSyncTaskBindingReadPort(db, time);
 
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-A', goalId: 'goal-1' }),
@@ -81,12 +88,24 @@ describe('PowerSyncTaskBindingReadPort', () => {
   it('lists Goal context with bounded pagination and never leaks another identity', async () => {
     const db = createDb();
     await seedContext(db);
-    const port = new PowerSyncTaskBindingReadPort(db);
+    const port = new PowerSyncTaskBindingReadPort(db, time);
 
+    await db.execute('UPDATE task_plans SET schedule = ? WHERE id = ?', [
+      JSON.stringify({
+        kind: 'Recurring',
+        startDate: '2026-11-02',
+        timing: { kind: 'AllDay' },
+        recurrence: { frequency: 'Daily', interval: 1, byWeekday: [], end: { kind: 'Never' } },
+      }),
+      't2',
+    ]);
     const page = await port.listTasksByGoal('id-A', 'goal-1', { limit: 2, offset: 1 });
     expect(page).toMatchObject({ total: 4, limit: 2, offset: 1 });
     expect(page.items.map((item) => item.taskPlanId)).toEqual(['t3', 't2']);
-    expect(page.items.some((item) => item.taskPlanId === 't6')).toBe(false);
+    expect(page.items.map((item) => item.dueAt)).toEqual([
+      Date.parse('2026-11-03T04:59:59.999Z'),
+      null,
+    ]);
   });
 
   it('scopes Key Result queries through the owning Goal', async () => {
@@ -98,7 +117,7 @@ describe('PowerSyncTaskBindingReadPort', () => {
          goal_record_value, goal_progress_trigger, created_at, deleted_at)
        VALUES ('t7', 'id-A', 'Same KR id, other goal', 'Active', 'Open', 'goal-2', 'kr-1', NULL, NULL, 7, NULL)`,
     );
-    const port = new PowerSyncTaskBindingReadPort(db);
+    const port = new PowerSyncTaskBindingReadPort(db, time);
 
     const page = await port.listTasksByKeyResult('id-A', 'goal-1', 'kr-1');
     expect(page.total).toBe(2);
@@ -109,7 +128,7 @@ describe('PowerSyncTaskBindingReadPort', () => {
     const db = createDb();
     await db.execute(`INSERT INTO task_plans (id, identity_id, name, status, goal_id, key_result_id, goal_progress_mode, goal_suggested_value, goal_progress_trigger, created_at)
       VALUES ('prompt', 'id-A', 'Measure temperature', 'Active', 'goal-1', 'kr-1', 'Prompt', -2, 'EachCompletion', 1)`);
-    const port = new PowerSyncTaskBindingReadPort(db);
+    const port = new PowerSyncTaskBindingReadPort(db, time);
     const page = await port.listTasksByKeyResult('id-A', 'goal-1', 'kr-1');
     expect(page.items[0]).toMatchObject({ keyResultId: 'kr-1', hasContribution: false });
     expect(await port.getTaskGoalContextSummary('id-A', 'goal-1')).toMatchObject({
@@ -122,7 +141,7 @@ describe('PowerSyncTaskBindingReadPort', () => {
   it('summarizes Goal-level and KR-level Task context without hydrating all Task aggregates', async () => {
     const db = createDb();
     await seedContext(db);
-    const port = new PowerSyncTaskBindingReadPort(db);
+    const port = new PowerSyncTaskBindingReadPort(db, time);
 
     await expect(port.getTaskGoalContextSummary('id-A', 'goal-1')).resolves.toEqual({
       total: 4,

@@ -88,6 +88,7 @@ export interface GoalUiHost extends PlatformRendererHost {
     | 'ProductInlineValidation',
     Component
   >;
+  useOpenLocalVaultNote(): ((relativePath: string) => Promise<boolean>) | undefined;
   useTransientFeedback(durationMs?: number): { visible: Ref<boolean>; show(): void; hide(): void };
   useKnowledgeNoteCollection(): {
     notes: Ref<KnowledgeCollectionCandidate[]>;
