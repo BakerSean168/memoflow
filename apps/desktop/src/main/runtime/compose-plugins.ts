@@ -23,6 +23,7 @@ import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
 import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
 import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
+import { createPluginCardService } from '../plugins/plugin-cards';
 import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
 
 export interface PluginCapabilitySources {
@@ -146,15 +147,29 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     (pluginId) => ui.notifyInvalidated(pluginId),
   );
 
+  /**
+   * Cards read manifest descriptors from the registry and live values from the
+   * plugin's declared exports; link cards stay static. The export port is the
+   * existing tool registry, so cards obey the same generation and timeout rules.
+   */
+  const cards = createPluginCardService({
+    registry: dependencies.registry,
+    exports: {
+      call: (capability, input) => dependencies.tools.invokeRead(capability, input),
+    },
+  });
+
   return {
     module: createPluginElectronModule(supervisor, {
       runtime: ui,
       ports: dependencies.pluginUi?.ports,
+      cards,
     }),
     supervisor,
     installer,
     catalog,
     createCapabilityProxy,
     ui,
+    cards,
   };
 }
