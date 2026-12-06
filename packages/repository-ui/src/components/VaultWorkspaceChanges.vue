@@ -142,28 +142,30 @@ onScopeDispose(() => {
           : '本地工作区变更'
       "
     >
-      <template #summary>工作区变更 {{ loaded && !busy && snapshot ? rows.length : '—' }}</template>
+      <template #summary>工作区变更 {{ loaded && snapshot ? rows.length : '—' }}</template>
     </CapsulePreviewHeader>
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="error" role="alert" class="text-sm">
-        工作区变更暂不可用 <Button size="xs" @click="load">{{ t('common.retry') }}</Button>
-      </div>
-      <div v-if="failedPath" role="alert" class="text-sm">
-        打开 Obsidian 失败
-        <Button size="xs" @click="open(failedPath!)">{{ t('common.retry') }}</Button>
-      </div>
-      <div v-if="desktop && busy && !loaded" class="space-y-1" aria-label="加载中">
-        <div
-          v-for="n in 6"
-          :key="n"
-          class="h-8 animate-pulse rounded-md bg-muted motion-reduce:animate-none"
-        />
-      </div>
+      <CapsulePreviewState
+        v-if="error"
+        kind="error"
+        :layout="loaded && rows.length ? 'inline' : 'center'"
+      >
+        <span>工作区变更暂不可用</span
+        ><Button size="xs" variant="ghost" @click="load">{{ t('common.retry') }}</Button>
+      </CapsulePreviewState>
+      <CapsulePreviewState v-if="failedPath" kind="error" layout="inline">
+        <span>打开 Obsidian 失败</span
+        ><Button size="xs" variant="ghost" @click="open(failedPath!)">{{
+          t('common.retry')
+        }}</Button>
+      </CapsulePreviewState>
+      <CapsulePreviewState v-if="desktop && busy && !loaded" kind="loading" />
       <CapsulePreviewState v-else-if="state && !error" kind="info">{{ state }}</CapsulePreviewState>
       <template v-else>
-        <p v-if="!collection.complete.value" class="text-xs text-muted-foreground">
-          {{ t('repository.workspace.scanIncomplete') }}
-        </p>
+        <CapsulePreviewState v-if="busy && !error" kind="refreshing">更新中</CapsulePreviewState>
+        <CapsulePreviewState v-if="!collection.complete.value && loaded" kind="warning">{{
+          t('repository.workspace.scanIncomplete')
+        }}</CapsulePreviewState>
         <CapsulePreviewState v-if="!rows.length && !error" kind="empty"
           >工作区暂无变更</CapsulePreviewState
         >

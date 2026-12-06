@@ -2,7 +2,7 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { isTaskOccurrenceOverdue } from '../utils/task-occurrence-presentation';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, CheckCircle2, Plus, RotateCcw } from '@lucide/vue';
+import { ArrowRight, CheckCircle2, Plus } from '@lucide/vue';
 import { Button, Input, progressFillStyle, progressGlowStyle } from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import {
@@ -130,10 +130,7 @@ async function createQuickTask() {
 
 <template>
   <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
-    <CapsulePreviewHeader
-      :title="title"
-      :subtitle="`${subtitle || '今日与逾期'}${loading ? ' · 更新中' : ''}`"
-    >
+    <CapsulePreviewHeader :title="title" :subtitle="subtitle || '今日与逾期'">
       <template v-if="summary" #summary>
         <span v-if="!loading || occurrences.length"
           >逾期 {{ occurrences.filter((item) => groupIndex(item) === 0).length }} ·
@@ -205,18 +202,15 @@ async function createQuickTask() {
       v-if="loading && occurrences.length === 0"
       kind="loading"
       data-testid="task-quick-loading"
-    >
-      <div v-for="index in 5" :key="index" class="h-10 animate-pulse rounded-lg bg-muted/70" />
-    </CapsulePreviewState>
+    />
 
     <CapsulePreviewState
       v-else-if="error && !occurrences.length"
       kind="error"
       data-testid="task-quick-error"
     >
-      <p class="max-w-64 text-xs leading-4 text-muted-foreground">{{ error }}</p>
-      <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" @click="emit('retry')">
-        <RotateCcw class="mr-1.5 h-3.5 w-3.5" />
+      <p class="max-w-64">{{ error }}</p>
+      <Button type="button" variant="ghost" size="xs" @click="emit('retry')">
         {{ t('common.retry') }}
       </Button>
     </CapsulePreviewState>
@@ -231,10 +225,15 @@ async function createQuickTask() {
     </CapsulePreviewState>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5" data-testid="task-quick-list">
-      <div v-if="error || missingDetails" class="mb-3 text-xs text-destructive">
-        {{ error || '部分任务详情未加载' }}
+      <CapsulePreviewState
+        v-if="error || missingDetails"
+        :kind="error ? 'error' : 'warning'"
+        layout="inline"
+      >
+        <span>{{ error || '部分任务详情未加载' }}</span>
         <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
-      </div>
+      </CapsulePreviewState>
+      <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
       <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
         <p class="text-xs text-muted-foreground">{{ group.title }} {{ group.rows.length }}</p>
         <TaskOccurrenceCompactList

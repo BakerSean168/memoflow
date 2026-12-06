@@ -91,20 +91,18 @@ onMounted(() => {
       v-if="isLoading && items.length === 0"
       kind="loading"
       data-testid="goal-capsule-loading"
-    >
-      <div v-for="i in 3" :key="i" class="h-12 animate-pulse rounded-lg bg-muted/70" />
-    </CapsulePreviewState>
+    />
 
     <CapsulePreviewState
       v-else-if="localError && !items.length"
       kind="error"
       data-testid="goal-capsule-error"
     >
-      <p class="max-w-64 text-sm leading-4 text-muted-foreground">{{ localError }}</p>
+      <p class="max-w-64">{{ localError }}</p>
       <Button
         type="button"
-        variant="link"
-        class="h-auto p-0 text-sm font-medium text-primary"
+        variant="ghost"
+        size="xs"
         data-testid="goal-capsule-retry"
         @click="load(true)"
       >
@@ -121,9 +119,13 @@ onMounted(() => {
       暂无活跃目标
     </CapsulePreviewState>
 
-    <p v-if="localError && items.length" class="text-xs text-destructive">
-      更新失败 <Button size="xs" @click="load(true)">{{ t('common.retry') }}</Button>
-    </p>
+    <CapsulePreviewState v-if="localError && items.length" kind="error" layout="inline">
+      <span>更新失败</span
+      ><Button size="xs" variant="ghost" @click="load(true)">{{ t('common.retry') }}</Button>
+    </CapsulePreviewState>
+    <CapsulePreviewState v-else-if="isLoading && items.length" kind="refreshing"
+      >更新中</CapsulePreviewState
+    >
     <ul
       v-if="items.length"
       class="min-h-0 flex-1 space-y-1 overflow-y-auto py-1 pr-0.5"

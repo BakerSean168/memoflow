@@ -156,12 +156,7 @@ onMounted(() => {
         v-else-if="initialLoading"
         kind="loading"
         data-testid="schedule-capsule-loading"
-      >
-        <div class="h-10 animate-pulse rounded-lg bg-muted/70" />
-        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
-        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
-        <div class="h-10 animate-pulse rounded-lg bg-muted/50" />
-      </CapsulePreviewState>
+      />
 
       <CapsulePreviewState
         v-else-if="unavailable || !hasLoaded"
@@ -175,44 +170,44 @@ onMounted(() => {
       </CapsulePreviewState>
 
       <template v-else>
-        <div
+        <CapsulePreviewState
           v-if="isRefreshing"
-          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
-          role="status"
+          kind="refreshing"
+          layout="inline"
           data-testid="schedule-capsule-refreshing"
         >
           {{ t('shell.schedule.refreshing') }}
-        </div>
-        <div
+        </CapsulePreviewState>
+        <CapsulePreviewState
           v-else-if="partialFailure"
-          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
-          role="alert"
+          kind="warning"
+          layout="inline"
           data-testid="schedule-capsule-partial-error"
         >
           <span>{{ t('shell.schedule.partialSourcesFailed') }}</span>
           <Button size="xs" variant="ghost" data-testid="schedule-capsule-retry" @click="retry">
             {{ t('common.retry') }}
           </Button>
-        </div>
-        <div
+        </CapsulePreviewState>
+        <CapsulePreviewState
           v-else-if="hasReadError"
-          class="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
-          role="alert"
+          kind="error"
+          layout="inline"
           data-testid="schedule-capsule-refresh-error"
         >
           <span>{{ t('shell.schedule.refreshFailed') }}</span>
           <Button size="xs" variant="ghost" data-testid="schedule-capsule-retry" @click="retry">
             {{ t('common.retry') }}
           </Button>
-        </div>
-        <div
+        </CapsulePreviewState>
+        <CapsulePreviewState
           v-if="sourceLimitReached"
-          class="px-2 py-1 text-xs text-muted-foreground"
-          role="status"
+          kind="warning"
+          layout="inline"
           data-testid="schedule-capsule-limit"
         >
           {{ t('shell.schedule.sourceLimit') }}
-        </div>
+        </CapsulePreviewState>
 
         <CapsulePreviewState v-if="showsEmpty" kind="empty" data-testid="schedule-capsule-empty">
           {{ t('shell.schedule.emptyToday') }}

@@ -13,6 +13,7 @@ const notificationsRef = ref<NotificationClientDTO[]>([]);
 const unreadCountRef = ref(0);
 const attentionCountRef = ref(0);
 const isLoadingRef = ref(false);
+const listErrorRef = ref(false);
 const queryError = ref<{ code: string } | null>(null);
 
 const markAsRead = vi.fn().mockResolvedValue(undefined);
@@ -26,7 +27,7 @@ vi.mock('../composables/useNotificationListQuery', () => ({
     notifications: computed(() => notificationsRef.value),
     isLoading: computed(() => isLoadingRef.value),
     isFetching: ref(false),
-    isError: ref(false),
+    isError: computed(() => listErrorRef.value),
     query: { data: ref({ notifications: [] }), error: queryError },
     refetch: vi.fn(),
   }),
@@ -159,6 +160,7 @@ function mountPreview() {
 describe('NotificationCapsulePreview (V2 §6.5)', () => {
   beforeEach(() => {
     queryError.value = null;
+    listErrorRef.value = false;
     identity.value = 'u-1';
     client.clear();
     vi.spyOn(notificationUiHost, 'useServerStateIdentityScope').mockReturnValue(
@@ -171,6 +173,24 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     attentionCountRef.value = 0;
     isLoadingRef.value = false;
     vi.clearAllMocks();
+  });
+
+  it('shows refresh failure without claiming a cached empty result is a successful empty state', () => {
+    listErrorRef.value = true;
+    const wrapper = mountPreview();
+    expect(wrapper.text()).toContain('更新失败');
+    expect(wrapper.find('[data-testid="notification-capsule-empty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('retains cached notifications when refresh fails', () => {
+    listErrorRef.value = true;
+    notificationsRef.value = [createNotification()];
+    const wrapper = mountPreview();
+    expect(wrapper.text()).toContain('更新失败');
+    expect(wrapper.find('[data-testid="notification-capsule-list"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="notification-capsule-empty"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it('clears denied identity results and shows permission info', async () => {

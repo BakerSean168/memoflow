@@ -6,27 +6,28 @@
   >
     <CapsulePreviewHeader :title="t('routine.title')" subtitle="今日">
       <template #summary>
-        <span
-          >{{
-            loading && !occurrences.length
-              ? '—'
-              : `待处理 ${pendingCount} · 已载入 ${occurrences.length} 项`
-          }}{{ loading && occurrences.length ? ' · 更新中' : '' }}</span
-        >
+        <span>{{
+          loading && !occurrences.length
+            ? '—'
+            : `待处理 ${pendingCount} · 已载入 ${occurrences.length} 项`
+        }}</span>
       </template>
     </CapsulePreviewHeader>
-    <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading">
-      <div v-for="index in 4" :key="index" class="h-12 animate-pulse rounded-lg bg-muted" />
-    </CapsulePreviewState>
+    <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="error" role="alert" class="flex items-center gap-2 text-xs text-destructive">
-        {{ occurrences.length ? '更新失败' : error }}
+      <CapsulePreviewState
+        v-if="error"
+        kind="error"
+        :layout="occurrences.length ? 'inline' : 'center'"
+      >
+        <span>{{ occurrences.length ? '更新失败' : error }}</span>
         <Button size="xs" variant="ghost" @click="load(true)">{{ t('common.retry') }}</Button>
-      </div>
+      </CapsulePreviewState>
+      <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
       <CapsulePreviewState v-if="!error && !occurrences.length" kind="empty"
         >今日暂无待发生例程</CapsulePreviewState
       >
-      <p v-if="atLimit" class="text-xs text-muted-foreground">最多载入 500 项</p>
+      <CapsulePreviewState v-if="atLimit" kind="warning">最多载入 500 项</CapsulePreviewState>
       <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
         <p class="text-xs text-muted-foreground">{{ group.title }}</p>
         <div
