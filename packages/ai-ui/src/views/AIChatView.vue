@@ -93,12 +93,10 @@
           class="flex h-9 shrink-0 items-center px-4 @md/ai:px-5"
           data-testid="ai-chat-header"
         >
-          <div class="flex w-full items-center justify-between gap-3">
+          <div class="grid w-full grid-cols-[1fr_minmax(0,1fr)_1fr] items-center gap-2">
             <div class="flex min-w-0 items-center gap-2">
               <slot name="header-start" />
-              <h1 class="min-w-0 truncate text-sm font-medium text-foreground">
-                {{ currentConversationLabel }}
-              </h1>
+
               <span
                 v-if="toolMode !== 'chat'"
                 data-testid="ai-active-intent"
@@ -107,7 +105,13 @@
                 {{ currentToolLabel }}
               </span>
             </div>
-            <div class="flex items-center gap-2">
+            <h1
+              class="min-w-0 truncate text-center text-sm font-medium text-foreground"
+              data-testid="chat-conversation-heading"
+            >
+              {{ conversationHeading }}
+            </h1>
+            <div class="flex min-w-0 items-center justify-end gap-2">
               <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
               <div v-if="!hideConversationSidebar" class="flex items-center gap-1 md:hidden">
                 <Button
@@ -727,7 +731,7 @@ const {
 } = knowledgeCaptureWorkflow;
 
 const { formatExecutionOutcome } = formatters;
-const { toolMode, currentConversationLabel, currentToolLabel, exitToolMode, openSettings } = common;
+const { toolMode, conversationHeading, currentToolLabel, exitToolMode, openSettings } = common;
 
 const mobileSidebarOpen = ref(false);
 const lastOpenedGoalId = ref<string | null>(null);

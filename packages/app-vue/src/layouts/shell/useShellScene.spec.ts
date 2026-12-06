@@ -3,24 +3,20 @@ import { createPinia, setActivePinia, storeToRefs } from 'pinia';
 import { useAppShellStore } from './useAppShellStore';
 import { useShellScene } from './useShellScene';
 
-describe('two-pane conversation navigation', () => {
-  it('ignores legacy docked preferences and never reserves a third column', () => {
+describe('workspace scene', () => {
+  it('keeps the workspace modes independent of legacy sidebar preferences', () => {
     setActivePinia(createPinia());
     const store = useAppShellStore();
     store.sidebarCollapsed = false;
     store.sidebarWidth = 480;
     const refs = storeToRefs(store);
-    const scene = useShellScene({ store, ...refs });
-    for (const width of [1440, 1024, 768]) {
-      scene.effectiveViewportWidth.value = width;
-      expect(scene.sidebarPresentation.value).toBe('overlay');
-      expect(scene.showDockedSidebar.value).toBe(false);
-      expect(scene.overlaySidebarOpen.value).toBe(false);
-    }
-    scene.handleShellSidebarToggle();
-    expect(scene.overlaySidebarOpen.value).toBe(true);
-    expect(store.sidebarWidth).toBe(480);
-    scene.closeOverlaySidebar();
-    expect(scene.overlaySidebarOpen.value).toBe(false);
+    const scene = useShellScene(refs);
+    store.rightPanelOpen = false;
+    expect(scene.shellState.value).toBe('chat');
+    store.rightPanelOpen = true;
+    store.layout = 'split';
+    expect(scene.shellState.value).toBe('split');
+    store.layout = 'focus';
+    expect(scene.shellState.value).toBe('focus');
   });
 });

@@ -25,14 +25,7 @@ import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } fro
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
-import {
-  Button,
-  Dialog,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from '@memoflow/ui-vue-shadcn';
+import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import { useAppShellStore, MAX_BUSINESS_TABS } from './useAppShellStore';
 import { provideTaskNativeSurface } from './useTaskNativeSurface';
 import { provideGoalNativeSurface } from './useGoalNativeSurface';
@@ -58,7 +51,8 @@ import {
 } from './conversation-selection';
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
-import { PanelLeft, Plus, Settings } from '@lucide/vue';
+import { PanelLeft, SquarePen, Settings } from '@lucide/vue';
+import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellAccountMenu from './ShellAccountMenu.vue';
 import WindowHeader, { type WindowHeaderCapsule } from './WindowHeader.vue';
 import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
@@ -101,16 +95,7 @@ const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const store = useAppShellStore();
-const {
-  tabs,
-  activeTabId,
-  layout,
-  sidebarCollapsed,
-  sidebarWidth,
-  panelWidth,
-  rightPanelOpen,
-  panelSurface,
-} = storeToRefs(store);
+const { tabs, activeTabId, layout, panelWidth, rightPanelOpen, panelSurface } = storeToRefs(store);
 
 provide(DialogDraftScopeKey, activeTabId);
 
@@ -130,23 +115,9 @@ useNativeBusinessPanelBridge(goalNativeSurface);
 const isDesktop = typeof window !== 'undefined' && hasDesktopAuthApi(window);
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-const {
-  shellState,
-  effectiveViewportWidth,
-  workspaceChromeStyle,
-  sidebarPresentation,
-  overlaySidebarOpen,
-  showDockedSidebar,
-  headerSidebarCollapsed,
-  overlaySidebarWidth,
-  closeOverlaySidebar,
-  handleShellSidebarToggle,
-} = useShellScene({
-  store,
+const { shellState, effectiveViewportWidth, workspaceChromeStyle } = useShellScene({
   layout,
   rightPanelOpen,
-  sidebarCollapsed,
-  sidebarWidth,
 });
 const configuredModuleCapsules = inject(MODULE_CAPSULES_KEY, defaultModuleCapsules);
 
@@ -190,6 +161,17 @@ const {
 // ── AI 常驻层（单实例；会话侧栏数据经 defineExpose 上浮） ──
 provide(ConversationSelectionKey, createConversationSelectionStore());
 const aiRef = ref<InstanceType<typeof AIChatView> | null>(null);
+const overlaySidebarOpen = ref(false);
+function closeOverlaySidebar() {
+  overlaySidebarOpen.value = false;
+}
+const aiWorkspaceRef = ref<InstanceType<typeof AIWorkspacePane> | null>(null);
+async function handleShellSidebarToggle() {
+  if (shellState.value === 'focus') await sync.closePanel();
+  if (shellState.value === 'focus') return;
+  await nextTick();
+  aiWorkspaceRef.value?.toggle();
+}
 
 const conversationStatuses = computed(() => aiRef.value?.conversationStatuses ?? {});
 const conversations = computed<ConversationSummary[]>(
@@ -483,11 +465,6 @@ watch(layout, (next, previous) => {
   aiRef.value?.requestComposerFocus();
 });
 
-watch([showDockedSidebar, sidebarWidth, sidebarCollapsed], () => {
-  // 触发一次布局派生，便于 focus 自动恢复规则与宽度消费保持一致
-  onViewportGeometryChange();
-});
-
 watch(rightPanelOpen, (open) => {
   // Reopening the business panel must immediately re-apply viewport constraints.
   if (open) onViewportGeometryChange();
@@ -717,7 +694,10 @@ keyboardDisposers.push(
   keyboard.register('layout.panel', () => sync.togglePanel()),
   keyboard.register('conversation.new', handleNewConversation),
   keyboard.register('conversation.search', async () => {
-    overlaySidebarOpen.value = true;
+    if (shellState.value === 'focus') await sync.closePanel();
+    if (shellState.value === 'focus') return;
+    await nextTick();
+    aiWorkspaceRef.value?.reveal();
     await nextTick();
     const sidebars = [
       ...document.querySelectorAll<HTMLElement>('[data-testid="conversation-sidebar"]'),
@@ -764,6 +744,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
+    :class="isDesktop && !windowControls.windowControlsState.isMaximized ? 'rounded-xl' : ''"
     data-testid="app-shell"
     :data-shell-state="shellState"
   >
@@ -788,7 +769,6 @@ onBeforeUnmount(() => {
     <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
     <WindowHeader
       mode="workspace"
-      :sidebar-collapsed="headerSidebarCollapsed"
       :right-panel-open="rightPanelOpen"
       :is-desktop="isDesktop"
       :is-mac="isMac"
@@ -884,30 +864,73 @@ onBeforeUnmount(() => {
           class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
           :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
         >
-          <AIChatView
-            ref="aiRef"
-            class="min-h-0 w-full flex-1"
-            hide-conversation-sidebar
-            :composer-visible="shellState !== 'focus'"
+          <AIWorkspacePane
+            v-if="aiControlsAvailable"
+            ref="aiWorkspaceRef"
+            v-model:open="overlaySidebarOpen"
           >
-            <template #header-start>
-              <button
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                :aria-label="t('shell.conversation.navigation')"
-                data-testid="shell-sidebar-toggle"
-                @click="handleShellSidebarToggle"
+            <template #navigation>
+              <ConversationSidebar
+                v-if="aiControlsAvailable"
+                class="h-full w-full"
+                :groups="conversationGroups"
+                :archived-conversations="archivedConversations"
+                :archive-page="aiRef?.archivePage"
+                :archive-has-more="aiRef?.archiveHasMore"
+                @restore-conversation="handleRestoreConversation"
+                @change-archive-page="handleChangeArchivePage"
+                @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
+                @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
+                :title-busy="aiRef?.titleBusy"
+                :bulk-action="handleBulkConversationAction"
+                @archive-conversation="handleArchiveConversation"
+                @refresh-conversations="aiRef?.loadConversationList()"
+                :conversation-statuses="conversationStatuses"
+                :active-profile-id="desktopAccess?.profile?.profileId"
+                :active-conversation-id="activeConversationId"
+                :loading="Boolean(aiRef?.conversationListLoading)"
+                :is-desktop="isDesktop"
+                @new-conversation="handleNewConversation"
+                @select-conversation="handleSelectConversation"
+                @delete-conversation="handleDeleteConversation"
               >
-                <PanelLeft class="h-4 w-4" />
-              </button>
-              <button
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                @click="handleNewConversation"
-              >
-                <Plus class="h-4 w-4" />
-              </button>
+              </ConversationSidebar>
             </template>
-          </AIChatView>
+            <template #default="{ docked }">
+              <AIChatView
+                ref="aiRef"
+                class="min-h-0 w-full flex-1"
+                hide-conversation-sidebar
+                :composer-visible="shellState !== 'focus'"
+              >
+                <template #header-start>
+                  <button
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                    :aria-label="t('shell.conversation.navigation')"
+                    data-testid="shell-sidebar-toggle"
+                    @click="handleShellSidebarToggle"
+                  >
+                    <PanelLeft class="h-4 w-4" />
+                  </button>
+                  <button
+                    v-if="!docked"
+                    data-testid="chat-new-conversation"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                    :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
+                    @click="handleNewConversation"
+                  >
+                    <SquarePen class="h-4 w-4" />
+                  </button>
+                  <span
+                    v-if="!docked"
+                    class="mx-1 h-4 w-px shrink-0 bg-border"
+                    aria-hidden="true"
+                  />
+                </template>
+              </AIChatView>
+            </template>
+          </AIWorkspacePane>
+          <AIChatView v-else />
         </div>
 
         <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
@@ -1023,63 +1046,6 @@ onBeforeUnmount(() => {
         </div>
       </ProductDialogShell>
     </Dialog>
-
-    <!-- 窄屏会话导航：统一复用 Sheet（Modal Navigation Drawer）原语。
-         它不占 workspace geometry；focus trap / Escape / backdrop / Portal 由 UI 基础层统一负责。 -->
-    <Sheet
-      v-if="sidebarPresentation === 'overlay'"
-      :open="overlaySidebarOpen"
-      @update:open="overlaySidebarOpen = $event"
-    >
-      <SheetContent
-        side="left"
-        hide-close
-        :close-label="t('common.close')"
-        class="w-auto max-w-none border-r border-[hsl(var(--border-subtle))] bg-[hsl(var(--workspace-navigation))] p-0 text-sidebar-foreground sm:max-w-none"
-        :style="{
-          width: overlaySidebarWidth + 'px',
-          maxWidth: 'calc(100vw - 48px)',
-        }"
-        data-sidebar-presentation="overlay"
-        :data-conversation-projection="aiRef?.conversationProjectionLive ? 'live' : 'calibrating'"
-        data-testid="shell-sidebar-pane-host"
-      >
-        <SheetTitle class="sr-only">{{ t('shell.conversation.navigation') }}</SheetTitle>
-        <SheetDescription class="sr-only">
-          {{ t('shell.conversation.navigation') }}
-        </SheetDescription>
-        <div
-          class="workspace-sidebar-shell h-full w-full overflow-hidden"
-          data-testid="shell-sidebar-pane"
-        >
-          <ConversationSidebar
-            v-if="aiControlsAvailable"
-            class="h-full w-full"
-            :groups="conversationGroups"
-            :archived-conversations="archivedConversations"
-            :archive-page="aiRef?.archivePage"
-            :archive-has-more="aiRef?.archiveHasMore"
-            @restore-conversation="handleRestoreConversation"
-            @change-archive-page="handleChangeArchivePage"
-            @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-            @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-            :title-busy="aiRef?.titleBusy"
-            :bulk-action="handleBulkConversationAction"
-            @archive-conversation="handleArchiveConversation"
-            @refresh-conversations="aiRef?.loadConversationList()"
-            :conversation-statuses="conversationStatuses"
-            :active-profile-id="desktopAccess?.profile?.profileId"
-            :active-conversation-id="activeConversationId"
-            :loading="Boolean(aiRef?.conversationListLoading)"
-            :is-desktop="isDesktop"
-            @new-conversation="handleNewConversation"
-            @select-conversation="handleSelectConversation"
-            @delete-conversation="handleDeleteConversation"
-          >
-          </ConversationSidebar>
-        </div>
-      </SheetContent>
-    </Sheet>
   </div>
   <ProfileImportDialog
     v-if="desktopAccess?.profile?.profileKind === 'registered'"

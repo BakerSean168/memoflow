@@ -446,6 +446,10 @@ export function useAIChatView(options: UseAIChatViewOptions) {
   const currentConversationLabel = computed(
     () => chatSession.conversationTitle.value || getDefaultConversationName(toolMode.value),
   );
+  const conversationHeading = computed(() => {
+    const title = chatSession.conversationTitle.value;
+    return title && title !== getDefaultConversationName(toolMode.value) ? title : '';
+  });
   const currentToolLabel = computed(() =>
     toolMode.value === 'chat'
       ? t('aiAssistant.chatPage.workflow.tools.chat')
@@ -829,6 +833,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     common: {
       toolMode,
       currentConversationLabel,
+      conversationHeading,
       currentToolLabel,
       exitToolMode,
       openSettings: () => void router.push('/settings?tab=ai'),

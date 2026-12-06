@@ -144,6 +144,12 @@ const utilityCapsules = computed(() =>
           <slot :name="`capsule-preview-${entry.id}`" :close-preview="closePreview" />
         </ModuleCapsule>
       </nav>
+      <span
+        v-if="props.mode !== 'settings' && utilityCapsules.length"
+        class="mx-1 h-4 w-px shrink-0 bg-border"
+        aria-hidden="true"
+        data-testid="shell-utility-divider"
+      />
       <div
         v-if="$slots['status-actions']"
         class="no-drag flex items-center gap-0.5"

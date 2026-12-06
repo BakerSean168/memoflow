@@ -1,4 +1,3 @@
-import { nativeTheme } from 'electron';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 
 export type DesktopChromeTheme = 'light' | 'dark';
@@ -6,10 +5,6 @@ export type DesktopChromeTheme = 'light' | 'dark';
 interface DesktopChromePalette {
   background: string;
   foreground: string;
-}
-
-function getDesktopChromePalette(): DesktopChromePalette {
-  return getDesktopChromePaletteForTheme(nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
 }
 
 export function getDesktopChromePaletteForTheme(theme: DesktopChromeTheme): DesktopChromePalette {
@@ -26,15 +21,29 @@ export function getDesktopChromePaletteForTheme(theme: DesktopChromeTheme): Desk
 
 export function createNativeWindowChromeOptions(): Pick<
   BrowserWindowConstructorOptions,
-  'autoHideMenuBar' | 'backgroundColor' | 'title' | 'titleBarStyle'
+  | 'autoHideMenuBar'
+  | 'backgroundColor'
+  | 'title'
+  | 'titleBarStyle'
+  | 'transparent'
+  | 'frame'
+  | 'roundedCorners'
 > {
-  const palette = getDesktopChromePalette();
   const options: Pick<
     BrowserWindowConstructorOptions,
-    'autoHideMenuBar' | 'backgroundColor' | 'title' | 'titleBarStyle'
+    | 'autoHideMenuBar'
+    | 'backgroundColor'
+    | 'title'
+    | 'titleBarStyle'
+    | 'transparent'
+    | 'frame'
+    | 'roundedCorners'
   > = {
     autoHideMenuBar: true,
-    backgroundColor: palette.background,
+    backgroundColor: '#00000000',
+    transparent: true,
+    frame: process.platform === 'darwin',
+    roundedCorners: true,
     title: '',
     titleBarStyle: 'hidden',
   };
@@ -48,7 +57,8 @@ export function applyWindowChromeTheme(
 ): DesktopChromePalette {
   const palette = getDesktopChromePaletteForTheme(theme);
 
-  window.setBackgroundColor(palette.background);
+  // The renderer paints the surface; retain transparent pixels outside its rounded corners.
+  window.setBackgroundColor('#00000000');
 
   return palette;
 }

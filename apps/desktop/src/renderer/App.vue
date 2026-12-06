@@ -67,13 +67,14 @@ body,
 #app {
   height: 100%;
   margin: 0;
+  background: transparent;
 }
 
 .desktop-shell {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
-  background: hsl(var(--background));
+  background: transparent;
   color: hsl(var(--foreground));
 }
 

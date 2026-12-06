@@ -137,12 +137,26 @@ export const WebPanorama: Story = {
 };
 
 export const TwoPaneDefault: Story = {};
-export const ConversationDrawerOpen: Story = {
+export const ConversationOverlayOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByTestId('shell-sidebar-toggle'));
     await expect(
       within(canvasElement.ownerDocument.body).getByTestId('conversation-sidebar'),
     ).toBeVisible();
+  },
+};
+
+export const WideAIWithSidebar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggle = await canvas.findByTestId('shell-right-panel-toggle');
+    if (toggle.getAttribute('aria-pressed') === 'true') await userEvent.click(toggle);
+    await waitFor(() =>
+      expect(canvas.getByTestId('shell-sidebar-pane')).toHaveAttribute(
+        'data-sidebar-presentation',
+        'docked',
+      ),
+    );
   },
 };
