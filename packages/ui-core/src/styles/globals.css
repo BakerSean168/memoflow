@@ -6,4 +6,5 @@
  * 
  * No need to import separately — this is the single source of truth.
  */
+@import './fonts.css';
 @import './theme.css';
