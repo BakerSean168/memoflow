@@ -1294,6 +1294,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/lifecycle/desktop-chrome.spec.ts",
+      "primarySuite": "boundary-main",
+      "collectors": [
+        "apps/desktop/vitest.main.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/lifecycle/desktop-display.spec.ts",
+      "primarySuite": "boundary-main",
+      "collectors": [
+        "apps/desktop/vitest.main.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/desktop-lifecycle-preference.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -5306,6 +5322,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5607,6 +5633,16 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/useShellRouterSync.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/layouts/shell/useShellScene.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13427,7 +13463,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 94
+      "fileCount": 96
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13539,7 +13575,7 @@
       "type": "primary",
       "suite": "boundary-main",
       "runner": "vitest",
-      "fileCount": 19
+      "fileCount": 21
     },
     {
       "id": "apps/desktop/playwright.config.ts",
@@ -13977,7 +14013,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 94
+      "fileCount": 96
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14615,6 +14651,7 @@
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
       "packages/app-vue/src/di/navigation.spec.ts",
       "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
+      "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
       "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
       "packages/app-vue/src/layouts/shell/BusinessPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/CloudConnectionDialog.spec.ts",
@@ -14646,6 +14683,7 @@
       "packages/app-vue/src/layouts/shell/useNativeBusinessPanelBridge.spec.ts",
       "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",
       "packages/app-vue/src/layouts/shell/useShellRouterSync.spec.ts",
+      "packages/app-vue/src/layouts/shell/useShellScene.spec.ts",
       "packages/app-vue/src/layouts/shell/useTaskNativeSurface.spec.ts",
       "packages/app-vue/src/locales/localePresentation.spec.ts",
       "packages/app-vue/src/locales/setting-updates-locale.spec.ts",
@@ -15036,11 +15074,11 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1243,
+    "unit": 1245,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
-    "boundary-main": 19,
+    "boundary-main": 21,
     "e2e": 44,
     "perf": 2,
     "governance": 95
