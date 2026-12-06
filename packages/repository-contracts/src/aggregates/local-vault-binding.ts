@@ -8,7 +8,10 @@
 import { z } from 'zod';
 import { brandedId, ID_PREFIXES } from '@memoflow/shared-primitives';
 import type { KnowledgeSpaceId, LocalVaultBindingId } from '../ids';
-import { KnowledgeDocumentIdSchema } from './knowledge-document-identity';
+import {
+  KnowledgeDocumentIdSchema,
+  KnowledgeDocumentRefSchema,
+} from './knowledge-document-identity';
 
 export const LocalVaultBindingClientDTOSchema = z
   .object({
@@ -73,6 +76,18 @@ export const LocalVaultNoteDTOSchema = LocalVaultNoteSummaryDTOSchema.extend({
   frontmatter: z.record(z.string(), z.unknown()),
 });
 export type LocalVaultNoteDTO = z.infer<typeof LocalVaultNoteDTOSchema>;
+
+/**
+ * Read result the Knowledge capability returns to a plugin.
+ *
+ * A plugin has no access to the Vault binding, so the owner read resolves the
+ * complete `documentRef` (space + document) next to the note bytes and source
+ * path. That is the reference the plugin cites; `relativePath` is the source.
+ */
+export const KnowledgeNoteReadResSchema = LocalVaultNoteDTOSchema.extend({
+  documentRef: KnowledgeDocumentRefSchema,
+});
+export type KnowledgeNoteReadRes = z.infer<typeof KnowledgeNoteReadResSchema>;
 
 // Residual 793: scan Res dual retired — sole ResSchema + z.infer.
 export const ScanLocalVaultResSchema = z.object({

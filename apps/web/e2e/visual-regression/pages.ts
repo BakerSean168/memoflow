@@ -322,6 +322,12 @@ const router = createRouter({
         {
           path: '/:pathMatch(.*)*',
           name: surface.startsWith('knowledge') ? 'repository' : undefined,
+          // The settings shell maps its deep link to `initialTab`; the fixture mounts
+          // the view directly, so it must hand over the same prop.
+          props:
+            surface === 'settings'
+              ? () => ({ initialTab: params.get('tab') ?? undefined })
+              : undefined,
           component:
             surface === 'shared-list'
               ? SharedListFixture

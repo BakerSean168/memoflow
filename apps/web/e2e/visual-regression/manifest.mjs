@@ -114,8 +114,8 @@ const cases = [
   [
     'specialized.settings',
     'pages',
-    'surface=settings',
-    'appearance-settings-card',
+    'surface=settings&tab=knowledge',
+    'knowledge-desktop-only',
     'light',
     'en-US',
     'wide',

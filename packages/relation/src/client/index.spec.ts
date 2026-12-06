@@ -29,6 +29,13 @@ describe('GoalKnowledge clients', () => {
     expect(http.post).toHaveBeenCalledWith('/goal-knowledge/reverse', {
       knowledgeDocument: request.knowledgeDocument,
     });
+    // The Local Vault note-side reads never succeed on Web; they must not fall back to empty.
+    await expect(
+      client.listKnowledgeSubjectLinks({ knowledgeDocument: request.knowledgeDocument }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
+    await expect(
+      client.bindGoalKnowledgeNote({ relativePath: 'notes/a.md' } as never),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
   });
 
   it('uses dedicated IPC channels rather than Goal channels', async () => {
