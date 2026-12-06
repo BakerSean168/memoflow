@@ -832,6 +832,10 @@ async function registerBusinessModules(
       // The main window is partition-isolated, so bind the plugin scheme there.
       ports: createElectronPluginUiHost(getProfilePartition(profilePaths.profileId)),
       openExternal: (url) => shell.openExternal(url).then(() => undefined),
+      // Host-owned identity for relation/notification. The host has no live
+      // selected Goal/knowledge set yet, and the facade treats a missing set as
+      // empty, so reading the current selection stays empty by design.
+      selection: { identityId: profileIdentityId },
     },
   });
 
