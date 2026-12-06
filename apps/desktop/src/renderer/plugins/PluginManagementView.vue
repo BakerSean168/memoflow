@@ -1,8 +1,23 @@
 <template>
-  <section class="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="plugin-management-view">
-    <header class="border-b border-[hsl(var(--border-subtle))] px-6 py-5">
-      <h1 class="text-lg font-semibold">{{ t('pluginManagement.title') }}</h1>
-      <p class="mt-1 text-sm text-muted-foreground">{{ t('pluginManagement.subtitle') }}</p>
+  <section
+    class="flex h-full min-h-0 flex-col overflow-y-auto"
+    data-testid="plugin-management-view"
+  >
+    <header class="flex items-start gap-3 border-b border-[hsl(var(--border-subtle))] px-6 py-5">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        class="mt-0.5 shrink-0"
+        :aria-label="t('pluginManagement.back')"
+        data-testid="plugin-management-back"
+        @click="goBack"
+      >
+        <ArrowLeft class="size-4" aria-hidden="true" />
+      </Button>
+      <div class="min-w-0">
+        <h1 class="text-lg font-semibold">{{ t('pluginManagement.title') }}</h1>
+        <p class="mt-1 text-sm text-muted-foreground">{{ t('pluginManagement.subtitle') }}</p>
+      </div>
     </header>
 
     <div class="flex-1 px-6 py-5">
@@ -135,9 +150,7 @@
                     class="mt-0.5"
                     :checked="isGranted(plugin, 'imports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
-                    @update:checked="
-                      onGrantChecked(plugin, 'imports', capability, $event)
-                    "
+                    @update:checked="onGrantChecked(plugin, 'imports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
                 </label>
@@ -159,9 +172,7 @@
                     class="mt-0.5"
                     :checked="isGranted(plugin, 'exports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
-                    @update:checked="
-                      onGrantChecked(plugin, 'exports', capability, $event)
-                    "
+                    @update:checked="onGrantChecked(plugin, 'exports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
                 </label>
@@ -176,7 +187,9 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { ArrowLeft } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { Badge, Button, Checkbox, useConfirm } from '@memoflow/ui-vue-shadcn';
 import type {
@@ -200,6 +213,7 @@ import { requireElectronBridge } from '../platform/electron-bridge';
  * host-owned effective grant set.
  */
 const { t } = useI18n();
+const router = useRouter();
 const bridge = requireElectronBridge('PluginManagementView');
 
 const plugins = ref<PluginManagementSummary[]>([]);
@@ -219,6 +233,12 @@ const cloneGrants = (grants: PluginGrantSet): PluginGrantSet => ({
 
 function errorText(code: PluginManagementErrorCode): string {
   return t(`pluginManagement.errors.${code}`);
+}
+
+/** Standalone scene: leave through history, or home when this was the first entry. */
+function goBack(): void {
+  if (window.history.length > 1) router.back();
+  else void router.push('/');
 }
 
 function syncDraft(plugin: PluginManagementSummary): void {

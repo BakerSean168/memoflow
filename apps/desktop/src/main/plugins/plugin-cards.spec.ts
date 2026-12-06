@@ -760,7 +760,11 @@ describe('plugin management page: renderer smoke', () => {
       locale: 'en-US',
       messages: productionLocaleMessages,
     });
-    return mount(PluginManagementView, { global: { plugins: [i18n] } });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    });
+    return mount(PluginManagementView, { global: { plugins: [i18n, router] } });
   }
 
   it('renders the empty state when no plugin is installed', async () => {

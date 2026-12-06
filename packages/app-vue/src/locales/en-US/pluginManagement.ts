@@ -1,6 +1,7 @@
 export default {
   title: 'Plugins',
   subtitle: 'Manage installed plugins and what they are allowed to use.',
+  back: 'Back',
   empty: {
     title: 'No plugins installed',
     description:
