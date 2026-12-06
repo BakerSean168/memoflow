@@ -1,6 +1,9 @@
 name: Temporary visual baseline recapture
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/vendor-inter-font]
+    paths: [.github/workflows/visual-baseline-recapture.yml]
 permissions:
   contents: read
   actions: read
