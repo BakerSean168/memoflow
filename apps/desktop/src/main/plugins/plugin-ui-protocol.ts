@@ -123,7 +123,7 @@ export function parsePluginUiUrl(url: string): ParsedPluginUiUrl | null {
     return null;
   }
   if (parsed.protocol !== `${PLUGIN_UI_SCHEME}:`) return null;
-  if (!parsed.hostname || parsed.username || parsed.password) return null;
+  if (!parsed.hostname || parsed.username || parsed.password || parsed.port) return null;
   const raw = parsed.pathname.split('/').filter((segment) => segment.length > 0);
   if (raw.length === 0 || raw.length > 32) return null;
   const segments: string[] = [];

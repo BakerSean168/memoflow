@@ -198,11 +198,13 @@ export class PluginUiBridgeHost {
       const result = await this.dispatch(method, params, resolved.installation);
       return { ok: true, result };
     } catch (error) {
-      const cause = error as { code?: unknown; message?: unknown };
+      const cause = error as { code?: unknown };
       const details = typeof cause.code === 'string' ? cause.code : undefined;
+      // Never echo internal messages: they can carry ids or paths the plugin
+      // must not see. Only the owner's stable capability code is exposed.
       return sessionFailure(
         'BRIDGE_TARGET_REJECTED',
-        typeof cause.message === 'string' ? cause.message : 'Host rejected the call',
+        details ? 'Host rejected the capability call' : 'Host rejected the call',
         details,
       );
     }
