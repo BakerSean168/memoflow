@@ -39,3 +39,13 @@ export interface PlatformContextService {
   stat(filter: ContextFilter): Promise<{ documents: number; chunks: number }>;
   rebuildIndex(): Promise<void>;
 }
+
+export type ContextServiceErrorCode = 'CONFLICT' | 'INVALID_PATH';
+
+/** Typed boundary failure so callers branch on `code`, never on message text. */
+export class ContextServiceError extends Error {
+  constructor(readonly code: ContextServiceErrorCode) {
+    super(code);
+    this.name = 'ContextServiceError';
+  }
+}

@@ -12,6 +12,7 @@ import {
   type PluginThemeTokens,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
+import { MarkdownContextService, type PlatformContextService } from '@memoflow/ai';
 import { PluginInstaller } from './plugin-installer';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry } from './plugin-tool-registry';
@@ -110,11 +111,39 @@ const theme: PluginThemeTokens = {
 
 const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
 
-async function installedRuntime(options: { includeOutsideSymlink?: boolean } = {}) {
+async function installedRuntime(
+  options: { includeOutsideSymlink?: boolean; context?: PlatformContextService } = {},
+) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
   const codeRoot = join(root, 'code');
+  const contextOverrides = options.context
+    ? {
+        capabilities: {
+          imports: [
+            'memoflow.goal.read:selected',
+            'memoflow.task.propose',
+            'memoflow.context.read:own',
+            'memoflow.context.write:own',
+          ],
+          exports: [],
+        },
+        context: {
+          datasets: [
+            {
+              id: 'demo.body',
+              schemaVersion: 1,
+              objectTypes: ['assessment', 'training_plan'],
+              layers: ['daily', 'digest'],
+              retention: {},
+              sensitivity: 'private',
+              writePolicy: 'user_confirmed',
+            },
+          ],
+        },
+      }
+    : {};
   const files: Record<string, string | Buffer> = {
-    'manifest.json': JSON.stringify(manifest()),
+    'manifest.json': JSON.stringify(manifest(contextOverrides)),
     'ui/index.html': '<!doctype html><html><body><script src="./app.js"></script></body></html>',
     'ui/app.js': 'window.parent.postMessage({ ok: true }, "*");',
     'context/schema.json': '{}',
@@ -146,7 +175,10 @@ async function installedRuntime(options: { includeOutsideSymlink?: boolean } = {
     paths: { pluginCodeRoot: codeRoot, pluginDataRoot: join(root, 'data') },
     registry,
     tools: new PluginToolRegistry(),
-    capabilitySources: { goals: goals as never },
+    capabilitySources: {
+      goals: goals as never,
+      ...(options.context ? { context: options.context } : {}),
+    },
     pluginUi: {
       selection: { identityId: 'profile-1', selectedGoalIds: new Set(['goal-1']) },
     },
@@ -342,6 +374,58 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       params: {},
     });
     expect(hostileMethod).toMatchObject({ ok: false, error: { code: 'BRIDGE_UNKNOWN_METHOD' } });
+  });
+
+  it('routes a context.write:own callTool into the shared context service', async () => {
+    const contextRoot = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-context-'));
+    const files = join(contextRoot, 'files');
+    const service = new MarkdownContextService(files, `file:${join(files, 'context-index.db')}`);
+    await service.rebuildIndex();
+    try {
+      const runtime = await installedRuntime({ context: service });
+      roots.push(runtime.root);
+      const { message, envelope } = await frameSession(runtime);
+
+      const input = {
+        datasetId: 'demo.body',
+        objectType: 'assessment',
+        objectId: 'assessment-1',
+        revision: null,
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-1',
+        observedAt: '2026-12-06',
+        layer: 'daily',
+        summary: '# Assessment\n膝盖 无痛',
+      };
+      const written = await message(
+        envelope('callTool', { capability: 'memoflow.context.write:own', input }),
+      );
+      expect(written).toMatchObject({
+        response: {
+          ok: true,
+          result: {
+            result: {
+              datasetId: 'demo.body',
+              objectType: 'assessment',
+              objectId: 'assessment-1',
+              layer: 'daily',
+            },
+          },
+        },
+      });
+      expect(await service.search('无痛', { datasetId: 'demo.body' })).toHaveLength(1);
+
+      const read = await message(
+        envelope('callTool', {
+          capability: 'memoflow.context.read:own',
+          input: { datasetId: 'demo.body' },
+        }),
+      );
+      expect(read).toMatchObject({ response: { ok: true } });
+    } finally {
+      service.close();
+      await fs.rm(contextRoot, { recursive: true, force: true });
+    }
   });
 
   it('invalidates the old nonce and pushes a frame-close when the supervisor disables', async () => {

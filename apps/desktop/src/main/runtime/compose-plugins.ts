@@ -1,7 +1,9 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { GoalApplicationPort } from '@memoflow/goal';
+import type { PlatformContextService } from '@memoflow/ai';
 import type { CapabilityId } from '@memoflow/plugin-contracts';
 import { BusinessCapabilityCatalog } from '../plugins/business-capability-catalog';
+import { createContextCapabilityFacade } from '../plugins/context-capability-facade';
 import { createGoalCapabilityFacade } from '../plugins/goal-capability-facade';
 import {
   createKnowledgeCapabilityFacade,
@@ -35,6 +37,8 @@ import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
   readonly knowledge?: KnowledgeCapabilityPort;
+  /** Shared profile context repository; bound to each plugin's own datasets. */
+  readonly context?: PlatformContextService;
 }
 
 /** Host-owned selection; a plugin can never substitute its own identity or scope. */
@@ -134,6 +138,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
 
   function capabilityBindings(
     selection: PluginCapabilitySelection,
+    installation: Readonly<PluginInstallation>,
   ): Partial<BusinessCapabilityBindings> {
     const task = createTaskCapabilityFacade();
     const bindings: Partial<BusinessCapabilityBindings> = {
@@ -154,6 +159,16 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       );
       bindings['memoflow.knowledge.read:selected'] = knowledge.readSelected;
       bindings['memoflow.knowledge.write:report'] = knowledge.saveReport;
+    }
+    if (dependencies.capabilitySources?.context) {
+      // Ownership is the plugin's own declared datasets, captured at proxy
+      // creation; a request can never name another plugin's dataset.
+      const context = createContextCapabilityFacade(dependencies.capabilitySources.context, {
+        pluginId: installation.manifest.id,
+        datasetIds: new Set(installation.manifest.context.datasets.map((dataset) => dataset.id)),
+      });
+      bindings['memoflow.context.read:own'] = context.readOwn;
+      bindings['memoflow.context.write:own'] = context.writeOwn;
     }
     return bindings;
   }
@@ -185,7 +200,11 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       enabled: () =>
         dependencies.registry.installations.get(installation.manifest.id)?.state === 'enabled',
     };
-    return createPluginCapabilityProxy(catalog, capabilityBindings(selection), session);
+    return createPluginCapabilityProxy(
+      catalog,
+      capabilityBindings(selection, installation),
+      session,
+    );
   }
 
   const ui = createPluginUiRuntime({

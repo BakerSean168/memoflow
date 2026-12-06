@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { MarkdownContextService } from '@memoflow/ai';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { LocalVaultRuntime } from '@memoflow/repository/electron';
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
@@ -353,6 +354,271 @@ describe('knowledge capability owner-write boundary', () => {
       ).rejects.toMatchObject({ code: 'NOT_AUTHORIZED' });
     } finally {
       await runtime.dispose();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('context capability owner-write boundary', () => {
+  const bodyDataset = {
+    id: 'demo.body',
+    schemaVersion: 1,
+    objectTypes: ['assessment', 'training_plan'],
+    layers: ['daily', 'digest'],
+    retention: {},
+    sensitivity: 'private',
+    writePolicy: 'user_confirmed',
+  };
+  const readerDataset = { ...bodyDataset, id: 'demo.reader' };
+
+  function contextManifest(
+    imports: readonly string[],
+    id = 'demo.body',
+    datasets: unknown[] = [bodyDataset],
+  ): PluginManifest {
+    return manifest({
+      id,
+      capabilities: { imports: [...imports], exports: [] },
+      context: { datasets },
+    });
+  }
+
+  async function createContextService() {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-context-'));
+    const files = join(root, 'files');
+    const service = new MarkdownContextService(files, `file:${join(files, 'context-index.db')}`);
+    await service.rebuildIndex();
+    return { root, files, service };
+  }
+
+  const writeInput = {
+    datasetId: 'demo.body',
+    objectType: 'assessment',
+    objectId: 'assessment-1',
+    revision: null,
+    status: 'user_confirmed',
+    sourceRef: 'assessment:assessment-1',
+    observedAt: '2026-12-06',
+    layer: 'daily' as const,
+    summary: '# Assessment\n膝盖 无痛\n## Training\n| 器材 | 重量 |\n| 哑铃 | 5kg |',
+  };
+
+  it('writes an assessment through the facade and the shared service indexes it', async () => {
+    const { root, files, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const record = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.read:own', 'memoflow.context.write:own']),
+      };
+      registry.installations.set('demo.body', record);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      const capabilities = composed.createCapabilityProxy(record);
+      const saved = await capabilities.require('memoflow.context.write:own')(writeInput);
+      expect(saved).toMatchObject({
+        datasetId: 'demo.body',
+        objectType: 'assessment',
+        objectId: 'assessment-1',
+        layer: 'daily',
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-1',
+        observedAt: '2026-12-06',
+      });
+      expect(saved.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      // The same service the AI runtime uses can search the written summary.
+      const hits = await service.search('哑铃', { datasetId: 'demo.body' });
+      expect(hits).toHaveLength(1);
+      const source = await fs.readFile(join(files, hits[0].path), 'utf8');
+      const frontmatter = JSON.parse(source.match(/^---\n([^\n]+)\n---\n/)![1]);
+      expect(frontmatter).toMatchObject({
+        datasetId: 'demo.body',
+        objectType: 'assessment',
+        objectId: 'assessment-1',
+        layer: 'daily',
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-1',
+        observedAt: '2026-12-06',
+      });
+      expect(frontmatter.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      const rows = await capabilities.require('memoflow.context.read:own')({
+        datasetId: 'demo.body',
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        objectId: 'assessment-1',
+        content: expect.stringContaining('哑铃'),
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects another plugin dataset and metric/injury writes', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own']),
+      };
+      const reader = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own'], 'demo.reader', [readerDataset]),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.reader', reader);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+      const write = composed.createCapabilityProxy(writer).require('memoflow.context.write:own');
+
+      await expect(write({ ...writeInput, datasetId: 'demo.reader' })).rejects.toMatchObject({
+        code: 'NOT_AUTHORIZED',
+      });
+      await expect(write({ ...writeInput, objectType: 'metric' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(write({ ...writeInput, objectType: 'injury' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a stale revision and keeps the service conflict semantics', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const record = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own']),
+      };
+      registry.installations.set('demo.body', record);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+      const write = composed.createCapabilityProxy(record).require('memoflow.context.write:own');
+
+      const first = await write(writeInput);
+      await expect(write({ ...writeInput, revision: 'stale-revision' })).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      const second = await write({ ...writeInput, revision: first.revision, summary: '# Updated' });
+      expect(second.revision).not.toBe(first.revision);
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads only the caller owned dataset', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.read:own', 'memoflow.context.write:own']),
+      };
+      const reader = {
+        ...installation(),
+        manifest: contextManifest(
+          ['memoflow.context.read:own', 'memoflow.context.write:own'],
+          'demo.reader',
+          [readerDataset],
+        ),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.reader', reader);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      await composed.createCapabilityProxy(writer).require('memoflow.context.write:own')(
+        writeInput,
+      );
+      await composed.createCapabilityProxy(reader).require('memoflow.context.write:own')({
+        ...writeInput,
+        datasetId: 'demo.reader',
+        objectType: 'training_plan',
+        objectId: 'plan-1',
+        sourceRef: 'plan:plan-1',
+        summary: '# Plan\n哑铃 5kg',
+      });
+
+      const readOwn = composed.createCapabilityProxy(writer).require('memoflow.context.read:own');
+      const rows = await readOwn({ datasetId: 'demo.body' });
+      expect(rows.map((row) => row.datasetId)).toEqual(['demo.body']);
+      expect(rows.map((row) => row.objectId)).toEqual(['assessment-1']);
+      await expect(readOwn({ datasetId: 'demo.reader' })).rejects.toMatchObject({
+        code: 'NOT_AUTHORIZED',
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an undeclared and a revoked context capability', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own', 'memoflow.context.read:own']),
+      };
+      const bystander = {
+        ...installation(),
+        manifest: contextManifest([]),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.bystander', bystander);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      expect(() =>
+        composed.createCapabilityProxy(bystander).require('memoflow.context.write:own'),
+      ).toThrow(expect.objectContaining({ code: 'NOT_DECLARED' }));
+
+      await registry.saveGrants('demo.body', { imports: [], exports: [] });
+      expect(() =>
+        composed.createCapabilityProxy(writer).require('memoflow.context.write:own'),
+      ).toThrow(expect.objectContaining({ code: 'NOT_AUTHORIZED' }));
+    } finally {
+      service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
