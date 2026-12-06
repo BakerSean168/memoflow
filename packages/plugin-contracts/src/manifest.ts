@@ -38,6 +38,8 @@ export const PluginSidecarSchema = z
         message: 'Expected at least one platform binary',
       }),
     handshakeTimeoutMs: z.number().int().positive().default(10_000),
+    /** Per tool call budget; bounded exactly like the host tool registry (1..120s). */
+    callTimeoutMs: z.number().int().min(1).max(120_000).default(30_000),
   })
   .strict();
 export type PluginSidecar = z.infer<typeof PluginSidecarSchema>;
