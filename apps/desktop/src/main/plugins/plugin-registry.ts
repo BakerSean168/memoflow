@@ -1,5 +1,10 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import {
+  PluginManifestSchema,
+  type PluginCardDescriptor,
+  type PluginCardSurface,
+  type PluginManifest,
+} from '@memoflow/plugin-contracts';
 
 /**
  * A missing installation row is the fifth lifecycle state (`not_installed`).
@@ -52,6 +57,16 @@ export class PluginRegistry {
         ),
       ),
     ];
+  }
+  /**
+   * Cards a surface may render: only an enabled installation contributes, so a
+   * disabled or unknown plugin yields none. Generation checks stay with the
+   * card service, which needs the handle the caller opened.
+   */
+  cardsForSurface(id: string, surface: PluginCardSurface): readonly PluginCardDescriptor[] {
+    const installation = this.installations.get(id);
+    if (!installation || installation.state !== 'enabled') return [];
+    return installation.manifest.contributes.cards.filter((card) => card.surface === surface);
   }
   async save(installation: PluginInstallation) {
     await this.db.writeTransaction(async (tx) => {

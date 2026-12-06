@@ -4,6 +4,7 @@
       <span class="plugin-host__title">{{ pluginId }}</span>
     </header>
     <p v-if="error" class="plugin-host__error">{{ error }}</p>
+    <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
     <iframe
       v-if="descriptor"
       ref="frame"
@@ -26,12 +27,18 @@ import type {
   PluginUiRemoteResponse,
   PluginUiSessionDescriptor,
   PluginThemeTokens,
+  PluginCardView,
+  PluginCardsReadResponse,
 } from '@memoflow/plugin-contracts';
-import { PluginUiSessionClosedEventSchema } from '@memoflow/plugin-contracts';
+import {
+  PluginCardsReadResponseSchema,
+  PluginUiSessionClosedEventSchema,
+} from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
 import { createPluginThemeTokens } from './plugin-theme-tokens';
+import PluginSummaryCards from './PluginSummaryCards.vue';
 
 const route = useRoute();
 const pluginId = computed(() => String(route.params.pluginId ?? ''));
@@ -41,10 +48,36 @@ const frame = ref<HTMLIFrameElement | null>(null);
 const descriptor = ref<PluginUiSessionDescriptor | null>(null);
 const error = ref('');
 const height = ref(600);
+const cards = ref<readonly PluginCardView[]>([]);
+const cardsLoading = ref(false);
 
 let session: PluginUiFrameSession | undefined;
 let listener: ((event: MessageEvent) => void) | undefined;
 let closedListener: ((payload: unknown) => void) | undefined;
+let cardsSequence = 0;
+
+/**
+ * Host cards live above the sandboxed frame. Main validates the generation and
+ * degrades failed exports to `unavailable`; anything unreadable hides the area.
+ */
+async function loadCards(generation: number): Promise<void> {
+  const sequence = ++cardsSequence;
+  cardsLoading.value = true;
+  try {
+    const raw = (await bridge.invoke(PluginChannels.CARDS_READ, {
+      pluginId: pluginId.value,
+      surface: 'plugin-home',
+      generation,
+    })) as PluginCardsReadResponse | undefined;
+    if (sequence !== cardsSequence) return;
+    const parsed = PluginCardsReadResponseSchema.safeParse(raw);
+    cards.value = parsed.success && parsed.data.ok ? parsed.data.cards : [];
+  } catch {
+    if (sequence === cardsSequence) cards.value = [];
+  } finally {
+    if (sequence === cardsSequence) cardsLoading.value = false;
+  }
+}
 
 function readTheme(): PluginThemeTokens {
   const root = document.documentElement;
@@ -58,6 +91,9 @@ function readTheme(): PluginThemeTokens {
 }
 
 async function close(): Promise<void> {
+  cardsSequence++;
+  cards.value = [];
+  cardsLoading.value = false;
   if (listener) window.removeEventListener('message', listener);
   listener = undefined;
   if (closedListener) {
@@ -91,6 +127,7 @@ async function mount(): Promise<void> {
   }
   const opened = response.session;
   descriptor.value = opened;
+  void loadCards(opened.generation);
   await nextTick();
   const frameWindow = frame.value?.contentWindow;
   if (!frameWindow) {

@@ -438,4 +438,6 @@ export const PluginChannels = {
   UI_REQUEST: 'plugin:ui:request',
   /** Main → renderer push: the plugin left the enabled state; drop the frame. */
   UI_SESSION_CLOSED: 'plugin:ui:session-closed',
+  /** Renderer → Main: host-native summary cards for one plugin surface. */
+  CARDS_READ: 'plugin:cards:read',
 } as const;

@@ -1,0 +1,175 @@
+import { z } from 'zod';
+
+/**
+ * Host-native summary cards (`contributes.cards`).
+ *
+ * A plugin declares *what* to show; the host owns *how* it looks. Card data is
+ * never embedded in the manifest: each card points at a declared export that
+ * the host calls through its bounded capability face at render time. Only the
+ * three shapes below may be rendered, and the host renders them as DOM it owns —
+ * plugin markup never enters the host page.
+ */
+
+export const PLUGIN_CARD_SURFACES = ['plugin-home'] as const;
+export const PluginCardSurfaceSchema = z.enum(PLUGIN_CARD_SURFACES);
+export type PluginCardSurface = z.infer<typeof PluginCardSurfaceSchema>;
+
+export const PluginCardKindSchema = z.enum(['metric', 'summary', 'link']);
+export type PluginCardKind = z.infer<typeof PluginCardKindSchema>;
+
+/** `stale` marks a value the plugin knows is behind its source. */
+export const PluginCardStatusSchema = z.enum(['ok', 'stale']);
+export type PluginCardStatus = z.infer<typeof PluginCardStatusSchema>;
+
+const cardId = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9._-]*$/);
+const title = z.string().min(1).max(120);
+const label = z.string().min(1).max(160);
+const sourceRef = z.string().min(1).max(240);
+const revision = z.string().min(1).max(64);
+const asOf = z.iso.datetime({ offset: true });
+/** Host-owned route only; a card can never carry an arbitrary URL. */
+const hostRoute = z
+  .string()
+  .min(1)
+  .max(240)
+  .regex(/^\/(?!\/)[^\s]*$/, 'Expected a host route');
+
+const base = {
+  id: cardId,
+  surface: PluginCardSurfaceSchema,
+  title,
+  sourceRef,
+  asOf,
+  revision,
+  status: PluginCardStatusSchema.default('ok'),
+};
+
+/**
+ * Where a live value comes from: a declared export (`plugin.*` capability id),
+ * never a host import and never inline fetching logic.
+ */
+export const PluginCardDataSourceSchema = z
+  .object({
+    capability: z
+      .string()
+      .max(160)
+      .regex(/^plugin\.[a-z0-9_.-]+$/),
+    input: z.unknown().optional(),
+  })
+  .strict();
+export type PluginCardDataSource = z.infer<typeof PluginCardDataSourceSchema>;
+
+export const PluginMetricCardSchema = z
+  .object({
+    ...base,
+    kind: z.literal('metric'),
+    value: z.number().finite(),
+    label,
+    unit: z.string().min(1).max(32),
+    source: PluginCardDataSourceSchema,
+  })
+  .strict();
+export type PluginMetricCard = z.infer<typeof PluginMetricCardSchema>;
+
+export const PluginSummaryCardSchema = z
+  .object({
+    ...base,
+    kind: z.literal('summary'),
+    value: z.string().min(1).max(500),
+    label,
+    source: PluginCardDataSourceSchema,
+  })
+  .strict();
+export type PluginSummaryCard = z.infer<typeof PluginSummaryCardSchema>;
+
+export const PluginLinkCardSchema = z
+  .object({
+    ...base,
+    kind: z.literal('link'),
+    value: z.string().min(1).max(120),
+    target: z.object({ route: hostRoute }).strict(),
+  })
+  .strict();
+export type PluginLinkCard = z.infer<typeof PluginLinkCardSchema>;
+
+/** The only card shapes the host renders; unknown kinds and extra fields fail. */
+export const PluginCardDescriptorSchema = z.discriminatedUnion('kind', [
+  PluginMetricCardSchema,
+  PluginSummaryCardSchema,
+  PluginLinkCardSchema,
+]);
+export type PluginCardDescriptor = z.infer<typeof PluginCardDescriptorSchema>;
+
+/** A card's live value, validated per kind before it reaches the renderer. */
+export const PluginCardValueResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('metric'), value: z.number().finite() }).strict(),
+  z.object({ kind: z.literal('summary'), value: z.string().min(1).max(500) }).strict(),
+]);
+export type PluginCardValueResult = z.infer<typeof PluginCardValueResultSchema>;
+
+/**
+ * Renderer-facing view. `unavailable` carries a closed reason code only: a
+ * plugin's raw failure text never crosses into the host page.
+ */
+export const PluginCardUnavailableReasonSchema = z.enum([
+  'CAPABILITY_UNAVAILABLE',
+  'VALUE_INVALID',
+]);
+export type PluginCardUnavailableReason = z.infer<typeof PluginCardUnavailableReasonSchema>;
+
+export const PluginCardViewSchema = z.discriminatedUnion('state', [
+  z
+    .object({
+      state: z.literal('ready'),
+      card: PluginCardDescriptorSchema,
+      value: z.union([z.number().finite(), z.string().min(1).max(500)]),
+    })
+    .strict(),
+  z
+    .object({
+      state: z.literal('unavailable'),
+      card: PluginCardDescriptorSchema,
+      reason: PluginCardUnavailableReasonSchema,
+    })
+    .strict(),
+]);
+export type PluginCardView = z.infer<typeof PluginCardViewSchema>;
+
+export const PluginCardsReadRequestSchema = z
+  .object({
+    pluginId: z.string().min(1),
+    surface: PluginCardSurfaceSchema,
+    /** The generation the caller received with its UI session. */
+    generation: z.number().int().nonnegative(),
+  })
+  .strict();
+export type PluginCardsReadRequest = z.infer<typeof PluginCardsReadRequestSchema>;
+
+export const PluginCardErrorCodeSchema = z.enum([
+  'CARD_INVALID_REQUEST',
+  'CARD_NOT_ENABLED',
+  'CARD_STALE_HANDLE',
+]);
+export type PluginCardErrorCode = z.infer<typeof PluginCardErrorCodeSchema>;
+
+/** Owner-facing contract text; never derived from the plugin's error object. */
+export const PLUGIN_CARD_ERROR_MESSAGES: Record<PluginCardErrorCode, string> = {
+  CARD_INVALID_REQUEST: 'Invalid summary card request',
+  CARD_NOT_ENABLED: 'Plugin summary cards are unavailable',
+  CARD_STALE_HANDLE: 'Plugin summary cards are unavailable for this generation',
+};
+
+export const PluginCardsReadResponseSchema = z.union([
+  z.object({ ok: z.literal(true), cards: z.array(PluginCardViewSchema) }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.object({ code: PluginCardErrorCodeSchema, message: z.string().max(200) }).strict(),
+    })
+    .strict(),
+]);
+export type PluginCardsReadResponse = z.infer<typeof PluginCardsReadResponseSchema>;

@@ -85,6 +85,7 @@ export class PluginUiBridgeHost {
       session,
       protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
       plugin: { id: installation.manifest.id, version: installation.manifest.version },
+      generation: installation.generation,
       url: pluginUiResourceUrl(
         installation.manifest.id,
         installation.manifest.version,

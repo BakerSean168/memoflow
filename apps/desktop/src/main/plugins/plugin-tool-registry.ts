@@ -92,6 +92,40 @@ export class PluginToolRegistry {
       context.signal.removeEventListener('abort', abort);
     }
   }
+  /**
+   * Host-facing read face for host-rendered surfaces (summary cards). Only a
+   * declared `read` export runs — the host is the caller, so no AI tool context
+   * is involved — and the entry is generation- and timeout-bounded like a tool
+   * call. Anything missing or stale throws a generic `UNAVAILABLE`.
+   */
+  async invokeRead(capability: string, input: unknown): Promise<unknown> {
+    const name = capability.replace(/[.-]/g, '_');
+    const entry = this.tools.get(name);
+    if (!entry || entry.tool.effect !== 'read') throw new Error('UNAVAILABLE');
+    if (entry.current() !== entry.generation) throw new Error('UNAVAILABLE');
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        entry.tool.execute(entry.tool.inputSchema.parse(input ?? {}), controller.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error('UNAVAILABLE'));
+          }, entry.tool.timeoutMs);
+        }),
+      ]);
+      if (
+        controller.signal.aborted ||
+        this.tools.get(name) !== entry ||
+        entry.current() !== entry.generation
+      )
+        throw new Error('UNAVAILABLE');
+      return entry.tool.outputSchema.parse(result);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
   registerTools(server: McpServer, context: LocalToolContext) {
     for (const [name, { tool }] of this.tools) {
       server.registerTool(

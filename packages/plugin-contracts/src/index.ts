@@ -47,4 +47,5 @@ export {
   type PluginManifest,
   type PluginChecksums,
 } from './manifest';
+export * from './cards';
 export * from './ui-protocol';
