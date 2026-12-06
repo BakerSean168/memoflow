@@ -55,6 +55,23 @@ const success = (id: string, result: unknown): PluginUiResponse => ({
   result,
 });
 
+/**
+ * Host-owned failure text per code. Remote messages are never echoed into the
+ * frame: they can carry ids or paths the plugin must not see. The machine code
+ * and the owner-visible capability code (`details`) still travel.
+ */
+const REMOTE_FAILURE_MESSAGES: Record<PluginUiErrorCode, string> = {
+  BRIDGE_UNKNOWN_METHOD: 'Bridge method is not allowed',
+  BRIDGE_BAD_SOURCE: 'Message did not come from the plugin frame',
+  BRIDGE_BAD_NONCE: 'Bridge session nonce mismatch',
+  BRIDGE_UNSUPPORTED_VERSION: 'Unsupported bridge protocol version',
+  BRIDGE_INVALID_MESSAGE: 'Malformed bridge message',
+  BRIDGE_STALE_SESSION: 'Plugin UI session is closed',
+  BRIDGE_NOT_ALLOWED: 'Plugin UI call is not allowed',
+  BRIDGE_TARGET_REJECTED: 'Host rejected the call',
+  BRIDGE_SESSION_UNAVAILABLE: 'Plugin UI session is unavailable',
+};
+
 const failure = (
   id: string,
   code: PluginUiErrorCode,
@@ -162,7 +179,12 @@ export class PluginUiFrameSession {
           params,
         });
         if (remote.ok) return this.reply(id, success(id, remote.result));
-        return this.failed(id, remote.error.code, remote.error.message, remote.error.details);
+        return this.failed(
+          id,
+          remote.error.code,
+          REMOTE_FAILURE_MESSAGES[remote.error.code],
+          remote.error.details,
+        );
       }
       default:
         return this.failed(id, 'BRIDGE_UNKNOWN_METHOD', `Bridge method "${method}" is not allowed`);
