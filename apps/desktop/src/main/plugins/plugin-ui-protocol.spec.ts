@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -113,7 +114,13 @@ const theme: PluginThemeTokens = {
 const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
 
 async function installedRuntime(
-  options: { includeOutsideSymlink?: boolean; context?: PlatformContextService } = {},
+  options: {
+    includeOutsideSymlink?: boolean;
+    context?: PlatformContextService;
+    pluginId?: string;
+    exports?: string[];
+    toolsFor?: Parameters<typeof composePlugins>[0]['toolsFor'];
+  } = {},
 ) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
   const codeRoot = join(root, 'code');
@@ -144,7 +151,18 @@ async function installedRuntime(
       }
     : {};
   const files: Record<string, string | Buffer> = {
-    'manifest.json': JSON.stringify(manifest(contextOverrides)),
+    'manifest.json': JSON.stringify(
+      manifest({
+        ...contextOverrides,
+        ...(options.pluginId
+          ? {
+              id: options.pluginId,
+              publisher: { id: options.pluginId.split('.')[0] },
+              capabilities: { imports: [], exports: options.exports ?? [] },
+            }
+          : {}),
+      }),
+    ),
     'ui/index.html': '<!doctype html><html><body><script src="./app.js"></script></body></html>',
     'ui/app.js': 'window.parent.postMessage({ ok: true }, "*");',
     'context/schema.json': '{}',
@@ -155,7 +173,9 @@ async function installedRuntime(
       return new Response(JSON.stringify({ tag_name: '1.0.0', assets: [] }), { status: 200 });
     return new Response(archive, { status: 200 });
   }) as never);
-  const installed = await installer.install('demo/body@1.0.0');
+  const installed = await installer.install(
+    options.pluginId ? options.pluginId.split('.')[0] + '/fixture@1.0.0' : 'demo/body@1.0.0',
+  );
   const db = memoryDb();
   const registry = new PluginRegistry(db as never);
   const record: PluginInstallation = {
@@ -176,6 +196,7 @@ async function installedRuntime(
     paths: { pluginCodeRoot: codeRoot, pluginDataRoot: join(root, 'data') },
     registry,
     tools: new PluginToolRegistry(),
+    toolsFor: options.toolsFor,
     capabilitySources: {
       goals: goals as never,
       ...(options.context ? { context: options.context } : {}),
@@ -285,7 +306,7 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
   });
 
   async function frameSession(runtime: Awaited<ReturnType<typeof installedRuntime>>) {
-    const descriptor = runtime.composed.ui.openSession('demo.body');
+    const descriptor = runtime.composed.ui.openSession(runtime.record.manifest.id);
     const frameWindow = { name: 'plugin-frame' };
     const session = new PluginUiFrameSession({
       frameWindow,
@@ -304,6 +325,94 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     return { descriptor, frameWindow, session, message, envelope };
   }
+
+  it('rejects an unknown plugin tool without closing the session', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    expect(
+      await message(envelope('callTool', { capability: 'plugin.unknown.tool', input: {} })),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED' } },
+    });
+    expect(await message(envelope('initialize'))).toMatchObject({ response: { ok: true } });
+    await runtime.composed.supervisor.disable('demo.body');
+    expect(
+      await message(envelope('callTool', { capability: 'plugin.unknown.tool', input: {} })),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+  });
+
+  it('routes an enabled fixture export through its registered provider', async () => {
+    const name = 'plugin.fixture.demo.get';
+    const execute = vi.fn(async (input: unknown) => ({ fixture: input }));
+    const runtime = await installedRuntime({
+      pluginId: 'fixture.demo',
+      exports: [name],
+      toolsFor: () => [
+        {
+          name,
+          description: 'Fixture',
+          inputSchema: z.unknown(),
+          outputSchema: z.unknown(),
+          effect: 'read',
+          requiredScope: name,
+          timeoutMs: 1000,
+          idempotency: 'none',
+          execute,
+        },
+      ],
+    });
+    roots.push(runtime.root);
+    runtime.record.state = 'installed';
+    await runtime.composed.supervisor.enable('fixture.demo');
+    const { message, envelope } = await frameSession(runtime);
+    expect(
+      await message(envelope('callTool', { capability: name, input: { id: 'fixture' } })),
+    ).toMatchObject({ response: { ok: true, result: { result: { fixture: { id: 'fixture' } } } } });
+    expect(execute).toHaveBeenCalledOnce();
+    await runtime.composed.supervisor.disable('fixture.demo');
+    expect(await message(envelope('callTool', { capability: name, input: {} }))).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['plugin.bodysense.body.summary', {}],
+    ['plugin.bodysense.body.assessment.get', { id: 'assessment' }],
+    ['plugin.bodysense.body.training_plan.get', { id: 'plan' }],
+  ])('returns the frozen unavailable result for %s', async (capability, input) => {
+    const runtime = await installedRuntime({
+      pluginId: 'bodysense.body',
+      toolsFor: async () => (await import('./bodysense-tool-contracts')).bodySenseContractTools,
+      exports: [
+        'plugin.bodysense.body.summary',
+        'plugin.bodysense.body.assessment.get',
+        'plugin.bodysense.body.training_plan.get',
+      ],
+    });
+    roots.push(runtime.root);
+    runtime.record.state = 'installed';
+    await runtime.composed.supervisor.enable('bodysense.body');
+    const { message, envelope } = await frameSession(runtime);
+    expect(await message(envelope('callTool', { capability, input }))).toMatchObject({
+      response: {
+        ok: true,
+        result: {
+          result: {
+            source: 'bodysense',
+            asOf: null,
+            revision: null,
+            status: 'UNAVAILABLE',
+            error: { code: 'UNAVAILABLE' },
+          },
+        },
+      },
+    });
+    await runtime.composed.supervisor.disable('bodysense.body');
+  });
 
   it('validates source, nonce, protocol version, whitelist and schema', async () => {
     const runtime = await installedRuntime();
@@ -471,7 +580,12 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
           input: { datasetId: 'demo.body' },
         }),
       );
-      expect(read).toMatchObject({ response: { ok: true } });
+      expect(read).toMatchObject({
+        response: {
+          ok: true,
+          result: { result: [{ objectId: 'assessment-1', datasetId: 'demo.body' }] },
+        },
+      });
     } finally {
       service.close();
       await fs.rm(contextRoot, { recursive: true, force: true });
