@@ -187,7 +187,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "2486962bc4ce6d4f2df0045dc713b2f8b63005f6ffa3aacc5a6e15443f8854ce"
+      "sourceSha256": "cd6041e70f48ad1b3b8f33aefd8a5e2c83b0682f6fb465c902ee28712112467f"
     },
     {
       "path": "apps/api/src/shared/infrastructure/middleware/error-result-envelope.surface.spec.ts",

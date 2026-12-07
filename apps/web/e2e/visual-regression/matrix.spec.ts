@@ -329,6 +329,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(sidebar.getByTestId('conversation-search-toggle')).toBeFocused();
     await sidebar.locator('[data-keyboard-item="conversation-b"]').click();
     await expect(title).toHaveValue('Draft survives workspace actions');
+    // Selecting a conversation closes the overlay navigation in the split shell.
+    await expect(sidebar).toBeHidden();
+    await page.getByTestId('shell-sidebar-toggle').click();
+    await expect(sidebar).toBeVisible();
     await sidebar.getByTestId('shell-new-conversation').click();
     await expect(title).toHaveValue('Draft survives workspace actions');
 
