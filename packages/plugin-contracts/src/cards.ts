@@ -162,6 +162,33 @@ export const PluginCardDescriptorSchema = z.discriminatedUnion('kind', [
 ]);
 export type PluginCardDescriptor = z.infer<typeof PluginCardDescriptorSchema>;
 
+/**
+ * A package-declared card that predates host-native rendering: it names one of
+ * its own tools, and the host keeps it as a declaration only. Nothing in this
+ * shape is rendered or fetched by the host; a plugin opts into host cards by
+ * publishing a `PluginCardDescriptor` (with `surface` and `source`) instead.
+ */
+export const PluginCardDeclarationSchema = z
+  .object({
+    id: cardId,
+    kind: PluginCardKindSchema,
+    tool: z.string().min(1).max(160),
+  })
+  .strict();
+export type PluginCardDeclaration = z.infer<typeof PluginCardDeclarationSchema>;
+
+/** A manifest card is either host-rendered or a package-owned declaration. */
+export const PluginManifestCardSchema = z.union([
+  PluginCardDescriptorSchema,
+  PluginCardDeclarationSchema,
+]);
+export type PluginManifestCard = z.infer<typeof PluginManifestCardSchema>;
+
+/** Narrow to the shapes the host renders; declarations stay inert. */
+export function isHostCard(card: PluginManifestCard): card is PluginCardDescriptor {
+  return 'surface' in card;
+}
+
 /** A card's live value, validated per kind before it reaches the renderer. */
 export const PluginCardValueResultSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('metric'), value: z.number().finite() }).strict(),

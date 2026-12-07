@@ -1,4 +1,5 @@
 import {
+  isHostCard,
   PLUGIN_MANAGEMENT_ERROR_MESSAGES,
   PluginManagementGrantsRequestSchema,
   PluginManagementListRequestSchema,
@@ -92,7 +93,7 @@ function summary(
     grants: { imports: [...grants.imports], exports: [...grants.exports] },
     pages: pageLabels(installation),
     pageEntries: pageEntries(installation),
-    cards: installation.manifest.contributes.cards.map((card) => ({
+    cards: installation.manifest.contributes.cards.filter(isHostCard).map((card) => ({
       id: card.id,
       surface: card.surface,
       kind: card.kind,
