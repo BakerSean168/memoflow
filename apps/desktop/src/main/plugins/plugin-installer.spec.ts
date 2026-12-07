@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
-import { PluginInstaller } from './plugin-installer';
+import { PluginInstaller, unpackPluginArchive } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 import { PluginToolRegistry } from './plugin-tool-registry';
@@ -65,6 +65,26 @@ function packageArchive(version = '1.0.0', tamper = false) {
   files['checksums.json'] = JSON.stringify(checksums);
   return tar(files);
 }
+
+describe('archive unpacking', () => {
+  it('normalizes the release packager leading ./ and keeps traversal rejected', () => {
+    const files = unpackPluginArchive(
+      tar({
+        './manifest.json': '{}',
+        './ui/index.html': 'hello',
+        './ui/assets/app.js': 'code',
+      }),
+    );
+    expect([...files.keys()].sort()).toEqual([
+      'manifest.json',
+      'ui/assets/app.js',
+      'ui/index.html',
+    ]);
+
+    expect(() => unpackPluginArchive(tar({ 'ui/./app.js': 'x' }))).toThrow('INVALID_PATH');
+    expect(() => unpackPluginArchive(tar({ '../escape.txt': 'x' }))).toThrow('INVALID_PATH');
+  });
+});
 
 describe('GitHub direct installation', () => {
   it('prefers a release asset and records repository, tag and verified code', async () => {
