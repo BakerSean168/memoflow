@@ -135,7 +135,7 @@ export class PluginToolRegistry {
     return this.call(name, input ?? {}, {
       signal: new AbortController().signal,
       authorize: async () => {},
-    } as LocalToolContext);
+    } as unknown as LocalToolContext);
   }
   registerTools(server: McpServer, context: LocalToolContext) {
     for (const [name, { tool }] of this.tools) {
