@@ -41,6 +41,13 @@ import type {
   PluginNavEntry,
 } from './types';
 
+/**
+ * Host plugin navigation entries travel with their injection key; re-export the
+ * type here so hosts can import both from the narrow `./di/keys` subpath instead
+ * of the `./di` barrel, which pulls component definitions into bootstrap code.
+ */
+export type { PluginNavEntry } from './types';
+
 // ── Domain Service Keys ──
 export const ACCOUNT_SERVICE_KEY: InjectionKey<IAccountService> = Symbol('AccountService');
 export const AUTH_SERVICE_KEY: InjectionKey<IAuthService> = Symbol('AuthService');

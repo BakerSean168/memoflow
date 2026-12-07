@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
 import { Bell, Calendar, FileText, ListTodo, Repeat2, Target } from '@lucide/vue';
-import WindowHeader, { type WindowHeaderCapsule } from './WindowHeader.vue';
+import WindowHeader from './WindowHeader.vue';
+import type { WindowHeaderCapsule } from './window-header-capsule';
 
 /**
  * Mirrors the AppShell capsule list: primary business modules plus the utility

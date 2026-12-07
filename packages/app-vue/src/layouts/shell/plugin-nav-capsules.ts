@@ -8,7 +8,7 @@
  */
 import { Puzzle } from '@lucide/vue';
 import type { PluginNavEntry } from '../../di/types';
-import type { WindowHeaderCapsule } from './WindowHeader.vue';
+import type { WindowHeaderCapsule } from './window-header-capsule';
 
 /** Compare routes without query/hash or a trailing slash. */
 function normalizePath(path: string): string {

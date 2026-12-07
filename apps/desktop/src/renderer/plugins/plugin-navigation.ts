@@ -13,7 +13,7 @@
 import { ref, type App, type Ref } from 'vue';
 import type { Router } from 'vue-router';
 import type { ElectronBridge } from '@memoflow/ipc-client';
-import { PLUGIN_NAV_ENTRIES_KEY, type PluginNavEntry } from '@memoflow/app-vue/di';
+import { PLUGIN_NAV_ENTRIES_KEY, type PluginNavEntry } from '@memoflow/app-vue/di/keys';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import {
   PluginManagementListResponseSchema,
