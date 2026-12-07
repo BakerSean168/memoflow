@@ -127,6 +127,7 @@ for (const host of ['web', 'desktop'] as const) {
           query: `surface=${scene}`,
         });
         await page.setViewportSize({ width, height: 900 });
+        if (width === 440) await page.getByTestId('shell-right-panel-toggle').click();
         const surface = page.getByTestId('ai-composer-surface');
         const input = page.getByTestId('ai-chat-composer');
         await expect(surface).toBeVisible();
