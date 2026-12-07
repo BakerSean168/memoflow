@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   PLUGIN_PLATFORMS,
@@ -81,6 +81,68 @@ function resolveBinary(
   return target;
 }
 
+/** Absolute profile-private directories the kernel receives through the environment. */
+interface SidecarDirectories {
+  readonly dataDir: string;
+  readonly assetsDir: string;
+}
+
+/**
+ * Derives the two directories from the profile data root. `pluginDataRoot` is
+ * already profile-scoped (`<profile>/storage/plugins`), so one plugin owns
+ * `<root>/<pluginId>` and mirrors its package `assets/` subtree into
+ * `<root>/<pluginId>/assets`.
+ */
+function resolveSidecarDirectories(pluginDataRoot: string, pluginId: string): SidecarDirectories {
+  const root = resolve(pluginDataRoot);
+  const dataDir = resolve(root, pluginId);
+  // Schema-valid ids cannot escape; a tampered in-memory manifest still cannot.
+  if (dataDir === root || !dataDir.startsWith(root + sep))
+    throw new Error(SIDECAR_ERRORS.invalidPath);
+  return { dataDir, assetsDir: join(dataDir, 'assets') };
+}
+
+/** Copy only when the bytes differ, so a restart does not re-copy unchanged assets. */
+async function copyAssetIfChanged(source: string, target: string): Promise<void> {
+  const [sourceBytes, targetBytes] = await Promise.all([
+    fs.readFile(source),
+    fs.readFile(target).catch(() => undefined),
+  ]);
+  if (targetBytes?.equals(sourceBytes)) return;
+  await fs.writeFile(target, sourceBytes);
+}
+
+/**
+ * Mirrors the package's read-only `assets/` subtree into the profile-private
+ * assets directory. A package without assets stages nothing and never blocks
+ * startup; the code directory is only ever read.
+ */
+async function stagePackageAssets(codeDirectory: string, assetsDir: string): Promise<void> {
+  const sourceRoot = join(codeDirectory, 'assets');
+  const stat = await fs.stat(sourceRoot).catch(() => undefined);
+  if (!stat?.isDirectory()) return;
+  const walk = async (from: string, to: string): Promise<void> => {
+    await fs.mkdir(to, { recursive: true, mode: 0o700 });
+    for (const entry of await fs.readdir(from, { withFileTypes: true })) {
+      const source = join(from, entry.name);
+      if (entry.isDirectory()) await walk(source, join(to, entry.name));
+      // Only regular package files are staged; links are never followed.
+      else if (entry.isFile()) await copyAssetIfChanged(source, join(to, entry.name));
+    }
+  };
+  await walk(sourceRoot, assetsDir);
+}
+
+/** One env construction shared by the first start and every in-place restart. */
+function sidecarEnvironment(directories: SidecarDirectories): NodeJS.ProcessEnv {
+  return {
+    // Inherit the host environment; only the two profile paths are host-owned.
+    ...process.env,
+    MEMOFLOW_PLUGIN_DATA_DIR: directories.dataDir,
+    MEMOFLOW_PLUGIN_ASSETS_DIR: directories.assetsDir,
+  };
+}
+
 /** MCP exposes JSON Schema; reuse the host's Zod parse when it can, else stay permissive. */
 function inputSchemaFrom(schema: unknown): z.ZodType {
   if (schema && typeof schema === 'object') {
@@ -127,6 +189,7 @@ class SidecarProcess {
   constructor(
     binary: string,
     cwd: string,
+    directories: SidecarDirectories,
     private readonly platform: NodeJS.Platform,
     private readonly onTerminated?: (intentional: boolean) => void,
   ) {
@@ -136,6 +199,7 @@ class SidecarProcess {
     try {
       this.child = spawn(binary, [], {
         cwd,
+        env: sidecarEnvironment(directories),
         stdio: ['pipe', 'pipe', 'pipe'],
         // A POSIX process group lets dispose reclaim the sidecar's own children.
         detached: platform !== 'win32',
@@ -344,6 +408,8 @@ interface SidecarSession {
 export interface SidecarToolProviderOptions {
   /** Live generation oracle, matched against the enable that spawned the kernel. */
   readonly currentGeneration: (pluginId: string) => number;
+  /** Profile-private plugin root; per-installation directories derive from it. */
+  readonly pluginDataRoot: string;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -384,6 +450,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const binary = resolveBinary(installation, declaration, this.platform);
     const stat = await fs.stat(binary).catch(() => undefined);
     if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
+    const directories = await this.prepareDirectories(installation);
 
     const session: SidecarSession = {
       pluginId,
@@ -398,6 +465,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const sidecar = new SidecarProcess(
       binary,
       installation.codeDirectory,
+      directories,
       this.platform,
       (intentional) => this.onTerminated(session, sidecar, intentional),
     );
@@ -433,6 +501,28 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       (process): process is SidecarProcess => process !== undefined,
     );
     await Promise.all(processes.map((process) => process.kill()));
+  }
+
+  /**
+   * Creates the profile-private directories and stages package assets before
+   * every spawn, including restarts. Directory or copy failures are enable
+   * failures, so the closed `SIDECAR_START_FAILED` code carries them.
+   */
+  private async prepareDirectories(
+    installation: Readonly<PluginInstallation>,
+  ): Promise<SidecarDirectories> {
+    const directories = resolveSidecarDirectories(
+      this.options.pluginDataRoot,
+      installation.manifest.id,
+    );
+    try {
+      await fs.mkdir(directories.dataDir, { recursive: true, mode: 0o700 });
+      await fs.mkdir(directories.assetsDir, { recursive: true, mode: 0o700 });
+      await stagePackageAssets(installation.codeDirectory, directories.assetsDir);
+    } catch {
+      throw new Error(SIDECAR_ERRORS.startFailed);
+    }
+    return directories;
   }
 
   private onTerminated(
@@ -478,9 +568,13 @@ class SidecarToolProvider implements PluginLocalToolProvider {
         session.restarting = false;
         return;
       }
+      // Same preparation as the first start, so a restart never loses its
+      // profile directories or a newly published package asset.
+      const directories = await this.prepareDirectories(installation);
       const attempt = new SidecarProcess(
         binary,
         installation.codeDirectory,
+        directories,
         this.platform,
         (intentional) => this.onTerminated(session, attempt, intentional),
       );

@@ -2,9 +2,18 @@
 import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-// Test-only MCP stdio fixture. Records its pid in the working directory so the
-// spec can assert teardown, then answers the minimal handshake/list/call set.
+// Test-only MCP stdio fixture. Records its pid and the profile paths it was
+// spawned with in the working directory so the spec can assert teardown and
+// host-to-kernel directory handoff, then answers the minimal handshake set.
 writeFileSync('sidecar.pid', String(process.pid));
+writeFileSync(
+  'sidecar.env.json',
+  JSON.stringify({
+    dataDir: process.env.MEMOFLOW_PLUGIN_DATA_DIR ?? null,
+    assetsDir: process.env.MEMOFLOW_PLUGIN_ASSETS_DIR ?? null,
+    sentinel: process.env.MEMOFLOW_FIXTURE_SENTINEL ?? null,
+  }),
+);
 
 const reply = (id, result) =>
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
