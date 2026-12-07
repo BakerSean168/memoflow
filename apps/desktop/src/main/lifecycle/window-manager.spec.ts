@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
+import { WindowChannels } from '@memoflow/desktop-contracts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -59,6 +60,19 @@ describe('Windows main-window close lifecycle', () => {
     await transition;
     return manager.getMainWindow()!;
   }
+
+  it('applies opaque theme backing only to the main window', async () => {
+    const main = await open();
+    const gate = manager.createProfileAccessWindow();
+    const handler = vi
+      .mocked(ipcMain.handle)
+      .mock.calls.find(([channel]) => channel === WindowChannels.SYNC_CHROME_THEME)?.[1];
+    expect(handler).toBeDefined();
+    await handler!({ sender: main.webContents } as Electron.IpcMainInvokeEvent, 'dark');
+    expect(main.setBackgroundColor).toHaveBeenCalledWith('#121216');
+    await handler!({ sender: gate.webContents } as Electron.IpcMainInvokeEvent, 'dark');
+    expect(gate.setBackgroundColor).not.toHaveBeenCalled();
+  });
 
   it('close hides the same renderer; restore preserves it', async () => {
     const main = await open();

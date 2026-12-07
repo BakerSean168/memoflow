@@ -30,12 +30,7 @@ import {
 import { resolveTabTitle } from './useTabTitle';
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
 import { isStandaloneSettingsPath } from './shell-scene';
-import {
-  AI_HARD_MIN,
-  BUSINESS_HARD_MIN,
-  SIDEBAR_HARD_MIN,
-  computePanelGeometry,
-} from './panel-geometry';
+import { computePanelGeometry } from './panel-geometry';
 
 export { isStandaloneSettingsPath } from './shell-scene';
 
@@ -146,16 +141,9 @@ export function useShellRouterSync() {
 
   function maybeAutoFocus(): void {
     if (typeof window === 'undefined') return;
-    const splitSidebarMax = Math.max(
-      SIDEBAR_HARD_MIN,
-      window.innerWidth - AI_HARD_MIN - BUSINESS_HARD_MIN,
-    );
     const geo = computePanelGeometry({
       viewportWidth: window.innerWidth,
-      // 使用分栏态侧栏占用，避免 focus 隐藏侧栏后 canSplit 抖动。
-      sidebarOccupiedWidth: store.sidebarCollapsed
-        ? 0
-        : Math.min(store.sidebarWidth, splitSidebarMax),
+      sidebarOccupiedWidth: 0,
     });
     const next = resolveEntryLayout(
       window.innerWidth,

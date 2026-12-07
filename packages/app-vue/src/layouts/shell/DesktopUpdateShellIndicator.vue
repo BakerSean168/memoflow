@@ -46,24 +46,29 @@ onBeforeUnmount(() => {
 
 <template>
   <button
-    v-if="presentation"
+    v-if="updateService"
     type="button"
-    class="no-drag inline-flex max-w-44 items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors"
-    :class="
-      presentation.kind === 'ready'
-        ? 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
-        : 'border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15'
+    class="no-drag relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+    :title="
+      presentation
+        ? t(presentation.labelKey, { version: presentation.version ?? '' })
+        : t('shell.update.openSettings')
     "
-    :title="t('shell.update.openSettings')"
     :aria-label="t('shell.update.openSettings')"
     data-testid="desktop-update-shell-indicator"
-    :data-state="presentation.kind"
+    :data-state="presentation?.kind ?? 'idle'"
     @click="emit('open-updates')"
   >
-    <Download v-if="presentation.kind === 'ready'" class="h-3.5 w-3.5 shrink-0" />
-    <AlertTriangle v-else class="h-3.5 w-3.5 shrink-0" />
-    <span class="truncate">
-      {{ t(presentation.labelKey, { version: presentation.version ?? '' }) }}
-    </span>
+    <AlertTriangle v-if="presentation?.kind === 'attention'" class="h-4 w-4 text-destructive" />
+    <Download v-else class="h-4 w-4" />
+    <span
+      v-if="presentation"
+      class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
+      :class="presentation.kind === 'ready' ? 'bg-primary' : 'bg-destructive'"
+      aria-hidden="true"
+    />
+    <span v-if="presentation" class="sr-only">{{
+      t(presentation.labelKey, { version: presentation.version ?? '' })
+    }}</span>
   </button>
 </template>

@@ -144,10 +144,9 @@ describe('WindowHeader workspace navigation', () => {
     expect(wrapper.get('[data-testid="settings-window-header-title"]').text()).toContain(
       'Settings',
     );
-    expect(wrapper.get('[data-testid="shell-sidebar-toggle"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="shell-sidebar-toggle"]').exists()).toBe(false);
 
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    expect(wrapper.emitted('toggle-sidebar')).toHaveLength(1);
+    expect(wrapper.emitted('toggle-sidebar')).toBeUndefined();
   });
 
   it('exposes a dynamic right-panel toggle without changing sidebar state', async () => {
@@ -166,4 +165,45 @@ describe('WindowHeader workspace navigation', () => {
     expect(wrapper.emitted('toggle-right-panel')).toHaveLength(1);
     expect(wrapper.emitted('toggle-sidebar')).toBeUndefined();
   });
+});
+
+it('keeps utility modules before global actions and separates the account from window controls', () => {
+  const wrapper = mount(WindowHeader, {
+    props: {
+      rightPanelOpen: true,
+      capsules: [
+        { id: 'goal', label: 'Goals', route: '/goals', icon: Target },
+        {
+          id: 'schedule',
+          label: 'Schedule',
+          route: '/schedule',
+          icon: Target,
+          placement: 'utility',
+        },
+        {
+          id: 'notification',
+          label: 'Notifications',
+          route: '/notifications',
+          icon: Target,
+          placement: 'utility',
+        },
+      ],
+    },
+    slots: { 'status-actions': '<button data-testid="account-probe">Account</button>' },
+    global: { plugins: [i18n] },
+  });
+  const primary = wrapper.get('[data-testid="shell-primary-capsules"]');
+  const utility = wrapper.get('[data-testid="shell-utility-capsules"]');
+  expect(primary.find('[data-testid="capsule-nav-schedule"]').exists()).toBe(false);
+  expect(utility.find('[data-testid="capsule-nav-schedule"]').exists()).toBe(true);
+  expect(utility.find('[data-testid="capsule-nav-notification"]').exists()).toBe(true);
+  const order = wrapper.findAll('[data-testid]').map((node) => node.attributes('data-testid'));
+  expect(order.indexOf('shell-utility-capsules')).toBeLessThan(
+    order.indexOf('shell-status-actions'),
+  );
+  expect(order.indexOf('account-probe')).toBeLessThan(order.indexOf('shell-account-divider'));
+  expect(order.indexOf('shell-account-divider')).toBeLessThan(
+    order.indexOf('shell-right-panel-toggle'),
+  );
+  wrapper.unmount();
 });

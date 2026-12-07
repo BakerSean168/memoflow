@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import viteConfig from '../vite.config';
 import goalReferenceFixtureViteConfig from '../e2e/goal/reference/vite.config';
 import schedulePresentationViteConfig from '../e2e/schedule/presentation-authority/vite.config';
 import taskVisualGrammarFixtureViteConfig from '../e2e/task/visual-grammar/vite.config';
 
 describe('web Vite development configuration', () => {
+  afterEach(() => vi.unstubAllEnvs());
   it('routes both versioned APIs and Better Auth through the shared /api boundary', async () => {
     expect(typeof viteConfig).toBe('function');
     if (typeof viteConfig !== 'function') return;
@@ -21,6 +22,8 @@ describe('web Vite development configuration', () => {
   });
 
   it('enables bundled dev for the persistent development lane', async () => {
+    vi.stubEnv('MEMOFLOW_VITE_BUNDLED_DEV', 'true');
+    vi.stubEnv('MEMOFLOW_VITE_BUNDLED_DEV_LAZY', 'false');
     expect(typeof viteConfig).toBe('function');
     if (typeof viteConfig !== 'function') return;
 
@@ -61,6 +64,7 @@ describe('web Vite development configuration', () => {
   });
 
   it('can opt back into bundled-dev lazy compilation for local A/B diagnostics', async () => {
+    vi.stubEnv('MEMOFLOW_VITE_BUNDLED_DEV', 'true');
     expect(typeof viteConfig).toBe('function');
     if (typeof viteConfig !== 'function') return;
 

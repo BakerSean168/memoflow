@@ -9,15 +9,9 @@ import { computed, ref, type Ref } from 'vue';
 import type { ShellLayout, useAppShellStore } from './useAppShellStore';
 import { AUTO_FOCUS_VIEWPORT, type useShellRouterSync } from './useShellRouterSync';
 import {
-  AI_HARD_MIN,
-  BUSINESS_HARD_MIN,
-  SIDEBAR_HARD_MIN,
   computePanelGeometry,
   panelWidthFromPointer,
   shouldCollapsePanelWidth,
-  shouldCollapseSidebarWidth,
-  sidebarWidthFromPointer,
-  workspaceChromeBudget,
 } from './panel-geometry';
 
 type AppShellStore = ReturnType<typeof useAppShellStore>;
@@ -29,49 +23,16 @@ export interface ShellPanelResizeOptions {
   layout: Ref<ShellLayout>;
   rightPanelOpen: Ref<boolean>;
   panelWidth: Ref<number | null>;
-  sidebarWidth: Ref<number>;
   effectiveViewportWidth: Ref<number>;
-  showDockedSidebar: Ref<boolean>;
-  shellState: Ref<'chat' | 'split' | 'focus'>;
 }
 
 export function useShellPanelResize(options: ShellPanelResizeOptions) {
-  const {
-    store,
-    sync,
-    layout,
-    rightPanelOpen,
-    panelWidth,
-    sidebarWidth,
-    effectiveViewportWidth,
-    showDockedSidebar,
-    shellState,
-  } = options;
+  const { store, sync, layout, rightPanelOpen, panelWidth, effectiveViewportWidth } = options;
 
-  const isSidebarResizing = ref(false);
   const isPanelResizing = ref(false);
 
   /** 右侧面板显隐由独立持久化偏好控制。 */
   const showPanel = computed(() => rightPanelOpen.value);
-  /** 当前几何下的有效侧栏宽度；用户偏好本身不被动态边界改写。 */
-  const effectiveSidebarWidth = computed(() => {
-    const reserved = showPanel.value
-      ? BUSINESS_HARD_MIN + (layout.value === 'split' ? AI_HARD_MIN : 0)
-      : AI_HARD_MIN;
-    const chrome = workspaceChromeBudget(effectiveViewportWidth.value);
-    const dynamicMax = Math.max(SIDEBAR_HARD_MIN, effectiveViewportWidth.value - reserved - chrome);
-    return Math.min(sidebarWidth.value, dynamicMax);
-  });
-
-  function maxSidebarWidth(): number {
-    if (typeof window === 'undefined') return Number.POSITIVE_INFINITY;
-    const reserved = showPanel.value
-      ? BUSINESS_HARD_MIN + (shellState.value === 'split' ? AI_HARD_MIN : 0)
-      : AI_HARD_MIN;
-    const chrome = workspaceChromeBudget(window.innerWidth);
-    return Math.max(SIDEBAR_HARD_MIN, window.innerWidth - reserved - chrome);
-  }
-
   const resizeDisposers = new Set<() => void>();
 
   function disposeResizeHandlers(): void {
@@ -79,73 +40,9 @@ export function useShellPanelResize(options: ShellPanelResizeOptions) {
     resizeDisposers.clear();
   }
 
-  function startSidebarResize(e: MouseEvent) {
-    e.preventDefault();
-    const previousUserSelect = document.body.style.userSelect;
-    const previousCursor = document.body.style.cursor;
-    // 记录拖拽前聚焦元素，拖拽结束后恢复（面板调整不打断用户输入焦点，
-    // 如任务搜索框——e2e 断言拖拽布局后搜索框保持聚焦）。
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'col-resize';
-    isSidebarResizing.value = true;
-    const cleanup = () => {
-      resizeDisposers.delete(cleanup);
-      isSidebarResizing.value = false;
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      window.removeEventListener('keydown', cancel);
-      window.removeEventListener('blur', cleanup);
-      document.body.style.userSelect = previousUserSelect;
-      document.body.style.cursor = previousCursor;
-      if (previouslyFocused && document.contains(previouslyFocused)) {
-        previouslyFocused.focus();
-      }
-    };
-    const move = (ev: MouseEvent) => {
-      const width = sidebarWidthFromPointer(ev.clientX, window.innerWidth);
-      if (shouldCollapseSidebarWidth(width)) {
-        cleanup();
-        store.setSidebarCollapsed(true);
-        return;
-      }
-      store.setSidebarWidth(width, maxSidebarWidth());
-    };
-    const up = () => {
-      cleanup();
-    };
-    const cancel = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') cleanup();
-    };
-    resizeDisposers.add(cleanup);
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-    window.addEventListener('keydown', cancel);
-    window.addEventListener('blur', cleanup);
-  }
-
-  function resizeSidebarBy(delta: number): void {
-    const next = effectiveSidebarWidth.value + delta;
-    if (shouldCollapseSidebarWidth(next)) {
-      store.setSidebarCollapsed(true);
-      return;
-    }
-    store.setSidebarWidth(next, maxSidebarWidth());
-  }
-
-  function occupiedSidebarWidth(): number {
-    return showDockedSidebar.value ? effectiveSidebarWidth.value : 0;
-  }
-
-  /** 分栏态只计算 docked sidebar；overlay 永远不占 workspace geometry。 */
-  function prospectiveSidebarOccupied(): number {
-    return showDockedSidebar.value ? effectiveSidebarWidth.value : 0;
-  }
-
   function effectivePanelWidth(): number {
     if (typeof window === 'undefined') return panelWidth.value ?? 520;
-    return store.resolvePanelWidth(window.innerWidth, occupiedSidebarWidth());
+    return store.resolvePanelWidth(window.innerWidth, 0);
   }
 
   /** 当前视口与侧栏占用下分栏是否几何可行；与 onViewportGeometryChange 同源（§6.2）。 */
@@ -153,7 +50,7 @@ export function useShellPanelResize(options: ShellPanelResizeOptions) {
     if (typeof window === 'undefined') return true;
     return computePanelGeometry({
       viewportWidth: effectiveViewportWidth.value,
-      sidebarOccupiedWidth: prospectiveSidebarOccupied(),
+      sidebarOccupiedWidth: 0,
     }).canSplit;
   });
 
@@ -180,7 +77,7 @@ export function useShellPanelResize(options: ShellPanelResizeOptions) {
 
     const geo = computePanelGeometry({
       viewportWidth: window.innerWidth,
-      sidebarOccupiedWidth: prospectiveSidebarOccupied(),
+      sidebarOccupiedWidth: 0,
     });
     // 窄视口或几何上无法同时保证 AI 与业务硬下限时强制 viewport focus（§6.2）。
     const shouldFocus = window.innerWidth < AUTO_FOCUS_VIEWPORT || !geo.canSplit;
@@ -343,12 +240,8 @@ export function useShellPanelResize(options: ShellPanelResizeOptions) {
   }
 
   return {
-    isSidebarResizing,
     isPanelResizing,
     showPanel,
-    effectiveSidebarWidth,
-    startSidebarResize,
-    resizeSidebarBy,
     effectivePanelWidth,
     viewportFocusForced,
     onViewportGeometryChange,

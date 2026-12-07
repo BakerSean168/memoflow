@@ -233,7 +233,7 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
       expect(wrapper.find('[data-testid="ai-welcome-entry-knowledge-qa"]').exists()).toBe(true);
       expect(
         wrapper.find('[data-testid="ai-welcome-state"] [data-testid="memoflow-ai-icon"]').exists(),
-      ).toBe(true);
+      ).toBe(false);
       expect(wrapper.find('[data-testid="ai-today-overview"]').exists()).toBe(false);
     },
   );

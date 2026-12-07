@@ -133,12 +133,12 @@
       "reason": "组件圆角像素值，主题 --radius-* 无等值档"
     },
     {
-      "file": "packages/app-vue/src/layouts/shell/ConversationSidebar.vue",
+      "file": "packages/app-vue/src/layouts/shell/ShellAccountMenu.vue",
       "token": "max-h-[min(60vh,24rem)]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
     {
-      "file": "packages/app-vue/src/layouts/shell/ConversationSidebar.vue",
+      "file": "packages/app-vue/src/layouts/shell/ShellAccountMenu.vue",
       "token": "max-w-[calc(100vw-1rem)]",
       "reason": "视口宽度约束，随窗口变化，无刻度等价值"
     },
@@ -166,11 +166,6 @@
       "file": "packages/app-vue/src/layouts/shell/TodayOverviewPanel.vue",
       "token": "min-h-[9rem]",
       "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/app-vue/src/layouts/shell/WindowHeader.vue",
-      "token": "max-w-[35vw]",
-      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
     },
     {
       "file": "packages/app-vue/src/shared/components/__stories__/BrowserInteractionFixture.vue",

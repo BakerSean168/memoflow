@@ -4,12 +4,12 @@
     data-testid="notification-capsule-preview"
     data-capsule-workspace="notification"
   >
-    <CapsulePreviewHeader :title="t('notification.drawer.title')">
-      <template #badge>
-        <span
-          class="rounded-full bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-primary"
-          data-testid="notification-capsule-attention-count"
-        >
+    <CapsulePreviewHeader
+      :title="t('notification.drawer.title')"
+      :subtitle="identityInfo ? undefined : '最近待处理通知'"
+    >
+      <template #summary>
+        <span data-testid="notification-capsule-attention-count">
           待处理 {{ !identityInfo && attentionQuery.isSuccess.value ? attentionCount : '—' }}
         </span>
       </template>
@@ -17,31 +17,35 @@
 
     <CapsulePreviewState v-if="identityInfo" kind="info">{{ identityInfo }}</CapsulePreviewState>
     <template v-else>
-      <p ref="focusFallback" tabindex="-1" class="text-xs text-muted-foreground">最近 8 条待处理</p>
-      <p v-if="busy" role="status">处理中</p>
-      <p v-if="attentionQuery.isError.value" class="text-xs" role="status">
-        计数暂不可用 <Button type="button" @click="attentionQuery.refetch()">重试</Button>
-      </p>
-      <p v-if="isFetching && query.data.value !== undefined" role="status" class="text-xs">
-        更新中
-      </p>
-      <p v-if="isError" role="alert" class="text-xs">
-        {{ query.data.value !== undefined ? '更新失败' : '通知暂不可用' }}
-        <Button type="button" @click="refetch()">重试</Button>
-      </p>
-      <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading">
-        <div v-for="i in 4" :key="i" class="space-y-1">
-          <div class="h-3 w-3/4 animate-pulse rounded bg-muted" />
-          <div class="h-2.5 w-1/2 animate-pulse rounded bg-muted" />
-        </div>
+      <span ref="focusFallback" tabindex="-1" class="sr-only">最近 8 条待处理</span>
+      <CapsulePreviewState v-if="busy" kind="refreshing">处理中</CapsulePreviewState>
+      <CapsulePreviewState v-if="attentionQuery.isError.value" kind="error" layout="inline">
+        <span>计数暂不可用</span
+        ><Button type="button" size="xs" variant="ghost" @click="attentionQuery.refetch()"
+          >重试</Button
+        >
       </CapsulePreviewState>
+      <CapsulePreviewState
+        v-if="isFetching && query.data.value !== undefined && !isError"
+        kind="refreshing"
+        >更新中</CapsulePreviewState
+      >
+      <CapsulePreviewState
+        v-if="isError"
+        kind="error"
+        :layout="recentItems.length ? 'inline' : 'center'"
+      >
+        <span>{{ query.data.value !== undefined ? '更新失败' : '通知暂不可用' }}</span>
+        <Button type="button" size="xs" variant="ghost" @click="refetch()">重试</Button>
+      </CapsulePreviewState>
+      <CapsulePreviewState v-if="isLoading && recentItems.length === 0" kind="loading" />
 
       <CapsulePreviewState
-        v-else-if="recentItems.length === 0 && query.data.value !== undefined"
+        v-else-if="!isError && recentItems.length === 0 && query.data.value !== undefined"
         kind="empty"
         data-testid="notification-capsule-empty"
       >
-        <p class="text-[11px] text-muted-foreground">暂无待处理通知</p>
+        暂无待处理通知
       </CapsulePreviewState>
 
       <ul

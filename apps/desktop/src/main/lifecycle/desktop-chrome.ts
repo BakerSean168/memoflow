@@ -8,10 +8,6 @@ interface DesktopChromePalette {
   foreground: string;
 }
 
-function getDesktopChromePalette(): DesktopChromePalette {
-  return getDesktopChromePaletteForTheme(nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
-}
-
 export function getDesktopChromePaletteForTheme(theme: DesktopChromeTheme): DesktopChromePalette {
   return theme === 'dark'
     ? {
@@ -26,15 +22,33 @@ export function getDesktopChromePaletteForTheme(theme: DesktopChromeTheme): Desk
 
 export function createNativeWindowChromeOptions(): Pick<
   BrowserWindowConstructorOptions,
-  'autoHideMenuBar' | 'backgroundColor' | 'title' | 'titleBarStyle'
+  | 'autoHideMenuBar'
+  | 'backgroundColor'
+  | 'title'
+  | 'titleBarStyle'
+  | 'transparent'
+  | 'frame'
+  | 'roundedCorners'
 > {
-  const palette = getDesktopChromePalette();
+  const palette = getDesktopChromePaletteForTheme(
+    nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+  );
   const options: Pick<
     BrowserWindowConstructorOptions,
-    'autoHideMenuBar' | 'backgroundColor' | 'title' | 'titleBarStyle'
+    | 'autoHideMenuBar'
+    | 'backgroundColor'
+    | 'title'
+    | 'titleBarStyle'
+    | 'transparent'
+    | 'frame'
+    | 'roundedCorners'
   > = {
     autoHideMenuBar: true,
     backgroundColor: palette.background,
+    transparent: false,
+    // Wayland rounded corners use frameless client-side decorations on Linux.
+    frame: process.platform !== 'linux',
+    roundedCorners: true,
     title: '',
     titleBarStyle: 'hidden',
   };

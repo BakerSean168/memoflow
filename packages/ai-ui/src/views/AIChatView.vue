@@ -90,14 +90,13 @@
       -->
         <header
           v-show="!composerOnly"
-          class="flex h-9 shrink-0 items-center px-4 @md/ai:px-5"
+          class="flex h-9 shrink-0 items-center border-b border-[hsl(var(--border-subtle))] px-2"
           data-testid="ai-chat-header"
         >
-          <div class="flex w-full items-center justify-between gap-3">
+          <div class="grid w-full grid-cols-[1fr_minmax(0,1fr)_1fr] items-center gap-2">
             <div class="flex min-w-0 items-center gap-2">
-              <h1 class="min-w-0 truncate text-sm font-medium text-foreground">
-                {{ currentConversationLabel }}
-              </h1>
+              <slot name="header-start" />
+
               <span
                 v-if="toolMode !== 'chat'"
                 data-testid="ai-active-intent"
@@ -106,9 +105,15 @@
                 {{ currentToolLabel }}
               </span>
             </div>
-            <div class="flex items-center gap-2">
+            <h1
+              class="min-w-0 truncate text-center text-sm font-medium text-foreground"
+              data-testid="chat-conversation-heading"
+            >
+              {{ conversationHeading }}
+            </h1>
+            <div class="flex min-w-0 items-center justify-end gap-2">
               <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
-              <div class="flex items-center gap-1 md:hidden">
+              <div v-if="!hideConversationSidebar" class="flex items-center gap-1 md:hidden">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -332,7 +337,11 @@
                 data-testid="ai-scroll-to-end-summary"
               >
                 <span aria-hidden="true">· </span>
-                {{ t('aiAssistant.chatPage.scrollToEndNew', { count: unseenTimelineCount }) }}
+                {{
+                  t('aiAssistant.chatPage.scrollToEndNew', {
+                    count: unseenTimelineCount,
+                  })
+                }}
               </span>
             </Button>
           </div>
@@ -456,7 +465,11 @@ const props = withDefaults(
      */
     composerVisible?: boolean;
   }>(),
-  { hideConversationSidebar: false, composerOnly: false, composerVisible: true },
+  {
+    hideConversationSidebar: false,
+    composerOnly: false,
+    composerVisible: true,
+  },
 );
 
 const shellStore = aiUiHost.useAppShellStore();
@@ -718,7 +731,7 @@ const {
 } = knowledgeCaptureWorkflow;
 
 const { formatExecutionOutcome } = formatters;
-const { toolMode, currentConversationLabel, currentToolLabel, exitToolMode, openSettings } = common;
+const { toolMode, conversationHeading, currentToolLabel, exitToolMode, openSettings } = common;
 
 const mobileSidebarOpen = ref(false);
 const lastOpenedGoalId = ref<string | null>(null);
@@ -972,7 +985,10 @@ async function deleteConversations(ids: string[]) {
   for (const id of new Set(ids)) {
     if (!bulkDeleteAlive) break;
     // 批量删除的逐条成功/失败提示由侧栏汇总成一条浮层提示。
-    results.push({ id, success: Boolean(await deleteConversationBase(id, true)) });
+    results.push({
+      id,
+      success: Boolean(await deleteConversationBase(id, true)),
+    });
   }
   return results;
 }

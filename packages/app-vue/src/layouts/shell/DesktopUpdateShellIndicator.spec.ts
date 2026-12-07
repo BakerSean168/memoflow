@@ -116,7 +116,7 @@ describe('DesktopUpdateShellIndicator', () => {
     expect(harness.service.restartAndInstall).not.toHaveBeenCalled();
   });
 
-  it('stays silent during background work and appears when a push reaches Ready', async () => {
+  it('keeps the update entry visible during background work and highlights Ready', async () => {
     const harness = createService(
       snapshot({
         type: 'downloading',
@@ -140,7 +140,9 @@ describe('DesktopUpdateShellIndicator', () => {
     });
     await flushPromises();
 
-    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="desktop-update-shell-indicator"]').attributes('data-state'),
+    ).toBe('idle');
 
     harness.emit(readySnapshot);
     await flushPromises();
@@ -214,7 +216,9 @@ describe('DesktopUpdateShellIndicator', () => {
 
     harness.emit(initial);
     await flushPromises();
-    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="desktop-update-shell-indicator"]').attributes('data-state'),
+    ).toBe('idle');
   });
 
   it('releases a pending subscription and mounts again with exactly one listener', async () => {
@@ -237,7 +241,9 @@ describe('DesktopUpdateShellIndicator', () => {
     expect(harness.listeners.size).toBe(0);
     resolveRead(ok(readySnapshot));
     await flushPromises();
-    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="desktop-update-shell-indicator"]').attributes('data-state'),
+    ).toBe('idle');
 
     const remounted = mount(DesktopUpdateShellIndicator, options);
     await flushPromises();
@@ -248,7 +254,7 @@ describe('DesktopUpdateShellIndicator', () => {
     expect(harness.unsubscribe).toHaveBeenCalledTimes(2);
   });
 
-  it('stays silent after a failed read and still accepts later pushes', async () => {
+  it('keeps the update entry after a failed read and still accepts later pushes', async () => {
     const harness = createService(readySnapshot);
     vi.mocked(harness.service.getSnapshot).mockResolvedValueOnce(
       fail({ code: ResultCode.INTERNAL_ERROR, message: 'Snapshot unavailable' }),
@@ -260,7 +266,9 @@ describe('DesktopUpdateShellIndicator', () => {
       },
     });
     await flushPromises();
-    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="desktop-update-shell-indicator"]').attributes('data-state'),
+    ).toBe('idle');
 
     harness.emit(readySnapshot);
     await flushPromises();

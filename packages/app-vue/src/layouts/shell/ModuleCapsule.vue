@@ -170,12 +170,12 @@ onBeforeUnmount(() => {
 <template>
   <Popover :open="open" @update:open="handleOpenChange">
     <div
-      class="module-capsule flex shrink-0 items-center overflow-hidden rounded-lg border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.72)] text-[hsl(var(--foreground-muted))] shadow-[inset_0_1px_0_hsl(var(--foreground)/0.025)] transition-[background-color,border-color,color] duration-150 hover:border-[hsl(var(--border))] hover:bg-[hsl(var(--hover))]"
+      class="module-capsule flex shrink-0 items-center overflow-hidden rounded-md bg-transparent text-[hsl(var(--foreground-muted))] transition-[background-color,border-color,color] duration-150 hover:bg-[hsl(var(--hover))]"
       :data-testid="`capsule-${id}`"
     >
       <button
         type="button"
-        class="module-capsule-main flex h-8 min-w-8 items-center gap-1.5 px-2 text-[12px] font-medium leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        class="module-capsule-main flex h-8 min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
         :data-testid="`capsule-nav-${id}`"
         :title="label"
         :aria-label="label"
@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
         <button
           ref="previewButton"
           type="button"
-          class="flex h-8 w-8 shrink-0 items-center justify-center border-l border-[hsl(var(--border-subtle))] text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="flex h-8 w-8 shrink-0 items-center justify-center text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :data-testid="`capsule-preview-${id}`"
           :aria-label="t('shell.previewModule', { name: label })"
           :title="
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
           @mouseleave="scheduleClose"
           @click="togglePinned"
         >
-          <ChevronDown class="h-3 w-3" aria-hidden="true" />
+          <ChevronDown class="h-3 w-3 opacity-50" aria-hidden="true" />
         </button>
       </PopoverAnchor>
     </div>

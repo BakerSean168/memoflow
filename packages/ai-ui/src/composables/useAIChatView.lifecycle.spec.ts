@@ -351,6 +351,19 @@ describe('AI conversation restoration and business navigation', () => {
     fixture.session.runtimeChoice.value = { runtimeKind: 'builtin' };
   });
 
+  it('hides the empty conversation heading and centers an asynchronously generated title', async () => {
+    fixture.session.conversationTitle.value = '';
+    const { wrapper } = await mountView({}, { composerOnly: false, hideConversationSidebar: true });
+    await flushPromises();
+    const heading = wrapper.get('[data-testid="chat-conversation-heading"]');
+    expect(heading.text()).toBe('');
+    fixture.session.conversationTitle.value = 'Plan the reading club';
+    await nextTick();
+    expect(heading.text()).toBe('Plan the reading club');
+    expect(heading.classes()).toContain('text-center');
+    fixture.session.conversationTitle.value = '';
+  });
+
   it('does not start a Goal workflow after Stop during conversation preparation', async () => {
     let prepared!: () => void;
     fixture.session.prepareWorkflowTurn.mockReturnValue(

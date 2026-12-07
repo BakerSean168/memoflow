@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
-import { AlertTriangle, CloudOff, RefreshCw } from '@lucide/vue';
+import { AlertTriangle, Cloud, CloudOff, RefreshCw } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
 import type { DesktopSyncSnapshotDTO, ProfileCloudState } from '@memoflow/desktop-contracts';
@@ -19,6 +19,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  (e: 'connect-cloud'): void;
   (e: 'request-avatar-refresh'): void;
   (e: 'dismiss-avatar-alignment'): void;
 }>();
@@ -343,4 +344,21 @@ onBeforeUnmount(() => {
       </div>
     </PopoverContent>
   </Popover>
+  <button
+    v-else
+    type="button"
+    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 disabled:opacity-50"
+    :disabled="cloudAccountBound"
+    :title="
+      t(cloudAccountBound ? 'shell.sync.tooltip.unavailable' : 'shell.sync.tooltip.connectCloud')
+    "
+    :aria-label="
+      t(cloudAccountBound ? 'shell.sync.tooltip.unavailable' : 'shell.sync.tooltip.connectCloud')
+    "
+    data-testid="sync-status-indicator"
+    :data-state="cloudAccountBound ? 'unavailable' : 'unbound'"
+    @click="emit('connect-cloud')"
+  >
+    <Cloud class="h-4 w-4" />
+  </button>
 </template>

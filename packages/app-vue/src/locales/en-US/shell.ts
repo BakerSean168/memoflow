@@ -145,6 +145,8 @@ export default {
       error: 'Sync error',
     },
     tooltip: {
+      connectCloud: 'Connect to cloud to enable sync',
+      unavailable: 'Sync status is currently unavailable',
       synced: 'Synced · last sync {time}',
       syncedNoTime: 'Synced',
       pending: '{count} items pending',

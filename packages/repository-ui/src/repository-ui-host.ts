@@ -49,6 +49,8 @@ export interface RepositoryUiHost extends PlatformRendererHost {
   SERVER_STATE_RUNTIME_KEY: InjectionKey<PlatformServerStateRuntime>;
   SERVER_STATE_IDENTITY_SCOPE_KEY: InjectionKey<() => string>;
   components: {
+    CapsulePreviewHeader: Component;
+    CapsulePreviewState: Component;
     ModuleHeader: Component;
     ProductSingleSelectFilter: Component;
     ProductPopoverSurface: Component;

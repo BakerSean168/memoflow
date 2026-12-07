@@ -1,3 +1,5 @@
+import CapsulePreviewHeader from '../shared/components/CapsulePreviewHeader.vue';
+import CapsulePreviewState from '../shared/components/CapsulePreviewState.vue';
 import ModuleHeader from '../components/shared/ModuleHeader.vue';
 import ProductSingleSelectFilter from '../shared/components/ProductSingleSelectFilter.vue';
 import ProductPopoverSurface from '../shared/components/ProductPopoverSurface.vue';
@@ -26,6 +28,8 @@ export function installRepositoryUiHost(): void {
     SERVER_STATE_RUNTIME_KEY,
     SERVER_STATE_IDENTITY_SCOPE_KEY,
     components: {
+      CapsulePreviewHeader,
+      CapsulePreviewState,
       ModuleHeader,
       ProductSingleSelectFilter,
       ProductPopoverSurface,
