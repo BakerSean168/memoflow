@@ -43,6 +43,50 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
   }
 });
 
+it('projects the owning document provenance onto each search hit', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-provenance-'));
+  const service = new MarkdownContextService(join(root, 'files'), `file:${join(root, 'index.db')}`);
+  try {
+    const saved = await service.write({
+      document: {
+        datasetId: 'bodysense.body',
+        objectType: 'assessment',
+        objectId: 'assessment-42',
+        layer: 'daily',
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-42',
+        observedAt: '2026-12-07',
+        content: '# 评估\n膝盖 无痛\n## 训练\n哑铃 5kg',
+      },
+      expectedRevision: null,
+    });
+    const hits = await service.search('哑铃', { datasetId: 'bodysense.body' });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      datasetId: 'bodysense.body',
+      objectType: 'assessment',
+      objectId: 'assessment-42',
+      layer: 'daily',
+      status: 'user_confirmed',
+      sourceRef: 'assessment:assessment-42',
+      observedAt: '2026-12-07',
+      revision: saved.revision,
+    });
+    // The filter must apply to the join, not just pass through.
+    expect(
+      await service.search('哑铃', { datasetId: 'bodysense.body', objectType: 'metric' }),
+    ).toEqual([]);
+    expect(await service.search('哑铃', { datasetId: 'bodysense.body', layer: 'digest' })).toEqual(
+      [],
+    );
+    await service.delete(hits[0].path, hits[0].revision);
+    expect(await service.search('哑铃', { datasetId: 'bodysense.body' })).toEqual([]);
+  } finally {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('persists both layers across restart and counts every block beyond the search bound', async () => {
   const root = await mkdtemp(join(tmpdir(), 'context-layers-'));
   const files = join(root, 'files');

@@ -9,6 +9,7 @@ import type {
   ContextChunk,
   ContextDocument,
   ContextFilter,
+  ContextSearchHit,
   ContextWrite,
   PlatformContextService,
 } from '../application/platform-context-service';
@@ -265,7 +266,7 @@ export class MarkdownContextService implements PlatformContextService {
         (!filter.layer || d.layer === filter.layer),
     );
   }
-  async search(query: string, filter: ContextFilter, limit = 20): Promise<ContextChunk[]> {
+  async search(query: string, filter: ContextFilter, limit = 20): Promise<ContextSearchHit[]> {
     await this.ready;
     const rows = await this.db.execute({
       sql: `SELECT c.payload FROM ai_context_chunks c JOIN ai_context_documents d ON c.path=d.path WHERE d.dataset=? AND (? IS NULL OR d.object_type=?) AND (? IS NULL OR d.layer=?) ORDER BY c.path,c.ordinal`,
@@ -287,7 +288,7 @@ export class MarkdownContextService implements PlatformContextService {
       (term) => chunks.filter((chunk) => frequency(chunk.content, term) > 0).length,
     );
     // BM25 with source-character length normalization preserves Chinese substring terms.
-    return chunks
+    const ranked = chunks
       .map((chunk) => ({
         chunk,
         score: terms.reduce((score, term, index) => {
@@ -305,6 +306,31 @@ export class MarkdownContextService implements PlatformContextService {
       .sort((a, b) => b.score - a.score)
       .slice(0, Math.max(0, Math.min(limit, 100)))
       .map((item) => item.chunk);
+    // Markdown frontmatter is authoritative, so project provenance from it
+    // rather than from the narrower disposable index columns. Reading only the
+    // distinct hit paths keeps this bounded by `limit`.
+    const provenance = new Map<string, ContextDocument>();
+    for (const chunk of ranked) {
+      if (provenance.has(chunk.path)) continue;
+      const item = await this.read(chunk.path);
+      if (item) provenance.set(chunk.path, item.d);
+    }
+    return ranked.flatMap((chunk) => {
+      const document = provenance.get(chunk.path);
+      if (!document) return [];
+      return [
+        {
+          ...chunk,
+          datasetId: document.datasetId,
+          objectType: document.objectType,
+          objectId: document.objectId,
+          layer: document.layer,
+          status: document.status,
+          sourceRef: document.sourceRef,
+          observedAt: document.observedAt,
+        },
+      ];
+    });
   }
 
   async stat(filter: ContextFilter) {
