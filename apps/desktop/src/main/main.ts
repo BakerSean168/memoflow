@@ -104,6 +104,7 @@ import {
   registerPluginUiSchemePrivileges,
 } from './plugins/plugin-ui-electron';
 import { PluginRegistry } from './plugins/plugin-registry';
+import { PluginSelectionStore } from './plugins/plugin-selection-store';
 import { PluginLocalToolProviderRegistry } from './plugins/plugin-local-tool-provider';
 import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
@@ -763,6 +764,9 @@ async function registerBusinessModules(
   // Plugin runtime metadata and the mutable tool registry exist before composeAI:
   // AI composes first, then plugin activation fills the same registry.
   const pluginRegistry = new PluginRegistry(db);
+  // Live host selection for plugin `:selected` capabilities; the renderer
+  // mirrors the composer references and the open business-panel object here.
+  const pluginSelection = new PluginSelectionStore(profileIdentityId);
   const pluginTools = new PluginToolRegistry();
   // Host-owned local tool providers. This registry stays the explicit override
   // point; sidecar-backed providers are composed in `composePlugins` only for
@@ -832,10 +836,10 @@ async function registerBusinessModules(
       // The main window is partition-isolated, so bind the plugin scheme there.
       ports: createElectronPluginUiHost(getProfilePartition(profilePaths.profileId)),
       openExternal: (url) => shell.openExternal(url).then(() => undefined),
-      // Host-owned identity for relation/notification. The host has no live
-      // selected Goal/knowledge set yet, and the facade treats a missing set as
-      // empty, so reading the current selection stays empty by design.
+      // Host-owned identity for relation/notification. The live selection store
+      // supplies the Goal ids the renderer currently has selected or open.
       selection: { identityId: profileIdentityId },
+      selectionStore: pluginSelection,
     },
   });
 

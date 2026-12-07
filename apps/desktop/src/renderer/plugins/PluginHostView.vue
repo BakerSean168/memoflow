@@ -32,6 +32,7 @@ import type {
 } from '@memoflow/plugin-contracts';
 import {
   PluginCardsReadResponseSchema,
+  PluginSelectionSnapshotSchema,
   PluginUiSessionClosedEventSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
@@ -54,6 +55,7 @@ const cardsLoading = ref(false);
 let session: PluginUiFrameSession | undefined;
 let listener: ((event: MessageEvent) => void) | undefined;
 let closedListener: ((payload: unknown) => void) | undefined;
+let selectionListener: ((payload: unknown) => void) | undefined;
 let cardsSequence = 0;
 
 /**
@@ -99,6 +101,10 @@ async function close(): Promise<void> {
   if (closedListener) {
     bridge.off(PluginChannels.UI_SESSION_CLOSED, closedListener);
     closedListener = undefined;
+  }
+  if (selectionListener) {
+    bridge.off(PluginChannels.SELECTION_CHANGED, selectionListener);
+    selectionListener = undefined;
   }
   const current = session;
   session?.dispose();
@@ -171,6 +177,15 @@ async function mount(): Promise<void> {
     error.value = 'PLUGIN_UI_DISABLED';
   };
   bridge.on(PluginChannels.UI_SESSION_CLOSED, closedListener);
+
+  // Main owns the aggregated selection; forward each new revision to the frame
+  // so plugin code sees the current set without asking again.
+  selectionListener = (payload: unknown) => {
+    const parsed = PluginSelectionSnapshotSchema.safeParse(payload);
+    if (!parsed.success) return;
+    session?.notifySelectionChanged(parsed.data);
+  };
+  bridge.on(PluginChannels.SELECTION_CHANGED, selectionListener);
 }
 
 onMounted(() => {

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +17,7 @@ import { MarkdownContextService, type PlatformContextService } from '@memoflow/a
 import { PluginInstaller } from './plugin-installer';
 import { parsePluginUiUrl } from './plugin-ui-protocol';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
+import { PluginSelectionStore } from './plugin-selection-store';
 import { PluginToolRegistry } from './plugin-tool-registry';
 import { composePlugins } from '../runtime/compose-plugins';
 import { PluginUiFrameSession } from '../../renderer/plugins/plugin-ui-frame';
@@ -113,7 +115,14 @@ const theme: PluginThemeTokens = {
 const goal = { ok: true, data: { id: 'goal-1', title: 'Train' } };
 
 async function installedRuntime(
-  options: { includeOutsideSymlink?: boolean; context?: PlatformContextService } = {},
+  options: {
+    includeOutsideSymlink?: boolean;
+    context?: PlatformContextService;
+    pluginId?: string;
+    exports?: string[];
+    toolsFor?: Parameters<typeof composePlugins>[0]['toolsFor'];
+    selectionStore?: PluginSelectionStore;
+  } = {},
 ) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
   const codeRoot = join(root, 'code');
@@ -144,7 +153,18 @@ async function installedRuntime(
       }
     : {};
   const files: Record<string, string | Buffer> = {
-    'manifest.json': JSON.stringify(manifest(contextOverrides)),
+    'manifest.json': JSON.stringify(
+      manifest({
+        ...contextOverrides,
+        ...(options.pluginId
+          ? {
+              id: options.pluginId,
+              publisher: { id: options.pluginId.split('.')[0] },
+              capabilities: { imports: [], exports: options.exports ?? [] },
+            }
+          : {}),
+      }),
+    ),
     'ui/index.html': '<!doctype html><html><body><script src="./app.js"></script></body></html>',
     'ui/app.js': 'window.parent.postMessage({ ok: true }, "*");',
     'context/schema.json': '{}',
@@ -155,7 +175,9 @@ async function installedRuntime(
       return new Response(JSON.stringify({ tag_name: '1.0.0', assets: [] }), { status: 200 });
     return new Response(archive, { status: 200 });
   }) as never);
-  const installed = await installer.install('demo/body@1.0.0');
+  const installed = await installer.install(
+    options.pluginId ? options.pluginId.split('.')[0] + '/fixture@1.0.0' : 'demo/body@1.0.0',
+  );
   const db = memoryDb();
   const registry = new PluginRegistry(db as never);
   const record: PluginInstallation = {
@@ -176,12 +198,14 @@ async function installedRuntime(
     paths: { pluginCodeRoot: codeRoot, pluginDataRoot: join(root, 'data') },
     registry,
     tools: new PluginToolRegistry(),
+    toolsFor: options.toolsFor,
     capabilitySources: {
       goals: goals as never,
       ...(options.context ? { context: options.context } : {}),
     },
     pluginUi: {
       selection: { identityId: 'profile-1', selectedGoalIds: new Set(['goal-1']) },
+      ...(options.selectionStore ? { selectionStore: options.selectionStore } : {}),
     },
   });
   return { root, codeRoot, record, registry, composed, goals };
@@ -285,7 +309,7 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
   });
 
   async function frameSession(runtime: Awaited<ReturnType<typeof installedRuntime>>) {
-    const descriptor = runtime.composed.ui.openSession('demo.body');
+    const descriptor = runtime.composed.ui.openSession(runtime.record.manifest.id);
     const frameWindow = { name: 'plugin-frame' };
     const session = new PluginUiFrameSession({
       frameWindow,
@@ -304,6 +328,94 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     return { descriptor, frameWindow, session, message, envelope };
   }
+
+  it('rejects an unknown plugin tool without closing the session', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    expect(
+      await message(envelope('callTool', { capability: 'plugin.unknown.tool', input: {} })),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED' } },
+    });
+    expect(await message(envelope('initialize'))).toMatchObject({ response: { ok: true } });
+    await runtime.composed.supervisor.disable('demo.body');
+    expect(
+      await message(envelope('callTool', { capability: 'plugin.unknown.tool', input: {} })),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+  });
+
+  it('routes an enabled fixture export through its registered provider', async () => {
+    const name = 'plugin.fixture.demo.get';
+    const execute = vi.fn(async (input: unknown) => ({ fixture: input }));
+    const runtime = await installedRuntime({
+      pluginId: 'fixture.demo',
+      exports: [name],
+      toolsFor: () => [
+        {
+          name,
+          description: 'Fixture',
+          inputSchema: z.unknown(),
+          outputSchema: z.unknown(),
+          effect: 'read',
+          requiredScope: name,
+          timeoutMs: 1000,
+          idempotency: 'none',
+          execute,
+        },
+      ],
+    });
+    roots.push(runtime.root);
+    runtime.record.state = 'installed';
+    await runtime.composed.supervisor.enable('fixture.demo');
+    const { message, envelope } = await frameSession(runtime);
+    expect(
+      await message(envelope('callTool', { capability: name, input: { id: 'fixture' } })),
+    ).toMatchObject({ response: { ok: true, result: { result: { fixture: { id: 'fixture' } } } } });
+    expect(execute).toHaveBeenCalledOnce();
+    await runtime.composed.supervisor.disable('fixture.demo');
+    expect(await message(envelope('callTool', { capability: name, input: {} }))).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
+    });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['plugin.bodysense.body.summary', {}],
+    ['plugin.bodysense.body.assessment.get', { id: 'assessment' }],
+    ['plugin.bodysense.body.training_plan.get', { id: 'plan' }],
+  ])('returns the frozen unavailable result for %s', async (capability, input) => {
+    const runtime = await installedRuntime({
+      pluginId: 'bodysense.body',
+      toolsFor: async () => (await import('./bodysense-tool-contracts')).bodySenseContractTools,
+      exports: [
+        'plugin.bodysense.body.summary',
+        'plugin.bodysense.body.assessment.get',
+        'plugin.bodysense.body.training_plan.get',
+      ],
+    });
+    roots.push(runtime.root);
+    runtime.record.state = 'installed';
+    await runtime.composed.supervisor.enable('bodysense.body');
+    const { message, envelope } = await frameSession(runtime);
+    expect(await message(envelope('callTool', { capability, input }))).toMatchObject({
+      response: {
+        ok: true,
+        result: {
+          result: {
+            source: 'bodysense',
+            asOf: null,
+            revision: null,
+            status: 'UNAVAILABLE',
+            error: { code: 'UNAVAILABLE' },
+          },
+        },
+      },
+    });
+    await runtime.composed.supervisor.disable('bodysense.body');
+  });
 
   it('validates source, nonce, protocol version, whitelist and schema', async () => {
     const runtime = await installedRuntime();
@@ -471,7 +583,12 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
           input: { datasetId: 'demo.body' },
         }),
       );
-      expect(read).toMatchObject({ response: { ok: true } });
+      expect(read).toMatchObject({
+        response: {
+          ok: true,
+          result: { result: [{ objectId: 'assessment-1', datasetId: 'demo.body' }] },
+        },
+      });
     } finally {
       service.close();
       await fs.rm(contextRoot, { recursive: true, force: true });
@@ -522,5 +639,157 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
 
     runtime.composed.ui.detach();
     expect(handed.size).toBe(0);
+  });
+
+  it('composes the selected set from slash references and the open panel object', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    const sent: Array<{ channel: string; payload: unknown }> = [];
+    runtime.composed.ui.attach({
+      protocol: { handle: () => undefined, unhandle: () => undefined },
+      ipc: {
+        handle: () => undefined,
+        removeHandler: () => undefined,
+        send: (channel, payload) => sent.push({ channel, payload }),
+      },
+    });
+
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1', label: 'Train' }],
+      panel: { kind: 'goal', id: 'goal-2', label: 'Recover' },
+    });
+
+    // Both sources resolve through the same `:selected` capability.
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+    expect(await message(envelope('hostContext'))).toMatchObject({
+      response: {
+        ok: true,
+        result: {
+          selection: {
+            revision: 1,
+            entities: [
+              { kind: 'goal', id: 'goal-1' },
+              { kind: 'goal', id: 'goal-2' },
+            ],
+          },
+        },
+      },
+    });
+    // The frame is pushed the same revision Main resolved the call against.
+    expect(sent).toContainEqual({
+      channel: PluginChannels.SELECTION_CHANGED,
+      payload: {
+        revision: 1,
+        entities: [
+          { kind: 'goal', id: 'goal-1', label: 'Train' },
+          { kind: 'goal', id: 'goal-2', label: 'Recover' },
+        ],
+      },
+    });
+    runtime.composed.ui.detach();
+  });
+
+  it('drops the panel object when the business panel closes', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+
+    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    expect(await message(envelope('hostContext'))).toMatchObject({
+      response: {
+        ok: true,
+        result: { selection: { entities: [{ kind: 'goal', id: 'goal-1' }] } },
+      },
+    });
+  });
+
+  it('keeps a user-removed entity out until it is selected or opened again', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+
+    selection.remove({ kind: 'goal', id: 'goal-1' });
+    // The same composer snapshot must not resurrect the removed reference.
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    // Deselecting, then selecting again is a new selection.
+    selection.update({ composer: [], panel: { kind: 'goal', id: 'goal-2' } });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+
+    // A removed panel object stays out while that object remains open...
+    selection.remove({ kind: 'goal', id: 'goal-2' });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    // ...and returning after closing and reopening the panel re-adds it.
+    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
   });
 });

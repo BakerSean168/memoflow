@@ -1,3 +1,4 @@
+import { bodySenseContractTools } from '../plugins/bodysense-tool-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { GoalApplicationPort } from '@memoflow/goal';
 import type { PlatformContextService } from '@memoflow/ai';
@@ -31,6 +32,7 @@ import {
 } from '../plugins/plugin-runtime-supervisor';
 import type { PluginTool } from '../plugins/plugin-tool-registry';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
+import { PluginSelectionStore } from '../plugins/plugin-selection-store';
 import { createPluginElectronModule } from '../plugins/plugin.electron-module';
 import { createPluginUiRuntime } from '../plugins/plugin-ui-runtime';
 import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
@@ -78,8 +80,13 @@ export interface ComposePluginsDependencies {
   readonly pluginUi?: {
     readonly ports: PluginUiHostPorts;
     readonly openExternal?: (url: string) => Promise<void>;
-    /** Host-owned selection the plugin can never widen. */
+    /** Host-owned identity and static fallback selection the plugin cannot widen. */
     readonly selection?: PluginCapabilitySelection;
+    /**
+     * Live aggregation of the AI-chat references and the open panel object.
+     * When present it replaces the static `selectedGoalIds` on every call.
+     */
+    readonly selectionStore?: PluginSelectionStore;
   };
 }
 
@@ -102,6 +109,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   ): Promise<readonly PluginTool[]> => {
     const pluginId = installation.manifest.id;
     let provider = dependencies.localToolProviders?.get(pluginId);
+    if (!provider && pluginId === 'bodysense') return bodySenseContractTools;
     if (!provider && installation.manifest.sidecar) {
       provider =
         sidecarProviders.get(pluginId) ??
@@ -114,6 +122,25 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     return provider ? provider.toolsFor(installation) : [];
   };
   const toolsFor = dependencies.toolsFor ?? localToolsFor;
+
+  /**
+   * One selection per profile: renderer updates feed it, every capability call
+   * re-reads it, and the plugin UI bridge pushes its revisions to frames.
+   */
+  const suppliedSelection = dependencies.pluginUi?.selectionStore;
+  const selection =
+    suppliedSelection ?? new PluginSelectionStore(dependencies.pluginUi?.selection?.identityId);
+  const currentSelection = (): PluginCapabilitySelection => {
+    const scoped = dependencies.pluginUi?.selection;
+    // Without an explicit store the static mapping stays authoritative, which
+    // keeps non-Electron hosts and existing compositions unchanged.
+    if (!suppliedSelection) return scoped ?? {};
+    return {
+      ...scoped,
+      identityId: suppliedSelection.identityId ?? scoped?.identityId,
+      selectedGoalIds: suppliedSelection.selectedGoalIds(),
+    };
+  };
   const desktopHost = new DesktopPluginHost(
     dependencies.paths.pluginCodeRoot,
     dependencies.paths.pluginDataRoot,
@@ -238,10 +265,19 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   }
 
   const ui = createPluginUiRuntime({
+    invokePluginTool: async (pluginId, capability, input) => {
+      try {
+        return await dependencies.tools.invokeOwned(pluginId, capability, input);
+      } catch {
+        throw Object.assign(new Error('Unavailable'), { code: 'UNAVAILABLE' });
+      }
+    },
     registry: dependencies.registry,
     codeRoot: dependencies.paths.pluginCodeRoot,
+    selection,
+    selectionSnapshot: () => selection.snapshot(),
     createCapabilities: (installation) => {
-      const proxy = createCapabilityProxy(installation, dependencies.pluginUi?.selection);
+      const proxy = createCapabilityProxy(installation, currentSelection());
       // The proxy's generic `require` is narrowed to the catalogued keys; the
       // bridge face takes the wire value and the proxy re-checks declaration,
       // grant and generation at call time.
@@ -298,5 +334,6 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     createCapabilityProxy,
     ui,
     cards,
+    selection,
   };
 }
