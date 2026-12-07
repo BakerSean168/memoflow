@@ -1,7 +1,19 @@
 import { z } from 'zod';
 import type { PluginTool } from './plugin-tool-registry';
 
-/** Frozen first-stage contract: no kernel process or body data is accessed. */
+/**
+ * Frozen UI callTool protocol (also consumed by the host MCP tool registry):
+ * `memoflow.*` uses the existing capability proxy; `plugin.*` resolves only an
+ * enabled installation's own declared export through PluginToolRegistry.
+ * Results retain the bridge `{ result }` envelope. Unknown or unavailable tools
+ * use BRIDGE_TARGET_REJECTED with the stable UNAVAILABLE target code.
+ *
+ * BodySense exports body.summary with strict {}, and body.assessment.get and
+ * body.training_plan.get with strict { id: nonempty string }. Until the kernel
+ * arrives all three return this UNAVAILABLE value, including null asOf/revision;
+ * they never start a process or access body data. Future sidecar implementations
+ * must preserve these names, input contracts and unavailable representation.
+ */
 export const BodySenseUnavailableSchema = z
   .object({
     source: z.literal('bodysense'),
