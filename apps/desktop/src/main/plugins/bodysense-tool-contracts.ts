@@ -2,13 +2,15 @@ import { z } from 'zod';
 import type { PluginTool } from './plugin-tool-registry';
 
 /** Frozen first-stage contract: no kernel process or body data is accessed. */
-export const BodySenseUnavailableSchema = z.object({
-  source: z.literal('bodysense'),
-  asOf: z.null(),
-  revision: z.null(),
-  status: z.literal('UNAVAILABLE'),
-  error: z.object({ code: z.literal('UNAVAILABLE') }).strict(),
-}).strict();
+export const BodySenseUnavailableSchema = z
+  .object({
+    source: z.literal('bodysense'),
+    asOf: z.null(),
+    revision: z.null(),
+    status: z.literal('UNAVAILABLE'),
+    error: z.object({ code: z.literal('UNAVAILABLE') }).strict(),
+  })
+  .strict();
 
 export const bodySenseContractTools: readonly PluginTool[] = [
   ['plugin.bodysense.body.summary', 'Read the body summary'],
@@ -27,8 +29,11 @@ export const bodySenseContractTools: readonly PluginTool[] = [
   idempotency: 'none',
   async execute() {
     return BodySenseUnavailableSchema.parse({
-      source: 'bodysense', asOf: null, revision: null,
-      status: 'UNAVAILABLE', error: { code: 'UNAVAILABLE' },
+      source: 'bodysense',
+      asOf: null,
+      revision: null,
+      status: 'UNAVAILABLE',
+      error: { code: 'UNAVAILABLE' },
     });
   },
 }));
