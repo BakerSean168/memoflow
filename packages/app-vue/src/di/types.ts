@@ -120,6 +120,21 @@ export interface ModuleCapsule {
   badgeSource?: string;
 }
 
+/**
+ * A host-supplied business navigation entry (desktop plugin pages).
+ *
+ * The shell renders these next to the built-in module capsules; their source
+ * owns loading and lifecycle, so an empty list simply means "no entries".
+ */
+export interface PluginNavEntry {
+  /** Stable entry id (plugin id + page id). */
+  id: string;
+  /** Entry text, already resolved from the plugin's page contribution. */
+  label: string;
+  /** In-app route opened when the entry is clicked. */
+  route: string;
+}
+
 /** Device-local startup and window settings capability. */
 export interface DesktopStartupService {
   get(): Promise<Result<DesktopStartupSnapshot>>;

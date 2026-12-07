@@ -1,4 +1,5 @@
 import {
+  isHostCard,
   PLUGIN_MANAGEMENT_ERROR_MESSAGES,
   PluginManagementGrantsRequestSchema,
   PluginManagementListRequestSchema,
@@ -8,6 +9,7 @@ import {
   type PluginManagementErrorCode,
   type PluginManagementListResponse,
   type PluginManagementSummary,
+  type PluginPageEntry,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation, PluginRegistry } from './plugin-registry';
 import type { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
@@ -38,6 +40,46 @@ function pageLabels(installation: PluginInstallation): string[] {
   });
 }
 
+function pageString(page: Record<string, unknown>, key: string): string | undefined {
+  const value = page[key];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Only the host plugin-page namespace may become a navigation target: it keeps
+ * entries resolvable to the sandbox host view and stops a manifest from
+ * pointing the shell at a module or an external URL.
+ */
+function pageRoute(value: string | undefined): string | null {
+  if (!value || !value.startsWith('/plugins/')) return null;
+  const segments = value.split('/').slice(1);
+  if (segments.some((segment) => segment === '.' || segment === '..')) return null;
+  return value;
+}
+
+/**
+ * Structured page contributions for shell navigation. Titles follow the same
+ * fallback order as `pageLabels`, but prefer the authored `title`; `path` stays
+ * nullable so the renderer can derive a canonical plugin route when the plugin
+ * did not declare one.
+ */
+function pageEntries(installation: PluginInstallation): PluginPageEntry[] {
+  return installation.manifest.contributes.pages.map((page, index) => {
+    const fallback = `page-${index + 1}`;
+    const path = pageString(page, 'path');
+    return {
+      id: pageString(page, 'id') ?? fallback,
+      title:
+        pageString(page, 'title') ??
+        path ??
+        pageString(page, 'id') ??
+        pageString(page, 'name') ??
+        fallback,
+      path: pageRoute(path),
+    };
+  });
+}
+
 function summary(
   installation: PluginInstallation,
   grants: PluginGrantSet,
@@ -50,7 +92,8 @@ function summary(
     exports: [...installation.manifest.capabilities.exports],
     grants: { imports: [...grants.imports], exports: [...grants.exports] },
     pages: pageLabels(installation),
-    cards: installation.manifest.contributes.cards.map((card) => ({
+    pageEntries: pageEntries(installation),
+    cards: installation.manifest.contributes.cards.filter(isHostCard).map((card) => ({
       id: card.id,
       surface: card.surface,
       kind: card.kind,

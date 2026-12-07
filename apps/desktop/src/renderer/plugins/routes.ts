@@ -10,7 +10,10 @@ import type { RouteRecordRaw } from 'vue-router';
  * segment can never be shadowed by the parameterized route.
  *
  * `/plugins/:pluginId` is the thin sandbox shell for the verified package's own
- * UI and remains a normal shell child route.
+ * UI and remains a normal shell child route. A second segment carries the
+ * plugin-authored page path so a declared page route (and a deep link to it)
+ * resolves to the same host view; the shell opens the business panel for it
+ * without creating a business tab (`meta.shellSurface`).
  */
 export const pluginManagementRoutes: RouteRecordRaw[] = [
   {
@@ -23,9 +26,9 @@ export const pluginManagementRoutes: RouteRecordRaw[] = [
 
 export const pluginRoutes: RouteRecordRaw[] = [
   {
-    path: 'plugins/:pluginId',
+    path: 'plugins/:pluginId/:pageMatch(.*)*',
     name: 'plugin-host',
     component: () => import('./PluginHostView.vue'),
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, shellSurface: 'business' },
   },
 ];

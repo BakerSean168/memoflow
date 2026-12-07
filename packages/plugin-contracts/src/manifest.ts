@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PluginCardDescriptorSchema } from './cards';
+import { PluginManifestCardSchema, isHostCard } from './cards';
 
 export const PluginIdSchema = z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
 const relativePath = z
@@ -49,13 +49,28 @@ export const PluginManifestSchema = z
   .object({
     manifestVersion: z.literal(1),
     id: PluginIdSchema,
+    /** Human label; the host never derives identity or routing from it. */
+    name: z.string().min(1).optional(),
     version,
     publisher: z.object({ id: z.string().min(1), publicKey: z.string().optional() }).strict(),
     engines: z.object({ memoflowPluginApi: z.string().min(1) }).strict(),
     platforms: z.tuple([z.literal('desktop')]),
-    activation: z.enum(['manual', 'startup']).default('manual'),
+    /**
+     * `manual|startup` is the host activation policy; a package may instead
+     * publish the plan's explicit trigger list. Neither form widens host
+     * authorization, which stays with `capabilities` and the grant set.
+     */
+    activation: z
+      .union([z.enum(['manual', 'startup']), z.array(z.string().min(1))])
+      .default('manual'),
     artifacts: z.array(relativePath).min(1),
-    ui: z.object({ entry: relativePath, bridge: z.literal(1) }).strict(),
+    /** `1` and the package's `memoflow/1` token both mean bridge protocol 1. */
+    ui: z
+      .object({
+        entry: relativePath,
+        bridge: z.union([z.literal(1), z.literal('memoflow/1')]),
+      })
+      .strict(),
     capabilities: z
       .object({ imports: z.array(z.string().min(1)), exports: z.array(z.string().min(1)) })
       .strict(),
@@ -79,11 +94,22 @@ export const PluginManifestSchema = z
     contributes: z
       .object({
         pages: z.array(z.record(z.string(), z.unknown())).default([]),
-        cards: z.array(PluginCardDescriptorSchema).default([]),
+        cards: z.array(PluginManifestCardSchema).default([]),
       })
       .strict(),
     settingsSchema: z.record(z.string(), z.unknown()).default({}),
-    network: z.array(z.string().url()).default([]),
+    /** A bare URL list, or the plan's two named origin lists. */
+    network: z
+      .union([
+        z.array(z.string().url()),
+        z
+          .object({
+            connectOrigins: z.array(z.string().url()),
+            resourceOrigins: z.array(z.string().url()),
+          })
+          .strict(),
+      ])
+      .default([]),
     /** Absent for UI-only plugins, which keep exposing no local tools. */
     sidecar: PluginSidecarSchema.optional(),
   })
@@ -104,7 +130,7 @@ export const PluginManifestSchema = z
     // A card may only read through an export it declared; the host never calls
     // an undeclared capability on the plugin's behalf.
     manifest.contributes.cards.forEach((card, index) => {
-      if (card.kind === 'link') return;
+      if (!isHostCard(card) || card.kind === 'link') return;
       if (!manifest.capabilities.exports.includes(card.source.capability))
         ctx.addIssue({
           code: 'custom',

@@ -43,9 +43,10 @@ export {
   DESKTOP_BRIDGE_KEY,
   type ElectronBridge,
   MODULE_CAPSULES_KEY,
+  PLUGIN_NAV_ENTRIES_KEY,
   LOGOUT_HANDLER_KEY,
 } from './di/keys';
-export type {} from './di/types';
+export type { PluginNavEntry } from './di/types';
 export { defaultModuleCapsules } from './di/navigation';
 
 // ── Plugins ──

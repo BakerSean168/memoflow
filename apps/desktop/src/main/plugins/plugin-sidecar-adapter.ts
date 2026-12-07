@@ -175,6 +175,29 @@ function resultValue(result: unknown): unknown {
   return result;
 }
 
+/**
+ * Kernel tool name -> declared capability id, read from the package's own
+ * `mcp/adapter.json` (`tools` is a capability-id map). The registry still
+ * enforces that every mapped id is a declared export; an absent or malformed
+ * adapter leaves the previous `plugin.<pluginId>.<kernelName>` fallback.
+ */
+async function readAdapterToolNames(codeDirectory: string): Promise<ReadonlyMap<string, string>> {
+  try {
+    const parsed = JSON.parse(
+      await fs.readFile(join(codeDirectory, 'mcp', 'adapter.json'), 'utf8'),
+    ) as { tools?: unknown };
+    if (!parsed?.tools || typeof parsed.tools !== 'object' || Array.isArray(parsed.tools))
+      return new Map();
+    const names = new Map<string, string>();
+    for (const [capability, kernel] of Object.entries(parsed.tools)) {
+      if (typeof kernel === 'string' && kernel.length > 0) names.set(kernel, capability);
+    }
+    return names;
+  } catch {
+    return new Map();
+  }
+}
+
 /** One spawned kernel. Owns framing, request correlation and tree teardown. */
 class SidecarProcess {
   private readonly child: ChildProcess;
@@ -451,6 +474,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const stat = await fs.stat(binary).catch(() => undefined);
     if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
     const directories = await this.prepareDirectories(installation);
+    const toolNames = await readAdapterToolNames(installation.codeDirectory);
 
     const session: SidecarSession = {
       pluginId,
@@ -475,7 +499,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       await sidecar.handshake(declaration.handshakeTimeoutMs);
       const descriptors = await sidecar.listTools(declaration.handshakeTimeoutMs);
       if (sidecar.exited) throw new Error(SIDECAR_ERRORS.startFailed);
-      const tools = descriptors.map((descriptor) => this.buildTool(session, descriptor));
+      const tools = descriptors.map((descriptor) => this.buildTool(session, descriptor, toolNames));
       session.process = sidecar;
       session.tools = tools;
       this.session = session;
@@ -608,10 +632,15 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     }
   }
 
-  private buildTool(session: SidecarSession, descriptor: McpToolDescriptor): PluginTool {
+  private buildTool(
+    session: SidecarSession,
+    descriptor: McpToolDescriptor,
+    toolNames: ReadonlyMap<string, string>,
+  ): PluginTool {
     const { pluginId, generation, declaration } = session;
     if (typeof descriptor.name !== 'string' || !descriptor.name)
       throw new Error(SIDECAR_ERRORS.protocol);
+    const capability = toolNames.get(descriptor.name) ?? `plugin.${pluginId}.${descriptor.name}`;
     const annotations = descriptor.annotations;
     const readOnly = annotations?.readOnlyHint === true;
     const destructive = annotations?.destructiveHint === true;
@@ -619,7 +648,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const requiredScope =
       effect === 'write' ? 'plugin:write' : effect === 'propose' ? 'plugin:propose' : 'plugin:read';
     return {
-      name: `plugin.${pluginId}.${descriptor.name}`,
+      name: capability,
       description: typeof descriptor.description === 'string' ? descriptor.description : '',
       inputSchema: inputSchemaFrom(descriptor.inputSchema),
       outputSchema: z.unknown(),

@@ -22,7 +22,12 @@ function demoManifest(): PluginManifest {
       exports: ['plugin.demo.body.summary'],
     },
     context: { datasets: [] },
-    contributes: {},
+    contributes: {
+      pages: [
+        { id: 'body', title: 'Body', path: '/plugins/demo.body/body', view: 'main' },
+        { id: 'unrouted' },
+      ],
+    },
   });
 }
 
@@ -236,7 +241,12 @@ async function setupManagement() {
 
 type ManagementListBody = {
   ok: boolean;
-  plugins: Array<{ id: string; state: string; grants: { imports: string[]; exports: string[] } }>;
+  plugins: Array<{
+    id: string;
+    state: string;
+    grants: { imports: string[]; exports: string[] };
+    pageEntries?: Array<{ id: string; title: string; path: string | null }>;
+  }>;
 };
 
 describe('plugin grants persistence', () => {
@@ -314,6 +324,11 @@ describe('plugin management IPC', () => {
           exports: ['plugin.demo.body.summary'],
         },
       },
+    ]);
+    // Page contributions stay structured so the shell can label and route them.
+    expect(list.plugins[0]?.pageEntries).toEqual([
+      { id: 'body', title: 'Body', path: '/plugins/demo.body/body' },
+      { id: 'unrouted', title: 'unrouted', path: null },
     ]);
 
     expect(

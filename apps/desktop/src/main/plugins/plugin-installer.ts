@@ -10,6 +10,12 @@ import {
 import { satisfies } from 'semver';
 
 const MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * Release archives are compressed once and expand to every platform binary; a
+ * real multi-platform package is well above the compressed budget. The bound
+ * still caps a decompression bomb, just at the unpacked size.
+ */
+const MAX_EXTRACTED_BYTES = 256 * 1024 * 1024;
 
 /** Only GitHub repository identities are accepted; credentials and arbitrary URLs are rejected. */
 export function parsePluginSource(input: string) {
@@ -28,7 +34,7 @@ export function parsePluginSource(input: string) {
 /** Bounded regular-file-only tar reader. No links, special files, traversal or archive bombs. */
 export function unpackPluginArchive(archive: Uint8Array): Map<string, Buffer> {
   if (archive.byteLength > MAX_BYTES) throw new Error('PACKAGE_TOO_LARGE');
-  const tar = gunzipSync(archive, { maxOutputLength: MAX_BYTES });
+  const tar = gunzipSync(archive, { maxOutputLength: MAX_EXTRACTED_BYTES });
   const files = new Map<string, Buffer>();
   const entries: Array<{ name: string; content: Buffer }> = [];
   const string = (buffer: Buffer) => buffer.toString('utf8').replace(/\0.*$/s, '');
@@ -43,17 +49,24 @@ export function unpackPluginArchive(archive: Uint8Array): Map<string, Buffer> {
     );
     if (expected !== actual) throw new Error('INVALID_ARCHIVE');
     const prefix = string(header.subarray(345, 500));
-    const name = (prefix ? prefix + '/' : '') + string(header.subarray(0, 100));
+    let name = (prefix ? prefix + '/' : '') + string(header.subarray(0, 100));
+    // A leading `./` is a benign tar convention (the release packager emits it).
+    // Only that exact prefix is dropped; any later `.` part still fails below.
+    while (name.startsWith('./')) name = name.slice(2);
+    name = name.replace(/\/+$/, '');
+    const type = String.fromCharCode(header[156]);
+    // The archive's own root directory entry collapses to an empty name.
+    if (!name && type !== '5') throw new Error('INVALID_PATH');
     if (
-      name.startsWith('/') ||
-      name.includes('\\') ||
-      name.split('/').some((part) => part === '..' || part === '.')
+      name &&
+      (name.startsWith('/') ||
+        name.includes('\\') ||
+        name.split('/').some((part) => part === '..' || part === '.' || part.length === 0))
     )
       throw new Error('INVALID_PATH');
     const size = parseInt(string(header.subarray(124, 136)).trim(), 8);
     if (!Number.isSafeInteger(size) || size < 0 || offset + 512 + size > tar.length)
       throw new Error('INVALID_ARCHIVE');
-    const type = String.fromCharCode(header[156]);
     if (type !== '0' && type !== '\0' && type !== '5' && type !== 'g')
       throw new Error('UNSUPPORTED_ARCHIVE_ENTRY');
     if (type !== '5')

@@ -370,6 +370,16 @@ export const useAppShellStore = defineStore('app-shell', {
       this.surfaceStatus = 'clean';
     },
 
+    /**
+     * 展示业务 surface 但不切换 Tab（宿主页，如插件页，走路由而不创建 Tab）。
+     * 已有 Tab 继续保活，activeTabId 不变，由渲染层按当前路由决定高亮。
+     */
+    showBusinessSurface(): void {
+      if (this.businessControl) return;
+      this.rightPanelOpen = true;
+      this.panelSurface = 'business';
+    },
+
     setSurfaceStatus(status: PanelSurfaceStatus): void {
       this.surfaceStatus = status;
     },

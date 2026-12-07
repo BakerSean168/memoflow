@@ -67,7 +67,8 @@ import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
 import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
 import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellAccountMenu from './ShellAccountMenu.vue';
-import WindowHeader, { type WindowHeaderCapsule } from './WindowHeader.vue';
+import WindowHeader from './WindowHeader.vue';
+import type { WindowHeaderCapsule } from './window-header-capsule';
 import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
 import SyncStatusIndicator from './SyncStatusIndicator.vue';
 import GoalCapsulePreview from './previews/GoalCapsulePreview.vue';
@@ -96,8 +97,10 @@ import { useShellPanelResize } from './useShellPanelResize';
 import {
   DESKTOP_ACCESS_SNAPSHOT_KEY,
   MODULE_CAPSULES_KEY,
+  PLUGIN_NAV_ENTRIES_KEY,
   PROFILE_EDITOR_INTENT_KEY,
 } from '../../di/keys';
+import { pluginNavCapsules } from './plugin-nav-capsules';
 import { useDeviceKeymap } from '../../shared/keyboard/device-keymap';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { keyboardModules } from '../../shared/keyboard/commands';
@@ -135,6 +138,8 @@ const { shellState, effectiveViewportWidth, workspaceChromeStyle } = useShellSce
   rightPanelOpen,
 });
 const configuredModuleCapsules = inject(MODULE_CAPSULES_KEY, defaultModuleCapsules);
+/** Desktop supplies plugin page entries; Web omits the key, so nothing changes. */
+const pluginNavEntries = inject(PLUGIN_NAV_ENTRIES_KEY, null);
 
 // Phase 5 / UI-008：badgeSource token → 实时计数（notification attention）。
 const { attentionCount: notificationAttentionCount } = useNotificationAttentionQuery();
@@ -143,8 +148,8 @@ function resolveCapsuleBadge(source: string | undefined): number | null {
   return null;
 }
 
-const headerCapsules = computed<WindowHeaderCapsule[]>(() =>
-  configuredModuleCapsules.map((entry) => ({
+const headerCapsules = computed<WindowHeaderCapsule[]>(() => [
+  ...configuredModuleCapsules.map((entry): WindowHeaderCapsule => ({
     id: entry.id,
     label: t(entry.title),
     route: entry.route,
@@ -153,7 +158,9 @@ const headerCapsules = computed<WindowHeaderCapsule[]>(() =>
     previewSize: entry.previewSize,
     badge: resolveCapsuleBadge(entry.badgeSource),
   })),
-);
+  // Plugin page entries share the module list and disappear with the source.
+  ...pluginNavCapsules(pluginNavEntries?.value ?? [], route.path),
+]);
 
 const {
   isPanelResizing,
@@ -487,7 +494,13 @@ watch(rightPanelOpen, (open) => {
 
 // ── 业务工作区入口 / 面板动作（导航细节在 useShellRouterSync） ──
 function openHeaderModule(payload: { id: string; route: string }): void {
-  if (!headerCapsules.value.some((entry) => entry.id === payload.id)) return;
+  const entry = headerCapsules.value.find((item) => item.id === payload.id);
+  if (!entry) return;
+  // Host-provided surfaces own their route and never become module tabs.
+  if (entry.external) {
+    void sync.openSurfaceRoute(entry.route);
+    return;
+  }
   const module = moduleForPath(payload.route);
   if (!module) {
     void router.push(payload.route).catch(() => {});
@@ -996,7 +1009,7 @@ onBeforeUnmount(() => {
           >
             <BusinessPanel
               :tabs="tabs"
-              :active-tab-id="activeTabId"
+              :active-tab-id="renderedTabId ?? null"
               :layout="layout"
               :panel-surface="panelSurface"
               :focus-exit-collapses-panel="viewportFocusForced"
@@ -1027,6 +1040,7 @@ onBeforeUnmount(() => {
                   <component
                     :is="Component"
                     v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
+                    :key="$route.fullPath"
                   />
                 </router-view>
               </PanelErrorBoundary>

@@ -1,5 +1,6 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
+  isHostCard,
   PluginGrantSetSchema,
   PluginManifestSchema,
   type PluginCardDescriptor,
@@ -152,7 +153,9 @@ export class PluginRegistry {
   cardsForSurface(id: string, surface: PluginCardSurface): readonly PluginCardDescriptor[] {
     const installation = this.installations.get(id);
     if (!installation || installation.state !== 'enabled') return [];
-    return installation.manifest.contributes.cards.filter((card) => card.surface === surface);
+    return installation.manifest.contributes.cards.filter(
+      (card): card is PluginCardDescriptor => isHostCard(card) && card.surface === surface,
+    );
   }
   async save(installation: PluginInstallation) {
     await this.db.writeTransaction(async (tx) => {
