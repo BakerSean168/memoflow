@@ -33,6 +33,8 @@ export const JSON_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   accounts: new Set(['profile']),
   user_preference_records: new Set(['payload']),
   goals: new Set(['tags']),
+  // SQLite uploads JSON text; Prisma's Json column must receive an object.
+  task_plans: new Set(['schedule']),
   ai_knowledge_index_entries: new Set(['keywords', 'embedding', 'chunks', 'metadata']),
 };
 
