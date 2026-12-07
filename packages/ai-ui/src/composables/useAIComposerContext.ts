@@ -7,7 +7,7 @@ import {
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { reportComposerSelection } from './selection-reporter';
+import { reportComposerSelection } from './selectionReporter';
 import type { ComposerAttachment, ComposerContextEntity } from './types';
 
 const MAX_COMPOSER_ATTACHMENTS = ASSISTANT_RUNTIME_ATTACHMENT_MAX_COUNT;

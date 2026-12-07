@@ -13,7 +13,7 @@ export {
   registerComposerSelectionReporter,
   reportComposerSelection,
   type ComposerSelectionReporter,
-} from './selection-reporter';
+} from './selectionReporter';
 export { resolveSidebarRowStatus } from './useDurableConversationAttention';
 export type {
   AIChatService,
