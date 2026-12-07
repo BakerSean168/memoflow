@@ -17,6 +17,7 @@ import { MarkdownContextService, type PlatformContextService } from '@memoflow/a
 import { PluginInstaller } from './plugin-installer';
 import { parsePluginUiUrl } from './plugin-ui-protocol';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
+import { PluginSelectionStore } from './plugin-selection-store';
 import { PluginToolRegistry } from './plugin-tool-registry';
 import { composePlugins } from '../runtime/compose-plugins';
 import { PluginUiFrameSession } from '../../renderer/plugins/plugin-ui-frame';
@@ -120,6 +121,7 @@ async function installedRuntime(
     pluginId?: string;
     exports?: string[];
     toolsFor?: Parameters<typeof composePlugins>[0]['toolsFor'];
+    selectionStore?: PluginSelectionStore;
   } = {},
 ) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
@@ -203,6 +205,7 @@ async function installedRuntime(
     },
     pluginUi: {
       selection: { identityId: 'profile-1', selectedGoalIds: new Set(['goal-1']) },
+      ...(options.selectionStore ? { selectionStore: options.selectionStore } : {}),
     },
   });
   return { root, codeRoot, record, registry, composed, goals };
@@ -636,5 +639,157 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
 
     runtime.composed.ui.detach();
     expect(handed.size).toBe(0);
+  });
+
+  it('composes the selected set from slash references and the open panel object', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    const sent: Array<{ channel: string; payload: unknown }> = [];
+    runtime.composed.ui.attach({
+      protocol: { handle: () => undefined, unhandle: () => undefined },
+      ipc: {
+        handle: () => undefined,
+        removeHandler: () => undefined,
+        send: (channel, payload) => sent.push({ channel, payload }),
+      },
+    });
+
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1', label: 'Train' }],
+      panel: { kind: 'goal', id: 'goal-2', label: 'Recover' },
+    });
+
+    // Both sources resolve through the same `:selected` capability.
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+    expect(await message(envelope('hostContext'))).toMatchObject({
+      response: {
+        ok: true,
+        result: {
+          selection: {
+            revision: 1,
+            entities: [
+              { kind: 'goal', id: 'goal-1' },
+              { kind: 'goal', id: 'goal-2' },
+            ],
+          },
+        },
+      },
+    });
+    // The frame is pushed the same revision Main resolved the call against.
+    expect(sent).toContainEqual({
+      channel: PluginChannels.SELECTION_CHANGED,
+      payload: {
+        revision: 1,
+        entities: [
+          { kind: 'goal', id: 'goal-1', label: 'Train' },
+          { kind: 'goal', id: 'goal-2', label: 'Recover' },
+        ],
+      },
+    });
+    runtime.composed.ui.detach();
+  });
+
+  it('drops the panel object when the business panel closes', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+
+    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    expect(await message(envelope('hostContext'))).toMatchObject({
+      response: {
+        ok: true,
+        result: { selection: { entities: [{ kind: 'goal', id: 'goal-1' }] } },
+      },
+    });
+  });
+
+  it('keeps a user-removed entity out until it is selected or opened again', async () => {
+    const selection = new PluginSelectionStore('profile-1');
+    const runtime = await installedRuntime({ selectionStore: selection });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+
+    selection.remove({ kind: 'goal', id: 'goal-1' });
+    // The same composer snapshot must not resurrect the removed reference.
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    // Deselecting, then selecting again is a new selection.
+    selection.update({ composer: [], panel: { kind: 'goal', id: 'goal-2' } });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
+
+    // A removed panel object stays out while that object remains open...
+    selection.remove({ kind: 'goal', id: 'goal-2' });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({
+      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+    });
+    // ...and returning after closing and reopening the panel re-adds it.
+    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: { kind: 'goal', id: 'goal-2' },
+    });
+    expect(
+      await message(
+        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+      ),
+    ).toMatchObject({ response: { ok: true } });
   });
 });

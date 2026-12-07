@@ -436,8 +436,12 @@ export const PluginChannels = {
   UI_OPEN_SESSION: 'plugin:ui:open-session',
   UI_CLOSE_SESSION: 'plugin:ui:close-session',
   UI_REQUEST: 'plugin:ui:request',
-  /** Main → renderer push: the plugin left the enabled state; drop the frame. */
+  /** Renderer → Main push: the plugin left the enabled state; drop the frame. */
   UI_SESSION_CLOSED: 'plugin:ui:session-closed',
+  /** Renderer → Main: current composer references plus the open panel object. */
+  SELECTION_UPDATE: 'plugin:selection:update',
+  /** Main → renderer push: the effective host selection changed. */
+  SELECTION_CHANGED: 'plugin:selection:changed',
   /** Renderer → Main: host-native summary cards for one plugin surface. */
   CARDS_READ: 'plugin:cards:read',
   /** Renderer → Main: one surface aggregated across every enabled plugin. */

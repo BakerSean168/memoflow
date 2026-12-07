@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PluginSelectionSnapshotSchema } from './selection';
 
 /**
  * Desktop plugin UI sandbox wire protocol.
@@ -27,6 +28,7 @@ export type PluginUiBridgeMethod = (typeof PLUGIN_UI_BRIDGE_METHODS)[number];
 
 /** Methods that cross into Main; the rest are answered inside the host renderer. */
 export const PLUGIN_UI_REMOTE_METHODS = [
+  'hostContext',
   'toolResult',
   'callTool',
   'openExternal',
@@ -173,6 +175,8 @@ export const PluginUiHostContextResultSchema = z
     plugin: PluginUiPluginRefSchema,
     capabilities: z.array(z.string()),
     datasets: z.array(PluginUiDatasetSummarySchema),
+    /** Live host-owned selection backing `*.read:selected` capabilities. */
+    selection: PluginSelectionSnapshotSchema,
   })
   .strict();
 export type PluginUiHostContextResult = z.infer<typeof PluginUiHostContextResultSchema>;
@@ -194,6 +198,8 @@ export const PluginUiSessionDescriptorSchema = z
     url: z.string().min(1),
     capabilities: z.array(z.string()),
     datasets: z.array(PluginUiDatasetSummarySchema),
+    /** Selection snapshot when the session opened; later changes are pushed. */
+    selection: PluginSelectionSnapshotSchema,
   })
   .strict();
 export type PluginUiSessionDescriptor = z.infer<typeof PluginUiSessionDescriptorSchema>;

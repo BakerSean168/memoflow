@@ -9,6 +9,11 @@ export { useAIKnowledgeCapture } from './useAIKnowledgeCapture';
 export { useAIModelSelection } from './useAIModelSelection';
 export { useAIWorkflowPersistence } from './useAIWorkflowPersistence';
 export { createSidebarListMotion, useSidebarListMotion } from './sidebarListMotion';
+export {
+  registerComposerSelectionReporter,
+  reportComposerSelection,
+  type ComposerSelectionReporter,
+} from './selection-reporter';
 export { resolveSidebarRowStatus } from './useDurableConversationAttention';
 export type {
   AIChatService,

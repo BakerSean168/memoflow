@@ -4,9 +4,10 @@ import {
   ASSISTANT_RUNTIME_NATIVE_TOTAL_MAX_BYTES,
   type AssistantRuntimeSelectedEntity,
 } from '@memoflow/ai-contracts';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
+import { reportComposerSelection } from './selection-reporter';
 import type { ComposerAttachment, ComposerContextEntity } from './types';
 
 const MAX_COMPOSER_ATTACHMENTS = ASSISTANT_RUNTIME_ATTACHMENT_MAX_COUNT;
@@ -35,6 +36,14 @@ export function useAIComposerContext(isLocalAgent: () => boolean = () => false) 
   const composerAttachments = ref<ComposerAttachment[]>([]);
   const composerContextEntities = ref<ComposerContextEntity[]>([]);
   const suppressedSurfaceContextKey = ref<string | null>(null);
+
+  // The list is the single source of truth for "currently selected": explicit
+  // references and the auto-added, removable surface object. Host integrations
+  // mirror it; a board with no reporter is unaffected.
+  watch(composerContextEntities, (entities) => reportComposerSelection(entities), {
+    deep: true,
+    immediate: true,
+  });
   function inferAttachmentMediaType(file: File): string {
     const provided = file.type.trim().toLowerCase();
     if (provided) return provided;
