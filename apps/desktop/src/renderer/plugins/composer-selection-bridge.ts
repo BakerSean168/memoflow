@@ -1,7 +1,4 @@
-import {
-  registerComposerSelectionReporter,
-  type ComposerSelectionReporter,
-} from '@memoflow/ai-ui';
+import { registerComposerSelectionReporter, type ComposerSelectionReporter } from '@memoflow/ai-ui';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import {
   PLUGIN_SELECTION_ENTITY_KINDS,
