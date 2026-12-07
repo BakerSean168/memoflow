@@ -33,6 +33,12 @@ export interface WindowHeaderCapsule {
   previewSize?: 'compact' | 'default' | 'wide';
   /** 未读/待办计数（如 notification unread）；null 表示不显示 badge（Phase 5 / UI-008）。 */
   badge?: number | null;
+  /** 当前路由即该入口（宿主提供的插件页）；内置模块入口保持未设置。 */
+  active?: boolean;
+  /** 是否渲染摘要预览按钮；宿主提供的插件页只保留主入口。 */
+  preview?: boolean;
+  /** 壳内语义：入口打开独立业务 surface，而不是创建模块 Tab。 */
+  external?: boolean;
 }
 
 const props = defineProps<{
@@ -103,6 +109,8 @@ const utilityCapsules = computed(() =>
           :icon="entry.icon"
           :badge="entry.badge"
           :preview-size="entry.previewSize"
+          :active="entry.active"
+          :preview="entry.preview"
           @open="emit('open-module', $event)"
           v-slot="{ closePreview }"
         >

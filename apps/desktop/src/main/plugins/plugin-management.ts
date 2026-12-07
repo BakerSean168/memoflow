@@ -44,9 +44,15 @@ function pageString(page: Record<string, unknown>, key: string): string | undefi
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** Only in-app absolute paths may become navigation targets; never an external URL. */
+/**
+ * Only the host plugin-page namespace may become a navigation target: it keeps
+ * entries resolvable to the sandbox host view and stops a manifest from
+ * pointing the shell at a module or an external URL.
+ */
 function pageRoute(value: string | undefined): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (!value || !value.startsWith('/plugins/')) return null;
+  const segments = value.split('/').slice(1);
+  if (segments.some((segment) => segment === '.' || segment === '..')) return null;
   return value;
 }
 

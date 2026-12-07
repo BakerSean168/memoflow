@@ -20,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   PluginUiOpenSessionResponse,
@@ -38,11 +38,12 @@ import {
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
+import { pluginNavigation } from './plugin-navigation';
 import { createPluginThemeTokens } from './plugin-theme-tokens';
 import PluginSummaryCards from './PluginSummaryCards.vue';
 
 const route = useRoute();
-const pluginId = computed(() => String(route.params.pluginId ?? ''));
+const pluginId = ref(String(route.params.pluginId ?? ''));
 const bridge = requireElectronBridge('PluginHostView');
 
 const frame = ref<HTMLIFrameElement | null>(null);
@@ -116,8 +117,23 @@ async function close(): Promise<void> {
   }
 }
 
+/**
+ * A declared page path names the plugin page, not the plugin: resolve it
+ * through the same listing the shell navigation uses. The route parameter
+ * stays the fallback for the plain `/plugins/:pluginId` host route.
+ */
+async function resolvePluginId(): Promise<void> {
+  try {
+    const declared = await pluginNavigation().resolvePluginIdForPath(route.path);
+    if (declared) pluginId.value = declared;
+  } catch {
+    /* Keep the route parameter when the listing is unavailable. */
+  }
+}
+
 async function mount(): Promise<void> {
   error.value = '';
+  await resolvePluginId();
   const response = (await bridge
     .invoke(PluginChannels.UI_OPEN_SESSION, {
       pluginId: pluginId.value,

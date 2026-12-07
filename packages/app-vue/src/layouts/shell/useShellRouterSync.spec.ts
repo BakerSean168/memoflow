@@ -160,6 +160,11 @@ async function mountRouterSync(initialPath: string) {
         component: { template: '<div />' },
         meta: { shellScene: 'settings' },
       },
+      {
+        path: '/plugins/:pluginId/:page?',
+        component: { template: '<div />' },
+        meta: { shellSurface: 'business' },
+      },
     ],
   });
   await router.push(initialPath);
@@ -631,6 +636,40 @@ describe('module tab titles follow the active locale', () => {
     expect(confirmState.calls[0]).toMatchObject({
       description: expect.stringContaining('「目标」'),
     });
+    wrapper.unmount();
+  });
+});
+
+describe('useShellRouterSync host business surfaces', () => {
+  it('reveals the business surface for a declared host route without creating a Tab', async () => {
+    const { store, router, mount: mountHost } = await mountRouterSync('/');
+    const wrapper = mountHost();
+    await flushPromises();
+    store.closeRightPanel();
+    expect(store.rightPanelOpen).toBe(false);
+
+    await router.push('/plugins/demo.body/body');
+    await flushPromises();
+
+    expect(store.rightPanelOpen).toBe(true);
+    expect(store.panelSurface).toBe('business');
+    expect(store.tabs).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('reveals an already-open host surface without a second navigation', async () => {
+    const { store, router, actions, mount: mountHost } = await mountRouterSync('/');
+    const wrapper = mountHost();
+    await flushPromises();
+    await router.push('/plugins/demo.body/body');
+    await flushPromises();
+    store.closeRightPanel();
+    expect(store.rightPanelOpen).toBe(false);
+
+    await actions().openSurfaceRoute('/plugins/demo.body/body');
+
+    expect(store.rightPanelOpen).toBe(true);
+    expect(store.panelSurface).toBe('business');
     wrapper.unmount();
   });
 });

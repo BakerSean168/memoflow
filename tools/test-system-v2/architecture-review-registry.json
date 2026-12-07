@@ -2844,7 +2844,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "597ac36d04b06489bc118c1e4960757e0ea8680475b6eeb90e1a868e1082169d"
+      "sourceSha256": "ab6abfcf4e2c58269368f8e66ac73d1ad69e56568de2af7a6584b7f6064f554c"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",
@@ -2878,7 +2878,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9fefbfcb52034ff82f990f86b698af95bace62eb8f1420a22bb2dca82af56f2b"
+      "sourceSha256": "2dd2f2b98cbb9587f5b9ab1b9584f808a2c3b841203331b0f80e626a72d7489e"
     },
     {
       "path": "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",

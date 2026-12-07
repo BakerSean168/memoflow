@@ -177,6 +177,15 @@ export function useShellRouterSync() {
       return;
     }
 
+    // Host-owned business surfaces (desktop plugin pages) render inside the
+    // business panel without owning a Tab. The route declares the surface; the
+    // shell never needs to know which host registered it.
+    if (to.meta?.shellSurface === 'business') {
+      store.showBusinessSurface();
+      maybeAutoFocus();
+      return;
+    }
+
     const module = moduleForPath(to.path);
     if (!module) return; // 壳外路由（/auth 等）不影响面板状态。
 
@@ -350,6 +359,19 @@ export function useShellRouterSync() {
     await navigateBusinessSurface(router, landingRoute, t);
   }
 
+  /**
+   * Open a host-owned business surface (desktop plugin page): same leave
+   * protocol as a module entry, then reveal the business panel. The route meta
+   * keeps the surface selected across reloads and deep links.
+   */
+  async function openSurfaceRoute(target: string): Promise<void> {
+    const navigated = await navigateBusinessSurface(router, target, t);
+    // Clicking the entry that is already open is a duplicated navigation; the
+    // surface still needs to be revealed when the panel was hidden.
+    if (!navigated && route.fullPath !== router.resolve(target).fullPath) return;
+    store.showBusinessSurface();
+  }
+
   /** Keyboard entry restores the most recently active module tab, including its detail route. */
   async function activateOrOpenModule(module: ShellModule, landingRoute: string): Promise<void> {
     const existing = store.tabs
@@ -474,6 +496,7 @@ export function useShellRouterSync() {
     togglePanel,
     openModule,
     activateOrOpenModule,
+    openSurfaceRoute,
     openSettings,
     returnFromSettings,
     goHome,

@@ -7,15 +7,23 @@ import { useI18n } from 'vue-i18n';
 import { ChevronDown } from '@lucide/vue';
 import { Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
 
-const props = defineProps<{
-  id: string;
-  label: string;
-  route: string;
-  icon: Component;
-  /** 未读/待办计数；null/0 不显示（Phase 5 / UI-008）。 */
-  badge?: number | null;
-  previewSize?: 'compact' | 'default' | 'wide';
-}>();
+const props = withDefaults(
+  defineProps<{
+    id: string;
+    label: string;
+    route: string;
+    icon: Component;
+    /** 未读/待办计数；null/0 不显示（Phase 5 / UI-008）。 */
+    badge?: number | null;
+    previewSize?: 'compact' | 'default' | 'wide';
+    /** 当前路由即该入口（宿主提供的插件页）。 */
+    active?: boolean;
+    /** false 时只渲染主入口，不提供摘要预览按钮。 */
+    preview?: boolean;
+  }>(),
+  // An absent Boolean prop is cast to false by Vue; built-in modules keep the preview.
+  { preview: true },
+);
 
 const emit = defineEmits<{
   (e: 'open', payload: { id: string; route: string }): void;
@@ -176,9 +184,15 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="module-capsule-main flex h-8 min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        :class="
+          active
+            ? 'bg-[hsl(var(--selected)/0.72)] text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
+            : ''
+        "
         :data-testid="`capsule-nav-${id}`"
         :title="label"
         :aria-label="label"
+        :aria-current="active ? 'page' : undefined"
         @click="enterModule"
       >
         <component :is="icon" class="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
@@ -193,7 +207,7 @@ onBeforeUnmount(() => {
         </span>
       </button>
 
-      <PopoverAnchor as-child>
+      <PopoverAnchor v-if="preview !== false" as-child>
         <button
           ref="previewButton"
           type="button"
@@ -215,6 +229,7 @@ onBeforeUnmount(() => {
     </div>
 
     <PopoverContent
+      v-if="preview !== false"
       class="z-50 max-w-[calc(100vw-1rem)] rounded-xl border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-overlay))] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.28),0_2px_8px_rgba(0,0,0,0.18)]"
       :class="[
         previewWidthClass,

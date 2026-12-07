@@ -38,6 +38,7 @@ import type {
   DesktopSyncStatusService,
   DesktopStartupService,
   ModuleCapsule,
+  PluginNavEntry,
 } from './types';
 
 // ── Domain Service Keys ──
@@ -80,6 +81,12 @@ export const AI_WORKFLOW_RUNTIME_KEY: InjectionKey<IWorkflowRuntimeService> =
  * (Replaced MAIN_NAVIGATION_KEY / BOTTOM_NAVIGATION_KEY of the V1 sidebar.)
  */
 export const MODULE_CAPSULES_KEY: InjectionKey<ModuleCapsule[]> = Symbol('ModuleCapsules');
+/**
+ * Host-owned extra navigation entries for the business column (desktop plugin
+ * pages). Web hosts omit it; the shell then renders only the built-in capsules.
+ */
+export const PLUGIN_NAV_ENTRIES_KEY: InjectionKey<Ref<PluginNavEntry[]>> =
+  Symbol('PluginNavEntries');
 export const USER_NAME_KEY: InjectionKey<string> = Symbol('UserName');
 export const LOGOUT_HANDLER_KEY: InjectionKey<() => Promise<void>> = Symbol('LogoutHandler');
 export const DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>> =

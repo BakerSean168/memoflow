@@ -127,6 +127,33 @@ describe('WindowHeader workspace navigation', () => {
     expect(wrapper.emitted('open-module')).toEqual([[{ id: 'goal', route: '/goals' }]]);
   });
 
+  it('renders a host-provided entry without preview and marks the selected route', () => {
+    const wrapper = mount(WindowHeader, {
+      props: {
+        sidebarCollapsed: false,
+        rightPanelOpen: true,
+        capsules: [
+          {
+            id: 'plugin:demo.body:body',
+            label: 'Body',
+            route: '/plugins/demo.body/body',
+            icon: Target,
+            preview: false,
+            active: true,
+          },
+        ],
+      },
+      global: { plugins: [i18n] },
+    });
+
+    const entry = wrapper.get('[data-testid="capsule-nav-plugin:demo.body:body"]');
+    expect(entry.attributes('aria-current')).toBe('page');
+    expect(wrapper.find('[data-testid="capsule-preview-plugin:demo.body:body"]').exists()).toBe(
+      false,
+    );
+    wrapper.unmount();
+  });
+
   it('uses the single shell header as the Settings page header', async () => {
     const wrapper = mount(WindowHeader, {
       props: {
