@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { MarkdownContextService } from '@memoflow/ai';
 import { PluginManifestSchema } from '@memoflow/plugin-contracts';
+import { createContextCapabilityFacade } from './context-capability-facade';
 import { registerContextTools } from './plugin-mcp-aggregation';
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }>;
@@ -91,6 +95,118 @@ describe('single MCP context aggregation', () => {
     expect(server.tools.has('plugin_demo_body_summary')).toBe(true);
     const result = await server.tools.get('plugin_demo_body_summary')!({});
     expect(result.content[0]?.text).toBe('{"ok":true}');
+  });
+
+  it('drives write -> search -> get through the real service and reports provenance', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-context-read-'));
+    const files = join(root, 'files');
+    const service = new MarkdownContextService(files, `file:${join(files, 'context-index.db')}`);
+    try {
+      const facade = createContextCapabilityFacade(service, {
+        pluginId: 'bodysense',
+        datasetIds: new Set(['bodysense.body']),
+      });
+      const assessmentId = 'assessment-2026-12-07';
+      const summary = '# 深蹲评估\n膝盖 无痛\n## 训练计划\n| 动作 | 重量 |\n| 哑铃深蹲 | 5kg |';
+      const saved = await facade.writeOwn({
+        datasetId: 'bodysense.body',
+        objectType: 'assessment',
+        objectId: assessmentId,
+        revision: null,
+        status: 'user_confirmed',
+        sourceRef: `assessment:${assessmentId}`,
+        observedAt: '2026-12-07',
+        layer: 'daily',
+        summary,
+      });
+      expect(saved.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      // A document in an undeclared, unreadable dataset proves the negative paths.
+      const privateDoc = await service.write({
+        document: {
+          datasetId: 'private.body',
+          objectType: 'assessment',
+          objectId: 'hidden',
+          layer: 'daily',
+          status: 'user_confirmed',
+          sourceRef: 'assessment:hidden',
+          observedAt: '2026-12-07',
+          content: '# Hidden\n哑铃 秘密',
+        },
+        expectedRevision: null,
+      });
+      const [privateHit] = await service.search('秘密', { datasetId: 'private.body' });
+
+      const server = fakeServer();
+      registerContextTools(
+        server as never,
+        { authorize: vi.fn(async () => {}) } as never,
+        service,
+        () => ['bodysense.body'],
+      );
+      const search = server.tools.get('context_search')!;
+      const get = server.tools.get('context_get')!;
+      const parse = (result: { content: Array<{ text: string }> }) =>
+        JSON.parse(result.content[0]!.text);
+
+      // Search by a summary term, never by the id, then locate the assessment.
+      const hits = parse(await search({ query: '哑铃', limit: 20 }));
+      const hit = hits.find((item: { objectId?: string }) => item.objectId === assessmentId);
+      expect(hit).toBeTruthy();
+      expect(hit).toMatchObject({
+        datasetId: 'bodysense.body',
+        objectType: 'assessment',
+        objectId: assessmentId,
+        status: 'user_confirmed',
+        sourceRef: `assessment:${assessmentId}`,
+        observedAt: '2026-12-07',
+        layer: 'daily',
+        revision: saved.revision,
+      });
+
+      // Both the dataset-scoped and the federated (unscoped) calls hit it.
+      const scoped = parse(await search({ query: '哑铃', datasetId: 'bodysense.body', limit: 20 }));
+      expect(scoped.some((item: { objectId?: string }) => item.objectId === assessmentId)).toBe(
+        true,
+      );
+
+      // The objectType filter is applied for real: an assessment is not a metric.
+      const metrics = parse(await search({ query: '哑铃', objectType: 'metric', limit: 20 }));
+      expect(metrics).toHaveLength(0);
+
+      // context_get returns the full document, frontmatter intact.
+      const document = parse(await get({ path: hit.path }));
+      expect(document).toMatchObject({
+        datasetId: 'bodysense.body',
+        objectType: 'assessment',
+        objectId: assessmentId,
+        status: 'user_confirmed',
+        sourceRef: `assessment:${assessmentId}`,
+        observedAt: '2026-12-07',
+        layer: 'daily',
+        revision: saved.revision,
+        content: summary,
+      });
+
+      // Undeclared datasets are rejected for both search and get.
+      await expect(search({ query: '哑铃', datasetId: 'private.body', limit: 20 })).rejects.toThrow(
+        'NOT_AUTHORIZED',
+      );
+      await expect(get({ path: privateHit.path })).rejects.toThrow('NOT_AUTHORIZED');
+
+      // A deleted document leaves the index.
+      await service.delete(hit.path, hit.revision);
+      expect(parse(await search({ query: '哑铃', limit: 20 }))).toHaveLength(0);
+
+      // The hit alone is enough to cite source and revision.
+      const citation = `根据 ${hit.datasetId} 的 ${hit.objectType} ${hit.objectId}（来源 ${hit.sourceRef}，状态 ${hit.status}，revision ${hit.revision}）建议哑铃深蹲 5kg。`;
+      expect(citation).toContain(hit.sourceRef);
+      expect(citation).toContain(hit.revision);
+      void privateDoc;
+    } finally {
+      service.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('wires the registry and context tools into the desktop single bridge', () => {

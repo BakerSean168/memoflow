@@ -197,6 +197,7 @@ export type {
   PlatformContextService,
   ContextDocument,
   ContextChunk,
+  ContextSearchHit,
   ContextFilter,
   ContextWrite,
   ContextLayer,
