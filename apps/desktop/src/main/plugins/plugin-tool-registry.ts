@@ -126,6 +126,17 @@ export class PluginToolRegistry {
       if (timer) clearTimeout(timer);
     }
   }
+  /** UI owner face: resolve the same registered implementation used by MCP. */
+  async invokeOwned(pluginId: string, capability: string, input: unknown): Promise<unknown> {
+    const name = capability.replace(/[.-]/g, '_');
+    const entry = this.tools.get(name);
+    if (!entry || entry.pluginId !== pluginId || entry.tool.name !== capability)
+      throw new Error('UNAVAILABLE');
+    return this.call(name, input ?? {}, {
+      signal: new AbortController().signal,
+      authorize: async () => {},
+    } as LocalToolContext);
+  }
   registerTools(server: McpServer, context: LocalToolContext) {
     for (const [name, { tool }] of this.tools) {
       server.registerTool(

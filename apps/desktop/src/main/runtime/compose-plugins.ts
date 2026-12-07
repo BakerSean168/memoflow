@@ -240,9 +240,9 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   }
 
   const ui = createPluginUiRuntime({
-    invokePluginTool: async (_pluginId, capability, input) => {
+    invokePluginTool: async (pluginId, capability, input) => {
       try {
-        return await dependencies.tools.invokeRead(capability, input);
+        return await dependencies.tools.invokeOwned(pluginId, capability, input);
       } catch {
         throw Object.assign(new Error('Unavailable'), { code: 'UNAVAILABLE' });
       }
