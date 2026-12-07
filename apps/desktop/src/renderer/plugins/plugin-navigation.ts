@@ -50,8 +50,7 @@ export function buildPluginPageTargets(
     if (plugin.state !== 'enabled') continue;
     for (const page of plugin.pageEntries) {
       const route =
-        page.path ??
-        `/plugins/${encodeURIComponent(plugin.id)}/${encodeURIComponent(page.id)}`;
+        page.path ?? `/plugins/${encodeURIComponent(plugin.id)}/${encodeURIComponent(page.id)}`;
       // Two plugins may declare the same page path; the first enabled one owns it.
       if (claimed.has(route)) continue;
       claimed.add(route);
@@ -97,7 +96,8 @@ export function createPluginNavigation(bridge: Pick<ElectronBridge, 'invoke'>): 
       const targets = buildPluginPageTargets(parsed.data.plugins);
       entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
       pluginIdByRoute.clear();
-      for (const target of targets) pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
+      for (const target of targets)
+        pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
     } catch (error) {
       if (current === revision) {
         console.warn('[plugin-navigation] failed to load plugin pages', error);

@@ -15,7 +15,10 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { computed, defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PluginChannels } from '@memoflow/desktop-contracts';
-import { PluginManifestSchema, PluginManagementListResponseSchema } from '@memoflow/plugin-contracts';
+import {
+  PluginManifestSchema,
+  PluginManagementListResponseSchema,
+} from '@memoflow/plugin-contracts';
 import WindowHeader, {
   type WindowHeaderCapsule,
 } from '@memoflow/app-vue/layouts/shell/WindowHeader.vue';
@@ -207,9 +210,9 @@ describe('plugin page navigation', () => {
     const entry = wrapper.get('[data-testid="capsule-nav-plugin:bodysense.body:body"]');
     expect(entry.text()).toContain('身体');
     // Host entries carry no summary preview affordance.
-    expect(wrapper.find('[data-testid="capsule-preview-plugin:bodysense.body:body"]').exists()).toBe(
-      false,
-    );
+    expect(
+      wrapper.find('[data-testid="capsule-preview-plugin:bodysense.body:body"]').exists(),
+    ).toBe(false);
     wrapper.unmount();
   });
 
@@ -243,9 +246,7 @@ describe('plugin page navigation', () => {
     const { wrapper, router } = await mountShell();
     await wrapper.get('[data-testid="capsule-nav-plugin:bodysense.body:body"]').trigger('click');
     // The lazy host view import resolves outside the microtask queue.
-    await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe('/plugins/bodysense/body'),
-    );
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/plugins/bodysense/body'));
     await flushPromises();
     await nextTick();
 
@@ -260,9 +261,13 @@ describe('plugin page navigation', () => {
     ).toBe(true);
 
     const frame = wrapper.get('iframe.plugin-host__frame');
-    expect(frame.attributes('src')).toContain('memoflow-plugin://bodysense.body/0.1.0/ui/index.html');
+    expect(frame.attributes('src')).toContain(
+      'memoflow-plugin://bodysense.body/0.1.0/ui/index.html',
+    );
     expect(
-      wrapper.get('[data-testid="capsule-nav-plugin:bodysense.body:body"]').attributes('aria-current'),
+      wrapper
+        .get('[data-testid="capsule-nav-plugin:bodysense.body:body"]')
+        .attributes('aria-current'),
     ).toBe('page');
 
     // The static management scene stays reachable and is not shadowed.
