@@ -32,6 +32,24 @@ export type PluginGrantSet = z.infer<typeof PluginGrantSetSchema>;
 
 const capabilityId = z.string().min(1).max(160);
 
+/**
+ * One navigable page declared by a plugin's `contributes.pages` record.
+ *
+ * Page records are plugin-authored and opaque, so the host resolves the label
+ * with the same fallback order it uses for the management summary (`title`,
+ * then `path`, `id`, `name`). `path` is the declared in-app route when it is a
+ * safe absolute path; otherwise the shell builds a canonical plugin route from
+ * the plugin and page identity.
+ */
+export const PluginPageEntrySchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    path: z.string().min(1).nullable(),
+  })
+  .strict();
+export type PluginPageEntry = z.infer<typeof PluginPageEntrySchema>;
+
 /** Row projection: declaration + effective grants + contribution summary. */
 export const PluginManagementSummarySchema = z
   .object({
@@ -42,6 +60,8 @@ export const PluginManagementSummarySchema = z
     exports: z.array(capabilityId),
     grants: PluginGrantSetSchema,
     pages: z.array(z.string().min(1)),
+    /** Structured page contributions; the shell uses them for navigation. */
+    pageEntries: z.array(PluginPageEntrySchema),
     cards: z.array(
       z
         .object({

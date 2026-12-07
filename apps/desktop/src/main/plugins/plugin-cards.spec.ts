@@ -792,6 +792,7 @@ describe('plugin management page: renderer smoke', () => {
             exports: ['plugin.demo.body.summary'],
           },
           pages: ['home'],
+          pageEntries: [{ id: 'home', title: 'home', path: null }],
           cards: [{ id: 'weight', surface: 'plugin-home', kind: 'metric' }],
         },
       ],
