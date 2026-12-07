@@ -694,6 +694,78 @@ describe('plugin sidecar adapter', () => {
     );
   });
 
+  it('maps kernel tool names to declared exports through the package adapter', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    try {
+      const mapped = PluginManifestSchema.parse({
+        ...rawManifest(),
+        capabilities: {
+          imports: [],
+          exports: [
+            'plugin.fixture.sidecar.renamed',
+            'plugin.fixture.sidecar.crash',
+            'plugin.fixture.sidecar.slow',
+          ],
+        },
+        sidecar: {
+          protocol: 'mcp-stdio',
+          binaries: {
+            linux: 'bin/sidecar.mjs',
+            darwin: 'bin/sidecar.mjs',
+            win32: 'bin/sidecar.mjs',
+          },
+          handshakeTimeoutMs: 5_000,
+        },
+      });
+      await fs.mkdir(join(codeDirectory, 'mcp'), { recursive: true });
+      await fs.writeFile(
+        join(codeDirectory, 'mcp', 'adapter.json'),
+        JSON.stringify({
+          transport: 'stdio',
+          tools: {
+            'plugin.fixture.sidecar.renamed': 'echo',
+            'plugin.fixture.sidecar.crash': 'crash',
+            'plugin.fixture.sidecar.slow': 'slow',
+          },
+        }),
+      );
+      const provider = createSidecarToolProvider({
+        currentGeneration: () => 1,
+        pluginDataRoot: join(root, 'data'),
+      });
+      const record = {
+        manifest: mapped,
+        repository: 'https://github.com/fixture/sidecar',
+        codeDirectory,
+        state: 'installed' as const,
+        generation: 1,
+      };
+      const tools = await provider.toolsFor(record);
+      try {
+        expect(tools.map((tool) => tool.name)).toEqual([
+          'plugin.fixture.sidecar.renamed',
+          'plugin.fixture.sidecar.crash',
+          'plugin.fixture.sidecar.slow',
+        ]);
+        await expect(
+          tools[0]!.execute({ value: 'mapped' }, new AbortController().signal),
+        ).resolves.toEqual({ echo: 'mapped' });
+
+        const registry = new PluginToolRegistry();
+        registry.register(mapped, 1, () => 1, tools);
+        expect(registry.list()).toEqual([
+          'plugin_fixture_sidecar_renamed',
+          'plugin_fixture_sidecar_crash',
+          'plugin_fixture_sidecar_slow',
+        ]);
+      } finally {
+        await provider.dispose?.(record);
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a duplicate provider for the same plugin id', () => {
     const providers = new PluginLocalToolProviderRegistry();
     const provider = { toolsFor: async () => [] };

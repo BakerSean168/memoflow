@@ -1,4 +1,3 @@
-import { bodySenseContractTools } from '../plugins/bodysense-tool-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { GoalApplicationPort } from '@memoflow/goal';
 import type { PlatformContextService } from '@memoflow/ai';
@@ -109,7 +108,6 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   ): Promise<readonly PluginTool[]> => {
     const pluginId = installation.manifest.id;
     let provider = dependencies.localToolProviders?.get(pluginId);
-    if (!provider && pluginId === 'bodysense') return bodySenseContractTools;
     if (!provider && installation.manifest.sidecar) {
       provider =
         sidecarProviders.get(pluginId) ??
