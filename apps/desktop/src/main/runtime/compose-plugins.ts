@@ -116,6 +116,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
         createSidecarToolProvider({
           currentGeneration: () =>
             dependencies.registry.installations.get(pluginId)?.generation ?? -1,
+          pluginDataRoot: dependencies.paths.pluginDataRoot,
         });
       sidecarProviders.set(pluginId, provider);
     }
