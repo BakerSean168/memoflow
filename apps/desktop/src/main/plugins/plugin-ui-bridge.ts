@@ -30,6 +30,11 @@ export interface PluginUiBridgeHostDeps {
   readonly createCapabilities: (
     installation: Readonly<PluginInstallation>,
   ) => PluginUiCapabilityFace;
+  readonly invokePluginTool?: (
+    pluginId: string,
+    capability: string,
+    input: unknown,
+  ) => Promise<unknown>;
   readonly openExternal?: (url: string) => Promise<void>;
   readonly createSession?: () => string;
   readonly now?: () => number;
@@ -150,6 +155,19 @@ export class PluginUiBridgeHost {
     switch (method) {
       case 'callTool': {
         const parsed = PluginUiCallToolParamsSchema.parse(params);
+        if (parsed.capability.startsWith('plugin.')) {
+          if (
+            !parsed.capability.startsWith(`plugin.${installation.manifest.id}.`) ||
+            !this.deps.invokePluginTool
+          )
+            throw Object.assign(new Error('Unavailable'), { code: 'UNAVAILABLE' });
+          const result = await this.deps.invokePluginTool(
+            installation.manifest.id,
+            parsed.capability,
+            parsed.input,
+          );
+          return PluginUiCallToolResultSchema.parse({ result });
+        }
         const capabilities = this.deps.createCapabilities(installation);
         const result = await capabilities.require(parsed.capability as CapabilityId)(parsed.input);
         return PluginUiCallToolResultSchema.parse({ result });

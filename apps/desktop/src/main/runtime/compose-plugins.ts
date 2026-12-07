@@ -238,6 +238,13 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   }
 
   const ui = createPluginUiRuntime({
+    invokePluginTool: async (_pluginId, capability, input) => {
+      try {
+        return await dependencies.tools.invokeRead(capability, input);
+      } catch {
+        throw Object.assign(new Error('Unavailable'), { code: 'UNAVAILABLE' });
+      }
+    },
     registry: dependencies.registry,
     codeRoot: dependencies.paths.pluginCodeRoot,
     createCapabilities: (installation) => {
