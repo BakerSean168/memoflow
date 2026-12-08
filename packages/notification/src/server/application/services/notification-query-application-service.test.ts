@@ -164,6 +164,49 @@ describe('NotificationQueryApplicationService', () => {
     ).toEqual({ ok: true, data: { deletedCount: 1 } });
   });
 
+  it('uses the stored revision when persistence refreshes the withdrawal timestamp', async () => {
+    const source = createNotificationRecord();
+    const id = source.toServerDTO().id;
+    const record = { ...source, id, withdraw: vi.fn() };
+    const saved = createNotificationRecord({ isRead: true, expiresAt: 1000, updatedAt: 200 });
+    const repository = createMockRepo<INotificationRepository>({
+      findByIdentityId: vi.fn().mockResolvedValue([record]),
+      findByIdForIdentity: vi.fn().mockResolvedValue(saved),
+      save: vi.fn(),
+    });
+    const interactions = createMockRepo<INotificationInteractionRepository>({
+      listByNotifications: vi.fn().mockResolvedValue([]),
+    });
+    const owners = {
+      readAttention: vi
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            [
+              id,
+              {
+                groupKey: 'deleted',
+                sourceMissing: true,
+                needsAction: false,
+                nextAttentionAt: null,
+              },
+            ],
+          ]),
+        ),
+    };
+    const query = new NotificationQueryApplicationService(
+      repository,
+      interactions,
+      owners,
+      () => 1000,
+    );
+    expect((await query.getCleanupCandidates(IDENTITY_ID)).get(id)).toMatchObject({
+      isRead: true,
+      updatedAt: 200,
+    });
+    expect(record.withdraw).toHaveBeenCalledOnce();
+  });
+
   beforeEach(() => {
     notificationRepository = createMockRepo<INotificationRepository>({
       findByIdentityId: vi.fn().mockResolvedValue([]),
