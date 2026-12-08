@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { createPluginManagementService } from './plugin-management';
-import { PluginInstaller, unpackPluginArchive } from './plugin-installer';
+import { PluginInstaller, unpackPluginArchive, validatePluginPackage } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 import { PluginToolRegistry } from './plugin-tool-registry';
@@ -47,12 +47,24 @@ function tar(entries: Record<string, string>) {
   return gzipSync(Buffer.concat(blocks));
 }
 
-function packageArchive(version = '1.0.0', tamper = false) {
+function packageArchive(version = '1.0.0', tamper = false, sidecar = false) {
   const files: Record<string, string> = {
     'manifest.json': JSON.stringify(manifest(version)),
     'ui/index.html': 'hello',
     'context/schema.json': '{}',
   };
+  if (sidecar) {
+    const metadata = manifest(version);
+    metadata.sidecar = {
+      protocol: 'mcp-stdio',
+      binaries: { linux: 'bin/kernel' },
+      handshakeTimeoutMs: 10000,
+      callTimeoutMs: 30000,
+    };
+    metadata.artifacts.push('bin/kernel');
+    files['manifest.json'] = JSON.stringify(metadata);
+    files['bin/kernel'] = '#!/bin/sh\nexit 0\n';
+  }
   const checksums = Object.fromEntries(
     Object.entries(files).map(([path, content]) => [
       path,
@@ -121,6 +133,52 @@ describe('GitHub direct installation', () => {
     expect(result.manifest.id).toBe('demo.body');
     await expect(fs.stat(join(result.codeDirectory, 'manifest.json'))).resolves.toBeTruthy();
     await fs.rm(codeRoot, { recursive: true, force: true });
+  });
+
+  it('accepts publisher-prefixed plugin release tags while enforcing the package version', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'plugin-prefixed-tag-'));
+    try {
+      const request = vi.fn(async (input: string | URL | Request) =>
+        String(input).includes('/releases/tags/')
+          ? new Response(
+              JSON.stringify({
+                tag_name: 'demo-plugin-v1.0.0',
+                assets: [
+                  {
+                    name: 'plugin.tgz',
+                    browser_download_url: 'https://github.com/demo/body/plugin.tgz',
+                  },
+                ],
+              }),
+            )
+          : new Response(packageArchive()),
+      );
+      const result = await new PluginInstaller(root, request as never).install(
+        'demo/body@demo-plugin-v1.0.0',
+      );
+      expect(result.tag).toBe('demo-plugin-v1.0.0');
+      expect(result.manifest.version).toBe('1.0.0');
+      const files = unpackPluginArchive(packageArchive());
+      expect(() => validatePluginPackage(files, 'demo-plugin-v2.0.0')).toThrow('VERSION_MISMATCH');
+      expect(() => validatePluginPackage(files, 'other-plugin-v1.0.0')).toThrow('VERSION_MISMATCH');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('makes only the verified declared sidecar executable after extraction', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'plugin-executable-'));
+    try {
+      const installer = new PluginInstaller(
+        root,
+        (async () => new Response(packageArchive('1.0.0', false, true))) as never,
+      );
+      const result = await installer.install('demo/body@1.0.0');
+      expect((await fs.stat(join(result.codeDirectory, 'bin/kernel'))).mode & 0o100).toBe(0o100);
+      expect((await fs.stat(join(result.codeDirectory, 'ui/index.html'))).mode & 0o111).toBe(0);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
   it('falls back to the tag tarball when the release has no package asset', async () => {

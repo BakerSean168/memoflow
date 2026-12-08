@@ -291,7 +291,7 @@ const officialPlugins = [
     id: 'bodysense.body',
     name: 'BodySense',
     version: '0.1.0',
-    source: 'BakerSean168/BodySense@0.1.0',
+    source: 'BakerSean168/bodysense@bodysense-plugin-v0.1.0',
     descriptionKey: 'pluginManagement.bodySenseDescription',
   },
 ];
