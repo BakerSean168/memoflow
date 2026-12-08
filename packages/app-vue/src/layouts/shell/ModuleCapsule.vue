@@ -4,7 +4,6 @@ import type { Component } from 'vue';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { displayChord } from '../../shared/keyboard/keymap';
 import { useI18n } from 'vue-i18n';
-import { ChevronDown } from '@lucide/vue';
 import { Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
 import CapsuleCountBadge from './CapsuleCountBadge.vue';
 
@@ -61,7 +60,7 @@ watch(openMode, (mode) => {
   else if (keyboard.preview.value === props.id) keyboard.closePreview();
 });
 const open = computed(() => openMode.value !== 'closed');
-/** Notification keeps its existing inline badge + chevron; every other module moves its count to the trailing badge. */
+/** Notification retains its red inline badge; other modules use the tiered count badge. */
 const inlineBadge = computed(
   () => props.id === 'notification' && typeof props.badge === 'number' && props.badge > 0,
 );
@@ -219,8 +218,7 @@ onBeforeUnmount(() => {
         <button
           ref="previewButton"
           type="button"
-          class="flex h-8 shrink-0 items-center justify-center text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-          :class="id === 'notification' ? 'w-8' : 'min-w-6 px-0.5'"
+          class="flex h-8 min-w-6 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :data-testid="`capsule-preview-${id}`"
           :aria-label="trailingBadge ? undefined : t('shell.previewModule', { name: label })"
           :title="
@@ -232,8 +230,7 @@ onBeforeUnmount(() => {
           @mouseleave="scheduleClose"
           @click="togglePinned"
         >
-          <ChevronDown v-if="id === 'notification'" class="h-3 w-3 opacity-50" aria-hidden="true" />
-          <CapsuleCountBadge v-else-if="trailingBadge" :id="id" :label="label" :count="badge!" />
+          <CapsuleCountBadge v-if="trailingBadge" :id="id" :label="label" :count="badge!" />
         </button>
       </PopoverAnchor>
     </div>

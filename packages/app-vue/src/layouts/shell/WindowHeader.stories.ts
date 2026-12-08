@@ -98,6 +98,7 @@ export const Default: Story = {
       'workspace',
     );
     await expect(page.getByTestId('capsule-badge-notification')).toHaveTextContent('3');
+    await expect(page.getByTestId('capsule-preview-notification').querySelector('svg')).toBeNull();
     await expect(page.queryByTestId('capsule-badge-task')).not.toBeInTheDocument();
     await expect(page.getByTestId('shell-right-panel-toggle')).toHaveAttribute(
       'aria-pressed',
