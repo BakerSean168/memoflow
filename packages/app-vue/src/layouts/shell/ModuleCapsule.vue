@@ -185,17 +185,18 @@ onBeforeUnmount(() => {
 <template>
   <Popover :open="open" @update:open="handleOpenChange">
     <div
-      class="module-capsule relative flex shrink-0 items-center overflow-visible rounded-md bg-transparent text-[hsl(var(--foreground-muted))] transition-[background-color,border-color,color] duration-150 hover:bg-[hsl(var(--hover))]"
+      class="module-capsule relative flex shrink-0 items-center overflow-visible rounded-md text-[hsl(var(--foreground-muted))] transition-[background-color,border-color,color] duration-150 hover:bg-[hsl(var(--hover))]"
+      :class="
+        active
+          ? 'bg-[hsl(var(--selected)/0.72)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
+          : ''
+      "
       :data-testid="`capsule-${id}`"
     >
       <button
         type="button"
-        class="module-capsule-main flex h-8 rounded-md min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-        :class="
-          active
-            ? 'bg-[hsl(var(--selected)/0.72)] text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
-            : ''
-        "
+        class="module-capsule-main flex h-8 rounded-md min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        :class="active ? 'text-foreground' : ''"
         :data-testid="`capsule-nav-${id}`"
         :title="label"
         :aria-label="label"
@@ -210,7 +211,7 @@ onBeforeUnmount(() => {
         <button
           ref="previewButton"
           type="button"
-          class="relative flex h-8 min-w-4 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="relative flex h-8 rounded-md min-w-4 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :data-testid="`capsule-preview-${id}`"
           :aria-label="trailingBadge ? undefined : t('shell.previewModule', { name: label })"
           :title="
@@ -224,7 +225,7 @@ onBeforeUnmount(() => {
         >
           <span
             v-if="inlineBadge"
-            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
+            class="absolute top-0 right-1 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
             :class="badge === 0 ? 'bg-muted' : 'bg-destructive'"
             :data-testid="`capsule-badge-${id}`"
             :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
@@ -233,7 +234,7 @@ onBeforeUnmount(() => {
           </span>
           <CapsuleCountBadge
             v-if="trailingBadge"
-            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20"
+            class="absolute top-0 right-1 z-20"
             :id="id"
             :label="label"
             :count="badge!"

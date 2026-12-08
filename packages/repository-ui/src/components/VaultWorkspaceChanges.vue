@@ -141,15 +141,8 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <section class="flex min-h-0 flex-col" aria-label="知识">
-    <CapsulePreviewHeader
-      title="知识"
-      :subtitle="
-        snapshot
-          ? `${snapshot.binding.displayName} · ${busy ? '更新中' : git ? new Date(git.observedAt).toLocaleTimeString() + ' 检查' : ''}`
-          : '本地工作区变更'
-      "
-    />
+  <section class="flex min-h-0 flex-col" :aria-label="t('repository.hub.title')">
+    <CapsulePreviewHeader :title="t('repository.hub.title')" />
     <div class="min-h-0 flex-1 overflow-y-auto">
       <CapsulePreviewState
         v-if="error"
