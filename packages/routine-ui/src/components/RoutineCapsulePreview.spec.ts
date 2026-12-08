@@ -182,9 +182,9 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Every minute');
     expect(wrapper.find('[aria-label="Every 1 min"]').exists()).toBe(true);
     expect(wrapper.find('[aria-label="Pending"]').exists()).toBe(true);
-    const pendingSummary = wrapper.get('[data-testid="routine-capsule-pending"]');
-    expect(pendingSummary.text()).toBe('1');
-    expect(pendingSummary.attributes('aria-label')).toBe('1 pending');
+    // Header is title-only now: the pending count moved to the capsule badge.
+    expect(wrapper.find('[data-testid="routine-capsule-pending"]').exists()).toBe(false);
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     wrapper.unmount();
   });
 
