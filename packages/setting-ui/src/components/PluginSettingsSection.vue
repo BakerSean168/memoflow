@@ -57,8 +57,12 @@
                 <span class="text-xs text-muted-foreground">{{ plugin.version }}</span>
               </div>
               <p class="mt-1 text-xs text-muted-foreground">
-                {{ t('pluginManagement.summary.imports', { count: plugin.imports.length }) }} ·
-                {{ t('pluginManagement.summary.exports', { count: plugin.exports.length }) }} ·
+                {{
+                  plugin.id === 'bodysense.body'
+                    ? t('pluginManagement.bodySenseDescription')
+                    : t('pluginManagement.summary.imports', { count: plugin.imports.length })
+                }}
+                · {{ t('pluginManagement.summary.exports', { count: plugin.exports.length }) }} ·
                 {{ t('pluginManagement.summary.pages', { count: plugin.pages.length }) }} ·
                 {{ t('pluginManagement.summary.cards', { count: plugin.cards.length }) }}
               </p>
@@ -169,6 +173,84 @@
         </li>
       </ul>
     </div>
+    <section class="flex flex-col gap-4" data-testid="official-plugins">
+      <h3 class="text-sm font-medium">{{ t('pluginManagement.official') }}</h3>
+      <div
+        v-for="plugin in officialPlugins"
+        :key="plugin.id"
+        class="flex flex-col gap-3 rounded-lg border border-border p-4"
+      >
+        <div class="flex items-center gap-3">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-sm"
+            aria-hidden="true"
+            >B</span
+          >
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <div class="flex items-center gap-2">
+              <span class="font-medium">{{ plugin.name }} · {{ t('pluginManagement.body') }}</span
+              ><span class="text-xs text-muted-foreground">{{ plugin.version }}</span>
+            </div>
+            <p class="text-sm text-muted-foreground">{{ t(plugin.descriptionKey) }}</p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="
+              plugins.some((item) => item.id === plugin.id) || installing.has(plugin.source)
+            "
+            :aria-busy="installing.has(plugin.source)"
+            :data-testid="`plugin-install-${plugin.id}`"
+            @click="install(plugin.source)"
+            >{{
+              t(
+                plugins.some((item) => item.id === plugin.id)
+                  ? 'pluginManagement.installed'
+                  : installing.has(plugin.source)
+                    ? 'pluginManagement.installing'
+                    : installErrors[plugin.source]
+                      ? 'pluginManagement.retry'
+                      : 'pluginManagement.install',
+              )
+            }}</Button
+          >
+        </div>
+        <p v-if="installErrors[plugin.source]" class="text-sm text-destructive" role="alert">
+          {{ t('pluginManagement.installFailed') }}: {{ installErrors[plugin.source] }}
+        </p>
+      </div>
+    </section>
+    <section class="flex flex-col gap-4" data-testid="repository-install">
+      <div class="flex flex-col gap-1">
+        <h3 class="text-sm font-medium">{{ t('pluginManagement.fromRepository') }}</h3>
+        <p class="text-sm text-muted-foreground">{{ t('pluginManagement.repositoryHint') }}</p>
+      </div>
+      <form class="flex items-center gap-2" @submit.prevent="install(repository)">
+        <Input
+          v-model="repository"
+          :aria-label="t('pluginManagement.fromRepository')"
+          placeholder="owner/repo@1.0.0"
+          data-testid="plugin-repository"
+        /><Button
+          type="submit"
+          size="sm"
+          :disabled="!repository.trim() || installing.has(repository.trim())"
+          :aria-busy="installing.has(repository.trim())"
+          >{{
+            t(
+              installing.has(repository.trim())
+                ? 'pluginManagement.installing'
+                : installErrors[repository.trim()]
+                  ? 'pluginManagement.retry'
+                  : 'pluginManagement.install',
+            )
+          }}</Button
+        >
+      </form>
+      <p v-if="installErrors[repository.trim()]" class="text-sm text-destructive" role="alert">
+        {{ t('pluginManagement.installFailed') }}: {{ installErrors[repository.trim()] }}
+      </p>
+    </section>
   </section>
 </template>
 
@@ -176,7 +258,7 @@
 import { inject, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { Badge, Button, Checkbox, Switch, useConfirm } from '@memoflow/ui-vue-shadcn';
+import { Badge, Button, Checkbox, Input, Switch, useConfirm } from '@memoflow/ui-vue-shadcn';
 import type {
   PluginGrantSet,
   PluginManagementCommandResponse,
@@ -186,6 +268,7 @@ import type {
 } from '@memoflow/plugin-contracts';
 import {
   PluginManagementCommandResponseSchema,
+  PluginManagementInstallResponseSchema,
   PluginManagementListResponseSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
@@ -202,6 +285,37 @@ const { t } = useI18n();
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY);
 const rowErrors = reactive<Record<string, string>>({});
 const retries = reactive<Record<string, () => Promise<void>>>({});
+
+const officialPlugins = [
+  {
+    id: 'bodysense.body',
+    name: 'BodySense',
+    version: '0.1.0',
+    source: 'BakerSean168/BodySense@0.1.0',
+    descriptionKey: 'pluginManagement.bodySenseDescription',
+  },
+];
+const repository = ref('');
+const installing = reactive(new Set<string>());
+const installErrors = reactive<Record<string, string>>({});
+async function install(source: string): Promise<void> {
+  source = source.trim();
+  if (!source || installing.has(source)) return;
+  installing.add(source);
+  delete installErrors[source];
+  try {
+    const parsed = PluginManagementInstallResponseSchema.safeParse(
+      await bridge!.invoke(PluginChannels.MANAGEMENT_INSTALL, { source }),
+    );
+    if (!parsed.success) installErrors[source] = t('pluginManagement.errors.INVALID_RESPONSE');
+    else if (!parsed.data.ok) installErrors[source] = parsed.data.error.message;
+    else await load();
+  } catch {
+    installErrors[source] = t('pluginManagement.errors.INTERNAL');
+  } finally {
+    installing.delete(source);
+  }
+}
 
 const plugins = ref<PluginManagementSummary[]>([]);
 const loading = ref(true);

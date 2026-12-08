@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import { createPluginManagementService } from './plugin-management';
 import { PluginInstaller, unpackPluginArchive } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
@@ -197,5 +198,65 @@ describe('repeat installation', () => {
     );
     await expect(supervisor.install('demo/body@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
     expect(installer.install).not.toHaveBeenCalled();
+  });
+});
+
+describe('settings installation entrypoint', () => {
+  it('installs a checksummed GitHub package through management and immediately lists it', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'settings-plugin-'));
+    try {
+      const installer = new PluginInstaller(
+        root,
+        (async (input) =>
+          new Response(
+            String(input).includes('/releases/')
+              ? JSON.stringify({
+                  tag_name: '1.0.0',
+                  assets: [
+                    {
+                      name: 'plugin.tar.gz',
+                      browser_download_url:
+                        'https://github.com/demo/body/releases/download/1.0.0/plugin.tar.gz',
+                    },
+                  ],
+                })
+              : packageArchive(),
+          )) as typeof fetch,
+      );
+      const installations = new Map();
+      const registry = {
+        installations,
+        save: async (record: { manifest: PluginManifest }) => {
+          installations.set(record.manifest.id, record);
+        },
+        grantSetFor: () => ({ imports: [], exports: [] }),
+        saveGrants: async () => {},
+      };
+      const supervisor = new PluginRuntimeSupervisor(
+        registry as never,
+        new PluginToolRegistry(),
+        installer,
+        {} as never,
+      );
+      const management = createPluginManagementService({ registry: registry as never, supervisor });
+      expect(await management.installRequest({ source: 'demo/body@1.0.0' })).toEqual({ ok: true });
+      const result = management.listRequest({});
+      expect(result.ok && result.plugins[0]).toMatchObject({
+        id: 'demo.body',
+        state: 'installed',
+        version: '1.0.0',
+      });
+      expect(await fs.readFile(join(root, 'demo.body/1.0.0/ui/index.html'), 'utf8')).toBe('hello');
+      expect(await management.installRequest({ source: 'demo/body@1.0.0' })).toMatchObject({
+        ok: false,
+        error: { message: 'ALREADY_INSTALLED' },
+      });
+      expect(await management.installRequest({ source: 'file:///tmp/plugin' })).toMatchObject({
+        ok: false,
+        error: { message: 'INVALID_SOURCE' },
+      });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 });

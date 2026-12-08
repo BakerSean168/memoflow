@@ -447,6 +447,7 @@ export const PluginChannels = {
   /** Renderer → Main: one surface aggregated across every enabled plugin. */
   CARDS_READ_ALL: 'plugin:cards:read-all',
   /** Renderer → Main: installed plugins with declaration and effective grants. */
+  MANAGEMENT_INSTALL: 'plugin:management:install',
   MANAGEMENT_LIST: 'plugin:management:list',
   MANAGEMENT_ENABLE: 'plugin:management:enable',
   MANAGEMENT_DISABLE: 'plugin:management:disable',
