@@ -1196,6 +1196,18 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
           .occurrenceKey,
       ).toBe(`${key}:retry:${clock.now}`);
       expect(first.db.occurrenceCount()).toBe(1);
+      // A completion arriving through sync is terminal truth for every retry.
+      const requestsBeforeSync = vi.mocked(notificationWriter.enqueueNotificationRequested).mock
+        .calls.length;
+      first.db.markResolved(key, 'Satisfied', clock.now);
+      await restarted.composed.durableLocalRuntime!.wake();
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(
+        requestsBeforeSync,
+      );
+      clock.now += interval;
+      await restarted.composed.durableLocalRuntime!.advance();
+      expect(first.db.occurrenceCount()).toBe(2);
+      expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Satisfied' });
     }
   });
 
