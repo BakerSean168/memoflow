@@ -485,9 +485,13 @@ async function closeSearch() {
         >
           {{ t(group.labelKey) }}
         </p>
+        <!-- Same Reka hideOthers blackout as the account menu: a modal menu stamps
+             aria-hidden="true" onto the business pane host, blanking the panel.
+             Render the row menu non-modal (fix/account-menu-blackout). -->
         <ContextMenu
           v-for="item in group.items"
           :key="item.id"
+          :modal="false"
           :open="contextOpen && contextRow === item.id"
           @update:open="
             (open) => {
