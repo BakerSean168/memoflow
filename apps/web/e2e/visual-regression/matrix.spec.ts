@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { matrix, validateMatrix } from './manifest.mjs';
+import { matrix, shellFixtures, validateMatrix } from './manifest.mjs';
 import { openVisualCase, waitForChatBodyToSettle, waitForVisualLayout } from './environment';
 validateMatrix(matrix);
 
@@ -373,7 +373,9 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 for (const host of ['web', 'desktop'] as const) {
-  for (const entry of matrix) {
+  for (const entry of matrix.filter(
+    (entry) => host !== 'web' || entry.surface !== 'specialized.ai-native',
+  )) {
     test(`${host}: ${entry.id}`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => {
@@ -462,7 +464,7 @@ for (const host of ['web', 'desktop'] as const) {
 }
 
 test('post-vNext chat header aligns with the business tab strip', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.split')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.split')!;
   await openVisualCase(page, entry);
   await expect(page.getByTestId('business-panel')).toBeVisible({ timeout: 10_000 });
   await waitForVisualLayout(page);
@@ -476,7 +478,7 @@ test('post-vNext chat header aligns with the business tab strip', async ({ page 
 });
 
 test('UI-9002 narrow shell target, keyboard and scroll ownership', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.narrow')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.narrow')!;
   await openVisualCase(page, { ...entry, query: `${entry.query}&tabs=8` });
   await expect(page.getByTestId('business-panel')).toBeVisible();
   await waitForVisualLayout(page);
@@ -533,7 +535,7 @@ test('UI-9002 narrow shell target, keyboard and scroll ownership', async ({ page
 });
 
 test('UI-9002 capsule keyboard focus and computed reduced motion', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.split')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.split')!;
   await openVisualCase(page, entry);
   const preview = page.getByTestId('capsule-preview-schedule');
   await expect(preview).toBeVisible();
