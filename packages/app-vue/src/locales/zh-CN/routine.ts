@@ -221,4 +221,12 @@ export default {
     profileDeleted: '场景已删除',
     operationFailed: '例程操作失败',
   },
+  capsule: {
+    today: '今日',
+    pending: '待处理',
+    expired: '已到期',
+    upcoming: '接下来',
+    pendingCount: '待处理 {count}',
+    next: '下一次',
+  },
 } as const;
