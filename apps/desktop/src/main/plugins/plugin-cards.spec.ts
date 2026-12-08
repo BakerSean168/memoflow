@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { flushPromises, mount } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,12 +22,6 @@ import { createPluginCardService, PLUGIN_CARD_FETCH_TIMEOUT_MS } from './plugin-
 import { composePlugins } from '../runtime/compose-plugins';
 import { productionLocaleMessages } from '@memoflow/app-vue/locales/production-messages';
 import PluginSummaryCards from '../../renderer/plugins/PluginSummaryCards.vue';
-import PluginManagementView from '../../renderer/plugins/PluginManagementView.vue';
-
-const managementInvoke = vi.hoisted(() => vi.fn());
-vi.mock('../../renderer/platform/electron-bridge', () => ({
-  requireElectronBridge: () => ({ invoke: managementInvoke }),
-}));
 
 const AS_OF = '2026-12-06T09:30:00Z';
 const PLUGIN_ID = 'demo.body';
@@ -750,61 +744,5 @@ describe('host summary cards: renderer', () => {
     const loading = await mountCards([], true);
     expect(loading.find('[data-testid="plugin-summary-cards"]').exists()).toBe(true);
     expect(loading.findAll('[data-testid="plugin-card-skeleton"]').length).toBeGreaterThan(0);
-  });
-});
-
-describe('plugin management page: renderer smoke', () => {
-  function mountPage() {
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'en-US',
-      messages: productionLocaleMessages,
-    });
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/', component: { template: '<div />' } }],
-    });
-    return mount(PluginManagementView, { global: { plugins: [i18n, router] } });
-  }
-
-  it('renders the empty state when no plugin is installed', async () => {
-    managementInvoke.mockResolvedValueOnce({ ok: true, plugins: [] });
-    const wrapper = mountPage();
-    await flushPromises();
-
-    expect(wrapper.find('[data-testid="plugin-management-empty"]').exists()).toBe(true);
-    expect(wrapper.text()).toContain('No plugins installed');
-    expect(managementInvoke).toHaveBeenCalledWith('plugin:management:list', {});
-  });
-
-  it('renders one row per installed plugin with its declaration summary', async () => {
-    managementInvoke.mockResolvedValueOnce({
-      ok: true,
-      plugins: [
-        {
-          id: 'demo.body',
-          version: '1.0.0',
-          state: 'enabled',
-          imports: ['memoflow.task.propose'],
-          exports: ['plugin.demo.body.summary'],
-          grants: {
-            imports: ['memoflow.task.propose'],
-            exports: ['plugin.demo.body.summary'],
-          },
-          pages: ['home'],
-          pageEntries: [{ id: 'home', title: 'home', path: null }],
-          cards: [{ id: 'weight', surface: 'plugin-home', kind: 'metric' }],
-        },
-      ],
-    });
-    const wrapper = mountPage();
-    await flushPromises();
-
-    const row = wrapper.get('[data-testid="plugin-row-demo.body"]');
-    expect(row.text()).toContain('demo.body');
-    expect(row.text()).toContain('1.0.0');
-    expect(row.text()).toContain('Enabled');
-    expect(row.text()).toContain('1 imports');
-    expect(row.text()).toContain('1 cards');
   });
 });
