@@ -63,7 +63,6 @@ const i18n = createI18n({
         schedule: {
           today: 'Today',
           emptyToday: 'Nothing left on today’s schedule',
-          loadedCount: 'Loaded {count} today',
           groupAllDay: 'All day',
           groupInProgress: 'In progress',
           groupUpcoming: 'Upcoming',
@@ -236,15 +235,13 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     await flushPromises();
 
     expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Schedule');
-    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('Loaded 4 today');
-    expect(wrapper.get('[data-testid="schedule-capsule-group-all-day"]').text()).toContain(
-      'All day 1',
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="schedule-capsule-group-all-day"] p').text()).toBe('All day');
+    expect(wrapper.get('[data-testid="schedule-capsule-group-in-progress"] p').text()).toBe(
+      'In progress',
     );
-    expect(wrapper.get('[data-testid="schedule-capsule-group-in-progress"]').text()).toContain(
-      'In progress 1',
-    );
-    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"]').text()).toContain(
-      'Upcoming 2',
+    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"] p').text()).toBe(
+      'Upcoming',
     );
     expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-ended"]').exists()).toBe(
       false,
@@ -461,7 +458,7 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(loading.attributes('aria-busy')).toBe('true');
     expect(loading.findAll('.animate-pulse')).toHaveLength(4);
     expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
 
     finish();
     await flushPromises();
@@ -514,7 +511,7 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.get('[data-testid="schedule-capsule-unavailable"]').text()).toContain(
       'Schedule is unavailable',
     );
-    expect(wrapper.get('[data-testid="schedule-capsule-count"]').text()).toBe('—');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
     await wrapper.get('[data-testid="schedule-capsule-retry"]').trigger('click');
     await flushPromises();

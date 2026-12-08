@@ -50,7 +50,6 @@ export default {
     startsIn: '{minutes} 分钟后开始',
     upcomingTitle: '接下来',
     moreCount: '另有 {count} 项',
-    loadedCount: '今日已载入 {count} 项',
     emptyToday: '今日暂无接下来的安排',
     groupAllDay: '全天',
     groupInProgress: '正在进行',

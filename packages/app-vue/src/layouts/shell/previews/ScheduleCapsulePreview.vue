@@ -123,21 +123,7 @@ onMounted(() => {
     data-testid="schedule-capsule-preview"
     data-capsule-workspace="schedule"
   >
-    <CapsulePreviewHeader :title="t('nav.schedule')" :subtitle="t('shell.schedule.today')">
-      <template #summary>
-        <span v-if="hasLoaded" data-testid="schedule-capsule-count">
-          {{ t('shell.schedule.loadedCount', { count: loadedCount }) }}
-        </span>
-        <span
-          v-else
-          class="text-muted-foreground/60"
-          data-testid="schedule-capsule-count"
-          aria-hidden="true"
-        >
-          —
-        </span>
-      </template>
-    </CapsulePreviewHeader>
+    <CapsulePreviewHeader :title="t('nav.schedule')" :subtitle="t('shell.schedule.today')" />
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <CapsulePreviewState v-if="noIdentity" kind="info" data-testid="schedule-capsule-no-identity">
@@ -219,9 +205,7 @@ onMounted(() => {
             :key="group.kind"
             :data-testid="`schedule-capsule-group-${group.kind}`"
           >
-            <p class="px-1 text-xs text-muted-foreground">
-              {{ group.title }} {{ group.rows.length }}
-            </p>
+            <p class="px-1 text-xs text-muted-foreground">{{ group.title }}</p>
             <button
               v-for="row in group.rows"
               :key="row.event.id"
