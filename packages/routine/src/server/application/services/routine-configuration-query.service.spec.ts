@@ -330,7 +330,8 @@ describe('RoutineConfigurationQueryService', () => {
     });
     expect(overdue.occurrences[0]).toMatchObject({
       occurrenceKey: key,
-      timingStatus: 'awaiting-completion',
+      timingStatus: 'scheduled',
+      occurrenceAt: now.getTime() + 60_000,
     });
     const planner = await query.getUpcomingOccurrences('identity-1', {
       ...range,

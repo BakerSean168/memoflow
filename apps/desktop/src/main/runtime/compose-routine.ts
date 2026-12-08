@@ -155,6 +155,14 @@ export function composeRoutine(
     durableMaterializer || dependencies.durableSweepParticipants?.length
       ? createDurableLocalRoutineRuntime({
           now: dependencies.durableLocalExecution?.now,
+          loadRegistrations: durableLocalEnabled
+            ? () =>
+                loadPowerSyncDurableLocalRoutineRegistrations(
+                  dependencies.db,
+                  dependencies.identityId,
+                  runtimeContextStore.get({ identityId: dependencies.identityId }),
+                )
+            : undefined,
           recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
           compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
           sweepParticipants: dependencies.durableSweepParticipants,
@@ -204,6 +212,7 @@ export function composeRoutine(
     runtimeContextStore,
     temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     localRuntimeAvailable: true,
+    now: dependencies.durableLocalExecution?.now,
   });
 
   const interventionRuntime = createInterventionRuntime();

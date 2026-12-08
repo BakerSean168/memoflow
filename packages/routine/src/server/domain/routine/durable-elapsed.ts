@@ -162,3 +162,24 @@ export function computeRoutineScheduleRevision(input: {
           ];
   return JSON.stringify([boundary, schedule]);
 }
+
+/** Deterministic presentation slots for an unfinished Elapsed occurrence.
+ * Reuse the business item until completion, like snooze, without accumulating
+ * missed notifications. Restart and sync derive the same slot from facts.
+ */
+export function computeElapsedPresentationSlot(input: {
+  readonly becameDueAt: number;
+  readonly durationMs: number;
+  readonly at: number;
+  readonly temporaryOverride?: RoutineTemporaryOverride | null;
+}): { currentAt: number; nextAt: number; snoozed: boolean } {
+  const snoozeAt = Number(input.temporaryOverride?.snoozeUntil ?? 0);
+  const anchorAt = Math.max(input.becameDueAt, snoozeAt);
+  const generation = Math.max(0, Math.floor((input.at - anchorAt) / input.durationMs));
+  const currentAt = anchorAt + generation * input.durationMs;
+  return {
+    currentAt,
+    nextAt: input.at < anchorAt ? anchorAt : currentAt + input.durationMs,
+    snoozed: snoozeAt >= input.becameDueAt && generation === 0,
+  };
+}
