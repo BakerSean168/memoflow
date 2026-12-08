@@ -19,10 +19,10 @@ const props = defineProps<{
 const { t } = useI18n();
 
 const tierClass = computed(() => {
-  if (props.count >= 10) return 'bg-destructive text-destructive-foreground';
-  if (props.count >= 7) return 'bg-warning text-warning-foreground';
-  if (props.count >= 4) return 'bg-primary text-primary-foreground';
-  return 'bg-success text-success-foreground';
+  if (props.count >= 10) return 'bg-destructive text-white';
+  if (props.count >= 7) return 'bg-warning text-white';
+  if (props.count >= 4) return 'bg-primary text-white';
+  return 'bg-success text-white';
 });
 
 const display = computed(() => (props.count > 99 ? '99+' : String(props.count)));
