@@ -114,10 +114,7 @@ export default {
   },
   plugins: {
     title: 'Plugins',
-    description:
-      'Plugins are managed by the desktop host. Install, enable, disable and grant access on the plugin management page.',
-    open: 'Open plugin management',
-    openFailure: 'Could not open plugin management. Try again.',
+    description: 'Manage plugins, install official plugins and adjust access.',
   },
   agentInstances: {
     antigravityDownloadTitle: 'Official Antigravity ACP Server',

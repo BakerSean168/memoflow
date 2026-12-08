@@ -32,6 +32,9 @@ export function createPluginElectronModule(
       }
       const management = host.management;
       if (management) {
+        host.ports.ipc.handle(PluginChannels.MANAGEMENT_INSTALL, (_event, payload) =>
+          management.installRequest(payload),
+        );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_LIST, (_event, payload) =>
           management.listRequest(payload),
         );
@@ -54,6 +57,7 @@ export function createPluginElectronModule(
         for (const channel of [
           PluginChannels.CARDS_READ,
           PluginChannels.CARDS_READ_ALL,
+          PluginChannels.MANAGEMENT_INSTALL,
           PluginChannels.MANAGEMENT_LIST,
           PluginChannels.MANAGEMENT_ENABLE,
           PluginChannels.MANAGEMENT_DISABLE,

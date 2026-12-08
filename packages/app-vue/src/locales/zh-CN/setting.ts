@@ -107,12 +107,7 @@ export default {
     failure: '无法保存启动设置，已恢复为实际状态。',
     unavailable: '此设备暂不支持开机自启。',
   },
-  plugins: {
-    title: '插件',
-    description: '插件由桌面宿主管理，安装、启用、停用与授权都在插件管理页完成。',
-    open: '打开插件管理',
-    openFailure: '无法打开插件管理页，请重试。',
-  },
+  plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
   agentInstances: {
     antigravityDownloadTitle: '官方 Antigravity ACP Server',
     antigravityDownloadHint:

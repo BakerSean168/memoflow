@@ -1,10 +1,20 @@
 export default {
+  official: '官方插件',
+  body: '身体',
+  bodySenseDescription: '身体评估与训练计划，随时了解身体状态。',
+  install: '安装',
+  installing: '安装中…',
+  installFailed: '安装失败',
+  fromRepository: '从仓库安装',
+  repositoryHint: '输入 GitHub 的 owner/repo 或仓库地址，可追加版本标签。',
+
+  installed: '已安装',
   title: '插件',
   subtitle: '管理已安装插件与授权范围。',
   back: '返回',
   empty: {
     title: '尚未安装插件',
-    description: '安装后的插件会列在这里，可在此启用、停用、卸载并调整授权。',
+    description: '尚未安装插件，看看下方的官方插件。',
   },
   loading: '正在读取插件…',
   retry: '重试',

@@ -2,6 +2,7 @@ import {
   isHostCard,
   PLUGIN_MANAGEMENT_ERROR_MESSAGES,
   PluginManagementGrantsRequestSchema,
+  PluginManagementInstallRequestSchema,
   PluginManagementListRequestSchema,
   PluginManagementPluginRequestSchema,
   type PluginGrantSet,
@@ -16,7 +17,10 @@ import type { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 
 export interface PluginManagementServiceDeps {
   readonly registry: Pick<PluginRegistry, 'installations' | 'grantSetFor' | 'saveGrants'>;
-  readonly supervisor: Pick<PluginRuntimeSupervisor, 'enable' | 'disable' | 'uninstall'>;
+  readonly supervisor: Pick<
+    PluginRuntimeSupervisor,
+    'enable' | 'disable' | 'uninstall' | 'install'
+  >;
 }
 
 const failure = (code: PluginManagementErrorCode): PluginManagementCommandResponse => ({
@@ -86,6 +90,7 @@ function summary(
 ): PluginManagementSummary {
   return {
     id: installation.manifest.id,
+    name: installation.manifest.name,
     version: installation.manifest.version,
     state: installation.state,
     imports: [...installation.manifest.capabilities.imports],
@@ -162,6 +167,17 @@ export function createPluginManagementService(deps: PluginManagementServiceDeps)
   }
 
   return {
+    async installRequest(payload: unknown) {
+      const parsed = PluginManagementInstallRequestSchema.safeParse(payload);
+      if (!parsed.success) return failure('INVALID_REQUEST');
+      try {
+        await deps.supervisor.install(parsed.data.source);
+        return { ok: true as const };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'INTERNAL';
+        return { ok: false as const, error: { code: 'INSTALL_FAILED', message } };
+      }
+    },
     readSummary,
     listRequest,
     enableRequest: (payload: unknown) => command('enable', payload),

@@ -207,6 +207,7 @@
       }
     },
     "e2e:visual-regression": {
+      "dependsOn": [{ "projects": ["plugin-contracts"], "target": "build" }],
       "executor": "nx:run-commands",
       "cache": false,
       "outputs": ["{workspaceRoot}/apps/web/test-results/visual-regression"],

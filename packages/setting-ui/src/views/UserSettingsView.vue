@@ -24,7 +24,6 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { isNavigationFailure, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import { PanelLeft, RotateCcw, X } from '@lucide/vue';
 import {
@@ -80,7 +79,6 @@ const props = withDefaults(
 const emit = defineEmits<{ close: [] }>();
 
 const shellStore = settingUiHost.useAppShellStore();
-const router = useRouter();
 const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
 const SETTINGS_NARROW_VIEWPORT = 1024;
@@ -194,25 +192,6 @@ function openNavigation(): void {
 }
 
 function closeSettings(): void {
-  emit('close');
-}
-
-/**
- * The plugin management page is a top-level scene. Leaving Settings means
- * leaving this dialog too, so route first and only close once the scene is
- * reached; a blocked navigation keeps Settings open and reports it transiently.
- */
-async function openPluginManagement(): Promise<void> {
-  try {
-    const failure = await router.push('/plugins');
-    if (failure && isNavigationFailure(failure)) {
-      toast.error(t('setting.plugins.openFailure'));
-      return;
-    }
-  } catch {
-    toast.error(t('setting.plugins.openFailure'));
-    return;
-  }
   emit('close');
 }
 
@@ -378,10 +357,7 @@ onBeforeUnmount(() => {
             <DataSettingsSection v-else-if="activeTab === 'data'" />
             <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
             <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
-            <PluginSettingsSection
-              v-else-if="activeTab === 'plugins'"
-              @open-management="openPluginManagement"
-            />
+            <PluginSettingsSection v-else-if="activeTab === 'plugins'" />
           </div>
         </div>
       </main>

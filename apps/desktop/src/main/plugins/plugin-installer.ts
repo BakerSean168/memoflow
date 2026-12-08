@@ -97,7 +97,9 @@ export function validatePluginPackage(
     return JSON.parse(bytes.toString('utf8'));
   };
   const manifest = PluginManifestSchema.parse(json('manifest.json'));
-  if (tag !== manifest.version) throw new Error('VERSION_MISMATCH');
+  // A publisher may release its app and plugin independently in the same repository.
+  const pluginTag = `${manifest.publisher.id}-plugin-v${manifest.version}`;
+  if (tag !== manifest.version && tag !== pluginTag) throw new Error('VERSION_MISMATCH');
   if (!satisfies('1.0.0', manifest.engines.memoflowPluginApi)) throw new Error('INCOMPATIBLE_API');
   const checksums = PluginChecksumsSchema.parse(json('checksums.json'));
   for (const [path, bytes] of files) {
@@ -176,10 +178,11 @@ export class PluginInstaller {
     const staging = join(resolve(this.codeRoot), '.staging-' + randomUUID());
     await fs.mkdir(staging, { recursive: true });
     try {
+      const binaries = new Set(Object.values(manifest.sidecar?.binaries ?? {}));
       for (const [path, bytes] of files) {
         const target = join(staging, path);
         await fs.mkdir(dirname(target), { recursive: true });
-        await fs.writeFile(target, bytes, { flag: 'wx' });
+        await fs.writeFile(target, bytes, { flag: 'wx', mode: binaries.has(path) ? 0o755 : 0o644 });
       }
       await fs.mkdir(dirname(destination), { recursive: true });
       await fs.rename(staging, destination);

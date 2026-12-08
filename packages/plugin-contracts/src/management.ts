@@ -54,6 +54,7 @@ export type PluginPageEntry = z.infer<typeof PluginPageEntrySchema>;
 export const PluginManagementSummarySchema = z
   .object({
     id: PluginIdSchema,
+    name: z.string().min(1).optional(),
     version: z.string().min(1),
     state: PluginManagementStateSchema,
     imports: z.array(capabilityId),
@@ -77,6 +78,19 @@ export type PluginManagementSummary = z.infer<typeof PluginManagementSummarySche
 
 /** Every request is a host payload; an empty list request still validates. */
 export const PluginManagementListRequestSchema = z.object({}).strict();
+export const PluginManagementInstallRequestSchema = z
+  .object({ source: z.string().trim().min(1).max(300) })
+  .strict();
+export const PluginManagementInstallResponseSchema = z.union([
+  z.object({ ok: z.literal(true) }).strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      error: z.object({ code: z.string(), message: z.string() }).strict(),
+    })
+    .strict(),
+]);
+
 export const PluginManagementPluginRequestSchema = z.object({ pluginId: PluginIdSchema }).strict();
 export const PluginManagementGrantsRequestSchema = z
   .object({

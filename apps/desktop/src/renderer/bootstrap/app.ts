@@ -33,7 +33,7 @@ import {
   registerDesktopServerStateStartupCancel,
 } from '../platform/server-state';
 import { shouldRedirectAuthenticatedDesktopEntry } from './route-entry';
-import { pluginManagementRoutes, pluginRoutes } from '../plugins/routes';
+import { pluginRoutes } from '../plugins/routes';
 import { installPluginNavigation } from '../plugins/plugin-navigation';
 import { createCloudAuthIpcClient } from '@memoflow/cloud-auth';
 import { createResultIpcClient } from '@memoflow/ipc-client';
@@ -78,7 +78,6 @@ export async function bootstrapMainApp() {
     additionalRoutes: pluginRoutes,
     // The management page is a standalone scene: a deep link must be visible
     // even when the business panel is closed, and it never becomes a tab.
-    additionalTopLevelRoutes: pluginManagementRoutes,
     // Every Goal detail route name shares GoalDetailView; the wrapper adds the
     // desktop plugin-cards slot without touching goal-ui's route table.
     routeComponentOverrides: {

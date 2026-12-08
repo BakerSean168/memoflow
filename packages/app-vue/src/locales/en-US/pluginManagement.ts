@@ -1,11 +1,22 @@
 export default {
+  official: 'Official plugins',
+  body: 'Body',
+  bodySenseDescription:
+    'Body assessments and training plans to understand your physical condition.',
+  install: 'Install',
+  installing: 'Installing…',
+  installFailed: 'Installation failed',
+  fromRepository: 'Install from repository',
+  repositoryHint:
+    'Enter a GitHub owner/repo or repository URL. Append a version tag for a specific version.',
+
+  installed: 'Installed',
   title: 'Plugins',
   subtitle: 'Manage installed plugins and what they are allowed to use.',
   back: 'Back',
   empty: {
     title: 'No plugins installed',
-    description:
-      'Installed plugins appear here. Enable, disable, uninstall and adjust their grants from this page.',
+    description: 'No plugins installed yet. Explore official plugins below.',
   },
   loading: 'Loading plugins…',
   retry: 'Retry',
