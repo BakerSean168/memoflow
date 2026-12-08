@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
         <button
           ref="previewButton"
           type="button"
-          class="flex h-8 min-w-4 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="relative flex h-8 min-w-4 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :data-testid="`capsule-preview-${id}`"
           :aria-label="trailingBadge ? undefined : t('shell.previewModule', { name: label })"
           :title="
@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
         >
           <span
             v-if="inlineBadge"
-            class="pointer-events-none absolute -top-1 -right-1 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white"
+            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white"
             :data-testid="`capsule-badge-${id}`"
             :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
           >
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
           </span>
           <CapsuleCountBadge
             v-if="trailingBadge"
-            class="pointer-events-none absolute -top-1 -right-1 z-20"
+            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20"
             :id="id"
             :label="label"
             :count="badge!"
