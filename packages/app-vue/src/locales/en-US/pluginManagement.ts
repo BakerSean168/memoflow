@@ -8,7 +8,7 @@ export default {
   installFailed: 'Installation failed',
   fromRepository: 'Install from repository',
   repositoryHint:
-    'Enter a GitHub owner/repo or repository URL. Append @tag for a specific version.',
+    'Enter a GitHub owner/repo or repository URL. Append a version tag for a specific version.',
 
   installed: 'Installed',
   title: 'Plugins',

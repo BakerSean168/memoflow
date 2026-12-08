@@ -46,7 +46,7 @@
               aria-hidden="true"
               >{{ (plugin.name || plugin.id).slice(0, 1).toUpperCase() }}</span
             >
-            <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="truncate font-medium" :data-testid="`plugin-id-${plugin.id}`">
                   {{ plugin.name || plugin.id }}
@@ -56,7 +56,7 @@
                 </Badge>
                 <span class="text-xs text-muted-foreground">{{ plugin.version }}</span>
               </div>
-              <p class="mt-1 text-xs text-muted-foreground">
+              <p class="text-xs text-muted-foreground">
                 {{
                   plugin.id === 'bodysense.body'
                     ? t('pluginManagement.bodySenseDescription')
@@ -117,28 +117,28 @@
           </div>
           <div
             v-if="expanded === plugin.id"
-            class="border-t border-[hsl(var(--border-subtle))] px-4 py-4"
+            class="flex flex-col gap-3 border-t border-[hsl(var(--border-subtle))] p-4"
             :data-testid="`plugin-grants-${plugin.id}`"
           >
             <p class="text-sm font-medium">{{ t('pluginManagement.grants.title') }}</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">
+            <p class="text-xs text-muted-foreground">
               {{ t('pluginManagement.grants.description') }}
             </p>
-            <div class="mt-3 grid gap-4 sm:grid-cols-2">
-              <fieldset class="min-w-0">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <fieldset class="flex min-w-0 flex-col gap-2">
                 <legend class="text-xs font-medium text-muted-foreground">
                   {{ t('pluginManagement.grants.imports') }}
                 </legend>
-                <p v-if="plugin.imports.length === 0" class="mt-2 text-xs text-muted-foreground">
+                <p v-if="plugin.imports.length === 0" class="text-xs text-muted-foreground">
                   {{ t('pluginManagement.grants.none') }}
                 </p>
                 <label
                   v-for="capability in plugin.imports"
                   :key="`imports:${capability}`"
-                  class="mt-2 flex items-start gap-2 text-sm"
+                  class="flex items-start gap-2 text-sm"
                 >
                   <Checkbox
-                    class="mt-0.5"
+                    class=""
                     :model-value="isGranted(plugin, 'imports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
                     @update:model-value="onGrantChecked(plugin, 'imports', capability, $event)"
@@ -147,20 +147,20 @@
                 </label>
               </fieldset>
 
-              <fieldset class="min-w-0">
+              <fieldset class="flex min-w-0 flex-col gap-2">
                 <legend class="text-xs font-medium text-muted-foreground">
                   {{ t('pluginManagement.grants.exports') }}
                 </legend>
-                <p v-if="plugin.exports.length === 0" class="mt-2 text-xs text-muted-foreground">
+                <p v-if="plugin.exports.length === 0" class="text-xs text-muted-foreground">
                   {{ t('pluginManagement.grants.none') }}
                 </p>
                 <label
                   v-for="capability in plugin.exports"
                   :key="`exports:${capability}`"
-                  class="mt-2 flex items-start gap-2 text-sm"
+                  class="flex items-start gap-2 text-sm"
                 >
                   <Checkbox
-                    class="mt-0.5"
+                    class=""
                     :model-value="isGranted(plugin, 'exports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
                     @update:model-value="onGrantChecked(plugin, 'exports', capability, $event)"

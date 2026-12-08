@@ -6,7 +6,7 @@ export default {
   installing: '安装中…',
   installFailed: '安装失败',
   fromRepository: '从仓库安装',
-  repositoryHint: '输入 GitHub 的 owner/repo 或仓库地址，可用 @标签 指定版本。',
+  repositoryHint: '输入 GitHub 的 owner/repo 或仓库地址，可追加版本标签。',
 
   installed: '已安装',
   title: '插件',
