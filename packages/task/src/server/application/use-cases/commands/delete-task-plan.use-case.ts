@@ -37,6 +37,7 @@ export class DeleteTaskPlanUseCase {
 
   async execute(id: string, identityId: string, soft = false): Promise<Result<void>> {
     try {
+      let deleted = false;
       const result = await this.transactionRunner.run(
         async ({ planRepository, occurrenceRepository }) => {
           const plan = await planRepository!.findByIdForIdentity(identityId, id);
@@ -53,10 +54,11 @@ export class DeleteTaskPlanUseCase {
             await planRepository!.delete(identityId, id);
           }
 
+          deleted = true;
           return ok(undefined);
         },
       );
-      if (result.ok) await this.onTaskDeleted?.({ identityId });
+      if (result.ok && deleted) await this.onTaskDeleted?.({ identityId });
       return result;
     } catch (caughtError) {
       this.logger.error('Failed to delete task plan', { error: caughtError });

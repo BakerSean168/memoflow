@@ -142,6 +142,21 @@ describe('composeGoal assembly order', () => {
     expect(createGoalApiModule).toHaveBeenCalledWith({ instance });
   });
 
+  it('forwards the deletion seam and exposes the goal attention reader', () => {
+    const onGoalDeleted = vi.fn().mockResolvedValue(undefined);
+
+    const composed = composeGoal({
+      db: fakeDb,
+      taskBindingReadPort: fakeReadPort,
+      userTimeContextPort: fakeTimeContextPort,
+      relationCleanupFactory: fakeRelationCleanupFactory,
+      onGoalDeleted,
+    });
+
+    expect(createGoalModule.mock.calls[0][0].onGoalDeleted).toBe(onGoalDeleted);
+    expect(typeof composed.notificationAttentionReader).toBe('function');
+  });
+
   it('returns a module handle with name Goal plus register and destroy, and the same instance.api as applicationPort', () => {
     const composed = composeGoal({
       db: fakeDb,
