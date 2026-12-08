@@ -1118,6 +1118,44 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
+  it('re-presents consumed Elapsed reminders on wake and restart, with a future panel deadline', async () => {
+    const clock = { now: T0 };
+    const trigger = elapsed();
+    const first = createDurableComposition({ clock, routineTrigger: trigger, activatedAt: T0 });
+    await activateProfile(first.composed);
+    clock.now = T0 + 1_000;
+    await first.composed.durableLocalRuntime!.advance();
+    const key = first.db.occurrenceKeys()[0]!;
+    // Delivery consumed the request without a completion or a retained notification.
+    // The Owner reader cannot synthesize attention when Notification has no rows.
+    expect(await first.composed.notificationAttentionReader({
+      identityId: 'identity-1', notifications: [], now: clock.now,
+    })).toEqual(new Map());
+    await first.composed.refreshLocalRoutineRegistrations();
+    clock.now = T0 + 5_000;
+    await first.composed.durableLocalRuntime!.wake();
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    const retry = vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0];
+    expect(retry.envelope.occurrenceKey).toBe(`${key}:retry:${clock.now}`);
+    expect(first.db.occurrenceCount()).toBe(1);
+    expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
+    const upcoming = await first.composed.routineQueryPort.getUpcomingOccurrences('identity-1', {
+      start: clock.now, end: clock.now + 10_000, limit: 10, includeElapsed: true,
+    });
+    expect(upcoming.occurrences[0]).toMatchObject({
+      occurrenceAt: clock.now + 1_000, timingStatus: 'scheduled',
+    });
+    const restarted = createDurableComposition({ clock, routineTrigger: trigger, db: first.db });
+    await activateProfile(restarted.composed);
+    expect(vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0]
+      .envelope.idempotencyKey).toBe(retry.envelope.idempotencyKey);
+    clock.now += 1_000;
+    await restarted.composed.durableLocalRuntime!.wake();
+    expect(vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0]
+      .envelope.occurrenceKey).toBe(`${key}:retry:${clock.now}`);
+    expect(first.db.occurrenceCount()).toBe(1);
+  });
+
   it('recovers an open occurrence after restart without creating a second business item or dispatch', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
