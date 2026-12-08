@@ -2844,7 +2844,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "ab6abfcf4e2c58269368f8e66ac73d1ad69e56568de2af7a6584b7f6064f554c"
+      "sourceSha256": "e0739c5844b56e56cd10d20742bad93e5e4fa49ca75f5f4c68538a4565183986"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",

@@ -62,8 +62,9 @@ describe('WindowHeader desktop drag contract', () => {
       expect(button.element.tagName).toBe('BUTTON');
       expect(button.attributes('aria-label')).toBeTruthy();
       expect(button.classes()).toContain('h-8');
+      // Capsule preview buttons narrow to min-w-6 once their chevron becomes a count badge.
       expect(button.classes()).toEqual(
-        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8)$/)]),
+        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8|min-w-6)$/)]),
       );
     }
     wrapper.unmount();
