@@ -137,21 +137,6 @@ exports.Prisma.AccountAvatarScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
-exports.Prisma.ProfileImportOwnerPresenceScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  owner: 'owner',
-  coverageVersion: 'coverageVersion',
-  factCount: 'factCount',
-  present: 'present'
-};
-
-exports.Prisma.ProfileImportAccountRevisionScalarFieldEnum = {
-  id: 'id',
-  revision: 'revision',
-  coverageVersion: 'coverageVersion'
-};
-
 exports.Prisma.AiConversationScalarFieldEnum = {
   id: 'id',
   identityId: 'identityId',
@@ -466,16 +451,6 @@ exports.Prisma.GoalScalarFieldEnum = {
   deletedAt: 'deletedAt'
 };
 
-exports.Prisma.GoalReminderConsumptionScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  goalId: 'goalId',
-  scheduleRevision: 'scheduleRevision',
-  dueAt: 'dueAt',
-  triggerType: 'triggerType',
-  triggerValue: 'triggerValue'
-};
-
 exports.Prisma.KeyResultScalarFieldEnum = {
   id: 'id',
   identityId: 'identityId',
@@ -625,8 +600,7 @@ exports.Prisma.NotificationScalarFieldEnum = {
   updatedAt: 'updatedAt',
   deletedAt: 'deletedAt',
   archivedAt: 'archivedAt',
-  isRead: 'isRead',
-  desktopHistoric: 'desktopHistoric'
+  isRead: 'isRead'
 };
 
 exports.Prisma.NotificationInteractionScalarFieldEnum = {
@@ -694,32 +668,6 @@ exports.Prisma.NotificationDispatchOutboxScalarFieldEnum = {
   createdAt: 'createdAt',
   updatedAt: 'updatedAt',
   finishedAt: 'finishedAt'
-};
-
-exports.Prisma.NotificationSyncEventScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  requestId: 'requestId',
-  kind: 'kind',
-  eventJson: 'eventJson',
-  createdAt: 'createdAt',
-  streamPosition: 'streamPosition',
-  legacyFactKey: 'legacyFactKey'
-};
-
-exports.Prisma.NotificationDesktopCutoverScalarFieldEnum = {
-  id: 'id',
-  protocolVersion: 'protocolVersion',
-  watermark: 'watermark',
-  taskReminderCutoverAt: 'taskReminderCutoverAt',
-  taskReminderResumeWatermark: 'taskReminderResumeWatermark',
-  taskReminderRollbackAt: 'taskReminderRollbackAt',
-  taskRemindersLocal: 'taskRemindersLocal',
-  goalReminderCutoverAt: 'goalReminderCutoverAt',
-  goalReminderResumeWatermark: 'goalReminderResumeWatermark',
-  goalReminderRollbackAt: 'goalReminderRollbackAt',
-  goalRemindersLocal: 'goalRemindersLocal',
-  mode: 'mode'
 };
 
 exports.Prisma.JwksScalarFieldEnum = {
@@ -889,18 +837,6 @@ exports.Prisma.ProfileImportArchiveChunkScalarFieldEnum = {
   digest: 'digest',
   bytes: 'bytes',
   createdAt: 'createdAt'
-};
-
-exports.Prisma.ProfileImportSyncReceiptScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  protocolVersion: 'protocolVersion',
-  batchId: 'batchId',
-  sourceDigest: 'sourceDigest',
-  operationsDigest: 'operationsDigest',
-  expectedRevision: 'expectedRevision',
-  acceptedRevision: 'acceptedRevision',
-  operationCount: 'operationCount'
 };
 
 exports.Prisma.RelationScalarFieldEnum = {
@@ -1142,43 +1078,6 @@ exports.Prisma.RoutineTemporaryOverrideScalarFieldEnum = {
   overrideJson: 'overrideJson',
   version: 'version',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-};
-
-exports.Prisma.RoutineLocalOccurrenceScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  deviceId: 'deviceId',
-  routineId: 'routineId',
-  occurrenceKey: 'occurrenceKey',
-  scheduledFor: 'scheduledFor',
-  sourceRevision: 'sourceRevision',
-  triggerKind: 'triggerKind',
-  becameDueAt: 'becameDueAt',
-  resolutionState: 'resolutionState',
-  resolvedAt: 'resolvedAt',
-  resolutionKind: 'resolutionKind',
-  resolutionReason: 'resolutionReason',
-  scheduleRevision: 'scheduleRevision',
-  authorityEpoch: 'authorityEpoch',
-  origin: 'origin',
-  notificationEnqueueState: 'notificationEnqueueState',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
-};
-
-exports.Prisma.RoutineLocalRuntimeStateScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  deviceId: 'deviceId',
-  routineId: 'routineId',
-  scheduleRevision: 'scheduleRevision',
-  authorityEpoch: 'authorityEpoch',
-  cursorJson: 'cursorJson',
-  accumulatedStateJson: 'accumulatedStateJson',
-  cutoverMarkerJson: 'cutoverMarkerJson',
-  notificationRecoveryCursor: 'notificationRecoveryCursor',
-  projectionRecoveryCursor: 'projectionRecoveryCursor',
   updatedAt: 'updatedAt'
 };
 
@@ -1574,16 +1473,6 @@ exports.Prisma.TaskPlanHistoryScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
-exports.Prisma.TaskReminderConsumptionScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  planId: 'planId',
-  occurrenceId: 'occurrenceId',
-  occurrenceKey: 'occurrenceKey',
-  scheduleRevision: 'scheduleRevision',
-  dueAt: 'dueAt'
-};
-
 exports.Prisma.WalletAccountScalarFieldEnum = {
   id: 'id',
   identityId: 'identityId',
@@ -1641,8 +1530,6 @@ exports.Prisma.NullsOrder = {
 exports.Prisma.ModelName = {
   Account: 'Account',
   AccountAvatar: 'AccountAvatar',
-  ProfileImportOwnerPresence: 'ProfileImportOwnerPresence',
-  ProfileImportAccountRevision: 'ProfileImportAccountRevision',
   AiConversation: 'AiConversation',
   AiGoalSurfaceLease: 'AiGoalSurfaceLease',
   AiConversationAttention: 'AiConversationAttention',
@@ -1667,7 +1554,6 @@ exports.Prisma.ModelName = {
   ExternalAgentPat: 'ExternalAgentPat',
   ExternalAgentConnection: 'ExternalAgentConnection',
   Goal: 'Goal',
-  GoalReminderConsumption: 'GoalReminderConsumption',
   KeyResult: 'KeyResult',
   GoalRecord: 'GoalRecord',
   GoalReview: 'GoalReview',
@@ -1684,8 +1570,6 @@ exports.Prisma.ModelName = {
   NotificationDeliveryDecisionRecord: 'NotificationDeliveryDecisionRecord',
   NotificationPreference: 'NotificationPreference',
   NotificationDispatchOutbox: 'NotificationDispatchOutbox',
-  NotificationSyncEvent: 'NotificationSyncEvent',
-  NotificationDesktopCutover: 'NotificationDesktopCutover',
   Jwks: 'Jwks',
   OauthClient: 'OauthClient',
   OauthResource: 'OauthResource',
@@ -1697,7 +1581,6 @@ exports.Prisma.ModelName = {
   ProfileImportOperation: 'ProfileImportOperation',
   ProfileImportArchive: 'ProfileImportArchive',
   ProfileImportArchiveChunk: 'ProfileImportArchiveChunk',
-  ProfileImportSyncReceipt: 'ProfileImportSyncReceipt',
   Relation: 'Relation',
   OutboxMessage: 'OutboxMessage',
   InboxReceipt: 'InboxReceipt',
@@ -1715,8 +1598,6 @@ exports.Prisma.ModelName = {
   RoutineOccurrence: 'RoutineOccurrence',
   RoutineInteraction: 'RoutineInteraction',
   RoutineTemporaryOverride: 'RoutineTemporaryOverride',
-  RoutineLocalOccurrence: 'RoutineLocalOccurrence',
-  RoutineLocalRuntimeState: 'RoutineLocalRuntimeState',
   KnowledgeRepositoryInstallationIntent: 'KnowledgeRepositoryInstallationIntent',
   KnowledgeSpace: 'KnowledgeSpace',
   KnowledgeDocumentIdentity: 'KnowledgeDocumentIdentity',
@@ -1744,7 +1625,6 @@ exports.Prisma.ModelName = {
   TaskOccurrence: 'TaskOccurrence',
   TaskGoalOutbox: 'TaskGoalOutbox',
   TaskPlanHistory: 'TaskPlanHistory',
-  TaskReminderConsumption: 'TaskReminderConsumption',
   WalletAccount: 'WalletAccount',
   WalletTransaction: 'WalletTransaction'
 };
