@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
 import { Bell, Calendar, FileText, ListTodo, Repeat2, Target } from '@lucide/vue';
 import WindowHeader from './WindowHeader.vue';
+import { assertCornerBadges } from './__stories__/capsule-badge-assertions';
 import type { WindowHeaderCapsule } from './window-header-capsule';
 
 /**
@@ -134,6 +135,7 @@ export const BadgeTiers: Story = {
     await expect(page.getByTestId('capsule-badge-note')).toHaveClass('bg-destructive');
     await expect(page.queryByTestId('capsule-badge-schedule')).not.toBeInTheDocument();
     await expect(page.getByTestId('capsule-badge-notification')).toHaveClass('bg-destructive');
+    await assertCornerBadges(canvasElement, 5);
   },
 };
 
