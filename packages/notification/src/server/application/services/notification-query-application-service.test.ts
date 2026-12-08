@@ -178,21 +178,19 @@ describe('NotificationQueryApplicationService', () => {
       listByNotifications: vi.fn().mockResolvedValue([]),
     });
     const owners = {
-      readAttention: vi
-        .fn()
-        .mockResolvedValue(
-          new Map([
-            [
-              id,
-              {
-                groupKey: 'deleted',
-                sourceMissing: true,
-                needsAction: false,
-                nextAttentionAt: null,
-              },
-            ],
-          ]),
-        ),
+      readAttention: vi.fn().mockResolvedValue(
+        new Map([
+          [
+            id,
+            {
+              groupKey: 'deleted',
+              sourceMissing: true,
+              needsAction: false,
+              nextAttentionAt: null,
+            },
+          ],
+        ]),
+      ),
     };
     const query = new NotificationQueryApplicationService(
       repository,
