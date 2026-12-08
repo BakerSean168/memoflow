@@ -8,6 +8,7 @@
  * - onSettled 一律经 dispatcher invalidate（组件不再手动 refresh）。
  * 网络失败（HTTP/IPC）经 runtime 的 `networkMode: 'always'` + `retry:0` 立即进入 onError。
  */
+import { toast } from 'vue-sonner';
 import { computed } from 'vue';
 import { useMutation } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
@@ -81,7 +82,10 @@ export function useNotificationMutations() {
     }) => unwrap(await service.executeAction(input)),
     onMutate: () => ({ identityScope: resolveIdentityScope() }),
     onSettled: (_data, error, input, context) => {
-      if (error) handleError(error, 'notification.error.actionFailed');
+      if (error) {
+        handleError(error, 'notification.error.actionFailed');
+        toast.error(t('notification.error.actionFailed'));
+      }
       void runtime.dispatcher.invalidate({
         target: 'notification',
         identityScope: context!.identityScope,
