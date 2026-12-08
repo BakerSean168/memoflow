@@ -16,8 +16,7 @@ export default {
   back: 'Back',
   empty: {
     title: 'No plugins installed',
-    description:
-      'Installed plugins appear here. Enable, disable, uninstall and adjust their grants from this page.',
+    description: 'No plugins installed yet. Explore official plugins below.',
   },
   loading: 'Loading plugins…',
   retry: 'Retry',
