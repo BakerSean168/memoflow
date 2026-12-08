@@ -5,6 +5,7 @@ import {
   NotificationCategory,
   NotificationChannelType,
   NotificationType,
+  type NotificationClientDTO,
 } from '@memoflow/notification-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import type { BusinessOperationReceipt } from '@memoflow/reliable-messaging-contracts';
@@ -21,6 +22,7 @@ import {
   GOAL_REMINDER_HANDLER_KEY,
   GOAL_REMINDER_PAYLOAD_VERSION,
 } from './schedule-projection-source';
+import { createGoalNotificationAttentionReader } from './goal-reminder-notification-attention.reader';
 
 const IDENTITY_ID = 'IdentityId_goal-owner';
 const GOAL_ID = 'GoalId_goal-1';
@@ -356,5 +358,72 @@ describe('executeGoalReminderFire', () => {
       },
     });
     expect(writer.enqueueNotificationRequested).not.toHaveBeenCalled();
+  });
+});
+
+describe('createGoalNotificationAttentionReader', () => {
+  function notification(
+    id: string,
+    relatedEntityType: string | null,
+    relatedEntityId: string | null,
+  ): NotificationClientDTO {
+    return { id, relatedEntityType, relatedEntityId } as unknown as NotificationClientDTO;
+  }
+
+  it('marks a reminder whose goal was soft-deleted as sourceMissing', async () => {
+    const reader = createGoalNotificationAttentionReader({
+      goalRepository: {
+        findByIdForIdentity: vi.fn().mockResolvedValue({ id: GOAL_ID, deletedAt: 42 }),
+      },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY_ID,
+      notifications: [notification('n1', 'Goal', GOAL_ID)],
+      now: 1_000,
+    });
+
+    expect(states.get('n1')).toEqual({
+      groupKey: GOAL_ID,
+      sourceMissing: true,
+      needsAction: false,
+      nextAttentionAt: null,
+    });
+  });
+
+  it('marks a reminder whose goal was permanently deleted as sourceMissing', async () => {
+    const reader = createGoalNotificationAttentionReader({
+      goalRepository: {
+        findByIdForIdentity: vi.fn().mockResolvedValue(null),
+      },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY_ID,
+      notifications: [notification('n1', 'Goal', GOAL_ID)],
+      now: 1_000,
+    });
+
+    expect(states.get('n1')?.sourceMissing).toBe(true);
+  });
+
+  it('leaves a reminder for a live goal to normal unread projection', async () => {
+    const findByIdForIdentity = vi.fn().mockResolvedValue({ id: GOAL_ID, deletedAt: null });
+    const reader = createGoalNotificationAttentionReader({
+      goalRepository: { findByIdForIdentity },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY_ID,
+      notifications: [
+        notification('n1', 'Goal', GOAL_ID),
+        notification('n2', 'Task', 'occurrence-1'),
+      ],
+      now: 1_000,
+    });
+
+    expect(states.size).toBe(0);
+    expect(findByIdForIdentity).toHaveBeenCalledOnce();
+    expect(findByIdForIdentity).toHaveBeenCalledWith(IDENTITY_ID, GOAL_ID);
   });
 });

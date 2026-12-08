@@ -94,6 +94,8 @@ export interface TaskModuleDependencies {
   readonly userTimeContextPort: UserTimeContextPort;
   readonly goalReadPort?: TaskGoalMeasurementReadPort;
   readonly runtimeContributions?: TaskRuntimeContributionsInput;
+  /** Owner lifecycle seam; reconciles withdrawn reminders after a task is deleted. */
+  readonly onTaskDeleted?: (input: { identityId: string }) => Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +247,7 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       taskPlanRepository,
       taskOccurrenceRepository,
       taskWriteTransactionRunner,
+      dependencies.onTaskDeleted,
     ),
     generateTaskOccurrences: new GenerateTaskOccurrencesUseCase(
       taskPlanRepository,
@@ -296,7 +299,10 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       taskOccurrenceRepository,
       occurrenceProjection,
     ),
-    deleteTaskOccurrence: new DeleteTaskOccurrenceUseCase(taskOccurrenceRepository),
+    deleteTaskOccurrence: new DeleteTaskOccurrenceUseCase(
+      taskOccurrenceRepository,
+      dependencies.onTaskDeleted,
+    ),
     rescheduleTaskOccurrence: new RescheduleTaskOccurrenceUseCase(
       taskOccurrenceRepository,
       dependencies.userTimeContextPort,

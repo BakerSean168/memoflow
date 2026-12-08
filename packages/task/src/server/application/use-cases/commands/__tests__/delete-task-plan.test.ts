@@ -10,11 +10,13 @@ import { createInlineTaskWriteTransactionRunner } from '../task-write-support';
 describe('DeleteTaskPlanUseCase', () => {
   let templateRepo: ReturnType<typeof createMockRepo<ITaskPlanRepository>>;
   let instanceRepo: ReturnType<typeof createMockRepo<ITaskOccurrenceRepository>>;
+  let onTaskDeleted: ReturnType<typeof vi.fn>;
   let useCase: DeleteTaskPlanUseCase;
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    onTaskDeleted = vi.fn().mockResolvedValue(undefined);
     templateRepo = createMockRepo<ITaskPlanRepository>({
       findByIdForIdentity: vi.fn(),
       save: vi.fn().mockResolvedValue(undefined),
@@ -30,6 +32,7 @@ describe('DeleteTaskPlanUseCase', () => {
         planRepository: templateRepo,
         occurrenceRepository: instanceRepo,
       }),
+      onTaskDeleted,
     );
   });
 
@@ -52,6 +55,18 @@ describe('DeleteTaskPlanUseCase', () => {
     expect(templateRepo.delete).not.toHaveBeenCalled();
     expect(templateRepo.save).not.toHaveBeenCalled();
     expect(instanceRepo.deleteByPlanId).not.toHaveBeenCalled();
+    expect(onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the task reminders after a plan delete', async () => {
+    const plan = aOneTimeTask();
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+
+    const result = await useCase.execute(plan.id, plan.identityId);
+
+    expect(result).toBeOk();
+    expect(onTaskDeleted).toHaveBeenCalledOnce();
+    expect(onTaskDeleted).toHaveBeenCalledWith({ identityId: plan.identityId });
   });
 
   it('should hard-delete when soft=false (default)', async () => {

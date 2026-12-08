@@ -40,6 +40,7 @@ import type { PrismaClient } from '@memoflow/database';
 import {
   createGoalEventListenersRuntime,
   createGoalModule,
+  createGoalNotificationAttentionReader,
   createGoalPortableCapability,
   createGoalPrismaRepositories,
   createGoalPrismaDeletionTransactionRunner,
@@ -70,6 +71,8 @@ export interface ComposeGoalDependencies {
   readonly relationCleanupFactory: PrismaGoalRelationCleanupFactory;
   /** Extra runtime contributions from the host (e.g. schedule projection). 宿主提供的额外运行时贡献。 */
   readonly runtimeContributions?: GoalRuntimeContributionsInput;
+  /** Owner lifecycle seam; withdraws the goal's pending reminders after deletion. */
+  readonly onGoalDeleted?: (input: { identityId: string }) => Promise<void>;
 }
 
 /**
@@ -88,6 +91,8 @@ export interface ComposedGoal {
     readonly goalRepository: IGoalRepository;
     readonly goalRecordRepository: IGoalRecordRepository;
   };
+  /** Goal-owned attention projection so deleted goals withdraw their reminders. */
+  readonly notificationAttentionReader: ReturnType<typeof createGoalNotificationAttentionReader>;
 }
 
 /**
@@ -156,6 +161,7 @@ export function composeGoal(dependencies: ComposeGoalDependencies): ComposedGoal
     taskBindingReadPort: dependencies.taskBindingReadPort,
     userTimeContextPort: dependencies.userTimeContextPort,
     runtimeContributions,
+    onGoalDeleted: dependencies.onGoalDeleted,
   });
 
   return {
@@ -163,5 +169,6 @@ export function composeGoal(dependencies: ComposeGoalDependencies): ComposedGoal
     applicationPort: instance.api,
     portableCapability: createGoalPortableCapability(instance.api, instance.portability),
     repositories: { goalRepository, goalRecordRepository },
+    notificationAttentionReader: createGoalNotificationAttentionReader({ goalRepository }),
   };
 }

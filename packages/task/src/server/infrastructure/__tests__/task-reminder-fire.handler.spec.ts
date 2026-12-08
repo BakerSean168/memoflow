@@ -4,7 +4,10 @@ import type {
   ScheduledInvocationContext,
 } from '@memoflow/schedule-contracts';
 import { parseIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
-import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type {
+  NotificationClientDTO,
+  NotificationRequestedWriterPort,
+} from '@memoflow/notification-contracts';
 import {
   createTaskReminderScheduledHandlerRegistration,
   buildTaskReminderOperationId,
@@ -13,6 +16,7 @@ import {
   TASK_REMINDER_HANDLER_KEY,
   TASK_REMINDER_PAYLOAD_VERSION,
 } from '../schedule-projection-source';
+import { createTaskNotificationAttentionReader } from '../task-reminder-notification-attention.reader';
 
 const IDENTITY = 'IdentityId_task-owner';
 const OCCURRENCE_ID = 'TaskOccurrenceId_instance-1';
@@ -494,5 +498,72 @@ describe('createTaskReminderScheduledHandlerRegistration', () => {
       buildTaskReminderOperationId('sk:v1:1:a'),
     );
     expect(buildTaskReminderOperationId('sk:v1:1:a')).toContain('task-reminder:');
+  });
+});
+
+describe('createTaskNotificationAttentionReader', () => {
+  function notification(
+    id: string,
+    relatedEntityType: string | null,
+    relatedEntityId: string | null,
+  ): NotificationClientDTO {
+    return { id, relatedEntityType, relatedEntityId } as unknown as NotificationClientDTO;
+  }
+
+  it('marks a reminder whose task occurrence was deleted as sourceMissing', async () => {
+    const reader = createTaskNotificationAttentionReader({
+      taskOccurrenceRepository: {
+        findByIdForIdentity: vi.fn().mockResolvedValue(null),
+      },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY,
+      notifications: [notification('n1', 'Task', OCCURRENCE_ID)],
+      now: 1_000,
+    });
+
+    expect(states.get('n1')).toEqual({
+      groupKey: OCCURRENCE_ID,
+      sourceMissing: true,
+      needsAction: false,
+      nextAttentionAt: null,
+    });
+  });
+
+  it('treats a soft-deleted occurrence as missing', async () => {
+    const reader = createTaskNotificationAttentionReader({
+      taskOccurrenceRepository: {
+        findByIdForIdentity: vi.fn().mockResolvedValue({ id: OCCURRENCE_ID, deletedAt: 42 }),
+      },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY,
+      notifications: [notification('n1', 'Task', OCCURRENCE_ID)],
+      now: 1_000,
+    });
+
+    expect(states.get('n1')?.sourceMissing).toBe(true);
+  });
+
+  it('leaves a reminder for a live occurrence to normal unread projection', async () => {
+    const findByIdForIdentity = vi.fn().mockResolvedValue({ id: OCCURRENCE_ID, deletedAt: null });
+    const reader = createTaskNotificationAttentionReader({
+      taskOccurrenceRepository: { findByIdForIdentity },
+    });
+
+    const states = await reader({
+      identityId: IDENTITY,
+      notifications: [
+        notification('n1', 'Task', OCCURRENCE_ID),
+        notification('n2', 'Goal', 'goal-1'),
+      ],
+      now: 1_000,
+    });
+
+    expect(states.size).toBe(0);
+    expect(findByIdForIdentity).toHaveBeenCalledOnce();
+    expect(findByIdForIdentity).toHaveBeenCalledWith(IDENTITY, OCCURRENCE_ID);
   });
 });

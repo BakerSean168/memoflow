@@ -65,6 +65,7 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   createTaskModule,
+  createTaskNotificationAttentionReader,
   createTaskPowerSyncGoalOutboxRuntime,
   createTaskPowerSyncRepositories,
   createTaskRuntimeContribution,
@@ -114,6 +115,8 @@ export interface ComposeTaskDependencies {
   readonly goalProgressHandler?: TaskGoalProgressHandler;
   readonly goalReadPort?: TaskGoalMeasurementReadPort;
   readonly userTimeContextPort: UserTimeContextPort;
+  /** Owner lifecycle seam; withdraws the task's pending reminders after deletion. */
+  readonly onTaskDeleted?: (input: { identityId: string }) => Promise<void>;
 }
 
 /**
@@ -141,6 +144,8 @@ export interface ComposeTaskResult {
   };
   /** Task-owned V3 portability capability registered by the host. */
   readonly portableCapability: ReturnType<typeof createTaskModule>['portableCapability'];
+  /** Task-owned attention projection so deleted occurrences withdraw their reminders. */
+  readonly notificationAttentionReader: ReturnType<typeof createTaskNotificationAttentionReader>;
 }
 
 /**
@@ -202,6 +207,7 @@ export function composeTask(dependencies: ComposeTaskDependencies): ComposeTaskR
     userTimeContextPort: dependencies.userTimeContextPort,
     runtimeContributions,
     goalReadPort: dependencies.goalReadPort,
+    onTaskDeleted: dependencies.onTaskDeleted,
   });
 
   return {
@@ -212,5 +218,8 @@ export function composeTask(dependencies: ComposeTaskDependencies): ComposeTaskR
       taskOccurrenceRepository,
     },
     portableCapability: instance.portableCapability,
+    notificationAttentionReader: createTaskNotificationAttentionReader({
+      taskOccurrenceRepository,
+    }),
   };
 }
