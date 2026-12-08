@@ -86,6 +86,7 @@ function summary(
 ): PluginManagementSummary {
   return {
     id: installation.manifest.id,
+    name: installation.manifest.name,
     version: installation.manifest.version,
     state: installation.state,
     imports: [...installation.manifest.capabilities.imports],

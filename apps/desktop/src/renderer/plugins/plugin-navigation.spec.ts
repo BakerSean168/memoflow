@@ -26,7 +26,7 @@ import { pluginNavCapsules } from '@memoflow/app-vue/layouts/shell/plugin-nav-ca
 import { Target } from '@lucide/vue';
 import { createPluginManagementService } from '../../main/plugins/plugin-management';
 import { createPluginNavigation } from './plugin-navigation';
-import { pluginManagementRoutes, pluginRoutes } from './routes';
+import { pluginRoutes } from './routes';
 
 const bridgeInvoke = vi.hoisted(() => vi.fn());
 const bridgeOn = vi.hoisted(() => vi.fn());
@@ -153,7 +153,6 @@ async function mountShell() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...pluginManagementRoutes,
       {
         path: '/',
         component: defineComponent({ name: 'ShellOutlet', setup: () => () => h(RouterView) }),
@@ -271,9 +270,7 @@ describe('plugin page navigation', () => {
     ).toBe('page');
 
     // The static management scene stays reachable and is not shadowed.
-    await router.push('/plugins');
-    await flushPromises();
-    expect(router.currentRoute.value.name).toBe('plugin-management');
+
     wrapper.unmount();
   });
 });

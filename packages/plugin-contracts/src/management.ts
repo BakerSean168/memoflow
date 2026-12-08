@@ -54,6 +54,7 @@ export type PluginPageEntry = z.infer<typeof PluginPageEntrySchema>;
 export const PluginManagementSummarySchema = z
   .object({
     id: PluginIdSchema,
+    name: z.string().min(1).optional(),
     version: z.string().min(1),
     state: PluginManagementStateSchema,
     imports: z.array(capabilityId),

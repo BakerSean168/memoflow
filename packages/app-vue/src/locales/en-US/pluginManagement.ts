@@ -1,4 +1,5 @@
 export default {
+  installed: 'Installed',
   title: 'Plugins',
   subtitle: 'Manage installed plugins and what they are allowed to use.',
   back: 'Back',

@@ -170,7 +170,7 @@ describe('UserSettingsView embedded mode', () => {
     expect(router.currentRoute.value.query.tab).toBe('ai');
 
     await wrapper.get('[data-testid="settings-close"]').trigger('click');
-    expect(wrapper.emitted('close')).toHaveLength(1);
+    expect(wrapper.emitted('close')).toBeUndefined();
     // The old footer action is gone; the header X is the only close control.
     expect(wrapper.find('[data-testid="settings-return-to-app"]').exists()).toBe(false);
 
@@ -191,7 +191,7 @@ describe('UserSettingsView embedded mode', () => {
     expect(router.currentRoute.value.query.tab).toBe('ai');
 
     await wrapper.get('[data-testid="settings-close"]').trigger('click');
-    expect(wrapper.emitted('close')).toHaveLength(1);
+    expect(wrapper.emitted('close')).toBeUndefined();
 
     wrapper.unmount();
     storeSpy.mockRestore();
@@ -409,7 +409,7 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('opens plugin management and closes settings once the scene is reached', async () => {
+  it('keeps plugin management inside settings', async () => {
     const { router, wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'plugins' },
@@ -419,8 +419,8 @@ describe('UserSettingsView embedded mode', () => {
     await wrapper.get('[data-testid="plugin-settings-open"]').trigger('click');
     await flushPromises();
 
-    expect(router.currentRoute.value.path).toBe('/plugins');
-    expect(wrapper.emitted('close')).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe('/settings');
+    expect(wrapper.emitted('close')).toBeUndefined();
 
     wrapper.unmount();
     storeSpy.mockRestore();

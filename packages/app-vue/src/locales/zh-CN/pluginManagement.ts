@@ -1,10 +1,11 @@
 export default {
+  installed: '已安装',
   title: '插件',
   subtitle: '管理已安装插件与授权范围。',
   back: '返回',
   empty: {
     title: '尚未安装插件',
-    description: '安装后的插件会列在这里，可在此启用、停用、卸载并调整授权。',
+    description: '尚未安装插件，看看下方的官方插件。',
   },
   loading: '正在读取插件…',
   retry: '重试',
