@@ -174,7 +174,11 @@ export class NotificationQueryApplicationService {
       if (!record) continue;
       record.withdraw(new Date(now));
       await this.notificationRepository.save(record);
-      notifications[index] = toNotificationClientDTO(record.toServerDTO());
+      const saved = await this.notificationRepository.findByIdForIdentity(
+        identityId,
+        String(dto.id),
+      );
+      notifications[index] = toNotificationClientDTO((saved ?? record).toServerDTO());
     }
     const newest = new Map<string, NotificationClientDTO>();
     for (const notification of notifications) {
