@@ -111,7 +111,11 @@ function requestEditProfile(): void {
 }
 </script>
 <template>
+  <!-- Modal menus run Reka's hideOthers, which stamps aria-hidden="true" onto the
+       shell's non-aria-live branches. The business pane keys its visibility off that
+       attribute, so a modal menu blanks the panel (fix/account-menu-blackout). -->
   <DropdownMenu
+    :modal="false"
     @update:open="
       (open) => {
         if (open && isDesktop) emit('refresh-profiles');
