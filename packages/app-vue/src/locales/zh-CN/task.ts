@@ -679,4 +679,10 @@ export default {
     openPlan: '打开计划「{title}」',
     markMissed: '标记错过',
   },
+  capsule: {
+    overdue: '逾期',
+    done: '已结束',
+    overdueCount: '逾期 {count}',
+    checklistCount: '检查清单 {done}/{total}',
+  },
 } as const;

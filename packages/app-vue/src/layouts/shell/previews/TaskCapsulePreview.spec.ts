@@ -60,6 +60,12 @@ const i18n = createI18n({
         action: { complete: 'Complete', undoComplete: 'Undo complete', skip: 'Skip' },
         checklist: { title: 'Checklist' },
         quickTask: { placeholder: 'What needs doing?' },
+        capsule: {
+          overdue: 'Overdue',
+          done: 'Done',
+          overdueCount: 'Overdue {count}',
+          checklistCount: 'Checklist {done}/{total}',
+        },
       },
     },
   },
@@ -107,6 +113,12 @@ describe('TaskCapsulePreview quick workspace', () => {
       'Write tests',
     );
     expect(wrapper.get('[data-testid="task-compact-occurrence-i1"]').text()).toContain('09:00');
+    const time = wrapper.get('[data-testid="task-compact-time-i1"]');
+    expect(time.attributes('aria-label')).toBe('09:00');
+    expect(time.find('svg').exists()).toBe(true);
+    const todayGroup = wrapper.get('[data-testid="task-quick-group-today"]');
+    expect(todayGroup.text()).toBe('1');
+    expect(todayGroup.attributes('aria-label')).toBe('Today 1');
     expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     wrapper.unmount();
@@ -125,7 +137,9 @@ describe('TaskCapsulePreview quick workspace', () => {
     const wrapper = mountPreview();
     await flushPromises();
 
-    expect(wrapper.get('[data-testid="task-quick-count"]').text()).toBe('逾期 1');
+    const summary = wrapper.get('[data-testid="task-quick-count"]');
+    expect(summary.text()).toBe('1');
+    expect(summary.attributes('aria-label')).toBe('Overdue 1');
     expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
     wrapper.unmount();
   });
