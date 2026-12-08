@@ -127,6 +127,9 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.get('[data-testid="routine-capsule-occurrence"]').text()).toContain(
       'Stand and move',
     );
+    expect(wrapper.text()).not.toContain('Walk for two minutes');
+    expect(wrapper.text()).not.toContain('已载入');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Profile');
 
     await wrapper.get('[data-testid="routine-capsule-open-routine-1"]').trigger('click');
@@ -171,6 +174,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Every minute');
     expect(wrapper.text()).toContain('Every 1 min');
     expect(wrapper.text()).toContain('Pending');
+    expect(wrapper.get('[data-testid="routine-capsule-pending"]').text()).toBe('待处理 1');
     wrapper.unmount();
   });
 
@@ -215,6 +219,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Morning walk');
     expect(wrapper.text()).toContain('Overdue');
     expect(wrapper.text()).toContain('Lunch');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     wrapper.unmount();
   });
 

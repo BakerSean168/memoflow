@@ -5,12 +5,8 @@
     data-capsule-workspace="routine"
   >
     <CapsulePreviewHeader :title="t('routine.title')" subtitle="今日">
-      <template #summary>
-        <span>{{
-          loading && !occurrences.length
-            ? '—'
-            : `待处理 ${pendingCount} · 已载入 ${occurrences.length} 项`
-        }}</span>
+      <template v-if="pendingCount > 0" #summary>
+        <span data-testid="routine-capsule-pending">待处理 {{ pendingCount }}</span>
       </template>
     </CapsulePreviewHeader>
     <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
@@ -62,16 +58,11 @@
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm">{{ occurrence.title }}</span>
-              <span
-                v-if="occurrence.description"
-                class="mt-1 block truncate text-xs text-muted-foreground"
-                >{{ occurrence.description }}</span
-              >
               <span v-if="occurrence.intervalMs" class="block text-xs text-muted-foreground">{{
                 t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
               }}</span>
               <span
-                v-if="occurrence.occurrenceKey === nextKey"
+                v-else-if="occurrence.occurrenceKey === nextKey"
                 class="text-xs text-muted-foreground"
                 >下一次</span
               >
