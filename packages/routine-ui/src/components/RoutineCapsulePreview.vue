@@ -38,7 +38,7 @@
         <div
           v-for="occurrence in group.rows"
           :key="occurrence.occurrenceKey"
-          class="routine-capsule-row group flex h-9 items-center gap-2 rounded-lg px-2 hover:bg-accent"
+          class="routine-capsule-row group flex min-w-0 h-9 items-center gap-2 rounded-lg px-2 hover:bg-accent"
           data-testid="routine-capsule-occurrence"
         >
           <Button
@@ -51,7 +51,7 @@
             @click="emit('select', occurrence.routineId)"
           >
             <span
-              class="flex w-20 shrink-0 items-center gap-1 text-xs tabular-nums"
+              class="flex w-20 min-w-0 shrink items-center gap-1 text-xs tabular-nums"
               role="img"
               :aria-label="leftLabel(occurrence)"
               :title="leftLabel(occurrence)"
@@ -63,7 +63,7 @@
             </span>
             <span class="min-w-0 flex-1 truncate text-sm">{{ occurrence.title }}</span>
           </Button>
-          <div class="grid w-[5.5rem] shrink-0 place-items-center">
+          <div class="grid shrink-0 place-items-center">
             <span
               v-if="occurrence.intervalMs"
               class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs text-muted-foreground"
