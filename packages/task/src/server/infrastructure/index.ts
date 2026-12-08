@@ -72,5 +72,6 @@ export {
   type CreateTaskReminderScheduledHandlerRegistrationDeps,
   type TaskReminderSkipReason,
 } from './task-reminder-fire.handler';
+export { createTaskNotificationAttentionReader } from './task-reminder-notification-attention.reader';
 
 export { createTaskPrismaReadQueries } from './adapters/prisma/task-page-reader';

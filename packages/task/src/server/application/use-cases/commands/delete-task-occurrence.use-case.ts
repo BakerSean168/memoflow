@@ -12,7 +12,10 @@ const taskEvents =
   createTypedEventPublisher<Pick<TaskEventMap, 'task:occurrence-deleted'>>(eventBus);
 
 export class DeleteTaskOccurrenceUseCase {
-  constructor(private readonly occurrenceRepository: ITaskOccurrenceRepository) {}
+  constructor(
+    private readonly occurrenceRepository: ITaskOccurrenceRepository,
+    private readonly onTaskDeleted?: (input: { identityId: string }) => Promise<void>,
+  ) {}
 
   async execute(id: string, identityId: string): Promise<Result<void>> {
     const occurrence = await this.occurrenceRepository.findByIdForIdentity(identityId, id);
@@ -27,6 +30,7 @@ export class DeleteTaskOccurrenceUseCase {
         taskPlanId: occurrence.planId,
         deletedAt: Date.now(),
       });
+      await this.onTaskDeleted?.({ identityId });
     }
 
     return ok(undefined);

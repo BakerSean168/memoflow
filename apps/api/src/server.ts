@@ -357,6 +357,8 @@ async function bootstrap(): Promise<void> {
     runtimeContributions: scheduleOrchestrationModule.projectionRuntime,
     goalProgressHandler: createGoalTaskProgressPrismaHandler(prisma),
     userTimeContextPort: settingApiModule.userTimeContextPort,
+    onTaskDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
     goalReadPort: {
       getKeyResultMeasurementContext: (goalId, keyResultId, identityId) =>
         goalComposed.applicationPort.getKeyResultMeasurementContext(
@@ -366,6 +368,10 @@ async function bootstrap(): Promise<void> {
         ),
     },
   });
+  notificationApiModule.ownerCommandRegistry.registerAttentionReader(
+    'task.reminder',
+    taskComposed.notificationAttentionReader,
+  );
   const taskDashboardUseCase = new GetTaskDashboardUseCase(
     taskComposed.taskPlanRepository,
     taskComposed.taskOccurrenceRepository,

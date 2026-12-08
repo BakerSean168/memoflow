@@ -444,6 +444,8 @@ async function registerBusinessModules(
     runtimeContributions: scheduleOrchestrationModule.projectionRuntime,
     goalProgressHandler: createGoalTaskProgressPowerSyncHandler(db),
     userTimeContextPort: settingElectronModule.userTimeContextPort,
+    onTaskDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
     goalReadPort: {
       getKeyResultMeasurementContext: (goalId, keyResultId, identityId) =>
         goalComposed.applicationPort.getKeyResultMeasurementContext(
@@ -453,6 +455,10 @@ async function registerBusinessModules(
         ),
     },
   });
+  notificationComposed.ownerCommandRegistry.registerAttentionReader(
+    'task.reminder',
+    taskComposed.notificationAttentionReader,
+  );
   // Register the Task reminder fire handler so scheduled `task.reminder` work
   // (e.g. a one-time task + relative reminder) is executed by the registry-based
   // source executor. Desktop enqueues the durable NotificationRequested envelope
