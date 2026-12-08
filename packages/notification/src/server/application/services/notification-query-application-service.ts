@@ -161,6 +161,25 @@ export class NotificationQueryApplicationService {
         notifications.map((notification) => String(notification.id)),
       ),
     ]);
+    // Reconcile deleted sources through owner facts, including legacy unread reminders.
+    for (let index = 0; index < notifications.length; index++) {
+      const dto = notifications[index];
+      if (
+        !owners.get(String(dto.id))?.sourceMissing ||
+        dto.deletedAt !== null ||
+        (dto.isRead && dto.expiresAt != null && dto.expiresAt <= now)
+      )
+        continue;
+      const record = records.find((record) => String(record.id) === String(dto.id));
+      if (!record) continue;
+      record.withdraw(new Date(now));
+      await this.notificationRepository.save(record);
+      const saved = await this.notificationRepository.findByIdForIdentity(
+        identityId,
+        String(dto.id),
+      );
+      notifications[index] = toNotificationClientDTO((saved ?? record).toServerDTO());
+    }
     const newest = new Map<string, NotificationClientDTO>();
     for (const notification of notifications) {
       const owner = owners.get(String(notification.id));

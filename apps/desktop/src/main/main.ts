@@ -310,6 +310,8 @@ async function registerBusinessModules(
     db,
     identityId: profileIdentityId,
     notificationRequestedWriter: notificationComposed.requestedWriter,
+    onRoutineDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
     durableLocalExecution: { enabled: routineLocalAccountIds.has(profileIdentityId) },
   });
   registerRoutineNotificationOwnerCommands(

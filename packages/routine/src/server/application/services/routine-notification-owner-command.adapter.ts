@@ -2,6 +2,7 @@ import type {
   NotificationOwnerAttention,
   NotificationOwnerAttentionReader,
 } from '@memoflow/notification-contracts';
+import type { RoutineProfileStore } from '../../domain/ports/routine-profile-store.port';
 import type { RoutineOccurrenceTruthStore } from '../../domain/ports/routine-occurrence-truth-store.port';
 import type { RoutineTemporaryOverrideStore } from '../../domain/ports/routine-temporary-override-store.port';
 import type { JsonValue } from '@memoflow/transport-contracts/result';
@@ -147,6 +148,7 @@ export function registerRoutineNotificationOwnerCommands(
 
 /** Routine owns occurrence/snooze truth; Notification only consumes this projection. */
 export function createRoutineNotificationAttentionReader(deps: {
+  routineProfileStore: RoutineProfileStore;
   occurrenceTruthStore: RoutineOccurrenceTruthStore;
   temporaryOverrideStore: RoutineTemporaryOverrideStore;
 }): NotificationOwnerAttentionReader {
@@ -167,6 +169,17 @@ export function createRoutineNotificationAttentionReader(deps: {
         return [];
       }
     });
+    const definitions = new Map(
+      await Promise.all(
+        [...new Set(candidates.map(({ input }) => input.routineId))].map(
+          async (routineId) =>
+            [
+              routineId,
+              await deps.routineProfileStore.findDefinition({ identityId, routineId }),
+            ] as const,
+        ),
+      ),
+    );
     const occurrences = await deps.occurrenceTruthStore.listOccurrences({ identityId });
     const occurrenceByKey = new Map(
       occurrences
@@ -194,6 +207,15 @@ export function createRoutineNotificationAttentionReader(deps: {
     for (const { notification, input } of candidates) {
       const groupKey = JSON.stringify([input.routineId, input.occurrenceKey]);
       const occurrence = occurrenceByKey.get(groupKey);
+      if (!definitions.get(input.routineId)) {
+        result.set(String(notification.id), {
+          groupKey,
+          sourceMissing: true,
+          needsAction: false,
+          nextAttentionAt: null,
+        });
+        continue;
+      }
       if (!occurrence) continue;
       const override = overrides.get(input.routineId);
       const snoozeUntil = override?.snoozeUntil == null ? 0 : Number(override.snoozeUntil);

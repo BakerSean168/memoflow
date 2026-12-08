@@ -56,6 +56,7 @@ import { WindowsIdleSensorAdapter } from '../modules/routine/windows-idle-sensor
 /** Dependencies the Routine composer needs from the desktop host runtime. */
 export interface ComposeRoutineDesktopDependencies {
   /** PowerSync-backed desktop business database owned by the desktop main runtime. 桌面主进程持有的 PowerSync 桌面业务数据库。 */
+  readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly db: IElectronDatabase;
   /** Active profile owner used to project only this tenant's local Routine lanes. */
   readonly identityId: string;
@@ -337,6 +338,7 @@ export function composeRoutine(
   const overrideChangedNotifier = createRoutineOverrideChangedNotifier();
   const scheduleChangedNotifier = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
+    onRoutineDeleted: dependencies.onRoutineDeleted,
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
     runtimeContextStore,
@@ -490,6 +492,7 @@ export function composeRoutine(
   return {
     routineCommandPort,
     notificationAttentionReader: createRoutineNotificationAttentionReader({
+      routineProfileStore: repositories.routineProfileStore,
       occurrenceTruthStore: repositories.routineOccurrenceTruthStore,
       temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     }),

@@ -16,6 +16,7 @@ import {
 } from '@memoflow/routine/routine-runtime';
 
 export interface ComposeRoutineDependencies {
+  readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly db: PrismaClient;
 }
 
@@ -31,6 +32,7 @@ export function composeRoutine(dependencies: ComposeRoutineDependencies): Compos
   const runtimeContextStore = createInMemoryRoutineRuntimeContextStore();
   const scheduleChanged = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
+    onRoutineDeleted: dependencies.onRoutineDeleted,
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
     runtimeContextStore,
@@ -54,6 +56,7 @@ export function composeRoutine(dependencies: ComposeRoutineDependencies): Compos
   return {
     routineCommandPort,
     notificationAttentionReader: createRoutineNotificationAttentionReader({
+      routineProfileStore: repositories.routineProfileStore,
       occurrenceTruthStore: repositories.routineOccurrenceTruthStore,
       temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     }),

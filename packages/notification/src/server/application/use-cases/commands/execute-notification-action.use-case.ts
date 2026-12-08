@@ -39,6 +39,13 @@ export class ExecuteNotificationActionUseCase {
     );
     if (!notification) return error('NOT_FOUND', 'Notification not found');
 
+    if (
+      notification.deletedAt !== null ||
+      (notification.expiresAt != null && notification.expiresAt <= this.clock().getTime())
+    ) {
+      return error('NOT_FOUND', 'Notification is no longer actionable');
+    }
+
     let action = notification.actions
       ?.map((candidate) => candidate.toDTO())
       .find((candidate) => candidate.actionKey === input.actionKey);

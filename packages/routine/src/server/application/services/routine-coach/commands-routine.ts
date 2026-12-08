@@ -110,6 +110,7 @@ export function createRoutineCommands(
     async deleteRoutine(input) {
       await options.routineProfileStore.deleteDefinition(input);
       await notifyScheduleChanged(input.identityId, input.routineId);
+      await options.onRoutineDeleted?.(input);
       return { identityId: input.identityId, routineId: input.routineId };
     },
   };
