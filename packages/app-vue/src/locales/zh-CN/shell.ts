@@ -34,8 +34,6 @@ export default {
   },
   goalWorkspace: {
     attention: '需要关注',
-    noTarget: '未设置目标时间',
-    krCount: '{count} 个关键结果',
     viewAll: '查看全部目标',
   },
   aiWorkspacePlaceholder: 'AI 工作区（待接线）',

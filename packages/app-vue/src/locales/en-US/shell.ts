@@ -34,8 +34,6 @@ export default {
   },
   goalWorkspace: {
     attention: 'Needs attention',
-    noTarget: 'No target date',
-    krCount: '{count} key results',
     viewAll: 'View all goals',
   },
   aiWorkspacePlaceholder: 'AI workspace (pending wiring)',

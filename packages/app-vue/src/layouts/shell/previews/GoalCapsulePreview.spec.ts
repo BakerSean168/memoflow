@@ -48,8 +48,6 @@ const i18n = createI18n({
         preview: { goalEmpty: 'No active goals' },
         goalWorkspace: {
           attention: 'Needs attention',
-          noTarget: 'No target date',
-          krCount: '{count} key results',
           viewAll: 'View all goals',
         },
       },
@@ -89,18 +87,32 @@ describe('GoalCapsulePreview', () => {
         target: { kind: 'day', date: '2026-09-30' },
         keyResultCount: 2,
       },
+      {
+        id: 'g3',
+        name: 'Someday',
+        progress: 0,
+        status: 'Planned',
+        target: null,
+        keyResultCount: 0,
+      },
     ];
-    activeGoalsRef.value = 2;
+    activeGoalsRef.value = 3;
     const wrapper = mountPreview();
     await nextTick();
     expect(ensureGoalSummary).toHaveBeenCalled();
     expect(wrapper.find('[data-testid="goal-capsule-list"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="goal-capsule-count"]').text()).toBe('活跃 2');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    expect(wrapper.get('[data-capsule-preview-header]').text()).not.toContain('排序');
     expect(wrapper.find('[data-testid="goal-capsule-item-g1"]').exists()).toBe(true);
     expect(
       wrapper.findAll('[data-testid^="goal-capsule-item-"]')[0]?.attributes('data-testid'),
     ).toBe('goal-capsule-item-g2');
-    expect(wrapper.get('[data-testid="goal-capsule-item-g1"]').text()).toContain('3 key results');
+    expect(wrapper.get('[data-testid="goal-capsule-progress-g1"]').text()).toBe('40%');
+    expect(wrapper.get('[data-testid="goal-capsule-target-g1"]').text()).toBe('2026-10-02');
+    expect(wrapper.get('[data-testid="goal-capsule-item-g1"]').text()).not.toContain('key results');
+    expect(wrapper.get('[data-testid="goal-capsule-item-g3"]').text()).toBe('Someday');
+    expect(wrapper.find('[data-testid="goal-capsule-progress-g3"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="goal-capsule-target-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-view-all"]').exists()).toBe(false);
     wrapper.unmount();
   });
