@@ -687,4 +687,10 @@ export default {
     openPlan: 'Open plan {title}',
     markMissed: 'Mark missed',
   },
+  capsule: {
+    overdue: 'Overdue',
+    done: 'Done',
+    overdueCount: 'Overdue {count}',
+    checklistCount: 'Checklist {done}/{total}',
+  },
 } as const;

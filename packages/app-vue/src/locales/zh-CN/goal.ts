@@ -865,4 +865,8 @@ export default {
     confirmClearTitle: '确认清除关联？',
     confirmRemoveTitle: '确认移除关联？',
   },
+  capsule: {
+    target: '目标期限',
+    keyResults: '关键结果',
+  },
 } as const;

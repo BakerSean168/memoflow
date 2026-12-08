@@ -34,8 +34,6 @@ export default {
   },
   goalWorkspace: {
     attention: '需要关注',
-    noTarget: '未设置目标时间',
-    krCount: '{count} 个关键结果',
     viewAll: '查看全部目标',
   },
   aiWorkspacePlaceholder: 'AI 工作区（待接线）',
@@ -50,7 +48,6 @@ export default {
     startsIn: '{minutes} 分钟后开始',
     upcomingTitle: '接下来',
     moreCount: '另有 {count} 项',
-    loadedCount: '今日已载入 {count} 项',
     emptyToday: '今日暂无接下来的安排',
     groupAllDay: '全天',
     groupInProgress: '正在进行',

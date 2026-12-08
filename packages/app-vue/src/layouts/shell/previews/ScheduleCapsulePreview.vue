@@ -1,6 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
+import {
+  Calendar,
+  CalendarClock,
+  CalendarDays,
+  CircleAlert,
+  Clock,
+  Repeat,
+  SquareCheck,
+  Target,
+  Timer,
+} from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import {
   calendarEventSourceLabel,
@@ -41,13 +52,26 @@ const GROUP_TITLE_KEYS: Record<ScheduleCapsuleGroupKind, string> = {
   'in-progress': 'shell.schedule.groupInProgress',
   upcoming: 'shell.schedule.groupUpcoming',
 };
+// Icon vocabulary shared by the four quick panels: calendar = all-day,
+// stopwatch = running now, calendar-clock = upcoming.
+const GROUP_ICONS: Record<ScheduleCapsuleGroupKind, Component> = {
+  'all-day': CalendarDays,
+  'in-progress': Timer,
+  upcoming: CalendarClock,
+};
+const SOURCE_ICONS: Record<CalendarEventItem['source'], Component> = {
+  schedule: Calendar,
+  task: SquareCheck,
+  goal: Target,
+  routine: Repeat,
+};
 
 const groups = computed(() =>
   deriveScheduleCapsuleGroups(
     calendar.projections.value,
     calendar.capsuleEvents.value,
     nowMs.value,
-  ).map((group) => ({ ...group, title: t(GROUP_TITLE_KEYS[group.kind]) })),
+  ),
 );
 const loadedCount = computed(() =>
   groups.value.reduce((count, group) => count + group.rows.length, 0),
@@ -63,15 +87,20 @@ const showsEmpty = computed(
   () => hasLoaded.value && !loadedCount.value && !hasReadError.value && !sourceLimitReached.value,
 );
 
-function timeLines(row: ScheduleCapsuleGroupRow): string[] {
+function dateDigits(dayKey: string): string {
+  return dayKey.slice(5).replace('-', '/');
+}
+
+/** Visible time column: clock digits only; day markers become MM/DD digits. */
+function timeDigits(row: ScheduleCapsuleGroupRow): string[] {
   const { projection } = row;
-  if (projection.allDay) return [t('shell.schedule.groupAllDay')];
+  if (projection.allDay) return [];
 
   const start = Number(projection.start);
   const startKey = toLocalDateKey(start);
   const startLabel =
     startKey < todayKey.value
-      ? `${t('shell.schedule.yesterday')} ${formatCapsuleTime(start)}`
+      ? `${dateDigits(startKey)} ${formatCapsuleTime(start)}`
       : formatCapsuleTime(start);
   if (projection.end == null) return [startLabel];
 
@@ -79,7 +108,7 @@ function timeLines(row: ScheduleCapsuleGroupRow): string[] {
   const endKey = toLocalDateKey(end);
   const endLabel =
     endKey > todayKey.value
-      ? `${t('shell.schedule.tomorrow')} ${formatCapsuleTime(end)}`
+      ? `${dateDigits(endKey)} ${formatCapsuleTime(end)}`
       : formatCapsuleTime(end);
 
   // Cross-day intervals keep the day marker on its own line so the 80 px column fits.
@@ -89,11 +118,63 @@ function timeLines(row: ScheduleCapsuleGroupRow): string[] {
   return [`${startLabel}–${endLabel}`];
 }
 
-function rowMeta(row: ScheduleCapsuleGroupRow, groupKind: ScheduleCapsuleGroupKind): string {
-  const parts = [calendarEventSourceLabel(row.event.source, t)];
-  if (row.event.hasConflict) parts.push(t('shell.schedule.conflict'));
-  if (groupKind === 'upcoming' && row.isNext) parts.push(t('shell.schedule.nextItem'));
-  return parts.join(' · ');
+/** Accessible time text; the visible layer only carries icons and digits. */
+function timeAria(row: ScheduleCapsuleGroupRow): string {
+  if (row.projection.allDay) return t('shell.schedule.groupAllDay');
+
+  const { projection } = row;
+  const start = Number(projection.start);
+  const startKey = toLocalDateKey(start);
+  const startLabel =
+    startKey < todayKey.value
+      ? `${t('shell.schedule.yesterday')} ${formatCapsuleTime(start)}`
+      : formatCapsuleTime(start);
+  if (projection.end == null) return startLabel;
+
+  const end = Number(projection.end);
+  const endKey = toLocalDateKey(end);
+  const endLabel =
+    endKey > todayKey.value
+      ? `${t('shell.schedule.tomorrow')} ${formatCapsuleTime(end)}`
+      : formatCapsuleTime(end);
+  return startKey === todayKey.value && endKey === todayKey.value
+    ? `${startLabel}–${endLabel}`
+    : `${startLabel} ${endLabel}`;
+}
+
+function groupAria(group: { kind: ScheduleCapsuleGroupKind; rows: unknown[] }): string {
+  return `${t(GROUP_TITLE_KEYS[group.kind])} ${group.rows.length}`;
+}
+
+interface RowMeta {
+  key: string;
+  icon: Component;
+  label: string;
+}
+
+function rowMeta(row: ScheduleCapsuleGroupRow, groupKind: ScheduleCapsuleGroupKind): RowMeta[] {
+  const items: RowMeta[] = [
+    {
+      key: `source-${row.event.source}`,
+      icon: SOURCE_ICONS[row.event.source],
+      label: calendarEventSourceLabel(row.event.source, t),
+    },
+  ];
+  if (row.event.hasConflict) {
+    items.push({
+      key: 'conflict',
+      icon: CircleAlert,
+      label: t('shell.schedule.conflict'),
+    });
+  }
+  if (groupKind === 'upcoming' && row.isNext) {
+    items.push({
+      key: 'next',
+      icon: Clock,
+      label: t('shell.schedule.nextItem'),
+    });
+  }
+  return items;
 }
 
 async function load(): Promise<void> {
@@ -123,18 +204,15 @@ onMounted(() => {
     data-testid="schedule-capsule-preview"
     data-capsule-workspace="schedule"
   >
-    <CapsulePreviewHeader :title="t('nav.schedule')" :subtitle="t('shell.schedule.today')">
-      <template #summary>
-        <span v-if="hasLoaded" data-testid="schedule-capsule-count">
-          {{ t('shell.schedule.loadedCount', { count: loadedCount }) }}
-        </span>
+    <CapsulePreviewHeader :title="t('nav.schedule')">
+      <template #subtitle>
         <span
-          v-else
-          class="text-muted-foreground/60"
-          data-testid="schedule-capsule-count"
-          aria-hidden="true"
+          class="inline-flex items-center"
+          role="img"
+          :aria-label="t('shell.schedule.today')"
+          :title="t('shell.schedule.today')"
         >
-          —
+          <CalendarDays class="h-3 w-3" aria-hidden="true" />
         </span>
       </template>
     </CapsulePreviewHeader>
@@ -219,8 +297,19 @@ onMounted(() => {
             :key="group.kind"
             :data-testid="`schedule-capsule-group-${group.kind}`"
           >
-            <p class="px-1 text-xs text-muted-foreground">
-              {{ group.title }} {{ group.rows.length }}
+            <p
+              class="flex items-center gap-1 px-1 text-xs tabular-nums text-muted-foreground"
+              role="img"
+              :aria-label="groupAria(group)"
+              :title="groupAria(group)"
+              :data-testid="`schedule-capsule-group-count-${group.kind}`"
+            >
+              <component
+                :is="GROUP_ICONS[group.kind]"
+                class="h-3 w-3 shrink-0"
+                aria-hidden="true"
+              />
+              <span aria-hidden="true">{{ group.rows.length }}</span>
             </p>
             <button
               v-for="row in group.rows"
@@ -233,16 +322,43 @@ onMounted(() => {
               @click="emit('select', row.event)"
             >
               <span
-                class="w-20 shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+                class="flex w-20 shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
                 data-testid="schedule-capsule-time"
+                role="img"
+                :aria-label="timeAria(row)"
+                :title="timeAria(row)"
               >
-                <span v-for="line in timeLines(row)" :key="line" class="block">{{ line }}</span>
+                <CalendarDays
+                  v-if="row.projection.allDay"
+                  class="h-3 w-3 shrink-0"
+                  aria-hidden="true"
+                />
+                <Clock v-else class="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span
+                  v-if="timeDigits(row).length"
+                  class="flex min-w-0 flex-col"
+                  aria-hidden="true"
+                >
+                  <span v-for="line in timeDigits(row)" :key="line" class="block truncate">{{
+                    line
+                  }}</span>
+                </span>
               </span>
               <span class="min-w-0 flex-1 truncate text-sm text-foreground">
                 {{ row.event.title }}
               </span>
-              <span class="shrink-0 text-xs text-muted-foreground">
-                {{ rowMeta(row, group.kind) }}
+              <span class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+                <span
+                  v-for="meta in rowMeta(row, group.kind)"
+                  :key="meta.key"
+                  class="inline-flex"
+                  role="img"
+                  :aria-label="meta.label"
+                  :title="meta.label"
+                  data-testid="schedule-capsule-meta"
+                >
+                  <component :is="meta.icon" class="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
               </span>
             </button>
           </section>

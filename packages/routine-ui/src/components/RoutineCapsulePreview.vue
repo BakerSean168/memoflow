@@ -4,13 +4,28 @@
     data-testid="routine-capsule-preview"
     data-capsule-workspace="routine"
   >
-    <CapsulePreviewHeader :title="t('routine.title')" subtitle="今日">
-      <template #summary>
-        <span>{{
-          loading && !occurrences.length
-            ? '—'
-            : `待处理 ${pendingCount} · 已载入 ${occurrences.length} 项`
-        }}</span>
+    <CapsulePreviewHeader :title="t('routine.title')">
+      <template #subtitle>
+        <span
+          class="inline-flex items-center"
+          role="img"
+          :aria-label="t('routine.capsule.today')"
+          :title="t('routine.capsule.today')"
+        >
+          <CalendarDays class="h-3 w-3" aria-hidden="true" />
+        </span>
+      </template>
+      <template v-if="pendingCount > 0" #summary>
+        <span
+          class="inline-flex items-center gap-1"
+          role="img"
+          :aria-label="t('routine.capsule.pendingCount', { count: pendingCount })"
+          :title="t('routine.capsule.pendingCount', { count: pendingCount })"
+          data-testid="routine-capsule-pending"
+        >
+          <Bell class="h-3 w-3" aria-hidden="true" />
+          <span class="tabular-nums" aria-hidden="true">{{ pendingCount }}</span>
+        </span>
       </template>
     </CapsulePreviewHeader>
     <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
@@ -28,8 +43,21 @@
         >今日暂无待发生例程</CapsulePreviewState
       >
       <CapsulePreviewState v-if="atLimit" kind="warning">最多载入 500 项</CapsulePreviewState>
-      <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
-        <p class="text-xs text-muted-foreground">{{ group.title }}</p>
+      <section
+        v-for="group in groups"
+        :key="group.kind"
+        class="mb-3 space-y-1"
+        :data-testid="`routine-capsule-group-${group.kind}`"
+      >
+        <p
+          class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
+          role="img"
+          :aria-label="groupAria(group)"
+          :title="groupAria(group)"
+        >
+          <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span aria-hidden="true">{{ group.rows.length }}</span>
+        </p>
         <div
           v-for="occurrence in group.rows"
           :key="occurrence.occurrenceKey"
@@ -45,36 +73,42 @@
             :data-testid="`routine-capsule-open-${occurrence.routineId}`"
             @click="emit('select', occurrence.routineId)"
           >
-            <span class="w-20 shrink-0 text-xs tabular-nums">
-              <template v-if="occurrence.timingStatus === 'awaiting-completion'">{{
-                t('routine.home.awaitingCompletion')
-              }}</template>
-              <template v-else-if="occurrence.timingStatus === 'local-runtime'">{{
-                t('routine.home.localRuntime')
-              }}</template>
-              <template v-else-if="occurrence.timingStatus === 'overdue'">{{
-                t('routine.home.overdue')
-              }}</template>
-              <template v-else-if="occurrence.timingStatus === 'due'">{{
-                t('routine.home.due')
-              }}</template>
-              <template v-else>{{ formatProductHm(occurrence.occurrenceAt) }}</template>
+            <span
+              class="flex w-20 shrink-0 items-center gap-1 text-xs tabular-nums"
+              role="img"
+              :aria-label="leftLabel(occurrence)"
+              :title="leftLabel(occurrence)"
+            >
+              <component :is="leftIcon(occurrence)" class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span v-if="leftDigits(occurrence)" aria-hidden="true">{{
+                leftDigits(occurrence)
+              }}</span>
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm">{{ occurrence.title }}</span>
               <span
-                v-if="occurrence.description"
-                class="mt-1 block truncate text-xs text-muted-foreground"
-                >{{ occurrence.description }}</span
+                v-if="occurrence.intervalMs"
+                class="flex items-center gap-1 text-xs text-muted-foreground"
+                role="img"
+                :aria-label="
+                  t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
+                "
+                :title="t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })"
               >
-              <span v-if="occurrence.intervalMs" class="block text-xs text-muted-foreground">{{
-                t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
-              }}</span>
+                <Repeat class="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span class="tabular-nums" aria-hidden="true">{{
+                  occurrence.intervalMs / 60000
+                }}</span>
+              </span>
               <span
-                v-if="occurrence.occurrenceKey === nextKey"
-                class="text-xs text-muted-foreground"
-                >下一次</span
+                v-else-if="occurrence.occurrenceKey === nextKey"
+                class="inline-flex text-xs text-muted-foreground"
+                role="img"
+                :aria-label="t('routine.capsule.next')"
+                :title="t('routine.capsule.next')"
               >
+                <Clock class="h-3 w-3" aria-hidden="true" />
+              </span>
             </span>
           </Button>
           <Button
@@ -112,9 +146,18 @@ const {
 } = routineUiHost;
 const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routineUiHost.components;
 
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Loader2 } from '@lucide/vue';
+import {
+  Bell,
+  CalendarClock,
+  CalendarDays,
+  CircleAlert,
+  Clock,
+  Loader2,
+  Repeat,
+  Timer,
+} from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
@@ -139,20 +182,28 @@ const clock = ref(Date.now());
 const pendingCount = computed(
   () => occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion').length,
 );
+const GROUP_ICONS: Record<'pending' | 'expired' | 'upcoming', Component> = {
+  pending: Bell,
+  expired: CircleAlert,
+  upcoming: CalendarClock,
+};
 const groups = computed(() =>
   [
     {
-      title: '待处理',
+      kind: 'pending' as const,
+      ariaKey: 'routine.capsule.pending',
       rows: occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion'),
     },
     {
-      title: '已到期',
+      kind: 'expired' as const,
+      ariaKey: 'routine.capsule.expired',
       rows: occurrences.value.filter(
         (row) => row.timingStatus === 'overdue' || row.timingStatus === 'due',
       ),
     },
     {
-      title: '接下来',
+      kind: 'upcoming' as const,
+      ariaKey: 'routine.capsule.upcoming',
       rows: occurrences.value.filter(
         (row) =>
           row.timingStatus !== 'awaiting-completion' &&
@@ -168,6 +219,39 @@ const nextKey = computed(
       (row) => row.timingStatus === 'scheduled' && row.occurrenceAt >= clock.value,
     )?.occurrenceKey,
 );
+function groupAria(group: { ariaKey: string; rows: unknown[] }): string {
+  return `${t(group.ariaKey)} ${group.rows.length}`;
+}
+function leftIcon(occurrence: RoutineUpcomingOccurrence): Component {
+  switch (occurrence.timingStatus) {
+    case 'awaiting-completion':
+    case 'due':
+      return Bell;
+    case 'local-runtime':
+      return Timer;
+    case 'overdue':
+      return CircleAlert;
+    default:
+      return Clock;
+  }
+}
+function leftLabel(occurrence: RoutineUpcomingOccurrence): string {
+  switch (occurrence.timingStatus) {
+    case 'awaiting-completion':
+      return t('routine.home.awaitingCompletion');
+    case 'local-runtime':
+      return t('routine.home.localRuntime');
+    case 'overdue':
+      return t('routine.home.overdue');
+    case 'due':
+      return t('routine.home.due');
+    default:
+      return formatProductHm(occurrence.occurrenceAt);
+  }
+}
+function leftDigits(occurrence: RoutineUpcomingOccurrence): string | null {
+  return leftIcon(occurrence) === Clock ? formatProductHm(occurrence.occurrenceAt) : null;
+}
 let request = 0;
 function todayRange(now = Date.now()) {
   return { start: startOfDayMs(now), end: endOfDayMs(now), includeElapsed: true, limit: 500 };

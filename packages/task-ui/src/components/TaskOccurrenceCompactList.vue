@@ -5,8 +5,10 @@ withDefaults(
   defineProps<{
     rows: { occurrence: TaskOccurrenceClientDTO; template: TaskPlanClientDTO }[];
     busyOccurrenceId?: string | null;
+    /** Capsule chrome: status and metadata render as icons with digits. */
+    compact?: boolean;
   }>(),
-  { busyOccurrenceId: null },
+  { busyOccurrenceId: null, compact: false },
 );
 const emit = defineEmits<{
   'open-plan': [id: string];
@@ -30,6 +32,7 @@ const emit = defineEmits<{
     :template="row.template"
     :busy="busyOccurrenceId === String(row.occurrence.id)"
     :disabled="busyOccurrenceId !== null"
+    :compact="compact"
     @open-plan="emit('open-plan', $event)"
     @complete="emit('complete', $event)"
     @uncomplete="emit('uncomplete', $event)"
