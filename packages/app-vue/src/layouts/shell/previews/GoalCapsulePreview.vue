@@ -8,12 +8,13 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Target } from '@lucide/vue';
+import { CalendarDays, ListChecks, Target } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import {
   goalTimeframeEndBoundary,
   goalTimeframeLabel,
   type GoalHomeProgressItem,
+  type GoalTimeframe,
 } from '@memoflow/goal-contracts';
 import { useGoalHomeSummary } from '@memoflow/goal-ui';
 import {
@@ -51,6 +52,30 @@ function targetSortKey(goal: GoalHomeProgressItem): string {
 
 function targetLabel(goal: GoalHomeProgressItem): string | null {
   return goal.target ? goalTimeframeLabel(goal.target, locale.value) : null;
+}
+
+/** Visible target chip: digits only, day precision collapsed to MM/DD. */
+function targetDigits(target: GoalTimeframe): string {
+  switch (target.kind) {
+    case 'day':
+      return target.date.slice(5).replace('-', '/');
+    case 'month':
+      return `${target.year}/${String(target.month).padStart(2, '0')}`;
+    case 'quarter':
+      return `${target.year} Q${target.quarter}`;
+    case 'halfYear':
+      return `${target.year} H${target.half}`;
+    case 'year':
+      return String(target.year);
+  }
+}
+
+function targetAria(goal: GoalHomeProgressItem): string {
+  return `${t('goal.capsule.target')} ${targetLabel(goal) ?? ''}`.trim();
+}
+
+function keyResultAria(goal: GoalHomeProgressItem): string {
+  return `${t('goal.capsule.keyResults')} ${goal.keyResultCount}`;
 }
 
 async function load(force = false) {
@@ -151,11 +176,33 @@ onMounted(() => {
           </div>
 
           <div
-            v-if="goal.target"
-            class="mt-1 flex min-w-0 text-xs text-muted-foreground"
-            :data-testid="'goal-capsule-target-' + goal.id"
+            v-if="goal.target || goal.keyResultCount > 0"
+            class="mt-1 flex min-w-0 items-center gap-3 text-xs text-muted-foreground"
           >
-            <span class="min-w-0 truncate">{{ targetLabel(goal) }}</span>
+            <span
+              v-if="goal.target"
+              class="flex min-w-0 items-center gap-1"
+              role="img"
+              :aria-label="targetAria(goal)"
+              :title="targetAria(goal)"
+              :data-testid="'goal-capsule-target-' + goal.id"
+            >
+              <CalendarDays class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span class="truncate tabular-nums" aria-hidden="true">{{
+                targetDigits(goal.target)
+              }}</span>
+            </span>
+            <span
+              v-if="goal.keyResultCount > 0"
+              class="flex shrink-0 items-center gap-1"
+              role="img"
+              :aria-label="keyResultAria(goal)"
+              :title="keyResultAria(goal)"
+              :data-testid="'goal-capsule-kr-' + goal.id"
+            >
+              <ListChecks class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span class="tabular-nums" aria-hidden="true">{{ goal.keyResultCount }}</span>
+            </span>
           </div>
         </Button>
       </li>

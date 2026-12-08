@@ -52,6 +52,12 @@ const i18n = createI18n({
         },
       },
       common: { retry: 'Retry' },
+      goal: {
+        capsule: {
+          target: 'Target',
+          keyResults: 'Key results',
+        },
+      },
     },
   },
 });
@@ -108,11 +114,17 @@ describe('GoalCapsulePreview', () => {
       wrapper.findAll('[data-testid^="goal-capsule-item-"]')[0]?.attributes('data-testid'),
     ).toBe('goal-capsule-item-g2');
     expect(wrapper.get('[data-testid="goal-capsule-progress-g1"]').text()).toBe('40%');
-    expect(wrapper.get('[data-testid="goal-capsule-target-g1"]').text()).toBe('2026-10-02');
+    const target = wrapper.get('[data-testid="goal-capsule-target-g1"]');
+    expect(target.text()).toBe('10/02');
+    expect(target.attributes('aria-label')).toBe('Target 2026-10-02');
+    const keyResults = wrapper.get('[data-testid="goal-capsule-kr-g1"]');
+    expect(keyResults.text()).toBe('3');
+    expect(keyResults.attributes('aria-label')).toBe('Key results 3');
     expect(wrapper.get('[data-testid="goal-capsule-item-g1"]').text()).not.toContain('key results');
     expect(wrapper.get('[data-testid="goal-capsule-item-g3"]').text()).toBe('Someday');
     expect(wrapper.find('[data-testid="goal-capsule-progress-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-target-g3"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="goal-capsule-kr-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-view-all"]').exists()).toBe(false);
     wrapper.unmount();
   });

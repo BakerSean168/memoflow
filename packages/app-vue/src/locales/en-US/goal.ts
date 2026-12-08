@@ -884,4 +884,8 @@ export default {
     confirmClearTitle: 'Clear linked items?',
     confirmRemoveTitle: 'Remove this link?',
   },
+  capsule: {
+    target: 'Target',
+    keyResults: 'Key results',
+  },
 } as const;
