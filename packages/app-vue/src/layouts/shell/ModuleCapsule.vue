@@ -13,7 +13,7 @@ const props = withDefaults(
     label: string;
     route: string;
     icon: Component;
-    /** 未读/待办计数；null/0 不显示（Phase 5 / UI-008）。 */
+    /** 未读/待办计数；null 不显示，0 常显（Phase 5 / UI-008）。 */
     badge?: number | null;
     previewSize?: 'compact' | 'default' | 'wide';
     /** 当前路由即该入口（宿主提供的插件页）。 */
@@ -62,10 +62,10 @@ watch(openMode, (mode) => {
 const open = computed(() => openMode.value !== 'closed');
 /** Notification retains its red attention color; all counts sit outside the content layout. */
 const inlineBadge = computed(
-  () => props.id === 'notification' && typeof props.badge === 'number' && props.badge > 0,
+  () => props.id === 'notification' && typeof props.badge === 'number' && props.badge >= 0,
 );
 const trailingBadge = computed(
-  () => props.id !== 'notification' && typeof props.badge === 'number' && props.badge > 0,
+  () => props.id !== 'notification' && typeof props.badge === 'number' && props.badge >= 0,
 );
 const previewWidthClass = computed(() => {
   if (props.previewSize === 'compact') return 'w-72';
@@ -224,7 +224,8 @@ onBeforeUnmount(() => {
         >
           <span
             v-if="inlineBadge"
-            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white"
+            class="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
+            :class="badge === 0 ? 'bg-muted' : 'bg-destructive'"
             :data-testid="`capsule-badge-${id}`"
             :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
           >

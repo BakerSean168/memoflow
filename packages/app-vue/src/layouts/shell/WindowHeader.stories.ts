@@ -110,7 +110,7 @@ export const Default: Story = {
 
 /**
  * Badge severity ramp (only the count differs): green 1–3, amber 4–6,
- * orange 7–9, red ≥10, and zero renders no badge. Notification keeps its
+ * orange 7–9, red ≥10, and zero renders a neutral badge. Notification keeps its
  * existing red attention badge.
  */
 const badgeTierCapsules: WindowHeaderCapsule[] = capsules.map((capsule) => {
@@ -133,9 +133,9 @@ export const BadgeTiers: Story = {
     await expect(page.getByTestId('capsule-badge-task')).toHaveClass('bg-primary');
     await expect(page.getByTestId('capsule-badge-routine')).toHaveClass('bg-warning');
     await expect(page.getByTestId('capsule-badge-note')).toHaveClass('bg-destructive');
-    await expect(page.queryByTestId('capsule-badge-schedule')).not.toBeInTheDocument();
+    await expect(page.getByTestId('capsule-badge-schedule')).toHaveTextContent('0');
     await expect(page.getByTestId('capsule-badge-notification')).toHaveClass('bg-destructive');
-    await assertCornerBadges(canvasElement, 5);
+    await assertCornerBadges(canvasElement, 6);
   },
 };
 
