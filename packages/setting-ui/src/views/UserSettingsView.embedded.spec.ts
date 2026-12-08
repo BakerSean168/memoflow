@@ -170,7 +170,7 @@ describe('UserSettingsView embedded mode', () => {
     expect(router.currentRoute.value.query.tab).toBe('ai');
 
     await wrapper.get('[data-testid="settings-close"]').trigger('click');
-    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(wrapper.emitted('close')).toHaveLength(1);
     // The old footer action is gone; the header X is the only close control.
     expect(wrapper.find('[data-testid="settings-return-to-app"]').exists()).toBe(false);
 
@@ -191,7 +191,7 @@ describe('UserSettingsView embedded mode', () => {
     expect(router.currentRoute.value.query.tab).toBe('ai');
 
     await wrapper.get('[data-testid="settings-close"]').trigger('click');
-    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(wrapper.emitted('close')).toHaveLength(1);
 
     wrapper.unmount();
     storeSpy.mockRestore();

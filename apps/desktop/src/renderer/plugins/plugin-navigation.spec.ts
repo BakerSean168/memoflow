@@ -269,8 +269,6 @@ describe('plugin page navigation', () => {
         .attributes('aria-current'),
     ).toBe('page');
 
-    // The static management scene stays reachable and is not shadowed.
-
     wrapper.unmount();
   });
 });

@@ -209,7 +209,7 @@ describe('settings installation entrypoint', () => {
         root,
         (async (input) =>
           new Response(
-            String(input).includes('/releases/')
+            String(input).startsWith('https://api.github.com/')
               ? JSON.stringify({
                   tag_name: '1.0.0',
                   assets: [

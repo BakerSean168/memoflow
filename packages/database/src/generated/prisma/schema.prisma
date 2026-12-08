@@ -42,6 +42,7 @@ model Account {
   externalAgentAuditEvents      ExternalAgentAuditEvent[]
   goals                         Goal[]
   profileImportOperations       ProfileImportOperation[]
+  profileImportSyncReceipts     ProfileImportSyncReceipt[]
   profileImportArchives         ProfileImportArchive[]
   labels                        Label[]
   goalLabels                    GoalLabel[]
@@ -83,11 +84,19 @@ model Account {
   taskPlanHistory                        TaskPlanHistory[]                       @relation("AccountTaskPlanHistory")
   routineOccurrences                     RoutineOccurrence[]                     @relation("AccountRoutineOccurrences")
   routineInteractions                    RoutineInteraction[]
+  notificationSyncEvents                 NotificationSyncEvent[]
+  notificationDesktopCutover             NotificationDesktopCutover?
+  taskReminderConsumptions               TaskReminderConsumption[]
+  goalReminderConsumptions               GoalReminderConsumption[]
   notificationInteractions               NotificationInteraction[]               @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes           NotificationDispatchOutbox[]            @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings                KnowledgeRemoteBinding[]
   knowledgeRepositoryInstallationIntents KnowledgeRepositoryInstallationIntent[]
   knowledgeWriteRequests                 KnowledgeWriteRequest[]
+
+  profileImportOwnerPresence ProfileImportOwnerPresence[]
+
+  profileImportAccountRevision ProfileImportAccountRevision?
 
   @@map("accounts")
 }
@@ -107,6 +116,32 @@ model AccountAvatar {
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@map("account_avatars")
+}
+
+/// Internal per-owner counter; PowerSync publishes only the coverage and presence bit.
+model ProfileImportOwnerPresence {
+  id              String  @id
+  identityId      String  @map("identity_id")
+  owner           String
+  coverageVersion Int?    @map("coverage_version")
+  factCount       BigInt  @default(0) @map("fact_count")
+  present         Boolean @default(false)
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, owner])
+  @@map("profile_import_owner_presence")
+}
+
+/// Server-authored opaque business generation; null coverage is not usable.
+model ProfileImportAccountRevision {
+  id              String @id
+  revision        BigInt @default(0)
+  coverageVersion Int?   @map("coverage_version")
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("profile_import_account_revisions")
 }
 
 // ==========================================
@@ -273,7 +308,7 @@ model AiProviderConfig {
 
 /**
  * An Agent's identity/configuration is independent from model-service credential onboarding.
- * Web only persists Mastra; Desktop uses localOnly PowerSync for the same domain contract.
+ * Web persists product-owned Agent rows; Desktop uses localOnly PowerSync for the same domain contract.
  */
 model AiAgentInstance {
   id                 String                       @id @default(uuid())
@@ -418,7 +453,7 @@ model AiAgentRegistryMigration {
   @@map("ai_agent_registry_migrations")
 }
 
-/// External lifecycle metadata. Mastra snapshots remain the workflow state authority.
+/// External lifecycle metadata. BYOA owns the workflow state authority.
 model AiAssistedWorkflow {
   id            String   @id
   identityId    String   @map("identity_id")
@@ -618,6 +653,21 @@ model Goal {
   @@index([targetEndDate])
   @@index([deletedAt])
   @@map("goals")
+}
+
+model GoalReminderConsumption {
+  id               String @id
+  identityId       String @map("identity_id")
+  goalId           String @map("goal_id")
+  scheduleRevision String @map("schedule_revision")
+  dueAt            BigInt @map("due_at")
+  triggerType      String @map("trigger_type")
+  triggerValue     Float  @map("trigger_value")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, goalId])
+  @@map("goal_reminder_consumptions")
 }
 
 model KeyResult {
@@ -869,6 +919,7 @@ model Notification {
   deletedAt         DateTime? @map("deleted_at")
   archivedAt        DateTime? @map("archived_at")
   isRead            Boolean   @default(false) @map("is_read")
+  desktopHistoric   Boolean   @default(false) @map("desktop_historic")
 
   interactions      NotificationInteraction[]
   dispatchOutboxes  NotificationDispatchOutbox[]
@@ -971,6 +1022,46 @@ model NotificationDispatchOutbox {
   @@index([status])
   @@index([leaseExpiresAt])
   @@map("notification_dispatch_outbox")
+}
+
+/// Immutable logical requests and cancellation facts, not worker state.
+/// A cancellation may arrive before the request; do not FK the two events.
+model NotificationSyncEvent {
+  id             String   @id
+  identityId     String   @map("identity_id")
+  requestId      String   @map("request_id")
+  kind           String
+  eventJson      String   @map("event_json")
+  createdAt      DateTime @map("created_at")
+  streamPosition Int      @default(autoincrement()) @map("stream_position")
+  legacyFactKey  String?  @map("legacy_fact_key")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, requestId, kind])
+  @@unique([identityId, legacyFactKey, kind])
+  @@map("notification_sync_events")
+}
+
+/// Owner-controlled desktop routing boundary. Absent means legacy routing.
+/// Never change the boundary to infer delivery from timestamps.
+model NotificationDesktopCutover {
+  id                          String    @id
+  protocolVersion             Int       @map("protocol_version")
+  watermark                   Int
+  taskReminderCutoverAt       DateTime? @map("task_reminder_cutover_at")
+  taskReminderResumeWatermark Int?      @map("task_reminder_resume_watermark")
+  taskReminderRollbackAt      DateTime? @map("task_reminder_rollback_at")
+  taskRemindersLocal          Boolean   @default(false) @map("task_reminders_local")
+  goalReminderCutoverAt       DateTime? @map("goal_reminder_cutover_at")
+  goalReminderResumeWatermark Int?      @map("goal_reminder_resume_watermark")
+  goalReminderRollbackAt      DateTime? @map("goal_reminder_rollback_at")
+  goalRemindersLocal          Boolean   @default(false) @map("goal_reminders_local")
+  mode                        String
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("notification_desktop_cutovers")
 }
 
 // Generated from auth@1.7.6 and testing/oauth-schema.config.ts.
@@ -1220,6 +1311,24 @@ model ProfileImportArchiveChunk {
 
   @@id([archiveId, index])
   @@map("profile_import_archive_chunks")
+}
+
+/// Server-authored sync acceptance. Reads through the same replication stream
+/// as the business rows; an HTTP response is not a replicated readback.
+model ProfileImportSyncReceipt {
+  id               String  @id
+  identityId       String  @map("identity_id")
+  protocolVersion  Int     @map("protocol_version")
+  batchId          String  @map("batch_id")
+  sourceDigest     String  @map("source_digest")
+  operationsDigest String  @map("operations_digest")
+  expectedRevision BigInt  @map("expected_revision")
+  acceptedRevision BigInt  @map("accepted_revision")
+  operationCount   Int     @map("operation_count")
+  account          Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, batchId])
+  @@map("profile_import_sync_receipts")
 }
 
 // ==========================================
@@ -1556,9 +1665,8 @@ model RoutineOccurrence {
   updatedAt        DateTime  @updatedAt @map("updated_at")
   finishedAt       DateTime? @map("finished_at")
 
-  routine      RoutineDefinition    @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
-  account      Account              @relation("AccountRoutineOccurrences", fields: [identityId], references: [id])
-  interactions RoutineInteraction[]
+  routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
+  account Account           @relation("AccountRoutineOccurrences", fields: [identityId], references: [id])
 
   @@unique([identityId, routineId, occurrenceKey])
   @@index([identityId])
@@ -1584,9 +1692,8 @@ model RoutineInteraction {
   metadataJson      String?  @map("metadata_json")
   createdAt         DateTime @default(now()) @map("created_at")
 
-  account    Account            @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  routine    RoutineDefinition  @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
-  occurrence RoutineOccurrence? @relation(fields: [identityId, routineId, occurrenceKey], references: [identityId, routineId, occurrenceKey], onDelete: Cascade)
+  account Account           @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
 
   @@index([identityId, routineId, actedAt])
   @@index([identityId, occurrenceKey])
@@ -1607,6 +1714,55 @@ model RoutineTemporaryOverride {
   @@id([identityId, routineId])
   @@unique([routineId, identityId])
   @@map("routine_temporary_overrides")
+}
+
+/// Routine local-v2 business occurrence generated by a desktop. Slice 6
+/// promotes the former localOnly table to a synced table: the cloud only
+/// stores it and never schedules, repairs or delivers on it.
+model RoutineLocalOccurrence {
+  id                       String    @id
+  identityId               String    @map("identity_id")
+  deviceId                 String    @map("device_id")
+  routineId                String    @map("routine_id")
+  occurrenceKey            String    @map("occurrence_key")
+  scheduledFor             DateTime? @map("scheduled_for")
+  sourceRevision           String?   @map("source_revision")
+  triggerKind              String    @map("trigger_kind")
+  becameDueAt              DateTime  @map("became_due_at")
+  resolutionState          String    @default("Open") @map("resolution_state")
+  resolvedAt               DateTime? @map("resolved_at")
+  resolutionKind           String?   @map("resolution_kind")
+  resolutionReason         String?   @map("resolution_reason")
+  scheduleRevision         String    @map("schedule_revision")
+  authorityEpoch           String    @map("authority_epoch")
+  origin                   String    @map("origin")
+  notificationEnqueueState String    @map("notification_enqueue_state")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  @@unique([identityId, routineId, occurrenceKey, scheduleRevision])
+  @@index([identityId, routineId, becameDueAt])
+  @@map("routine_local_occurrences")
+}
+
+/// Per-device Routine local runtime recovery state. Slice 6 promotes the former
+/// localOnly table to a synced table; the cloud stores it verbatim.
+model RoutineLocalRuntimeState {
+  id                         String   @id
+  identityId                 String   @map("identity_id")
+  deviceId                   String   @map("device_id")
+  routineId                  String   @map("routine_id")
+  scheduleRevision           String   @map("schedule_revision")
+  authorityEpoch             String   @map("authority_epoch")
+  cursorJson                 String   @map("cursor_json")
+  accumulatedStateJson       String   @map("accumulated_state_json")
+  cutoverMarkerJson          String   @map("cutover_marker_json")
+  notificationRecoveryCursor String?  @map("notification_recovery_cursor")
+  projectionRecoveryCursor   String?  @map("projection_recovery_cursor")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+
+  @@unique([identityId, deviceId, routineId])
+  @@map("routine_local_runtime_state")
 }
 
 /// Short-lived, identity-bound GitHub App installation orchestration intent.
@@ -2241,6 +2397,22 @@ model TaskPlanHistory {
   @@index([identityId])
   @@index([planId])
   @@map("task_plan_history")
+}
+
+/// Append-only consumption facts for Task reminders after cloud retirement.
+model TaskReminderConsumption {
+  id               String @id
+  identityId       String @map("identity_id")
+  planId           String @map("plan_id")
+  occurrenceId     String @map("occurrence_id")
+  occurrenceKey    String @map("occurrence_key")
+  scheduleRevision String @map("schedule_revision")
+  dueAt            BigInt @map("due_at")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, planId])
+  @@map("task_reminder_consumptions")
 }
 
 // ==========================================
