@@ -291,7 +291,11 @@ async function bootstrap(): Promise<void> {
       },
     ],
   });
-  const routineComposed = composeRoutine({ db: prisma });
+  const routineComposed = composeRoutine({
+    db: prisma,
+    onRoutineDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
+  });
   registerRoutineNotificationOwnerCommands(
     notificationApiModule.ownerCommandRegistry,
     routineComposed.routineCommandPort,

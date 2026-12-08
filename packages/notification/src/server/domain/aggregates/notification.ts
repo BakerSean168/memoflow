@@ -170,6 +170,13 @@ export class Notification extends AggregateRoot<NotificationId> {
     return this._props.readAt !== null;
   }
 
+  /** Withdraw a deleted owner's reminder while retaining a cleanable fact. */
+  withdraw(now: Date = new Date()): void {
+    this.markAsRead(now);
+    this._props.expiresAt = now.getTime();
+    this._props.updatedAt = now;
+  }
+
   softDelete(now: Date = new Date()): void {
     if (this._props.deletedAt) return;
     this._props.deletedAt = now;

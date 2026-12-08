@@ -232,6 +232,7 @@ export interface CreateRoutineCoachCommandServiceOptions {
     readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
     readonly at: number;
   }) => void | Promise<void>;
+  readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly onOverrideChanged?: (input: {
     readonly identityId: string;
     readonly routineId: string;

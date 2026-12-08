@@ -87,6 +87,7 @@ describe('composeRoutine', () => {
     });
     expect(mocks.createRoutinePortableCapability).toHaveBeenCalledWith(mocks.repositories);
     expect(mocks.createRoutineNotificationAttentionReader).toHaveBeenCalledWith({
+      routineProfileStore: mocks.repositories.routineProfileStore,
       occurrenceTruthStore: mocks.repositories.routineOccurrenceTruthStore,
       temporaryOverrideStore: mocks.repositories.routineTemporaryOverrideStore,
     });
