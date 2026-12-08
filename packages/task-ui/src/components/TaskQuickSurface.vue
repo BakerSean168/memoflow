@@ -31,8 +31,18 @@ const props = withDefaults(
     quickCreate?: boolean;
     viewAll?: boolean;
     summary?: boolean;
+    /** Header keeps only the actionable overdue count; the capsule uses this. */
+    compactSummary?: boolean;
   }>(),
-  { subtitle: '', loading: false, error: null, quickCreate: false, viewAll: true, summary: true },
+  {
+    subtitle: '',
+    loading: false,
+    error: null,
+    quickCreate: false,
+    viewAll: true,
+    summary: true,
+    compactSummary: false,
+  },
 );
 const emit = defineEmits<{
   'open-plan': [id: string];
@@ -87,6 +97,9 @@ const groupIndex = (item: TaskOccurrenceClientDTO) =>
     : isTaskOccurrenceOverdue(item, now.value)
       ? 0
       : 1;
+const overdueCount = computed(
+  () => props.occurrences.filter((item) => groupIndex(item) === 0).length,
+);
 const missingDetails = computed(() =>
   props.occurrences.some(
     (item) => !props.templates.some((plan) => String(plan.id) === String(item.planId)),
@@ -131,17 +144,18 @@ async function createQuickTask() {
 <template>
   <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
     <CapsulePreviewHeader :title="title" :subtitle="subtitle || '今日与逾期'">
-      <template v-if="summary" #summary>
-        <span v-if="!loading || occurrences.length"
-          >逾期 {{ occurrences.filter((item) => groupIndex(item) === 0).length }} ·
-        </span>
-        <span v-if="summary" data-testid="task-quick-count">
-          {{
-            loading && !occurrences.length
-              ? '—'
-              : `完成 ${completedCount} / 可执行 ${actionableCount}`
-          }}
-        </span>
+      <template v-if="summary && (!compactSummary || overdueCount > 0)" #summary>
+        <span v-if="compactSummary" data-testid="task-quick-count">逾期 {{ overdueCount }}</span>
+        <template v-else>
+          <span v-if="!loading || occurrences.length">逾期 {{ overdueCount }} · </span>
+          <span data-testid="task-quick-count">
+            {{
+              loading && !occurrences.length
+                ? '—'
+                : `完成 ${completedCount} / 可执行 ${actionableCount}`
+            }}
+          </span>
+        </template>
       </template>
       <template #actions>
         <Button
@@ -156,7 +170,7 @@ async function createQuickTask() {
       </template>
 
       <div
-        v-if="summary && occurrences.length"
+        v-if="summary && !compactSummary && occurrences.length"
         class="relative mt-2 h-1 overflow-hidden rounded-full bg-muted"
         :style="progressGlowStyle(progressPct)"
         data-testid="task-quick-progress-track"
@@ -235,7 +249,9 @@ async function createQuickTask() {
       </CapsulePreviewState>
       <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
       <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
-        <p class="text-xs text-muted-foreground">{{ group.title }} {{ group.rows.length }}</p>
+        <p class="text-xs text-muted-foreground">
+          {{ group.title }}<span v-if="!compactSummary"> {{ group.rows.length }}</span>
+        </p>
         <TaskOccurrenceCompactList
           :rows="group.rows"
           :busy-occurrence-id="busyOccurrenceId"

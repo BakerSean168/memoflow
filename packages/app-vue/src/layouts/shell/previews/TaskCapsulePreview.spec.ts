@@ -69,7 +69,7 @@ function occurrence(overrides: Record<string, unknown> = {}) {
   return {
     id: 'i1',
     planId: 'tpl-1',
-    dueAt: Date.now(),
+    dueAt: Date.now() + 3_600_000,
     status: 'Pending',
     version: 1,
     checklistState: [],
@@ -107,7 +107,26 @@ describe('TaskCapsulePreview quick workspace', () => {
       'Write tests',
     );
     expect(wrapper.get('[data-testid="task-compact-occurrence-i1"]').text()).toContain('09:00');
-    expect(wrapper.get('[data-testid="task-quick-progress"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps only the actionable overdue count in the capsule header', async () => {
+    templatesRef.value = [
+      { id: 'tpl-1', name: 'Late review' },
+      { id: 'tpl-2', name: 'Write tests' },
+    ];
+    instancesRef.value = [
+      occurrence({ dueAt: Date.now() - 60_000 }),
+      occurrence({ id: 'i2', planId: 'tpl-2', dueAt: Date.now() + 3_600_000 }),
+    ];
+
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="task-quick-count"]').text()).toBe('逾期 1');
+    expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
