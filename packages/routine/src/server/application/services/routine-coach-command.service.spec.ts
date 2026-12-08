@@ -134,6 +134,7 @@ function occurrenceTruthStore(): RoutineOccurrenceTruthStore {
     resolveOccurrence: vi.fn(),
     applyInteraction: vi.fn(),
     listInteractions: vi.fn(async () => []),
+    listOccurrences: vi.fn(async () => []),
   };
 }
 
@@ -141,6 +142,7 @@ function overrideStore(): RoutineTemporaryOverrideStore & { current: Map<string,
   const current = new Map<string, unknown>();
   return {
     current,
+    findRoutineTemporaryOverride: vi.fn(async () => null),
     setRoutineTemporaryOverride: vi.fn(async ({ identityId, routineId, override }) => {
       current.set(`${identityId}:${routineId}`, override);
     }),
