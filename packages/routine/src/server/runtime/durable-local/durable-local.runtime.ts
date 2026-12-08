@@ -8,6 +8,7 @@ import {
 import { evaluateRoutineEligibility } from '../../domain/routine/effective-enabled';
 import {
   computeDurableElapsedNextOccurrence,
+  computeElapsedPresentationSlot,
   type DurableElapsedOccurrenceSnapshot,
 } from '../../domain/routine/durable-elapsed';
 import { buildRoutineOccurrenceKey } from '../../domain/routine/next-eligible-occurrence';
@@ -85,6 +86,8 @@ export interface DurableLocalSweepParticipant {
 }
 
 export interface CreateDurableLocalRoutineRuntimeOptions {
+  /** Reload persisted truth before startup, wake and compensation sweeps. */
+  readonly loadRegistrations?: () => Promise<readonly DurableLocalRoutineRegistration[]>;
   /** Serial materializer: ensure the business occurrence and its requested intent atomically. */
   readonly onOccurrenceDue: (event: DurableLocalOccurrenceDue) => void | Promise<void>;
   readonly recurrenceEngine?: RecurrenceEnginePort;
@@ -172,7 +175,8 @@ function elapsedSnapshot(
  * Recovery contract: startup and wake always re-evaluate from persisted
  * occurrence facts. Elapsed keeps at most one unfinished item; WallClock only
  * takes the most recent missed instant. A snooze keeps the same business
- * occurrence and re-presents it once the override elapses.
+ * occurrence and re-presents it once the override elapses. Unfinished Elapsed
+ * items re-present at their interval; missed slots collapse to the latest one.
  */
 export function createDurableLocalRoutineRuntime(
   options: CreateDurableLocalRoutineRuntimeOptions,
@@ -193,8 +197,8 @@ export function createDurableLocalRoutineRuntime(
    * Legacy occurrences that existed before this device took over and were not
    * yet due at cutover. The retired cloud lane persisted them but could never
    * deliver them, so they still owe one local reminder when they fall due.
-   * Occurrences that were already due at cutover were presented by the old
-   * lane and are adopted silently (no second reminder).
+   * Already-due WallClock facts remain silent; unfinished Elapsed facts are
+   * recovered by deterministic presentation slots instead.
    */
   const deferredOpenOccurrences = new Map<string, DeferredOpenOccurrence>();
   let started = false;
@@ -243,6 +247,40 @@ export function createDurableLocalRoutineRuntime(
       dueAt: snoozeAt,
       sourceRevision: occurrence.sourceRevision,
       notificationOccurrenceKey: `${occurrence.occurrenceKey}:snooze:${snoozeAt}`,
+    };
+  };
+
+  const openDue = (
+    registration: DurableLocalRoutineRegistration,
+    occurrence: DurableLocalOccurrenceSnapshot,
+    at: number,
+  ): DurableLocalOccurrenceDue | null => {
+    if (registration.trigger.type !== 'Elapsed' || occurrence.triggerKind !== 'Elapsed') {
+      return snoozeDue(registration, occurrence, at);
+    }
+    const slot = computeElapsedPresentationSlot({
+      becameDueAt: occurrence.becameDueAt,
+      durationMs: registration.trigger.durationMs,
+      at,
+      temporaryOverride: registration.gates.temporaryOverride,
+    });
+    if (slot.currentAt > at) return null;
+    const notificationOccurrenceKey = slot.snoozed
+      ? `${occurrence.occurrenceKey}:snooze:${slot.currentAt}`
+      : slot.currentAt > occurrence.becameDueAt
+        ? `${occurrence.occurrenceKey}:retry:${slot.currentAt}`
+        : occurrence.occurrenceKey;
+    return {
+      identityId: registration.identityId,
+      routineId: registration.routineId,
+      routineName: registration.routineName,
+      routineDescription: registration.routineDescription,
+      occurrenceKey: occurrence.occurrenceKey,
+      triggerKind: occurrence.triggerKind,
+      scheduledFor: slot.currentAt,
+      dueAt: slot.currentAt,
+      sourceRevision: occurrence.sourceRevision,
+      notificationOccurrenceKey,
     };
   };
 
@@ -357,7 +395,7 @@ export function createDurableLocalRoutineRuntime(
       }
       const open = openOccurrence(registration);
       const candidate = open
-        ? snoozeDue(registration, open, at)
+        ? openDue(registration, open, at)
         : (elapsedDue(registration, at) ?? latestWallClockDue(registration, at));
       if (candidate == null) continue;
       const key = presentationKey(candidate);
@@ -370,6 +408,8 @@ export function createDurableLocalRoutineRuntime(
 
   const run = (at: number): Promise<void> => {
     const work = async (): Promise<void> => {
+      if (options.loadRegistrations)
+        runtime.replaceRegistrations(await options.loadRegistrations());
       for (const event of collectDue(at)) {
         try {
           await options.onOccurrenceDue(event);
@@ -397,7 +437,7 @@ export function createDurableLocalRoutineRuntime(
     return next;
   };
 
-  return {
+  const runtime: DurableLocalRoutineRuntime = {
     get isStarted() {
       return started;
     },
@@ -417,9 +457,9 @@ export function createDurableLocalRoutineRuntime(
           wallClockScans.delete(key);
       }
 
-      // Classify legacy not-yet-due Open facts. A fact that was already due
-      // means the retired lane presented it, so it stays a silent pending item;
-      // a future one still owes its local reminder. Refreshes re-run this so a
+      // Classify legacy not-yet-due Open facts. A future fact still owes its
+      // local reminder. Elapsed also recovers already-due facts in openDue.
+      // Refreshes re-run this so a
       // late sync arrival is classified too, while presented keys are skipped.
       const nowMs = now();
       for (const [occurrenceKey, deferred] of deferredOpenOccurrences) {
@@ -479,4 +519,5 @@ export function createDurableLocalRoutineRuntime(
       timer = null;
     },
   };
+  return runtime;
 }

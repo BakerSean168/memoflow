@@ -271,10 +271,18 @@ class RoutineDb implements IElectronDatabase {
         {
           routine_id: this.routineId,
           profile_id: 'profile-1',
+          identity_id: 'identity-1',
+          enabled: 1,
+          version: 1,
+          created_at: this.definitionUpdatedAt,
+          updated_at: this.definitionUpdatedAt,
           membership_enabled: 1,
           profile_enabled: 1,
         },
       ] as T[];
+    }
+    if (sql.includes('FROM routine_profiles')) {
+      return [await this.getOptional<T>(sql)] as T[];
     }
     if (sql.includes('FROM routine_preferences')) return [] as T[];
     if (sql.includes('FROM routine_temporary_overrides')) {
@@ -1118,7 +1126,92 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
-  it('recovers an open occurrence after restart without creating a second business item or dispatch', async () => {
+  it('re-presents consumed Elapsed reminders on wake and restart, with a future panel deadline', async () => {
+    for (const routineId of ['elapsed-eyes', 'elapsed-movement']) {
+      vi.clearAllMocks();
+      const clock = { now: T0 };
+      const interval = 50 * 60_000;
+      const trigger = createElapsedTrigger({ durationMs: interval, anchor: 'last-satisfied' });
+      const first = createDurableComposition({
+        clock,
+        routineTrigger: trigger,
+        activatedAt: T0,
+        routineId,
+      });
+      await activateProfile(first.composed);
+      clock.now = T0 + interval;
+      await first.composed.durableLocalRuntime!.advance();
+      const key = first.db.occurrenceKeys()[0]!;
+      // Delivery consumed the request without a completion or a retained notification.
+      // The Owner reader cannot synthesize attention when Notification has no rows.
+      expect(
+        await first.composed.notificationAttentionReader({
+          identityId: 'identity-1',
+          notifications: [],
+          now: clock.now,
+        }),
+      ).toEqual(new Map());
+      const beforeWake = await first.composed.routineQueryPort.getUpcomingOccurrences(
+        'identity-1',
+        {
+          start: clock.now,
+          end: clock.now + 2 * interval,
+          limit: 10,
+          includeElapsed: true,
+        },
+      );
+      expect(beforeWake.occurrences[0]?.occurrenceAt).toBe(clock.now + interval);
+      clock.now = T0 + 5 * interval;
+      await first.composed.durableLocalRuntime!.wake();
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+      const retry = vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0];
+      expect(retry.envelope.occurrenceKey).toBe(`${key}:retry:${clock.now}`);
+      expect(first.db.occurrenceCount()).toBe(1);
+      expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
+      const upcoming = await first.composed.routineQueryPort.getUpcomingOccurrences('identity-1', {
+        start: clock.now,
+        end: clock.now + 2 * interval,
+        limit: 10,
+        includeElapsed: true,
+      });
+      expect(upcoming.occurrences[0]).toMatchObject({
+        occurrenceAt: clock.now + interval,
+        timingStatus: 'scheduled',
+      });
+      const restarted = createDurableComposition({
+        clock,
+        routineTrigger: trigger,
+        db: first.db,
+        routineId,
+      });
+      await activateProfile(restarted.composed);
+      expect(
+        vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0].envelope
+          .idempotencyKey,
+      ).toBe(retry.envelope.idempotencyKey);
+      clock.now += interval;
+      await restarted.composed.durableLocalRuntime!.wake();
+      expect(
+        vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0].envelope
+          .occurrenceKey,
+      ).toBe(`${key}:retry:${clock.now}`);
+      expect(first.db.occurrenceCount()).toBe(1);
+      // A completion arriving through sync is terminal truth for every retry.
+      const requestsBeforeSync = vi.mocked(notificationWriter.enqueueNotificationRequested).mock
+        .calls.length;
+      first.db.markResolved(key, 'Satisfied', clock.now);
+      await restarted.composed.durableLocalRuntime!.wake();
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(
+        requestsBeforeSync,
+      );
+      clock.now += interval;
+      await restarted.composed.durableLocalRuntime!.advance();
+      expect(first.db.occurrenceCount()).toBe(2);
+      expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Satisfied' });
+    }
+  });
+
+  it('replays the same notification identity after restart without creating a second business item', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
     const first = createDurableComposition({ clock, routineTrigger: trigger, activatedAt: T0 });
@@ -1141,10 +1234,12 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
 
     expect(restarted.db.occurrenceCount()).toBe(1);
     expect(restarted.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
-    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    const calls = vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls;
+    expect(calls[1]![0].envelope.idempotencyKey).toBe(calls[0]![0].envelope.idempotencyKey);
   });
 
-  it('adopts a legacy Open occurrence during cutover without a second business item or reminder', async () => {
+  it('recovers a legacy Open occurrence during cutover and retries without a second business item', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
     const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
@@ -1168,11 +1263,14 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     clock.now = T0 + 5_000;
     await composed.durableLocalRuntime!.advance();
 
-    // The legacy Open is adopted as the single pending item; the local lane
-    // must not generate a second occurrence nor re-notify the cloud-created one.
+    // Retain the business fact, but restore local presentation at the latest slot.
     expect(db.occurrenceCount()).toBe(1);
     expect(db.occurrence('legacy:open')).toMatchObject({ resolution_state: 'Open' });
-    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0].envelope
+        .occurrenceKey,
+    ).toBe(`legacy:open:retry:${clock.now}`);
   });
 
   it('presents a not-yet-due legacy occurrence once it falls due instead of dropping it', async () => {
