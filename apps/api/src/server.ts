@@ -410,7 +410,13 @@ async function bootstrap(): Promise<void> {
     taskBindingReadPort: taskGoalContextReadPort,
     userTimeContextPort: settingApiModule.userTimeContextPort,
     relationCleanupFactory: (tx) => new PrismaGoalRelationCleanupCapability(tx),
+    onGoalDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
   });
+  notificationApiModule.ownerCommandRegistry.registerAttentionReader(
+    'goal.reminder',
+    goalComposed.notificationAttentionReader,
+  );
 
   const goalWorkspaceService = new GoalWorkspaceQueryService({
     goalRepository: goalComposed.repositories.goalRepository,

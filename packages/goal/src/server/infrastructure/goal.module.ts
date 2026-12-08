@@ -102,6 +102,8 @@ export interface GoalModuleDependencies {
   readonly userTimeContextPort: UserTimeContextPort;
   /** R7：钱包仓储（可选；提供时启用 wallet use cases）。 */
   readonly walletRepository?: IWalletRepository;
+  /** Owner lifecycle seam; reconciles withdrawn reminders after a goal is deleted. */
+  readonly onGoalDeleted?: (input: { identityId: string }) => Promise<void>;
 }
 
 /**
@@ -280,10 +282,12 @@ export function createGoalUseCases(deps: GoalModuleDependencies): GoalModuleUseC
       goalPolicy,
       taskBindingReadPort,
       goalDeletionTransactionRunner,
+      deps.onGoalDeleted,
     ),
     permanentlyDeleteGoal: new PermanentlyDeleteGoalUseCase(
       goalPolicy,
       goalDeletionTransactionRunner,
+      deps.onGoalDeleted,
     ),
     archiveGoal: new ArchiveGoalUseCase(goalRepository, goalPolicy, goalWriteTransactionRunner),
     planGoal: new PlanGoalUseCase(goalRepository, goalPolicy),

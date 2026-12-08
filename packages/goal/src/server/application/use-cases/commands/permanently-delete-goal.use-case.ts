@@ -24,6 +24,7 @@ export class PermanentlyDeleteGoalUseCase {
   constructor(
     private readonly goalPolicy: GoalPolicy,
     private readonly deletionTransactionRunner: GoalDeletionTransactionRunner,
+    private readonly onGoalDeleted?: (input: { identityId: string }) => Promise<void>,
   ) {}
 
   /**
@@ -38,7 +39,7 @@ export class PermanentlyDeleteGoalUseCase {
     expectedVersion: number,
   ): Promise<Result<{ id: string }>> {
     try {
-      return await this.deletionTransactionRunner.run(
+      const result = await this.deletionTransactionRunner.run(
         async ({ goalRepository, relationCleanup }) => {
           const goal = await goalRepository.findByIdForIdentity(identityId, id, {
             includeChildren: true,
@@ -54,6 +55,8 @@ export class PermanentlyDeleteGoalUseCase {
           return ok({ id });
         },
       );
+      if (result.ok) await this.onGoalDeleted?.({ identityId });
+      return result;
     } catch (cause) {
       if (cause instanceof GoalVersionConflictError) return error('CONFLICT', cause.message);
       throw cause;

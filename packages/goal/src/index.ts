@@ -23,6 +23,7 @@ export {
   createGoalTaskProgressPowerSyncHandler,
   createGoalPowerSyncDeletionTransactionRunner,
   createGoalRuntimeContribution,
+  createGoalNotificationAttentionReader,
   createGoalEventListenersRuntime,
   createGoalPortableCapability,
   GoalPortableCapability,

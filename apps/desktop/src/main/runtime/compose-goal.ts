@@ -58,6 +58,7 @@ import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   createGoalEventListenersRuntime,
   createGoalModule,
+  createGoalNotificationAttentionReader,
   createGoalPortableCapability,
   createGoalPowerSyncRepositories,
   createGoalPowerSyncDeletionTransactionRunner,
@@ -109,6 +110,8 @@ export interface ComposeGoalDependencies {
   readonly relationCleanupFactory: PowerSyncGoalRelationCleanupFactory;
   /** Extra runtime contributions from the host (e.g. schedule projection). 宿主提供的额外运行时贡献。 */
   readonly runtimeContributions?: GoalRuntimeContributionsInput;
+  /** Owner lifecycle seam; withdraws the goal's pending reminders after deletion. */
+  readonly onGoalDeleted?: (input: { identityId: string }) => Promise<void>;
 }
 
 /**
@@ -136,6 +139,8 @@ export interface ComposeGoalResult {
     readonly goalRepository: IGoalRepository;
     readonly goalRecordRepository: IGoalRecordRepository;
   };
+  /** Goal-owned attention projection so deleted goals withdraw their reminders. */
+  readonly notificationAttentionReader: ReturnType<typeof createGoalNotificationAttentionReader>;
 }
 
 /**
@@ -199,6 +204,7 @@ export function composeGoal(dependencies: ComposeGoalDependencies): ComposeGoalR
     taskBindingReadPort: dependencies.taskBindingReadPort,
     userTimeContextPort: dependencies.userTimeContextPort,
     runtimeContributions,
+    onGoalDeleted: dependencies.onGoalDeleted,
   });
 
   return {
@@ -209,5 +215,6 @@ export function composeGoal(dependencies: ComposeGoalDependencies): ComposeGoalR
       goalRepository,
       goalRecordRepository,
     },
+    notificationAttentionReader: createGoalNotificationAttentionReader({ goalRepository }),
   };
 }

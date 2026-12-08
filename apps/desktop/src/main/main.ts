@@ -492,7 +492,13 @@ async function registerBusinessModules(
     taskBindingReadPort: taskGoalContextReadPort,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     relationCleanupFactory: (tx) => new PowerSyncGoalRelationCleanupCapability(tx),
+    onGoalDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
   });
+  notificationComposed.ownerCommandRegistry.registerAttentionReader(
+    'goal.reminder',
+    goalComposed.notificationAttentionReader,
+  );
   const knowledgeSubjectLinkService = new KnowledgeSubjectLinkService(
     relationRepository,
     localVaultKnowledgeRefResolver,
