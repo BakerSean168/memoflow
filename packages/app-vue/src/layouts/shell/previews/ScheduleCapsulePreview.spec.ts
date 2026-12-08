@@ -236,13 +236,15 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
 
     expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Schedule');
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="schedule-capsule-group-all-day"] p').text()).toBe('All day');
-    expect(wrapper.get('[data-testid="schedule-capsule-group-in-progress"] p').text()).toBe(
-      'In progress',
-    );
-    expect(wrapper.get('[data-testid="schedule-capsule-group-upcoming"] p').text()).toBe(
-      'Upcoming',
-    );
+    const allDayHeader = wrapper.get('[data-testid="schedule-capsule-group-all-day"] p');
+    expect(allDayHeader.text()).toBe('1');
+    expect(allDayHeader.attributes('aria-label')).toBe('All day 1');
+    const progressHeader = wrapper.get('[data-testid="schedule-capsule-group-in-progress"] p');
+    expect(progressHeader.text()).toBe('1');
+    expect(progressHeader.attributes('aria-label')).toBe('In progress 1');
+    const upcomingHeader = wrapper.get('[data-testid="schedule-capsule-group-upcoming"] p');
+    expect(upcomingHeader.text()).toBe('2');
+    expect(upcomingHeader.attributes('aria-label')).toBe('Upcoming 2');
     expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-ended"]').exists()).toBe(
       false,
     );
@@ -252,15 +254,24 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-tomorrow"]').exists()).toBe(
       false,
     );
-    expect(wrapper.get('[data-testid="schedule-capsule-event-schedule-next"]').text()).toContain(
-      'Next up',
-    );
-    expect(wrapper.get('[data-testid="schedule-capsule-event-task-later"]').text()).not.toContain(
-      'Next up',
-    );
-    expect(wrapper.get('[data-testid="schedule-capsule-event-goal-allday"]').text()).toContain(
-      'All day',
-    );
+    expect(
+      wrapper
+        .get('[data-testid="schedule-capsule-event-schedule-next"]')
+        .findAll('[data-testid="schedule-capsule-meta"]')
+        .map((meta) => meta.attributes('aria-label')),
+    ).toContain('Next up');
+    expect(
+      wrapper
+        .get('[data-testid="schedule-capsule-event-task-later"]')
+        .findAll('[data-testid="schedule-capsule-meta"]')
+        .map((meta) => meta.attributes('aria-label')),
+    ).not.toContain('Next up');
+    expect(
+      wrapper
+        .get('[data-testid="schedule-capsule-event-goal-allday"]')
+        .get('[data-testid="schedule-capsule-time"]')
+        .attributes('aria-label'),
+    ).toBe('All day');
     wrapper.unmount();
   });
 
@@ -288,7 +299,11 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
 
     const progress = wrapper.get('[data-testid="schedule-capsule-group-in-progress"]');
     expect(progress.findAll('button')).toHaveLength(2);
-    expect(progress.text()).toContain('Overlaps');
+    expect(
+      progress
+        .findAll('[data-testid="schedule-capsule-meta"]')
+        .map((meta) => meta.attributes('aria-label')),
+    ).toContain('Overlaps');
     const upcoming = wrapper.get('[data-testid="schedule-capsule-group-upcoming"]');
     expect(upcoming.findAll('button')).toHaveLength(2);
     expect(upcoming.findAll('button').map((button) => button.attributes('data-testid'))).toEqual([
@@ -398,13 +413,15 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     await flushPromises();
 
     const overnight = wrapper.get('[data-testid="schedule-capsule-event-schedule-overnight"]');
-    const overnightTime = overnight.get('[data-testid="schedule-capsule-time"]').text();
-    expect(overnightTime).toContain('Yesterday 23:00');
-    expect(overnightTime).toContain('13:00');
+    const overnightTime = overnight.get('[data-testid="schedule-capsule-time"]');
+    expect(overnightTime.text()).toContain('12/02 23:00');
+    expect(overnightTime.text()).toContain('13:00');
+    expect(overnightTime.attributes('aria-label')).toBe('Yesterday 23:00 13:00');
     const late = wrapper.get('[data-testid="schedule-capsule-event-schedule-late"]');
-    const lateTime = late.get('[data-testid="schedule-capsule-time"]').text();
-    expect(lateTime).toContain('23:00');
-    expect(lateTime).toContain('Tomorrow 02:00');
+    const lateTime = late.get('[data-testid="schedule-capsule-time"]');
+    expect(lateTime.text()).toContain('23:00');
+    expect(lateTime.text()).toContain('12/04 02:00');
+    expect(lateTime.attributes('aria-label')).toBe('23:00 Tomorrow 02:00');
     expect(wrapper.get('[data-testid="schedule-capsule-event-schedule-multi"]').exists()).toBe(
       true,
     );
@@ -424,7 +441,9 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.find('[data-testid="schedule-capsule-group-in-progress"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="schedule-capsule-group-upcoming"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
-    expect(allDay.get('[data-testid="schedule-capsule-time"]').text()).toBe('All day');
+    expect(allDay.get('[data-testid="schedule-capsule-time"]').attributes('aria-label')).toBe(
+      'All day',
+    );
     wrapper.unmount();
   });
 
