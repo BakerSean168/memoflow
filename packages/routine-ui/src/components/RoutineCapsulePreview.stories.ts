@@ -166,6 +166,7 @@ export const ResponsiveRows: Story = {
         const title = row.querySelector<HTMLElement>('.truncate')!;
         expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
         await userEvent.hover(row);
+        expect(within(action).getByRole('button')).toHaveAttribute('aria-haspopup', 'menu');
         expect(action.getBoundingClientRect().right).toBe(before.right);
         await userEvent.unhover(row);
       }

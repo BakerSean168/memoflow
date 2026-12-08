@@ -11,6 +11,9 @@ export async function assertCornerBadges(canvasElement: HTMLElement, count = 6):
       const box = capsule.getBoundingClientRect();
       const corner = badge.getBoundingClientRect();
       expect(getComputedStyle(badge).position).toBe('absolute');
+      expect(badge.closest('button')).not.toBeNull();
+      expect(Math.abs((corner.top + corner.bottom) / 2 - box.top)).toBeLessThanOrEqual(1);
+      expect(Math.abs((corner.left + corner.right) / 2 - box.right)).toBeLessThanOrEqual(1);
       expect(Number(getComputedStyle(badge).zIndex)).toBeGreaterThan(0);
       expect(corner.top).toBeLessThan(box.top);
       expect(corner.bottom).toBeGreaterThan(box.top);

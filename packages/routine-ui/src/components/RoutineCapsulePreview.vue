@@ -87,21 +87,11 @@
             >
               <Clock class="h-3 w-3" aria-hidden="true" />
             </span>
-            <Button
-              size="xs"
-              :title="t('routine.card.snooze30')"
-              variant="ghost"
+            <SnoozeMenu
               class="routine-capsule-actions col-start-1 row-start-1 justify-self-end"
               :disabled="mutatingRoutineId !== null"
-              :aria-label="`${occurrence.title} · ${t('routine.card.snooze30')}`"
-              @click="snoozeRoutine(occurrence.routineId)"
-            >
-              <Loader2
-                v-if="mutatingRoutineId === occurrence.routineId"
-                class="size-3 animate-spin"
-              />
-              {{ t('routine.card.snooze30') }}
-            </Button>
+              @snooze="snoozeRoutine(occurrence.routineId, $event)"
+            />
           </div>
         </div>
       </section>
@@ -110,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { SnoozeMenu } from '@memoflow/ui-vue-shadcn';
 import { routineUiHost } from '../routine-ui-host';
 const {
   ROUTINE_SERVICE_KEY,
@@ -125,7 +116,7 @@ const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routi
 
 import { computed, onMounted, onScopeDispose, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Bell, CalendarClock, CircleAlert, Clock, Loader2, Repeat, Timer } from '@lucide/vue';
+import { Bell, CalendarClock, CircleAlert, Clock, Repeat, Timer } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
@@ -262,16 +253,16 @@ async function load(force = false): Promise<void> {
   }
 }
 
-async function snoozeRoutine(routineId: string): Promise<void> {
+async function snoozeRoutine(routineId: string, durationMs: number): Promise<void> {
   if (mutatingRoutineId.value) return;
-  const until = Date.now() + 30 * 60_000;
+  const until = Date.now() + durationMs;
   mutatingRoutineId.value = routineId;
   error.value = null;
   try {
     const result = await service.setTemporaryOverride(routineId, {
       snoozeUntil: until,
       expiresAt: until,
-      reason: 'Routine capsule quick workspace: snooze 30 minutes',
+      reason: 'Routine capsule quick workspace: snooze',
       source: 'user',
     });
     if (!result.ok) {

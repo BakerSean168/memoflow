@@ -258,7 +258,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
 
     const wrapper = mountPreview();
     await flushPromises();
-    await wrapper.get('[title="Snooze 30m"]').trigger('click');
+    wrapper.getComponent({ name: 'SnoozeMenu' }).vm.$emit('snooze', 30 * 60_000);
     await flushPromises();
 
     const expectedUntil = Date.parse('2026-09-28T09:30:00Z');
