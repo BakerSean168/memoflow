@@ -106,6 +106,36 @@ export const Default: Story = {
   },
 };
 
+/**
+ * Badge severity ramp (only the count differs): green 1–3, amber 4–6,
+ * orange 7–9, red ≥10, and zero renders no badge. Notification keeps its
+ * existing red attention badge.
+ */
+const badgeTierCapsules: WindowHeaderCapsule[] = capsules.map((capsule) => {
+  const counts: Record<string, number | null> = {
+    goal: 2,
+    task: 5,
+    routine: 8,
+    note: 12,
+    schedule: 0,
+    notification: 3,
+  };
+  return { ...capsule, badge: counts[capsule.id] ?? null };
+});
+
+export const BadgeTiers: Story = {
+  args: { capsules: badgeTierCapsules },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByTestId('capsule-badge-goal')).toHaveClass('bg-success');
+    await expect(page.getByTestId('capsule-badge-task')).toHaveClass('bg-primary');
+    await expect(page.getByTestId('capsule-badge-routine')).toHaveClass('bg-warning');
+    await expect(page.getByTestId('capsule-badge-note')).toHaveClass('bg-destructive');
+    await expect(page.queryByTestId('capsule-badge-schedule')).not.toBeInTheDocument();
+    await expect(page.getByTestId('capsule-badge-notification')).toHaveClass('bg-destructive');
+  },
+};
+
 /** Collapsed sidebar and an open right panel flip both toggle icons and states. */
 export const SidebarCollapsedAndPanelOpen: Story = {
   args: { sidebarCollapsed: true, rightPanelOpen: true },

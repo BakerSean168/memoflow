@@ -50,6 +50,7 @@ import { isStandaloneSettingsPath } from './shell-scene';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
+import { useCapsuleBadgeCounts } from './useCapsuleBadgeCounts';
 import {
   useAccountSignOut,
   useAccountStore,
@@ -141,11 +142,26 @@ const configuredModuleCapsules = inject(MODULE_CAPSULES_KEY, defaultModuleCapsul
 /** Desktop supplies plugin page entries; Web omits the key, so nothing changes. */
 const pluginNavEntries = inject(PLUGIN_NAV_ENTRIES_KEY, null);
 
-// Phase 5 / UI-008：badgeSource token → 实时计数（notification attention）。
+// 模块胶囊徽章：通知沿用 attention 查询，其余读各模块已有的面板数据源。
 const { attentionCount: notificationAttentionCount } = useNotificationAttentionQuery();
+const capsuleBadgeCounts = useCapsuleBadgeCounts();
 function resolveCapsuleBadge(source: string | undefined): number | null {
-  if (source === 'notification.attention') return notificationAttentionCount.value;
-  return null;
+  switch (source) {
+    case 'notification.attention':
+      return notificationAttentionCount.value;
+    case 'goal.active':
+      return capsuleBadgeCounts.goal.value;
+    case 'task.incomplete':
+      return capsuleBadgeCounts.task.value;
+    case 'routine.pending':
+      return capsuleBadgeCounts.routine.value;
+    case 'schedule.today':
+      return capsuleBadgeCounts.schedule.value;
+    case 'note.pendingChanges':
+      return capsuleBadgeCounts.knowledge.value;
+    default:
+      return null;
+  }
 }
 
 const headerCapsules = computed<WindowHeaderCapsule[]>(() => [

@@ -6,6 +6,7 @@ import { displayChord } from '../../shared/keyboard/keymap';
 import { useI18n } from 'vue-i18n';
 import { ChevronDown } from '@lucide/vue';
 import { Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
+import CapsuleCountBadge from './CapsuleCountBadge.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -60,6 +61,13 @@ watch(openMode, (mode) => {
   else if (keyboard.preview.value === props.id) keyboard.closePreview();
 });
 const open = computed(() => openMode.value !== 'closed');
+/** Notification keeps its existing inline badge + chevron; every other module moves its count to the trailing badge. */
+const inlineBadge = computed(
+  () => props.id === 'notification' && typeof props.badge === 'number' && props.badge > 0,
+);
+const trailingBadge = computed(
+  () => props.id !== 'notification' && typeof props.badge === 'number' && props.badge > 0,
+);
 const previewWidthClass = computed(() => {
   if (props.previewSize === 'compact') return 'w-72';
   if (['goal', 'routine'].includes(props.id)) return 'w-[448px]';
@@ -198,12 +206,12 @@ onBeforeUnmount(() => {
         <component :is="icon" class="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
         <span class="module-capsule-label">{{ label }}</span>
         <span
-          v-if="typeof badge === 'number' && badge > 0"
+          v-if="inlineBadge"
           class="ml-0.5 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white"
           :data-testid="`capsule-badge-${id}`"
           :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
         >
-          {{ badge > 99 ? '99+' : badge }}
+          {{ badge! > 99 ? '99+' : badge }}
         </span>
       </button>
 
@@ -211,9 +219,10 @@ onBeforeUnmount(() => {
         <button
           ref="previewButton"
           type="button"
-          class="flex h-8 w-8 shrink-0 items-center justify-center text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="flex h-8 shrink-0 items-center justify-center text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          :class="id === 'notification' ? 'w-8' : 'min-w-6 px-0.5'"
           :data-testid="`capsule-preview-${id}`"
-          :aria-label="t('shell.previewModule', { name: label })"
+          :aria-label="trailingBadge ? undefined : t('shell.previewModule', { name: label })"
           :title="
             previewHint ? `${t('shell.previewModule', { name: label })} (${previewHint})` : label
           "
@@ -223,7 +232,8 @@ onBeforeUnmount(() => {
           @mouseleave="scheduleClose"
           @click="togglePinned"
         >
-          <ChevronDown class="h-3 w-3 opacity-50" aria-hidden="true" />
+          <ChevronDown v-if="id === 'notification'" class="h-3 w-3 opacity-50" aria-hidden="true" />
+          <CapsuleCountBadge v-else-if="trailingBadge" :id="id" :label="label" :count="badge!" />
         </button>
       </PopoverAnchor>
     </div>
