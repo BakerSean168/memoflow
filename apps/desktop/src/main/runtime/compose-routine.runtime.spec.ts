@@ -27,6 +27,9 @@ import {
 } from '@memoflow/routine/server';
 import {
   createDurableLocalRoutineRuntime,
+  type DurableLocalOccurrenceDue,
+  type DurableLocalOccurrenceSnapshot,
+  type DurableLocalRoutineRegistration,
   type IdleSensorPort,
   ProtocolBreakCompletionFact,
   UserIdleObserved,
@@ -58,6 +61,72 @@ it('drives an independent Owner on the same durable Routine sweep and deadline t
     runtime.stop();
     await vi.advanceTimersByTimeAsync(31_000);
     expect(sweep).toHaveBeenCalledTimes(3);
+  } finally {
+    runtime.stop();
+    vi.useRealTimers();
+  }
+});
+
+it('arms durable Elapsed deadlines instead of waiting for the compensation sweep', async () => {
+  vi.useFakeTimers();
+  const base = Date.parse('2030-01-01T00:00:00Z');
+  vi.setSystemTime(base);
+  let occurrences: DurableLocalOccurrenceSnapshot[] = [];
+  const due: DurableLocalOccurrenceDue[] = [];
+  const registration: DurableLocalRoutineRegistration = {
+    identityId: 'identity-1',
+    routineId: 'routine-1',
+    routineName: 'Elapsed deadline',
+    routineDescription: null,
+    trigger: {
+      type: 'Elapsed',
+      timingOwner: 'scheduler',
+      durationMs: 60_000,
+      anchor: 'last-satisfied',
+    },
+    scheduleRevision: 'revision-1',
+    sourceRevision: 'source-1',
+    activatedAt: base,
+    occurrences: [],
+    gates: { routineEnabled: true },
+  };
+  const runtime = createDurableLocalRoutineRuntime({
+    loadRegistrations: async () => [{ ...registration, occurrences }],
+    compensationIntervalMs: 3_600_000,
+    onOccurrenceDue: (event) => {
+      due.push(event);
+      if (occurrences.length === 0) {
+        occurrences = [
+          {
+            occurrenceKey: event.occurrenceKey,
+            triggerKind: 'Elapsed',
+            sourceRevision: event.sourceRevision,
+            resolutionState: 'Open',
+            resolvedAt: null,
+            becameDueAt: event.dueAt,
+          },
+        ];
+      }
+    },
+  });
+  try {
+    await runtime.start();
+    expect(due).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(due).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(due).toHaveLength(1);
+    expect(due[0]).toMatchObject({ triggerKind: 'Elapsed', dueAt: base + 60_000 });
+
+    // The committed occurrence arms its retry slot; a compensation-only lane
+    // would stay silent for the whole 1h interval.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(due).toHaveLength(2);
+    expect(due[1]).toMatchObject({
+      triggerKind: 'Elapsed',
+      dueAt: base + 120_000,
+      notificationOccurrenceKey: expect.stringContaining(':retry:'),
+    });
   } finally {
     runtime.stop();
     vi.useRealTimers();
