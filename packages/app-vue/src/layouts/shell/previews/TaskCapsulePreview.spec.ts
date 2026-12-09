@@ -124,7 +124,7 @@ describe('TaskCapsulePreview quick workspace', () => {
     wrapper.unmount();
   });
 
-  it('keeps only the actionable overdue count in the capsule header', async () => {
+  it('keeps the capsule header informational-free (counts moved to the capsule badge)', async () => {
     templatesRef.value = [
       { id: 'tpl-1', name: 'Late review' },
       { id: 'tpl-2', name: 'Write tests' },
@@ -137,9 +137,9 @@ describe('TaskCapsulePreview quick workspace', () => {
     const wrapper = mountPreview();
     await flushPromises();
 
-    const summary = wrapper.get('[data-testid="task-quick-count"]');
-    expect(summary.text()).toBe('1');
-    expect(summary.attributes('aria-label')).toBe('Overdue 1');
+    expect(wrapper.find('[data-testid="task-quick-count"]').exists()).toBe(false);
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    expect(wrapper.find('[data-capsule-preview-header]').text()).not.toContain('Overdue');
     expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
     wrapper.unmount();
   });

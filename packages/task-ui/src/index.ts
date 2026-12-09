@@ -17,6 +17,7 @@ export {
   type CreatePlanFeedbackIntent,
 } from './composables';
 export { useTaskToday } from './composables/useTaskToday';
+export { useTaskCapsuleCount } from './composables/useTaskCapsuleCount';
 export {
   useTaskOccurrenceActionCoordinator,
   type TaskOccurrenceOperations,

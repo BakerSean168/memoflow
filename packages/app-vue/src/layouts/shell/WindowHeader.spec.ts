@@ -62,8 +62,9 @@ describe('WindowHeader desktop drag contract', () => {
       expect(button.element.tagName).toBe('BUTTON');
       expect(button.attributes('aria-label')).toBeTruthy();
       expect(button.classes()).toContain('h-8');
+      // Corner badges no longer contribute to the preview action width.
       expect(button.classes()).toEqual(
-        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8)$/)]),
+        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8|min-w-4)$/)]),
       );
     }
     wrapper.unmount();

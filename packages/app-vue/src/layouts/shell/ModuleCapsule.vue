@@ -4,8 +4,8 @@ import type { Component } from 'vue';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { displayChord } from '../../shared/keyboard/keymap';
 import { useI18n } from 'vue-i18n';
-import { ChevronDown } from '@lucide/vue';
 import { Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
+import CapsuleCountBadge from './CapsuleCountBadge.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -13,7 +13,7 @@ const props = withDefaults(
     label: string;
     route: string;
     icon: Component;
-    /** 未读/待办计数；null/0 不显示（Phase 5 / UI-008）。 */
+    /** 未读/待办计数；null 不显示，0 常显（Phase 5 / UI-008）。 */
     badge?: number | null;
     previewSize?: 'compact' | 'default' | 'wide';
     /** 当前路由即该入口（宿主提供的插件页）。 */
@@ -60,6 +60,13 @@ watch(openMode, (mode) => {
   else if (keyboard.preview.value === props.id) keyboard.closePreview();
 });
 const open = computed(() => openMode.value !== 'closed');
+/** Notification retains its red attention color; all counts sit outside the content layout. */
+const inlineBadge = computed(
+  () => props.id === 'notification' && typeof props.badge === 'number' && props.badge >= 0,
+);
+const trailingBadge = computed(
+  () => props.id !== 'notification' && typeof props.badge === 'number' && props.badge >= 0,
+);
 const previewWidthClass = computed(() => {
   if (props.previewSize === 'compact') return 'w-72';
   if (['goal', 'routine'].includes(props.id)) return 'w-[448px]';
@@ -178,17 +185,18 @@ onBeforeUnmount(() => {
 <template>
   <Popover :open="open" @update:open="handleOpenChange">
     <div
-      class="module-capsule flex shrink-0 items-center overflow-hidden rounded-md bg-transparent text-[hsl(var(--foreground-muted))] transition-[background-color,border-color,color] duration-150 hover:bg-[hsl(var(--hover))]"
+      class="module-capsule relative flex shrink-0 items-center overflow-visible rounded-md text-[hsl(var(--foreground-muted))] transition-[background-color,border-color,color] duration-150 hover:bg-[hsl(var(--hover))]"
+      :class="
+        active
+          ? 'bg-[hsl(var(--selected)/0.72)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
+          : ''
+      "
       :data-testid="`capsule-${id}`"
     >
       <button
         type="button"
-        class="module-capsule-main flex h-8 min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-        :class="
-          active
-            ? 'bg-[hsl(var(--selected)/0.72)] text-foreground shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
-            : ''
-        "
+        class="module-capsule-main flex h-8 rounded-md min-w-8 items-center gap-1.5 px-2 text-[12px] font-normal leading-none text-[hsl(var(--foreground-muted))] transition-colors hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        :class="active ? 'text-foreground' : ''"
         :data-testid="`capsule-nav-${id}`"
         :title="label"
         :aria-label="label"
@@ -197,23 +205,15 @@ onBeforeUnmount(() => {
       >
         <component :is="icon" class="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
         <span class="module-capsule-label">{{ label }}</span>
-        <span
-          v-if="typeof badge === 'number' && badge > 0"
-          class="ml-0.5 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white"
-          :data-testid="`capsule-badge-${id}`"
-          :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
-        >
-          {{ badge > 99 ? '99+' : badge }}
-        </span>
       </button>
 
       <PopoverAnchor v-if="preview !== false" as-child>
         <button
           ref="previewButton"
           type="button"
-          class="flex h-8 w-8 shrink-0 items-center justify-center text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--selected)/0.72)] hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="relative flex h-8 rounded-md min-w-4 shrink-0 items-center justify-center px-0.5 text-[hsl(var(--foreground-subtle))] transition-colors hover:text-foreground focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :data-testid="`capsule-preview-${id}`"
-          :aria-label="t('shell.previewModule', { name: label })"
+          :aria-label="trailingBadge ? undefined : t('shell.previewModule', { name: label })"
           :title="
             previewHint ? `${t('shell.previewModule', { name: label })} (${previewHint})` : label
           "
@@ -223,7 +223,22 @@ onBeforeUnmount(() => {
           @mouseleave="scheduleClose"
           @click="togglePinned"
         >
-          <ChevronDown class="h-3 w-3 opacity-50" aria-hidden="true" />
+          <span
+            v-if="inlineBadge"
+            class="absolute top-0 right-1 z-20 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white"
+            :class="badge === 0 ? 'bg-muted' : 'bg-destructive'"
+            :data-testid="`capsule-badge-${id}`"
+            :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
+          >
+            {{ badge! > 99 ? '99+' : badge }}
+          </span>
+          <CapsuleCountBadge
+            v-if="trailingBadge"
+            class="absolute top-0 right-1 z-20"
+            :id="id"
+            :label="label"
+            :count="badge!"
+          />
         </button>
       </PopoverAnchor>
     </div>

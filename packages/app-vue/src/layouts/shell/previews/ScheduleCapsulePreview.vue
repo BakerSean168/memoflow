@@ -204,18 +204,7 @@ onMounted(() => {
     data-testid="schedule-capsule-preview"
     data-capsule-workspace="schedule"
   >
-    <CapsulePreviewHeader :title="t('nav.schedule')">
-      <template #subtitle>
-        <span
-          class="inline-flex items-center"
-          role="img"
-          :aria-label="t('shell.schedule.today')"
-          :title="t('shell.schedule.today')"
-        >
-          <CalendarDays class="h-3 w-3" aria-hidden="true" />
-        </span>
-      </template>
-    </CapsulePreviewHeader>
+    <CapsulePreviewHeader :title="t('nav.schedule')" />
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <CapsulePreviewState v-if="noIdentity" kind="info" data-testid="schedule-capsule-no-identity">

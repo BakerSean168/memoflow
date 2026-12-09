@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, within } from 'storybook/test';
 import { Bell, Calendar, FileText, ListTodo, Repeat2, Target } from '@lucide/vue';
 import WindowHeader from './WindowHeader.vue';
+import { assertCornerBadges } from './__stories__/capsule-badge-assertions';
 import type { WindowHeaderCapsule } from './window-header-capsule';
 
 /**
@@ -98,11 +99,43 @@ export const Default: Story = {
       'workspace',
     );
     await expect(page.getByTestId('capsule-badge-notification')).toHaveTextContent('3');
+    await expect(page.getByTestId('capsule-preview-notification').querySelector('svg')).toBeNull();
     await expect(page.queryByTestId('capsule-badge-task')).not.toBeInTheDocument();
     await expect(page.getByTestId('shell-right-panel-toggle')).toHaveAttribute(
       'aria-pressed',
       'false',
     );
+  },
+};
+
+/**
+ * Badge severity ramp (only the count differs): green 1–3, amber 4–6,
+ * orange 7–9, red ≥10, and zero renders a neutral badge. Notification keeps its
+ * existing red attention badge.
+ */
+const badgeTierCapsules: WindowHeaderCapsule[] = capsules.map((capsule) => {
+  const counts: Record<string, number | null> = {
+    goal: 2,
+    task: 5,
+    routine: 8,
+    note: 12,
+    schedule: 0,
+    notification: 3,
+  };
+  return { ...capsule, badge: counts[capsule.id] ?? null };
+});
+
+export const BadgeTiers: Story = {
+  args: { capsules: badgeTierCapsules },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByTestId('capsule-badge-goal')).toHaveClass('bg-success');
+    await expect(page.getByTestId('capsule-badge-task')).toHaveClass('bg-primary');
+    await expect(page.getByTestId('capsule-badge-routine')).toHaveClass('bg-warning');
+    await expect(page.getByTestId('capsule-badge-note')).toHaveClass('bg-destructive');
+    await expect(page.getByTestId('capsule-badge-schedule')).toHaveTextContent('0');
+    await expect(page.getByTestId('capsule-badge-notification')).toHaveClass('bg-destructive');
+    await assertCornerBadges(canvasElement, 6);
   },
 };
 

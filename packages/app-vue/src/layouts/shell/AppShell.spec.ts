@@ -36,6 +36,19 @@ vi.mock('@memoflow/notification-ui', async (importOriginal) => {
   };
 });
 
+vi.mock('./useCapsuleBadgeCounts', async () => {
+  const { ref: vueRef } = await import('vue');
+  return {
+    useCapsuleBadgeCounts: () => ({
+      goal: vueRef(0),
+      task: vueRef(0),
+      routine: vueRef(0),
+      schedule: vueRef(0),
+      knowledge: vueRef(0),
+    }),
+  };
+});
+
 vi.mock('@memoflow/schedule-ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@memoflow/schedule-ui')>()),
   formatScheduleCapsuleLabel: () => '',

@@ -4,30 +4,7 @@
     data-testid="routine-capsule-preview"
     data-capsule-workspace="routine"
   >
-    <CapsulePreviewHeader :title="t('routine.title')">
-      <template #subtitle>
-        <span
-          class="inline-flex items-center"
-          role="img"
-          :aria-label="t('routine.capsule.today')"
-          :title="t('routine.capsule.today')"
-        >
-          <CalendarDays class="h-3 w-3" aria-hidden="true" />
-        </span>
-      </template>
-      <template v-if="pendingCount > 0" #summary>
-        <span
-          class="inline-flex items-center gap-1"
-          role="img"
-          :aria-label="t('routine.capsule.pendingCount', { count: pendingCount })"
-          :title="t('routine.capsule.pendingCount', { count: pendingCount })"
-          data-testid="routine-capsule-pending"
-        >
-          <Bell class="h-3 w-3" aria-hidden="true" />
-          <span class="tabular-nums" aria-hidden="true">{{ pendingCount }}</span>
-        </span>
-      </template>
-    </CapsulePreviewHeader>
+    <CapsulePreviewHeader :title="t('routine.title')" />
     <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
       <CapsulePreviewState
@@ -61,12 +38,12 @@
         <div
           v-for="occurrence in group.rows"
           :key="occurrence.occurrenceKey"
-          class="group flex items-start gap-2 rounded-lg p-2 hover:bg-accent"
+          class="routine-capsule-row group flex min-w-0 h-9 items-center gap-2 rounded-lg px-2 hover:bg-accent"
           data-testid="routine-capsule-occurrence"
         >
           <Button
             variant="ghost"
-            class="min-w-0 flex-1 justify-start whitespace-normal p-0 text-left"
+            class="flex h-8 min-w-0 flex-1 items-center justify-start gap-2 whitespace-nowrap p-0 text-left"
             :aria-label="[occurrence.title, occurrence.description].filter(Boolean).join(' · ')"
             :title="[occurrence.title, occurrence.description].filter(Boolean).join(' · ')"
             :data-keyboard-item="occurrence.occurrenceKey"
@@ -74,7 +51,7 @@
             @click="emit('select', occurrence.routineId)"
           >
             <span
-              class="flex w-20 shrink-0 items-center gap-1 text-xs tabular-nums"
+              class="flex w-20 min-w-0 shrink items-center gap-1 text-xs tabular-nums"
               role="img"
               :aria-label="leftLabel(occurrence)"
               :title="leftLabel(occurrence)"
@@ -84,48 +61,38 @@
                 leftDigits(occurrence)
               }}</span>
             </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm">{{ occurrence.title }}</span>
-              <span
-                v-if="occurrence.intervalMs"
-                class="flex items-center gap-1 text-xs text-muted-foreground"
-                role="img"
-                :aria-label="
-                  t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
-                "
-                :title="t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })"
-              >
-                <Repeat class="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span class="tabular-nums" aria-hidden="true">{{
-                  occurrence.intervalMs / 60000
-                }}</span>
-              </span>
-              <span
-                v-else-if="occurrence.occurrenceKey === nextKey"
-                class="inline-flex text-xs text-muted-foreground"
-                role="img"
-                :aria-label="t('routine.capsule.next')"
-                :title="t('routine.capsule.next')"
-              >
-                <Clock class="h-3 w-3" aria-hidden="true" />
-              </span>
+            <span class="min-w-0 flex-1 truncate text-sm">{{ occurrence.title }}</span>
+          </Button>
+          <div class="grid shrink-0 place-items-center">
+            <span
+              v-if="occurrence.intervalMs"
+              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs text-muted-foreground"
+              role="img"
+              :aria-label="
+                t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
+              "
+              :title="t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })"
+            >
+              <Repeat class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span class="tabular-nums" aria-hidden="true">{{
+                occurrence.intervalMs / 60000
+              }}</span>
             </span>
-          </Button>
-          <Button
-            size="xs"
-            :title="t('routine.card.snooze30')"
-            variant="ghost"
-            class="shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 disabled:opacity-100"
-            :disabled="mutatingRoutineId !== null"
-            :aria-label="`${occurrence.title} · ${t('routine.card.snooze30')}`"
-            @click="snoozeRoutine(occurrence.routineId)"
-          >
-            <Loader2
-              v-if="mutatingRoutineId === occurrence.routineId"
-              class="size-3 animate-spin"
+            <span
+              v-else-if="occurrence.occurrenceKey === nextKey"
+              class="routine-capsule-meta col-start-1 row-start-1 inline-flex text-xs text-muted-foreground"
+              role="img"
+              :aria-label="t('routine.capsule.next')"
+              :title="t('routine.capsule.next')"
+            >
+              <Clock class="h-3 w-3" aria-hidden="true" />
+            </span>
+            <SnoozeMenu
+              class="routine-capsule-actions col-start-1 row-start-1 justify-self-end"
+              :disabled="mutatingRoutineId !== null"
+              @snooze="snoozeRoutine(occurrence.routineId, $event)"
             />
-            {{ t('routine.card.snooze30') }}
-          </Button>
+          </div>
         </div>
       </section>
     </div>
@@ -133,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { SnoozeMenu } from '@memoflow/ui-vue-shadcn';
 import { routineUiHost } from '../routine-ui-host';
 const {
   ROUTINE_SERVICE_KEY,
@@ -148,16 +116,7 @@ const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routi
 
 import { computed, onMounted, onScopeDispose, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  Bell,
-  CalendarClock,
-  CalendarDays,
-  CircleAlert,
-  Clock,
-  Loader2,
-  Repeat,
-  Timer,
-} from '@lucide/vue';
+import { Bell, CalendarClock, CircleAlert, Clock, Repeat, Timer } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
@@ -179,9 +138,6 @@ const mutatingRoutineId = ref<string | null>(null);
 
 const atLimit = ref(false);
 const clock = ref(Date.now());
-const pendingCount = computed(
-  () => occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion').length,
-);
 const GROUP_ICONS: Record<'pending' | 'expired' | 'upcoming', Component> = {
   pending: Bell,
   expired: CircleAlert,
@@ -297,16 +253,16 @@ async function load(force = false): Promise<void> {
   }
 }
 
-async function snoozeRoutine(routineId: string): Promise<void> {
+async function snoozeRoutine(routineId: string, durationMs: number): Promise<void> {
   if (mutatingRoutineId.value) return;
-  const until = Date.now() + 30 * 60_000;
+  const until = Date.now() + durationMs;
   mutatingRoutineId.value = routineId;
   error.value = null;
   try {
     const result = await service.setTemporaryOverride(routineId, {
       snoozeUntil: until,
       expiresAt: until,
-      reason: 'Routine capsule quick workspace: snooze 30 minutes',
+      reason: 'Routine capsule quick workspace: snooze',
       source: 'user',
     });
     if (!result.ok) {
@@ -358,3 +314,39 @@ onMounted(() => {
   void load();
 });
 </script>
+
+<style scoped>
+/* Meta and actions share one grid cell; one fades out as the other fades in, so the row never shifts. */
+.routine-capsule-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.routine-capsule-meta {
+  transition: opacity 120ms ease;
+}
+.routine-capsule-row:hover .routine-capsule-actions,
+.routine-capsule-row:focus-within .routine-capsule-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.routine-capsule-row:hover .routine-capsule-meta,
+.routine-capsule-row:focus-within .routine-capsule-meta {
+  opacity: 0;
+}
+@media (hover: none) {
+  .routine-capsule-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .routine-capsule-meta {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .routine-capsule-actions,
+  .routine-capsule-meta {
+    transition: none;
+  }
+}
+</style>

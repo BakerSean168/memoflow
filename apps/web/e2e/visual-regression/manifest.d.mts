@@ -10,5 +10,6 @@ export interface VisualCase {
 }
 export const requiredSurfaces: string[];
 export const matrix: VisualCase[];
+export const shellFixtures: VisualCase[];
 export function validateMatrix(entries: VisualCase[]): void;
 export const desktopRunner: { target: string; config: string; acceptance: boolean; reason: string };

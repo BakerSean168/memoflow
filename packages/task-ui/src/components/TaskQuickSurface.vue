@@ -165,38 +165,15 @@ async function createQuickTask() {
       :title="title"
       :subtitle="compactSummary ? undefined : subtitle || '今日与逾期'"
     >
-      <template v-if="compactSummary" #subtitle>
-        <span
-          class="inline-flex items-center"
-          role="img"
-          :aria-label="subtitle || t('shell.taskWorkspace.today')"
-          :title="subtitle || t('shell.taskWorkspace.today')"
-        >
-          <CalendarDays class="h-3 w-3" aria-hidden="true" />
+      <template v-if="!compactSummary && summary" #summary>
+        <span v-if="!loading || occurrences.length">逾期 {{ overdueCount }} · </span>
+        <span data-testid="task-quick-count">
+          {{
+            loading && !occurrences.length
+              ? '—'
+              : `完成 ${completedCount} / 可执行 ${actionableCount}`
+          }}
         </span>
-      </template>
-      <template v-if="summary && (!compactSummary || overdueCount > 0)" #summary>
-        <span
-          v-if="compactSummary"
-          class="inline-flex items-center gap-1"
-          role="img"
-          :aria-label="t('task.capsule.overdueCount', { count: overdueCount })"
-          :title="t('task.capsule.overdueCount', { count: overdueCount })"
-          data-testid="task-quick-count"
-        >
-          <CircleAlert class="h-3 w-3" aria-hidden="true" />
-          <span class="tabular-nums" aria-hidden="true">{{ overdueCount }}</span>
-        </span>
-        <template v-else>
-          <span v-if="!loading || occurrences.length">逾期 {{ overdueCount }} · </span>
-          <span data-testid="task-quick-count">
-            {{
-              loading && !occurrences.length
-                ? '—'
-                : `完成 ${completedCount} / 可执行 ${actionableCount}`
-            }}
-          </span>
-        </template>
       </template>
       <template #actions>
         <Button

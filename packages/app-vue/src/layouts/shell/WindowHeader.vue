@@ -74,12 +74,12 @@ const utilityCapsules = computed(() =>
   >
     <div
       v-if="props.mode !== 'settings'"
-      class="window-header__drag-surface flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-hidden"
+      class="window-header__drag-surface flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-visible"
       data-testid="window-header-drag-surface"
     >
       <nav
         v-if="primaryCapsules.length"
-        class="no-drag flex min-w-0 items-center gap-1 overflow-x-auto py-1"
+        class="no-drag flex min-w-0 items-center gap-1 overflow-visible py-1"
         :aria-label="t('shell.moduleNav')"
         data-testid="shell-primary-capsules"
       >

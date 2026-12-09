@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onScopeDispose, ref, watch } from 'vue';
+import { computed, inject, onMounted, onScopeDispose, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ExternalLink } from '@lucide/vue';
+import { ArrowRightLeft, CircleAlert, ExternalLink, FilePlus, Pencil, Trash2 } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type {
   LocalVaultBindingSnapshotDTO,
+  LocalVaultGitChange,
   LocalVaultGitChanges,
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
@@ -42,12 +43,19 @@ const rows = computed(() => {
         a.relativePath.localeCompare(b.relativePath),
     );
 });
-const tones = {
+const CHANGE_ICONS: Record<LocalVaultGitChange['status'], Component> = {
+  added: FilePlus,
+  modified: Pencil,
+  deleted: Trash2,
+  renamed: ArrowRightLeft,
+  conflicted: CircleAlert,
+};
+const CHANGE_TONES: Record<LocalVaultGitChange['status'], string> = {
   added: 'text-success',
-  modified: 'text-info',
+  modified: 'text-warning',
   deleted: 'text-destructive',
-  renamed: 'text-primary',
-  conflicted: 'text-warning',
+  renamed: 'text-muted-foreground',
+  conflicted: 'text-muted-foreground',
 };
 const state = computed(() =>
   !desktop
@@ -133,17 +141,8 @@ onScopeDispose(() => {
 });
 </script>
 <template>
-  <section class="flex min-h-0 flex-col" aria-label="知识">
-    <CapsulePreviewHeader
-      title="知识"
-      :subtitle="
-        snapshot
-          ? `${snapshot.binding.displayName} · ${busy ? '更新中' : git ? new Date(git.observedAt).toLocaleTimeString() + ' 检查' : ''}`
-          : '本地工作区变更'
-      "
-    >
-      <template #summary>工作区变更 {{ loaded && snapshot ? rows.length : '—' }}</template>
-    </CapsulePreviewHeader>
+  <section class="flex min-h-0 flex-col" :aria-label="t('repository.hub.title')">
+    <CapsulePreviewHeader :title="t('repository.hub.title')" />
     <div class="min-h-0 flex-1 overflow-y-auto">
       <CapsulePreviewState
         v-if="error"
@@ -190,9 +189,20 @@ onScopeDispose(() => {
                 >{{ row.relativePath.split('/').slice(0, -1).join('/') }}</span
               ></span
             >
-            <span class="shrink-0 text-xs" :class="tones[row.change!.status]">{{
-              t('repository.workspace.status.' + row.change!.status)
-            }}</span>
+            <span
+              class="flex shrink-0 items-center justify-center"
+              :class="CHANGE_TONES[row.change!.status]"
+              role="img"
+              :aria-label="t('repository.workspace.status.' + row.change!.status)"
+              :title="t('repository.workspace.status.' + row.change!.status)"
+              :data-testid="`vault-change-status-${row.change!.status}`"
+            >
+              <component
+                :is="CHANGE_ICONS[row.change!.status]"
+                class="size-3.5"
+                aria-hidden="true"
+              />
+            </span>
             <Button
               variant="ghost"
               size="icon"
