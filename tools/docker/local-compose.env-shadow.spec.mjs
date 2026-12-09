@@ -107,8 +107,8 @@ describe('resolveWorkspaceRevision', () => {
 
   it('includes non-ignored untracked source files in the dirty fingerprint', () => {
     const files = new Map([
-      ['/repo/new-a.ts', Buffer.from('one')],
-      ['/repo/new-b.ts', Buffer.from('two')],
+      [resolve('/repo', 'new-a.ts'), Buffer.from('one')],
+      [resolve('/repo', 'new-b.ts'), Buffer.from('two')],
     ]);
     const first = resolveWorkspaceRevision({
       cwd: '/repo',

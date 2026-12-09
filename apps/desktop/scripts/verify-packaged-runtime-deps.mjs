@@ -193,6 +193,29 @@ for (const packageName of electronNativeRuntimePackages) {
   seenNativePackages.add(packageName);
 }
 
+// The local developer packager consumes exactly the closure checked below.
+// Listing does not read or mutate a packaged application or user profile.
+if (process.argv.includes('--list-runtime-dependencies')) {
+  for (const name of [...powerSyncRuntimePackages, ...nativeLoaderRuntimePackages]) {
+    collectRuntimeDependencyClosure(name);
+  }
+  console.log(
+    JSON.stringify(
+      Object.fromEntries(
+        [...seenPackages]
+          .sort()
+          .map((name) => [
+            name,
+            name.startsWith('@memoflow/')
+              ? 'workspace:*'
+              : readJson(resolvePackageJson(name)).version,
+          ]),
+      ),
+    ),
+  );
+  process.exit(0);
+}
+
 const distRoots = [
   requestedDistRoot
     ? path.resolve(desktopRoot, requestedDistRoot)

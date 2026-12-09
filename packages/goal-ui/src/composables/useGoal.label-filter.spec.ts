@@ -10,6 +10,11 @@ import { GOAL_SERVICE_KEY } from '@goal-ui-test-host/di/keys';
 import { useGoalStore } from '../stores/goal-store';
 import { useGoal } from './useGoal';
 
+import {
+  createTestServerStateRuntime,
+  SERVER_STATE_RUNTIME_KEY,
+} from '@goal-ui-test-host/platform/server-state';
+
 const i18n = createI18n({
   legacy: false,
   locale: 'en-US',
@@ -41,10 +46,14 @@ describe('useGoal label filtering (GOAL-5101)', () => {
         return () => h('div');
       },
     });
+    const runtime = createTestServerStateRuntime();
     const wrapper = mount(Host, {
       global: {
         plugins: [i18n],
-        provide: { [GOAL_SERVICE_KEY as symbol]: service },
+        provide: {
+          [GOAL_SERVICE_KEY as symbol]: service,
+          [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
+        },
       },
     });
     const store = useGoalStore();
@@ -62,6 +71,7 @@ describe('useGoal label filtering (GOAL-5101)', () => {
     });
     expect(service.searchGoals).not.toHaveBeenCalled();
     wrapper.unmount();
+    runtime.dispose();
   });
 });
 

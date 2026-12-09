@@ -20,10 +20,7 @@ async function invoke<T>(page: Page, channel: string, payload?: unknown): Promis
   return result.data;
 }
 
-async function launch(
-  storageRoot: string,
-  extraEnv: Readonly<Record<string, string>> = {},
-): Promise<ElectronApplication> {
+async function launch(storageRoot: string): Promise<ElectronApplication> {
   // Same isolated acceptance runs against the local build by default and can be
   // pointed at the release artifact through the packaged-runtime entry contract.
   const packagedExecutable = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
@@ -43,7 +40,6 @@ async function launch(
     ...(packagedExecutable ? { executablePath: packagedExecutable } : {}),
     env: {
       ...process.env,
-      ...extraEnv,
       NODE_ENV: 'test',
       // The isolated local Profile uses IPC even when the API is unavailable.
       MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
@@ -65,11 +61,11 @@ async function launch(
   return app;
 }
 
-/** Bootstrap only the throwaway identity; a restart must use the same opt-in. */
+/** Bootstrap a throwaway Profile; reminders run by default after every restart. */
 async function isolatedRoutineLauncher(
   storageRoot: string,
 ): Promise<() => Promise<ElectronApplication>> {
-  const initial = await launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: '' });
+  const initial = await launch(storageRoot);
   try {
     await enterLocalWorkspace(initial);
   } finally {
@@ -79,9 +75,8 @@ async function isolatedRoutineLauncher(
     fs.readFileSync(path.join(storageRoot, 'data', 'shared', 'profiles', 'registry.json'), 'utf8'),
   ) as { profiles: Array<{ localOwnerId: string }> };
   expect(registry.profiles).toHaveLength(1);
-  const identityId = registry.profiles[0]!.localOwnerId;
-  expect(identityId).toBeTruthy();
-  return () => launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: identityId });
+  expect(registry.profiles[0]!.localOwnerId).toBeTruthy();
+  return () => launch(storageRoot);
 }
 
 async function popup(app: ElectronApplication, title: string, timeout = 45_000): Promise<Page> {

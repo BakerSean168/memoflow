@@ -30,6 +30,7 @@ const i18n = createI18n({
           awaitingCompletion: 'Pending',
           overdue: 'Overdue',
           due: 'Due',
+          localRuntime: 'Desktop timer',
         },
         card: { snooze30: 'Snooze 30m' },
         capsule: {
@@ -188,7 +189,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
     wrapper.unmount();
   });
 
-  it('keeps a past scheduled WallClock occurrence and labels it overdue', async () => {
+  it('keeps an overdue reminder pending without presenting the Routine as expired', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-28T09:00:00Z'));
     getUpcomingOccurrences.mockResolvedValue({
@@ -228,8 +229,44 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.findAll('[data-testid="routine-capsule-occurrence"]')).toHaveLength(2);
     expect(wrapper.text()).toContain('Morning walk');
     expect(wrapper.find('[aria-label="Overdue"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Pending 1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="routine-capsule-group-expired"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Lunch');
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('counts due interval reminders as pending and keeps local runtime rows upcoming', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-09-28T09:00:00Z');
+    vi.setSystemTime(now);
+    getUpcomingOccurrences.mockResolvedValue({
+      ok: true,
+      data: {
+        occurrences: ['due', 'local-runtime'].map((timingStatus, index) => ({
+          identityId: 'identity-1',
+          routineId: `interval-${index}`,
+          occurrenceKey: `interval-${index}:1`,
+          title: index === 0 ? 'Stand and move' : '20-20-20',
+          description: null,
+          occurrenceAt: now - 60_000,
+          intervalMs: 50 * 60_000,
+          timingStatus,
+          endAt: null,
+          revision: 1,
+          editable: false,
+        })),
+      },
+    });
+    const wrapper = mountPreview();
+    await flushPromises();
+    const pending = wrapper.find('[data-testid="routine-capsule-group-pending"]');
+    expect(pending.find('[aria-label="Pending 1"]').exists()).toBe(true);
+    expect(pending.text()).toContain('Stand and move');
+    expect(wrapper.find('[data-testid="routine-capsule-group-upcoming"]').text()).toContain(
+      '20-20-20',
+    );
+    expect(wrapper.find('[data-testid="routine-capsule-group-expired"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

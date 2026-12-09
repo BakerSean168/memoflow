@@ -138,34 +138,25 @@ const mutatingRoutineId = ref<string | null>(null);
 
 const atLimit = ref(false);
 const clock = ref(Date.now());
-const GROUP_ICONS: Record<'pending' | 'expired' | 'upcoming', Component> = {
+const GROUP_ICONS: Record<'pending' | 'upcoming', Component> = {
   pending: Bell,
-  expired: CircleAlert,
   upcoming: CalendarClock,
 };
+// Due status belongs to a reminder occurrence, not the enabled Routine definition.
+function isPending(row: RoutineUpcomingOccurrence): boolean {
+  return ['awaiting-completion', 'overdue', 'due'].includes(row.timingStatus ?? '');
+}
 const groups = computed(() =>
   [
     {
       kind: 'pending' as const,
       ariaKey: 'routine.capsule.pending',
-      rows: occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion'),
-    },
-    {
-      kind: 'expired' as const,
-      ariaKey: 'routine.capsule.expired',
-      rows: occurrences.value.filter(
-        (row) => row.timingStatus === 'overdue' || row.timingStatus === 'due',
-      ),
+      rows: occurrences.value.filter(isPending),
     },
     {
       kind: 'upcoming' as const,
       ariaKey: 'routine.capsule.upcoming',
-      rows: occurrences.value.filter(
-        (row) =>
-          row.timingStatus !== 'awaiting-completion' &&
-          row.timingStatus !== 'overdue' &&
-          row.timingStatus !== 'due',
-      ),
+      rows: occurrences.value.filter((row) => !isPending(row)),
     },
   ].filter((group) => group.rows.length),
 );
@@ -210,7 +201,12 @@ function leftDigits(occurrence: RoutineUpcomingOccurrence): string | null {
 }
 let request = 0;
 function todayRange(now = Date.now()) {
-  return { start: startOfDayMs(now), end: endOfDayMs(now), includeElapsed: true, limit: 500 };
+  return {
+    start: startOfDayMs(now),
+    end: endOfDayMs(now),
+    includeElapsed: true,
+    limit: 500,
+  };
 }
 
 function applyUpcoming(source: RoutineUpcomingOccurrence[], now = Date.now()): void {

@@ -103,6 +103,8 @@ export default {
     quickTask: 'Quick task',
   },
   panel: {
+    closeAllTabs: 'Close all business panels',
+    closeOtherTabs: 'Close other business panels',
     home: 'Today',
     workflow: 'Workflow',
     closeWorkflow: 'Close workflow',

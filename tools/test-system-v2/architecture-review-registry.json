@@ -1262,7 +1262,6 @@
       },
       "sourceSha256": "ba397bac3ca0c2f2157ef40fd7e61390d01a6082faf2917250c32e010ee6aad4"
     },
-
     {
       "path": "packages/database/src/schema/ai-agent-registry.integration.test.ts",
       "reviewScope": "representative-assertions",
@@ -1961,14 +1960,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Task 一次性/重复性日程代数与结束条件严格",
-      "assertionEvidence": ["TaskPlanScheduleSchema.parse"],
-      "reason": "保留 Calendar-native 调度语言，杜绝旧 recurrence sidetrack。 代表性源码/断言已审，不代表运行依赖已验证。",
+      "behavior": "Task 一次性/重复性日程代数、结束条件与历史持久化 JSON 包装解码；请求 schema 仍严格",
+      "assertionEvidence": ["TaskPlanScheduleSchema.parse", "parsePersistedTaskPlanSchedule"],
+      "reason": "保留 Calendar-native 调度语言，杜绝旧 recurrence sidetrack。 代表性源码/断言已审，不代表运行依赖已验证。 新增断言覆盖多层持久化包装恢复与非法输入拒绝；保留 contract/behavior 定位。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "0fea893e227fe82c3f7b3d161a1b3a6a440e41c6cd1be1e622e9740c904dff03"
+      "sourceSha256": "eecf2a0cf81c25c4001b321b28ca4b2552537fea116593b51812e5e2b8ac169d"
     },
     {
       "path": "packages/shared-primitives/src/command.spec.ts",
@@ -2786,14 +2785,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "BusinessPanel 8 Tab 压缩与容器布局、Home 挂载保持及左右键/Delete 导航",
-      "assertionEvidence": ["resolveBusinessTabDensity"],
-      "reason": "Happy DOM 中触发 Keyboard Event/测 classes，非真实浏览器 Resizer/焦点完整证据；与 Local Docker Keyboard E2E 互补。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。",
+      "behavior": "BusinessPanel Tab 密度、Home 挂载、键盘导航与按右键目标发出批量关闭事件",
+      "assertionEvidence": ["resolveBusinessTabDensity", "close-other-tabs"],
+      "reason": "Happy DOM 中触发 Keyboard Event/测 classes，非真实浏览器 Resizer/焦点完整证据；与 Local Docker Keyboard E2E 互补。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。 新增右键菜单断言验证目标 Tab 与背景菜单区别，仍是 Happy DOM 组件证据。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "08cd886a3cc109861690bc42498f361817a585caf989173ed22b33c1a2a2a9c4"
+      "sourceSha256": "2fc2a9c19df7ddb88b5fae9b315286e36adc5b319179698995e119a47cd87783"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/ConversationSidebar.spec.ts",
@@ -2871,14 +2870,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Shell Router Map 的业务路径独占、重定向/Focus 协商、并发导航后的面板选择正确",
-      "assertionEvidence": ["moduleForPath('/goals')"],
-      "reason": "使用真实 Vue Router 的 MemoryHistory 和 Mount Host，层级定位 Component/Hook；浏览器 URL History/Popstate 仍待专用 E2E。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。",
+      "behavior": "Shell 业务路由、Focus 协商与批量关闭时 URL/Tab 一致、dirty 取消和受控会话保护",
+      "assertionEvidence": ["moduleForPath('/goals')", "closeAllTabs"],
+      "reason": "使用真实 Vue Router 的 MemoryHistory 和 Mount Host，层级定位 Component/Hook；浏览器 URL History/Popstate 仍待专用 E2E。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。 新增批量关闭使用真实 MemoryHistory 和 Mount Host 验证，保留 component/behavior 定位。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "2dd2f2b98cbb9587f5b9ab1b9584f808a2c3b841203331b0f80e626a72d7489e"
+      "sourceSha256": "b9a70774eb6c9db5a1300d99a0b10b9a72c23196a939c3b41984e207624b6654"
     },
     {
       "path": "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",

@@ -127,19 +127,17 @@ The first V3 cross-platform release is accepted only when the Published GitHub R
 - exact tag/SHA identity;
 - schema-v2 platform receipts containing packaged-runtime evidence for all four platforms.
 
-## 8. Routine local generation rollout gate
+## 8. Routine desktop-local generation
 
-Desktop generates Routine reminders locally from synced definitions and completion facts; the cloud Routine generation lane is retired regardless of this switch. Rollout control is therefore a per-identity allow-list rather than a global feature toggle. `MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS` is a comma-separated list of local owner ids; it must stay empty in any build that is not explicitly enabled for an account. Enabling an identity is a staged release action, not a test or development action.
+Desktop generates Routine reminders locally from synced definitions and completion facts for every active Profile. No account allow-list or environment configuration is required. The cloud stores definitions and completion facts but does not generate Routine reminders. Global Routine preferences, definition enablement, active scenes and temporary overrides control whether a reminder is eligible.
 
-Before an identity is added:
+Release verification:
 
-1. The isolated real-Desktop acceptance in `apps/desktop/e2e/notification-attention.spec.mts` must pass on the candidate build. It creates a temporary local Profile, enables only that Profile's owner id, and verifies: offline due → visible card with a durable `CUSTOM_PRESENTED` acknowledgement → completion → next round; a notification renderer reconnect destroys the stale always-on-top window; and disabling the Routine preference stops further occurrences and popups.
+1. The isolated real-Desktop acceptance in `apps/desktop/e2e/notification-attention.spec.mts` must pass on the candidate build. It creates a temporary local Profile without execution opt-in and verifies: offline due → visible card with a durable `CUSTOM_PRESENTED` acknowledgement → completion → next round; a notification renderer reconnect destroys the stale always-on-top window; and disabling the Routine preference stops further occurrences and popups.
 2. `apps/desktop/src/main/services/custom-notification.manager.spec.ts` must keep passing for presentation ACK, stale-window teardown (`reload`, `profile-switch`, `process-gone`) and idempotent retry.
-3. No legacy Routine invocation, requested message or dispatch may remain claimable for the identity. Task/Goal scheduling lanes are unaffected and must not be used as Routine evidence.
+3. No legacy cloud Routine invocation, requested message or dispatch may remain claimable. Task/Goal scheduling lanes are unaffected and must not be used as Routine evidence.
 
-Record the candidate build SHA, both test commands and their results on the Issue/PR that enables the identity. Add accounts in small batches; do not batch-enable the next accounts until the previous batch's evidence exists.
-
-Rollback: remove the identity from the allow-list and restart the Desktop (or force a Profile reactivation). The local durable runtime then stops generating for that identity, while already-synced definitions, completion facts and history stay readable. Do not re-enable the retired cloud Routine lane as a fallback, and do not downgrade the Desktop to a pre-retirement build while the account is active. A card visible at the moment of the switch closes through the normal profile teardown path; an Open local occurrence is adopted idempotently if the identity is re-enabled, so rollback does not create a second business item.
+Record the candidate build SHA, test commands and results on the delivery Issue/PR. To pause reminders, disable the Routine global preference or the relevant definition. Do not re-enable the retired cloud Routine lane as a fallback. Profile teardown stops its local runtime; an Open local occurrence is adopted idempotently after restart without creating a second business item.
 
 ## 9. Desktop cloud-detachment activation gate
 

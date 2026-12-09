@@ -116,3 +116,14 @@ export const TaskPlanScheduleSchema = z.discriminatedUnion('kind', [
   RecurringTaskPlanScheduleSchema,
 ]);
 export type TaskPlanSchedule = z.infer<typeof TaskPlanScheduleSchema>;
+
+/**
+ * Persistence only: old sync uploads stored JSON text inside the cloud JSON
+ * column. Unwrap those strings before validation; all writers receive the same
+ * canonical object. Request schemas remain strict and do not use this decoder.
+ */
+export function parsePersistedTaskPlanSchedule(value: unknown): TaskPlanSchedule {
+  let decoded = value;
+  while (typeof decoded === 'string') decoded = JSON.parse(decoded);
+  return TaskPlanScheduleSchema.parse(decoded);
+}

@@ -80,8 +80,14 @@ describe('Task Detail runtime completion parity', () => {
         linkedNotes: [],
       };
       const w = shallowMount(TaskDetailView, {
-        global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })] },
+        global: {
+          plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })],
+          renderStubDefaultSlot: true,
+        },
       });
+      expect(w.find('[data-testid="task-detail-goal-link-only"]').exists()).toBe(
+        mode === 'LinkOnly',
+      );
       w.getComponent(TaskOccurrenceRow).vm.$emit('complete', 'occurrence-1');
       await flushPromises();
       const coordinator = w.getComponent(TaskCompletionMeasurementDialog).props('coordinator');

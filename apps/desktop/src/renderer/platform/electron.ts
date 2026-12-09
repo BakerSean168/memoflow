@@ -19,6 +19,7 @@ import {
   getDesktopServerStateRuntime,
   mapTablesToInvalidationIntents,
   ROUTINE_PROJECTION_TABLES,
+  GOAL_HOME_PROJECTION_TABLES,
 } from './server-state';
 
 const api = getElectronBridge();
@@ -117,7 +118,8 @@ function setupDbChangeListener(): void {
       (table) =>
         PILOT_TABLES.has(table) ||
         NOTIFICATION_ATTENTION_TABLES.has(table) ||
-        ROUTINE_PROJECTION_TABLES.has(table),
+        ROUTINE_PROJECTION_TABLES.has(table) ||
+        GOAL_HOME_PROJECTION_TABLES.has(table),
     );
     if (runtime && identityScope && pilotTables.length > 0) {
       for (const intent of mapTablesToInvalidationIntents(pilotTables, identityScope)) {

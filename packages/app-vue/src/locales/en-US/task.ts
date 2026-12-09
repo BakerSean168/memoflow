@@ -396,6 +396,9 @@ export default {
     triggerSelectTime: 'Trigger {index}: please set reminder time',
   },
   krLinks: {
+    linkOnlySummary: 'Link only · no progress update',
+    linkOnlyHint:
+      'Link only does not update progress. Choose a fixed value or record a measurement on completion to update the Key Result.',
     updateMode: 'Key result update',
     mode: {
       LinkOnly: 'Link only',

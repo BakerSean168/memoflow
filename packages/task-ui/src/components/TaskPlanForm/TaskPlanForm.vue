@@ -1,5 +1,5 @@
 <template>
-  <div class="task-plan-form-container flex min-h-0 flex-1 flex-col">
+  <div class="task-plan-form-container flex min-h-full flex-col">
     <div
       v-if="!taskPlanBeingEdited"
       class="mb-4 flex items-start gap-3 rounded-md border border-destructive/50 bg-destructive/10 p-4 text-destructive"
@@ -18,7 +18,7 @@
       v-else
       ref="formRef"
       :inert="props.readonly"
-      class="task-plan-form flex min-h-0 flex-1 flex-col gap-6"
+      class="task-plan-form flex flex-1 flex-col gap-6"
       @submit.prevent="!props.readonly && emit('submit')"
     >
       <section

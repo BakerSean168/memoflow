@@ -27,9 +27,7 @@ describe('mapTablesToInvalidationIntents (plan §3.3 pilot table mapping)', () =
   });
 
   it('ignores non-pilot tables so they keep flowing through the legacy Pinia invalidator', () => {
-    expect(mapTablesToInvalidationIntents(['goals', 'schedules', 'user_settings'], 'id-1')).toEqual(
-      [],
-    );
+    expect(mapTablesToInvalidationIntents(['schedules', 'user_settings'], 'id-1')).toEqual([]);
   });
 
   it('maps every Routine projection table → one routine-upcoming intent', () => {
@@ -102,4 +100,10 @@ describe('desktop server-state lifecycle (P2-3)', () => {
     clearDesktopServerStateIdentity('id-1');
     expect(isDesktopServerStateDisposed()).toBe(true);
   });
+});
+
+it('refreshes Goal summary once for mixed progress changes', () => {
+  expect(mapTablesToInvalidationIntents(['goals', 'key_results', 'goal_records'], 'id-1')).toEqual([
+    { target: 'goal-home', identityScope: 'id-1', source: 'powersync' },
+  ]);
 });

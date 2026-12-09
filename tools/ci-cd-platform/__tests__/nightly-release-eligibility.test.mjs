@@ -475,3 +475,34 @@ test('same-source failed Nightly resumes one existing draft rather than producin
     /ambiguous Nightly drafts/u,
   );
 });
+
+test('local daily promotion stops before CI/release lookup when validated main has advanced', async () => {
+  const github = {
+    rest: {
+      repos: {
+        getBranch: async () => ({ data: { commit: { sha: SHA_NEXT } } }),
+      },
+    },
+    paginate: async () => {
+      throw new Error('must not inspect or publish an unvalidated commit');
+    },
+  };
+  const result = await nightly.resolveNightlyEligibility({
+    github,
+    owner: 'owner',
+    repo: 'repo',
+    expectedSha: SHA_MAIN,
+  });
+  assert.equal(result.eligible, false);
+  assert.equal(result.reason, 'validated_main_commit_changed');
+  await assert.rejects(
+    () =>
+      nightly.resolveNightlyEligibility({
+        github,
+        owner: 'owner',
+        repo: 'repo',
+        expectedSha: 'invalid',
+      }),
+    /SHA/i,
+  );
+});

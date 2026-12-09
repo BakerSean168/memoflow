@@ -320,6 +320,24 @@ export function useShellRouterSync() {
     maybeAutoFocus();
   }
 
+  async function closeAllTabs(): Promise<void> {
+    if (!store.tabs.length) return;
+    if (route.fullPath === '/') {
+      if (!(await canLeaveSurface())) return;
+    } else if (!(await navigateBusinessSurface(router, '/', t))) return;
+    store.closeAllTabs();
+    maybeAutoFocus();
+  }
+
+  async function closeOtherTabs(tabId: string): Promise<void> {
+    const tab = store.tabs.find((item) => item.id === tabId);
+    if (!tab) return;
+    if (route.fullPath !== tab.route) {
+      if (!(await navigateBusinessSurface(router, tab.route, t, true))) return;
+    }
+    store.closeOtherTabs(tabId);
+  }
+
   /** 面板头 ✕ / 顶栏 Toggle：隐藏面板但保留 Tab、路由和草稿。 */
   async function closePanel(): Promise<void> {
     if (!(await canLeaveSurface())) return;
@@ -492,6 +510,8 @@ export function useShellRouterSync() {
   return {
     activateTab,
     closeTab,
+    closeAllTabs,
+    closeOtherTabs,
     closePanel,
     togglePanel,
     openModule,

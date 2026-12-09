@@ -6,7 +6,12 @@ import {
   createServerStateInvalidationDispatcher,
   type ServerStateInvalidation,
 } from './invalidation-dispatcher';
-import { notificationQueryKeys, routineUpcomingQueryKeys, taskPlanQueryKeys } from './query-keys';
+import {
+  goalHomeQueryKeys,
+  notificationQueryKeys,
+  routineUpcomingQueryKeys,
+  taskPlanQueryKeys,
+} from './query-keys';
 
 /** Wait for the current microtask turn so dispatcher turn-batching flushes. */
 async function flushTurn(): Promise<void> {
@@ -32,7 +37,11 @@ describe('invalidation-dispatcher — key mapping', () => {
   beforeEach(() => {
     invalidateQueries = vi.fn(async () => undefined);
     removeQueries = vi.fn();
-    queryClient = { invalidateQueries, removeQueries } as unknown as QueryClient;
+    queryClient = {
+      invalidateQueries,
+      removeQueries,
+      cancelQueries: vi.fn(async () => undefined),
+    } as unknown as QueryClient;
   });
 
   afterEach(() => {
@@ -42,6 +51,15 @@ describe('invalidation-dispatcher — key mapping', () => {
   function calledQueryKeys(): QueryKey[] {
     return invalidateQueries.mock.calls.map((call) => call[0].queryKey as QueryKey);
   }
+
+  it('invalidates only the changed identity Goal summary and merges a turn of progress writes', async () => {
+    const dispatcher = createServerStateInvalidationDispatcher(queryClient);
+    await Promise.all([
+      dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'mutation' }),
+      dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'powersync' }),
+    ]);
+    expect(calledQueryKeys()).toEqual([goalHomeQueryKeys.identity('id-1')]);
+  });
 
   it('notification event invalidates lists + unread', async () => {
     const dispatcher = createServerStateInvalidationDispatcher(queryClient);

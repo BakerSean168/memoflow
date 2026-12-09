@@ -54,6 +54,13 @@ export type ServerStateInvalidation =
       source: 'mutation' | 'powersync' | 'reconnect';
       entityId?: string;
       dedupeKey?: string;
+    }
+  | {
+      target: 'goal-home';
+      identityScope: string;
+      source: 'mutation' | 'powersync' | 'reconnect';
+      entityId?: string;
+      dedupeKey?: string;
     };
 
 /**
@@ -182,6 +189,7 @@ export function createServerStateInvalidationDispatcher(
 
   function intentKeys(intent: ServerStateInvalidation): QueryKey[] {
     if (intent.target === 'notification') return notificationIntentKeys(intent);
+    if (intent.target === 'goal-home') return [goalHomeQueryKeys.identity(intent.identityScope)];
     if (intent.target === 'routine-upcoming') {
       // Every cached range belongs to one owner projection; all become stale, active
       // consumers re-read their current range through `subscribe`.
@@ -201,6 +209,13 @@ export function createServerStateInvalidationDispatcher(
     const keys = new Set<string>();
     const events = new Map<string, ServerStateInvalidated>();
     for (const intent of merged) {
+      if (intent.target === 'goal-home') {
+        // Copied summary consumers use fetchQuery rather than active observers.
+        // A read started before the commit must not absorb the post-commit read.
+        await queryClient.cancelQueries({
+          queryKey: goalHomeQueryKeys.identity(intent.identityScope),
+        });
+      }
       for (const key of intentKeys(intent)) {
         keys.add(JSON.stringify(key));
       }

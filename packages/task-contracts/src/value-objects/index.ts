@@ -43,6 +43,7 @@ export {
   OneTimeTaskPlanScheduleSchema,
   RecurringTaskPlanScheduleSchema,
   TaskPlanScheduleSchema,
+  parsePersistedTaskPlanSchedule,
 } from './task-plan-schedule';
 export type {
   TaskTiming,

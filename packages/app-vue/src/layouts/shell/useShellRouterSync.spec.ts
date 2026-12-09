@@ -673,3 +673,95 @@ describe('useShellRouterSync host business surfaces', () => {
     wrapper.unmount();
   });
 });
+
+describe('bulk business panel closing', () => {
+  async function fixtureWithTabs() {
+    const fixture = await mountRouterSync('/goals');
+    const wrapper = fixture.mount();
+    const goalTabId = fixture.store.activeTabId!;
+    const task = fixture.store.openTab({
+      module: 'task',
+      route: '/tasks',
+      title: 'Tasks',
+      intent: 'deeplink',
+    });
+    fixture.store.activateTab(goalTabId);
+    confirmState.reset();
+    return { ...fixture, wrapper, goalTabId, taskTabId: task.tabId };
+  }
+
+  it('closes all business tabs and navigates to Home', async () => {
+    const f = await fixtureWithTabs();
+    await f.actions().closeAllTabs();
+    expect(f.store.tabs).toEqual([]);
+    expect(f.store.panelSurface).toBe('home');
+    expect(f.router.currentRoute.value.fullPath).toBe('/');
+    f.wrapper.unmount();
+  });
+
+  it('keeps the context-clicked background tab and synchronizes its route', async () => {
+    const f = await fixtureWithTabs();
+    await f.actions().closeOtherTabs(f.taskTabId);
+    expect(f.store.tabs.map((tab) => tab.id)).toEqual([f.taskTabId]);
+    expect(f.store.activeTabId).toBe(f.taskTabId);
+    expect(f.router.currentRoute.value.fullPath).toBe('/tasks');
+    f.wrapper.unmount();
+  });
+
+  it.each(['all', 'others'])(
+    'preserves tabs and route when dirty navigation is cancelled: %s',
+    async (action) => {
+      const f = await fixtureWithTabs();
+      f.store.setSurfaceStatus('dirty');
+      if (action === 'all') await f.actions().closeAllTabs();
+      else await f.actions().closeOtherTabs(f.taskTabId);
+      expect(confirmState.calls).toHaveLength(1);
+      expect(f.store.tabs).toHaveLength(2);
+      expect(f.store.activeTabId).toBe(f.goalTabId);
+      expect(f.router.currentRoute.value.fullPath).toBe('/goals');
+      f.wrapper.unmount();
+    },
+  );
+
+  it('closes all tabs after one accepted dirty confirmation', async () => {
+    const f = await fixtureWithTabs();
+    f.store.setSurfaceStatus('dirty');
+    confirmState.setAnswer(true);
+    await f.actions().closeAllTabs();
+    expect(confirmState.calls).toHaveLength(1);
+    expect(f.store.tabs).toHaveLength(0);
+    expect(f.router.currentRoute.value.fullPath).toBe('/');
+    f.wrapper.unmount();
+  });
+
+  it('keeps tabs and route while the business surface is controlled', async () => {
+    const f = await fixtureWithTabs();
+    const version = f.store.claimBusinessControl('test-owner', '/goals');
+    await f.actions().closeAllTabs();
+    await f.actions().closeOtherTabs(f.taskTabId);
+    await f.actions().closeOtherTabs(f.goalTabId);
+    expect(f.store.tabs).toHaveLength(2);
+    expect(f.router.currentRoute.value.fullPath).toBe('/goals');
+    f.store.releaseBusinessControl('test-owner', version);
+    f.wrapper.unmount();
+  });
+
+  it('preserves the current dirty form when only background tabs are closed', async () => {
+    const f = await fixtureWithTabs();
+    f.store.setSurfaceStatus('dirty');
+    await f.actions().closeOtherTabs(f.goalTabId);
+    expect(confirmState.calls).toHaveLength(0);
+    expect(f.store.tabs.map((tab) => tab.id)).toEqual([f.goalTabId]);
+    expect(f.store.surfaceStatus).toBe('dirty');
+    f.wrapper.unmount();
+  });
+
+  it('closes background tabs while already on Home', async () => {
+    const f = await fixtureWithTabs();
+    await f.actions().goHome();
+    await f.actions().closeAllTabs();
+    expect(f.store.tabs).toHaveLength(0);
+    expect(f.router.currentRoute.value.fullPath).toBe('/');
+    f.wrapper.unmount();
+  });
+});

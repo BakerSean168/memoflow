@@ -158,6 +158,13 @@
               >
             </SelectContent>
           </Select>
+          <p
+            v-if="mode === 'LinkOnly'"
+            class="mt-1 text-xs text-muted-foreground"
+            data-testid="task-goal-link-only-hint"
+          >
+            {{ t('task.krLinks.linkOnlyHint') }}
+          </p>
           <p v-if="!fixedAllowed" class="mt-1 text-xs text-muted-foreground">
             {{ t('task.krLinks.fixedSumOnly') }}
           </p>

@@ -74,7 +74,8 @@ export function loadHostDevEnv(options = {}) {
     filePath,
     loaded: true,
     injectedKeys,
-    insecurePermissions: (mode & 0o077) !== 0,
+    // Windows ACLs cannot be inferred from Node's emulated POSIX mode bits.
+    insecurePermissions: process.platform === 'win32' ? null : (mode & 0o077) !== 0,
     githubKnowledgeApp: inspectGithubKnowledgeAppEnv(env),
   };
 }

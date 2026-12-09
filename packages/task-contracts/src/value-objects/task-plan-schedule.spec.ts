@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TaskPlanScheduleSchema,
+  parsePersistedTaskPlanSchedule,
   TaskRecurrenceEndKind,
   TaskTimingKind,
 } from './task-plan-schedule';
@@ -44,5 +45,29 @@ describe('TaskPlanScheduleSchema', () => {
         },
       }),
     ).toThrow();
+  });
+});
+
+describe('persisted Task schedule decoding', () => {
+  it.each([0, 1, 2, 3])(
+    'recovers %i historical JSON wrappers without relaxing the request schema',
+    (depth) => {
+      const schedule = { kind: 'OneTime', date: '2026-12-06', timing: allDay };
+      let persisted: unknown = schedule;
+      for (let i = 0; i < depth; i++) persisted = JSON.stringify(persisted);
+      expect(parsePersistedTaskPlanSchedule(persisted)).toEqual(schedule);
+      if (depth) expect(TaskPlanScheduleSchema.safeParse(persisted).success).toBe(false);
+    },
+  );
+
+  it.each([
+    null,
+    [],
+    'not JSON',
+    'null',
+    '"bad"',
+    { kind: 'OneTime', date: 'bad', timing: allDay },
+  ])('rejects invalid persisted schedules: %j', (value) => {
+    expect(() => parsePersistedTaskPlanSchedule(value)).toThrow();
   });
 });

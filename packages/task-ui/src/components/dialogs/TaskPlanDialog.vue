@@ -6,7 +6,6 @@
     test-id="task-plan-dialog"
     title-id="task-plan-panel-title"
     recipe="workspace"
-    body-class="flex flex-col"
     initial-focus-selector="[data-testid='task-plan-title-input']"
     @update:open="setVisible"
   >

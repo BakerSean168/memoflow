@@ -351,6 +351,15 @@ export const useAppShellStore = defineStore('app-shell', {
       this.surfaceStatus = 'clean';
     },
 
+    /** Keep the context-clicked Tab and make it the active business surface. */
+    closeOtherTabs(tabId: string): void {
+      if (this.businessControl) return;
+      const tab = this.tabs.find((item) => item.id === tabId);
+      if (!tab) return;
+      this.tabs = [tab];
+      this.activateTab(tabId);
+    },
+
     /** 用户显式隐藏右侧面板；保留 Tab、surface、草稿和 focus 偏好。 */
     closeRightPanel(): void {
       if (this.businessControl) return;
