@@ -297,22 +297,12 @@ async function registerBusinessModules(
       'Reminder local Routine runtime requires an active or prepared profile identity',
     );
   }
-  // Slice 6 enables the local durable Routine path only for explicitly listed
-  // test accounts. Empty by default, so no real account is switched on by this
-  // build; the cloud Routine lane is already retired for every account.
-  const routineLocalAccountIds = new Set(
-    (process.env.MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS ?? '')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean),
-  );
   const routineComposed = composeRoutine({
     db,
     identityId: profileIdentityId,
     notificationRequestedWriter: notificationComposed.requestedWriter,
     onRoutineDeleted: ({ identityId }) =>
       notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
-    durableLocalExecution: { enabled: routineLocalAccountIds.has(profileIdentityId) },
   });
   registerRoutineNotificationOwnerCommands(
     notificationComposed.ownerCommandRegistry,

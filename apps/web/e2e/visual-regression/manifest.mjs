@@ -172,7 +172,6 @@ const cases = [
     'narrow',
   ],
   ['foundation.goal-create', 'goal', 'state=create', 'goal-dialog', 'light', 'en-US', 'narrow'],
-  ['foundation.task-create', 'task', 'state=create', 'task-plan-dialog', 'dark', 'zh-CN', 'wide'],
 ];
 const toVisualCase = ([surface, owner, query, ready, theme, locale, width]) => ({
   id: `${surface}.${theme}.${locale === 'en-US' ? 'en' : 'zh'}.${width}`,

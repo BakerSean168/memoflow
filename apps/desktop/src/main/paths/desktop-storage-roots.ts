@@ -59,7 +59,7 @@ export function resolveDesktopStorageRoots(input: StoragePlatform): DesktopStora
   let dataRoot: string;
   let stateRoot: string;
   let cacheRoot: string;
-  const testRoot = env.MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT;
+  const testRoot = env.MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT ?? env.MEMOFLOW_DESKTOP_STORAGE_ROOT;
   if (testRoot !== undefined) {
     if (!p.isAbsolute(testRoot)) throw new Error('Desktop storage test root must be absolute');
     const normalizedTestRoot = p.resolve(testRoot);

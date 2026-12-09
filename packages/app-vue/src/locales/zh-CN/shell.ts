@@ -102,6 +102,8 @@ export default {
     quickTask: '快速任务',
   },
   panel: {
+    closeAllTabs: '关闭所有业务面板',
+    closeOtherTabs: '关闭其他所有业务面板',
     home: '今日概览',
     workflow: '工作流',
     closeWorkflow: '关闭工作流',

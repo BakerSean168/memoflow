@@ -110,6 +110,7 @@ async function resolveNightlyEligibility({
   now = new Date().toISOString(),
   runNumber,
   tagTime,
+  expectedSha = '',
   allowEarly = false,
 }) {
   if (!github?.rest || typeof github.paginate !== 'function') {
@@ -117,6 +118,9 @@ async function resolveNightlyEligibility({
   }
   const branch = data(await github.rest.repos.getBranch({ owner, repo, branch: 'main' }), 'main');
   const mainSha = assertSha(branch?.commit?.sha, 'main');
+  if (expectedSha && assertSha(expectedSha, 'validated main') !== mainSha) {
+    return { eligible: false, reason: 'validated_main_commit_changed', mainSha, ciRunId: null };
+  }
   const runs = ensureArray(
     await github.paginate(github.rest.actions.listWorkflowRuns, {
       owner,

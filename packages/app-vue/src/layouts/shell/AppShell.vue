@@ -1031,6 +1031,8 @@ onBeforeUnmount(() => {
               :focus-exit-collapses-panel="viewportFocusForced"
               @activate-tab="(id: string) => void sync.activateTab(id)"
               @close-tab="(id: string) => void sync.closeTab(id)"
+              @close-all-tabs="() => void sync.closeAllTabs()"
+              @close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
               @show-home="() => void sync.goHome()"
               @toggle-focus="handleToggleWorkspaceFocus"
               @collapse-panel="() => void sync.closePanel()"

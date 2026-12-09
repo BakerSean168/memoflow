@@ -13,8 +13,8 @@ import {
 
 test('resolves one machine-scoped host-dev env across worktrees', () => {
   assert.equal(
-    resolveHostDevEnvPath({}, '/home/example'),
-    '/home/example/.config/memoflow/host-dev.env',
+    resolveHostDevEnvPath({}, join(tmpdir(), 'example')),
+    join(tmpdir(), 'example', '.config', 'memoflow', 'host-dev.env'),
   );
 });
 
@@ -39,7 +39,7 @@ test('loads shared values without overriding explicit process values', () => {
   const result = loadHostDevEnv({ env, filePath });
 
   assert.equal(result.loaded, true);
-  assert.equal(result.insecurePermissions, false);
+  assert.equal(result.insecurePermissions, process.platform === 'win32' ? null : false);
   assert.equal(env.GITHUB_APP_ID, 'explicit-app-id');
   assert.equal(env.GITHUB_APP_SLUG, 'shared-slug');
   assert.equal(env.GITHUB_APP_PRIVATE_KEY, 'line-1\nline-2');

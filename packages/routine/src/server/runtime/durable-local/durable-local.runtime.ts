@@ -406,11 +406,63 @@ export function createDurableLocalRoutineRuntime(
     return due;
   };
 
+  /**
+   * Earliest future Routine deadline. Routine lanes used to wake only on the
+   * compensation interval, so an Elapsed reminder could appear up to one full
+   * interval late and a re-presentation slot could reset the renderer timer.
+   * Arm the exact deadline instead; the compensation timer stays as recovery.
+   */
+  const nextRoutineDueAt = (at: number): number | null => {
+    let next: number | null = null;
+    const consider = (candidate: number | null | undefined): void => {
+      if (candidate == null || !Number.isFinite(candidate) || candidate <= at) return;
+      if (next === null || candidate < next) next = candidate;
+    };
+    for (const registration of registrations.values()) {
+      if (!eligible(registration.gates, asInstant(at))) continue;
+      const lane = laneKey(registration.identityId, registration.routineId);
+      for (const entry of deferredOpenOccurrences.values()) {
+        if (entry.laneKey === lane && !emittedPresentationKeys.has(entry.occurrenceKey)) {
+          consider(entry.dueAt);
+        }
+      }
+      const open = openOccurrence(registration);
+      if (open) {
+        if (registration.trigger.type === 'Elapsed' && open.triggerKind === 'Elapsed') {
+          consider(
+            computeElapsedPresentationSlot({
+              becameDueAt: open.becameDueAt,
+              durationMs: registration.trigger.durationMs,
+              at,
+              temporaryOverride: registration.gates.temporaryOverride,
+            }).nextAt,
+          );
+        } else {
+          const snoozeUntil = registration.gates.temporaryOverride?.snoozeUntil;
+          if (snoozeUntil != null) consider(Number(snoozeUntil));
+        }
+        continue;
+      }
+      if (registration.trigger.type !== 'Elapsed') continue;
+      const plan = computeDurableElapsedNextOccurrence({
+        scheduleRevision: registration.scheduleRevision,
+        routineId: registration.routineId,
+        trigger: registration.trigger,
+        activatedAt: registration.activatedAt,
+        occurrences: elapsedSnapshot(registration),
+        temporaryOverride: registration.gates.temporaryOverride ?? null,
+      });
+      consider(plan ? Number(plan.runAt) : null);
+    }
+    return next;
+  };
+
   const run = (at: number): Promise<void> => {
     const work = async (): Promise<void> => {
       if (options.loadRegistrations)
         runtime.replaceRegistrations(await options.loadRegistrations());
-      for (const event of collectDue(at)) {
+      const due = collectDue(at);
+      for (const event of due) {
         try {
           await options.onOccurrenceDue(event);
           deferredOpenOccurrences.delete(event.occurrenceKey);
@@ -421,7 +473,13 @@ export function createDurableLocalRoutineRuntime(
           throw error;
         }
       }
-      let nextDeadline: number | null = null;
+      // A committed occurrence is not in the in-memory registration yet, so
+      // reload before deriving the next deadline; otherwise the just-fired
+      // occurrence hides its own retry slot until the compensation sweep.
+      if (due.length > 0 && options.loadRegistrations) {
+        runtime.replaceRegistrations(await options.loadRegistrations());
+      }
+      let nextDeadline = nextRoutineDueAt(at);
       for (const participant of participants) {
         const candidate = await participant.sweep(at);
         if (candidate !== null && (nextDeadline === null || candidate < nextDeadline)) {

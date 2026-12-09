@@ -361,6 +361,14 @@
                   <span class="truncate">{{ goalContextKeyResultName }}</span>
                 </Badge>
 
+                <span
+                  v-if="goalBindingIsLinkOnly"
+                  class="text-xs text-muted-foreground"
+                  data-testid="task-detail-goal-link-only"
+                  :title="t('task.krLinks.linkOnlyHint')"
+                  >{{ t('task.krLinks.linkOnlySummary') }}</span
+                >
+
                 <Popover
                   :open="activeProperty === 'goal'"
                   @update:open="setPropertyOpen('goal', $event)"
@@ -858,6 +866,10 @@ const goalContextText = computed(() => {
 const goalContextAvailable = computed(
   () => workspace.value?.goalContext?.availability === 'Available',
 );
+const goalBindingIsLinkOnly = computed(() => {
+  const binding = viewModel.value?.goalBinding;
+  return !!binding?.keyResultId && !TaskGoalProgressConfigurationSchema.parse(binding).progressRule;
+});
 const goalContextKeyResultName = computed(() => {
   const context = workspace.value?.goalContext;
   return context?.availability === 'Available' && context.keyResult

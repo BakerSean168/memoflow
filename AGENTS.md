@@ -18,6 +18,8 @@ MemoFlow is a Vue/Web + Electron/Desktop + Express/Mastra monorepo. Business own
 
 ## Develop and verify
 
+- Primary daily development runs natively on Windows at `D:\home\baker\projects\memoflow`, using Windows Node/pnpm and Electron native modules. See the Windows entrypoints in [Development](docs/operations/development.md). When an agent runs in WSL, invoke Windows PowerShell for Node/pnpm commands; never run Linux pnpm against the Windows `node_modules`. Keep WSL dependencies separate; preserve pending WSL work until explicitly transferred. Maintain one long-lived `main` line and use temporary PR branches for delivery.
+
 - Use `pnpm` and explicit Nx targets: `pnpm nx run <project>:<target>`. Web/API/Desktop start commands: [Development](docs/operations/development.md).
 - Iterate with the nearest relevant test (`pnpm exec vitest run <file>` or a package Nx target). Add a focused failing regression test for a logic or protocol bug; provide before/after evidence for visual-only changes.
 - Local WSL is a shared workstation: do not fan out independent Vitest or Nx processes. Keep local Vitest at at most two workers (one for heavy/integration checks), Nx parallelism at two, and run only one heavyweight check at a time across worktrees. For local heavy checks use the shared nonblocking lock `flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" <command>`; if another check owns the lock, do not start a competing check. When memory or I/O pressure is high, defer heavy verification rather than repeatedly retrying. CI retains its own concurrency policy.

@@ -4,6 +4,25 @@ import { describe, expect, it, vi } from 'vitest';
 import { normalizeCrudData } from './crud-normalization';
 
 describe('normalizeCrudData', () => {
+  it.each([0, 1, 2, 3])(
+    'canonicalizes a task schedule with %i JSON wrappers before cloud storage',
+    (depth) => {
+      const schedule = { kind: 'OneTime', date: '2026-12-06', timing: { kind: 'AllDay' } };
+      let uploaded: unknown = schedule;
+      for (let i = 0; i < depth; i++) uploaded = JSON.stringify(uploaded);
+      expect(normalizeCrudData('task_plans', { schedule: uploaded })).toEqual({ schedule });
+    },
+  );
+
+  it('rejects invalid task schedules rather than persisting another JSON string', () => {
+    expect(() =>
+      normalizeCrudData('task_plans', { schedule: JSON.stringify({ kind: 'invalid' }) }),
+    ).toThrow();
+    expect(normalizeCrudData('task_plans', { name: 'Rename only' })).toEqual({
+      name: 'Rename only',
+    });
+  });
+
   it('decodes PowerSync JSON text for Prisma scalar-list fields', () => {
     expect(normalizeCrudData('goals', { tags: '["work","focus"]' })).toEqual({
       tags: ['work', 'focus'],

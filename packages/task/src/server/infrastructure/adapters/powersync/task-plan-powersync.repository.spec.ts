@@ -70,6 +70,17 @@ function boundColumnParameters(sql: string, parameters: unknown[]) {
 }
 
 describe('PowerSync task plan goal binding', () => {
+  it('reads a sync-wrapped schedule and writes canonical JSON after completion', () => {
+    const row = createBoundRow();
+    const schedule = JSON.parse(row.schedule);
+    row.schedule = JSON.stringify(row.schedule);
+    row.status = 'Closed';
+    row.outcome = 'Succeeded';
+    const plan = PowerSyncTaskPlanMapper.toDomain(row);
+    expect(plan.toServerDTO().schedule).toEqual(schedule);
+    expect(JSON.parse(PowerSyncTaskPlanMapper.toPersistence(plan).schedule)).toEqual(schedule);
+  });
+
   it('round-trips every relational goal binding column through the mapper', () => {
     const persistence = PowerSyncTaskPlanMapper.toPersistence(
       PowerSyncTaskPlanMapper.toDomain(createBoundRow()),
