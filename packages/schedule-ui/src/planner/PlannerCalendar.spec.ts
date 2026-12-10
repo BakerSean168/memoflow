@@ -3,12 +3,13 @@ import type { EventDropInfo } from '@fullcalendar/vue3';
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultUserPreferenceProfile } from '@memoflow/setting-contracts';
-import { asInstant } from '@memoflow/time';
+import { asInstant, asYmd } from '@memoflow/time';
 import type {
   CalendarEventProjection,
   PlannerConflictProjection,
 } from '@memoflow/schedule-contracts';
 import PlannerCalendar from './PlannerCalendar.vue';
+import { scheduleUiHost } from '../schedule-ui-host';
 import { setProductTimePreferences } from '@schedule-ui-test-host/shared/utils/product-time';
 
 const scheduleProjection: Extract<CalendarEventProjection, { sourceType: 'schedule' }> = {
@@ -324,6 +325,59 @@ describe('PlannerCalendar production renderer (PLAN-4304)', () => {
     options.eventDrop?.({ ...info, revert: vi.fn() });
     await vi.waitFor(() => expect(wrapper.emitted('mutation')).toHaveLength(2));
     expect(route).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it('hands the all-day overflow to the host instead of FullCalendar’s clipped popover', async () => {
+    const allDayProjections = Array.from({ length: 5 }, (_, index) => ({
+      identityId: 'identity-1',
+      sourceType: 'task' as const,
+      sourceId: `task-occurrence-${index + 1}`,
+      title: `全天任务 ${index + 1}`,
+      start: asYmd('2026-08-27'),
+      end: null,
+      allDay: true as const,
+      occupancy: 'non-blocking' as const,
+      displayMetadata: { semantic: 'task-occurrence' as const },
+      editableCapabilities: { move: true, resize: false },
+      ownerCommandTarget: {
+        ownerType: 'task.occurrence' as const,
+        ownerId: `task-occurrence-${index + 1}`,
+      },
+      revision: 1,
+    }));
+
+    const wrapper = mount(PlannerCalendar, {
+      attachTo: document.body,
+      props: {
+        projections: allDayProjections,
+        ownerCommands: {
+          route: vi.fn(async () => ({
+            status: 'unsupported' as const,
+            message: 'unused',
+          })),
+        },
+        view: 'week',
+        locale: 'zh-CN',
+        initialDate: Date.parse('2026-08-27T12:00:00.000Z'),
+      },
+    });
+
+    const moreLink = await vi.waitFor(() => wrapper.get('.planner-more-link'));
+    expect(moreLink.text()).toContain('另外');
+    await moreLink.trigger('click');
+
+    // The host owns the overflow surface: no FullCalendar popover may paint
+    // over the visible rows or vanish on the next refresh.
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const emitted = wrapper.emitted('more-link-click');
+    expect(emitted).toHaveLength(1);
+    const [date] = emitted![0] as [Date];
+    expect(date).toBeInstanceOf(Date);
+    expect(String(scheduleUiHost.getProductTime().calendar.toYmd(date.getTime()))).toBe(
+      '2026-08-27',
+    );
+
     wrapper.unmount();
   });
 });

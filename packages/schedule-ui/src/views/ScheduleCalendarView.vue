@@ -103,6 +103,7 @@
         @range-change="handleVisibleRange"
         @event-click="handleProjectionClick"
         @day-click="handleDayClick"
+        @more-link-click="handleDayClick"
         @mutation="handlePlannerMutation"
         @select-range="handleSelectRange"
       />
