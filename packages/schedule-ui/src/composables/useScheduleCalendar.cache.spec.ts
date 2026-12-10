@@ -121,6 +121,49 @@ describe('useScheduleCalendar shared owner cache', () => {
     }
   });
 
+  it('keeps a wide window in the shared store after a narrower window fetch', async () => {
+    const runtime = createTestServerStateRuntime();
+    const pinia = createTestPinia();
+    const mondayEntry = { ...scheduleEntry(), id: 'schedule-monday', title: 'Monday schedule' };
+    const thursdayEntry = {
+      ...scheduleEntry(),
+      id: 'schedule-thursday',
+      title: 'Thursday schedule',
+      range: {
+        kind: 'Timed',
+        start: Date.UTC(2026, 9, 1, 10, 0),
+        end: Date.UTC(2026, 9, 1, 11, 0),
+      },
+    };
+    const service = {
+      getSchedulesByAccount: vi.fn().mockResolvedValue(ok([mondayEntry, thursdayEntry])),
+    };
+    const { wrapper, api } = mountSchedule(runtime, pinia, service);
+    const weekStart = Date.UTC(2026, 8, 28);
+    const weekEnd = Date.UTC(2026, 9, 5);
+    const thursdayStart = Date.UTC(2026, 9, 1);
+    const thursdayEnd = Date.UTC(2026, 9, 2);
+    try {
+      const week = await api.fetchCalendarEntries(weekStart, weekEnd);
+      expect(week.map((entry) => entry.id)).toEqual(['schedule-monday', 'schedule-thursday']);
+      expect(api.calendarEntries.value.map((entry) => entry.id)).toEqual([
+        'schedule-monday',
+        'schedule-thursday',
+      ]);
+      // The shell capsule's today-only read must not drop the week's facts.
+      const thursdayOnly = await api.fetchCalendarEntries(thursdayStart, thursdayEnd);
+      expect(thursdayOnly.map((entry) => entry.id)).toEqual(['schedule-thursday']);
+      expect(api.calendarEntries.value.map((entry) => entry.id)).toEqual([
+        'schedule-monday',
+        'schedule-thursday',
+      ]);
+      expect(service.getSchedulesByAccount).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+      runtime.dispose();
+    }
+  });
+
   it('reuses the fresh account schedule read after the consumer is unmounted and remounted', async () => {
     const runtime = createTestServerStateRuntime();
     const pinia = createTestPinia();

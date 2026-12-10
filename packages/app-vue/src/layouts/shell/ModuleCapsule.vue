@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
         >
           <span
             v-if="inlineBadge"
-            class="absolute top-0 right-1 z-20 text-[13px] font-black leading-none tabular-nums"
+            class="absolute top-0 right-[2px] z-20 min-w-[2ch] text-left text-[13px] font-black leading-none tabular-nums"
             :class="badge === 0 ? 'text-muted-foreground' : 'text-destructive'"
             :data-testid="`capsule-badge-${id}`"
             :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
           </span>
           <CapsuleCountBadge
             v-if="trailingBadge"
-            class="absolute top-0 right-1 z-20"
+            class="absolute top-0 right-[2px] z-20"
             :id="id"
             :label="label"
             :count="badge!"

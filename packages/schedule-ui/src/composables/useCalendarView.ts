@@ -65,6 +65,35 @@ export function toLocalDateKey(value: Date | number): string {
 }
 
 /**
+ * Whether a canonical Planner projection overlaps a view's own window.
+ *
+ * The shared owner stores hold the union of every fetched window, so each
+ * useCalendarView instance scopes its read model to the window it asked for:
+ * a week view never renders a neighbouring week's entries, and the shell
+ * capsule's today window neither wipes nor leaks into the week. Timed
+ * projections use `[start, end)` intersection; point markers (null end) count
+ * when they fall inside the window. All-day projections compare inclusive Ymd
+ * boundaries, mirroring overlapsPlannerWindow.
+ */
+function projectionOverlapsWindow(
+  projection: CalendarEventProjection,
+  windowStart: number,
+  windowEnd: number,
+): boolean {
+  if (!projection.allDay) {
+    const start = Number(projection.start);
+    const end = projection.end == null ? null : Number(projection.end);
+    if (end == null) return start >= windowStart && start < windowEnd;
+    return start < windowEnd && end > windowStart;
+  }
+  const time = scheduleUiHost.getProductTime();
+  const startKey = String(time.calendar.toYmd(windowStart));
+  const endKey = String(time.calendar.toYmd(Math.max(windowStart, windowEnd - 1)));
+  const projectionEnd = projection.end == null ? projection.start : projection.end;
+  return projection.start <= endKey && projectionEnd >= startKey;
+}
+
+/**
  * Schedule capsule compatibility alias. Source copy now comes from the same
  * Planner presentation authority used by Day/Week/Month/detail surfaces.
  */
@@ -402,7 +431,7 @@ export function useCalendarView() {
     const entriesRaw = schedule.calendarEntries.value;
     const instancesRaw = task.instances.value;
     const templatesRaw = task.templates.value;
-    return projectPlannerReadModel({
+    const projected = projectPlannerReadModel({
       calendarEntries: Array.isArray(entriesRaw) ? entriesRaw : [],
       taskOccurrences: Array.isArray(instancesRaw) ? instancesRaw : [],
       taskPlans: Array.isArray(templatesRaw) ? templatesRaw : [],
@@ -410,6 +439,15 @@ export function useCalendarView() {
       routineOccurrences: plannerRoutineOccurrences.value,
       time: plannerProductTimePort(),
     });
+    // The shared stores hold every fetched window's facts; this instance only
+    // renders its own window, so a narrow fetch elsewhere can neither wipe nor
+    // leak into this view. An unset window (before the first fetchForRange)
+    // keeps the unfiltered read model.
+    const start = windowStart.value;
+    const end = windowEnd.value;
+    if (start <= 0 || end <= start) return projected;
+    void scheduleUiHost.productTimeRevision.value;
+    return projected.filter((projection) => projectionOverlapsWindow(projection, start, end));
   });
 
   /** Pure cross-owner conflict read model. No owner projection stores conflict truth. */

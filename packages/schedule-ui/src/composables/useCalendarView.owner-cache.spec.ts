@@ -3,6 +3,8 @@ import { defineComponent, h, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
+import type { CalendarEntryClientDTO } from '@memoflow/schedule-contracts';
+import { asYmd } from '@memoflow/time';
 import { GOAL_SERVICE_KEY, ROUTINE_SERVICE_KEY } from '@schedule-ui-test-host/di/keys';
 import {
   createTestServerStateRuntime,
@@ -11,7 +13,7 @@ import {
   type ServerStateRuntime,
 } from '@schedule-ui-test-host/platform/server-state/index.ts';
 
-const calendarEntries = ref([]);
+const calendarEntries = ref<CalendarEntryClientDTO[]>([]);
 const taskInstances = ref([]);
 const taskTemplates = ref([]);
 const fetchCalendarEntries = vi.fn().mockResolvedValue(undefined);
@@ -325,6 +327,73 @@ describe('useCalendarView Planner owner cache', () => {
     expect(routineStartTimes(api)).toEqual([fresh]);
 
     wrapper.unmount();
+    runtime.dispose();
+  });
+
+  it('scopes each instance to its own window when the shared store holds the union', async () => {
+    const runtime = createTestServerStateRuntime();
+    const goalService = {
+      listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })),
+    };
+    const routineService = {
+      getUpcomingOccurrences: vi.fn().mockResolvedValue(ok({ occurrences: [] })),
+    };
+    const mondayEntry: CalendarEntryClientDTO = {
+      id: 'schedule-monday' as CalendarEntryClientDTO['id'],
+      identityId: 'identity-1' as CalendarEntryClientDTO['identityId'],
+      title: 'Monday schedule',
+      range: {
+        kind: 'Timed',
+        start: Date.UTC(2026, 8, 28, 10, 0),
+        end: Date.UTC(2026, 8, 28, 11, 0),
+      },
+      version: 1,
+      createdAt: Date.UTC(2026, 8, 1),
+      updatedAt: Date.UTC(2026, 8, 1),
+    };
+    const fridayEntry: CalendarEntryClientDTO = {
+      ...mondayEntry,
+      id: 'schedule-friday' as CalendarEntryClientDTO['id'],
+      title: 'Friday schedule',
+      range: { kind: 'AllDay', start: asYmd('2026-10-02'), end: null },
+    };
+    const nextMondayEntry: CalendarEntryClientDTO = {
+      ...mondayEntry,
+      id: 'schedule-next-monday' as CalendarEntryClientDTO['id'],
+      title: 'Next Monday schedule',
+      range: {
+        kind: 'Timed',
+        start: Date.UTC(2026, 9, 5, 10, 0),
+        end: Date.UTC(2026, 9, 5, 11, 0),
+      },
+    };
+    // The shared store already holds the union of fetched windows.
+    calendarEntries.value = [mondayEntry, fridayEntry, nextMondayEntry];
+    const weekStart = Date.UTC(2026, 8, 28);
+    const weekEnd = Date.UTC(2026, 9, 5);
+
+    const week = mountCalendar(runtime, goalService, routineService);
+    await week.api.fetchForRange(weekStart, weekEnd);
+    const weekScheduleIds = () =>
+      week.api.projections.value
+        .filter((projection) => projection.sourceType === 'schedule')
+        .map((projection) => projection.sourceId)
+        .sort();
+    expect(weekScheduleIds()).toEqual(['schedule-friday', 'schedule-monday']);
+
+    // The shell capsule's today-only read must not collapse the week view,
+    // and the capsule itself only sees today.
+    const capsule = mountCalendar(runtime, goalService, routineService);
+    await capsule.api.ensureTodayLoaded(Date.UTC(2026, 9, 2, 12, 0));
+    expect(
+      capsule.api.projections.value
+        .filter((projection) => projection.sourceType === 'schedule')
+        .map((projection) => projection.sourceId),
+    ).toEqual(['schedule-friday']);
+    expect(weekScheduleIds()).toEqual(['schedule-friday', 'schedule-monday']);
+
+    week.wrapper.unmount();
+    capsule.wrapper.unmount();
     runtime.dispose();
   });
 });

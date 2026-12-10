@@ -314,4 +314,45 @@ describe('useTaskOccurrences template projection refresh', () => {
       includeOverdueOpen: true,
     });
   });
+
+  it('keeps occurrences from a wider range after a narrower range fetch', async () => {
+    const { composable, service } = mountComposable();
+    const store = useTaskStore();
+    const weekInstance = instance('Pending', {
+      id: 'instance-week' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-28',
+      scheduleSnapshot: {
+        date: '2026-09-28' as TaskOccurrenceClientDTO['scheduleSnapshot']['date'],
+        timing: { kind: 'AllDay' },
+      },
+    });
+    const todayInstance = instance('Pending', {
+      id: 'instance-today' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-10-01',
+      scheduleSnapshot: {
+        date: '2026-10-01' as TaskOccurrenceClientDTO['scheduleSnapshot']['date'],
+        timing: { kind: 'AllDay' },
+      },
+    });
+    service.listOccurrencesByDateRange.mockImplementation((start: number) =>
+      start === Date.UTC(2026, 8, 28)
+        ? Promise.resolve(ok([weekInstance]))
+        : Promise.resolve(ok([todayInstance])),
+    );
+    const weekStart = Date.UTC(2026, 8, 28);
+    const weekEnd = Date.UTC(2026, 9, 5);
+    const todayStart = Date.UTC(2026, 9, 1);
+    const todayEnd = Date.UTC(2026, 9, 2);
+
+    const week = await composable.fetchInstancesByDateRange(weekStart, weekEnd);
+    expect(week.map((item) => item.id)).toEqual(['instance-week']);
+    const today = await composable.fetchInstancesByDateRange(todayStart, todayEnd);
+    expect(today.map((item) => item.id)).toEqual(['instance-today']);
+    // The pre-seeded instance-a stays too: the store is the union of fetched ranges.
+    expect(store.instances.map((item) => String(item.id)).sort()).toEqual([
+      'instance-a',
+      'instance-today',
+      'instance-week',
+    ]);
+  });
 });

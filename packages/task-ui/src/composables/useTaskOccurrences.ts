@@ -16,6 +16,22 @@ import { taskUiHost } from '../task-ui-host';
 
 type TaskOccurrenceDTO = ReturnType<typeof useTaskStore>['instances'][number];
 
+/**
+ * Union of two occurrence lists by id; the incoming copy wins on conflict.
+ * The task store is shared by every Planner consumer, so a narrow range fetch
+ * (e.g. the shell capsule's today-only read) merges into the facts a wide view
+ * already loaded instead of replacing them. Each consumer filters the shared
+ * store to its own window; see useCalendarView.
+ */
+function mergeInstancesById(
+  current: TaskOccurrenceDTO[],
+  incoming: TaskOccurrenceDTO[],
+): TaskOccurrenceDTO[] {
+  const byId = new Map(current.map((item) => [String(item.id), item]));
+  for (const item of incoming) byId.set(String(item.id), item);
+  return [...byId.values()];
+}
+
 export function useTaskOccurrences() {
   const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
   const desktopApi = inject(taskUiHost.DESKTOP_AUTH_API_KEY, undefined);
@@ -111,7 +127,7 @@ export function useTaskOccurrences() {
       includeOverdueOpen,
     );
     const cachedInstances = runtime.queryClient.getQueryData<TaskOccurrenceDTO[]>(queryKey);
-    if (cachedInstances) store.setInstances(cachedInstances);
+    if (cachedInstances) store.setInstances(mergeInstancesById(store.instances, cachedInstances));
     store.setLoading(cachedInstances === undefined);
     store.setError(null);
     try {
@@ -132,7 +148,7 @@ export function useTaskOccurrences() {
         },
       });
       if (identityScope !== resolveIdentityScope()) return [];
-      store.setInstances(instances);
+      store.setInstances(mergeInstancesById(store.instances, instances));
       return instances;
     } catch (error) {
       if (identityScope === resolveIdentityScope())

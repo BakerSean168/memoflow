@@ -47,15 +47,20 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
     const queryKey = scheduleUiHost.scheduleCalendarQueryKeys.entries(identityScope);
     const cachedEntries = runtime.queryClient.getQueryData<CalendarEntryClientDTO[]>(queryKey);
     if (cachedEntries) {
-      store.setCalendarEntries(
-        cachedEntries.filter((entry) => overlapsPlannerWindow(entry, startTime, endTime)),
-      );
+      // The shared store mirrors the full owner facts, not the requested window:
+      // a narrow fetch (e.g. the shell capsule's today-only read) must never drop
+      // the facts a wide view (e.g. the Planner week) already loaded. Each
+      // useCalendarView instance filters the shared store to its own window.
+      store.setCalendarEntries(cachedEntries);
     }
     store.setLoading(cachedEntries === undefined);
     store.setError(null);
     try {
       // P4-2301A: cache the owner facts before applying the current Planner-window projection.
       // The cache survives shell Popover unmounts and prevents hover-driven duplicate I/O.
+      // The store keeps the full owner list; the window projection is applied only to
+      // this call's return value, and each useCalendarView instance filters the
+      // shared store to its own window when deriving projections.
       const allEntries = await runtime.queryClient.fetchQuery<CalendarEntryClientDTO[]>({
         queryKey,
         staleTime: options.force ? 0 : scheduleUiHost.SCHEDULE_CALENDAR_STALE_TIME_MS,
@@ -70,7 +75,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
       const entries = allEntries.filter((entry) =>
         overlapsPlannerWindow(entry, startTime, endTime),
       );
-      store.setCalendarEntries(entries);
+      store.setCalendarEntries(allEntries);
       return entries;
     } catch (error) {
       if (identityScope === resolveIdentityScope())
