@@ -10,6 +10,10 @@ import { useI18n } from 'vue-i18n';
  * reuses the existing semantic text tokens:
  *   1–3 success (green) · 4–6 primary (amber) · 7–9 warning (orange) · ≥10 destructive (red).
  * Zero counts use the neutral muted token.
+ * The badge keeps a fixed two-digit width (`min-w-[2ch]`) with left-aligned
+ * digits, so a one-digit count shares the left edge of a two-digit count
+ * instead of drifting toward the next capsule; `99+` grows leftward because
+ * the badge is right-anchored.
  * Each token is darker in light mode and lighter in dark mode, so the same
  * hue stays readable against either background.
  */
@@ -34,7 +38,7 @@ const display = computed(() => (props.count > 99 ? '99+' : String(props.count)))
 
 <template>
   <span
-    class="text-[13px] font-black leading-none tabular-nums"
+    class="min-w-[2ch] text-left text-[13px] font-black leading-none tabular-nums"
     :class="tierClass"
     :data-testid="`capsule-badge-${id}`"
     role="img"
