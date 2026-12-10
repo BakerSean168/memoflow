@@ -405,12 +405,13 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     }
   });
 
-  it('shows full attention count even when all visible reminders are read', async () => {
+  it('keeps the header to a bare title even when all visible reminders are read', async () => {
     notificationsRef.value = [createNotification({ isRead: true, needsAttention: true })];
     attentionCountRef.value = 25;
     const wrapper = mountPreview();
-    expect(wrapper.get('[data-testid="notification-capsule-attention-count"]').text()).toBe(
-      '待处理 25',
+    expect(wrapper.text()).toContain('Notification Center');
+    expect(wrapper.find('[data-testid="notification-capsule-attention-count"]').exists()).toBe(
+      false,
     );
     expect(wrapper.find('[data-testid="notification-capsule-mark-all-read"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-testid^="notification-capsule-item-"]')).toHaveLength(1);
