@@ -4,16 +4,7 @@
     data-testid="notification-capsule-preview"
     data-capsule-workspace="notification"
   >
-    <CapsulePreviewHeader
-      :title="t('notification.drawer.title')"
-      :subtitle="identityInfo ? undefined : '最近待处理通知'"
-    >
-      <template #summary>
-        <span data-testid="notification-capsule-attention-count">
-          待处理 {{ !identityInfo && attentionQuery.isSuccess.value ? attentionCount : '—' }}
-        </span>
-      </template>
-    </CapsulePreviewHeader>
+    <CapsulePreviewHeader :title="t('notification.drawer.title')" />
 
     <CapsulePreviewState v-if="identityInfo" kind="info">{{ identityInfo }}</CapsulePreviewState>
     <template v-else>
@@ -116,7 +107,7 @@ const { notifications, isLoading, isFetching, isError, refetch, query } = useNot
   filter: 'attention',
   archiveState: 'active',
 });
-const { attentionCount, query: attentionQuery } = useNotificationAttentionQuery();
+const { query: attentionQuery } = useNotificationAttentionQuery();
 const { markAsRead, executeAction } = useNotificationMutations();
 
 const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();

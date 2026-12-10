@@ -158,19 +158,19 @@ describe('AppShell panorama host', () => {
 
     const goal = document.querySelector<HTMLElement>('[data-testid="capsule-badge-goal"]')!;
     expect(goal.textContent?.trim()).toBe('7');
-    expect(goal.className).toContain('bg-warning');
+    expect(goal.className).toContain('text-warning');
 
     const task = document.querySelector<HTMLElement>('[data-testid="capsule-badge-task"]')!;
     expect(Number(task.textContent?.trim())).toBeGreaterThanOrEqual(2);
-    expect(task.className).toContain('bg-success');
+    expect(task.className).toContain('text-success');
 
     const routine = document.querySelector<HTMLElement>('[data-testid="capsule-badge-routine"]')!;
     expect(routine.textContent?.trim()).toBe('1');
-    expect(routine.className).toContain('bg-success');
+    expect(routine.className).toContain('text-success');
 
     const note = document.querySelector<HTMLElement>('[data-testid="capsule-badge-note"]')!;
     expect(note.textContent?.trim()).toBe('5');
-    expect(note.className).toContain('bg-primary');
+    expect(note.className).toContain('text-primary');
 
     expect(document.querySelector('[data-testid="capsule-badge-schedule"]')).toBeTruthy();
   });

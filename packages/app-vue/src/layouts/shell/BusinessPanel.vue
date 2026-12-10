@@ -199,7 +199,10 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
     :data-tab-density="tabDensity"
   >
     <!-- Shell chrome / Tab strip -->
-    <ContextMenu>
+    <!-- Same Reka hideOthers blackout as the account menu: a modal menu stamps
+         aria-hidden="true" onto the rest of the shell, blanking the page.
+         Render the tab menu non-modal (fix/account-menu-blackout). -->
+    <ContextMenu :modal="false">
       <ContextMenuTrigger as-child>
         <div
           @contextmenu.capture="handleTabContextMenu"
