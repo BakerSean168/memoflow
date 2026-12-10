@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, promises as fs } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import { createClient, type Client } from '@libsql/client';
+import { ContextSqlite } from './context-sqlite';
 import { chunkMarkdown } from '../application/chunker';
 import { ContextServiceError } from '../application/platform-context-service';
 import type {
@@ -29,58 +29,78 @@ const metadataSchema = z
   .strict();
 const valid = (s: string) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(s) && s !== '..';
 export class MarkdownContextService implements PlatformContextService {
-  private db: Client;
-  private lockDb!: Client;
-  private ready: Promise<void>;
+  private db!: ContextSqlite;
+  private lockDb!: ContextSqlite;
+  private readonly ready: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
+  private closing?: Promise<void>;
+
   constructor(
     private root: string,
     indexUrl: string,
   ) {
     this.root = resolve(root);
-    // libsql opens local files synchronously; fresh Profile roots must exist first.
     mkdirSync(this.root, { recursive: true });
-    this.db = createClient({ url: indexUrl });
-    this.ready = this.initialize();
+    this.ready = this.initialize(new URL(indexUrl));
+    // Keep the rejection for callers, without an unhandled rejection when a
+    // Profile closes before its first operation.
+    void this.ready.catch(() => undefined);
   }
-  private async initialize() {
-    for (let path = this.root; ; path = dirname(path)) {
-      if ((await fs.lstat(path)).isSymbolicLink()) throw new ContextServiceError('INVALID_PATH');
-      if (dirname(path) === path) break;
+
+  private async initialize(indexUrl: URL) {
+    try {
+      for (let path = this.root; ; path = dirname(path)) {
+        if ((await fs.lstat(path)).isSymbolicLink()) throw new ContextServiceError('INVALID_PATH');
+        if (dirname(path) === path) break;
+      }
+      this.lockDb = new ContextSqlite(join(this.root, '.context-lock.db'));
+      this.db = new ContextSqlite(indexUrl);
+      await this.lockDb.withWriterLock(async () => {
+        this.lockDb.exec('CREATE TABLE IF NOT EXISTS writer_lock (id INTEGER PRIMARY KEY)');
+        this.db.exec(`CREATE TABLE IF NOT EXISTS ai_context_datasets (id TEXT PRIMARY KEY);
+          CREATE TABLE IF NOT EXISTS ai_context_documents (path TEXT PRIMARY KEY, dataset TEXT, object_type TEXT, layer TEXT, revision TEXT);
+          CREATE TABLE IF NOT EXISTS ai_context_chunks (path TEXT, ordinal INTEGER, content TEXT, payload TEXT, PRIMARY KEY(path, ordinal));`);
+        // Markdown is authoritative. Rebuild under the same cross-process lock
+        // as mutations so another writer cannot interleave its index update.
+        await this.rebuild();
+      });
+    } catch (error) {
+      this.release();
+      throw error;
     }
-    this.lockDb = createClient({ url: 'file:' + join(this.root, '.context-lock.db') });
-    await this.lockDb.execute('CREATE TABLE IF NOT EXISTS writer_lock (id INTEGER PRIMARY KEY)');
-    await this.db
-      .executeMultiple(`CREATE TABLE IF NOT EXISTS ai_context_datasets (id TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS ai_context_documents (path TEXT PRIMARY KEY, dataset TEXT, object_type TEXT, layer TEXT, revision TEXT);
-      CREATE TABLE IF NOT EXISTS ai_context_chunks (path TEXT, ordinal INTEGER, content TEXT, payload TEXT, PRIMARY KEY(path, ordinal));`);
-    // The index is disposable, so reconcile it with Markdown on every start.
-    await this.rebuild();
   }
-  close() {
-    this.db.close();
-    this.lockDb?.close();
+
+  private release(): void {
+    try {
+      this.db?.close();
+    } finally {
+      this.lockDb?.close();
+    }
   }
-  private serial<T>(fn: () => Promise<T>): Promise<T> {
+
+  /** Stop admitting new operations, drain accepted work, then release both files.
+   * All owners await this same idempotent promise on Profile teardown.
+   */
+  close(): Promise<void> {
+    return (this.closing ??= (async () => {
+      await this.ready.catch(() => undefined);
+      await this.queue;
+      this.release();
+    })());
+  }
+
+  private run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.closing) return Promise.reject(new Error('CONTEXT_CLOSED'));
     const next = this.queue.then(async () => {
       await this.ready;
-      let transaction;
-      try {
-        transaction = await this.lockDb.transaction('write');
-      } catch (error) {
-        if (String(error).includes('SQLITE_BUSY')) throw new ContextServiceError('CONFLICT');
-        throw error;
-      }
-      try {
-        const result = await fn();
-        await transaction.commit();
-        return result;
-      } finally {
-        transaction.close();
-      }
+      return fn();
     });
-    this.queue = next.catch(() => {});
+    this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    return this.run(() => this.lockDb.withWriterLock(fn));
   }
   private async safe(path: string) {
     if (!/^[^/]+\/(daily|digest)\/[^/]+\.md$/.test(path) || path.split('/').some((p) => !valid(p)))
@@ -129,9 +149,8 @@ export class MarkdownContextService implements PlatformContextService {
       throw e;
     }
   }
-  async get(path: string) {
-    await this.ready;
-    return (await this.read(path))?.d ?? null;
+  get(path: string) {
+    return this.run(async () => (await this.read(path))?.d ?? null);
   }
   private async files(dir = this.root, prefix = ''): Promise<string[]> {
     const result: string[] = [];
@@ -161,24 +180,21 @@ export class MarkdownContextService implements PlatformContextService {
     );
     return statements;
   }
-  private async indexDocument(path: string, d: ContextDocument, source: string) {
-    await this.db.batch(this.indexStatements(path, d, source), 'write');
+  private indexDocument(path: string, d: ContextDocument, source: string) {
+    this.db.batch(this.indexStatements(path, d, source));
   }
-  private async removeDocument(path: string, datasetId: string) {
-    const remaining = await this.db.execute({
+  private removeDocument(path: string, datasetId: string) {
+    const remaining = this.db.select({
       sql: 'SELECT 1 FROM ai_context_documents WHERE dataset = ? AND path <> ? LIMIT 1',
       args: [datasetId, path],
     });
-    await this.db.batch(
-      [
-        { sql: 'DELETE FROM ai_context_chunks WHERE path = ?', args: [path] },
-        { sql: 'DELETE FROM ai_context_documents WHERE path = ?', args: [path] },
-        ...(remaining.rows.length
-          ? []
-          : [{ sql: 'DELETE FROM ai_context_datasets WHERE id = ?', args: [datasetId] }]),
-      ],
-      'write',
-    );
+    this.db.batch([
+      { sql: 'DELETE FROM ai_context_chunks WHERE path = ?', args: [path] },
+      { sql: 'DELETE FROM ai_context_documents WHERE path = ?', args: [path] },
+      ...(remaining.length
+        ? []
+        : [{ sql: 'DELETE FROM ai_context_datasets WHERE id = ?', args: [datasetId] }]),
+    ]);
   }
   private async rebuild() {
     const statements: { sql: string; args: (string | number)[] }[] = [
@@ -190,74 +206,80 @@ export class MarkdownContextService implements PlatformContextService {
       const item = await this.read(path);
       if (item) statements.push(...this.indexStatements(path, item.d, item.source));
     }
-    await this.db.batch(statements, 'write');
+    this.db.batch(statements);
   }
-  async rebuildIndex() {
-    await this.ready;
+  rebuildIndex() {
     return this.serial(() => this.rebuild());
   }
-  async write(input: ContextWrite) {
-    await this.ready;
+  write(input: ContextWrite) {
+    return this.serial(() => this.writeDocument(input));
+  }
+  private async writeDocument(input: ContextWrite) {
+    metadataSchema
+      .extend({ content: z.string() })
+      .parse({ ...input.document, revision: 'pending' });
+    const path = this.path(input.document),
+      file = await this.safe(path);
+    const old = await this.read(path);
+    if ((old?.d.revision ?? null) !== input.expectedRevision)
+      throw new ContextServiceError('CONFLICT');
+    if (
+      input.expectedMtime !== undefined &&
+      (!old || (await fs.stat(file)).mtimeMs !== input.expectedMtime)
+    )
+      throw new ContextServiceError('CONFLICT');
+    const source = this.encode({
+      ...input.document,
+      revision: hash(JSON.stringify(input.document)),
+    });
+    await fs.mkdir(dirname(file), { recursive: true });
+    const temp = file + '.' + randomUUID() + '.tmp';
+    try {
+      await fs.writeFile(temp, source, { flag: 'wx' });
+      await fs.rename(temp, file);
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
+    const saved = (await this.read(path))!;
+    this.indexDocument(path, saved.d, saved.source);
+    return saved.d;
+  }
+  edit(path: string, chunk: ContextChunk, content: string) {
     return this.serial(async () => {
-      metadataSchema
-        .extend({ content: z.string() })
-        .parse({ ...input.document, revision: 'pending' });
-      const path = this.path(input.document),
-        file = await this.safe(path);
-      const old = await this.read(path);
-      if ((old?.d.revision ?? null) !== input.expectedRevision)
+      const item = await this.read(path);
+      if (!item || chunk.path !== path || item.d.revision !== chunk.revision)
         throw new ContextServiceError('CONFLICT');
-      if (
-        input.expectedMtime !== undefined &&
-        (!old || (await fs.stat(file)).mtimeMs !== input.expectedMtime)
-      )
-        throw new ContextServiceError('CONFLICT');
-      const source = this.encode({
-        ...input.document,
-        revision: hash(JSON.stringify(input.document)),
+      const actual = chunkMarkdown(path, item.source, item.d.revision).find(
+        (c) =>
+          c.lineStart === chunk.lineStart &&
+          c.lineEnd === chunk.lineEnd &&
+          c.content === chunk.content,
+      );
+      if (!actual) throw new ContextServiceError('CONFLICT');
+      const lines = item.source.split('\n');
+      lines.splice(chunk.lineStart - 1, chunk.lineEnd - chunk.lineStart + 1, content);
+      const body = lines.join('\n').replace(/^---\n[^\n]+\n---\n/, '');
+      return this.writeDocument({
+        document: { ...item.d, content: body },
+        expectedRevision: chunk.revision,
       });
-      await fs.mkdir(dirname(file), { recursive: true });
-      const temp = file + '.' + randomUUID() + '.tmp';
-      try {
-        await fs.writeFile(temp, source, { flag: 'wx' });
-        await fs.rename(temp, file);
-      } finally {
-        await fs.rm(temp, { force: true });
-      }
-      const saved = (await this.read(path))!;
-      await this.indexDocument(path, saved.d, saved.source);
-      return saved.d;
     });
   }
-  async edit(path: string, chunk: ContextChunk, content: string) {
-    await this.ready;
-    const item = await this.read(path);
-    if (!item || chunk.path !== path || item.d.revision !== chunk.revision)
-      throw new ContextServiceError('CONFLICT');
-    const actual = chunkMarkdown(path, item.source, item.d.revision).find(
-      (c) =>
-        c.lineStart === chunk.lineStart &&
-        c.lineEnd === chunk.lineEnd &&
-        c.content === chunk.content,
-    );
-    if (!actual) throw new ContextServiceError('CONFLICT');
-    const lines = item.source.split('\n');
-    lines.splice(chunk.lineStart - 1, chunk.lineEnd - chunk.lineStart + 1, content);
-    const body = lines.join('\n').replace(/^---\n[^\n]+\n---\n/, '');
-    return this.write({ document: { ...item.d, content: body }, expectedRevision: chunk.revision });
-  }
-  async delete(path: string, expectedRevision: string) {
-    await this.ready;
+  delete(path: string, expectedRevision: string) {
     return this.serial(async () => {
       const item = await this.read(path);
       if (item?.d.revision !== expectedRevision) throw new ContextServiceError('CONFLICT');
       await fs.unlink(await this.safe(path));
-      await this.removeDocument(path, item.d.datasetId);
+      this.removeDocument(path, item.d.datasetId);
     });
   }
-  async list(filter: ContextFilter) {
-    await this.ready;
-    const docs = await Promise.all((await this.files()).map((p) => this.get(p)));
+  list(filter: ContextFilter) {
+    return this.run(() => this.listDocuments(filter));
+  }
+  private async listDocuments(filter: ContextFilter) {
+    const docs = await Promise.all(
+      (await this.files()).map(async (p) => (await this.read(p))?.d ?? null),
+    );
     return docs.filter(
       (d): d is ContextDocument =>
         !!d &&
@@ -266,80 +288,83 @@ export class MarkdownContextService implements PlatformContextService {
         (!filter.layer || d.layer === filter.layer),
     );
   }
-  async search(query: string, filter: ContextFilter, limit = 20): Promise<ContextSearchHit[]> {
-    await this.ready;
-    const rows = await this.db.execute({
-      sql: `SELECT c.payload FROM ai_context_chunks c JOIN ai_context_documents d ON c.path=d.path WHERE d.dataset=? AND (? IS NULL OR d.object_type=?) AND (? IS NULL OR d.layer=?) ORDER BY c.path,c.ordinal`,
-      args: [
-        filter.datasetId,
-        filter.objectType ?? null,
-        filter.objectType ?? null,
-        filter.layer ?? null,
-        filter.layer ?? null,
-      ],
-    });
-    const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    const chunks = rows.rows.map((row) => JSON.parse(String(row.payload)) as ContextChunk);
-    const averageLength =
-      chunks.reduce((sum, chunk) => sum + chunk.content.length, 0) / Math.max(chunks.length, 1);
-    const frequency = (content: string, term: string) =>
-      content.toLocaleLowerCase().split(term).length - 1;
-    const documentFrequency = terms.map(
-      (term) => chunks.filter((chunk) => frequency(chunk.content, term) > 0).length,
-    );
-    // BM25 with source-character length normalization preserves Chinese substring terms.
-    const ranked = chunks
-      .map((chunk) => ({
-        chunk,
-        score: terms.reduce((score, term, index) => {
-          const tf = frequency(chunk.content, term);
-          const df = documentFrequency[index];
-          const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
-          return (
-            score +
-            (idf * tf * 2.2) /
-              (tf + 1.2 * (0.25 + (0.75 * chunk.content.length) / Math.max(averageLength, 1)))
-          );
-        }, 0),
-      }))
-      .filter((item) => !terms.length || item.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, Math.max(0, Math.min(limit, 100)))
-      .map((item) => item.chunk);
-    // Markdown frontmatter is authoritative, so project provenance from it
-    // rather than from the narrower disposable index columns. Reading only the
-    // distinct hit paths keeps this bounded by `limit`.
-    const provenance = new Map<string, ContextDocument>();
-    for (const chunk of ranked) {
-      if (provenance.has(chunk.path)) continue;
-      const item = await this.read(chunk.path);
-      if (item) provenance.set(chunk.path, item.d);
-    }
-    return ranked.flatMap((chunk) => {
-      const document = provenance.get(chunk.path);
-      if (!document) return [];
-      return [
-        {
-          ...chunk,
-          datasetId: document.datasetId,
-          objectType: document.objectType,
-          objectId: document.objectId,
-          layer: document.layer,
-          status: document.status,
-          sourceRef: document.sourceRef,
-          observedAt: document.observedAt,
-        },
-      ];
+  search(query: string, filter: ContextFilter, limit = 20): Promise<ContextSearchHit[]> {
+    return this.run(async () => {
+      const rows = this.db.select({
+        sql: `SELECT c.payload FROM ai_context_chunks c JOIN ai_context_documents d ON c.path=d.path WHERE d.dataset=? AND (? IS NULL OR d.object_type=?) AND (? IS NULL OR d.layer=?) ORDER BY c.path,c.ordinal`,
+        args: [
+          filter.datasetId,
+          filter.objectType ?? null,
+          filter.objectType ?? null,
+          filter.layer ?? null,
+          filter.layer ?? null,
+        ],
+      });
+      const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+      const chunks = rows.map((row) => JSON.parse(String(row.payload)) as ContextChunk);
+      const averageLength =
+        chunks.reduce((sum, chunk) => sum + chunk.content.length, 0) / Math.max(chunks.length, 1);
+      const frequency = (content: string, term: string) =>
+        content.toLocaleLowerCase().split(term).length - 1;
+      const documentFrequency = terms.map(
+        (term) => chunks.filter((chunk) => frequency(chunk.content, term) > 0).length,
+      );
+      // BM25 with source-character length normalization preserves Chinese substring terms.
+      const ranked = chunks
+        .map((chunk) => ({
+          chunk,
+          score: terms.reduce((score, term, index) => {
+            const tf = frequency(chunk.content, term);
+            const df = documentFrequency[index];
+            const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
+            return (
+              score +
+              (idf * tf * 2.2) /
+                (tf + 1.2 * (0.25 + (0.75 * chunk.content.length) / Math.max(averageLength, 1)))
+            );
+          }, 0),
+        }))
+        .filter((item) => !terms.length || item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, Math.max(0, Math.min(limit, 100)))
+        .map((item) => item.chunk);
+      // Markdown frontmatter is authoritative, so project provenance from it
+      // rather than from the narrower disposable index columns. Reading only the
+      // distinct hit paths keeps this bounded by `limit`.
+      const provenance = new Map<string, ContextDocument>();
+      for (const chunk of ranked) {
+        if (provenance.has(chunk.path)) continue;
+        const item = await this.read(chunk.path);
+        if (item) provenance.set(chunk.path, item.d);
+      }
+      return ranked.flatMap((chunk) => {
+        const document = provenance.get(chunk.path);
+        if (!document) return [];
+        return [
+          {
+            ...chunk,
+            datasetId: document.datasetId,
+            objectType: document.objectType,
+            objectId: document.objectId,
+            layer: document.layer,
+            status: document.status,
+            sourceRef: document.sourceRef,
+            observedAt: document.observedAt,
+          },
+        ];
+      });
     });
   }
 
-  async stat(filter: ContextFilter) {
-    const docs = await this.list(filter);
-    let chunks = 0;
-    for (const document of docs) {
-      const item = await this.read(this.path(document));
-      if (item) chunks += chunkMarkdown(this.path(document), item.source, item.d.revision).length;
-    }
-    return { documents: docs.length, chunks };
+  stat(filter: ContextFilter) {
+    return this.run(async () => {
+      const docs = await this.listDocuments(filter);
+      let chunks = 0;
+      for (const document of docs) {
+        const item = await this.read(this.path(document));
+        if (item) chunks += chunkMarkdown(this.path(document), item.source, item.d.revision).length;
+      }
+      return { documents: docs.length, chunks };
+    });
   }
 }

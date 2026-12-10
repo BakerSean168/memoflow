@@ -2872,12 +2872,12 @@
       "decision": "retain",
       "behavior": "Shell 业务路由、Focus 协商与批量关闭时 URL/Tab 一致、dirty 取消和受控会话保护",
       "assertionEvidence": ["moduleForPath('/goals')", "closeAllTabs"],
-      "reason": "使用真实 Vue Router 的 MemoryHistory 和 Mount Host，层级定位 Component/Hook；浏览器 URL History/Popstate 仍待专用 E2E。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。 新增批量关闭使用真实 MemoryHistory 和 Mount Host 验证，保留 component/behavior 定位。",
+      "reason": "使用真实 Vue Router 的 MemoryHistory 和 Mount Host，层级定位 Component/Hook；浏览器 URL History/Popstate 仍待专用 E2E。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。 新增批量关闭和插件标签页打开、复用、清理旧标签及关闭，均使用真实 MemoryHistory 和 Mount Host 验证，保留 component/behavior 定位。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "b9a70774eb6c9db5a1300d99a0b10b9a72c23196a939c3b41984e207624b6654"
+      "sourceSha256": "4092dc1ebf77c77aacf78b9aef838232181268d496dc62a40936ee1c3b128bd7"
     },
     {
       "path": "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",

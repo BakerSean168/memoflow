@@ -474,7 +474,7 @@ describe('context capability owner-write boundary', () => {
         content: expect.stringContaining('哑铃'),
       });
     } finally {
-      service.close();
+      await service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
@@ -513,7 +513,7 @@ describe('context capability owner-write boundary', () => {
         code: 'INVALID_INPUT',
       });
     } finally {
-      service.close();
+      await service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
@@ -544,7 +544,7 @@ describe('context capability owner-write boundary', () => {
       const second = await write({ ...writeInput, revision: first.revision, summary: '# Updated' });
       expect(second.revision).not.toBe(first.revision);
     } finally {
-      service.close();
+      await service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
@@ -596,7 +596,7 @@ describe('context capability owner-write boundary', () => {
         code: 'NOT_AUTHORIZED',
       });
     } finally {
-      service.close();
+      await service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });
@@ -633,7 +633,7 @@ describe('context capability owner-write boundary', () => {
         composed.createCapabilityProxy(writer).require('memoflow.context.write:own'),
       ).toThrow(expect.objectContaining({ code: 'NOT_AUTHORIZED' }));
     } finally {
-      service.close();
+      await service.close();
       await fs.rm(root, { recursive: true, force: true });
     }
   });

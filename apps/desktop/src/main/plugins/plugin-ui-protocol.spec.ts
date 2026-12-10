@@ -709,9 +709,8 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
         },
       });
     } finally {
-      service.close();
-      // Windows may retain a native libsql file handle briefly after close.
-      await fs.rm(contextRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await service.close();
+      await fs.rm(contextRoot, { recursive: true, force: true });
     }
   });
 

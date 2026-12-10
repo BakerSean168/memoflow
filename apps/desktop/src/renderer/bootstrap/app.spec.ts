@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => {
     setCurrentAccount: vi.fn(),
     reset: vi.fn(),
   };
-  const bridge = { invoke: vi.fn() };
+  const bridge = { invoke: vi.fn(), on: vi.fn(), off: vi.fn() };
   const notificationHook = {
     start: vi.fn(),
   };
@@ -261,6 +261,7 @@ describe('desktop bootstrapMainApp', () => {
       mocks.app.mount.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
     );
     expect(mocks.createAppRouter).toHaveBeenCalledTimes(1);
+    expect(mocks.bridge.on).toHaveBeenCalledWith('plugin:management:changed', expect.any(Function));
     expect(mocks.initElectronFeatures).toHaveBeenCalledWith(mocks.app);
     expect(mocks.app.mount).toHaveBeenCalledWith('#app');
     expect(mocks.registerSystemNotice).toHaveBeenCalledWith(
