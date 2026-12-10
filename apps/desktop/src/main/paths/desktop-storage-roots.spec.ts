@@ -2,6 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { resolveDesktopStorageRoots, type DesktopRuntimeChannel } from './desktop-storage-roots';
 
 describe('desktop storage roots', () => {
+  it('keeps developer daily data together and lets test isolation take precedence', () => {
+    const input = {
+      platform: 'win32' as const,
+      channel: 'production' as const,
+      home: 'C:/Users/me',
+    };
+    const roots = resolveDesktopStorageRoots({
+      ...input,
+      env: { MEMOFLOW_DESKTOP_STORAGE_ROOT: 'D:/MemoFlowDeveloper/profile' },
+    });
+    expect(roots.logsDir).toBe('D:\\MemoFlowDeveloper\\profile\\state\\logs');
+    expect(roots.dataRoot).toBe('D:\\MemoFlowDeveloper\\profile\\data');
+    const isolated = resolveDesktopStorageRoots({
+      ...input,
+      env: {
+        MEMOFLOW_DESKTOP_STORAGE_ROOT: 'D:/daily',
+        MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: 'D:/test',
+      },
+    });
+    expect(isolated.dataRoot).toBe('D:\\test\\data');
+    expect(() =>
+      resolveDesktopStorageRoots({
+        ...input,
+        env: { MEMOFLOW_DESKTOP_STORAGE_ROOT: 'relative' },
+      }),
+    ).toThrow('absolute');
+  });
   it.each([
     { XDG_CACHE_HOME: '/shared', XDG_DATA_HOME: '/shared' },
     { XDG_CACHE_HOME: '/shared', XDG_DATA_HOME: '/shared/memoflow/nested' },
@@ -40,7 +67,10 @@ describe('desktop storage roots', () => {
         platform: 'linux',
         channel: 'production',
         home: '/home/me',
-        env: { XDG_DATA_HOME: '/shared', XDG_CACHE_HOME: '/shared/memoflow/cache' },
+        env: {
+          XDG_DATA_HOME: '/shared',
+          XDG_CACHE_HOME: '/shared/memoflow/cache',
+        },
       }).cacheRoot,
     ).toBe('/shared/memoflow/cache/memoflow');
   });

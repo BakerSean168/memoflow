@@ -27,6 +27,9 @@ import {
 } from '@memoflow/routine/server';
 import {
   createDurableLocalRoutineRuntime,
+  type DurableLocalOccurrenceDue,
+  type DurableLocalOccurrenceSnapshot,
+  type DurableLocalRoutineRegistration,
   type IdleSensorPort,
   ProtocolBreakCompletionFact,
   UserIdleObserved,
@@ -58,6 +61,72 @@ it('drives an independent Owner on the same durable Routine sweep and deadline t
     runtime.stop();
     await vi.advanceTimersByTimeAsync(31_000);
     expect(sweep).toHaveBeenCalledTimes(3);
+  } finally {
+    runtime.stop();
+    vi.useRealTimers();
+  }
+});
+
+it('arms durable Elapsed deadlines instead of waiting for the compensation sweep', async () => {
+  vi.useFakeTimers();
+  const base = Date.parse('2030-01-01T00:00:00Z');
+  vi.setSystemTime(base);
+  let occurrences: DurableLocalOccurrenceSnapshot[] = [];
+  const due: DurableLocalOccurrenceDue[] = [];
+  const registration: DurableLocalRoutineRegistration = {
+    identityId: 'identity-1',
+    routineId: 'routine-1',
+    routineName: 'Elapsed deadline',
+    routineDescription: null,
+    trigger: {
+      type: 'Elapsed',
+      timingOwner: 'scheduler',
+      durationMs: 60_000,
+      anchor: 'last-satisfied',
+    },
+    scheduleRevision: 'revision-1',
+    sourceRevision: 'source-1',
+    activatedAt: base,
+    occurrences: [],
+    gates: { routineEnabled: true },
+  };
+  const runtime = createDurableLocalRoutineRuntime({
+    loadRegistrations: async () => [{ ...registration, occurrences }],
+    compensationIntervalMs: 3_600_000,
+    onOccurrenceDue: (event) => {
+      due.push(event);
+      if (occurrences.length === 0) {
+        occurrences = [
+          {
+            occurrenceKey: event.occurrenceKey,
+            triggerKind: 'Elapsed',
+            sourceRevision: event.sourceRevision,
+            resolutionState: 'Open',
+            resolvedAt: null,
+            becameDueAt: event.dueAt,
+          },
+        ];
+      }
+    },
+  });
+  try {
+    await runtime.start();
+    expect(due).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(due).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(due).toHaveLength(1);
+    expect(due[0]).toMatchObject({ triggerKind: 'Elapsed', dueAt: base + 60_000 });
+
+    // The committed occurrence arms its retry slot; a compensation-only lane
+    // would stay silent for the whole 1h interval.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(due).toHaveLength(2);
+    expect(due[1]).toMatchObject({
+      triggerKind: 'Elapsed',
+      dueAt: base + 120_000,
+      notificationOccurrenceKey: expect.stringContaining(':retry:'),
+    });
   } finally {
     runtime.stop();
     vi.useRealTimers();
@@ -108,7 +177,7 @@ it('runs real Task and Goal Owners on one offline Profile sweep across edits, wa
       notificationRequestedWriter: createNotificationPowerSyncRepositories(db).requestedWriter,
       // No Routine definition or activation: only the existing shared driver
       // runs the two test-profile participation ports.
-      durableLocalExecution: { enabled: false, now: () => now },
+      durableLocalExecution: { now: () => now },
       durableSweepParticipants: [
         composeTaskLocalReminders(db, options),
         composeGoalLocalReminders(db, options),
@@ -271,10 +340,18 @@ class RoutineDb implements IElectronDatabase {
         {
           routine_id: this.routineId,
           profile_id: 'profile-1',
+          identity_id: 'identity-1',
+          enabled: 1,
+          version: 1,
+          created_at: this.definitionUpdatedAt,
+          updated_at: this.definitionUpdatedAt,
           membership_enabled: 1,
           profile_enabled: 1,
         },
       ] as T[];
+    }
+    if (sql.includes('FROM routine_profiles')) {
+      return [await this.getOptional<T>(sql)] as T[];
     }
     if (sql.includes('FROM routine_preferences')) return [] as T[];
     if (sql.includes('FROM routine_temporary_overrides')) {
@@ -713,7 +790,6 @@ function createDurableComposition(options: {
     notificationRequestedWriter: notificationWriter,
     idleSensor: new ControlledIdleSensor(),
     durableLocalExecution: {
-      enabled: true,
       now: () => options.clock.now,
       compensationIntervalMs: options.compensationIntervalMs ?? 3_600_000,
     },
@@ -1045,41 +1121,67 @@ describe('composeRoutine local Routine vertical slice', () => {
   });
 
   it.each(['routine-activation', 'last-satisfied'] as const)(
-    'does not arm scheduler-owned Elapsed(%s) in the Desktop local runtime',
+    'generates Elapsed(%s) on Desktop without execution configuration',
     async (anchor) => {
+      vi.useFakeTimers();
       const t0 = Date.parse('2026-09-17T05:00:00.000Z');
-      const elapsedTrigger = createElapsedTrigger({ durationMs: 1_000, anchor });
+      vi.setSystemTime(t0);
       const { composed, db } = createComposition(
         new ControlledIdleSensor(),
-        elapsedTrigger,
+        createElapsedTrigger({ durationMs: 1_000, anchor }),
         new Date(t0).toISOString(),
       );
-
-      await composed.routineCommandPort.setProfileActive({
-        identityId: 'identity-1',
-        profileId: 'profile-1',
-        active: true,
-        at: t0,
-      });
-      await composed.refreshLocalRoutineRegistrations();
-
-      expect(composed.elapsedRuntime.getSnapshot('identity-1', 'routine-opaque')).toBeNull();
-
-      composed.elapsedRuntime.advance(asInstant(t0 + 60_000));
-      await composed.flushRoutineOccurrencePersistence();
-
-      expect(db.occurrence(`routine:routine-opaque:elapsed:activation-${t0}:1`)).toBeNull();
-      expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+      try {
+        expect(composed.durableLocalRuntime).not.toBeNull();
+        await activateProfile(composed);
+        expect(composed.elapsedRuntime.getSnapshot('identity-1', 'routine-opaque')).toBeNull();
+        expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+        vi.setSystemTime(t0 + 1_000);
+        await composed.durableLocalRuntime.advance();
+        expect(db.occurrenceCount()).toBe(1);
+        expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+        await composed.durableLocalRuntime.advance();
+        expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+      } finally {
+        composed.durableLocalRuntime?.stop();
+        vi.useRealTimers();
+      }
     },
   );
 });
 
-describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, default off)', () => {
+describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
   const T0 = Date.parse('2026-09-17T04:00:00.000Z');
   const elapsed = () => createElapsedTrigger({ durationMs: 1_000, anchor: 'last-satisfied' });
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('generates WallClock reminders with no execution configuration', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const { composed, db } = createComposition(
+      new ControlledIdleSensor(),
+      createWallClockTrigger({
+        localTime: '04:01',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-17', frequency: 'daily' },
+      }),
+      new Date(T0).toISOString(),
+    );
+    try {
+      expect(composed.durableLocalRuntime).not.toBeNull();
+      await activateProfile(composed);
+      expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+      vi.setSystemTime(T0 + 60_000);
+      await composed.durableLocalRuntime.advance();
+      expect(db.occurrenceCount()).toBe(1);
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    } finally {
+      composed.durableLocalRuntime?.stop();
+      vi.useRealTimers();
+    }
   });
 
   it('materializes durable last-satisfied Elapsed locally and re-arms across offline completions', async () => {
@@ -1118,7 +1220,92 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
-  it('recovers an open occurrence after restart without creating a second business item or dispatch', async () => {
+  it('re-presents consumed Elapsed reminders on wake and restart, with a future panel deadline', async () => {
+    for (const routineId of ['elapsed-eyes', 'elapsed-movement']) {
+      vi.clearAllMocks();
+      const clock = { now: T0 };
+      const interval = 50 * 60_000;
+      const trigger = createElapsedTrigger({ durationMs: interval, anchor: 'last-satisfied' });
+      const first = createDurableComposition({
+        clock,
+        routineTrigger: trigger,
+        activatedAt: T0,
+        routineId,
+      });
+      await activateProfile(first.composed);
+      clock.now = T0 + interval;
+      await first.composed.durableLocalRuntime!.advance();
+      const key = first.db.occurrenceKeys()[0]!;
+      // Delivery consumed the request without a completion or a retained notification.
+      // The Owner reader cannot synthesize attention when Notification has no rows.
+      expect(
+        await first.composed.notificationAttentionReader({
+          identityId: 'identity-1',
+          notifications: [],
+          now: clock.now,
+        }),
+      ).toEqual(new Map());
+      const beforeWake = await first.composed.routineQueryPort.getUpcomingOccurrences(
+        'identity-1',
+        {
+          start: clock.now,
+          end: clock.now + 2 * interval,
+          limit: 10,
+          includeElapsed: true,
+        },
+      );
+      expect(beforeWake.occurrences[0]?.occurrenceAt).toBe(clock.now + interval);
+      clock.now = T0 + 5 * interval;
+      await first.composed.durableLocalRuntime!.wake();
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+      const retry = vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0];
+      expect(retry.envelope.occurrenceKey).toBe(`${key}:retry:${clock.now}`);
+      expect(first.db.occurrenceCount()).toBe(1);
+      expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
+      const upcoming = await first.composed.routineQueryPort.getUpcomingOccurrences('identity-1', {
+        start: clock.now,
+        end: clock.now + 2 * interval,
+        limit: 10,
+        includeElapsed: true,
+      });
+      expect(upcoming.occurrences[0]).toMatchObject({
+        occurrenceAt: clock.now + interval,
+        timingStatus: 'scheduled',
+      });
+      const restarted = createDurableComposition({
+        clock,
+        routineTrigger: trigger,
+        db: first.db,
+        routineId,
+      });
+      await activateProfile(restarted.composed);
+      expect(
+        vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0].envelope
+          .idempotencyKey,
+      ).toBe(retry.envelope.idempotencyKey);
+      clock.now += interval;
+      await restarted.composed.durableLocalRuntime!.wake();
+      expect(
+        vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0].envelope
+          .occurrenceKey,
+      ).toBe(`${key}:retry:${clock.now}`);
+      expect(first.db.occurrenceCount()).toBe(1);
+      // A completion arriving through sync is terminal truth for every retry.
+      const requestsBeforeSync = vi.mocked(notificationWriter.enqueueNotificationRequested).mock
+        .calls.length;
+      first.db.markResolved(key, 'Satisfied', clock.now);
+      await restarted.composed.durableLocalRuntime!.wake();
+      expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(
+        requestsBeforeSync,
+      );
+      clock.now += interval;
+      await restarted.composed.durableLocalRuntime!.advance();
+      expect(first.db.occurrenceCount()).toBe(2);
+      expect(first.db.occurrence(key)).toMatchObject({ resolution_state: 'Satisfied' });
+    }
+  });
+
+  it('replays the same notification identity after restart without creating a second business item', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
     const first = createDurableComposition({ clock, routineTrigger: trigger, activatedAt: T0 });
@@ -1141,10 +1328,12 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
 
     expect(restarted.db.occurrenceCount()).toBe(1);
     expect(restarted.db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
-    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    const calls = vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls;
+    expect(calls[1]![0].envelope.idempotencyKey).toBe(calls[0]![0].envelope.idempotencyKey);
   });
 
-  it('adopts a legacy Open occurrence during cutover without a second business item or reminder', async () => {
+  it('recovers a legacy Open occurrence during cutover and retries without a second business item', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
     const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
@@ -1168,11 +1357,14 @@ describe('composeRoutine durable Elapsed/WallClock local takeover (slice 3, defa
     clock.now = T0 + 5_000;
     await composed.durableLocalRuntime!.advance();
 
-    // The legacy Open is adopted as the single pending item; the local lane
-    // must not generate a second occurrence nor re-notify the cloud-created one.
+    // Retain the business fact, but restore local presentation at the latest slot.
     expect(db.occurrenceCount()).toBe(1);
     expect(db.occurrence('legacy:open')).toMatchObject({ resolution_state: 'Open' });
-    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0].envelope
+        .occurrenceKey,
+    ).toBe(`legacy:open:retry:${clock.now}`);
   });
 
   it('presents a not-yet-due legacy occurrence once it falls due instead of dropping it', async () => {

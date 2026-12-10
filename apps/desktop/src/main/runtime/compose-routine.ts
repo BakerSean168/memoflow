@@ -56,6 +56,7 @@ import { WindowsIdleSensorAdapter } from '../modules/routine/windows-idle-sensor
 /** Dependencies the Routine composer needs from the desktop host runtime. */
 export interface ComposeRoutineDesktopDependencies {
   /** PowerSync-backed desktop business database owned by the desktop main runtime. 桌面主进程持有的 PowerSync 桌面业务数据库。 */
+  readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly db: IElectronDatabase;
   /** Active profile owner used to project only this tenant's local Routine lanes. */
   readonly identityId: string;
@@ -73,14 +74,8 @@ export interface ComposeRoutineDesktopDependencies {
   readonly interventionPolicy?: InterventionPolicy;
   /** Optional Owner participants in this profile's one durable sweep. */
   readonly durableSweepParticipants?: readonly DurableLocalSweepParticipant[];
-  /**
-   * Slice 6 cutover gate. Defaults to OFF: only accounts explicitly enabled
-   * generate durable Elapsed/WallClock occurrences locally. The cloud Routine
-   * lane is retired for every account, so this is a staged rollout switch, not
-   * a fallback to cloud generation.
-   */
+  /** Optional clock and sweep tuning; Desktop always owns durable Routine execution. */
   readonly durableLocalExecution?: {
-    readonly enabled?: boolean;
     readonly now?: () => number;
     readonly recurrenceEngine?: RecurrenceEnginePort;
     readonly compensationIntervalMs?: number;
@@ -123,11 +118,8 @@ export interface ComposedRoutineDesktop {
   readonly refreshLocalRoutineRegistrations: () => Promise<void>;
   /** Wait until queued local occurrence/interaction persistence has settled. */
   readonly flushRoutineOccurrencePersistence: () => Promise<void>;
-  /**
-   * Durable Elapsed/WallClock local coordinator. Present only when the slice 3
-   * path is explicitly enabled; the host must start/stop it with the profile.
-   */
-  readonly durableLocalRuntime: DurableLocalRoutineRuntime | null;
+  /** Per-profile durable Elapsed/WallClock coordinator; started/stopped with the profile. */
+  readonly durableLocalRuntime: DurableLocalRoutineRuntime;
 }
 
 /**
@@ -143,38 +135,38 @@ export function composeRoutine(
     dependencies.notificationRequestedWriter,
   );
   const runtimeContextStore = createInMemoryRoutineRuntimeContextStore();
-  const durableLocalEnabled = dependencies.durableLocalExecution?.enabled === true;
-  const durableMaterializer = durableLocalEnabled
-    ? createRoutineLocalOccurrenceMaterializer({
-        db: dependencies.db,
-        notificationRequestedWriter: dependencies.notificationRequestedWriter,
-      })
-    : null;
-  const durableLocalRuntime =
-    durableMaterializer || dependencies.durableSweepParticipants?.length
-      ? createDurableLocalRoutineRuntime({
-          now: dependencies.durableLocalExecution?.now,
-          recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
-          compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
-          sweepParticipants: dependencies.durableSweepParticipants,
-          onOccurrenceDue: async (event) => {
-            await durableMaterializer?.materialize({
-              identityId: event.identityId,
-              routineId: event.routineId,
-              occurrenceKey: event.occurrenceKey,
-              triggerKind: event.triggerKind,
-              scheduledFor: event.scheduledFor,
-              dueAt: event.dueAt,
-              sourceRevision: event.sourceRevision,
-              ...(event.notificationOccurrenceKey
-                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
-                : {}),
-              routineName: event.routineName,
-              routineDescription: event.routineDescription,
-            });
-          },
-        })
-      : null;
+  const durableMaterializer = createRoutineLocalOccurrenceMaterializer({
+    db: dependencies.db,
+    notificationRequestedWriter: dependencies.notificationRequestedWriter,
+  });
+  const durableLocalRuntime = createDurableLocalRoutineRuntime({
+    now: dependencies.durableLocalExecution?.now,
+    loadRegistrations: () =>
+      loadPowerSyncDurableLocalRoutineRegistrations(
+        dependencies.db,
+        dependencies.identityId,
+        runtimeContextStore.get({ identityId: dependencies.identityId }),
+      ),
+    recurrenceEngine: dependencies.durableLocalExecution?.recurrenceEngine,
+    compensationIntervalMs: dependencies.durableLocalExecution?.compensationIntervalMs,
+    sweepParticipants: dependencies.durableSweepParticipants,
+    onOccurrenceDue: async (event) => {
+      await durableMaterializer.materialize({
+        identityId: event.identityId,
+        routineId: event.routineId,
+        occurrenceKey: event.occurrenceKey,
+        triggerKind: event.triggerKind,
+        scheduledFor: event.scheduledFor,
+        dueAt: event.dueAt,
+        sourceRevision: event.sourceRevision,
+        ...(event.notificationOccurrenceKey
+          ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+          : {}),
+        routineName: event.routineName,
+        routineDescription: event.routineDescription,
+      });
+    },
+  });
   let refreshLocalRoutineRegistrations: () => Promise<void> = async () => {};
   let occurrencePersistenceTail: Promise<void> = Promise.resolve();
   let occurrencePersistenceFailure: unknown = null;
@@ -203,6 +195,7 @@ export function composeRoutine(
     runtimeContextStore,
     temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     localRuntimeAvailable: true,
+    now: dependencies.durableLocalExecution?.now,
   });
 
   const interventionRuntime = createInterventionRuntime();
@@ -337,6 +330,7 @@ export function composeRoutine(
   const overrideChangedNotifier = createRoutineOverrideChangedNotifier();
   const scheduleChangedNotifier = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
+    onRoutineDeleted: dependencies.onRoutineDeleted,
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
     runtimeContextStore,
@@ -345,11 +339,11 @@ export function composeRoutine(
     protocolSessionStore: repositories.protocolSessionStore,
     onOverrideChanged: async (input) => {
       overrideChangedNotifier(input);
-      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
+      await refreshLocalRoutineRegistrations();
     },
     onScheduleChanged: async (input) => {
       scheduleChangedNotifier(input);
-      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
+      await refreshLocalRoutineRegistrations();
     },
     onOccurrenceCompleted: async ({ identityId, routineId, triggerKind, at }) => {
       if (triggerKind === 'ActiveUsage') {
@@ -357,7 +351,7 @@ export function composeRoutine(
       } else if (triggerKind === 'Elapsed') {
         elapsedRuntime.markSatisfied({ identityId, routineId, at });
       }
-      if (durableLocalRuntime) await refreshLocalRoutineRegistrations();
+      await refreshLocalRoutineRegistrations();
     },
     onProfileActiveChanged: async ({ identityId }) => {
       if (identityId === dependencies.identityId) await refreshLocalRoutineRegistrations();
@@ -427,13 +421,11 @@ export function composeRoutine(
         dependencies.identityId,
         runtimeContext,
       ),
-      durableLocalEnabled
-        ? loadPowerSyncDurableLocalRoutineRegistrations(
-            dependencies.db,
-            dependencies.identityId,
-            runtimeContext,
-          )
-        : Promise.resolve([]),
+      loadPowerSyncDurableLocalRoutineRegistrations(
+        dependencies.db,
+        dependencies.identityId,
+        runtimeContext,
+      ),
     ]);
     const restoredElapsedSnapshots = new Map(
       [...locallyRegisteredElapsedRoutineIds].flatMap((routineId) => {
@@ -481,15 +473,14 @@ export function composeRoutine(
       locallyRegisteredActiveUsageRoutineIds.add(activeUsage.routineId);
     }
 
-    if (durableLocalRuntime) {
-      durableLocalRuntime.replaceRegistrations(durableRegistrations);
-      await durableLocalRuntime.advance();
-    }
+    durableLocalRuntime.replaceRegistrations(durableRegistrations);
+    await durableLocalRuntime.advance();
   };
 
   return {
     routineCommandPort,
     notificationAttentionReader: createRoutineNotificationAttentionReader({
+      routineProfileStore: repositories.routineProfileStore,
       occurrenceTruthStore: repositories.routineOccurrenceTruthStore,
       temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
     }),

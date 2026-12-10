@@ -275,6 +275,7 @@ describe('KeyResultLinksSection', () => {
     const switches = wrapper.findAll('[role="switch"]');
     expect(switches).toHaveLength(1);
     expect(wrapper.findAllComponents(SelectStub)[2].props('modelValue')).toBe('LinkOnly');
+    expect(wrapper.find('[data-testid="task-goal-link-only-hint"]').exists()).toBe(true);
 
     await selectMode(wrapper, 'FixedAutomatic');
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toMatchObject({

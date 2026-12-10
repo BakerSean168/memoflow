@@ -6,6 +6,8 @@ defineProps<{
 
 defineSlots<{
   badge?: () => unknown;
+  /** Icon-led replacement for the textual subtitle (today marker). */
+  subtitle?: () => unknown;
   summary?: () => unknown;
   actions?: () => unknown;
   default?: () => unknown;
@@ -24,10 +26,10 @@ defineSlots<{
           <slot name="badge" />
         </div>
         <p
-          v-if="subtitle"
+          v-if="subtitle || $slots.subtitle"
           class="mt-0.5 truncate text-[11px] font-normal leading-4 text-muted-foreground"
         >
-          {{ subtitle }}
+          <slot name="subtitle">{{ subtitle }}</slot>
         </p>
       </div>
       <div

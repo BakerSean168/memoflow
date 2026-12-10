@@ -34,8 +34,6 @@ export default {
   },
   goalWorkspace: {
     attention: 'Needs attention',
-    noTarget: 'No target date',
-    krCount: '{count} key results',
     viewAll: 'View all goals',
   },
   aiWorkspacePlaceholder: 'AI workspace (pending wiring)',
@@ -50,7 +48,6 @@ export default {
     startsIn: 'Starts in {minutes} min',
     upcomingTitle: 'Next up',
     moreCount: '+{count} more',
-    loadedCount: 'Loaded {count} today',
     emptyToday: 'Nothing left on today’s schedule',
     groupAllDay: 'All day',
     groupInProgress: 'In progress',
@@ -106,6 +103,8 @@ export default {
     quickTask: 'Quick task',
   },
   panel: {
+    closeAllTabs: 'Close all business panels',
+    closeOtherTabs: 'Close other business panels',
     home: 'Today',
     workflow: 'Workflow',
     closeWorkflow: 'Close workflow',

@@ -3,7 +3,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import { MarkdownContextService } from '@memoflow/ai';
+import { NotificationChannelType } from '@memoflow/notification-contracts';
+import type { NotificationRequestedOutboxInput } from '@memoflow/notification-contracts';
+import {
+  PLUGIN_UI_PROTOCOL_VERSION,
+  PluginManifestSchema,
+  type PluginManifest,
+} from '@memoflow/plugin-contracts';
+import {
+  RelationService,
+  subjectStorageId,
+  type AddRelationInput,
+  type RelationDTO,
+  type RelationRepository,
+  type RelationType,
+  type SubjectRef,
+} from '@memoflow/relation';
 import { LocalVaultRuntime } from '@memoflow/repository/electron';
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
@@ -166,6 +182,59 @@ describe('plugin composition and capability proxy skeleton', () => {
       expect.objectContaining({ code: 'NOT_DECLARED' }),
     );
   });
+
+  it('re-reads import grants on every call so a grants-UI write applies without re-enabling', async () => {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record = installation();
+    registry.installations.set('demo.body', record);
+    const composed = composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools: new PluginToolRegistry(),
+      capabilitySources: { goals: { getGoal: async () => goal as never } },
+    });
+    const capabilities = composed.createCapabilityProxy(record, {
+      identityId: 'profile-1',
+      selectedGoalIds: new Set(['goal-1']),
+    });
+    const input = {
+      name: 'Train',
+      importance: 'Moderate',
+      schedule: { kind: 'OneTime', date: '2026-12-03', timing: { kind: 'AllDay' } },
+    } as never;
+
+    // No explicit row yet: the manifest declaration is granted in full.
+    const propose = capabilities.require('memoflow.task.propose');
+    await expect(propose(input)).resolves.toMatchObject({
+      name: 'Train',
+    });
+
+    // Revoking an import rejects the next call on the same handle, generation
+    // unchanged: the plugin keeps running, only the grant changed.
+    await registry.saveGrants('demo.body', {
+      imports: ['memoflow.goal.read:selected'],
+      exports: [],
+    });
+    await expect(propose(input)).rejects.toMatchObject({
+      code: 'NOT_AUTHORIZED',
+    });
+    expect(record.generation).toBe(1);
+
+    // Re-granting restores the call immediately as well.
+    await registry.saveGrants('demo.body', {
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.task.propose',
+        'memoflow.knowledge.read:selected',
+      ],
+      exports: [],
+    });
+    await expect(propose(input)).resolves.toMatchObject({
+      name: 'Train',
+    });
+  });
 });
 
 describe('knowledge capability owner-write boundary', () => {
@@ -302,6 +371,710 @@ describe('knowledge capability owner-write boundary', () => {
       await runtime.dispose();
       await fs.rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('context capability owner-write boundary', () => {
+  const bodyDataset = {
+    id: 'demo.body',
+    schemaVersion: 1,
+    objectTypes: ['assessment', 'training_plan'],
+    layers: ['daily', 'digest'],
+    retention: {},
+    sensitivity: 'private',
+    writePolicy: 'user_confirmed',
+  };
+  const readerDataset = { ...bodyDataset, id: 'demo.reader' };
+
+  function contextManifest(
+    imports: readonly string[],
+    id = 'demo.body',
+    datasets: unknown[] = [bodyDataset],
+  ): PluginManifest {
+    return manifest({
+      id,
+      capabilities: { imports: [...imports], exports: [] },
+      context: { datasets },
+    });
+  }
+
+  async function createContextService() {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-context-'));
+    const files = join(root, 'files');
+    const service = new MarkdownContextService(files, `file:${join(files, 'context-index.db')}`);
+    await service.rebuildIndex();
+    return { root, files, service };
+  }
+
+  const writeInput = {
+    datasetId: 'demo.body',
+    objectType: 'assessment',
+    objectId: 'assessment-1',
+    revision: null,
+    status: 'user_confirmed',
+    sourceRef: 'assessment:assessment-1',
+    observedAt: '2026-12-06',
+    layer: 'daily' as const,
+    summary: '# Assessment\n膝盖 无痛\n## Training\n| 器材 | 重量 |\n| 哑铃 | 5kg |',
+  };
+
+  it('writes an assessment through the facade and the shared service indexes it', async () => {
+    const { root, files, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const record = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.read:own', 'memoflow.context.write:own']),
+      };
+      registry.installations.set('demo.body', record);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      const capabilities = composed.createCapabilityProxy(record);
+      const saved = await capabilities.require('memoflow.context.write:own')(writeInput);
+      expect(saved).toMatchObject({
+        datasetId: 'demo.body',
+        objectType: 'assessment',
+        objectId: 'assessment-1',
+        layer: 'daily',
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-1',
+        observedAt: '2026-12-06',
+      });
+      expect(saved.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      // The same service the AI runtime uses can search the written summary.
+      const hits = await service.search('哑铃', { datasetId: 'demo.body' });
+      expect(hits).toHaveLength(1);
+      const source = await fs.readFile(join(files, hits[0].path), 'utf8');
+      const frontmatter = JSON.parse(source.match(/^---\n([^\n]+)\n---\n/)![1]);
+      expect(frontmatter).toMatchObject({
+        datasetId: 'demo.body',
+        objectType: 'assessment',
+        objectId: 'assessment-1',
+        layer: 'daily',
+        status: 'user_confirmed',
+        sourceRef: 'assessment:assessment-1',
+        observedAt: '2026-12-06',
+      });
+      expect(frontmatter.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      const rows = await capabilities.require('memoflow.context.read:own')({
+        datasetId: 'demo.body',
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        objectId: 'assessment-1',
+        content: expect.stringContaining('哑铃'),
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects another plugin dataset and metric/injury writes', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own']),
+      };
+      const reader = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own'], 'demo.reader', [readerDataset]),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.reader', reader);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+      const write = composed.createCapabilityProxy(writer).require('memoflow.context.write:own');
+
+      await expect(write({ ...writeInput, datasetId: 'demo.reader' })).rejects.toMatchObject({
+        code: 'NOT_AUTHORIZED',
+      });
+      await expect(write({ ...writeInput, objectType: 'metric' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(write({ ...writeInput, objectType: 'injury' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a stale revision and keeps the service conflict semantics', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const record = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own']),
+      };
+      registry.installations.set('demo.body', record);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+      const write = composed.createCapabilityProxy(record).require('memoflow.context.write:own');
+
+      const first = await write(writeInput);
+      await expect(write({ ...writeInput, revision: 'stale-revision' })).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      const second = await write({ ...writeInput, revision: first.revision, summary: '# Updated' });
+      expect(second.revision).not.toBe(first.revision);
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads only the caller owned dataset', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.read:own', 'memoflow.context.write:own']),
+      };
+      const reader = {
+        ...installation(),
+        manifest: contextManifest(
+          ['memoflow.context.read:own', 'memoflow.context.write:own'],
+          'demo.reader',
+          [readerDataset],
+        ),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.reader', reader);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      await composed.createCapabilityProxy(writer).require('memoflow.context.write:own')(
+        writeInput,
+      );
+      await composed.createCapabilityProxy(reader).require('memoflow.context.write:own')({
+        ...writeInput,
+        datasetId: 'demo.reader',
+        objectType: 'training_plan',
+        objectId: 'plan-1',
+        sourceRef: 'plan:plan-1',
+        summary: '# Plan\n哑铃 5kg',
+      });
+
+      const readOwn = composed.createCapabilityProxy(writer).require('memoflow.context.read:own');
+      const rows = await readOwn({ datasetId: 'demo.body' });
+      expect(rows.map((row) => row.datasetId)).toEqual(['demo.body']);
+      expect(rows.map((row) => row.objectId)).toEqual(['assessment-1']);
+      await expect(readOwn({ datasetId: 'demo.reader' })).rejects.toMatchObject({
+        code: 'NOT_AUTHORIZED',
+      });
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an undeclared and a revoked context capability', async () => {
+    const { root, service } = await createContextService();
+    try {
+      const { db } = memoryDb();
+      const registry = new PluginRegistry(db as never);
+      const writer = {
+        ...installation(),
+        manifest: contextManifest(['memoflow.context.write:own', 'memoflow.context.read:own']),
+      };
+      const bystander = {
+        ...installation(),
+        manifest: contextManifest([]),
+      };
+      registry.installations.set('demo.body', writer);
+      registry.installations.set('demo.bystander', bystander);
+      const composed = composePlugins({
+        db: db as never,
+        paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+        registry,
+        tools: new PluginToolRegistry(),
+        capabilitySources: { context: service },
+      });
+
+      expect(() =>
+        composed.createCapabilityProxy(bystander).require('memoflow.context.write:own'),
+      ).toThrow(expect.objectContaining({ code: 'NOT_DECLARED' }));
+
+      await registry.saveGrants('demo.body', { imports: [], exports: [] });
+      expect(() =>
+        composed.createCapabilityProxy(writer).require('memoflow.context.write:own'),
+      ).toThrow(expect.objectContaining({ code: 'NOT_AUTHORIZED' }));
+    } finally {
+      service.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('relation and notification write closure', () => {
+  const GOAL_ID = 'GoalId_550e8400-e29b-41d4-a716-446655440001';
+  const OTHER_GOAL_ID = 'GoalId_550e8400-e29b-41d4-a716-446655440002';
+  const ASSESSMENT_ID = 'assessment-550e8400-e29b-41d4-a716-446655440003';
+
+  const bodyDataset = {
+    id: 'demo.body',
+    schemaVersion: 1,
+    objectTypes: ['assessment', 'metric', 'injury', 'training_plan'],
+    layers: ['daily', 'digest'],
+    retention: {},
+    sensitivity: 'private',
+    writePolicy: 'user_confirmed',
+  };
+
+  function writeManifest(
+    imports: readonly string[] = [
+      'memoflow.relation.link:selected',
+      'memoflow.notification.emit:self',
+    ],
+    id = 'demo.body',
+    datasets: unknown[] = [bodyDataset],
+  ): PluginManifest {
+    return manifest({
+      id,
+      capabilities: { imports: [...imports], exports: [] },
+      context: { datasets },
+    });
+  }
+
+  function relationRepository() {
+    const rows: Array<{
+      identityId: string;
+      subject: SubjectRef;
+      relationType: RelationType;
+      object: SubjectRef;
+      dto: RelationDTO;
+    }> = [];
+    const sameRef = (left: SubjectRef, right: SubjectRef) =>
+      left.type === right.type && subjectStorageId(left) === subjectStorageId(right);
+    const repository = {
+      async add(input: AddRelationInput): Promise<RelationDTO> {
+        const existing = rows.find(
+          (row) =>
+            row.identityId === input.identityId &&
+            row.relationType === input.relationType &&
+            sameRef(row.subject, input.subject) &&
+            sameRef(row.object, input.object),
+        );
+        if (existing) return existing.dto;
+        const dto: RelationDTO = {
+          id: `relation-${rows.length + 1}`,
+          subject: input.subject,
+          relationType: input.relationType,
+          object: input.object,
+          createdAt: rows.length + 1,
+        };
+        rows.push({ ...input, dto });
+        return dto;
+      },
+      async findBySubject(identityId: string, subject: SubjectRef): Promise<RelationDTO[]> {
+        return rows
+          .filter((row) => row.identityId === identityId && sameRef(row.subject, subject))
+          .map((row) => row.dto);
+      },
+      async findByObject(identityId: string, object: SubjectRef): Promise<RelationDTO[]> {
+        return rows
+          .filter((row) => row.identityId === identityId && sameRef(row.object, object))
+          .map((row) => row.dto);
+      },
+    } as unknown as RelationRepository;
+    return { repository, rows };
+  }
+
+  function notificationWriter() {
+    const sent: NotificationRequestedOutboxInput[] = [];
+    const writer = {
+      async enqueueNotificationRequested(input: NotificationRequestedOutboxInput) {
+        sent.push(input);
+        return { operationId: input.operationId };
+      },
+    } as never;
+    return { writer, sent };
+  }
+
+  const noopPorts = {
+    protocol: { handle: () => undefined, unhandle: () => undefined },
+    ipc: { handle: () => undefined, removeHandler: () => undefined, send: () => undefined },
+  };
+
+  async function composeWriteClosure(
+    options: {
+      imports?: readonly string[];
+      id?: string;
+      state?: PluginInstallation['state'];
+      selectedGoalIds?: ReadonlySet<string>;
+      /** `false` omits `pluginUi.selection`, i.e. a caller that never passes one. */
+      withSelection?: boolean;
+    } = {},
+  ) {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record: PluginInstallation = {
+      ...installation(options.state ?? 'enabled'),
+      manifest: writeManifest(options.imports, options.id),
+    };
+    registry.installations.set(record.manifest.id, record);
+    const relation = relationRepository();
+    const notification = notificationWriter();
+    const goals = { getGoal: vi.fn(async (id: string) => ({ id, title: 'Train' })) };
+    const composed = composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools: new PluginToolRegistry(),
+      capabilitySources: {
+        goals: goals as never,
+        relation: new RelationService(relation.repository),
+        notification: notification.writer,
+      },
+      pluginUi:
+        options.withSelection === false
+          ? { ports: noopPorts }
+          : {
+              ports: noopPorts,
+              selection: {
+                identityId: 'profile-1',
+                selectedGoalIds: options.selectedGoalIds ?? new Set([GOAL_ID]),
+              },
+            },
+    });
+    return { registry, record, composed, relation, notification, goals };
+  }
+
+  async function callTool(
+    composed: ReturnType<typeof composePlugins>,
+    session: string,
+    capability: string,
+    input: unknown,
+  ) {
+    return composed.ui.remoteRequest({
+      protocol: PLUGIN_UI_PROTOCOL_VERSION,
+      session,
+      method: 'callTool',
+      params: { capability, input },
+    });
+  }
+
+  const externalAssessment = {
+    type: 'external' as const,
+    pluginId: 'demo.body',
+    datasetId: 'demo.body',
+    objectType: 'assessment',
+    objectId: ASSESSMENT_ID,
+  };
+
+  it('links a selected Goal to the caller dataset assessment through the bridge and owner service', async () => {
+    const { composed, relation } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+    const input = {
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    };
+    const response = await callTool(composed, session, 'memoflow.relation.link:selected', input);
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        result: {
+          subject: { type: 'goal', id: GOAL_ID },
+          relationType: 'references',
+          object: externalAssessment,
+        },
+      },
+    });
+
+    // The edge is visible through the same RelationService the host AI uses.
+    const service = new RelationService(relation.repository);
+    const forward = await service.forward('profile-1', { type: 'goal', id: GOAL_ID });
+    expect(forward).toHaveLength(1);
+    expect(forward[0]).toMatchObject({
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    const reverse = await service.reverse('profile-1', externalAssessment);
+    expect(reverse.map((edge) => edge.subject)).toEqual([{ type: 'goal', id: GOAL_ID }]);
+
+    // Replaying the same link is idempotent at the owner service.
+    const again = await callTool(composed, session, 'memoflow.relation.link:selected', input);
+    expect(again).toMatchObject({ ok: true, result: { result: { id: forward[0].id } } });
+    expect(relation.rows).toHaveLength(1);
+  });
+
+  it('rejects another plugin id, another dataset and unselected goals', async () => {
+    const { composed } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+
+    for (const object of [
+      { ...externalAssessment, pluginId: 'other.plugin' },
+      { ...externalAssessment, datasetId: 'demo.other' },
+    ]) {
+      const response = await callTool(composed, session, 'memoflow.relation.link:selected', {
+        subject: { type: 'goal', id: GOAL_ID },
+        relationType: 'references',
+        object,
+      });
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+      });
+    }
+
+    const unselected = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'goal', id: OTHER_GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(unselected).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+    });
+  });
+
+  it('rejects metric, injury and training_plan links and forged note identities', async () => {
+    const { composed } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+
+    for (const objectType of ['metric', 'injury', 'training_plan']) {
+      const response = await callTool(composed, session, 'memoflow.relation.link:selected', {
+        subject: { type: 'goal', id: GOAL_ID },
+        relationType: 'references',
+        object: { ...externalAssessment, objectType },
+      });
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'INVALID_INPUT' },
+      });
+    }
+
+    const note = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'note', id: 'kdoc_550e8400-e29b-41d4-a716-446655440090' },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(note).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'INVALID_INPUT' },
+    });
+
+    const forged = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'note' },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(forged).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'INVALID_INPUT' },
+    });
+  });
+
+  it('emits a plugin-attributed notification through the durable writer seam', async () => {
+    const { composed, notification } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+    const response = await callTool(composed, session, 'memoflow.notification.emit:self', {
+      title: '评估已完成',
+      content: '膝盖无痛，建议维持 5kg。',
+    });
+    expect(response).toMatchObject({
+      ok: true,
+      result: { result: { operationId: expect.any(String) } },
+    });
+    expect(notification.sent).toHaveLength(1);
+    const request = notification.sent[0];
+    expect(request).toMatchObject({
+      operationId: expect.stringContaining('plugin-notification:demo.body:'),
+      envelope: {
+        identityId: 'profile-1',
+        source: 'demo.body',
+        workflowKey: 'plugin.notification',
+        content: { title: '评估已完成', content: '膝盖无痛，建议维持 5kg。' },
+        suggestedChannels: [NotificationChannelType.InApp],
+      },
+    });
+    const receipt = (response as { result: { result: { operationId: string } } }).result.result;
+    expect(receipt.operationId).toBe(request.operationId);
+  });
+
+  it('rejects impersonation, extra fields and over-limit text', async () => {
+    const { composed } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+
+    for (const input of [
+      { title: 'Hello', content: 'Body', pluginId: 'evil.plugin' },
+      { title: 'Hello', content: 'Body', identityId: 'other-profile' },
+      { title: 'x'.repeat(201), content: 'Body' },
+      { title: 'Hello', content: 'y'.repeat(10_001) },
+    ]) {
+      const response = await callTool(composed, session, 'memoflow.notification.emit:self', input);
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'INVALID_INPUT' },
+      });
+    }
+  });
+
+  it('rejects undeclared and revoked relation/notification capabilities', async () => {
+    const bystander = await composeWriteClosure({ imports: [], id: 'demo.bystander' });
+    const bystanderSession = bystander.composed.ui.openSession('demo.bystander').session;
+    for (const capability of [
+      'memoflow.relation.link:selected',
+      'memoflow.notification.emit:self',
+    ]) {
+      const response = await callTool(bystander.composed, bystanderSession, capability, {});
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_DECLARED' },
+      });
+    }
+
+    const { composed, registry } = await composeWriteClosure();
+    const { session } = composed.ui.openSession('demo.body');
+    await registry.saveGrants('demo.body', { imports: [], exports: [] });
+    for (const capability of [
+      'memoflow.relation.link:selected',
+      'memoflow.notification.emit:self',
+    ]) {
+      const response = await callTool(composed, session, capability, {});
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+      });
+    }
+  });
+
+  it('binds host-owned goal, relation and notification through the bridge when a selection is supplied', async () => {
+    const { composed, relation, notification, goals } = await composeWriteClosure({
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.relation.link:selected',
+        'memoflow.notification.emit:self',
+      ],
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    // Identity is host-owned: the facade reads the selected Goal for the host
+    // identity, never a value the plugin supplied.
+    const goalResponse = await callTool(composed, session, 'memoflow.goal.read:selected', GOAL_ID);
+    expect(goalResponse).toMatchObject({
+      ok: true,
+      result: { result: { id: GOAL_ID, title: 'Train' } },
+    });
+    expect(goals.getGoal).toHaveBeenCalledWith(GOAL_ID, 'profile-1');
+
+    // The edge lands in the shared RelationService, attributed to the caller.
+    const linkResponse = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(linkResponse).toMatchObject({ ok: true });
+    expect(relation.rows).toHaveLength(1);
+    expect(relation.rows[0]).toMatchObject({
+      identityId: 'profile-1',
+      relationType: 'references',
+      object: { pluginId: 'demo.body', datasetId: 'demo.body', objectType: 'assessment' },
+    });
+
+    // The durable writer receives a request sourced from the calling plugin.
+    const emitResponse = await callTool(composed, session, 'memoflow.notification.emit:self', {
+      title: '评估完成',
+      content: '膝盖无痛',
+    });
+    expect(emitResponse).toMatchObject({
+      ok: true,
+      result: { result: { operationId: expect.any(String) } },
+    });
+    expect(notification.sent).toHaveLength(1);
+    expect(notification.sent[0]).toMatchObject({
+      envelope: { identityId: 'profile-1', source: 'demo.body' },
+    });
+  });
+
+  it('keeps goal, relation and notification unavailable when no selection is supplied', async () => {
+    const { composed } = await composeWriteClosure({
+      imports: [
+        'memoflow.goal.read:selected',
+        'memoflow.relation.link:selected',
+        'memoflow.notification.emit:self',
+      ],
+      withSelection: false,
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    for (const [capability, input] of [
+      ['memoflow.goal.read:selected', GOAL_ID],
+      [
+        'memoflow.relation.link:selected',
+        {
+          subject: { type: 'goal', id: GOAL_ID },
+          relationType: 'references',
+          object: externalAssessment,
+        },
+      ],
+      ['memoflow.notification.emit:self', { title: 'Title', content: 'Body' }],
+    ] as const) {
+      const response = await callTool(composed, session, capability, input);
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'UNAVAILABLE' },
+      });
+    }
+  });
+
+  it('keeps the goal selection empty and rejects an unselected Goal link', async () => {
+    const { composed } = await composeWriteClosure({
+      imports: ['memoflow.goal.read:selected', 'memoflow.relation.link:selected'],
+      selectedGoalIds: new Set<string>(),
+    });
+    const { session } = composed.ui.openSession('demo.body');
+
+    const goalResponse = await callTool(composed, session, 'memoflow.goal.read:selected', GOAL_ID);
+    expect(goalResponse).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+    });
+
+    const linkResponse = await callTool(composed, session, 'memoflow.relation.link:selected', {
+      subject: { type: 'goal', id: GOAL_ID },
+      relationType: 'references',
+      object: externalAssessment,
+    });
+    expect(linkResponse).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+    });
   });
 });
 

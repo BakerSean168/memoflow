@@ -68,6 +68,7 @@ export {
   type CreateGoalReminderFireHandlerDeps,
   type GoalReminderFirePayload,
 } from './goal-reminder-fire.handler';
+export { createGoalNotificationAttentionReader } from './goal-reminder-notification-attention.reader';
 export {
   createGoalScheduleProjectionEventHandlers,
   createGoalScheduleProjectionSource,

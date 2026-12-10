@@ -190,6 +190,9 @@ export function createNotificationModule(
       }
       return ok(0);
     },
+    withdrawOrphanedNotifications: async (identityId) => {
+      await notificationQueryApplicationService.getCleanupCandidates(identityId);
+    },
     cleanupResolvedNotifications: async (identityId) =>
       notificationMaintenanceApplicationService.cleanupResolvedNotifications(
         identityId,

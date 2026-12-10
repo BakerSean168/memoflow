@@ -247,3 +247,11 @@ describe('PrismaTaskPlanMapper canonical persistence', () => {
     ).toThrow();
   });
 });
+
+it('recovers a string-wrapped schedule from the cloud JSON column', () => {
+  const plan = PrismaTaskPlanMapper.toDomain(
+    minimalRow({ schedule: JSON.stringify(oneTimeSchedule) }),
+  );
+  expect(plan.toServerDTO().schedule).toEqual(oneTimeSchedule);
+  expect(PrismaTaskPlanMapper.toPersistence(plan).schedule).toEqual(oneTimeSchedule);
+});

@@ -25,6 +25,7 @@ export class DeleteTaskPlanUseCase {
     private readonly planRepository: ITaskPlanRepository,
     private readonly occurrenceRepository: ITaskOccurrenceRepository,
     transactionRunner: TaskWriteTransactionRunner,
+    private readonly onTaskDeleted?: (input: { identityId: string }) => Promise<void>,
   ) {
     if (!transactionRunner) {
       throw new Error(
@@ -36,23 +37,29 @@ export class DeleteTaskPlanUseCase {
 
   async execute(id: string, identityId: string, soft = false): Promise<Result<void>> {
     try {
-      return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, id);
-        if (!plan) {
-          // Idempotent delete: if the plan is already gone, treat it as success.
+      let deleted = false;
+      const result = await this.transactionRunner.run(
+        async ({ planRepository, occurrenceRepository }) => {
+          const plan = await planRepository!.findByIdForIdentity(identityId, id);
+          if (!plan) {
+            // Idempotent delete: if the plan is already gone, treat it as success.
+            return ok(undefined);
+          }
+
+          plan.softDelete();
+          await planRepository!.save(plan);
+          await occurrenceRepository.deleteByPlanId(id, identityId);
+
+          if (!soft) {
+            await planRepository!.delete(identityId, id);
+          }
+
+          deleted = true;
           return ok(undefined);
-        }
-
-        plan.softDelete();
-        await planRepository!.save(plan);
-        await occurrenceRepository.deleteByPlanId(id, identityId);
-
-        if (!soft) {
-          await planRepository!.delete(identityId, id);
-        }
-
-        return ok(undefined);
-      });
+        },
+      );
+      if (result.ok && deleted) await this.onTaskDeleted?.({ identityId });
+      return result;
     } catch (caughtError) {
       this.logger.error('Failed to delete task plan', { error: caughtError });
       return fail(mapTaskWriteErrorToResultError(caughtError, 'Failed to delete task plan'));

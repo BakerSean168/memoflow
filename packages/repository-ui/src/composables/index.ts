@@ -10,3 +10,4 @@ export {
   useKnowledgeNoteCollection,
   refreshKnowledgeNoteCollection,
 } from './useKnowledgeNoteCollection';
+export { useKnowledgeChangeCount } from './useKnowledgeChangeCount';

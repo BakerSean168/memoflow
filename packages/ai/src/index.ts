@@ -197,8 +197,11 @@ export type {
   PlatformContextService,
   ContextDocument,
   ContextChunk,
+  ContextSearchHit,
   ContextFilter,
   ContextWrite,
   ContextLayer,
+  ContextServiceErrorCode,
 } from './server/context/application/platform-context-service';
+export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';

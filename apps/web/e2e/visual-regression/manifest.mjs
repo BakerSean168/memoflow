@@ -11,7 +11,6 @@ export const requiredSurfaces = [
   'specialized.knowledge-wide',
   'specialized.knowledge-narrow',
   'specialized.settings',
-  'specialized.ai-native',
   'overlay.goal-record',
   'overlay.goal-kr',
   'overlay.goal-review',
@@ -20,10 +19,6 @@ export const requiredSurfaces = [
   'overlay.schedule-day',
   'overlay.schedule-event',
   'overlay.routine-editor',
-  'shell.split',
-  'shell.narrow',
-  'shell.focus',
-  'shell.capsules',
 ];
 const cases = [
   ['collection.goal', 'goal', 'surface=collection', 'goal-list', 'light', 'en-US', 'wide'],
@@ -120,15 +115,6 @@ const cases = [
     'en-US',
     'wide',
   ],
-  [
-    'specialized.ai-native',
-    'pages',
-    'surface=ai',
-    'task-open-native-review',
-    'light',
-    'en-US',
-    'wide',
-  ],
   ['overlay.goal-record', 'goal', '', 'goal-detail-view', 'light', 'en-US', 'narrow'],
   ['overlay.goal-kr', 'goal', '', 'goal-detail-view', 'dark', 'zh-CN', 'wide'],
   [
@@ -185,14 +171,9 @@ const cases = [
     'zh-CN',
     'narrow',
   ],
-  ['shell.split', 'pages', 'surface=shell-split', 'app-shell', 'light', 'en-US', 'wide'],
-  ['shell.narrow', 'pages', 'surface=shell-narrow', 'app-shell', 'dark', 'zh-CN', 'wide'],
-  ['shell.focus', 'pages', 'surface=shell-focus', 'app-shell', 'light', 'en-US', 'wide'],
-  ['shell.capsules', 'pages', 'surface=shell-split', 'app-shell', 'dark', 'zh-CN', 'wide'],
   ['foundation.goal-create', 'goal', 'state=create', 'goal-dialog', 'light', 'en-US', 'narrow'],
-  ['foundation.task-create', 'task', 'state=create', 'task-plan-dialog', 'dark', 'zh-CN', 'wide'],
 ];
-export const matrix = cases.map(([surface, owner, query, ready, theme, locale, width]) => ({
+const toVisualCase = ([surface, owner, query, ready, theme, locale, width]) => ({
   id: `${surface}.${theme}.${locale === 'en-US' ? 'en' : 'zh'}.${width}`,
   surface,
   owner,
@@ -201,7 +182,14 @@ export const matrix = cases.map(([surface, owner, query, ready, theme, locale, w
   theme,
   locale,
   width,
-}));
+});
+export const matrix = cases.map(toVisualCase);
+export const shellFixtures = [
+  ['shell.split', 'pages', 'surface=shell-split', 'app-shell', 'light', 'en-US', 'wide'],
+  ['shell.narrow', 'pages', 'surface=shell-narrow', 'app-shell', 'dark', 'zh-CN', 'wide'],
+  ['shell.focus', 'pages', 'surface=shell-focus', 'app-shell', 'light', 'en-US', 'wide'],
+  ['shell.capsules', 'pages', 'surface=shell-split', 'app-shell', 'dark', 'zh-CN', 'wide'],
+].map(toVisualCase);
 export const desktopRunner = {
   target: 'web:e2e:desktop-screenshots',
   config: 'apps/web/playwright.sync.config.ts',

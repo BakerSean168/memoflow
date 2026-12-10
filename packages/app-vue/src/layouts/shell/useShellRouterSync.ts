@@ -177,6 +177,15 @@ export function useShellRouterSync() {
       return;
     }
 
+    // Host-owned business surfaces (desktop plugin pages) render inside the
+    // business panel without owning a Tab. The route declares the surface; the
+    // shell never needs to know which host registered it.
+    if (to.meta?.shellSurface === 'business') {
+      store.showBusinessSurface();
+      maybeAutoFocus();
+      return;
+    }
+
     const module = moduleForPath(to.path);
     if (!module) return; // 壳外路由（/auth 等）不影响面板状态。
 
@@ -311,6 +320,24 @@ export function useShellRouterSync() {
     maybeAutoFocus();
   }
 
+  async function closeAllTabs(): Promise<void> {
+    if (!store.tabs.length) return;
+    if (route.fullPath === '/') {
+      if (!(await canLeaveSurface())) return;
+    } else if (!(await navigateBusinessSurface(router, '/', t))) return;
+    store.closeAllTabs();
+    maybeAutoFocus();
+  }
+
+  async function closeOtherTabs(tabId: string): Promise<void> {
+    const tab = store.tabs.find((item) => item.id === tabId);
+    if (!tab) return;
+    if (route.fullPath !== tab.route) {
+      if (!(await navigateBusinessSurface(router, tab.route, t, true))) return;
+    }
+    store.closeOtherTabs(tabId);
+  }
+
   /** 面板头 ✕ / 顶栏 Toggle：隐藏面板但保留 Tab、路由和草稿。 */
   async function closePanel(): Promise<void> {
     if (!(await canLeaveSurface())) return;
@@ -348,6 +375,19 @@ export function useShellRouterSync() {
       return;
     }
     await navigateBusinessSurface(router, landingRoute, t);
+  }
+
+  /**
+   * Open a host-owned business surface (desktop plugin page): same leave
+   * protocol as a module entry, then reveal the business panel. The route meta
+   * keeps the surface selected across reloads and deep links.
+   */
+  async function openSurfaceRoute(target: string): Promise<void> {
+    const navigated = await navigateBusinessSurface(router, target, t);
+    // Clicking the entry that is already open is a duplicated navigation; the
+    // surface still needs to be revealed when the panel was hidden.
+    if (!navigated && route.fullPath !== router.resolve(target).fullPath) return;
+    store.showBusinessSurface();
   }
 
   /** Keyboard entry restores the most recently active module tab, including its detail route. */
@@ -470,10 +510,13 @@ export function useShellRouterSync() {
   return {
     activateTab,
     closeTab,
+    closeAllTabs,
+    closeOtherTabs,
     closePanel,
     togglePanel,
     openModule,
     activateOrOpenModule,
+    openSurfaceRoute,
     openSettings,
     returnFromSettings,
     goHome,

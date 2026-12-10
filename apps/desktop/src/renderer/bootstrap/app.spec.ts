@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const app = {
     use: vi.fn(),
     mount: vi.fn(),
+    provide: vi.fn(),
   };
   const pinia = {
     use: vi.fn(),
@@ -96,7 +97,8 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('vue', () => ({
+vi.mock('vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue')>()),
   createApp: mocks.createApp,
 }));
 

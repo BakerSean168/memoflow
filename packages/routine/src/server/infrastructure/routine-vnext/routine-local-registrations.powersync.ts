@@ -283,7 +283,7 @@ export async function loadPowerSyncRoutineLocalRegistrations(
 /**
  * Projects Scheduler-owned (durable) definitions into the desktop local
  * coordinator. Kept separate from the ActiveUsage/profile-activation snapshot
- * so the new execution path can stay dormant until explicitly enabled.
+ * because durable anchors and device activity have different timing owners.
  */
 export async function loadPowerSyncDurableLocalRoutineRegistrations(
   db: IElectronDatabase,

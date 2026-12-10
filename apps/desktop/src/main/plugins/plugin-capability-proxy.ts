@@ -3,6 +3,9 @@ import { BusinessCapabilityCatalog, BusinessCapabilityError } from './business-c
 import type { createGoalCapabilityFacade } from './goal-capability-facade';
 import type { createTaskCapabilityFacade } from './task-capability-facade';
 import type { createKnowledgeCapabilityFacade } from './knowledge-capability-facade';
+import type { createContextCapabilityFacade } from './context-capability-facade';
+import type { createRelationCapabilityFacade } from './relation-capability-facade';
+import type { createNotificationCapabilityFacade } from './notification-capability-facade';
 
 export interface BusinessCapabilityBindings {
   'memoflow.goal.read:selected': ReturnType<typeof createGoalCapabilityFacade>['readSelected'];
@@ -13,13 +16,28 @@ export interface BusinessCapabilityBindings {
   'memoflow.knowledge.write:report': ReturnType<
     typeof createKnowledgeCapabilityFacade
   >['saveReport'];
+  'memoflow.context.read:own': ReturnType<typeof createContextCapabilityFacade>['readOwn'];
+  'memoflow.context.write:own': ReturnType<typeof createContextCapabilityFacade>['writeOwn'];
+  'memoflow.relation.link:selected': ReturnType<
+    typeof createRelationCapabilityFacade
+  >['linkSelected'];
+  'memoflow.notification.emit:self': ReturnType<
+    typeof createNotificationCapabilityFacade
+  >['emitSelf'];
 }
 
 /** Host-owned session. Never accept identity, grants or generation from a plugin request. */
 export interface PluginCapabilitySession {
   readonly pluginId: string;
   readonly declared: ReadonlySet<CapabilityId>;
+  /** Creation-time grants; used only when `currentGranted` is absent. */
   readonly granted: ReadonlySet<CapabilityId>;
+  /**
+   * Re-reads the effective grants at call time. The composition root supplies
+   * this so a grants-UI write takes effect without restarting the plugin;
+   * tests and minimal hosts may keep the static `granted` snapshot.
+   */
+  readonly currentGranted?: () => ReadonlySet<CapabilityId>;
   readonly generation: number;
   readonly currentGeneration: () => number;
   readonly enabled: () => boolean;
@@ -38,7 +56,10 @@ export function createPluginCapabilityProxy(
       throw new BusinessCapabilityError('STALE_HANDLE', session.pluginId);
     }
     if (!declared.has(id)) throw new BusinessCapabilityError('NOT_DECLARED', id);
-    if (!granted.has(id)) throw new BusinessCapabilityError('NOT_AUTHORIZED', id);
+    // Grants are host policy, not session data: a revoke between two calls must
+    // reject the second one even though this proxy was built earlier.
+    const effective = session.currentGranted ? session.currentGranted() : granted;
+    if (!effective.has(id)) throw new BusinessCapabilityError('NOT_AUTHORIZED', id);
     if (!catalog.get(id) || !bindings[id]) throw new BusinessCapabilityError('UNAVAILABLE', id);
   }
   function requireCapability<K extends keyof BusinessCapabilityBindings>(
@@ -59,7 +80,8 @@ export function createPluginCapabilityProxy(
     optional<K extends keyof BusinessCapabilityBindings>(
       id: K,
     ): BusinessCapabilityBindings[K] | undefined {
-      if (!declared.has(id) || !granted.has(id) || !catalog.get(id) || !bindings[id])
+      const effective = session.currentGranted ? session.currentGranted() : granted;
+      if (!declared.has(id) || !effective.has(id) || !catalog.get(id) || !bindings[id])
         return undefined;
       return requireCapability(id);
     },

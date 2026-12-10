@@ -390,6 +390,8 @@ export default {
     triggerSelectTime: '触发器 {index}: 请设置提醒时间',
   },
   krLinks: {
+    linkOnlySummary: '仅关联 · 不更新进度',
+    linkOnlyHint: '仅关联不会更新进度。要在完成任务时记录进度，请选择自动记录固定值或完成时记录。',
     updateMode: '关键结果更新',
     mode: {
       LinkOnly: '仅关联',
@@ -678,5 +680,11 @@ export default {
     goalLinked: '已绑定 Goal',
     openPlan: '打开计划「{title}」',
     markMissed: '标记错过',
+  },
+  capsule: {
+    overdue: '逾期',
+    done: '已结束',
+    overdueCount: '逾期 {count}',
+    checklistCount: '检查清单 {done}/{total}',
   },
 } as const;

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { assertCornerBadges } from './__stories__/capsule-badge-assertions';
 import { createPanoramaStoryHost } from './__stories__/app-shell-story-host';
 import type { PanoramaDensity, PanoramaSurface } from './__stories__/capsule-panorama-fixtures';
 
@@ -13,6 +14,7 @@ const DESKTOP_VIEWPORT = { width: 1440, height: 900 } as const;
 const COMPACT_VIEWPORT = { width: 1024, height: 768 } as const;
 
 async function pinCapsule(canvasElement: HTMLElement, id: string): Promise<HTMLElement> {
+  await assertCornerBadges(canvasElement);
   const canvas = within(canvasElement);
   const button = await canvas.findByTestId(`capsule-preview-${id}`);
   await userEvent.click(button);
@@ -55,7 +57,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const CapsulePanorama: Story = {};
+export const CapsulePanorama: Story = {
+  play: async ({ canvasElement }) => {
+    await assertCornerBadges(canvasElement);
+  },
+};
 
 export const GoalOpen: Story = {
   play: async ({ canvasElement }) => {
@@ -114,6 +120,9 @@ export const SparsePanorama: Story = {
 };
 
 export const CompactDesktop: Story = {
+  play: async ({ canvasElement }) => {
+    await assertCornerBadges(canvasElement);
+  },
   parameters: {
     panorama: {
       density: 'full',

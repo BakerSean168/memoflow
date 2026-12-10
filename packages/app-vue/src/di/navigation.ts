@@ -24,11 +24,42 @@ import type { ModuleCapsule } from './types';
  * shell resolves to a count (S1 wires notification attention only).
  */
 export const defaultModuleCapsules: ModuleCapsule[] = [
-  { id: 'goal', title: 'nav.capsule.goal', icon: Target, route: '/goals' },
-  { id: 'task', title: 'nav.capsule.task', icon: ListTodo, route: '/tasks', previewSize: 'wide' },
-  { id: 'routine', title: 'nav.capsule.routine', icon: Repeat2, route: '/routines' },
-  { id: 'note', title: 'nav.capsule.note', icon: FileText, route: '/repository' },
-  { id: 'schedule', title: 'nav.schedule', icon: Calendar, route: '/schedule' },
+  {
+    id: 'goal',
+    title: 'nav.capsule.goal',
+    icon: Target,
+    route: '/goals',
+    badgeSource: 'goal.active',
+  },
+  {
+    id: 'task',
+    title: 'nav.capsule.task',
+    icon: ListTodo,
+    route: '/tasks',
+    previewSize: 'wide',
+    badgeSource: 'task.incomplete',
+  },
+  {
+    id: 'routine',
+    title: 'nav.capsule.routine',
+    icon: Repeat2,
+    route: '/routines',
+    badgeSource: 'routine.pending',
+  },
+  {
+    id: 'note',
+    title: 'nav.capsule.note',
+    icon: FileText,
+    route: '/repository',
+    badgeSource: 'note.pendingChanges',
+  },
+  {
+    id: 'schedule',
+    title: 'nav.schedule',
+    icon: Calendar,
+    route: '/schedule',
+    badgeSource: 'schedule.today',
+  },
   {
     id: 'notification',
     title: 'nav.capsule.notification',

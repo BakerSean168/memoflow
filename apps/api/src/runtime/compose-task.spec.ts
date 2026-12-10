@@ -113,6 +113,15 @@ describe('composeTask assembly order with goalProgressHandler', () => {
     expect(createTaskApiModule).toHaveBeenCalledWith({ instance });
   });
 
+  it('forwards the deletion seam and exposes the task attention reader', () => {
+    const onTaskDeleted = vi.fn().mockResolvedValue(undefined);
+
+    const composed = composeTask({ db: fakeDb, goalProgressHandler, onTaskDeleted });
+
+    expect(createTaskModule.mock.calls[0][0].onTaskDeleted).toBe(onTaskDeleted);
+    expect(typeof composed.notificationAttentionReader).toBe('function');
+  });
+
   it('appends host runtime contributions after the outbox runtime', () => {
     composeTask({ db: fakeDb, goalProgressHandler, runtimeContributions: hostRuntime });
 

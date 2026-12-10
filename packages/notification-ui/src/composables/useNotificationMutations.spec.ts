@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'vue-sonner';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { notificationQueryKeys } from '@notification-ui-test-host/platform/server-state/query-keys';
@@ -39,6 +40,24 @@ function makeService(overrides: Record<string, ReturnType<typeof vi.fn>> = {}) {
 }
 
 describe('useNotificationMutations (plan §3.4 server-confirmed patch / invalidate)', () => {
+  it('shows a visible translated toast when action execution fails', async () => {
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => 'test');
+    const service = makeService({
+      executeAction: vi
+        .fn()
+        .mockResolvedValue(fail({ code: 'NOT_FOUND', message: 'source deleted' })),
+    });
+    const { api } = mountNotificationComposable(() => useNotificationMutations(), { service });
+    await expect(
+      api.executeAction.mutateAsync({ notificationId: 'n-1', actionKey: 'complete' }),
+    ).rejects.toThrow();
+    expect(errorToast).toHaveBeenCalledWith(expect.any(String));
+    expect(errorToast.mock.calls[0][0]).toMatch(
+      /执行通知操作失败|Failed to execute notification action/,
+    );
+    errorToast.mockRestore();
+  });
+
   it('markAsRead success patches cached list + detail and decrements unread only when the item was unread', async () => {
     const item = createNotification();
     const readItem = createNotification({ isRead: true, readAt: 2 });

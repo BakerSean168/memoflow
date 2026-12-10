@@ -88,6 +88,46 @@ const put = (data: Record<string, unknown>, id = 'goal-1'): CrudOperation => ({
 });
 
 describe('row version guard', () => {
+  it('round-trips Task schedule JSON through create, patch and upload replay', async () => {
+    const { db, taskPlan } = createDatabase([]);
+    const schedule = {
+      kind: 'OneTime',
+      date: '2026-12-07',
+      timing: { kind: 'AllDay' },
+    };
+    const upload = (op: 'PUT' | 'PATCH', version: number, date: string) =>
+      executeCrudBatch(db as never, IDENTITY, [
+        {
+          ops: [
+            {
+              op,
+              type: 'task_plans',
+              id: 'plan-1',
+              data: {
+                version,
+                schedule: JSON.stringify({ ...schedule, date }),
+                reminder_config: '{"relativeMinutes":10}',
+                checklist: '[]',
+              },
+            },
+          ],
+        },
+      ]);
+    await upload('PUT', 1, schedule.date);
+    expect(taskPlan.rows.get('plan-1')?.schedule).toEqual(schedule);
+    await upload('PUT', 1, schedule.date);
+    await upload('PATCH', 2, '2026-12-08');
+    await upload('PATCH', 2, '2026-12-08');
+    // PowerSync sends the Postgres JSON column back as JSON text to SQLite.
+    const downloaded = JSON.stringify(taskPlan.rows.get('plan-1')?.schedule);
+    expect(JSON.parse(downloaded)).toEqual({ ...schedule, date: '2026-12-08' });
+    expect(taskPlan.rows.get('plan-1')).toMatchObject({
+      version: 2,
+      reminderConfig: '{"relativeMinutes":10}',
+      checklist: '[]',
+    });
+  });
+
   it('applies an upload that advances the stored revision', async () => {
     const { db, goal } = createDatabase([
       { id: 'goal-1', identityId: IDENTITY, name: 'Base', version: 1 },

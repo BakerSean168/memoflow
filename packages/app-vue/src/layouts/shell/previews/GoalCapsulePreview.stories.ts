@@ -29,9 +29,10 @@ const meta = {
       const data = parameters.boundaries
         ? {
             activeCount: 2,
-            goals: summary.goals
-              .slice(0, 2)
-              .map((g, i) => ({ ...g, progress: i * 100, keyResultCount: 0 })),
+            goals: [
+              { ...summary.goals[0]!, progress: 0, target: null, keyResultCount: 0 },
+              { ...summary.goals[2]!, progress: 100, keyResultCount: 0 },
+            ],
           }
         : parameters.long
           ? { ...summary, goals: summary.goals.map((g) => ({ ...g, name: g.name.repeat(15) })) }

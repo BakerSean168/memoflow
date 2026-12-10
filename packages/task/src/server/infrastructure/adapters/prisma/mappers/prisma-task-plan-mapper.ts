@@ -8,7 +8,7 @@ import type { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
   TaskPlanCompletionPolicy,
   TaskPlanOutcome,
-  TaskPlanScheduleSchema,
+  parsePersistedTaskPlanSchedule,
   TaskReminderConfigSchema,
   type TaskPlanCompletionPolicyValue,
   type TaskPlanOutcomeValue,
@@ -41,7 +41,7 @@ function optionalInstant(value: Date | string | number | null | undefined): numb
 
 export class PrismaTaskPlanMapper {
   static toDomain(data: PrismaTaskPlan): TaskPlan {
-    const schedule = TaskPlanSchedule.create(TaskPlanScheduleSchema.parse(data.schedule));
+    const schedule = TaskPlanSchedule.create(parsePersistedTaskPlanSchedule(data.schedule));
     const reminderConfig = data.reminderConfig
       ? TaskReminderConfig.fromDTO(TaskReminderConfigSchema.parse(JSON.parse(data.reminderConfig)))
       : null;

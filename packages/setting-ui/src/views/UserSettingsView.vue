@@ -24,6 +24,7 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { toast } from 'vue-sonner';
 import { PanelLeft, RotateCcw, X } from '@lucide/vue';
 import {
   Button,
@@ -58,6 +59,9 @@ const DesktopStartupSettingsSection = defineAsyncComponent(
 );
 const DesktopUpdateSettingsSection = defineAsyncComponent(
   () => import('../components/DesktopUpdateSettingsSection.vue'),
+);
+const PluginSettingsSection = defineAsyncComponent(
+  () => import('../components/PluginSettingsSection.vue'),
 );
 
 const { KnowledgeSettingsSection } = settingUiHost.components;
@@ -94,6 +98,7 @@ type SettingsGroup =
   | 'account'
   | 'knowledge'
   | 'data'
+  | 'plugins'
   | 'startup'
   | 'updates';
 
@@ -108,6 +113,7 @@ const GROUP_DEFINITIONS: ReadonlyArray<{
   { value: 'account', labelKey: 'setting.groups.account' },
   { value: 'knowledge', labelKey: 'repository.hub.title' },
   { value: 'data', labelKey: 'setting.groups.data' },
+  { value: 'plugins', labelKey: 'setting.groups.plugins' },
   { value: 'startup', labelKey: 'setting.groups.startup' },
   { value: 'updates', labelKey: 'setting.groups.updates' },
 ];
@@ -115,6 +121,7 @@ const GROUP_VALUES: SettingsGroup[] = GROUP_DEFINITIONS.map((group) => group.val
 
 function isGroupAvailable(group: SettingsGroup): boolean {
   if (group === 'startup') return desktopStartupService !== null;
+  if (group === 'plugins') return desktopStartupService !== null;
   return group !== 'updates' || desktopUpdateService !== null;
 }
 
@@ -350,6 +357,7 @@ onBeforeUnmount(() => {
             <DataSettingsSection v-else-if="activeTab === 'data'" />
             <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
             <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
+            <PluginSettingsSection v-else-if="activeTab === 'plugins'" />
           </div>
         </div>
       </main>

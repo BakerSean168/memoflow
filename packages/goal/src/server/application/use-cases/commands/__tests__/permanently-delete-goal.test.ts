@@ -40,13 +40,15 @@ describe('PermanentlyDeleteGoalUseCase', () => {
       deleteWithExpectedVersion: vi.fn(),
     });
     const { runner, unlinkAllForGoal } = deletionRunner(goalRepo);
-    const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner);
+    const onGoalDeleted = vi.fn().mockResolvedValue(undefined);
+    const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner, onGoalDeleted);
 
     const result = await useCase.execute('goal-id-1', 'identity-1', 2);
 
     expect(result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
     expect(goalRepo.deleteWithExpectedVersion).not.toHaveBeenCalled();
     expect(unlinkAllForGoal).not.toHaveBeenCalled();
+    expect(onGoalDeleted).not.toHaveBeenCalled();
   });
 
   it('should permanently delete an archived goal', async () => {
@@ -57,7 +59,8 @@ describe('PermanentlyDeleteGoalUseCase', () => {
       deleteWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
     });
     const { runner, unlinkAllForGoal } = deletionRunner(goalRepo);
-    const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner);
+    const onGoalDeleted = vi.fn().mockResolvedValue(undefined);
+    const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner, onGoalDeleted);
 
     const result = await useCase.execute('goal-id-1', 'identity-1', 3);
 
@@ -68,6 +71,8 @@ describe('PermanentlyDeleteGoalUseCase', () => {
     expect(goalPolicy.ensureGoalCanBePermanentlyDeleted).toHaveBeenCalledWith(goal);
     expect(goalRepo.deleteWithExpectedVersion).toHaveBeenCalledWith('identity-1', 'goal-id-1', 3);
     expect(unlinkAllForGoal).toHaveBeenCalledWith('identity-1', 'goal-id-1');
+    expect(onGoalDeleted).toHaveBeenCalledOnce();
+    expect(onGoalDeleted).toHaveBeenCalledWith({ identityId: 'identity-1' });
   });
 
   it('should return NOT_FOUND when goal does not exist', async () => {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -19,6 +20,7 @@ import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { createPluginCardService, PLUGIN_CARD_FETCH_TIMEOUT_MS } from './plugin-cards';
 import { composePlugins } from '../runtime/compose-plugins';
+import { productionLocaleMessages } from '@memoflow/app-vue/locales/production-messages';
 import PluginSummaryCards from '../../renderer/plugins/PluginSummaryCards.vue';
 
 const AS_OF = '2026-12-06T09:30:00Z';
@@ -457,6 +459,38 @@ describe('host summary cards: export grants', () => {
     await expect(service.read(handle, 'plugin-home')).rejects.toMatchObject({
       code: 'CARD_STALE_HANDLE',
     });
+  });
+
+  it('re-reads the registry subset on each fetch so a grants-UI write applies without restarting', async () => {
+    const { root, registry, composed } = await setup('ok');
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    // No explicit row: every declared export is granted.
+    expect((await composed.cards.read(handle, 'plugin-home')).map((view) => view.state)).toEqual([
+      'ready',
+      'ready',
+      'ready',
+    ]);
+
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [WEIGHT] });
+    const subset = await composed.cards.read(handle, 'plugin-home');
+    expect(subset[0]).toMatchObject({ state: 'ready', value: 72.4 });
+    expect(subset[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+
+    // Re-granting the full declaration restores the fetch on the same handle.
+    await registry.saveGrants(PLUGIN_ID, {
+      imports: [],
+      exports: [WEIGHT, NOTE],
+    });
+    expect((await composed.cards.read(handle, 'plugin-home')).map((view) => view.state)).toEqual([
+      'ready',
+      'ready',
+      'ready',
+    ]);
   });
 });
 

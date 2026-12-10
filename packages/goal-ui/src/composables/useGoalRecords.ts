@@ -17,6 +17,17 @@ export function useGoalRecords() {
   const store = useGoalStore();
   const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
   const { t } = useI18n();
+  const runtime = goalUiHost.useServerStateRuntime();
+  const resolveIdentityScope = goalUiHost.useServerStateIdentityScope();
+  function refreshHomeSummary(): void {
+    void runtime.dispatcher
+      .invalidate({
+        target: 'goal-home',
+        identityScope: resolveIdentityScope(),
+        source: 'mutation',
+      })
+      .catch((cause) => console.warn('[goal-ui] goal-home invalidation failed', cause));
+  }
 
   const opOpts = {
     t,
@@ -44,6 +55,7 @@ export function useGoalRecords() {
     );
     if (data) {
       store.applyGoalMutationReceipt(data);
+      refreshHomeSummary();
       return data.recordChanges?.upserted[0] ?? null;
     }
     return null;
@@ -91,6 +103,7 @@ export function useGoalRecords() {
     );
     if (!data) return null;
     store.applyGoalMutationReceipt(data);
+    refreshHomeSummary();
     return data.recordChanges?.upserted.find((record) => String(record.id) === recordId) ?? null;
   }
 
@@ -109,6 +122,7 @@ export function useGoalRecords() {
     );
     if (data) {
       store.applyGoalMutationReceipt(data);
+      refreshHomeSummary();
       return data.readModel.reviews.find(
         (review) => String(review.id) === String(data.affectedEntityIds.reviewIds[0]),
       );

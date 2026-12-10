@@ -270,6 +270,19 @@
         "command": "node ../../node_modules/@playwright/test/cli.js test e2e/packaged-runtime/packaged-runtime.spec.ts e2e/packaged-runtime/provider-layout-window.spec.ts --config playwright.config.ts --workers=1",
         "cwd": "apps/desktop"
       }
+    },
+    "package-developer": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "cache": false,
+      "options": {
+        "commands": [
+          "node ./scripts/rebuild-native-dependencies.mjs",
+          "node ./scripts/package-developer.mjs"
+        ],
+        "cwd": "apps/desktop",
+        "parallel": false
+      }
     }
   }
 }

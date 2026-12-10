@@ -104,6 +104,7 @@ import {
   registerPluginUiSchemePrivileges,
 } from './plugins/plugin-ui-electron';
 import { PluginRegistry } from './plugins/plugin-registry';
+import { PluginSelectionStore } from './plugins/plugin-selection-store';
 import { PluginLocalToolProviderRegistry } from './plugins/plugin-local-tool-provider';
 import { PluginToolRegistry } from './plugins/plugin-tool-registry';
 import { DesktopNativePanelBridge } from './modules/ai/desktop-native-panel-bridge';
@@ -296,20 +297,12 @@ async function registerBusinessModules(
       'Reminder local Routine runtime requires an active or prepared profile identity',
     );
   }
-  // Slice 6 enables the local durable Routine path only for explicitly listed
-  // test accounts. Empty by default, so no real account is switched on by this
-  // build; the cloud Routine lane is already retired for every account.
-  const routineLocalAccountIds = new Set(
-    (process.env.MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS ?? '')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean),
-  );
   const routineComposed = composeRoutine({
     db,
     identityId: profileIdentityId,
     notificationRequestedWriter: notificationComposed.requestedWriter,
-    durableLocalExecution: { enabled: routineLocalAccountIds.has(profileIdentityId) },
+    onRoutineDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
   });
   registerRoutineNotificationOwnerCommands(
     notificationComposed.ownerCommandRegistry,
@@ -441,6 +434,8 @@ async function registerBusinessModules(
     runtimeContributions: scheduleOrchestrationModule.projectionRuntime,
     goalProgressHandler: createGoalTaskProgressPowerSyncHandler(db),
     userTimeContextPort: settingElectronModule.userTimeContextPort,
+    onTaskDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
     goalReadPort: {
       getKeyResultMeasurementContext: (goalId, keyResultId, identityId) =>
         goalComposed.applicationPort.getKeyResultMeasurementContext(
@@ -450,6 +445,10 @@ async function registerBusinessModules(
         ),
     },
   });
+  notificationComposed.ownerCommandRegistry.registerAttentionReader(
+    'task.reminder',
+    taskComposed.notificationAttentionReader,
+  );
   // Register the Task reminder fire handler so scheduled `task.reminder` work
   // (e.g. a one-time task + relative reminder) is executed by the registry-based
   // source executor. Desktop enqueues the durable NotificationRequested envelope
@@ -468,6 +467,8 @@ async function registerBusinessModules(
     settingElectronModule.userTimeContextPort,
   );
   const relationRepository = new PowerSyncRelationRepository(db);
+  // One owner service shared by AI and the plugin capability facade.
+  const relationService = new RelationService(relationRepository);
   const localVaultKnowledgeRefResolver = new LocalVaultKnowledgeDocumentRefResolver(
     localVaultRuntime,
   );
@@ -481,7 +482,13 @@ async function registerBusinessModules(
     taskBindingReadPort: taskGoalContextReadPort,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     relationCleanupFactory: (tx) => new PowerSyncGoalRelationCleanupCapability(tx),
+    onGoalDeleted: ({ identityId }) =>
+      notificationComposed.inbox.withdrawOrphanedNotifications(identityId),
   });
+  notificationComposed.ownerCommandRegistry.registerAttentionReader(
+    'goal.reminder',
+    goalComposed.notificationAttentionReader,
+  );
   const knowledgeSubjectLinkService = new KnowledgeSubjectLinkService(
     relationRepository,
     localVaultKnowledgeRefResolver,
@@ -761,6 +768,9 @@ async function registerBusinessModules(
   // Plugin runtime metadata and the mutable tool registry exist before composeAI:
   // AI composes first, then plugin activation fills the same registry.
   const pluginRegistry = new PluginRegistry(db);
+  // Live host selection for plugin `:selected` capabilities; the renderer
+  // mirrors the composer references and the open business-panel object here.
+  const pluginSelection = new PluginSelectionStore(profileIdentityId);
   const pluginTools = new PluginToolRegistry();
   // Host-owned local tool providers. This registry stays the explicit override
   // point; sidecar-backed providers are composed in `composePlugins` only for
@@ -800,7 +810,7 @@ async function registerBusinessModules(
     goalKnowledgeService,
     bindKnowledgeNote: bindGoalKnowledgeNoteService,
     knowledgeDocumentRefResolver: localVaultKnowledgeRefResolver,
-    relationService: new RelationService(relationRepository),
+    relationService,
     routineCommandPort: routineComposed.routineCommandPort,
     scheduleEventApi: scheduleComposed.eventApi,
     notificationInbox: notificationComposed.inbox,
@@ -822,11 +832,18 @@ async function registerBusinessModules(
     capabilitySources: {
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
+      ...(aiComposed.contextService ? { context: aiComposed.contextService } : {}),
+      relation: relationService,
+      notification: notificationComposed.requestedWriter,
     },
     pluginUi: {
       // The main window is partition-isolated, so bind the plugin scheme there.
       ports: createElectronPluginUiHost(getProfilePartition(profilePaths.profileId)),
       openExternal: (url) => shell.openExternal(url).then(() => undefined),
+      // Host-owned identity for relation/notification. The live selection store
+      // supplies the Goal ids the renderer currently has selected or open.
+      selection: { identityId: profileIdentityId },
+      selectionStore: pluginSelection,
     },
   });
 

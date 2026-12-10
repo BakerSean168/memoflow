@@ -1,7 +1,7 @@
 import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 import { defineComponent, nextTick } from 'vue';
-import { mount } from '@vue/test-utils';
+import { mount, flushPromises } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { ok, fail } from '@memoflow/transport-contracts';
@@ -78,6 +78,77 @@ describe('useGoalHomeSummary', () => {
       second.wrapper.unmount();
       runtime.dispose();
       clock.mockRestore();
+    }
+  });
+
+  it('refreshes every mounted summary after a committed progress change without waiting for cache expiry', async () => {
+    const runtime = createTestServerStateRuntime();
+    const summary = (progress: number) => ({
+      activeCount: 1,
+      goals: [
+        { id: 'g1', name: 'Goal', progress, status: 'Active', target: null, keyResultCount: 1 },
+      ],
+    });
+    const getHomeSummary = vi
+      .fn()
+      .mockResolvedValueOnce(ok(summary(10)))
+      .mockResolvedValue(ok(summary(60)));
+    const first = await mountComposable(getHomeSummary, runtime);
+    const second = await mountComposable(getHomeSummary, runtime);
+    try {
+      await Promise.all([first.api.ensure(), second.api.ensure()]);
+      await runtime.dispatcher.invalidate({
+        target: 'goal-home',
+        identityScope: 'identity-1',
+        source: 'mutation',
+      });
+      await flushPromises();
+      expect(getHomeSummary).toHaveBeenCalledTimes(2);
+      expect(first.api.goals.value[0]?.progress).toBe(60);
+      expect(second.api.goals.value[0]?.progress).toBe(60);
+    } finally {
+      first.wrapper.unmount();
+      second.wrapper.unmount();
+      runtime.dispose();
+    }
+  });
+
+  it('does not reuse a pre-mutation summary request after progress is committed', async () => {
+    const runtime = createTestServerStateRuntime();
+    const summary = (progress: number) => ({
+      activeCount: 1,
+      goals: [
+        { id: 'g1', name: 'Goal', progress, status: 'Active', target: null, keyResultCount: 1 },
+      ],
+    });
+    let release!: () => void;
+    const getHomeSummary = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(ok(summary(10)));
+          }),
+      )
+      .mockResolvedValue(ok(summary(60)));
+    const mounted = await mountComposable(getHomeSummary, runtime);
+    const pending = mounted.api.ensure();
+    try {
+      await runtime.dispatcher.invalidate({
+        target: 'goal-home',
+        identityScope: 'identity-1',
+        source: 'mutation',
+      });
+      await flushPromises();
+      expect(mounted.api.goals.value[0]?.progress).toBe(60);
+      release();
+      await pending;
+      await flushPromises();
+      expect(mounted.api.goals.value[0]?.progress).toBe(60);
+    } finally {
+      release();
+      mounted.wrapper.unmount();
+      runtime.dispose();
     }
   });
 

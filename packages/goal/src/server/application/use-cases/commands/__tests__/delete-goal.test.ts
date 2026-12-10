@@ -33,10 +33,12 @@ describe('DeleteGoalUseCase', () => {
   let taskBindingReadPort: GoalDependencyReadPort;
   let unlinkAllForGoal: ReturnType<typeof vi.fn>;
   let deletionTransactionRunner: GoalDeletionTransactionRunner;
+  let onGoalDeleted: ReturnType<typeof vi.fn>;
   let useCase: DeleteGoalUseCase;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    onGoalDeleted = vi.fn().mockResolvedValue(undefined);
     goalRepo = createMockRepo<IGoalRepository>({
       findByIdForIdentity: vi.fn(),
       save: vi.fn().mockResolvedValue(undefined),
@@ -60,6 +62,7 @@ describe('DeleteGoalUseCase', () => {
       new GoalPolicy(),
       taskBindingReadPort,
       deletionTransactionRunner,
+      onGoalDeleted,
     );
   });
 
@@ -90,6 +93,18 @@ describe('DeleteGoalUseCase', () => {
 
       expect(result).toBeErrorWithCode('NOT_FOUND');
       expect(goalRepo.save).not.toHaveBeenCalled();
+      expect(onGoalDeleted).not.toHaveBeenCalled();
+    });
+
+    it('withdraws the goal reminders after a soft delete', async () => {
+      const goal = createTestGoal();
+      vi.mocked(goalRepo.findByIdForIdentity).mockResolvedValue(goal);
+
+      const result = await useCase.execute(goal.id, 'identity-1', goal.version);
+
+      expect(result).toBeOk();
+      expect(onGoalDeleted).toHaveBeenCalledOnce();
+      expect(onGoalDeleted).toHaveBeenCalledWith({ identityId: 'identity-1' });
     });
 
     it('should soft delete a completed goal when no task bindings exist', async () => {
@@ -131,6 +146,7 @@ describe('DeleteGoalUseCase', () => {
       expect(goal.deletedAt).toBeNull();
       expect(goalRepo.saveRootWithExpectedVersion).not.toHaveBeenCalled();
       expect(unlinkAllForGoal).not.toHaveBeenCalled();
+      expect(onGoalDeleted).not.toHaveBeenCalled();
     });
 
     it('isolates task binding queries by identityId', async () => {
@@ -178,6 +194,7 @@ describe('DeleteGoalUseCase', () => {
       expect(goal.deletedAt).toBeNull();
       expect(goalRepo.saveRootWithExpectedVersion).not.toHaveBeenCalled();
       expect(unlinkAllForGoal).not.toHaveBeenCalled();
+      expect(onGoalDeleted).not.toHaveBeenCalled();
     });
   });
 

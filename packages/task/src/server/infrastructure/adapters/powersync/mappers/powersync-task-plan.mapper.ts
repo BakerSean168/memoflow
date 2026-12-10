@@ -4,7 +4,7 @@ import type { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
   TaskPlanCompletionPolicy,
   TaskPlanOutcome,
-  TaskPlanScheduleSchema,
+  parsePersistedTaskPlanSchedule,
   TaskReminderConfigSchema,
   type TaskPlanCompletionPolicyValue,
   type TaskPlanOutcomeValue,
@@ -49,9 +49,7 @@ export type PowerSyncTaskPlanRow = {
 
 export class PowerSyncTaskPlanMapper {
   static toDomain(data: PowerSyncTaskPlanRow): TaskPlan {
-    const schedule = TaskPlanSchedule.create(
-      TaskPlanScheduleSchema.parse(JSON.parse(data.schedule)),
-    );
+    const schedule = TaskPlanSchedule.create(parsePersistedTaskPlanSchedule(data.schedule));
     const reminderConfig = data.reminder_config
       ? TaskReminderConfig.fromDTO(TaskReminderConfigSchema.parse(JSON.parse(data.reminder_config)))
       : null;

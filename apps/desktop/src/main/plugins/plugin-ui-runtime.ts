@@ -1,12 +1,14 @@
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import {
   PLUGIN_UI_SCHEME,
+  PluginSelectionUpdateSchema,
   PluginUiCloseSessionRequestSchema,
   PluginUiOpenSessionRequestSchema,
   type PluginUiOpenSessionResponse,
   type PluginUiRemoteResponse,
 } from '@memoflow/plugin-contracts';
 import { PluginUiBridgeHost, type PluginUiBridgeHostDeps } from './plugin-ui-bridge';
+import type { PluginSelectionStore } from './plugin-selection-store';
 import {
   createPluginUiResourceHandler,
   type PluginUiResourceRequest,
@@ -34,6 +36,8 @@ export interface PluginUiHostPorts {
 
 export interface PluginUiRuntimeDeps extends PluginUiBridgeHostDeps {
   readonly codeRoot: string;
+  /** Host-owned selection; absent in tests and non-Electron hosts. */
+  readonly selection?: PluginSelectionStore;
 }
 
 /**
@@ -48,6 +52,12 @@ export function createPluginUiRuntime(deps: PluginUiRuntimeDeps) {
   });
   const bridge = new PluginUiBridgeHost(deps);
   let attached: PluginUiHostPorts | undefined;
+
+  // Selection changes are pushed to the mounted renderer, which forwards them
+  // into each plugin frame; the same snapshot backs the next `hostContext`.
+  deps.selection?.subscribe((snapshot) => {
+    attached?.ipc.send(PluginChannels.SELECTION_CHANGED, snapshot);
+  });
 
   const openSession = (pluginId: string) => bridge.open(pluginId);
 
@@ -107,6 +117,7 @@ export function createPluginUiRuntime(deps: PluginUiRuntimeDeps) {
     ports.ipc.removeHandler(PluginChannels.UI_OPEN_SESSION);
     ports.ipc.removeHandler(PluginChannels.UI_CLOSE_SESSION);
     ports.ipc.removeHandler(PluginChannels.UI_REQUEST);
+    ports.ipc.removeHandler(PluginChannels.SELECTION_UPDATE);
   };
 
   const attach = (ports: PluginUiHostPorts) => {
@@ -117,6 +128,12 @@ export function createPluginUiRuntime(deps: PluginUiRuntimeDeps) {
     );
     ports.ipc.handle(PluginChannels.UI_CLOSE_SESSION, (_event, payload) => closeSession(payload));
     ports.ipc.handle(PluginChannels.UI_REQUEST, (_event, payload) => remoteRequest(payload));
+    ports.ipc.handle(PluginChannels.SELECTION_UPDATE, (_event, payload) => {
+      const parsed = PluginSelectionUpdateSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false } as const;
+      deps.selection?.update(parsed.data);
+      return { ok: true } as const;
+    });
     attached = ports;
   };
 

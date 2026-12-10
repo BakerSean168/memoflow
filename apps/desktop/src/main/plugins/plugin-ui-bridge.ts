@@ -11,10 +11,12 @@ import {
   PluginUiAckResultSchema,
   PluginUiCallToolResultSchema,
   PluginUiDisposeParamsSchema,
+  PluginUiHostContextResultSchema,
   type PluginUiBridgeMethod,
   type PluginUiErrorCode,
   type PluginUiRemoteResponse,
   type PluginUiSessionDescriptor,
+  type PluginSelectionSnapshot,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation } from './plugin-registry';
 import type { PluginRegistry } from './plugin-registry';
@@ -30,6 +32,13 @@ export interface PluginUiBridgeHostDeps {
   readonly createCapabilities: (
     installation: Readonly<PluginInstallation>,
   ) => PluginUiCapabilityFace;
+  /** Host-owned selection captured into each new session descriptor. */
+  readonly selectionSnapshot?: () => PluginSelectionSnapshot;
+  readonly invokePluginTool?: (
+    pluginId: string,
+    capability: string,
+    input: unknown,
+  ) => Promise<unknown>;
   readonly openExternal?: (url: string) => Promise<void>;
   readonly createSession?: () => string;
   readonly now?: () => number;
@@ -52,7 +61,13 @@ const sessionFailure = (
 
 const defaultSessionId = () => randomBytes(24).toString('base64url');
 
-const REMOTE_METHODS = new Set<string>(['toolResult', 'callTool', 'openExternal', 'dispose']);
+const REMOTE_METHODS = new Set<string>([
+  'hostContext',
+  'toolResult',
+  'callTool',
+  'openExternal',
+  'dispose',
+]);
 
 /**
  * Main-process half of the plugin UI bridge. Sessions are created by the host
@@ -86,17 +101,20 @@ export class PluginUiBridgeHost {
       protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
       plugin: { id: installation.manifest.id, version: installation.manifest.version },
       generation: installation.generation,
-      url: pluginUiResourceUrl(
+      // The session id rides in the URL so the sandboxed frame can learn it
+      // before its first envelope; the resource parser ignores the query.
+      url: `${pluginUiResourceUrl(
         installation.manifest.id,
         installation.manifest.version,
         installation.manifest.ui.entry,
-      ),
+      )}?session=${encodeURIComponent(session)}`,
       capabilities: [...installation.manifest.capabilities.imports],
       datasets: installation.manifest.context.datasets.map((dataset) => ({
         id: dataset.id,
         objectTypes: [...dataset.objectTypes],
         layers: [...dataset.layers],
       })),
+      selection: this.deps.selectionSnapshot?.() ?? { revision: 0, entities: [] },
     });
   }
 
@@ -148,6 +166,19 @@ export class PluginUiBridgeHost {
     switch (method) {
       case 'callTool': {
         const parsed = PluginUiCallToolParamsSchema.parse(params);
+        if (parsed.capability.startsWith('plugin.')) {
+          if (
+            !parsed.capability.startsWith(`plugin.${installation.manifest.id}.`) ||
+            !this.deps.invokePluginTool
+          )
+            throw Object.assign(new Error('Unavailable'), { code: 'UNAVAILABLE' });
+          const result = await this.deps.invokePluginTool(
+            installation.manifest.id,
+            parsed.capability,
+            parsed.input,
+          );
+          return PluginUiCallToolResultSchema.parse({ result });
+        }
         const capabilities = this.deps.createCapabilities(installation);
         const result = await capabilities.require(parsed.capability as CapabilityId)(parsed.input);
         return PluginUiCallToolResultSchema.parse({ result });
@@ -155,6 +186,22 @@ export class PluginUiBridgeHost {
       case 'toolResult':
         PluginUiToolResultParamsSchema.parse(params);
         return PluginUiAckResultSchema.parse({ accepted: true });
+      case 'hostContext':
+        // Answered here, not in the renderer: the selection moves while the
+        // frame is open and only Main owns its current value.
+        return PluginUiHostContextResultSchema.parse({
+          plugin: {
+            id: installation.manifest.id,
+            version: installation.manifest.version,
+          },
+          capabilities: [...installation.manifest.capabilities.imports],
+          datasets: installation.manifest.context.datasets.map((dataset) => ({
+            id: dataset.id,
+            objectTypes: [...dataset.objectTypes],
+            layers: [...dataset.layers],
+          })),
+          selection: this.deps.selectionSnapshot?.() ?? { revision: 0, entities: [] },
+        });
       case 'openExternal': {
         const parsed = PluginUiOpenExternalParamsSchema.parse(params);
         if (!this.deps.openExternal)

@@ -34,6 +34,7 @@ import {
 } from '../platform/server-state';
 import { shouldRedirectAuthenticatedDesktopEntry } from './route-entry';
 import { pluginRoutes } from '../plugins/routes';
+import { installPluginNavigation } from '../plugins/plugin-navigation';
 import { createCloudAuthIpcClient } from '@memoflow/cloud-auth';
 import { createResultIpcClient } from '@memoflow/ipc-client';
 import { createAccountIpcClient } from '@memoflow/account-client';
@@ -75,6 +76,8 @@ export async function bootstrapMainApp() {
     history: createWebHashHistory(),
     canAccessApp: () => desktopAccessSnapshot?.unlockState === 'UNLOCKED',
     additionalRoutes: pluginRoutes,
+    // The management page is a standalone scene: a deep link must be visible
+    // even when the business panel is closed, and it never becomes a tab.
     // Every Goal detail route name shares GoalDetailView; the wrapper adds the
     // desktop plugin-cards slot without touching goal-ui's route table.
     routeComponentOverrides: {
@@ -104,6 +107,9 @@ export async function bootstrapMainApp() {
 
   app.use(router);
   app.use(installDesktopAppServices, desktopAccessSnapshot);
+  // Enabled plugin pages join the shell's business navigation; the source
+  // refreshes after every navigation so lifecycle changes stay reflected.
+  installPluginNavigation(app, router);
   initElectronFeatures(app);
   app.mount('#app');
   // Flush startup notices (queued before this renderer was ready) into the toast host.

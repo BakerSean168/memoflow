@@ -3,9 +3,10 @@ import {
   PLUGIN_UI_PROTOCOL_VERSION,
   PluginUiMethodParamsSchema,
   PluginUiRequestEnvelopeSchema,
-  PluginUiHostContextResultSchema,
   PluginUiInitializeResultSchema,
   PluginUiAckResultSchema,
+  PLUGIN_UI_SELECTION_EVENT,
+  type PluginSelectionSnapshot,
   type PluginThemeTokens,
   type PluginUiBridgeMethod,
   type PluginUiErrorCode,
@@ -122,6 +123,17 @@ export class PluginUiFrameSession {
     this.closed = true;
   }
 
+  /**
+   * Host-initiated selection push. The frame is cross-origin, so a structured
+   * event (not a request/response) is the only way to hand it the new set
+   * without the plugin asking again.
+   */
+  notifySelectionChanged(selection: PluginSelectionSnapshot): void {
+    if (this.closed) return;
+    const target = this.frameWindow as { postMessage?: (message: unknown, target: string) => void };
+    target.postMessage?.({ event: PLUGIN_UI_SELECTION_EVENT, selection }, '*');
+  }
+
   private reply(id: string, response: PluginUiResponse): PluginUiFrameOutcome {
     return { action: 'reply', response };
   }
@@ -148,18 +160,6 @@ export class PluginUiFrameSession {
             }),
           ),
         );
-      case 'hostContext':
-        return this.reply(
-          id,
-          success(
-            id,
-            PluginUiHostContextResultSchema.parse({
-              plugin: this.descriptor.plugin,
-              capabilities: this.descriptor.capabilities,
-              datasets: this.descriptor.datasets,
-            }),
-          ),
-        );
       case 'requestResize': {
         const { height } = params as { height: number };
         this.onResize?.(height);
@@ -169,6 +169,7 @@ export class PluginUiFrameSession {
         this.closed = true;
         this.onDispose?.();
         return this.reply(id, success(id, PluginUiAckResultSchema.parse({ accepted: true })));
+      case 'hostContext':
       case 'toolResult':
       case 'callTool':
       case 'openExternal': {

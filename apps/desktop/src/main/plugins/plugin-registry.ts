@@ -1,8 +1,11 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
+  isHostCard,
+  PluginGrantSetSchema,
   PluginManifestSchema,
   type PluginCardDescriptor,
   type PluginCardSurface,
+  type PluginGrantSet,
   type PluginManifest,
 } from '@memoflow/plugin-contracts';
 
@@ -25,11 +28,34 @@ export interface PluginInstallation {
 const isLifecycleState = (value: unknown): value is PluginLifecycleState =>
   typeof value === 'string' && (PLUGIN_LIFECYCLE_STATES as readonly string[]).includes(value);
 
+/** Keeps the manifest's order so the UI list stays stable across writes. */
+const orderDeclared = (declared: readonly string[], selected: readonly string[]): string[] => {
+  const chosen = new Set(selected);
+  return declared.filter((capability) => chosen.has(capability));
+};
+
 /** Local-only installation metadata. Enabled processes are never restored implicitly. */
 export class PluginRegistry {
   readonly installations = new Map<string, PluginInstallation>();
+  /**
+   * Explicit user grants, one row per plugin. A missing entry is not "deny":
+   * the manifest declaration stays the default so pre-grants-UI plugins keep
+   * their previous behavior. Rows are deleted on uninstall.
+   */
+  readonly grants = new Map<string, PluginGrantSet>();
   constructor(private readonly db: IElectronDatabase) {}
   async load() {
+    const grants = await this.db.getAll<{ plugin_id: string; metadata: string }>(
+      'SELECT plugin_id, metadata FROM plugin_grants',
+    );
+    for (const row of grants) {
+      const parsed = PluginGrantSetSchema.safeParse(JSON.parse(row.metadata));
+      if (!parsed.success) throw new Error('INVALID_GRANT');
+      this.grants.set(row.plugin_id, {
+        imports: [...parsed.data.imports],
+        exports: [...parsed.data.exports],
+      });
+    }
     const rows = await this.db.getAll<{ id: string; metadata: string }>(
       'SELECT id, metadata FROM plugin_installations',
     );
@@ -47,6 +73,67 @@ export class PluginRegistry {
         generation: stored.generation + 1,
       });
     }
+  }
+  /**
+   * The effective grants for one plugin. An explicit row is intersected with
+   * the current declaration (a manifest update can never leave a stale grant
+   * usable); without a row the full declaration applies.
+   */
+  grantSetFor(pluginId: string): PluginGrantSet {
+    const installation = this.installations.get(pluginId);
+    if (!installation) return { imports: [], exports: [] };
+    const declaredImports = installation.manifest.capabilities.imports;
+    const declaredExports = installation.manifest.capabilities.exports;
+    const stored = this.grants.get(pluginId);
+    return {
+      imports: stored
+        ? declaredImports.filter((capability) => stored.imports.includes(capability))
+        : [...declaredImports],
+      exports: stored
+        ? declaredExports.filter((capability) => stored.exports.includes(capability))
+        : [...declaredExports],
+    };
+  }
+  grantedImports(pluginId: string): ReadonlySet<string> {
+    return new Set(this.grantSetFor(pluginId).imports);
+  }
+  grantedExports(pluginId: string): ReadonlySet<string> {
+    return new Set(this.grantSetFor(pluginId).exports);
+  }
+  /**
+   * Replaces the explicit grant row. Selecting the full declaration removes
+   * the row instead of snapshotting it, so a later manifest addition defaults
+   * to granted exactly like a plugin that never wrote a subset.
+   */
+  async saveGrants(pluginId: string, grants: PluginGrantSet) {
+    const installation = this.installations.get(pluginId);
+    if (!installation) throw new Error('NOT_INSTALLED');
+    const declaredImports = installation.manifest.capabilities.imports;
+    const declaredExports = installation.manifest.capabilities.exports;
+    const imports = orderDeclared(declaredImports, grants.imports);
+    const exports = orderDeclared(declaredExports, grants.exports);
+    if (
+      imports.length !== new Set(grants.imports).size ||
+      exports.length !== new Set(grants.exports).size
+    )
+      throw new Error('GRANT_NOT_DECLARED');
+    if (imports.length === declaredImports.length && exports.length === declaredExports.length) {
+      await this.db.writeTransaction(async (tx) => {
+        await tx.execute('DELETE FROM plugin_grants WHERE plugin_id = ?', [pluginId]);
+      });
+      this.grants.delete(pluginId);
+      return;
+    }
+    const metadata = JSON.stringify({ imports, exports });
+    await this.db.writeTransaction(async (tx) => {
+      // `id` is the implicit table primary key; pinning it to the plugin id
+      // makes the write one row per plugin and REPLACE idempotent.
+      await tx.execute(
+        'INSERT OR REPLACE INTO plugin_grants (id, plugin_id, metadata) VALUES (?, ?, ?)',
+        [pluginId, pluginId, metadata],
+      );
+    });
+    this.grants.set(pluginId, { imports, exports });
   }
   /** Dataset ids the host AI may read. Disabled plugins stay readable by default. */
   readableDatasets() {
@@ -66,7 +153,9 @@ export class PluginRegistry {
   cardsForSurface(id: string, surface: PluginCardSurface): readonly PluginCardDescriptor[] {
     const installation = this.installations.get(id);
     if (!installation || installation.state !== 'enabled') return [];
-    return installation.manifest.contributes.cards.filter((card) => card.surface === surface);
+    return installation.manifest.contributes.cards.filter(
+      (card): card is PluginCardDescriptor => isHostCard(card) && card.surface === surface,
+    );
   }
   async save(installation: PluginInstallation) {
     await this.db.writeTransaction(async (tx) => {
@@ -97,5 +186,6 @@ export class PluginRegistry {
       await tx.execute('DELETE FROM plugin_grants WHERE plugin_id = ?', [id]);
     });
     this.installations.delete(id);
+    this.grants.delete(id);
   }
 }

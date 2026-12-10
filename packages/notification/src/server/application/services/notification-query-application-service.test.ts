@@ -4,6 +4,9 @@ import type {
   INotificationInteractionRepository,
   INotificationRepository,
 } from '../../domain/repositories';
+import { Notification } from '../../domain/aggregates/notification';
+import { NotificationMaintenanceApplicationService } from './notification-maintenance-application-service';
+import { ExecuteNotificationActionUseCase } from '../use-cases/commands/execute-notification-action.use-case';
 import { NotificationQueryApplicationService } from './notification-query-application-service';
 import {
   NotificationCategory,
@@ -75,6 +78,201 @@ describe('NotificationQueryApplicationService', () => {
   let notificationRepository: ReturnType<typeof createMockRepo<INotificationRepository>>;
   let interactionRepository: ReturnType<typeof createMockRepo<INotificationInteractionRepository>>;
   let service: NotificationQueryApplicationService;
+
+  it('withdraws legacy unread orphan reminders and lets cleanup delete them', async () => {
+    const record = Notification.create({
+      identityId: IDENTITY_ID as never,
+      workflowKey: 'routine.intervention',
+      topic: 'routine',
+      idempotencyKey: 'orphan',
+      title: 'Legacy reminder',
+      content: 'Deleted routine',
+      type: NotificationType.Reminder,
+      category: NotificationCategory.Reminder,
+      actions: [
+        {
+          kind: 'owner-command',
+          actionKey: 'complete',
+          labelKey: 'routine.action.complete',
+          owner: { type: 'routine-occurrence', id: 'occ-1' },
+          commandKey: 'routine.complete',
+          input: { routineId: 'deleted', occurrenceKey: 'occ-1' },
+        },
+      ],
+    });
+    const repository = createMockRepo<INotificationRepository>({
+      findByIdentityId: vi.fn().mockResolvedValue([record]),
+      findByIdForIdentity: vi.fn().mockResolvedValue(record),
+      save: vi.fn(),
+      softDeleteReadIfUnchanged: vi.fn().mockResolvedValue(true),
+    });
+    const interactions = createMockRepo<INotificationInteractionRepository>({
+      listByNotifications: vi.fn().mockResolvedValue([]),
+    });
+    const owners = {
+      readAttention: vi.fn().mockResolvedValue(
+        new Map([
+          [
+            String(record.id),
+            {
+              groupKey: 'deleted',
+              sourceMissing: true,
+              needsAction: false,
+              nextAttentionAt: null,
+            },
+          ],
+        ]),
+      ),
+    };
+    const query = new NotificationQueryApplicationService(
+      repository,
+      interactions,
+      owners,
+      () => 1000,
+    );
+    expect(record.isRead).toBe(false);
+    const candidates = await query.getCleanupCandidates(IDENTITY_ID);
+    expect(record.isRead).toBe(true);
+    expect(record.expiresAt).toBe(1000);
+    const page = await query.listNotifications({ identityId: IDENTITY_ID });
+    expect(page.ok && page.data.notifications[0]).toMatchObject({
+      needsAttention: false,
+      actions: [],
+    });
+    const execute = vi.fn();
+    const action = new ExecuteNotificationActionUseCase(
+      repository,
+      interactions,
+      { execute },
+      () => new Date(1001),
+    );
+    expect(
+      (
+        await action.execute({
+          identityId: IDENTITY_ID,
+          notificationId: String(record.id),
+          actionKey: 'complete',
+        })
+      ).ok,
+    ).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+    expect(
+      await new NotificationMaintenanceApplicationService(repository).cleanupResolvedNotifications(
+        IDENTITY_ID,
+        candidates,
+      ),
+    ).toEqual({ ok: true, data: { deletedCount: 1 } });
+  });
+
+  it('uses the stored revision when persistence refreshes the withdrawal timestamp', async () => {
+    const source = createNotificationRecord();
+    const id = source.toServerDTO().id;
+    const record = { ...source, id, withdraw: vi.fn() };
+    const saved = createNotificationRecord({ isRead: true, expiresAt: 1000, updatedAt: 200 });
+    const repository = createMockRepo<INotificationRepository>({
+      findByIdentityId: vi.fn().mockResolvedValue([record]),
+      findByIdForIdentity: vi.fn().mockResolvedValue(saved),
+      save: vi.fn(),
+    });
+    const interactions = createMockRepo<INotificationInteractionRepository>({
+      listByNotifications: vi.fn().mockResolvedValue([]),
+    });
+    const owners = {
+      readAttention: vi.fn().mockResolvedValue(
+        new Map([
+          [
+            id,
+            {
+              groupKey: 'deleted',
+              sourceMissing: true,
+              needsAction: false,
+              nextAttentionAt: null,
+            },
+          ],
+        ]),
+      ),
+    };
+    const query = new NotificationQueryApplicationService(
+      repository,
+      interactions,
+      owners,
+      () => 1000,
+    );
+    expect((await query.getCleanupCandidates(IDENTITY_ID)).get(id)).toMatchObject({
+      isRead: true,
+      updatedAt: 200,
+    });
+    expect(record.withdraw).toHaveBeenCalledOnce();
+  });
+
+  it('withdraws only the deleted owner reminder and leaves unrelated sources pending', async () => {
+    const taskRecord = Notification.create({
+      identityId: IDENTITY_ID as never,
+      workflowKey: 'task.reminder',
+      topic: 'task.reminder',
+      idempotencyKey: 'task-orphan',
+      title: 'Task reminder',
+      content: 'Deleted task',
+      type: NotificationType.Reminder,
+      category: NotificationCategory.Task,
+      relatedEntityType: 'Task',
+      relatedEntityId: 'TaskOccurrenceId_deleted',
+    });
+    const goalRecord = Notification.create({
+      identityId: IDENTITY_ID as never,
+      workflowKey: 'goal.reminder',
+      topic: 'goal.reminder',
+      idempotencyKey: 'goal-live',
+      title: 'Goal reminder',
+      content: 'Live goal',
+      type: NotificationType.Reminder,
+      category: NotificationCategory.Goal,
+      relatedEntityType: 'Goal',
+      relatedEntityId: 'GoalId_live',
+    });
+    const repository = createMockRepo<INotificationRepository>({
+      findByIdentityId: vi.fn().mockResolvedValue([taskRecord, goalRecord]),
+      findByIdForIdentity: vi
+        .fn()
+        .mockImplementation(async (_identityId, id) =>
+          String(id) === String(taskRecord.id) ? taskRecord : goalRecord,
+        ),
+      save: vi.fn(),
+    });
+    const interactions = createMockRepo<INotificationInteractionRepository>({
+      listByNotifications: vi.fn().mockResolvedValue([]),
+    });
+    const owners = {
+      readAttention: vi.fn().mockResolvedValue(
+        new Map([
+          [
+            String(taskRecord.id),
+            {
+              groupKey: 'TaskOccurrenceId_deleted',
+              sourceMissing: true,
+              needsAction: false,
+              nextAttentionAt: null,
+            },
+          ],
+        ]),
+      ),
+    };
+    const query = new NotificationQueryApplicationService(
+      repository,
+      interactions,
+      owners,
+      () => 1000,
+    );
+
+    const candidates = await query.getCleanupCandidates(IDENTITY_ID);
+
+    expect(taskRecord.isRead).toBe(true);
+    expect(taskRecord.expiresAt).toBe(1000);
+    expect(goalRecord.isRead).toBe(false);
+    expect(goalRecord.expiresAt).toBeNull();
+    expect(candidates.has(String(taskRecord.id))).toBe(true);
+    expect(candidates.has(String(goalRecord.id))).toBe(false);
+  });
 
   beforeEach(() => {
     notificationRepository = createMockRepo<INotificationRepository>({

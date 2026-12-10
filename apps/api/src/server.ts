@@ -291,7 +291,11 @@ async function bootstrap(): Promise<void> {
       },
     ],
   });
-  const routineComposed = composeRoutine({ db: prisma });
+  const routineComposed = composeRoutine({
+    db: prisma,
+    onRoutineDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
+  });
   registerRoutineNotificationOwnerCommands(
     notificationApiModule.ownerCommandRegistry,
     routineComposed.routineCommandPort,
@@ -353,6 +357,8 @@ async function bootstrap(): Promise<void> {
     runtimeContributions: scheduleOrchestrationModule.projectionRuntime,
     goalProgressHandler: createGoalTaskProgressPrismaHandler(prisma),
     userTimeContextPort: settingApiModule.userTimeContextPort,
+    onTaskDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
     goalReadPort: {
       getKeyResultMeasurementContext: (goalId, keyResultId, identityId) =>
         goalComposed.applicationPort.getKeyResultMeasurementContext(
@@ -362,6 +368,10 @@ async function bootstrap(): Promise<void> {
         ),
     },
   });
+  notificationApiModule.ownerCommandRegistry.registerAttentionReader(
+    'task.reminder',
+    taskComposed.notificationAttentionReader,
+  );
   const taskDashboardUseCase = new GetTaskDashboardUseCase(
     taskComposed.taskPlanRepository,
     taskComposed.taskOccurrenceRepository,
@@ -400,7 +410,13 @@ async function bootstrap(): Promise<void> {
     taskBindingReadPort: taskGoalContextReadPort,
     userTimeContextPort: settingApiModule.userTimeContextPort,
     relationCleanupFactory: (tx) => new PrismaGoalRelationCleanupCapability(tx),
+    onGoalDeleted: ({ identityId }) =>
+      notificationApiModule.inbox.withdrawOrphanedNotifications(identityId),
   });
+  notificationApiModule.ownerCommandRegistry.registerAttentionReader(
+    'goal.reminder',
+    goalComposed.notificationAttentionReader,
+  );
 
   const goalWorkspaceService = new GoalWorkspaceQueryService({
     goalRepository: goalComposed.repositories.goalRepository,

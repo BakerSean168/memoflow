@@ -30,12 +30,13 @@ describe('DeleteTaskOccurrenceUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(null),
       delete: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new DeleteTaskOccurrenceUseCase(instanceRepo);
-    return { useCase, instanceRepo };
+    const onTaskDeleted = vi.fn().mockResolvedValue(undefined);
+    const useCase = new DeleteTaskOccurrenceUseCase(instanceRepo, onTaskDeleted);
+    return { useCase, instanceRepo, onTaskDeleted };
   }
 
   it('should be idempotent when occurrence is missing or unowned', async () => {
-    const { useCase, instanceRepo } = setup();
+    const { useCase, instanceRepo, onTaskDeleted } = setup();
 
     const result = await useCase.execute('non-existent-id', 'identity-1');
 
@@ -43,6 +44,19 @@ describe('DeleteTaskOccurrenceUseCase', () => {
     expect(instanceRepo.findByIdForIdentity).toHaveBeenCalledWith('identity-1', 'non-existent-id');
     expect(instanceRepo.delete).not.toHaveBeenCalled();
     expect(taskEventSend).not.toHaveBeenCalled();
+    expect(onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the task reminders after an occurrence delete', async () => {
+    const { useCase, instanceRepo, onTaskDeleted } = setup();
+    const occurrence = await aTaskOccurrence();
+    vi.mocked(instanceRepo.findByIdForIdentity).mockResolvedValue(occurrence);
+
+    const result = await useCase.execute(occurrence.id, occurrence.identityId);
+
+    expect(result).toBeOk();
+    expect(onTaskDeleted).toHaveBeenCalledOnce();
+    expect(onTaskDeleted).toHaveBeenCalledWith({ identityId: occurrence.identityId });
   });
 
   it('should delete the owned occurrence and return ok', async () => {

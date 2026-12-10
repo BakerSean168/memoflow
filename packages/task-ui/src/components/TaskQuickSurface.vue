@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref, onMounted, onUnmounted, type Component } from 'vue';
 import { isTaskOccurrenceOverdue } from '../utils/task-occurrence-presentation';
 import { useI18n } from 'vue-i18n';
-import { ArrowRight, CheckCircle2, Plus } from '@lucide/vue';
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  CircleCheck,
+  Plus,
+} from '@lucide/vue';
 import { Button, Input, progressFillStyle, progressGlowStyle } from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import {
@@ -31,8 +38,18 @@ const props = withDefaults(
     quickCreate?: boolean;
     viewAll?: boolean;
     summary?: boolean;
+    /** Header keeps only the actionable overdue count; the capsule uses this. */
+    compactSummary?: boolean;
   }>(),
-  { subtitle: '', loading: false, error: null, quickCreate: false, viewAll: true, summary: true },
+  {
+    subtitle: '',
+    loading: false,
+    error: null,
+    quickCreate: false,
+    viewAll: true,
+    summary: true,
+    compactSummary: false,
+  },
 );
 const emit = defineEmits<{
   'open-plan': [id: string];
@@ -87,6 +104,9 @@ const groupIndex = (item: TaskOccurrenceClientDTO) =>
     : isTaskOccurrenceOverdue(item, now.value)
       ? 0
       : 1;
+const overdueCount = computed(
+  () => props.occurrences.filter((item) => groupIndex(item) === 0).length,
+);
 const missingDetails = computed(() =>
   props.occurrences.some(
     (item) => !props.templates.some((plan) => String(plan.id) === String(item.planId)),
@@ -106,14 +126,25 @@ const visibleRows = computed(() => {
       return template ? [{ occurrence, template }] : [];
     });
 });
+const GROUP_DEFS = [
+  { kind: 'overdue', title: '逾期', ariaKey: 'task.capsule.overdue' },
+  { kind: 'today', title: '今日待办', ariaKey: 'shell.taskWorkspace.today' },
+  { kind: 'done', title: '已结束', ariaKey: 'task.capsule.done' },
+] as const;
+const GROUP_ICONS: Record<(typeof GROUP_DEFS)[number]['kind'], Component> = {
+  overdue: CircleAlert,
+  today: CalendarDays,
+  done: CircleCheck,
+};
 const groups = computed(() =>
-  ['逾期', '今日待办', '已结束']
-    .map((title, index) => ({
-      title,
-      rows: visibleRows.value.filter((row) => groupIndex(row.occurrence) === index),
-    }))
-    .filter((group) => group.rows.length),
+  GROUP_DEFS.map((definition, index) => ({
+    ...definition,
+    rows: visibleRows.value.filter((row) => groupIndex(row.occurrence) === index),
+  })).filter((group) => group.rows.length),
 );
+function groupAria(group: { ariaKey: string; rows: unknown[] }): string {
+  return `${t(group.ariaKey)} ${group.rows.length}`;
+}
 async function completeOccurrence(id: string) {
   const result = await requestComplete(id);
   if (result) emit('completed', result);
@@ -130,12 +161,13 @@ async function createQuickTask() {
 
 <template>
   <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
-    <CapsulePreviewHeader :title="title" :subtitle="subtitle || '今日与逾期'">
-      <template v-if="summary" #summary>
-        <span v-if="!loading || occurrences.length"
-          >逾期 {{ occurrences.filter((item) => groupIndex(item) === 0).length }} ·
-        </span>
-        <span v-if="summary" data-testid="task-quick-count">
+    <CapsulePreviewHeader
+      :title="title"
+      :subtitle="compactSummary ? undefined : subtitle || '今日与逾期'"
+    >
+      <template v-if="!compactSummary && summary" #summary>
+        <span v-if="!loading || occurrences.length">逾期 {{ overdueCount }} · </span>
+        <span data-testid="task-quick-count">
           {{
             loading && !occurrences.length
               ? '—'
@@ -156,7 +188,7 @@ async function createQuickTask() {
       </template>
 
       <div
-        v-if="summary && occurrences.length"
+        v-if="summary && !compactSummary && occurrences.length"
         class="relative mt-2 h-1 overflow-hidden rounded-full bg-muted"
         :style="progressGlowStyle(progressPct)"
         data-testid="task-quick-progress-track"
@@ -234,11 +266,25 @@ async function createQuickTask() {
         <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
       </CapsulePreviewState>
       <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
-      <section v-for="group in groups" :key="group.title" class="mb-3 space-y-1">
-        <p class="text-xs text-muted-foreground">{{ group.title }} {{ group.rows.length }}</p>
+      <section v-for="group in groups" :key="group.kind" class="mb-3 space-y-1">
+        <p
+          v-if="compactSummary"
+          class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
+          role="img"
+          :aria-label="groupAria(group)"
+          :title="groupAria(group)"
+          :data-testid="`task-quick-group-${group.kind}`"
+        >
+          <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span aria-hidden="true">{{ group.rows.length }}</span>
+        </p>
+        <p v-else class="text-xs text-muted-foreground">
+          {{ group.title }} {{ group.rows.length }}
+        </p>
         <TaskOccurrenceCompactList
           :rows="group.rows"
           :busy-occurrence-id="busyOccurrenceId"
+          :compact="compactSummary"
           @open-plan="emit('open-plan', $event)"
           @complete="completeOccurrence"
           @uncomplete="requestUncomplete"

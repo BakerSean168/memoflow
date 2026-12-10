@@ -37,6 +37,7 @@ watch(
     :loading="task.isLoading.value"
     :error="task.error.value ? task.error.value : null"
     :view-all="false"
+    compact-summary
     quick-create
     @retry="task.load(true)"
     @created="task.load(true)"

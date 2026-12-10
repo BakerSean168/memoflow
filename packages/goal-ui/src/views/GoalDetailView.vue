@@ -701,16 +701,6 @@
                   <span class="text-xs text-muted-foreground">{{
                     formatProductDate(record.recordedAt)
                   }}</span>
-                  <Button
-                    v-if="
-                      record.authorship === 'Manual' || record.authorship === 'TaskUserMeasurement'
-                    "
-                    variant="ghost"
-                    size="sm"
-                    :data-testid="`correct-goal-record-${record.id}`"
-                    @click="openRecordCorrection(record)"
-                    >{{ t('goal.recordDialog.editTitle') }}</Button
-                  >
                 </div>
               </div>
               <p class="mt-1 text-xs text-muted-foreground">
@@ -855,7 +845,6 @@ import {
   isPastGoalTarget,
   type AddKeyResultReq,
   type GoalReminderConfigDTO,
-  type GoalRecordClientDTO,
   type GoalReviewClientDTO,
   type ReminderTrigger,
   type GoalStatus as GoalStatusValue,
@@ -944,14 +933,6 @@ async function openQuickCheckIn(keyResultId: string): Promise<void> {
   const aggregate = await getGoalAggregateView(requestedGoalId);
   if (goalId.value !== requestedGoalId) return;
   if (aggregate) recordDialog.value?.openDialog(requestedGoalId, String(keyResultId));
-}
-async function openRecordCorrection(record: GoalRecordClientDTO) {
-  if (record.authorship !== 'Manual' && record.authorship !== 'TaskUserMeasurement') return;
-  const requestedGoalId = goalId.value;
-  const aggregate = await getGoalAggregateView(requestedGoalId);
-  if (aggregate && goalId.value === requestedGoalId) {
-    recordDialog.value?.openDialog(requestedGoalId, String(record.keyResultId), record);
-  }
 }
 const isSaving = ref(false);
 const reviewDraftDirty = ref(false);

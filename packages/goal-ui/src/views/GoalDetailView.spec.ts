@@ -235,23 +235,11 @@ describe('Goal Detail quick check-in', () => {
   );
 });
 
-it('recent progress exposes only Goal-owned Manual/user measurement correction', async () => {
-  actions.aggregate.mockResolvedValue({});
+it('shows progress history without editing entries', () => {
   const wrapper = mountDetail();
-  expect(wrapper.find('[data-testid="correct-goal-record-record-2"]').exists()).toBe(false);
-  for (const index of [0, 1]) {
-    await wrapper.get(`[data-testid="correct-goal-record-record-${index}"]`).trigger('click');
-    await flushPromises();
-    expect(actions.openDialog).toHaveBeenLastCalledWith(
-      'goal-1',
-      'kr-1',
-      expect.objectContaining({
-        id: `record-${index}`,
-        authorship: index ? 'TaskUserMeasurement' : 'Manual',
-      }),
-    );
-  }
-  expect(actions.push).not.toHaveBeenCalled();
+  expect(wrapper.find('[data-testid="goal-workspace-progress"]').exists()).toBe(true);
+  expect(wrapper.find('[data-testid^="correct-goal-record-"]').exists()).toBe(false);
+  expect(actions.openDialog).not.toHaveBeenCalled();
   wrapper.unmount();
 });
 

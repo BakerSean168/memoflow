@@ -107,6 +107,7 @@ export default {
     failure: '无法保存启动设置，已恢复为实际状态。',
     unavailable: '此设备暂不支持开机自启。',
   },
+  plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
   agentInstances: {
     antigravityDownloadTitle: '官方 Antigravity ACP Server',
     antigravityDownloadHint:
@@ -250,6 +251,7 @@ export default {
     notifications: '通知与提醒',
     account: '账户与隐私',
     data: '数据',
+    plugins: '插件',
     updates: '关于与更新',
   },
   keyboard: {

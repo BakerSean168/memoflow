@@ -93,13 +93,18 @@ describe('initElectronFeatures DB_CHANGED pilot routing (Step 3)', () => {
 
     emitDbChanged(['notifications', 'task_plans', 'goals']);
 
-    expect(dispatchedIntents()).toHaveLength(2);
+    expect(dispatchedIntents()).toHaveLength(3);
     expect(dispatchedIntents()[0]).toEqual({
       target: 'notification',
       identityScope: 'profile-1',
       source: 'powersync',
     });
     expect(dispatchedIntents()[1]).toEqual({
+      target: 'goal-home',
+      identityScope: 'profile-1',
+      source: 'powersync',
+    });
+    expect(dispatchedIntents()[2]).toEqual({
       target: 'task-plan',
       identityScope: 'profile-1',
       source: 'powersync',

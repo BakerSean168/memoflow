@@ -222,4 +222,12 @@ export default {
     profileDeleted: 'Context deleted',
     operationFailed: 'Routine operation failed',
   },
+  capsule: {
+    today: 'Today',
+    pending: 'Pending',
+    expired: 'Due',
+    upcoming: 'Upcoming',
+    pendingCount: '{count} pending',
+    next: 'Next',
+  },
 } as const;

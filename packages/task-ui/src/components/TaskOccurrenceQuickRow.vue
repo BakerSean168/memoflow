@@ -41,6 +41,19 @@
 
         <div class="flex shrink-0 items-center gap-2">
           <span
+            v-if="compact"
+            class="flex w-12 shrink-0 items-center justify-end gap-1 font-mono text-[10px] tabular-nums text-muted-foreground"
+            role="img"
+            :aria-label="timeLabel"
+            :title="timeLabel"
+            :data-testid="`task-compact-time-${occurrence.id}`"
+          >
+            <CalendarDays v-if="allDay" class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <Clock v-else class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span v-if="!allDay" aria-hidden="true">{{ timeLabel }}</span>
+          </span>
+          <span
+            v-else
             class="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground"
             :data-testid="`task-compact-time-${occurrence.id}`"
           >
@@ -79,11 +92,17 @@
         v-if="occurrence.status === 'Missed' || occurrence.status === 'Skipped'"
         class="block pl-8 text-[10px] text-muted-foreground"
       >
-        {{
-          occurrence.status === 'Missed'
-            ? t('task.occurrence.status.missed')
-            : t('task.occurrence.status.skipped')
-        }}
+        <span
+          v-if="compact"
+          class="inline-flex"
+          role="img"
+          :aria-label="terminalStatusLabel"
+          :title="terminalStatusLabel"
+        >
+          <CircleX v-if="occurrence.status === 'Missed'" class="h-3 w-3" aria-hidden="true" />
+          <CircleSlash v-else class="h-3 w-3" aria-hidden="true" />
+        </span>
+        <template v-else>{{ terminalStatusLabel }}</template>
       </span>
 
       <div
@@ -94,6 +113,8 @@
           type="button"
           class="flex min-w-0 items-center gap-1 rounded px-0.5 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
           :aria-expanded="checklistOpen"
+          :aria-label="compact ? checklistAria : undefined"
+          :title="compact ? checklistAria : undefined"
           :data-testid="`task-compact-checklist-toggle-${occurrence.id}`"
           @click.stop="checklistOpen = !checklistOpen"
         >
@@ -101,7 +122,13 @@
             class="h-3 w-3 shrink-0 transition-transform"
             :class="{ 'rotate-90': checklistOpen }"
           />
-          <span>
+          <template v-if="compact">
+            <ListChecks class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span class="font-mono tabular-nums" aria-hidden="true">
+              {{ checklistCompleted }}/{{ occurrence.checklistState.length }}
+            </span>
+          </template>
+          <span v-else>
             {{ t('task.checklist.title') }} {{ checklistCompleted }}/{{
               occurrence.checklistState.length
             }}
@@ -157,7 +184,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@memoflow/ui-vue-shadcn';
-import { ChevronRight, Circle, CircleCheck, Loader2, MoreHorizontal } from '@lucide/vue';
+import {
+  CalendarDays,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+  CircleSlash,
+  CircleX,
+  Clock,
+  ListChecks,
+  Loader2,
+  MoreHorizontal,
+} from '@lucide/vue';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 
 const props = defineProps<{
@@ -165,6 +203,8 @@ const props = defineProps<{
   template: TaskPlanClientDTO;
   busy?: boolean;
   disabled?: boolean;
+  /** Capsule chrome: status and metadata render as icons with digits. */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -202,6 +242,18 @@ const timeLabel = computed(() => {
   if (timing.kind === 'Window') return timing.start;
   return t('task.timeConfig.allDay');
 });
+const allDay = computed(() => props.occurrence.scheduleSnapshot.timing.kind === 'AllDay');
+const terminalStatusLabel = computed(() =>
+  props.occurrence.status === 'Missed'
+    ? t('task.occurrence.status.missed')
+    : t('task.occurrence.status.skipped'),
+);
+const checklistAria = computed(() =>
+  t('task.capsule.checklistCount', {
+    done: checklistCompleted.value,
+    total: props.occurrence.checklistState.length,
+  }),
+);
 
 function requestOutcome(action: 'missed' | 'skip'): void {
   if (mutationDisabled.value || terminal.value) return;

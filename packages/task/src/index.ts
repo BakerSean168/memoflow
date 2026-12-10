@@ -18,6 +18,7 @@ export {
   createTaskPrismaModule,
   createTaskPrismaRepositories,
   createTaskRuntimeContribution,
+  createTaskNotificationAttentionReader,
   normalizeTaskRuntimeContributions,
   createTaskPrismaGoalOutboxRuntime,
   createTaskPowerSyncGoalOutboxRuntime,

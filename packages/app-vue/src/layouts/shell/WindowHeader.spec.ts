@@ -62,8 +62,9 @@ describe('WindowHeader desktop drag contract', () => {
       expect(button.element.tagName).toBe('BUTTON');
       expect(button.attributes('aria-label')).toBeTruthy();
       expect(button.classes()).toContain('h-8');
+      // Corner badges no longer contribute to the preview action width.
       expect(button.classes()).toEqual(
-        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8)$/)]),
+        expect.arrayContaining([expect.stringMatching(/^(w-8|min-w-8|min-w-4)$/)]),
       );
     }
     wrapper.unmount();
@@ -125,6 +126,33 @@ describe('WindowHeader workspace navigation', () => {
 
     await wrapper.get('[data-testid="capsule-nav-goal"]').trigger('click');
     expect(wrapper.emitted('open-module')).toEqual([[{ id: 'goal', route: '/goals' }]]);
+  });
+
+  it('renders a host-provided entry without preview and marks the selected route', () => {
+    const wrapper = mount(WindowHeader, {
+      props: {
+        sidebarCollapsed: false,
+        rightPanelOpen: true,
+        capsules: [
+          {
+            id: 'plugin:demo.body:body',
+            label: 'Body',
+            route: '/plugins/demo.body/body',
+            icon: Target,
+            preview: false,
+            active: true,
+          },
+        ],
+      },
+      global: { plugins: [i18n] },
+    });
+
+    const entry = wrapper.get('[data-testid="capsule-nav-plugin:demo.body:body"]');
+    expect(entry.attributes('aria-current')).toBe('page');
+    expect(wrapper.find('[data-testid="capsule-preview-plugin:demo.body:body"]').exists()).toBe(
+      false,
+    );
+    wrapper.unmount();
   });
 
   it('uses the single shell header as the Settings page header', async () => {

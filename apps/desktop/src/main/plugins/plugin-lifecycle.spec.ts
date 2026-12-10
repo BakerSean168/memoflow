@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PluginChannels } from '@memoflow/desktop-contracts';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import { createPluginElectronModule } from './plugin.electron-module';
+import { createPluginManagementService } from './plugin-management';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 import { PluginToolRegistry } from './plugin-tool-registry';
@@ -14,17 +17,28 @@ function demoManifest(): PluginManifest {
     platforms: ['desktop'],
     artifacts: ['ui/index.html', 'context/schema.json'],
     ui: { entry: 'ui/index.html', bridge: 1 },
-    capabilities: { imports: [], exports: [] },
+    capabilities: {
+      imports: ['memoflow.task.propose', 'memoflow.goal.read:selected'],
+      exports: ['plugin.demo.body.summary'],
+    },
     context: { datasets: [] },
-    contributes: {},
+    contributes: {
+      pages: [
+        { id: 'body', title: 'Body', path: '/plugins/demo.body/body', view: 'main' },
+        { id: 'unrouted' },
+      ],
+    },
   });
 }
 
 function memoryDb() {
   const rows: Array<{ id: string; metadata: string }> = [];
+  const grants: Array<{ plugin_id: string; metadata: string }> = [];
   const db = {
     rows,
-    getAll: async <T>() => rows.slice() as T[],
+    grants,
+    getAll: async <T>(sql: string) =>
+      (sql.includes('plugin_grants') ? grants.slice() : rows.slice()) as T[],
     execute: vi.fn(async (sql: string, args: unknown[]) => {
       if (sql.includes('INSERT OR REPLACE INTO plugin_installations')) {
         const id = String(args[0]);
@@ -37,6 +51,18 @@ function memoryDb() {
         const id = String(args[0]);
         const index = rows.findIndex((row) => row.id === id);
         if (index >= 0) rows.splice(index, 1);
+      }
+      if (sql.includes('INSERT OR REPLACE INTO plugin_grants')) {
+        const pluginId = String(args[1]);
+        const metadata = String(args[2]);
+        const existing = grants.findIndex((row) => row.plugin_id === pluginId);
+        if (existing >= 0) grants[existing] = { plugin_id: pluginId, metadata };
+        else grants.push({ plugin_id: pluginId, metadata });
+      }
+      if (sql.includes('DELETE FROM plugin_grants')) {
+        const pluginId = String(args[0]);
+        const index = grants.findIndex((row) => row.plugin_id === pluginId);
+        if (index >= 0) grants.splice(index, 1);
       }
       return {};
     }),
@@ -161,5 +187,208 @@ describe('plugin five-state lifecycle', () => {
     await expect(supervisor.enable('demo.body')).rejects.toThrow('CONFLICT');
     release();
     await pending;
+  });
+});
+
+function fakePorts() {
+  const handlers = new Map<string, (event: unknown, payload: unknown) => unknown>();
+  const ports = {
+    protocol: { handle: vi.fn(), unhandle: vi.fn() },
+    ipc: {
+      handle: (channel: string, listener: (event: unknown, payload: unknown) => unknown) => {
+        handlers.set(channel, listener);
+      },
+      removeHandler: (channel: string) => {
+        handlers.delete(channel);
+      },
+      send: vi.fn(),
+    },
+  };
+  return { ports, handlers };
+}
+
+async function setupManagement() {
+  const db = memoryDb();
+  const registry = new PluginRegistry(db as never);
+  const supervisor = new PluginRuntimeSupervisor(
+    registry,
+    new PluginToolRegistry(),
+    {
+      install: async () => ({
+        manifest: demoManifest(),
+        codeDirectory: '/code/demo.body/1.0.0',
+        repository: 'https://github.com/demo/body',
+      }),
+    } as never,
+    {
+      start: async () => ({ tools: [], dispose: async () => {} }),
+      removeCode: async () => {},
+      deleteData: async () => {},
+      setSourceDisabled: async () => {},
+    } as never,
+  );
+  await supervisor.install('demo/body@1.0.0');
+  const management = createPluginManagementService({ registry, supervisor });
+  const { ports, handlers } = fakePorts();
+  const module = createPluginElectronModule(supervisor, {
+    runtime: { attach: vi.fn(), detach: vi.fn() } as never,
+    ports: ports as never,
+    management,
+  });
+  await module.register();
+  return { db, registry, supervisor, handlers };
+}
+
+type ManagementListBody = {
+  ok: boolean;
+  plugins: Array<{
+    id: string;
+    state: string;
+    grants: { imports: string[]; exports: string[] };
+    pageEntries?: Array<{ id: string; title: string; path: string | null }>;
+  }>;
+};
+
+describe('plugin grants persistence', () => {
+  it('defaults to the declared set, stores an explicit subset and deletes it on uninstall', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    await registry.save({
+      manifest: demoManifest(),
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 1,
+    });
+
+    expect(registry.grantSetFor('demo.body')).toEqual({
+      imports: ['memoflow.task.propose', 'memoflow.goal.read:selected'],
+      exports: ['plugin.demo.body.summary'],
+    });
+
+    await registry.saveGrants('demo.body', {
+      imports: ['memoflow.task.propose'],
+      exports: [],
+    });
+    expect(registry.grantedImports('demo.body')).toEqual(new Set(['memoflow.task.propose']));
+    expect(registry.grantedExports('demo.body')).toEqual(new Set());
+    expect(db.grants).toHaveLength(1);
+    expect(JSON.parse(db.grants[0]!.metadata)).toEqual({
+      imports: ['memoflow.task.propose'],
+      exports: [],
+    });
+
+    // A fresh load keeps the explicit subset instead of resetting to the declaration.
+    const reopened = new PluginRegistry(db as never);
+    await reopened.load();
+    expect(reopened.grantSetFor('demo.body')).toEqual({
+      imports: ['memoflow.task.propose'],
+      exports: [],
+    });
+
+    // Selecting the full declaration removes the row instead of snapshotting it.
+    await registry.saveGrants('demo.body', {
+      imports: ['memoflow.task.propose', 'memoflow.goal.read:selected'],
+      exports: ['plugin.demo.body.summary'],
+    });
+    expect(db.grants).toHaveLength(0);
+    expect(registry.grants.has('demo.body')).toBe(false);
+
+    await expect(
+      registry.saveGrants('demo.body', { imports: ['memoflow.unknown'], exports: [] }),
+    ).rejects.toThrow('GRANT_NOT_DECLARED');
+
+    await registry.saveGrants('demo.body', { imports: [], exports: [] });
+    expect(db.grants).toHaveLength(1);
+    await registry.remove('demo.body');
+    expect(db.grants).toHaveLength(0);
+    expect(registry.grants.has('demo.body')).toBe(false);
+  });
+});
+
+describe('plugin management IPC', () => {
+  it('round-trips list, enable, disable and uninstall with closed error codes', async () => {
+    const { handlers } = await setupManagement();
+
+    const list = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
+      {},
+      {},
+    )) as ManagementListBody;
+    expect(list.ok).toBe(true);
+    expect(list.plugins).toMatchObject([
+      {
+        id: 'demo.body',
+        state: 'installed',
+        grants: {
+          imports: ['memoflow.task.propose', 'memoflow.goal.read:selected'],
+          exports: ['plugin.demo.body.summary'],
+        },
+      },
+    ]);
+    // Page contributions stay structured so the shell can label and route them.
+    expect(list.plugins[0]?.pageEntries).toEqual([
+      { id: 'body', title: 'Body', path: '/plugins/demo.body/body' },
+      { id: 'unrouted', title: 'unrouted', path: null },
+    ]);
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_ENABLE)!({}, { pluginId: 'demo.body' }),
+    ).toEqual({ ok: true });
+    const enabled = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
+      {},
+      {},
+    )) as ManagementListBody;
+    expect(enabled.plugins[0]?.state).toBe('enabled');
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_DISABLE)!({}, { pluginId: 'demo.body' }),
+    ).toEqual({ ok: true });
+    const disabled = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
+      {},
+      {},
+    )) as ManagementListBody;
+    expect(disabled.plugins[0]?.state).toBe('disabled');
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_UNINSTALL)!({}, { pluginId: 'demo.body' }),
+    ).toEqual({ ok: true });
+    const empty = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
+      {},
+      {},
+    )) as ManagementListBody;
+    expect(empty.plugins).toEqual([]);
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_ENABLE)!({}, { pluginId: 'demo.body' }),
+    ).toMatchObject({ ok: false, error: { code: 'NOT_INSTALLED' } });
+    expect(await handlers.get(PluginChannels.MANAGEMENT_ENABLE)!({}, {})).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_REQUEST' },
+    });
+  });
+
+  it('writes an explicit grant subset through the management channel', async () => {
+    const { db, handlers } = await setupManagement();
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_GRANTS_WRITE)!(
+        {},
+        { pluginId: 'demo.body', grants: { imports: [], exports: [] } },
+      ),
+    ).toEqual({ ok: true });
+    expect(db.grants).toHaveLength(1);
+
+    const list = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
+      {},
+      {},
+    )) as ManagementListBody;
+    expect(list.plugins[0]?.grants).toEqual({ imports: [], exports: [] });
+
+    expect(
+      await handlers.get(PluginChannels.MANAGEMENT_GRANTS_WRITE)!(
+        {},
+        { pluginId: 'demo.body', grants: { imports: ['memoflow.unknown'], exports: [] } },
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'GRANT_NOT_DECLARED' } });
   });
 });

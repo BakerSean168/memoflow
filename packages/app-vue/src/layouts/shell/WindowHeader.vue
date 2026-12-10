@@ -14,7 +14,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Copy, Minus, PanelRight, PanelRightClose, Square, X } from '@lucide/vue';
-import type { Component } from 'vue';
+import type { WindowHeaderCapsule } from './window-header-capsule';
 import ModuleCapsule from './ModuleCapsule.vue';
 
 interface WindowControlsState {
@@ -22,17 +22,6 @@ interface WindowControlsState {
   isMinimizable: boolean;
   isMaximizable: boolean;
   isClosable: boolean;
-}
-
-export interface WindowHeaderCapsule {
-  id: string;
-  label: string;
-  route: string;
-  icon: Component;
-  placement?: 'primary' | 'utility';
-  previewSize?: 'compact' | 'default' | 'wide';
-  /** 未读/待办计数（如 notification unread）；null 表示不显示 badge（Phase 5 / UI-008）。 */
-  badge?: number | null;
 }
 
 const props = defineProps<{
@@ -85,12 +74,12 @@ const utilityCapsules = computed(() =>
   >
     <div
       v-if="props.mode !== 'settings'"
-      class="window-header__drag-surface flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-hidden"
+      class="window-header__drag-surface flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-visible"
       data-testid="window-header-drag-surface"
     >
       <nav
         v-if="primaryCapsules.length"
-        class="no-drag flex min-w-0 items-center gap-1 overflow-x-auto py-1"
+        class="no-drag flex min-w-0 items-center gap-1 overflow-visible py-1"
         :aria-label="t('shell.moduleNav')"
         data-testid="shell-primary-capsules"
       >
@@ -103,6 +92,8 @@ const utilityCapsules = computed(() =>
           :icon="entry.icon"
           :badge="entry.badge"
           :preview-size="entry.previewSize"
+          :active="entry.active"
+          :preview="entry.preview"
           @open="emit('open-module', $event)"
           v-slot="{ closePreview }"
         >

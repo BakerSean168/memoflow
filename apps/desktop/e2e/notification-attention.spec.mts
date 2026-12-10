@@ -20,10 +20,7 @@ async function invoke<T>(page: Page, channel: string, payload?: unknown): Promis
   return result.data;
 }
 
-async function launch(
-  storageRoot: string,
-  extraEnv: Readonly<Record<string, string>> = {},
-): Promise<ElectronApplication> {
+async function launch(storageRoot: string): Promise<ElectronApplication> {
   // Same isolated acceptance runs against the local build by default and can be
   // pointed at the release artifact through the packaged-runtime entry contract.
   const packagedExecutable = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
@@ -43,7 +40,6 @@ async function launch(
     ...(packagedExecutable ? { executablePath: packagedExecutable } : {}),
     env: {
       ...process.env,
-      ...extraEnv,
       NODE_ENV: 'test',
       // The isolated local Profile uses IPC even when the API is unavailable.
       MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
@@ -65,11 +61,11 @@ async function launch(
   return app;
 }
 
-/** Bootstrap only the throwaway identity; a restart must use the same opt-in. */
+/** Bootstrap a throwaway Profile; reminders run by default after every restart. */
 async function isolatedRoutineLauncher(
   storageRoot: string,
 ): Promise<() => Promise<ElectronApplication>> {
-  const initial = await launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: '' });
+  const initial = await launch(storageRoot);
   try {
     await enterLocalWorkspace(initial);
   } finally {
@@ -79,9 +75,8 @@ async function isolatedRoutineLauncher(
     fs.readFileSync(path.join(storageRoot, 'data', 'shared', 'profiles', 'registry.json'), 'utf8'),
   ) as { profiles: Array<{ localOwnerId: string }> };
   expect(registry.profiles).toHaveLength(1);
-  const identityId = registry.profiles[0]!.localOwnerId;
-  expect(identityId).toBeTruthy();
-  return () => launch(storageRoot, { MEMOFLOW_ROUTINE_LOCAL_ACCOUNTS: identityId });
+  expect(registry.profiles[0]!.localOwnerId).toBeTruthy();
+  return () => launch(storageRoot);
 }
 
 async function popup(app: ElectronApplication, title: string, timeout = 45_000): Promise<Page> {
@@ -167,7 +162,8 @@ async function expectCustomPresented(storageRoot: string, notificationId: string
 }
 
 test('ordinary timeout and persistent Routine attention share canonical actions across windows and restart', async ({}, testInfo) => {
-  test.setTimeout(300_000);
+  // The durable 60s Elapsed interval adds one full reminder wait per phase.
+  test.setTimeout(360_000);
   const storageRoot = testInfo.outputPath('isolated-profile');
   const launchProfile = await isolatedRoutineLauncher(storageRoot);
   let app = await launchProfile();
@@ -204,12 +200,17 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
       trigger: {
         type: 'Elapsed',
         timingOwner: 'scheduler',
-        durationMs: 8_000,
+        // Desktop durable Elapsed re-presents an unfinished occurrence at its
+        // interval, and each presentation restarts the "reminded ago" label.
+        // Keep the interval longer than the 31s elapsed observation and the
+        // restart window below, so this phase still proves one continuous
+        // timer and an acknowledged presentation that stays dismissed.
+        durationMs: 60_000,
         anchor: 'last-satisfied',
       },
       profileIds: [],
     });
-    notice = await popup(app, 'Attention acceptance break');
+    notice = await popup(app, 'Attention acceptance break', 75_000);
     await expect(notice.locator('[data-testid="notification-complete"]')).toBeVisible();
     await expect(notice.getByTestId('notification-elapsed')).toContainText(/00:3[1-9]/, {
       timeout: 36_000,
@@ -254,7 +255,7 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     // The notification center completes the owner, then the existing last-satisfied trigger starts again.
     await completeFromInbox(main, first.id);
     await expect.poll(() => attention(main)).toBe(0);
-    notice = await popup(app, 'Attention acceptance break');
+    notice = await popup(app, 'Attention acceptance break', 75_000);
     const second = (await pending(main))[0]!;
     expect(second.id).not.toBe(first.id);
     expect(await attention(main)).toBe(1);

@@ -21,6 +21,8 @@ const i18n = createI18n({
           home: 'Today',
           workflow: 'Workflow',
           closeTab: 'Close tab',
+          closeAllTabs: 'Close all business panels',
+          closeOtherTabs: 'Close other business panels',
           closeWorkflow: 'Close workflow',
           enterFocus: 'Enter focus',
           exitFocus: 'Exit focus',
@@ -394,6 +396,52 @@ describe('BusinessPanel narrow keyboard contract', () => {
     } finally {
       wrapper.unmount();
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('business tab context menu', () => {
+  it('targets the right-clicked tab without activating it', async () => {
+    const wrapper = mountPanel('business');
+    await wrapper.setProps({
+      tabs: [
+        ...tabs,
+        { id: 'tab-task', module: 'task', route: '/tasks', title: 'Tasks', lastActiveAt: 2 },
+      ],
+    });
+    try {
+      await wrapper
+        .get('[data-testid="business-panel-tab-tab-task"]')
+        .trigger('contextmenu', { button: 2, clientX: 40, clientY: 20 });
+      await nextTick();
+      const item = document.querySelector<HTMLElement>(
+        '[data-testid="business-panel-close-others"]',
+      );
+      expect(item).not.toBeNull();
+      item!.click();
+      await nextTick();
+      expect(wrapper.emitted('close-other-tabs')).toEqual([['tab-task']]);
+      expect(wrapper.emitted('activate-tab')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('shows only close-all when the tab strip background is right-clicked', async () => {
+    const wrapper = mountPanel();
+    try {
+      await wrapper
+        .get('[data-testid="business-panel-tab-strip"]')
+        .trigger('contextmenu', { button: 2, clientX: 40, clientY: 20 });
+      await nextTick();
+      expect(document.querySelector('[data-testid="business-panel-close-others"]')).toBeNull();
+      const item = document.querySelector<HTMLElement>('[data-testid="business-panel-close-all"]');
+      expect(item).not.toBeNull();
+      item!.click();
+      await nextTick();
+      expect(wrapper.emitted('close-all-tabs')).toEqual([[]]);
+    } finally {
+      wrapper.unmount();
     }
   });
 });

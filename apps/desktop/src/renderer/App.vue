@@ -8,7 +8,7 @@
  * uses its own renderer bootstrap, and the custom notification window stays
  * chrome-less.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { Toaster } from '@memoflow/ui-vue-shadcn/components/ui/sonner';
 import {
@@ -19,6 +19,7 @@ import {
   useThemeSync,
 } from '@memoflow/app-vue';
 import { GlobalOverlays } from '@memoflow/app-vue/web-overlays';
+import { registerPluginSelectionBridge } from './plugins/composer-selection-bridge';
 
 const route = useRoute();
 const isCustomNotificationRoute = computed(() => route.name === 'custom-notification');
@@ -26,6 +27,8 @@ const isCustomNotificationRoute = computed(() => route.name === 'custom-notifica
 useThemeSync();
 useLocaleSync();
 usePresentationBootstrap();
+const stopSelectionBridge = registerPluginSelectionBridge();
+onBeforeUnmount(stopSelectionBridge);
 </script>
 
 <template>

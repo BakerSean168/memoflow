@@ -23,6 +23,7 @@ export class DeleteGoalUseCase {
     private readonly goalPolicy: GoalPolicy,
     private readonly taskBindingReadPort: GoalDependencyReadPort,
     private readonly deletionTransactionRunner: GoalDeletionTransactionRunner,
+    private readonly onGoalDeleted?: (input: { identityId: string }) => Promise<void>,
   ) {
     if (!taskBindingReadPort) {
       throw new Error('ITaskBindingReadPort must be explicitly provided to DeleteGoalUseCase');
@@ -105,7 +106,7 @@ export class DeleteGoalUseCase {
     expectedVersion: number,
   ): Promise<Result<GoalMutationReceipt>> {
     try {
-      return await this.deletionTransactionRunner.run(
+      const result = await this.deletionTransactionRunner.run(
         async ({ goalRepository, relationCleanup }) => {
           const goal = await goalRepository.findByIdForIdentity(identityId, id, {
             includeChildren: true,
@@ -133,6 +134,8 @@ export class DeleteGoalUseCase {
           return ok(createGoalMutationReceipt(goal));
         },
       );
+      if (result.ok) await this.onGoalDeleted?.({ identityId });
+      return result;
     } catch (cause) {
       if (cause instanceof GoalVersionConflictError) return error('CONFLICT', cause.message);
       throw cause;

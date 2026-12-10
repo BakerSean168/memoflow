@@ -177,3 +177,7 @@ reports/apps/ai-service/evals/live-history/
 reasonix.toml
 .codebuddy/
 .vitest
+
+# Native Windows development data and local developer builds
+.desktop-dev/
+apps/desktop/dist-developer/

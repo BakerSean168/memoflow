@@ -1,6 +1,7 @@
 import { goalUiHost } from '../goal-ui-host';
-import { computed, ref } from 'vue';
+import { computed, ref, onScopeDispose, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { isCancelledError } from '@tanstack/vue-query';
 import type { GoalHomeProgressSummary } from '@memoflow/goal-contracts';
 
 const emptySummary: GoalHomeProgressSummary = {
@@ -14,9 +15,9 @@ export function useGoalHomeSummary() {
   const runtime = goalUiHost.useServerStateRuntime();
   const resolveIdentityScope = goalUiHost.useServerStateIdentityScope();
   const { t } = useI18n();
-  const queryKey = goalUiHost.goalHomeQueryKeys.summary(resolveIdentityScope());
+  const queryKey = () => goalUiHost.goalHomeQueryKeys.summary(resolveIdentityScope());
   const summary = ref<GoalHomeProgressSummary>(
-    runtime.queryClient.getQueryData<GoalHomeProgressSummary>(queryKey) ?? { ...emptySummary },
+    runtime.queryClient.getQueryData<GoalHomeProgressSummary>(queryKey()) ?? { ...emptySummary },
   );
   const isLoading = ref(false);
   const error = ref<string | null>(null);
@@ -28,13 +29,16 @@ export function useGoalHomeSummary() {
     },
   });
 
+  let request = 0;
   async function load(force: boolean) {
+    const version = ++request;
+    const scope = resolveIdentityScope();
     isLoading.value =
-      runtime.queryClient.getQueryData<GoalHomeProgressSummary>(queryKey) === undefined;
+      runtime.queryClient.getQueryData<GoalHomeProgressSummary>(queryKey()) === undefined;
     error.value = null;
     try {
-      summary.value = await runtime.queryClient.fetchQuery<GoalHomeProgressSummary>({
-        queryKey,
+      const next = await runtime.queryClient.fetchQuery<GoalHomeProgressSummary>({
+        queryKey: queryKey(),
         staleTime: force ? 0 : goalUiHost.GOAL_HOME_STALE_TIME_MS,
         queryFn: async () => {
           const result = await service.getHomeSummary();
@@ -42,10 +46,13 @@ export function useGoalHomeSummary() {
           return result.data;
         },
       });
+      if (version === request && scope === resolveIdentityScope()) summary.value = next;
     } catch (cause) {
+      if (isCancelledError(cause)) return;
+      if (version !== request || scope !== resolveIdentityScope()) return;
       handleError(cause, 'goal.error.loadFailed');
     } finally {
-      isLoading.value = false;
+      if (version === request) isLoading.value = false;
     }
   }
 
@@ -58,6 +65,20 @@ export function useGoalHomeSummary() {
   function refresh() {
     return load(true);
   }
+
+  const stop = runtime.dispatcher.subscribe((event) => {
+    if (event.target === 'goal-home' && event.identityScope === resolveIdentityScope())
+      void load(false);
+  });
+  watch(resolveIdentityScope, () => {
+    request++;
+    summary.value = { activeCount: 0, goals: [] };
+    void load(false);
+  });
+  onScopeDispose(() => {
+    request++;
+    stop();
+  });
 
   return {
     summary,

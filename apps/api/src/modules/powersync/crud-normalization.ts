@@ -11,6 +11,8 @@
  * Soft residual 1095: data-portability parseJsonField keep-boundary (no force-merge).
  */
 
+import { parsePersistedTaskPlanSchedule } from '@memoflow/task-contracts';
+
 /**
  * Mirrors the Account nickname invariant (2-20 chars) and the createDefault
  * fallback. The API must enforce it before a raw PowerSync upload reaches
@@ -107,6 +109,12 @@ function normalizeAccountProfile(value: unknown): unknown {
 }
 
 function normalizeCrudValue(tableName: string, key: string, value: unknown): unknown {
+  // Normalize before Prisma writes to its JSON column, including uploads from
+  // a Desktop that has already downloaded a historically wrapped schedule.
+  if (tableName === 'task_plans' && key === 'schedule') {
+    return parsePersistedTaskPlanSchedule(value);
+  }
+
   let normalized = value;
 
   if (JSON_FIELDS_BY_TABLE[tableName]?.has(key) && typeof value === 'string') {

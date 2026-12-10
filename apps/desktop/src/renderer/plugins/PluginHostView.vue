@@ -20,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   PluginUiOpenSessionResponse,
@@ -32,16 +32,18 @@ import type {
 } from '@memoflow/plugin-contracts';
 import {
   PluginCardsReadResponseSchema,
+  PluginSelectionSnapshotSchema,
   PluginUiSessionClosedEventSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
+import { pluginNavigation } from './plugin-navigation';
 import { createPluginThemeTokens } from './plugin-theme-tokens';
 import PluginSummaryCards from './PluginSummaryCards.vue';
 
 const route = useRoute();
-const pluginId = computed(() => String(route.params.pluginId ?? ''));
+const pluginId = ref(String(route.params.pluginId ?? ''));
 const bridge = requireElectronBridge('PluginHostView');
 
 const frame = ref<HTMLIFrameElement | null>(null);
@@ -54,6 +56,7 @@ const cardsLoading = ref(false);
 let session: PluginUiFrameSession | undefined;
 let listener: ((event: MessageEvent) => void) | undefined;
 let closedListener: ((payload: unknown) => void) | undefined;
+let selectionListener: ((payload: unknown) => void) | undefined;
 let cardsSequence = 0;
 
 /**
@@ -100,6 +103,10 @@ async function close(): Promise<void> {
     bridge.off(PluginChannels.UI_SESSION_CLOSED, closedListener);
     closedListener = undefined;
   }
+  if (selectionListener) {
+    bridge.off(PluginChannels.SELECTION_CHANGED, selectionListener);
+    selectionListener = undefined;
+  }
   const current = session;
   session?.dispose();
   session = undefined;
@@ -110,8 +117,23 @@ async function close(): Promise<void> {
   }
 }
 
+/**
+ * A declared page path names the plugin page, not the plugin: resolve it
+ * through the same listing the shell navigation uses. The route parameter
+ * stays the fallback for the plain `/plugins/:pluginId` host route.
+ */
+async function resolvePluginId(): Promise<void> {
+  try {
+    const declared = await pluginNavigation().resolvePluginIdForPath(route.path);
+    if (declared) pluginId.value = declared;
+  } catch {
+    /* Keep the route parameter when the listing is unavailable. */
+  }
+}
+
 async function mount(): Promise<void> {
   error.value = '';
+  await resolvePluginId();
   const response = (await bridge
     .invoke(PluginChannels.UI_OPEN_SESSION, {
       pluginId: pluginId.value,
@@ -171,6 +193,15 @@ async function mount(): Promise<void> {
     error.value = 'PLUGIN_UI_DISABLED';
   };
   bridge.on(PluginChannels.UI_SESSION_CLOSED, closedListener);
+
+  // Main owns the aggregated selection; forward each new revision to the frame
+  // so plugin code sees the current set without asking again.
+  selectionListener = (payload: unknown) => {
+    const parsed = PluginSelectionSnapshotSchema.safeParse(payload);
+    if (!parsed.success) return;
+    session?.notifySelectionChanged(parsed.data);
+  };
+  bridge.on(PluginChannels.SELECTION_CHANGED, selectionListener);
 }
 
 onMounted(() => {

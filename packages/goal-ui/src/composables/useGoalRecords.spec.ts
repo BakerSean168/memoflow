@@ -2,7 +2,7 @@ import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeyResultCalculationMethod } from '@memoflow/goal-contracts';
 import {
   createMockGoal,
@@ -14,6 +14,19 @@ import { ok } from '@memoflow/transport-contracts';
 import { GOAL_SERVICE_KEY } from '@goal-ui-test-host/di/keys';
 import { useGoalStore } from '../stores/goal-store';
 import { useGoalRecords } from './useGoalRecords';
+
+import {
+  createTestServerStateRuntime,
+  SERVER_STATE_RUNTIME_KEY,
+  SERVER_STATE_IDENTITY_SCOPE_KEY,
+} from '@goal-ui-test-host/platform/server-state';
+let runtime: ReturnType<typeof createTestServerStateRuntime>;
+beforeEach(() => {
+  runtime = createTestServerStateRuntime();
+});
+afterEach(() => {
+  runtime.dispose();
+});
 
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': {} } });
 
@@ -51,9 +64,19 @@ describe('useGoalRecords manual creation', () => {
             return () => h('div');
           },
         }),
-        { global: { plugins: [i18n], provide: { [GOAL_SERVICE_KEY as symbol]: service } } },
+        {
+          global: {
+            plugins: [i18n],
+            provide: {
+              [GOAL_SERVICE_KEY as symbol]: service,
+              [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
+              [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'identity-1',
+            },
+          },
+        },
       );
 
+      const invalidate = vi.spyOn(runtime.dispatcher, 'invalidate');
       expect(
         await api.createGoalRecord(goal.id, kr.id, { value: -5, note: 'measurement' }),
       ).toEqual(record);
@@ -69,6 +92,11 @@ describe('useGoalRecords manual creation', () => {
       expect(store.goals[0].keyResults[0].progress.currentValue).toBe(-5);
       expect(store.goalRecords).toContainEqual(record);
       expect(service.getGoal).not.toHaveBeenCalled();
+      expect(invalidate).toHaveBeenCalledExactlyOnceWith({
+        target: 'goal-home',
+        identityScope: 'identity-1',
+        source: 'mutation',
+      });
       wrapper.unmount();
     },
   );
@@ -99,7 +127,14 @@ it('corrects a Task measurement through the versioned Goal command and preserves
       },
     }),
     {
-      global: { plugins: [i18n], provide: { [GOAL_SERVICE_KEY as symbol]: service } },
+      global: {
+        plugins: [i18n],
+        provide: {
+          [GOAL_SERVICE_KEY as symbol]: service,
+          [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
+          [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'identity-1',
+        },
+      },
     },
   );
   expect(

@@ -30,8 +30,17 @@ const i18n = createI18n({
           awaitingCompletion: 'Pending',
           overdue: 'Overdue',
           due: 'Due',
+          localRuntime: 'Desktop timer',
         },
         card: { snooze30: 'Snooze 30m' },
+        capsule: {
+          today: 'Today',
+          pending: 'Pending',
+          expired: 'Due',
+          upcoming: 'Upcoming',
+          pendingCount: '{count} pending',
+          next: 'Next',
+        },
       },
     },
   },
@@ -127,6 +136,9 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.get('[data-testid="routine-capsule-occurrence"]').text()).toContain(
       'Stand and move',
     );
+    expect(wrapper.text()).not.toContain('Walk for two minutes');
+    expect(wrapper.text()).not.toContain('已载入');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Profile');
 
     await wrapper.get('[data-testid="routine-capsule-open-routine-1"]').trigger('click');
@@ -169,12 +181,15 @@ describe('RoutineCapsulePreview quick workspace', () => {
     );
     expect(wrapper.findAll('[data-testid="routine-capsule-occurrence"]')).toHaveLength(1);
     expect(wrapper.text()).toContain('Every minute');
-    expect(wrapper.text()).toContain('Every 1 min');
-    expect(wrapper.text()).toContain('Pending');
+    expect(wrapper.find('[aria-label="Every 1 min"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Pending"]').exists()).toBe(true);
+    // Header is title-only now: the pending count moved to the capsule badge.
+    expect(wrapper.find('[data-testid="routine-capsule-pending"]').exists()).toBe(false);
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it('keeps a past scheduled WallClock occurrence and labels it overdue', async () => {
+  it('keeps an overdue reminder pending without presenting the Routine as expired', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-28T09:00:00Z'));
     getUpcomingOccurrences.mockResolvedValue({
@@ -213,8 +228,45 @@ describe('RoutineCapsulePreview quick workspace', () => {
 
     expect(wrapper.findAll('[data-testid="routine-capsule-occurrence"]')).toHaveLength(2);
     expect(wrapper.text()).toContain('Morning walk');
-    expect(wrapper.text()).toContain('Overdue');
+    expect(wrapper.find('[aria-label="Overdue"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Pending 1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="routine-capsule-group-expired"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Lunch');
+    expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('counts due interval reminders as pending and keeps local runtime rows upcoming', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-09-28T09:00:00Z');
+    vi.setSystemTime(now);
+    getUpcomingOccurrences.mockResolvedValue({
+      ok: true,
+      data: {
+        occurrences: ['due', 'local-runtime'].map((timingStatus, index) => ({
+          identityId: 'identity-1',
+          routineId: `interval-${index}`,
+          occurrenceKey: `interval-${index}:1`,
+          title: index === 0 ? 'Stand and move' : '20-20-20',
+          description: null,
+          occurrenceAt: now - 60_000,
+          intervalMs: 50 * 60_000,
+          timingStatus,
+          endAt: null,
+          revision: 1,
+          editable: false,
+        })),
+      },
+    });
+    const wrapper = mountPreview();
+    await flushPromises();
+    const pending = wrapper.find('[data-testid="routine-capsule-group-pending"]');
+    expect(pending.find('[aria-label="Pending 1"]').exists()).toBe(true);
+    expect(pending.text()).toContain('Stand and move');
+    expect(wrapper.find('[data-testid="routine-capsule-group-upcoming"]').text()).toContain(
+      '20-20-20',
+    );
+    expect(wrapper.find('[data-testid="routine-capsule-group-expired"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -243,7 +295,7 @@ describe('RoutineCapsulePreview quick workspace', () => {
 
     const wrapper = mountPreview();
     await flushPromises();
-    await wrapper.get('[title="Snooze 30m"]').trigger('click');
+    wrapper.getComponent({ name: 'SnoozeMenu' }).vm.$emit('snooze', 30 * 60_000);
     await flushPromises();
 
     const expectedUntil = Date.parse('2026-09-28T09:30:00Z');

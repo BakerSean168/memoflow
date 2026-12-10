@@ -1,6 +1,8 @@
 export const electronNativeModules = ['electron', 'argon2', 'better-sqlite3'];
 
-export const electronNativeRuntimePackages = ['argon2', 'better-sqlite3'];
+// libsql is bundled through AI, but dynamically loads its platform N-API binding.
+// Include its package tree without rebuilding its ABI-independent binding.
+export const electronNativeRuntimePackages = ['argon2', 'better-sqlite3', 'libsql'];
 
 export const electronJsExternalPackages = [
   '@anthropic-ai/claude-agent-sdk',

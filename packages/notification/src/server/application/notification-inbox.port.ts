@@ -21,6 +21,8 @@ export interface NotificationInboxPort {
   getUnreadCount(identityId: string): Promise<Result<unknown>>;
   getAttentionCount(identityId: string): Promise<Result<unknown>>;
   batchMarkAsRead(data: MarkAsReadBatchReq, identityId: string): Promise<Result<unknown>>;
+  /** Internal owner lifecycle seam; reconciles deleted sources before cleanup. */
+  withdrawOrphanedNotifications(identityId: string): Promise<void>;
   cleanupResolvedNotifications(identityId: string): Promise<Result<{ deletedCount: number }>>;
   getPreferences(identityId: string): Promise<Result<unknown>>;
   updatePreferences(dto: unknown, identityId: string): Promise<Result<unknown>>;

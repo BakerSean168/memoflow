@@ -24,6 +24,7 @@ import {
   type RoutineTemporaryOverride,
 } from '../../domain/routine';
 
+import { computeElapsedPresentationSlot } from '../../domain/routine/durable-elapsed';
 import { computeRoutineLocalElapsedPlan } from '../../runtime/routine-local-plan';
 
 export interface RoutineConfigurationQueryPort {
@@ -207,11 +208,22 @@ export function createRoutineConfigurationQueryService(
                   temporaryOverride,
                 })
               : null;
-          const occurrenceAt = open
-            ? Number(open.scheduledFor ?? open.becameDueAt)
-            : next
-              ? Number(next.runAt)
-              : query.start;
+          const retryAt =
+            open && definition.trigger.timingOwner === 'scheduler'
+              ? computeElapsedPresentationSlot({
+                  becameDueAt: Number(open.becameDueAt),
+                  durationMs: definition.trigger.durationMs,
+                  at: now,
+                  temporaryOverride,
+                }).nextAt
+              : null;
+          const occurrenceAt =
+            retryAt ??
+            (open
+              ? Number(open.scheduledFor ?? open.becameDueAt)
+              : next
+                ? Number(next.runAt)
+                : query.start);
           if (occurrenceAt > query.end) continue;
           occurrences.push({
             identityId,
@@ -224,13 +236,16 @@ export function createRoutineConfigurationQueryService(
             description: definition.description,
             occurrenceAt,
             intervalMs: definition.trigger.durationMs,
-            timingStatus: open
-              ? 'awaiting-completion'
-              : next
-                ? occurrenceAt <= now
-                  ? 'due'
-                  : 'scheduled'
-                : 'local-runtime',
+            timingStatus:
+              retryAt !== null
+                ? 'scheduled'
+                : open
+                  ? 'awaiting-completion'
+                  : next
+                    ? occurrenceAt <= now
+                      ? 'due'
+                      : 'scheduled'
+                    : 'local-runtime',
             endAt: null,
             revision: definition.version,
             editable: false,

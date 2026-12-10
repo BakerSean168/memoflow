@@ -320,6 +320,20 @@ async function openLoginGate(app: ElectronApplication, page: Page): Promise<Page
   return gate;
 }
 
+/**
+ * #1282 两栏壳层的账号区是 Discord 式个人卡片：触发按钮只剩头像，
+ * 名字只在下拉卡片里。统一「开 → 断言 → 关」：Escape 收起卡片并把焦点归还触发器，
+ * 让后续对 `shell-account-card` 的点击重新打开菜单，而不是把开着的菜单切掉。
+ */
+async function expectAccountCardName(page: Page, name: string): Promise<void> {
+  await page.getByTestId('shell-account-card').click();
+  const panel = page.getByTestId('shell-account-card-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId('shell-account-card-name')).toHaveText(name);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+
 function captureRendererConsole(page: Page): void {
   page.on('console', (message) => {
     console.log(`[electron-renderer:${message.type()}] ${message.text()}`);
@@ -426,8 +440,7 @@ test('local account works offline, keeps its profile across restart and signs ou
     const mainWindow = await registerLocalProfile(electronApp, await electronApp.firstWindow());
     captureRendererConsole(mainWindow);
     await expect(mainWindow.getByTestId('app-shell')).toBeVisible();
-    const localProfileName = await mainWindow.getByTestId('shell-account-name').innerText();
-    expect(localProfileName).toBe('Nightly Local');
+    await expectAccountCardName(mainWindow, 'Nightly Local');
 
     const profileDirectories = fs
       .readdirSync(path.join(userDataPath, 'data', 'profiles'), {
@@ -447,7 +460,7 @@ test('local account works offline, keeps its profile across restart and signs ou
     );
     captureRendererConsole(restartedMainWindow);
     await expect(restartedMainWindow.getByTestId('app-shell')).toBeVisible();
-    await expect(restartedMainWindow.getByTestId('shell-account-name')).toHaveText('Nightly Local');
+    await expectAccountCardName(restartedMainWindow, 'Nightly Local');
 
     await electronApp.close();
     electronApp = await launchDesktop(userDataPath);
@@ -456,7 +469,7 @@ test('local account works offline, keeps its profile across restart and signs ou
       await electronApp.firstWindow(),
     );
     await expect(rememberedWindow.getByTestId('app-shell')).toBeVisible();
-    await expect(rememberedWindow.getByTestId('shell-account-name')).toHaveText('Nightly Local');
+    await expectAccountCardName(rememberedWindow, 'Nightly Local');
 
     restartedMainWindow = rememberedWindow;
     // "退出账号" is the only account exit: it removes the last Profile and lands
@@ -689,7 +702,7 @@ test('a second local account keeps independent data and its password selection a
       fs.existsSync(path.join(userData, 'data', 'profiles', second.profileId, 'independent.txt')),
     ).toBe(false);
     const secondWindow = await secondWindowPromise;
-    await expect(secondWindow.getByTestId('shell-account-name')).toHaveText('Work');
+    await expectAccountCardName(secondWindow, 'Work');
     await secondWindow.getByTestId('shell-account-card').click();
     await secondWindow.getByTestId('shell-switch-account').click();
     const firstAgain = await unlockLocalProfile(
@@ -703,7 +716,7 @@ test('a second local account keeps independent data and its password selection a
       app,
       await switchToProfileGate(app, firstAgain, second.profileId),
     );
-    await expect(workAgain.getByTestId('shell-account-name')).toHaveText('Work');
+    await expectAccountCardName(workAgain, 'Work');
     await app.close();
     app = await launchDesktop(userData);
     const locked = await app.firstWindow();
@@ -716,7 +729,7 @@ test('a second local account keeps independent data and its password selection a
     await expect(locked.getByText('密码不正确或解锁凭据已损坏', { exact: true })).toBeVisible();
     await expect(locked.getByTestId('app-shell')).toHaveCount(0);
     const unlocked = await unlockLocalProfile(app, locked, second.profileId);
-    await expect(unlocked.getByTestId('shell-account-name')).toHaveText('Work');
+    await expectAccountCardName(unlocked, 'Work');
     expect(readRegistry(userData).activeProfileId).toBe(second.profileId);
     const firstAfterRestart = readRegistry(userData).profiles.find(
       (profile) => profile.profileId === first.profileId,

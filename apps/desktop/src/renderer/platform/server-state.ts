@@ -79,6 +79,14 @@ export const ROUTINE_PROJECTION_TABLES = new Set([
   'routine_temporary_overrides',
 ]);
 
+/** Goal-owned tables that change the header/Home progress projection. */
+export const GOAL_HOME_PROJECTION_TABLES = new Set([
+  'goals',
+  'key_results',
+  'goal_records',
+  'key_result_weight_snapshots',
+]);
+
 /**
  * Map a PowerSync table batch to pilot invalidation intents.
  *
@@ -102,6 +110,9 @@ export function mapTablesToInvalidationIntents(
       identityScope,
       source: 'powersync',
     });
+  }
+  if (unique.some((table) => GOAL_HOME_PROJECTION_TABLES.has(table))) {
+    intents.push({ target: 'goal-home', identityScope, source: 'powersync' });
   }
   if (unique.includes('task_plans')) {
     intents.push({

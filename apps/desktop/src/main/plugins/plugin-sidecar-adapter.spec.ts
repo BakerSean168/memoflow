@@ -112,6 +112,23 @@ async function readPid(codeDirectory: string): Promise<number> {
   throw new Error('sidecar did not record its pid');
 }
 
+interface RecordedEnv {
+  dataDir: string | null;
+  assetsDir: string | null;
+  sentinel: string | null;
+}
+
+async function readEnv(codeDirectory: string): Promise<RecordedEnv> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      return JSON.parse(await fs.readFile(join(codeDirectory, 'sidecar.env.json'), 'utf8'));
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  throw new Error('sidecar did not record its environment');
+}
+
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -229,6 +246,81 @@ describe('plugin sidecar adapter', () => {
     }
   });
 
+  it('passes the profile-private data and asset directories and inherits the host env', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const pluginDataRoot = join(root, 'data');
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+      pluginDataRoot,
+    });
+    process.env.MEMOFLOW_FIXTURE_SENTINEL = 'inherited-from-host';
+    try {
+      await provider.toolsFor(record);
+      const env = await readEnv(codeDirectory);
+      expect(env.dataDir).toBe(join(pluginDataRoot, PLUGIN_ID));
+      expect(env.assetsDir).toBe(join(pluginDataRoot, PLUGIN_ID, 'assets'));
+      // A sentinel proves the child inherits the host environment, not only the two paths.
+      expect(env.sentinel).toBe('inherited-from-host');
+    } finally {
+      delete process.env.MEMOFLOW_FIXTURE_SENTINEL;
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('stages package assets into the profile assets directory before spawn', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const anatomy = join(codeDirectory, 'assets', 'anatomy');
+    await fs.mkdir(anatomy, { recursive: true });
+    await fs.writeFile(join(anatomy, 'z-anatomy-muscles-v1.glb'), Buffer.from('fake-glb'));
+    await fs.writeFile(join(anatomy, 'ATTRIBUTION.txt'), 'CC BY-SA');
+    const record = makeRecord(codeDirectory, true);
+    const pluginDataRoot = join(root, 'data');
+    const assetsDir = join(pluginDataRoot, PLUGIN_ID, 'assets');
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+      pluginDataRoot,
+    });
+    try {
+      await provider.toolsFor(record);
+      // The package `assets/` subtree mirrors into the profile-private directory.
+      await expect(
+        fs.readFile(join(assetsDir, 'anatomy', 'z-anatomy-muscles-v1.glb'), 'utf8'),
+      ).resolves.toBe('fake-glb');
+      await expect(
+        fs.readFile(join(assetsDir, 'anatomy', 'ATTRIBUTION.txt'), 'utf8'),
+      ).resolves.toBe('CC BY-SA');
+      // The package remains the read-only source.
+      await expect(fs.readFile(join(anatomy, 'ATTRIBUTION.txt'), 'utf8')).resolves.toBe('CC BY-SA');
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('starts with an empty assets directory when the package ships no assets', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    const pluginDataRoot = join(root, 'data');
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+      pluginDataRoot,
+    });
+    try {
+      await expect(provider.toolsFor(record)).resolves.toHaveLength(3);
+      const assetsDir = join(pluginDataRoot, PLUGIN_ID, 'assets');
+      expect((await fs.stat(assetsDir)).isDirectory()).toBe(true);
+      expect(await fs.readdir(assetsDir)).toEqual([]);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('leaves an installation without a sidecar declaration with no tools', async () => {
     const { root, codeDirectory } = await prepare(FIXTURE);
     const { registry, tools, composed } = composedFor(root, makeRecord(codeDirectory, false));
@@ -292,6 +384,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       const tools = await provider.toolsFor(record);
@@ -313,6 +406,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       expect(record.manifest.sidecar?.callTimeoutMs).toBe(5_000);
@@ -338,6 +432,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       const tools = await provider.toolsFor(record);
@@ -354,6 +449,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       const slow = toolsByName(await provider.toolsFor(record), 'slow');
@@ -402,9 +498,14 @@ describe('plugin sidecar adapter', () => {
   it('restarts a crashed sidecar in place and answers from the new process', async () => {
     const { root, codeDirectory } = await prepare(FIXTURE);
     const record = makeRecord(codeDirectory, true);
+    const pluginDataRoot = join(root, 'data');
+    const anatomy = join(codeDirectory, 'assets', 'anatomy');
+    await fs.mkdir(anatomy, { recursive: true });
+    await fs.writeFile(join(anatomy, 'z-anatomy-muscles-v1.glb'), 'restart-glb');
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot,
     });
     try {
       const tools = await provider.toolsFor(record);
@@ -427,6 +528,18 @@ describe('plugin sidecar adapter', () => {
       const restartedPid = await waitForPidChange(codeDirectory, firstPid);
       expect(restartedPid).not.toBe(firstPid);
 
+      // The in-place restart path builds the same env and re-stages the package
+      // assets, so the replacement kernel keeps its profile-private directories.
+      const env = await readEnv(codeDirectory);
+      expect(env.dataDir).toBe(join(pluginDataRoot, PLUGIN_ID));
+      expect(env.assetsDir).toBe(join(pluginDataRoot, PLUGIN_ID, 'assets'));
+      await expect(
+        fs.readFile(
+          join(pluginDataRoot, PLUGIN_ID, 'assets', 'anatomy', 'z-anatomy-muscles-v1.glb'),
+          'utf8',
+        ),
+      ).resolves.toBe('restart-glb');
+
       await provider.dispose?.();
       await waitDead(restartedPid);
     } finally {
@@ -441,6 +554,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       let tools = await provider.toolsFor(record);
@@ -485,6 +599,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       const tools = await provider.toolsFor(record);
@@ -517,6 +632,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => liveGeneration,
       platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
     });
     try {
       const tools = await provider.toolsFor(record);
@@ -555,6 +671,7 @@ describe('plugin sidecar adapter', () => {
     const provider = createSidecarToolProvider({
       currentGeneration: () => record.generation,
       platform: 'linux',
+      pluginDataRoot: '/tmp/memoflow-not-a-plugin-data',
     });
     for (const binary of ['../escape', '/usr/bin/node', 'C:/windows/system32']) {
       const tampered = {
@@ -575,6 +692,78 @@ describe('plugin sidecar adapter', () => {
     await expect(provider.toolsFor({ ...record, manifest: darwinOnly })).rejects.toThrow(
       'SIDECAR_UNSUPPORTED_PLATFORM',
     );
+  });
+
+  it('maps kernel tool names to declared exports through the package adapter', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    try {
+      const mapped = PluginManifestSchema.parse({
+        ...rawManifest(),
+        capabilities: {
+          imports: [],
+          exports: [
+            'plugin.fixture.sidecar.renamed',
+            'plugin.fixture.sidecar.crash',
+            'plugin.fixture.sidecar.slow',
+          ],
+        },
+        sidecar: {
+          protocol: 'mcp-stdio',
+          binaries: {
+            linux: 'bin/sidecar.mjs',
+            darwin: 'bin/sidecar.mjs',
+            win32: 'bin/sidecar.mjs',
+          },
+          handshakeTimeoutMs: 5_000,
+        },
+      });
+      await fs.mkdir(join(codeDirectory, 'mcp'), { recursive: true });
+      await fs.writeFile(
+        join(codeDirectory, 'mcp', 'adapter.json'),
+        JSON.stringify({
+          transport: 'stdio',
+          tools: {
+            'plugin.fixture.sidecar.renamed': 'echo',
+            'plugin.fixture.sidecar.crash': 'crash',
+            'plugin.fixture.sidecar.slow': 'slow',
+          },
+        }),
+      );
+      const provider = createSidecarToolProvider({
+        currentGeneration: () => 1,
+        pluginDataRoot: join(root, 'data'),
+      });
+      const record = {
+        manifest: mapped,
+        repository: 'https://github.com/fixture/sidecar',
+        codeDirectory,
+        state: 'installed' as const,
+        generation: 1,
+      };
+      const tools = await provider.toolsFor(record);
+      try {
+        expect(tools.map((tool) => tool.name)).toEqual([
+          'plugin.fixture.sidecar.renamed',
+          'plugin.fixture.sidecar.crash',
+          'plugin.fixture.sidecar.slow',
+        ]);
+        await expect(
+          tools[0]!.execute({ value: 'mapped' }, new AbortController().signal),
+        ).resolves.toEqual({ echo: 'mapped' });
+
+        const registry = new PluginToolRegistry();
+        registry.register(mapped, 1, () => 1, tools);
+        expect(registry.list()).toEqual([
+          'plugin_fixture_sidecar_renamed',
+          'plugin_fixture_sidecar_crash',
+          'plugin_fixture_sidecar_slow',
+        ]);
+      } finally {
+        await provider.dispose?.(record);
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 
   it('rejects a duplicate provider for the same plugin id', () => {

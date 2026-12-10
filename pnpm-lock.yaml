@@ -3649,6 +3649,9 @@ importers:
 
   packages/setting-ui:
     dependencies:
+      '@memoflow/plugin-contracts':
+        specifier: workspace:*
+        version: link:../plugin-contracts
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))

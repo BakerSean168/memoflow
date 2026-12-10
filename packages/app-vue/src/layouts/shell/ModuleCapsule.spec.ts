@@ -273,7 +273,7 @@ it('returns keyboard Escape focus to the named preview action without reopening 
   });
   const preview = wrapper.get('[data-testid="capsule-preview-goal"]');
   expect(wrapper.get('[data-testid="capsule-nav-goal"]').attributes('aria-label')).toBe('Goals');
-  expect(preview.classes()).toEqual(expect.arrayContaining(['h-8', 'w-8']));
+  expect(preview.classes()).toEqual(expect.arrayContaining(['h-8', 'min-w-4']));
   preview.element.focus();
   await preview.trigger('click', { detail: 0 });
   await flushPromises();

@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { matrix, validateMatrix } from './manifest.mjs';
-import { openVisualCase, waitForChatBodyToSettle, waitForVisualLayout } from './environment';
+import { matrix, shellFixtures, validateMatrix } from './manifest.mjs';
+import { openVisualCase, waitForVisualLayout } from './environment';
 validateMatrix(matrix);
 
 // #459 acceptance exercises production owners with deterministic injected ports.
@@ -329,6 +329,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(sidebar.getByTestId('conversation-search-toggle')).toBeFocused();
     await sidebar.locator('[data-keyboard-item="conversation-b"]').click();
     await expect(title).toHaveValue('Draft survives workspace actions');
+    // Selecting a conversation closes the overlay navigation in the split shell.
+    await expect(sidebar).toBeHidden();
+    await page.getByTestId('shell-sidebar-toggle').click();
+    await expect(sidebar).toBeVisible();
     await sidebar.getByTestId('shell-new-conversation').click();
     await expect(title).toHaveValue('Draft survives workspace actions');
 
@@ -385,14 +389,6 @@ for (const host of ['web', 'desktop'] as const) {
           throw new Error(`${error.message}\nFixture errors: ${errors.join('; ')}`);
         });
       switch (entry.surface) {
-        case 'specialized.ai-native':
-          await expect(page.getByTestId('task-plan-dialog')).toBeHidden();
-          await page.getByTestId('task-open-native-review').click();
-          await expect(page.getByTestId('task-plan-dialog')).toBeVisible();
-          await expect(page.getByTestId('task-plan-title-input')).toHaveValue(
-            'Review measured progress',
-          );
-          break;
         case 'overlay.goal-record':
           await page.getByTestId('goal-quick-check-in-kr-0').click();
           await expect(page.getByTestId('goal-record-dialog')).toBeVisible();
@@ -446,8 +442,6 @@ for (const host of ['web', 'desktop'] as const) {
         }
       }
       await waitForVisualLayout(page);
-      // #783: the AI-native body owns a smooth auto-scroll that can rest 41px above the bottom.
-      if (entry.surface === 'specialized.ai-native') await waitForChatBodyToSettle(page);
       expect(errors).toEqual([]);
       expect(externalRequests).toEqual([]);
       await expect(page).toHaveScreenshot(`${entry.id}.png`);
@@ -458,7 +452,7 @@ for (const host of ['web', 'desktop'] as const) {
 }
 
 test('post-vNext chat header aligns with the business tab strip', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.split')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.split')!;
   await openVisualCase(page, entry);
   await expect(page.getByTestId('business-panel')).toBeVisible({ timeout: 10_000 });
   await waitForVisualLayout(page);
@@ -472,7 +466,7 @@ test('post-vNext chat header aligns with the business tab strip', async ({ page 
 });
 
 test('UI-9002 narrow shell target, keyboard and scroll ownership', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.narrow')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.narrow')!;
   await openVisualCase(page, { ...entry, query: `${entry.query}&tabs=8` });
   await expect(page.getByTestId('business-panel')).toBeVisible();
   await waitForVisualLayout(page);
@@ -529,7 +523,7 @@ test('UI-9002 narrow shell target, keyboard and scroll ownership', async ({ page
 });
 
 test('UI-9002 capsule keyboard focus and computed reduced motion', async ({ page }) => {
-  const entry = matrix.find((entry) => entry.surface === 'shell.split')!;
+  const entry = shellFixtures.find((entry) => entry.surface === 'shell.split')!;
   await openVisualCase(page, entry);
   const preview = page.getByTestId('capsule-preview-schedule');
   await expect(preview).toBeVisible();

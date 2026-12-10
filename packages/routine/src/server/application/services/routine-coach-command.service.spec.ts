@@ -14,6 +14,7 @@ import type {
   RoutineTemporaryOverrideStore,
 } from '../../domain/ports';
 import { createInMemoryRoutineRuntimeContextStore } from '../../runtime/routine-runtime-context';
+import { createRoutineNotificationAttentionReader } from './routine-notification-owner-command.adapter';
 import { createRoutineCoachCommandService } from './routine-coach-command.service';
 
 function profileStore(): RoutineProfileStore {
@@ -133,6 +134,7 @@ function occurrenceTruthStore(): RoutineOccurrenceTruthStore {
     resolveOccurrence: vi.fn(),
     applyInteraction: vi.fn(),
     listInteractions: vi.fn(async () => []),
+    listOccurrences: vi.fn(async () => []),
   };
 }
 
@@ -140,6 +142,7 @@ function overrideStore(): RoutineTemporaryOverrideStore & { current: Map<string,
   const current = new Map<string, unknown>();
   return {
     current,
+    findRoutineTemporaryOverride: vi.fn(async () => null),
     setRoutineTemporaryOverride: vi.fn(async ({ identityId, routineId, override }) => {
       current.set(`${identityId}:${routineId}`, override);
     }),
@@ -308,6 +311,56 @@ describe('RoutineCoachCommandService', () => {
       service.createRoutine({ identityId: 'i-1', name: 'Move', profileIds: ['foreign'] }),
     ).rejects.toThrow(/profiles were not found/);
     expect(profiles.createDefinitionWithMemberships).not.toHaveBeenCalled();
+  });
+
+  it('withdraws reminders through the notification lifecycle port after deleting their source', async () => {
+    const profiles = profileStore();
+    const onRoutineDeleted = vi.fn(async ({ identityId, routineId }) => {
+      expect(await profiles.findDefinition({ identityId, routineId })).toBeNull();
+    });
+    const truth = occurrenceTruthStore();
+    const overrides = overrideStore();
+    const service = createRoutineCoachCommandService({
+      routineProfileStore: profiles,
+      runtimeContextStore: createInMemoryRoutineRuntimeContextStore(),
+      temporaryOverrideStore: overrides,
+      occurrenceTruthStore: truth,
+      protocolSessionStore: createInMemoryProtocolSessionStore(),
+      onRoutineDeleted,
+    });
+    const created = await service.createRoutine({ identityId: 'i-1', name: 'Move' });
+    await service.deleteRoutine({ identityId: 'i-1', routineId: created.routineId });
+    expect(onRoutineDeleted).toHaveBeenCalledWith({
+      identityId: 'i-1',
+      routineId: created.routineId,
+    });
+    const reader = createRoutineNotificationAttentionReader({
+      routineProfileStore: profiles,
+      occurrenceTruthStore: truth,
+      temporaryOverrideStore: overrides,
+    });
+    const states = await reader({
+      identityId: 'i-1',
+      now: 100,
+      notifications: [
+        {
+          id: 'n-1',
+          actions: [
+            {
+              kind: 'owner-command',
+              owner: { type: 'routine-occurrence', id: 'occ-1' },
+              commandKey: 'routine.complete',
+              input: { routineId: created.routineId, occurrenceKey: 'occ-1' },
+            },
+          ],
+        },
+      ] as never,
+    });
+    expect(states.get('n-1')).toMatchObject({
+      sourceMissing: true,
+      needsAction: false,
+      nextAttentionAt: null,
+    });
   });
 
   it('supports a Routine with no profile memberships', async () => {
