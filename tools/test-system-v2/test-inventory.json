@@ -5130,6 +5130,16 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13480,7 +13490,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 118
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14030,7 +14040,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 118
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14655,6 +14665,7 @@
       "packages/ai/src/server/local-agent/native-identity.spec.ts",
       "packages/ai/src/server/local-agent/native-rpc-transport-acp.spec.ts",
       "packages/ai/src/server/local-agent/pi/driver.spec.ts",
+      "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts",
       "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
       "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
@@ -15098,7 +15109,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1248,
+    "unit": 1249,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
