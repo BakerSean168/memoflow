@@ -100,7 +100,9 @@ export class AgentProviderRegistry {
       ProviderCredentialReferenceSchema.parse(definition.credential);
     }
     if (this.providers.has(kind)) {
-      throw new AgentProviderRegistryError(`Agent provider '${kind}' is registered more than once.`);
+      throw new AgentProviderRegistryError(
+        `Agent provider '${kind}' is registered more than once.`,
+      );
     }
     this.providers.set(kind, { ...definition, kind, displayName });
   }
