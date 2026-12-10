@@ -69,4 +69,11 @@ describe('non-syncable CRUD classification', () => {
     expect(PowerSyncAppSchema.props.accounts.localOnly).toBe(true);
     expect(NON_SYNCABLE_LOCAL_CRUD_TABLES).toContain('accounts');
   });
+
+  it('purges the desktop task-goal outbox instead of uploading it', () => {
+    // The server outbox is keyed by event_id; the generic upload path assumes
+    // an `id` column. A queued outbox row blocked every later batch.
+    expect(PowerSyncAppSchema.props.task_goal_outbox.localOnly).toBe(true);
+    expect(NON_SYNCABLE_LOCAL_CRUD_TABLES).toContain('task_goal_outbox');
+  });
 });

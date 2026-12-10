@@ -43,7 +43,6 @@ export const IDENTITY_ID_TABLES = new Set([
   'ai_permission_settings',
   'ai_permission_rules',
   'ai_permission_audit',
-  'task_goal_outbox',
 ]);
 
 const TABLE_TO_MODEL: Record<string, string> = {
@@ -76,8 +75,15 @@ const TABLE_TO_MODEL: Record<string, string> = {
   ai_permission_settings: 'aiPermissionSetting',
   ai_permission_rules: 'aiPermissionRule',
   ai_permission_audit: 'aiPermissionAudit',
-  task_goal_outbox: 'taskGoalOutbox',
 };
+
+/**
+ * `task_goal_outbox` is intentionally absent: the desktop owns its own local
+ * dispatch queue and the server outbox is keyed by `event_id`, not the
+ * PowerSync row `id`. Stale clients that still upload it are skipped by the
+ * unknown-table guard instead of failing the whole batch with a Prisma
+ * validation error.
+ */
 
 export interface CrudDelegate {
   upsert(args: {

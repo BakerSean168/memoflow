@@ -24,7 +24,6 @@ streams:
       - SELECT * FROM task_plans WHERE identity_id = auth.user_id()
       - SELECT * FROM task_occurrences WHERE identity_id = auth.user_id()
       - SELECT * FROM task_plan_history WHERE identity_id = auth.user_id()
-      - SELECT * FROM task_goal_outbox WHERE identity_id = auth.user_id()
       - SELECT * FROM schedules WHERE identity_id = auth.user_id()
       - SELECT * FROM scheduling_reconcile_operations WHERE identity_id = auth.user_id()
       - SELECT * FROM scheduled_invocations WHERE identity_id = auth.user_id()

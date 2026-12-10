@@ -16,6 +16,7 @@ export const NON_SYNCABLE_LOCAL_CRUD_TABLES = [
   'ai_local_conversation_items',
   'ai_local_mcp_clients',
   'ai_local_gateway_audit',
+  'task_goal_outbox',
 ] as const;
 
 export interface CrudQueueCountReader {
