@@ -101,6 +101,30 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .expect(403);
   });
 
+  it('ignores a stale task_goal_outbox upload instead of failing the batch', async () => {
+    // Older desktops queued their local dispatch row. It must not reach the
+    // generic upsert-by-id path (the server model is keyed by event_id).
+    const app = await createTestApp();
+    const response = await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [
+          {
+            ops: [
+              {
+                op: 'PUT',
+                type: 'task_goal_outbox',
+                id: 'task-goal-apply:TaskOccurrence:occurrence-1:1796870857769',
+                data: { status: 'DELIVERED' },
+              },
+            ],
+          },
+        ],
+      })
+      .expect(200);
+    expect(response.body.ok).toBe(true);
+  });
+
   it.each(['desktop_historic', 'desktopHistoric'])(
     'does not let sync upload write the server-owned %s projection',
     async (key) => {
