@@ -2,8 +2,8 @@
  * Business navigation entries contributed by the host (desktop plugin pages).
  *
  * They share the WindowHeader capsule list with the built-in modules, but open
- * a standalone business surface instead of a module tab, carry no summary
- * preview, and show a selected state on their own route. Web hosts provide no
+ * a plugin-owned business tab, carry no summary preview, and show a selected
+ * state on their own route. Web hosts provide no
  * entries, so the built-in navigation stays byte-for-byte the same there.
  */
 import { Puzzle } from '@lucide/vue';

@@ -70,14 +70,14 @@
 
             <div class="flex shrink-0 items-center gap-2">
               <Switch
-                :model-value="plugin.state === 'enabled'"
+                :model-value="plugin.desiredEnabled ?? plugin.state === 'enabled'"
                 :disabled="isBusy(plugin) || (!canEnable(plugin) && plugin.state !== 'enabled')"
                 :aria-label="t('pluginManagement.actions.enable')"
                 :data-testid="`plugin-toggle-${plugin.id}`"
                 @update:model-value="
                   runAction(
                     plugin,
-                    plugin.state === 'enabled'
+                    (plugin.desiredEnabled ?? plugin.state === 'enabled')
                       ? PluginChannels.MANAGEMENT_DISABLE
                       : PluginChannels.MANAGEMENT_ENABLE,
                   )
@@ -109,6 +109,20 @@
             </div>
           </div>
 
+          <div
+            v-if="plugin.startFailed && !rowErrors[plugin.id]"
+            class="flex items-center gap-2 px-4 pb-3"
+            role="alert"
+          >
+            <p class="text-sm text-destructive">{{ t('pluginManagement.errors.START_FAILED') }}</p>
+            <Button
+              size="xs"
+              variant="outline"
+              :disabled="isBusy(plugin)"
+              @click="runAction(plugin, PluginChannels.MANAGEMENT_ENABLE)"
+              >{{ t('pluginManagement.retry') }}</Button
+            >
+          </div>
           <div v-if="rowErrors[plugin.id]" class="flex items-center gap-2 px-4 pb-3" role="alert">
             <p class="text-sm text-destructive">{{ rowErrors[plugin.id] }}</p>
             <Button size="xs" variant="outline" @click="retries[plugin.id]?.()">{{
@@ -290,8 +304,8 @@ const officialPlugins = [
   {
     id: 'bodysense.body',
     name: 'BodySense',
-    version: '0.1.0',
-    source: 'BakerSean168/bodysense@bodysense-plugin-v0.1.0',
+    version: '0.2.0',
+    source: 'BakerSean168/bodysense@bodysense-plugin-v0.2.0',
     descriptionKey: 'pluginManagement.bodySenseDescription',
   },
 ];

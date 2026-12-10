@@ -449,6 +449,8 @@ export const PluginChannels = {
   /** Renderer → Main: installed plugins with declaration and effective grants. */
   MANAGEMENT_INSTALL: 'plugin:management:install',
   MANAGEMENT_LIST: 'plugin:management:list',
+  /** Main -> renderer: refresh host projections after a lifecycle transition. */
+  MANAGEMENT_CHANGED: 'plugin:management:changed',
   MANAGEMENT_ENABLE: 'plugin:management:enable',
   MANAGEMENT_DISABLE: 'plugin:management:disable',
   MANAGEMENT_UNINSTALL: 'plugin:management:uninstall',

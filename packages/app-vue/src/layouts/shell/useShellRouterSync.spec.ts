@@ -3,7 +3,7 @@
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { defineComponent, h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,6 +16,7 @@ import {
 import { useShellRouterSync } from './useShellRouterSync';
 import { resolveTabTitle } from './useTabTitle';
 import { MAX_BUSINESS_TABS, useAppShellStore } from './useAppShellStore';
+import { PLUGIN_NAV_ENTRIES_KEY } from '../../di/keys';
 import { createI18nPlugin, setI18nLocale } from '../../plugins/i18n';
 import { productionLocaleMessages } from '../../locales/production-messages';
 
@@ -165,11 +166,19 @@ async function mountRouterSync(initialPath: string) {
         component: { template: '<div />' },
         meta: { shellSurface: 'business' },
       },
+      {
+        path: '/plugins/bodysense/body',
+        component: { template: '<div />' },
+        meta: { shellSurface: 'business', shellPluginTab: true },
+      },
     ],
   });
   await router.push(initialPath);
   await router.isReady();
 
+  const pluginEntries = ref([
+    { id: 'bodysense.body:body', label: '身体', route: '/plugins/bodysense/body' },
+  ]);
   let actions: ReturnType<typeof useShellRouterSync> | null = null;
   const Host = defineComponent({
     setup() {
@@ -183,7 +192,13 @@ async function mountRouterSync(initialPath: string) {
     router,
     store: useAppShellStore(),
     actions: () => actions!,
-    mount: () => mount(Host, { global: { plugins: [pinia, router, i18n] } }),
+    mount: () =>
+      mount(Host, {
+        global: {
+          plugins: [pinia, router, i18n],
+          provide: { [PLUGIN_NAV_ENTRIES_KEY as symbol]: pluginEntries },
+        },
+      }),
   };
 }
 
@@ -641,6 +656,29 @@ describe('module tab titles follow the active locale', () => {
 });
 
 describe('useShellRouterSync host business surfaces', () => {
+  it('opens a real labeled plugin tab, reuses it, and closes it normally', async () => {
+    const { store, router, actions, mount: mountHost } = await mountRouterSync('/goals');
+    const wrapper = mountHost();
+    await flushPromises();
+    await actions().openSurfaceRoute('/plugins/bodysense/body');
+    await flushPromises();
+    const tab = store.activeTab!;
+    expect(tab).toMatchObject({
+      module: 'plugin:/plugins/bodysense/body',
+      title: '身体',
+      route: '/plugins/bodysense/body',
+    });
+    expect(store.tabs).toHaveLength(2);
+    await actions().openSurfaceRoute('/plugins/bodysense/body');
+    expect(store.tabs).toHaveLength(2);
+    store.sanitizeLegacyTabs();
+    expect(store.tabs.find((item) => item.id === tab.id)?.title).toBe('身体');
+    await actions().closeTab(tab.id);
+    expect(router.currentRoute.value.path).toBe('/goals');
+    expect(store.tabs).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('reveals the business surface for a declared host route without creating a Tab', async () => {
     const { store, router, mount: mountHost } = await mountRouterSync('/');
     const wrapper = mountHost();

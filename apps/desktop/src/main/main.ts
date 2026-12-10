@@ -17,7 +17,8 @@ import { registerProfileImportIpc } from './profile/profile-import-ipc';
  */
 
 import path from 'node:path';
-import { app, session, BrowserWindow, shell } from 'electron';
+import { app, session, BrowserWindow, shell, nativeImage } from 'electron';
+import { ProfileAvatarStore } from './profile/profile-avatar-store';
 import { clearDesktopStorageCache } from './paths/clear-storage-cache';
 import { runIdentityResetOnce } from './profile/identity-reset';
 import { initMemoryMonitorForDev, registerCacheIpcHandlers } from './utils';
@@ -829,6 +830,17 @@ async function registerBusinessModules(
     registry: pluginRegistry,
     tools: pluginTools,
     localToolProviders: pluginLocalToolProviders.providers,
+    // Explicit, local developer startup only. Never available to packaged builds or renderer IPC.
+    developmentUpdate:
+      !app.isPackaged &&
+      process.env.MEMOFLOW_DEV_PLUGIN_ID &&
+      process.env.MEMOFLOW_DEV_PLUGIN_ARCHIVE
+        ? {
+            pluginId: process.env.MEMOFLOW_DEV_PLUGIN_ID,
+            archive: process.env.MEMOFLOW_DEV_PLUGIN_ARCHIVE,
+            onError: (error) => logger.warn('Local development plugin update rejected', { error }),
+          }
+        : undefined,
     capabilitySources: {
       goals: goalComposed.applicationPort,
       knowledge: localVaultRuntime,
@@ -840,6 +852,28 @@ async function registerBusinessModules(
       // The main window is partition-isolated, so bind the plugin scheme there.
       ports: createElectronPluginUiHost(getProfilePartition(profilePaths.profileId)),
       openExternal: (url) => shell.openExternal(url).then(() => undefined),
+      // Explicit user-approved integration. Never expose owner ids, credentials,
+      // filesystem locations or another Profile's identity to a plugin.
+      profileIdentity: async (pluginId) => {
+        if (pluginId !== 'bodysense.body') return undefined;
+        const runtime = mainRuntime?.profileRuntimeManager;
+        if (!runtime || runtime.getActiveProfileId() !== profilePaths.profileId) return undefined;
+        const descriptor = await runtime.getActiveProfileDescriptor();
+        if (!descriptor || descriptor.profileId !== profilePaths.profileId) return undefined;
+        const raw = await new ProfileAvatarStore(runtime.getSharedResolver()).read(
+          descriptor.profileId,
+        );
+        let avatar: string | null = null;
+        if (raw && raw.length <= 12 * 1024 * 1024) {
+          const image = nativeImage.createFromDataURL(raw);
+          if (!image.isEmpty()) {
+            const thumb = image.resize({ width: 96, height: 96, quality: 'good' }).toDataURL();
+            if (thumb.length <= 131072) avatar = thumb;
+          }
+        }
+        if (runtime.getActiveProfileId() !== profilePaths.profileId) return undefined;
+        return { displayName: descriptor.displayName.slice(0, 128), avatar };
+      },
       // Host-owned identity for relation/notification. The live selection store
       // supplies the Goal ids the renderer currently has selected or open.
       selection: { identityId: profileIdentityId },

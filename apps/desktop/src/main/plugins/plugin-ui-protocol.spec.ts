@@ -72,7 +72,7 @@ function manifest(overrides: Partial<Record<string, unknown>> = {}): PluginManif
     publisher: { id: 'demo' },
     engines: { memoflowPluginApi: '^1.0.0' },
     platforms: ['desktop'],
-    artifacts: ['ui/index.html', 'context/schema.json'],
+    artifacts: ['ui/index.html', 'ui/app.js', 'context/schema.json'],
     ui: { entry: 'ui/index.html', bridge: 1 },
     capabilities: {
       imports: ['memoflow.goal.read:selected', 'memoflow.task.propose'],
@@ -122,6 +122,9 @@ async function installedRuntime(
     exports?: string[];
     toolsFor?: Parameters<typeof composePlugins>[0]['toolsFor'];
     selectionStore?: PluginSelectionStore;
+    profileIdentity?: NonNullable<
+      Parameters<typeof composePlugins>[0]['pluginUi']
+    >['profileIdentity'];
   } = {},
 ) {
   const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-ui-'));
@@ -165,14 +168,17 @@ async function installedRuntime(
           : {}),
       }),
     ),
-    'ui/index.html': '<!doctype html><html><body><script src="./app.js"></script></body></html>',
+    'ui/index.html':
+      '<!doctype html><html><body><script type="module" crossorigin src="./app.js"></script></body></html>',
     'ui/app.js': 'window.parent.postMessage({ ok: true }, "*");',
     'context/schema.json': '{}',
   };
   const archive = pluginArchive(files);
   const installer = new PluginInstaller(codeRoot, (async (url: string) => {
     if (url.includes('/releases/'))
-      return new Response(JSON.stringify({ tag_name: '1.0.0', assets: [] }), { status: 200 });
+      return new Response(JSON.stringify({ tag_name: '1.0.0', assets: [] }), {
+        status: 200,
+      });
     return new Response(archive, { status: 200 });
   }) as never);
   const installed = await installer.install(
@@ -204,8 +210,12 @@ async function installedRuntime(
       ...(options.context ? { context: options.context } : {}),
     },
     pluginUi: {
-      selection: { identityId: 'profile-1', selectedGoalIds: new Set(['goal-1']) },
+      selection: {
+        identityId: 'profile-1',
+        selectedGoalIds: new Set(['goal-1']),
+      },
       ...(options.selectionStore ? { selectionStore: options.selectionStore } : {}),
+      profileIdentity: options.profileIdentity,
     },
   });
   return { root, codeRoot, record, registry, composed, goals };
@@ -232,7 +242,10 @@ describe('plugin UI sandbox: verified resource protocol', () => {
     expect(parsePluginUiUrl(descriptor.url)).toEqual(
       parsePluginUiUrl('memoflow-plugin://demo.body/1.0.0/ui/index.html'),
     );
-    const entry = await runtime.composed.ui.resources({ url: descriptor.url, method: 'GET' });
+    const entry = await runtime.composed.ui.resources({
+      url: descriptor.url,
+      method: 'GET',
+    });
     expect(entry.status).toBe(200);
     expect(entry.body?.toString()).toContain('./app.js');
     expect(entry.headers['content-type']).toContain('text/html');
@@ -242,6 +255,9 @@ describe('plugin UI sandbox: verified resource protocol', () => {
       'script-src memoflow-plugin://demo.body',
     );
     expect(entry.headers['permissions-policy']).toContain('geolocation=()');
+    expect(entry.headers['content-security-policy']).toContain(
+      'connect-src memoflow-plugin://demo.body/1.0.0/ui/',
+    );
 
     const script = await runtime.composed.ui.resources({
       url: 'memoflow-plugin://demo.body/1.0.0/ui/app.js',
@@ -249,6 +265,14 @@ describe('plugin UI sandbox: verified resource protocol', () => {
     });
     expect(script.status).toBe(200);
     expect(script.headers['content-type']).toContain('text/javascript');
+    expect(script.headers['access-control-allow-origin']).toBe('null');
+    expect(script.headers['access-control-allow-credentials']).toBeUndefined();
+    const schema = await runtime.composed.ui.resources({
+      url: 'memoflow-plugin://demo.body/1.0.0/context/schema.json',
+      method: 'GET',
+    });
+    expect(schema.status).toBe(200);
+    expect(schema.headers['access-control-allow-origin']).toBeUndefined();
 
     const encodedTraversal = await runtime.composed.ui.resources({
       // Encoded separators survive URL normalization; decoding must reject them.
@@ -286,9 +310,13 @@ describe('plugin UI sandbox: verified resource protocol', () => {
 
     // A disabled plugin has no servable UI even though the verified files remain.
     runtime.record.state = 'disabled';
-    const disabled = await runtime.composed.ui.resources({ url: descriptor.url, method: 'GET' });
+    const disabled = await runtime.composed.ui.resources({
+      url: descriptor.url,
+      method: 'GET',
+    });
     expect(disabled.status).toBe(403);
     expect(disabled.headers['x-memoflow-plugin-error']).toBe('PLUGIN_NOT_ENABLED');
+    expect(disabled.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('ignores non-GET requests', async () => {
@@ -310,12 +338,16 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
 
   async function frameSession(runtime: Awaited<ReturnType<typeof installedRuntime>>) {
     const descriptor = runtime.composed.ui.openSession(runtime.record.manifest.id);
-    const frameWindow = { name: 'plugin-frame' };
+    const frameWindow = { name: 'plugin-frame', postMessage: vi.fn() };
+    const onInitialize = vi.fn();
     const session = new PluginUiFrameSession({
       frameWindow,
       descriptor,
       theme,
-      transport: { request: (request) => runtime.composed.ui.remoteRequest(request) },
+      transport: {
+        request: (request) => runtime.composed.ui.remoteRequest(request),
+      },
+      onInitialize,
     });
     const message = (data: unknown, source: unknown = frameWindow) =>
       session.handleMessage({ source, data });
@@ -326,8 +358,66 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       method,
       params,
     });
-    return { descriptor, frameWindow, session, message, envelope };
+    return {
+      descriptor,
+      frameWindow,
+      session,
+      message,
+      envelope,
+      onInitialize,
+    };
   }
+
+  it('inherits the current theme before initialize and pushes changes only to the live frame', async () => {
+    const runtime = await installedRuntime();
+    roots.push(runtime.root);
+    const { session, descriptor, message, envelope, frameWindow } = await frameSession(runtime);
+    const dark = { ...theme, mode: 'dark' as const };
+    session.notifyThemeChanged(dark);
+    expect(frameWindow.postMessage).not.toHaveBeenCalled();
+    expect(await message(envelope('initialize'))).toMatchObject({
+      action: 'reply',
+      response: { ok: true, result: { theme: dark } },
+    });
+    session.notifyThemeChanged(theme);
+    expect(frameWindow.postMessage).toHaveBeenCalledWith(
+      { event: 'themeChanged', session: descriptor.session, theme },
+      '*',
+    );
+    session.dispose();
+    session.notifyThemeChanged(dark);
+    expect(frameWindow.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the bounded profile identity only on an explicit request and respects the host policy', async () => {
+    const provider = vi.fn(async (pluginId: string) =>
+      pluginId === 'bodysense.body' ? { displayName: 'Fixture owner', avatar: null } : undefined,
+    );
+    const runtime = await installedRuntime({
+      pluginId: 'bodysense.body',
+      profileIdentity: provider,
+    });
+    roots.push(runtime.root);
+    const { message, envelope } = await frameSession(runtime);
+    const legacy = await message(envelope('hostContext'));
+    expect(legacy).toMatchObject({ response: { ok: true } });
+    expect(JSON.stringify(legacy)).not.toContain('profileIdentity');
+    expect(provider).not.toHaveBeenCalled();
+    expect(await message(envelope('hostContext', { includeProfileIdentity: true }))).toMatchObject({
+      response: {
+        ok: true,
+        result: { profileIdentity: { displayName: 'Fixture owner', avatar: null } },
+      },
+    });
+    const other = await installedRuntime({ profileIdentity: provider });
+    roots.push(other.root);
+    const otherFrame = await frameSession(other);
+    const denied = await otherFrame.message(
+      otherFrame.envelope('hostContext', { includeProfileIdentity: true }),
+    );
+    expect(denied).toMatchObject({ response: { ok: true } });
+    expect(JSON.stringify(denied)).not.toContain('profileIdentity');
+  });
 
   it('rejects an unknown plugin tool without closing the session', async () => {
     const runtime = await installedRuntime();
@@ -338,7 +428,9 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     ).toMatchObject({
       response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED' } },
     });
-    expect(await message(envelope('initialize'))).toMatchObject({ response: { ok: true } });
+    expect(await message(envelope('initialize'))).toMatchObject({
+      response: { ok: true },
+    });
     await runtime.composed.supervisor.disable('demo.body');
     expect(
       await message(envelope('callTool', { capability: 'plugin.unknown.tool', input: {} })),
@@ -373,7 +465,12 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     const { message, envelope } = await frameSession(runtime);
     expect(
       await message(envelope('callTool', { capability: name, input: { id: 'fixture' } })),
-    ).toMatchObject({ response: { ok: true, result: { result: { fixture: { id: 'fixture' } } } } });
+    ).toMatchObject({
+      response: {
+        ok: true,
+        result: { result: { fixture: { id: 'fixture' } } },
+      },
+    });
     expect(execute).toHaveBeenCalledOnce();
     await runtime.composed.supervisor.disable('fixture.demo');
     expect(await message(envelope('callTool', { capability: name, input: {} }))).toMatchObject({
@@ -420,7 +517,8 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
   it('validates source, nonce, protocol version, whitelist and schema', async () => {
     const runtime = await installedRuntime();
     roots.push(runtime.root);
-    const { frameWindow, session, message, envelope, descriptor } = await frameSession(runtime);
+    const { frameWindow, session, message, envelope, descriptor, onInitialize } =
+      await frameSession(runtime);
 
     expect(await message(envelope('initialize'), { name: 'foreign' })).toMatchObject({
       action: 'ignore',
@@ -440,7 +538,9 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       response: { ok: false, error: { code: 'BRIDGE_INVALID_MESSAGE' } },
     });
 
+    expect(onInitialize).not.toHaveBeenCalled();
     const init = await message(envelope('initialize'));
+    expect(onInitialize).toHaveBeenCalledOnce();
     expect(init).toMatchObject({
       action: 'reply',
       response: {
@@ -516,17 +616,28 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     roots.push(runtime.root);
     const { message, envelope } = await frameSession(runtime);
     const call = await message(
-      envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      envelope('callTool', {
+        capability: 'memoflow.goal.read:selected',
+        input: 'goal-1',
+      }),
     );
-    expect(call).toMatchObject({ response: { ok: true, result: { result: goal } } });
+    expect(call).toMatchObject({
+      response: { ok: true, result: { result: goal } },
+    });
     // Same input, same answer as the existing owner port the facade wraps.
     expect(await runtime.goals.getGoal('goal-1', 'profile-1')).toEqual(goal);
 
     const undeclared = await message(
-      envelope('callTool', { capability: 'memoflow.knowledge.read:selected', input: {} }),
+      envelope('callTool', {
+        capability: 'memoflow.knowledge.read:selected',
+        input: {},
+      }),
     );
     expect(undeclared).toMatchObject({
-      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_DECLARED' } },
+      response: {
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_DECLARED' },
+      },
     });
 
     const hostileMethod = await runtime.composed.ui.remoteRequest({
@@ -535,7 +646,10 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       method: 'initialize',
       params: {},
     });
-    expect(hostileMethod).toMatchObject({ ok: false, error: { code: 'BRIDGE_UNKNOWN_METHOD' } });
+    expect(hostileMethod).toMatchObject({
+      ok: false,
+      error: { code: 'BRIDGE_UNKNOWN_METHOD' },
+    });
   });
 
   it('routes a context.write:own callTool into the shared context service', async () => {
@@ -560,7 +674,10 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
         summary: '# Assessment\n膝盖 无痛',
       };
       const written = await message(
-        envelope('callTool', { capability: 'memoflow.context.write:own', input }),
+        envelope('callTool', {
+          capability: 'memoflow.context.write:own',
+          input,
+        }),
       );
       expect(written).toMatchObject({
         response: {
@@ -586,12 +703,15 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       expect(read).toMatchObject({
         response: {
           ok: true,
-          result: { result: [{ objectId: 'assessment-1', datasetId: 'demo.body' }] },
+          result: {
+            result: [{ objectId: 'assessment-1', datasetId: 'demo.body' }],
+          },
         },
       });
     } finally {
       service.close();
-      await fs.rm(contextRoot, { recursive: true, force: true });
+      // Windows may retain a native libsql file handle briefly after close.
+      await fs.rm(contextRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
@@ -618,7 +738,10 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
 
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-1',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
 
@@ -631,7 +754,10 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
 
     const stale = await message(
-      envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+      envelope('callTool', {
+        capability: 'memoflow.goal.read:selected',
+        input: 'goal-1',
+      }),
     );
     expect(stale).toMatchObject({
       response: { ok: false, error: { code: 'BRIDGE_STALE_SESSION' } },
@@ -664,12 +790,18 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     // Both sources resolve through the same `:selected` capability.
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-1',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-2',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
     expect(await message(envelope('hostContext'))).toMatchObject({
@@ -711,18 +843,30 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-2',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
 
-    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: null,
+    });
 
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-2',
+        }),
       ),
     ).toMatchObject({
-      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+      response: {
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+      },
     });
     expect(await message(envelope('hostContext'))).toMatchObject({
       response: {
@@ -750,10 +894,16 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-1',
+        }),
       ),
     ).toMatchObject({
-      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+      response: {
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+      },
     });
     // Deselecting, then selecting again is a new selection.
     selection.update({ composer: [], panel: { kind: 'goal', id: 'goal-2' } });
@@ -763,7 +913,10 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-1' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-1',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
 
@@ -775,20 +928,32 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-2',
+        }),
       ),
     ).toMatchObject({
-      response: { ok: false, error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' } },
+      response: {
+        ok: false,
+        error: { code: 'BRIDGE_TARGET_REJECTED', details: 'NOT_AUTHORIZED' },
+      },
     });
     // ...and returning after closing and reopening the panel re-adds it.
-    selection.update({ composer: [{ kind: 'goal', id: 'goal-1' }], panel: null });
+    selection.update({
+      composer: [{ kind: 'goal', id: 'goal-1' }],
+      panel: null,
+    });
     selection.update({
       composer: [{ kind: 'goal', id: 'goal-1' }],
       panel: { kind: 'goal', id: 'goal-2' },
     });
     expect(
       await message(
-        envelope('callTool', { capability: 'memoflow.goal.read:selected', input: 'goal-2' }),
+        envelope('callTool', {
+          capability: 'memoflow.goal.read:selected',
+          input: 'goal-2',
+        }),
       ),
     ).toMatchObject({ response: { ok: true } });
   });

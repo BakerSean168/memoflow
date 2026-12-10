@@ -53,6 +53,7 @@ export default {
     cancel: '取消',
   },
   errors: {
+    START_FAILED: '插件启动失败，启用偏好已保留。',
     INVALID_REQUEST: '请求无效',
     NOT_INSTALLED: '插件未安装',
     CONFLICT: '插件正在处理其他操作',

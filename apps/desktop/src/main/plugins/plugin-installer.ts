@@ -4,10 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import {
   PluginManifestSchema,
+  PLUGIN_API_VERSION,
   PluginChecksumsSchema,
   type PluginManifest,
 } from '@memoflow/plugin-contracts';
-import { satisfies } from 'semver';
+import { gt, satisfies } from 'semver';
+import { isDeepStrictEqual } from 'node:util';
+import { isUiOnlyPluginCapability } from './plugin-tool-registry';
 
 const MAX_BYTES = 64 * 1024 * 1024;
 /**
@@ -100,7 +103,8 @@ export function validatePluginPackage(
   // A publisher may release its app and plugin independently in the same repository.
   const pluginTag = `${manifest.publisher.id}-plugin-v${manifest.version}`;
   if (tag !== manifest.version && tag !== pluginTag) throw new Error('VERSION_MISMATCH');
-  if (!satisfies('1.0.0', manifest.engines.memoflowPluginApi)) throw new Error('INCOMPATIBLE_API');
+  if (!satisfies(PLUGIN_API_VERSION, manifest.engines.memoflowPluginApi))
+    throw new Error('INCOMPATIBLE_API');
   const checksums = PluginChecksumsSchema.parse(json('checksums.json'));
   for (const [path, bytes] of files) {
     if (path === 'checksums.json') continue;
@@ -174,6 +178,47 @@ export class PluginInstaller {
       throw new Error('INVALID_SOURCE');
     const files = unpackPluginArchive(await this.download(url));
     const manifest = validatePluginPackage(files, tag);
+    return this.publish(files, manifest, parsed.repository, tag);
+  }
+
+  /** Explicit development-only package upgrade; never expands the installed contract. */
+  async stageDevelopmentUpdate(archive: string, current: PluginManifest, repository: string) {
+    const stat = await fs.stat(archive);
+    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('INVALID_LOCAL_PACKAGE');
+    const files = unpackPluginArchive(await fs.readFile(archive));
+    const raw = PluginManifestSchema.parse(
+      JSON.parse(files.get('manifest.json')!.toString('utf8')),
+    );
+    const manifest = validatePluginPackage(files, raw.version);
+    const { version: _oldVersion, artifacts: _oldArtifacts, ...oldContract } = current;
+    const { version: _version, artifacts: _artifacts, ...contract } = manifest;
+    // Local development updates may add strictly owner-UI-only exports. No
+    // additional host imports, network access, MCP tools or context scopes.
+    const oldExports = oldContract.capabilities.exports;
+    const newExports = contract.capabilities.exports;
+    const additiveUiOnly =
+      oldExports.every((name) => newExports.includes(name)) &&
+      newExports
+        .filter((name) => !oldExports.includes(name))
+        .every((name) => isUiOnlyPluginCapability(current.id, name));
+    const comparable = {
+      ...contract,
+      capabilities: { ...contract.capabilities, exports: oldExports },
+    };
+    if (!additiveUiOnly || !isDeepStrictEqual(oldContract, comparable))
+      throw new Error('LOCAL_PACKAGE_CONTRACT_CHANGED');
+    if (manifest.version === current.version) return undefined;
+    if (!/-dev\./.test(manifest.version) || !gt(manifest.version, current.version))
+      throw new Error('INVALID_LOCAL_PACKAGE_VERSION');
+    return this.publish(files, manifest, repository, manifest.version);
+  }
+
+  private async publish(
+    files: ReadonlyMap<string, Buffer>,
+    manifest: PluginManifest,
+    repository: string,
+    tag: string,
+  ) {
     const destination = join(resolve(this.codeRoot), manifest.id, manifest.version);
     const staging = join(resolve(this.codeRoot), '.staging-' + randomUUID());
     await fs.mkdir(staging, { recursive: true });
@@ -189,6 +234,6 @@ export class PluginInstaller {
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
     }
-    return { manifest, codeDirectory: destination, repository: parsed.repository, tag };
+    return { manifest, codeDirectory: destination, repository, tag };
   }
 }

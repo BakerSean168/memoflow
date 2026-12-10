@@ -25,6 +25,7 @@ import {
   Maximize2,
   Minimize2,
   PanelRightClose,
+  Puzzle,
   Repeat2,
   Target,
   X,
@@ -36,7 +37,13 @@ import {
   ContextMenuItem,
 } from '@memoflow/ui-vue-shadcn';
 import type { Component } from 'vue';
-import type { BusinessTab, PanelSurface, ShellLayout, ShellModule } from './useAppShellStore';
+import {
+  isPluginTabModule,
+  type BusinessTab,
+  type PanelSurface,
+  type ShellLayout,
+  type ShellModule,
+} from './useAppShellStore';
 import { providePanelWidth } from './usePanelWidth';
 import { resolveBusinessTabDensity, type BusinessTabDensity } from './business-tab-layout';
 import { resolveTabTitle } from './useTabTitle';
@@ -266,7 +273,7 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
                   @keydown="handleTabKeydown($event, tab.id)"
                 >
                   <component
-                    :is="moduleIcons[tab.module]"
+                    :is="isPluginTabModule(tab.module) ? Puzzle : moduleIcons[tab.module]"
                     class="h-3.5 w-3.5 shrink-0 transition-opacity duration-150"
                     aria-hidden="true"
                   />

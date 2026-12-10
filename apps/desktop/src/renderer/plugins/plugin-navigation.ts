@@ -135,6 +135,9 @@ export function installPluginNavigation(app: App, router: Router): void {
   const source = pluginNavigation();
   app.provide(PLUGIN_NAV_ENTRIES_KEY, source.entries);
   void source.refresh();
+  requireElectronBridge('PluginNavigation').on(PluginChannels.MANAGEMENT_CHANGED, () => {
+    void source.refresh();
+  });
   router.afterEach(() => {
     void source.refresh();
   });

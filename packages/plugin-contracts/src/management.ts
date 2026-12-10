@@ -57,6 +57,8 @@ export const PluginManagementSummarySchema = z
     name: z.string().min(1).optional(),
     version: z.string().min(1),
     state: PluginManagementStateSchema,
+    desiredEnabled: z.boolean().optional(),
+    startFailed: z.boolean().optional(),
     imports: z.array(capabilityId),
     exports: z.array(capabilityId),
     grants: PluginGrantSetSchema,

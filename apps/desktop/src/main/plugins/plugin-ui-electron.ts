@@ -4,7 +4,8 @@ import type { PluginUiHostPorts } from './plugin-ui-runtime';
 
 /**
  * Must run before `app.ready`: marks the scheme as standard/secure so relative
- * URLs resolve and the sandboxed document gets a proper origin.
+ * URLs resolve. The sandboxed document keeps an opaque origin, so ES module
+ * requests also need a CORS-enabled scheme.
  */
 export function registerPluginUiSchemePrivileges(): void {
   protocol.registerSchemesAsPrivileged([
@@ -14,6 +15,7 @@ export function registerPluginUiSchemePrivileges(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        corsEnabled: true,
         stream: true,
       },
     },
@@ -36,7 +38,10 @@ export function createElectronPluginUiHost(partition: string): PluginUiHostPorts
           // Nothing was bound yet.
         }
         target.handle(scheme, async (request) => {
-          const response = await handler({ url: request.url, method: request.method });
+          const response = await handler({
+            url: request.url,
+            method: request.method,
+          });
           return new Response(response.body ? new Uint8Array(response.body) : null, {
             status: response.status,
             headers: response.headers,

@@ -1,9 +1,7 @@
 <template>
   <section class="plugin-host" data-testid="plugin-host-view">
-    <header class="plugin-host__header">
-      <span class="plugin-host__title">{{ pluginId }}</span>
-    </header>
-    <p v-if="error" class="plugin-host__error">{{ error }}</p>
+    <p v-if="error" class="plugin-host__error" role="alert">{{ error }}</p>
+    <p v-else-if="initializing" class="plugin-host__status" role="status">Loading plugin…</p>
     <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
     <iframe
       v-if="descriptor"
@@ -20,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type {
   PluginUiOpenSessionResponse,
@@ -49,6 +47,11 @@ const bridge = requireElectronBridge('PluginHostView');
 const frame = ref<HTMLIFrameElement | null>(null);
 const descriptor = ref<PluginUiSessionDescriptor | null>(null);
 const error = ref('');
+const initializing = ref(false);
+const INITIALIZATION_TIMEOUT_MS = 15_000;
+const INITIALIZATION_ERROR =
+  'PLUGIN_UI_INITIALIZATION_TIMEOUT: Plugin did not initialize. Reopen the page or check the application logs.';
+let initializationTimer: ReturnType<typeof setTimeout> | undefined;
 const height = ref(600);
 const cards = ref<readonly PluginCardView[]>([]);
 const cardsLoading = ref(false);
@@ -58,6 +61,9 @@ let listener: ((event: MessageEvent) => void) | undefined;
 let closedListener: ((payload: unknown) => void) | undefined;
 let selectionListener: ((payload: unknown) => void) | undefined;
 let cardsSequence = 0;
+let mountSequence = 0;
+let active = false;
+let themeObserver: MutationObserver | undefined;
 
 /**
  * Host cards live above the sandboxed frame. Main validates the generation and
@@ -93,10 +99,21 @@ function readTheme(): PluginThemeTokens {
   });
 }
 
+function stopInitializing(): void {
+  clearTimeout(initializationTimer);
+  initializationTimer = undefined;
+  initializing.value = false;
+}
+
 async function close(): Promise<void> {
+  mountSequence++;
+  descriptor.value = null;
+  stopInitializing();
   cardsSequence++;
   cards.value = [];
   cardsLoading.value = false;
+  themeObserver?.disconnect();
+  themeObserver = undefined;
   if (listener) window.removeEventListener('message', listener);
   listener = undefined;
   if (closedListener) {
@@ -112,7 +129,9 @@ async function close(): Promise<void> {
   session = undefined;
   if (current) {
     await Promise.resolve(
-      bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: current.session }),
+      bridge.invoke(PluginChannels.UI_CLOSE_SESSION, {
+        session: current.session,
+      }),
     ).catch(() => undefined);
   }
 }
@@ -132,29 +151,45 @@ async function resolvePluginId(): Promise<void> {
 }
 
 async function mount(): Promise<void> {
+  const sequence = ++mountSequence;
   error.value = '';
   await resolvePluginId();
+  if (sequence !== mountSequence) return;
   const response = (await bridge
     .invoke(PluginChannels.UI_OPEN_SESSION, {
       pluginId: pluginId.value,
     })
     .catch((cause: unknown) => {
-      error.value = cause instanceof Error ? cause.message : 'PLUGIN_UI_SESSION_UNAVAILABLE';
+      if (sequence === mountSequence)
+        error.value = cause instanceof Error ? cause.message : 'PLUGIN_UI_SESSION_UNAVAILABLE';
       return undefined;
     })) as PluginUiOpenSessionResponse | undefined;
   if (!response) return;
+  if (sequence !== mountSequence) {
+    if (response.ok)
+      await bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: response.session.session });
+    return;
+  }
   if (!response.ok) {
     error.value = response.error.message;
     return;
   }
   const opened = response.session;
+  initializing.value = true;
   descriptor.value = opened;
   void loadCards(opened.generation);
   await nextTick();
+  if (sequence !== mountSequence) {
+    await bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: opened.session });
+    return;
+  }
   const frameWindow = frame.value?.contentWindow;
   if (!frameWindow) {
+    stopInitializing();
     error.value = 'PLUGIN_FRAME_UNAVAILABLE';
-    void bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: opened.session });
+    void bridge.invoke(PluginChannels.UI_CLOSE_SESSION, {
+      session: opened.session,
+    });
     return;
   }
   session = new PluginUiFrameSession({
@@ -164,6 +199,10 @@ async function mount(): Promise<void> {
     transport: {
       request: async (request) =>
         (await bridge.invoke(PluginChannels.UI_REQUEST, request)) as PluginUiRemoteResponse,
+    },
+    onInitialize: () => {
+      stopInitializing();
+      if (error.value === INITIALIZATION_ERROR) error.value = '';
     },
     onResize: (next) => {
       height.value = next;
@@ -183,6 +222,17 @@ async function mount(): Promise<void> {
       .catch(() => undefined);
   };
   window.addEventListener('message', listener);
+  // ThemeSync resolves auto/system into data-theme; it is the source of truth.
+  themeObserver = new MutationObserver(() => session?.notifyThemeChanged(readTheme()));
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-accent'],
+  });
+
+  initializationTimer = setTimeout(() => {
+    stopInitializing();
+    error.value = INITIALIZATION_ERROR;
+  }, INITIALIZATION_TIMEOUT_MS);
 
   // Disable/update/uninstall invalidates the nonce in Main; drop the frame here.
   closedListener = (payload: unknown) => {
@@ -204,12 +254,20 @@ async function mount(): Promise<void> {
   bridge.on(PluginChannels.SELECTION_CHANGED, selectionListener);
 }
 
-onMounted(() => {
+function activate(): void {
+  if (active) return;
+  active = true;
   void mount();
-});
-onBeforeUnmount(() => {
+}
+function deactivate(): void {
+  if (!active) return;
+  active = false;
   void close();
-});
+}
+onMounted(activate);
+onActivated(activate);
+onDeactivated(deactivate);
+onBeforeUnmount(deactivate);
 </script>
 
 <style scoped>
@@ -219,18 +277,15 @@ onBeforeUnmount(() => {
   min-height: 0;
   height: 100%;
 }
-.plugin-host__header {
-  display: flex;
-  align-items: center;
+.plugin-host__error,
+.plugin-host__status {
   padding: 8px 16px;
-}
-.plugin-host__title {
-  font-size: 0.875rem;
-  opacity: 0.7;
 }
 .plugin-host__error {
-  padding: 8px 16px;
   color: hsl(var(--destructive));
+}
+.plugin-host__status {
+  color: hsl(var(--muted-foreground));
 }
 .plugin-host__frame {
   flex: 1;

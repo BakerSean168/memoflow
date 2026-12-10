@@ -1,5 +1,5 @@
 import type { PluginInstallation } from './plugin-registry';
-import { PluginRegistry } from './plugin-registry';
+import { PluginRegistry, pluginDesiredEnabled } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { PluginInstaller, parsePluginSource } from './plugin-installer';
 
@@ -56,6 +56,7 @@ export class PluginRuntimeSupervisor {
     const record: PluginInstallation = {
       ...installed,
       state: 'installed',
+      desiredEnabled: false,
       generation: 1,
     };
     await this.registry.save(record);
@@ -71,6 +72,8 @@ export class PluginRuntimeSupervisor {
       const previous = record.state;
       record.generation++;
       record.state = 'enabling';
+      record.desiredEnabled = true;
+      record.startFailed = false;
       await this.registry.save({ ...record });
       let handle: PluginRuntimeHandle | undefined;
       try {
@@ -90,15 +93,25 @@ export class PluginRuntimeSupervisor {
         this.tools.unregister(id);
         await handle?.dispose();
         record.state = previous;
+        record.startFailed = true;
         await this.registry.save({ ...record });
         throw error;
       }
     });
   }
-  private async stop(id: string) {
+  private async stop(id: string, preserveIntent = false) {
     const record = this.registry.installations.get(id);
     if (!record) return;
-    if (record.state === 'installed' || record.state === 'disabled') return;
+    if (!preserveIntent) {
+      record.desiredEnabled = false;
+      record.startFailed = false;
+    }
+    if (record.state === 'installed' || record.state === 'disabled') {
+      if (!preserveIntent) await this.registry.save({ ...record });
+      return;
+    }
+    // Legacy enabled rows must capture intent before their runtime is stopped.
+    if (preserveIntent) record.desiredEnabled = pluginDesiredEnabled(record);
     record.generation++;
     this.onInvalidated?.(id);
     this.tools.unregister(id);
@@ -130,7 +143,37 @@ export class PluginRuntimeSupervisor {
       await this.host.deleteData(id);
     });
   }
+  /** Only the host's explicit development startup option may call this before restore. */
+  async stageDevelopmentUpdate(id: string, archive: string): Promise<void> {
+    await this.exclusive(id, async () => {
+      const record = this.registry.installations.get(id);
+      if (!record) throw new Error('NOT_INSTALLED');
+      if (record.state === 'enabled' || record.state === 'enabling')
+        throw new Error('INVALID_STATE');
+      const update = await this.installer.stageDevelopmentUpdate(
+        archive,
+        record.manifest,
+        record.repository,
+      );
+      if (!update) return;
+      await this.registry.save({ ...record, ...update, generation: record.generation + 1 });
+    });
+  }
+  /** Restore each opted-in plugin through the ordinary verified start path. */
+  async restoreEnabled(): Promise<void> {
+    for (const [id, record] of this.registry.installations) {
+      if (!pluginDesiredEnabled(record)) continue;
+      try {
+        await this.enable(id);
+      } catch {
+        // A broken plugin must not prevent the Profile from opening. The
+        // management row retains its intent and a retryable failure marker.
+      }
+    }
+  }
   async destroy() {
-    for (const id of this.registry.installations.keys()) await this.disable(id);
+    for (const id of this.registry.installations.keys()) {
+      await this.exclusive(id, () => this.stop(id, true));
+    }
   }
 }

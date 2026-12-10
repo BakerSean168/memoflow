@@ -3,8 +3,13 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { satisfies } from 'semver';
 import { describe, expect, it, vi } from 'vitest';
-import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
+import {
+  PluginManifestSchema,
+  PLUGIN_API_VERSION,
+  type PluginManifest,
+} from '@memoflow/plugin-contracts';
 import { createPluginManagementService } from './plugin-management';
 import { PluginInstaller, unpackPluginArchive, validatePluginPackage } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
@@ -47,14 +52,15 @@ function tar(entries: Record<string, string>) {
   return gzipSync(Buffer.concat(blocks));
 }
 
-function packageArchive(version = '1.0.0', tamper = false, sidecar = false) {
+function packageArchive(version = '1.0.0', tamper = false, sidecar = false, engine = '^1.0.0') {
+  const metadata = manifest(version);
+  metadata.engines.memoflowPluginApi = engine;
   const files: Record<string, string> = {
-    'manifest.json': JSON.stringify(manifest(version)),
+    'manifest.json': JSON.stringify(metadata),
     'ui/index.html': 'hello',
     'context/schema.json': '{}',
   };
   if (sidecar) {
-    const metadata = manifest(version);
     metadata.sidecar = {
       protocol: 'mcp-stdio',
       binaries: { linux: 'bin/kernel' },
@@ -96,6 +102,63 @@ describe('archive unpacking', () => {
 
     expect(() => unpackPluginArchive(tar({ 'ui/./app.js': 'x' }))).toThrow('INVALID_PATH');
     expect(() => unpackPluginArchive(tar({ '../escape.txt': 'x' }))).toThrow('INVALID_PATH');
+  });
+});
+
+describe('owner-UI package compatibility', () => {
+  it('accepts legacy packages and the 1.1 contract, but not a newer incompatible API', () => {
+    expect(PLUGIN_API_VERSION).toBe('1.1.0');
+    expect(satisfies('1.0.0', '>=1.1.0 <2.0.0')).toBe(false);
+    expect(validatePluginPackage(unpackPluginArchive(packageArchive()), '1.0.0').version).toBe(
+      '1.0.0',
+    );
+    expect(
+      validatePluginPackage(
+        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.1.0 <2.0.0')),
+        '0.2.0',
+      ).version,
+    ).toBe('0.2.0');
+    expect(() =>
+      validatePluginPackage(
+        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.2.0')),
+        '0.2.0',
+      ),
+    ).toThrow('INCOMPATIBLE_API');
+  });
+});
+
+describe('explicit development package upgrade', () => {
+  it('stages a new verified version without overwriting the old code or downloading', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'plugin-dev-upgrade-'));
+    try {
+      const request = vi.fn();
+      const installer = new PluginInstaller(root, request as never);
+      const old = manifest();
+      const archive = join(root, 'preview.tgz');
+      await fs.writeFile(archive, packageArchive('1.0.1-dev.1'));
+      const result = await installer.stageDevelopmentUpdate(
+        archive,
+        old,
+        'https://github.com/demo/body',
+      );
+      expect(result?.manifest.version).toBe('1.0.1-dev.1');
+      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+      expect(request).not.toHaveBeenCalled();
+      await expect(
+        installer.stageDevelopmentUpdate(archive, result!.manifest, result!.repository),
+      ).resolves.toBeUndefined();
+      await fs.writeFile(archive, packageArchive('1.0.2-dev.1', true));
+      await expect(
+        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+      ).rejects.toThrow('CHECKSUM_MISMATCH');
+      await fs.writeFile(archive, packageArchive('1.0.2-dev.1', false, true));
+      await expect(
+        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+      ).rejects.toThrow('LOCAL_PACKAGE_CONTRACT_CHANGED');
+      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -166,7 +229,7 @@ describe('GitHub direct installation', () => {
     }
   });
 
-  it('makes only the verified declared sidecar executable after extraction', async () => {
+  it('extracts the verified sidecar and sets executable bits on POSIX', async () => {
     const root = await fs.mkdtemp(join(tmpdir(), 'plugin-executable-'));
     try {
       const installer = new PluginInstaller(
@@ -174,8 +237,14 @@ describe('GitHub direct installation', () => {
         (async () => new Response(packageArchive('1.0.0', false, true))) as never,
       );
       const result = await installer.install('demo/body@1.0.0');
-      expect((await fs.stat(join(result.codeDirectory, 'bin/kernel'))).mode & 0o100).toBe(0o100);
-      expect((await fs.stat(join(result.codeDirectory, 'ui/index.html'))).mode & 0o111).toBe(0);
+      expect(await fs.readFile(join(result.codeDirectory, 'bin/kernel'), 'utf8')).toBe(
+        '#!/bin/sh\nexit 0\n',
+      );
+      // NTFS/Windows does not implement POSIX executable mode bits.
+      if (process.platform !== 'win32') {
+        expect((await fs.stat(join(result.codeDirectory, 'bin/kernel'))).mode & 0o100).toBe(0o100);
+        expect((await fs.stat(join(result.codeDirectory, 'ui/index.html'))).mode & 0o111).toBe(0);
+      }
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

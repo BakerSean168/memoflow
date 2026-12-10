@@ -179,6 +179,18 @@
       "lifecycle": "active",
       "primaryCollector": "apps/desktop/playwright.config.ts"
     },
+    "apps/desktop/e2e/plugin-body-package.spec.mts": {
+      "surface": "plugin-ui",
+      "role": "supplemental",
+      "lifecycle": "active",
+      "primaryCollector": "apps/desktop/playwright.config.ts"
+    },
+    "apps/desktop/e2e/plugin-ui-protocol.spec.mts": {
+      "surface": "plugin-ui",
+      "role": "canonical",
+      "lifecycle": "active",
+      "primaryCollector": "apps/desktop/playwright.config.ts"
+    },
     "apps/desktop/e2e/notification-attention.spec.mts": {
       "surface": "notification-attention",
       "role": "canonical",

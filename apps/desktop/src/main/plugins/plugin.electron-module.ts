@@ -13,11 +13,23 @@ export function createPluginElectronModule(
     readonly cards?: PluginCardService;
     readonly management?: PluginManagementService;
   },
+  developmentUpdate?: { pluginId: string; archive: string; onError: (error: unknown) => void },
 ): IElectronModule {
   return {
     name: 'plugins',
     async register() {
       await supervisor.registry.load();
+      if (developmentUpdate) {
+        try {
+          await supervisor.stageDevelopmentUpdate(
+            developmentUpdate.pluginId,
+            developmentUpdate.archive,
+          );
+        } catch (error) {
+          developmentUpdate.onError(error);
+        }
+      }
+      await supervisor.restoreEnabled();
       const host = ui;
       if (!host?.ports) return;
       host.runtime.attach(host.ports);
@@ -32,23 +44,28 @@ export function createPluginElectronModule(
       }
       const management = host.management;
       if (management) {
+        const notify = async (work: Promise<unknown>) => {
+          const response = await work;
+          host.ports!.ipc.send(PluginChannels.MANAGEMENT_CHANGED, {});
+          return response;
+        };
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_INSTALL, (_event, payload) =>
-          management.installRequest(payload),
+          notify(management.installRequest(payload)),
         );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_LIST, (_event, payload) =>
           management.listRequest(payload),
         );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_ENABLE, (_event, payload) =>
-          management.enableRequest(payload),
+          notify(management.enableRequest(payload)),
         );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_DISABLE, (_event, payload) =>
-          management.disableRequest(payload),
+          notify(management.disableRequest(payload)),
         );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_UNINSTALL, (_event, payload) =>
-          management.uninstallRequest(payload),
+          notify(management.uninstallRequest(payload)),
         );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_GRANTS_WRITE, (_event, payload) =>
-          management.writeGrantsRequest(payload),
+          notify(management.writeGrantsRequest(payload)),
         );
       }
     },

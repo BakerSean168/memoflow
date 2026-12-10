@@ -1114,6 +1114,34 @@
       }
     },
     {
+      "path": "apps/desktop/e2e/plugin-body-package.spec.mts",
+      "primarySuite": "e2e",
+      "collectors": [
+        "apps/desktop/playwright.config.ts"
+      ],
+      "measurementCollectors": [],
+      "e2eOwnership": {
+        "surface": "plugin-ui",
+        "role": "supplemental",
+        "lifecycle": "active",
+        "primaryCollector": "apps/desktop/playwright.config.ts"
+      }
+    },
+    {
+      "path": "apps/desktop/e2e/plugin-ui-protocol.spec.mts",
+      "primarySuite": "e2e",
+      "collectors": [
+        "apps/desktop/playwright.config.ts"
+      ],
+      "measurementCollectors": [],
+      "e2eOwnership": {
+        "surface": "plugin-ui",
+        "role": "canonical",
+        "lifecycle": "active",
+        "primaryCollector": "apps/desktop/playwright.config.ts"
+      }
+    },
+    {
       "path": "apps/desktop/e2e/workspace-attention.spec.mts",
       "primarySuite": "e2e",
       "collectors": [
@@ -13590,7 +13618,7 @@
       "type": "primary",
       "suite": "e2e",
       "runner": "playwright",
-      "fileCount": 14,
+      "fileCount": 16,
       "e2eOwnership": {
         "lane": "desktop",
         "lifecycle": "active",
@@ -15087,7 +15115,7 @@
     "smoke": 3,
     "boundary-ipc": 7,
     "boundary-main": 21,
-    "e2e": 44,
+    "e2e": 46,
     "perf": 2,
     "governance": 95
   },
@@ -15095,7 +15123,7 @@
     "version": 2,
     "issues": [],
     "countsByLane": {
-      "desktop": 14,
+      "desktop": 16,
       "local-validation": 6,
       "nightly": 7,
       "reference": 8,
@@ -15105,9 +15133,9 @@
     },
     "countsByRole": {
       "artifact": 3,
-      "canonical": 5,
+      "canonical": 6,
       "reference": 8,
-      "supplemental": 28
+      "supplemental": 29
     },
     "automatedCollectorCount": 3,
     "automationBindingCount": 4

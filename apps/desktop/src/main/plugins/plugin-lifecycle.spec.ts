@@ -124,7 +124,7 @@ describe('plugin five-state lifecycle', () => {
     expect(registry.installations.has('demo.body')).toBe(false);
   });
 
-  it('never restores a running plugin on load and preserves a never-enabled install', async () => {
+  it('restores opted-in plugins with a fresh generation and preserves never-enabled installs', async () => {
     const db = memoryDb();
     const registry = new PluginRegistry(db as never);
     await registry.save({
@@ -146,11 +146,94 @@ describe('plugin five-state lifecycle', () => {
     await reopened.load();
     expect(reopened.installations.get('demo.body')).toMatchObject({
       state: 'disabled',
+      desiredEnabled: true,
       generation: 3,
     });
     expect(reopened.installations.get('demo.other')).toMatchObject({
       state: 'installed',
       generation: 4,
+    });
+    const host = {
+      start: vi.fn(async () => ({ tools: [], dispose: vi.fn(async () => {}) })),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      reopened,
+      new PluginToolRegistry(),
+      {} as never,
+      host as never,
+    );
+    await supervisor.restoreEnabled();
+    expect(host.start).toHaveBeenCalledOnce();
+    expect(reopened.installations.get('demo.body')).toMatchObject({
+      state: 'enabled',
+      desiredEnabled: true,
+      generation: 4,
+    });
+    await supervisor.destroy();
+    expect(reopened.installations.get('demo.body')).toMatchObject({
+      state: 'disabled',
+      desiredEnabled: true,
+    });
+    const next = new PluginRegistry(db as never);
+    await next.load();
+    const nextSupervisor = new PluginRuntimeSupervisor(
+      next,
+      new PluginToolRegistry(),
+      {} as never,
+      host as never,
+    );
+    await nextSupervisor.restoreEnabled();
+    expect(host.start).toHaveBeenCalledTimes(2);
+    await nextSupervisor.disable('demo.body');
+    expect(next.installations.get('demo.body')).toMatchObject({
+      state: 'disabled',
+      desiredEnabled: false,
+    });
+    await nextSupervisor.restoreEnabled();
+    expect(host.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains a failed restore preference without blocking a healthy plugin', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    for (const id of ['demo.body', 'demo.other']) {
+      await registry.save({
+        manifest: { ...demoManifest(), id },
+        repository: `demo/${id}`,
+        codeDirectory: `/code/${id}`,
+        state: 'disabled',
+        generation: 1,
+        desiredEnabled: true,
+      });
+    }
+    const host = {
+      start: vi.fn(async (record) => {
+        if (record.manifest.id === 'demo.body') throw new Error('handshake failed');
+        return { tools: [], dispose: async () => {} };
+      }),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      {} as never,
+      host as never,
+    );
+    await supervisor.restoreEnabled();
+    expect(registry.installations.get('demo.body')).toMatchObject({
+      state: 'disabled',
+      desiredEnabled: true,
+      startFailed: true,
+    });
+    expect(registry.installations.get('demo.other')).toMatchObject({
+      state: 'enabled',
+      desiredEnabled: true,
+    });
+    await supervisor.disable('demo.body');
+    expect(registry.installations.get('demo.body')).toMatchObject({
+      desiredEnabled: false,
+      startFailed: false,
     });
   });
 
@@ -236,7 +319,7 @@ async function setupManagement() {
     management,
   });
   await module.register();
-  return { db, registry, supervisor, handlers };
+  return { db, registry, supervisor, handlers, ports };
 }
 
 type ManagementListBody = {
@@ -308,7 +391,7 @@ describe('plugin grants persistence', () => {
 
 describe('plugin management IPC', () => {
   it('round-trips list, enable, disable and uninstall with closed error codes', async () => {
-    const { handlers } = await setupManagement();
+    const { handlers, ports } = await setupManagement();
 
     const list = (await handlers.get(PluginChannels.MANAGEMENT_LIST)!(
       {},
@@ -339,6 +422,7 @@ describe('plugin management IPC', () => {
       {},
     )) as ManagementListBody;
     expect(enabled.plugins[0]?.state).toBe('enabled');
+    expect(ports.ipc.send).toHaveBeenCalledWith(PluginChannels.MANAGEMENT_CHANGED, {});
 
     expect(
       await handlers.get(PluginChannels.MANAGEMENT_DISABLE)!({}, { pluginId: 'demo.body' }),

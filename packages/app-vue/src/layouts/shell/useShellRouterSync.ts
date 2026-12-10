@@ -15,7 +15,7 @@
  * 导航先行原则：关闭活动 Tab / 关面板先执行路由跳转，跳转成功才改 store,
  * 这样业务视图的路由离开守卫（编辑器未保存守卫等）可以照常拦截。
  */
-import { onMounted, onUnmounted } from 'vue';
+import { inject, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter, type Router } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -24,6 +24,8 @@ import type { RouteLocationNormalizedGeneric } from 'vue-router';
 import {
   useAppShellStore,
   MODULE_TITLE_KEYS,
+  isPluginTabModule,
+  type OpenTabInput,
   type ShellLayoutReason,
   type ShellModule,
 } from './useAppShellStore';
@@ -31,6 +33,7 @@ import { resolveTabTitle } from './useTabTitle';
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
 import { isStandaloneSettingsPath } from './shell-scene';
 import { computePanelGeometry } from './panel-geometry';
+import { PLUGIN_NAV_ENTRIES_KEY } from '../../di/keys';
 
 export { isStandaloneSettingsPath } from './shell-scene';
 
@@ -134,6 +137,20 @@ export function useShellRouterSync() {
   const route = useRoute();
   const store = useAppShellStore();
   const { t } = useI18n();
+  const pluginEntries = inject(PLUGIN_NAV_ENTRIES_KEY, null);
+  const pluginPath = (path: string) => path.split(/[?#]/)[0]!.replace(/\/$/, '');
+  // A persisted plugin tab may hydrate before the async management listing.
+  // Refresh its human label when the declaration arrives, not with its ID.
+  watch(
+    () => pluginEntries?.value,
+    (entries) => {
+      for (const tab of store.tabs) {
+        if (!isPluginTabModule(tab.module)) continue;
+        const entry = entries?.find((item) => pluginPath(item.route) === pluginPath(tab.route));
+        if (entry) store.setTabTitle(tab.id, entry.label);
+      }
+    },
+  );
 
   function titleFor(module: ShellModule): string {
     return t(MODULE_TITLE_KEYS[module]);
@@ -177,17 +194,35 @@ export function useShellRouterSync() {
       return;
     }
 
-    // Host-owned business surfaces (desktop plugin pages) render inside the
-    // business panel without owning a Tab. The route declares the surface; the
-    // shell never needs to know which host registered it.
-    if (to.meta?.shellSurface === 'business') {
+    // Only explicit tab-capable host routes join the normal business tabs.
+    // Other host surfaces keep their existing independent behavior.
+    if (to.meta?.shellSurface === 'business' && !to.meta.shellPluginTab) {
       store.showBusinessSurface();
       maybeAutoFocus();
       return;
     }
 
-    const module = moduleForPath(to.path);
-    if (!module) return; // 壳外路由（/auth 等）不影响面板状态。
+    const builtin = moduleForPath(to.path);
+    const declaredPlugin = to.meta?.shellPluginTab === true && to.path.startsWith('/plugins/');
+    if (!builtin && !declaredPlugin) return;
+    const entry = declaredPlugin
+      ? pluginEntries?.value.find((item) => pluginPath(item.route) === pluginPath(to.path))
+      : undefined;
+    const input: OpenTabInput = builtin
+      ? {
+          module: builtin,
+          route: to.fullPath,
+          title: titleFor(builtin),
+          titleKey: MODULE_TITLE_KEYS[builtin],
+          intent: 'deeplink',
+        }
+      : {
+          module: `plugin:${pluginPath(to.path)}`,
+          route: to.fullPath,
+          title: entry?.label ?? t('pluginManagement.title'),
+          intent: 'deeplink',
+        };
+    const { module } = input;
 
     // 1. 精确路由已在某个 Tab 打开 → 激活它（深链不重复开）。
     const exact = store.tabs.find((tab) => tab.route === to.fullPath);
@@ -207,17 +242,11 @@ export function useShellRouterSync() {
     // Phase 1：超限时 openTab 不创建，返回候选——UI 明确确认（关闭最久未用）
     // 后重试；取消则保持现状（tabs ≤ MAX_BUSINESS_TABS = KeepAlive max，
     // 杜绝缓存静默驱逐）。
-    const opened = store.openTab({
-      module,
-      route: to.fullPath,
-      title: titleFor(module),
-      titleKey: MODULE_TITLE_KEYS[module],
-      intent: 'deeplink',
-    });
+    const opened = store.openTab(input);
     if (opened.evictionCandidateId && !opened.tabId) {
       // 确认已改为应用内异步对话框；syncRouteToStore 仍保持同步契约（启动首帧
       // 建 Tab 依赖它），超限分支交给独立的异步流程处理。
-      void resolveTabLimit(opened.evictionCandidateId, module, to, from);
+      void resolveTabLimit(opened.evictionCandidateId, input, to, from);
       return;
     }
     if (opened.tabId) {
@@ -236,7 +265,7 @@ export function useShellRouterSync() {
    */
   async function resolveTabLimit(
     candidateId: string,
-    module: ShellModule,
+    input: OpenTabInput,
     to: Pick<RouteLocationNormalizedGeneric, 'path' | 'fullPath' | 'meta'>,
     from?: Pick<RouteLocationNormalizedGeneric, 'fullPath'>,
   ): Promise<void> {
@@ -269,13 +298,7 @@ export function useShellRouterSync() {
         return;
       }
       store.closeTab(candidate.id);
-      const retried = store.openTab({
-        module,
-        route: to.fullPath,
-        title: titleFor(module),
-        titleKey: MODULE_TITLE_KEYS[module],
-        intent: 'deeplink',
-      });
+      const retried = store.openTab(input);
       if (retried.tabId) maybeAutoFocus();
     } finally {
       tabLimitConfirmInFlight = false;

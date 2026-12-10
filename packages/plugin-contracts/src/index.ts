@@ -46,6 +46,7 @@ export {
   PluginSidecarSchema,
   PluginChecksumsSchema,
   PLUGIN_PLATFORMS,
+  PLUGIN_API_VERSION,
   type PluginManifest,
   type PluginSidecar,
   type PluginPlatform,

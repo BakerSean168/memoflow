@@ -58,6 +58,7 @@ export default {
     cancel: 'Cancel',
   },
   errors: {
+    START_FAILED: 'Plugin could not start. Your enable preference is preserved.',
     INVALID_REQUEST: 'The request was invalid',
     NOT_INSTALLED: 'Plugin is not installed',
     CONFLICT: 'Another plugin action is still running',
