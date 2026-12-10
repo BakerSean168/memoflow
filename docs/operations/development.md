@@ -14,6 +14,24 @@ pnpm nx run desktop:serve-safe
 
 Use `pnpm nx run desktop:serve` only when dependency builds and native Electron modules are ready.
 
+## Agent and batch checks
+
+Use Nx's non-interactive streaming output for finite checks:
+
+```powershell
+# Local checks: avoid cloud initialization/network waits; CI keeps its cloud setup.
+$env:NX_NO_CLOUD = 'true'
+pnpm nx run memoflow:docs-check --outputStyle=stream --parallel=2
+pnpm nx run memoflow:governance-check --outputStyle=stream --parallel=2
+pnpm nx run memoflow:governance-test --outputStyle=stream --parallel=2
+```
+
+`--outputStyle=stream` disables the Terminal UI and writes task logs to stdout/stderr without rewriting earlier output. It works on Windows, Linux and macOS. Do not combine it with `--tui=false`: the current Nx version treats `--tui` and `--outputStyle` as conflicting options. If output style cannot be passed to a nested invocation, set `NX_TUI=false` in that process's environment. `--tuiAutoExit=true` exits the UI immediately after completion but still starts the UI, so it is for interactive use.
+
+For local Linux/macOS checks, use `NX_NO_CLOUD=true pnpm nx run <project>:<target> --outputStyle=stream`. This preserves local caching and avoids initializing the remote Cloud runner. The equivalent PowerShell setting above applies to the current process and its children; do not copy it into CI's environment.
+
+These options control output, not task lifetime. `serve`, `watch` and browser UI targets stay running until stopped. If a finite check stalls before its first task, inspect project-graph/plugin initialization; disabling the TUI does not bypass that work. `NX_DAEMON=false` controls the background project-graph daemon separately and is not required just to disable the UI. See the [Nx CLI reference](https://nx.dev/reference/core-api/nx/documents/run).
+
 ## Fast Windows Desktop iteration
 
 For immediate Windows feedback, run the native Windows Dev app from the same iteration branch as the agent's changes. The renderer reads workspace sources through Vite, so Vue/CSS edits use hot reload without a Release. Main-process or shared runtime-package changes may require rebuilding the changed package and restarting Dev. An installed nightly is an immutable build; restarting it does not load worktree edits.

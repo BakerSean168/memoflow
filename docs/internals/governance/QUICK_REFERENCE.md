@@ -12,27 +12,24 @@ updated: 2026-10-03T10:30:00+09:00
 
 ## 当前边界
 
-| Surface                   | Canonical owner                                  |
-| ------------------------- | ------------------------------------------------ |
-| Engineering rule metadata | `tools/governance/engineering-rules.json`        |
-| Semantic pin              | `tools/governance/pinned-engineering-rules.json` |
-| Rule runner               | `tools/governance/engineering-rule-adapter.mjs`  |
-| Deterministic audits      | `tools/governance/*.mjs`                         |
-| Human standards           | `docs/internals/standards/**`                    |
-| Governance docs           | `docs/internals/governance/**`                   |
-| Architecture decisions    | `docs/internals/decisions/**`                    |
-| Root gate                 | `pnpm nx run memoflow:governance-check`          |
+| Surface                | Canonical owner                         |
+| ---------------------- | --------------------------------------- |
+| Deterministic audits   | `tools/governance/*.mjs`                |
+| Human standards        | `docs/internals/standards/**`           |
+| Governance docs        | `docs/internals/governance/**`          |
+| Architecture decisions | `docs/internals/decisions/**`           |
+| Root gate              | `pnpm nx run memoflow:governance-check` |
 
 不存在 Product Governance package/contracts/UI/DB/API/IPC/route/DI surface。
 
 ## 常用命令
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
+node tools/governance/package-internal-boundary-audit.mjs
 node tools/governance/vnext-retirement-audit.mjs
 pnpm nx run memoflow:governance-check
+# 完整工具测试由 CI 单独运行
+pnpm nx run memoflow:governance-test
 ```
 
 ## 架构试点

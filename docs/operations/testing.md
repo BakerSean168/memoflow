@@ -15,6 +15,11 @@ pnpm nx run memoflow:docs-check
 pnpm nx run memoflow:governance-check
 ```
 
+`governance-check` runs audits and ownership checks, without the tools' own test suites.
+CI runs those separately with `pnpm nx run memoflow:governance-test`. When changing
+governance or test tooling locally, run its nearest relevant test; a documentation-only
+change does not require the complete tooling test suites.
+
 When applicable, use targeted tests instead of a whole-repository run:
 
 - Database/Prisma: `pnpm nx run <project>:test:integration`; shared local test DB suites must not run concurrently.

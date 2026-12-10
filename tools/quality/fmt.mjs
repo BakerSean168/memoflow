@@ -18,8 +18,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planFiles } from './lib/git-files.mjs';
 
-const toolDir = path.dirname(fileURLToPath(import.meta.url));
-const workspaceRoot = path.resolve(toolDir, '..', '..');
 const CHUNK = 150;
 
 function parseArgs(argv) {
@@ -46,13 +44,13 @@ export function stableDigest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function invokeOxfmt(root, bin, action, files) {
+function invokeOxfmt(root, command, action, files) {
   if (!files.length) return { listed: [], status: 0 };
   const listed = [];
   // Keep each argv well under OS command-line limits on Windows/Linux/macOS.
   for (let i = 0; i < files.length; i += CHUNK) {
     const chunk = files.slice(i, i + CHUNK);
-    const result = spawnSync(bin, [action, ...chunk], {
+    const result = spawnSync(command[0], [...command.slice(1), action, ...chunk], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
@@ -93,15 +91,24 @@ function main() {
     head: args.head,
     files: args.files,
   });
-  const oxfmtBin =
-    process.env.QUALITY_OXFMT_BIN ?? path.join(workspaceRoot, 'node_modules', '.bin', 'oxfmt');
+  // Run the JS entry directly so Windows needs neither a shell nor a .cmd shim.
+  const oxfmtCommand = process.env.QUALITY_OXFMT_BIN
+    ? [process.env.QUALITY_OXFMT_BIN]
+    : [
+        process.execPath,
+        path.join(
+          path.dirname(fileURLToPath(import.meta.resolve('oxfmt/package.json'))),
+          'bin',
+          'oxfmt',
+        ),
+      ];
   // Oxfmt --write reports a summary rather than the files it changed. Read
   // the exact set first, then write only that set, then verify convergence.
-  const { listed: different } = invokeOxfmt(root, oxfmtBin, '--list-different', plan.checkable);
+  const { listed: different } = invokeOxfmt(root, oxfmtCommand, '--list-different', plan.checkable);
   if (args.action === 'write' && different.length > 0) {
     for (let i = 0; i < different.length; i += CHUNK) {
       const chunk = different.slice(i, i + CHUNK);
-      const result = spawnSync(oxfmtBin, ['--write', ...chunk], {
+      const result = spawnSync(oxfmtCommand[0], [...oxfmtCommand.slice(1), '--write', ...chunk], {
         cwd: root,
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
@@ -110,7 +117,7 @@ function main() {
         throw new Error(`Oxfmt write failed: ${result.error ?? result.stderr ?? result.stdout}`);
       }
     }
-    const { listed: remaining } = invokeOxfmt(root, oxfmtBin, '--list-different', different);
+    const { listed: remaining } = invokeOxfmt(root, oxfmtCommand, '--list-different', different);
     if (remaining.length) throw new Error(`Oxfmt write did not converge: ${remaining.join(', ')}`);
   }
   const exitCode = args.action === 'check' && different.length > 0 ? 1 : 0;

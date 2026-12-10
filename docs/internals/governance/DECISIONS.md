@@ -12,11 +12,11 @@ updated: 2026-10-03T10:30:00+09:00
 
 ## 1. Governance 是工程能力，不是产品 bounded context
 
-ADR-113 已退休 Product Governance Runtime。当前 `Governance` 指 repository audits、standards、CI gates 与 engineering rule metadata。
+ADR-113 已退休 Product Governance Runtime。当前 `Governance` 指 repository audits、standards、CI gates 。
 
 ## 2. Repository-native input 是唯一活动输入
 
-`tools/governance/engineering-rules.json` + `pinned-engineering-rules.json` 是结构化规则输入。Engineering Governance 不读取 Product DB、Rule/RuleRevision、Product exporter 或 published Product snapshot。
+规则直接由 lint 配置和审计实现，不再维护独立的 metadata/pin/adapter 框架。Engineering Governance 不读取 Product DB、Rule/RuleRevision、Product exporter 或 published Product snapshot。
 
 ## 3. 真实 owner 优先于 reference module
 
@@ -31,7 +31,7 @@ ADR-113 已退休 Product Governance Runtime。当前 `Governance` 指 repositor
 
 ## 5. 自动修复必须 reviewable
 
-默认只允许 `autofix-proposal` 生成建议。除非单独决策明确允许，Engineering Governance 不直接写产品源码。
+审计默认只读；修复通过可审阅的代码变更交付。除非单独决策明确允许，Engineering Governance 不直接写产品源码。
 
 ## 6. 历史决策保留但不再是当前指引
 

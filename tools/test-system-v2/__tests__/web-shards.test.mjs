@@ -277,18 +277,24 @@ test('runner consumes exact manifest assignment and captures results before late
     await writeFile(path.join(root, WEB_SPEC_DURATIONS_PATH), JSON.stringify(history));
     await writeFile(path.join(root, 'scope/delivery-manifest-v1.json'), JSON.stringify(manifest));
     await writeFile(
-      path.join(root, 'pnpm'),
-      `#!/usr/bin/env node
+      path.join(root, 'fake-pnpm.cjs'),
+      `
 const fs = require('node:fs');
 fs.writeFileSync('args.json', JSON.stringify(process.argv.slice(2)));
 fs.writeFileSync('apps/web/test-results/provider-results.json', JSON.stringify({suites:[{specs:[{file:${JSON.stringify(spec)},tests:[{results:[{status:'passed'}]}]}]}]}));
 `,
     );
-    await chmod(path.join(root, 'pnpm'), 0o755);
+    const shim =
+      process.platform === 'win32'
+        ? `@echo off\r\n"${process.execPath}" "%~dp0fake-pnpm.cjs" %*\r\n`
+        : '#!/usr/bin/env node\nrequire("./fake-pnpm.cjs");\n';
+    const executable = path.join(root, process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm');
+    await writeFile(executable, shim);
+    if (process.platform !== 'win32') await chmod(executable, 0o755);
     const runner = path.resolve('tools/test-system-v2/run-web-shard.mjs');
     const env = {
       ...process.env,
-      PATH: `${root}:${process.env.PATH}`,
+      PATH: `${root}${path.delimiter}${process.env.PATH}`,
       GITHUB_RUN_ID: '90210',
       GITHUB_RUN_ATTEMPT: '2',
     };

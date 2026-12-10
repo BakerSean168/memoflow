@@ -12,12 +12,10 @@ updated: 2026-10-03T10:30:00+09:00
 
 本规范由 repository-native Engineering Governance 维护。ADR-113 已退休 Product Governance Runtime；所有示例必须来自真实业务 owner。
 
-## Engineering Governance input
+## Engineering Governance
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
+node tools/governance/package-internal-boundary-audit.mjs
 pnpm nx run memoflow:governance-check
 ```
 

@@ -15,9 +15,7 @@ ADR-113 已退休 Product Governance Runtime。当前仓库中的 **Governance**
 
 Engineering Governance 的机器输入是：
 
-- `tools/governance/engineering-rules.json`：结构化 engineering rule metadata；
-- `tools/governance/pinned-engineering-rules.json`：semantic pin；
-- `tools/governance/*.mjs`：deterministic audits / adapters；
+- lint 配置与 `tools/governance/*.mjs`：直接执行的工程约束；
 - `project.json` 与 CI workflows：执行入口；
 - `docs/internals/standards/**`：人读规则；
 - `AGENTS.md`：AI 协作与真实 owner vertical-slice policy。
@@ -27,15 +25,16 @@ Engineering Governance 的机器输入是：
 ## 常用验证
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode report
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode autofix-proposal
+# 日常仓库审计（不附带工具自身测试）
 pnpm nx run memoflow:governance-check
+
+# 修改治理工具时运行相关 fixture 测试；完整工具测试由 CI 执行
+pnpm nx run memoflow:governance-test
 ```
 
-`autofix-proposal` 只产生 review-required 建议，不直接修改产品代码。
+CI 的 Lint 任务显式运行这两个入口。模块边界直接由
+`tools/governance/package-internal-boundary-audit.mjs` 检查一次；不再维护独立的
+rule metadata、semantic pin、adapter registry 或 proposal-report 层。
 
 ## 架构变化规则
 
@@ -50,12 +49,12 @@ pnpm nx run memoflow:governance-check
 
 ## 文档边界
 
-- `docs/standards`：规则是什么；
-- `docs/guides`：日常开发怎么做；
-- `docs/test`：测试类型与入口；
+- `docs/internals/standards`：规则是什么；
+- `docs/operations`：日常开发怎么做；
+- `docs/internals/testing`：测试类型与入口；
 - GitHub Issues：当前任务、方案、验收与交接；历史计划仅通过 Git 历史追溯；
-- `docs/internals/adr`：架构决策历史；
-- `docs/governance`：Engineering Governance 的维护、决策与工具入口。
+- `docs/internals/decisions`：架构决策历史；
+- `docs/internals/governance`：Engineering Governance 的维护、决策与工具入口。
 
 Product Governance 的历史设计保留在 ADR-109/110 与归档计划中，不再作为当前实现指引。
 

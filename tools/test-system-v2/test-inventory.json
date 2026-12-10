@@ -13164,22 +13164,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "tools/governance/__tests__/engineering-input-independence.test.mjs",
-      "primarySuite": "governance",
-      "collectors": [
-        "tools/governance/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "tools/governance/__tests__/engineering-rule-source.test.mjs",
-      "primarySuite": "governance",
-      "collectors": [
-        "tools/governance/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "tools/governance/__tests__/failure-contract-inventory.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13811,7 +13795,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 19
     },
     {
       "id": "apps/api/vitest.integration.config.ts",
@@ -15089,7 +15073,7 @@
     "boundary-main": 21,
     "e2e": 44,
     "perf": 2,
-    "governance": 95
+    "governance": 93
   },
   "e2eGovernance": {
     "version": 2,

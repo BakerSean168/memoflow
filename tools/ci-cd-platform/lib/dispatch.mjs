@@ -33,6 +33,7 @@ export const LINT_TASKS = Object.freeze([
   },
   { key: 'workspace:sync', command: ['pnpm', 'exec', 'nx', 'sync:check'] },
   { key: 'memoflow:governance-check', project: 'memoflow', target: 'governance-check' },
+  { key: 'memoflow:governance-test', project: 'memoflow', target: 'governance-test' },
 ]);
 export function nxTask(project, target, shard) {
   return {
@@ -57,7 +58,7 @@ export function buildDispatch(manifest) {
   }));
   jobs.build = tasks('build').filter((task) => !skippedTasks.some((skip) => skip.key === task.key));
   jobs.build.push(...tasks('typecheck'));
-  // Governance owns these primary tests through its real Nx dependency graph.
+  // The separate CI governance-test target owns these primary suites through Nx.
   const governanceOwned = new Set(['governance-tools', 'test-system-v2']);
   // Explicit existing Nx owners, never infer a business layer from source paths.
   const webOwners = new Set(['app-vue', 'web']);

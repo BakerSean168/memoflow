@@ -11,9 +11,48 @@ import { CI_TARGETS } from '../lib/task-selection.mjs';
 import { detectScope } from '../lib/scope-detector.mjs';
 import { CI_CHECK_JOBS, evaluateCiCheck } from '../lib/ci-check.mjs';
 import { planServerShards } from '../lib/server-shards.mjs';
+import { LINT_TASKS } from '../lib/dispatch.mjs';
 import { digest, validateDeliveryManifest } from '../lib/contracts.mjs';
 
 process.env.NX_DAEMON = 'false';
+
+test('CI retains tool tests separately from repository audits', async () => {
+  const { targets } = JSON.parse(await readFile('project.json', 'utf8'));
+  const projects = {
+    memoflow: targets,
+    'governance-tools': JSON.parse(await readFile('tools/governance/project.json', 'utf8')).targets,
+    'test-system-v2': JSON.parse(await readFile('tools/test-system-v2/project.json', 'utf8'))
+      .targets,
+  };
+  const closure = (initial) => {
+    const reached = new Set();
+    const pending = [...initial];
+    while (pending.length) {
+      const key = pending.pop();
+      if (reached.has(key)) continue;
+      reached.add(key);
+      const separator = key.indexOf(':');
+      const project = key.slice(0, separator);
+      const target = projects[project]?.[key.slice(separator + 1)];
+      for (const dependency of target?.dependsOn ?? []) {
+        if (typeof dependency === 'string') {
+          pending.push(projects[project]?.[dependency] ? `${project}:${dependency}` : dependency);
+        }
+      }
+    }
+    return reached;
+  };
+  const audits = closure(['memoflow:governance-check']);
+  const ci = closure(LINT_TASKS.filter((task) => task.project).map((task) => task.key));
+  for (const suite of [
+    'governance-tools:test',
+    'test-system-v2:test',
+    'memoflow:test:governance',
+  ]) {
+    assert.equal(audits.has(suite), false, `${suite}: tool tests must not run with local audits`);
+    assert.equal(ci.has(suite), true, `${suite}: CI must still execute the tool tests`);
+  }
+});
 test('live Nx replay covers reviewed PR counterexamples and Main full validation', async () => {
   const results = await replayCiMatrix();
   const byId = Object.fromEntries(results.map((r) => [r.id, r.actual]));

@@ -7,6 +7,10 @@ updated: 2026-10-03T10:30:00+09:00
 
 # ADR-113: Retire Product Governance Runtime, Keep Engineering Governance
 
+> 当前实现已进一步收缩：工程约束直接由 lint / audits 执行；本文迁移阶段提到的
+> engineering-rules registry、semantic pin 和 adapter 已移除。模块边界审计与
+> Product Governance retirement lock 保留。维护入口见 [Engineering Governance](../governance/README.md)。
+
 **状态：** 已采纳并实施（GOV-7903）
 **日期：** 2026-09-29
 **采纳/实施：** 2026-10-03
