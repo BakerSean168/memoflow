@@ -105,6 +105,7 @@ const emit = defineEmits<{
   (e: 'range-change', range: PlannerVisibleRange): void;
   (e: 'event-click', projection: CalendarEventProjection): void;
   (e: 'day-click', date: Date): void;
+  (e: 'more-link-click', date: Date): void;
   (e: 'mutation', outcome: PlannerMutationOutcome): void;
   (e: 'select-range', range: { start: number; end: number; allDay: boolean }): void;
 }>();
@@ -206,6 +207,16 @@ const calendarOptions = computed<CalendarOptions>(() => {
     editable: true,
     allDaySlot: true,
     dayMaxEvents: 3,
+    // FullCalendar's own overflow popover is clipped by the calendar's
+    // overflow-hidden shell: it paints over the visible rows and disappears on
+    // the next scroll/refresh. Hand the day to the host instead, which opens a
+    // real day surface. A handler must return a view name to suppress the
+    // built-in popover (v7 treats `void` and `false` as "open the popover"), so
+    // the active view is returned to keep the visible range unchanged.
+    moreLinkClick: (info) => {
+      emit('more-link-click', info.date);
+      return info.view.type;
+    },
     slotDuration: '00:30:00',
     slotHeaderInterval: '01:00:00',
     slotMinTime: '00:00:00',
