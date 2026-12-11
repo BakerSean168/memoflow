@@ -147,32 +147,39 @@ describe('AppShell panorama host', () => {
   });
 
   it('renders live module badges from the shared owner facts and tier colors', async () => {
-    await mountHost('desktop', 'full');
+    // The full fixture schedules tasks 12 minutes and 3 hours ahead. Keep
+    // them inside the same business day, independent of when CI runs.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-09-28T04:00:00Z'));
+    try {
+      await mountHost('desktop', 'full');
 
-    await vi.waitFor(() => {
-      expect(document.querySelector('[data-testid="capsule-badge-goal"]')).toBeTruthy();
-      expect(document.querySelector('[data-testid="capsule-badge-task"]')).toBeTruthy();
-      expect(document.querySelector('[data-testid="capsule-badge-routine"]')).toBeTruthy();
-      expect(document.querySelector('[data-testid="capsule-badge-note"]')).toBeTruthy();
-    });
+      await vi.waitFor(() => {
+        expect(document.querySelector('[data-testid="capsule-badge-goal"]')).toBeTruthy();
+        expect(document.querySelector('[data-testid="capsule-badge-task"]')).toBeTruthy();
+        expect(document.querySelector('[data-testid="capsule-badge-routine"]')).toBeTruthy();
+        expect(document.querySelector('[data-testid="capsule-badge-note"]')).toBeTruthy();
+      });
 
-    const goal = document.querySelector<HTMLElement>('[data-testid="capsule-badge-goal"]')!;
-    expect(goal.textContent?.trim()).toBe('7');
-    expect(goal.className).toContain('text-warning');
+      const goal = document.querySelector<HTMLElement>('[data-testid="capsule-badge-goal"]')!;
+      expect(goal.textContent?.trim()).toBe('7');
+      expect(goal.className).toContain('text-warning');
 
-    const task = document.querySelector<HTMLElement>('[data-testid="capsule-badge-task"]')!;
-    expect(Number(task.textContent?.trim())).toBeGreaterThanOrEqual(2);
-    expect(task.className).toContain('text-success');
+      const task = document.querySelector<HTMLElement>('[data-testid="capsule-badge-task"]')!;
+      expect(Number(task.textContent?.trim())).toBeGreaterThanOrEqual(2);
+      expect(task.className).toContain('text-success');
 
-    const routine = document.querySelector<HTMLElement>('[data-testid="capsule-badge-routine"]')!;
-    expect(routine.textContent?.trim()).toBe('1');
-    expect(routine.className).toContain('text-success');
+      const routine = document.querySelector<HTMLElement>('[data-testid="capsule-badge-routine"]')!;
+      expect(routine.textContent?.trim()).toBe('1');
+      expect(routine.className).toContain('text-success');
 
-    const note = document.querySelector<HTMLElement>('[data-testid="capsule-badge-note"]')!;
-    expect(note.textContent?.trim()).toBe('5');
-    expect(note.className).toContain('text-primary');
+      const note = document.querySelector<HTMLElement>('[data-testid="capsule-badge-note"]')!;
+      expect(note.textContent?.trim()).toBe('5');
+      expect(note.className).toContain('text-primary');
 
-    expect(document.querySelector('[data-testid="capsule-badge-schedule"]')).toBeTruthy();
+      expect(document.querySelector('[data-testid="capsule-badge-schedule"]')).toBeTruthy();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('mounts the real shell with six capsules, sidebar, chat and business panel', async () => {
