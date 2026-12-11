@@ -87,11 +87,12 @@
             >
               <Clock class="h-3 w-3" aria-hidden="true" />
             </span>
-            <SnoozeMenu
-              class="routine-capsule-actions col-start-1 row-start-1 justify-self-end"
-              :disabled="mutatingRoutineId !== null"
-              @snooze="snoozeRoutine(occurrence.routineId, $event)"
-            />
+            <div class="routine-capsule-actions col-start-1 row-start-1 justify-self-end">
+              <SnoozeMenu
+                :disabled="mutatingRoutineId !== null"
+                @snooze="snoozeRoutine(occurrence.routineId, $event)"
+              />
+            </div>
           </div>
         </div>
       </section>

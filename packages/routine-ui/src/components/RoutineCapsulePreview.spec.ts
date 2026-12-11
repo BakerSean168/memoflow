@@ -295,7 +295,9 @@ describe('RoutineCapsulePreview quick workspace', () => {
 
     const wrapper = mountPreview();
     await flushPromises();
-    wrapper.getComponent({ name: 'SnoozeMenu' }).vm.$emit('snooze', 30 * 60_000);
+    const menu = wrapper.getComponent({ name: 'SnoozeMenu' });
+    expect(menu.element.parentElement?.classList.contains('routine-capsule-actions')).toBe(true);
+    menu.vm.$emit('snooze', 30 * 60_000);
     await flushPromises();
 
     const expectedUntil = Date.parse('2026-09-28T09:30:00Z');

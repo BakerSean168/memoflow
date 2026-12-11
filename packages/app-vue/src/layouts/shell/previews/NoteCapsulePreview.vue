@@ -9,6 +9,6 @@ defineEmits<{ select: [id: string] }>();
     data-testid="note-capsule-preview"
     data-capsule-workspace="note"
   >
-    <VaultWorkspaceChanges />
+    <VaultWorkspaceChanges class="flex-1" />
   </CapsulePreviewShell>
 </template>

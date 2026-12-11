@@ -53,22 +53,12 @@ function story(mode: Mode): StoryObj {
               : mode === 'ErrorRetry' || (mode === 'CachedRefreshError' && reads++ > 0)
                 ? fail({ code: 'INTERNAL_ERROR', message: 'unavailable' })
                 : ok(mode === 'Unbound' ? null : binding),
-          listKnowledgeNotes: async () =>
-            ok({
-              items: changes
-                .filter((c) => c.status !== 'deleted')
-                .map((c, i) => ({
-                  ...c,
-                  title: c.relativePath,
-                  documentId: null,
-                  updatedAt: 100 - i,
-                  bindingId: binding.binding.id,
-                  knowledgeSpaceId: binding.binding.knowledgeSpaceId,
-                  sourceKind: 'LocalVault',
-                  contentHash: 'fixture',
-                })),
-              complete: mode !== 'IncompleteCollection',
-            }),
+          // Regression guard: the Git capsule must never scan the note catalog,
+          // including when that catalog would be incomplete.
+          listKnowledgeNotes: async () => {
+            if (mode === 'IncompleteCollection') throw new Error('Git preview must not scan notes');
+            return ok({ items: [], complete: true });
+          },
           getLocalVaultGitChanges: async () =>
             ok({
               bindingId: binding.binding.id,

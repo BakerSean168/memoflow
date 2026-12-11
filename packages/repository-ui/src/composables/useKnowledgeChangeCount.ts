@@ -1,6 +1,7 @@
 import { inject, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import { repositoryUiHost } from '../repository-ui-host';
+import { readKnowledgeGitChanges } from './knowledgeGitChangesCache';
 
 /**
  * Shell capsule badge count for pending knowledge workspace changes.
@@ -16,6 +17,7 @@ export function useKnowledgeChangeCount() {
     'RepositoryService',
   );
   const identity = inject(repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
+  const runtime = inject(repositoryUiHost.SERVER_STATE_RUNTIME_KEY, undefined);
   const count = ref(0);
   let epoch = 0;
 
@@ -25,9 +27,23 @@ export function useKnowledgeChangeCount() {
       return;
     }
     const current = ++epoch;
+    const scope = identity();
     try {
-      const changes = unwrapOrThrowError(await service.getLocalVaultGitChanges());
-      if (current !== epoch) return;
+      const binding = unwrapOrThrowError(await service.getLocalVaultBinding());
+      if (current !== epoch || identity() !== scope) return;
+      if (!binding || binding.health.state !== 'Available') {
+        count.value = 0;
+        return;
+      }
+      const changes = await readKnowledgeGitChanges({
+        queryClient: runtime?.queryClient,
+        service,
+        identityScope: scope,
+        resolveIdentityScope: identity,
+        bindingId: binding.binding.id,
+        force: true,
+      });
+      if (current !== epoch || identity() !== scope) return;
       count.value = changes.state === 'ready' ? changes.changes.length : 0;
     } catch {
       if (current === epoch) count.value = 0;
@@ -35,7 +51,14 @@ export function useKnowledgeChangeCount() {
   }
 
   onMounted(() => void load());
-  watch(identity, () => void load());
+  watch(
+    identity,
+    () => {
+      count.value = 0;
+      void load();
+    },
+    { flush: 'sync' },
+  );
 
   const tick = setInterval(() => void load(), 60_000);
   onScopeDispose(() => {
