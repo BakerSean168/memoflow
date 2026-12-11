@@ -310,9 +310,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
          AND ${endExpr} > ?
          ${excludeId ? 'AND id != ?' : ''}
        ORDER BY ${startExpr} ASC`,
-      excludeId
-        ? [identityId, endTime, startTime, excludeId]
-        : [identityId, endTime, startTime],
+      excludeId ? [identityId, endTime, startTime, excludeId] : [identityId, endTime, startTime],
     );
     return rows.map((row) => PowerSyncScheduleMapper.toDomain(row));
   }

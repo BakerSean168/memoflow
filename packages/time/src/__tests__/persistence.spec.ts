@@ -28,7 +28,13 @@ describe('Persistence strict ISO instant codec', () => {
       '2026-12-10T19:37:09.452-08:00',
     ];
 
-    for (const tz of ['UTC', 'Asia/Shanghai', 'Asia/Tokyo', 'America/Los_Angeles', 'America/New_York']) {
+    for (const tz of [
+      'UTC',
+      'Asia/Shanghai',
+      'Asia/Tokyo',
+      'America/Los_Angeles',
+      'America/New_York',
+    ]) {
       process.env.TZ = tz;
       for (const raw of inputs) {
         expect(decodeIsoInstant(raw), `${tz} -> ${raw}`).toBe(EXPECTED_MS);
@@ -38,12 +44,8 @@ describe('Persistence strict ISO instant codec', () => {
 
   it('truncates sub-millisecond fractional digits instead of rounding', () => {
     expect(decodeIsoInstant('2026-12-11T03:37:09.452999Z')).toBe(EXPECTED_MS);
-    expect(decodeIsoInstant('2026-12-11T03:37:09.4Z')).toBe(
-      Date.parse('2026-12-11T03:37:09.400Z'),
-    );
-    expect(decodeIsoInstant('2026-12-11T03:37:09Z')).toBe(
-      Date.parse('2026-12-11T03:37:09.000Z'),
-    );
+    expect(decodeIsoInstant('2026-12-11T03:37:09.4Z')).toBe(Date.parse('2026-12-11T03:37:09.400Z'));
+    expect(decodeIsoInstant('2026-12-11T03:37:09Z')).toBe(Date.parse('2026-12-11T03:37:09.000Z'));
   });
 
   it('rejects timezone-less timestamps, bare Ymd dates, and impossible calendar dates', () => {

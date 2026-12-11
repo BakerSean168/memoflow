@@ -30,18 +30,12 @@ function failOrNull(options: PersistenceDecodeOptions | undefined, message: stri
  * 严格解码带显式时区标识（`Z` 或 `[+-]HH:MM`）的持久化 ISO-8601 瞬间字符串。
  */
 export function decodeIsoInstant(value: string): Instant;
-export function decodeIsoInstant(
-  value: string,
-  options: { readonly onInvalid: 'throw' },
-): Instant;
+export function decodeIsoInstant(value: string, options: { readonly onInvalid: 'throw' }): Instant;
 export function decodeIsoInstant(
   value: string,
   options: { readonly onInvalid: 'null' },
 ): Instant | null;
-export function decodeIsoInstant(
-  value: string,
-  options?: PersistenceDecodeOptions,
-): Instant | null;
+export function decodeIsoInstant(value: string, options?: PersistenceDecodeOptions): Instant | null;
 export function decodeIsoInstant(
   value: string,
   options?: PersistenceDecodeOptions,

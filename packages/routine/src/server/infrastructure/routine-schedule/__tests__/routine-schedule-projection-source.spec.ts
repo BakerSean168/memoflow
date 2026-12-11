@@ -222,8 +222,7 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
     const trigger = createElapsedTrigger({ durationMs: 60 * 60_000 });
     const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
-    const expectedOccurrenceKey =
-      `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
+    const expectedOccurrenceKey = `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const source = createSource(
       createReader({
         snapshot: {
@@ -278,8 +277,7 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
     const trigger = createElapsedTrigger({ durationMs: 60 * 60_000 });
     const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
-    const occurrenceKey =
-      `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
+    const occurrenceKey = `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const source = createSource(
       createReader({
         snapshot: {

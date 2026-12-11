@@ -1684,4 +1684,3 @@ export const POWERSYNC_TIME_FIELDS_BY_TABLE = {
     updated_at: 'instant',
   },
 } as const satisfies Record<string, Record<string, PowerSyncTimeFieldSemantic>>;
-

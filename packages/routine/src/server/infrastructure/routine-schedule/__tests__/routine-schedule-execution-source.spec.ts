@@ -119,8 +119,7 @@ describe('createRoutineWallClockExecutionSource (ROUTINE-3401)', () => {
       anchor: 'last-satisfied',
     });
     const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
-    const occurrenceKey =
-      `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
+    const occurrenceKey = `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const deps = createDeployment({
       snapshot: buildFixtureFRoutine({
         trigger,
