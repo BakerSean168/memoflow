@@ -5,7 +5,11 @@ import type {
   DurableLocalOccurrenceSnapshot,
   DurableLocalRoutineRegistration,
 } from '../../runtime/durable-local';
-import { asInstant } from '@memoflow/time';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  sqliteIsoInstantMsExpr,
+} from '@memoflow/time';
 import type { RoutineRuntimeContext } from '../../domain/routine';
 import { computeRoutineScheduleRevision } from '../../domain/routine/durable-elapsed';
 import { requiresDurableScheduleProjection } from '../../domain/routine/trigger';
@@ -28,6 +32,7 @@ interface DurableRoutineDefinitionRow extends RoutineDefinitionRow {
   name: string;
   description: string | null;
   activated_at: string | null;
+  created_at?: string | null;
 }
 
 interface DurableRoutineOccurrenceRow {
@@ -88,13 +93,10 @@ function activeUsageRestoredSnapshot(
 
   const latestSatisfied = [...sequenced]
     .filter((entry) => entry.row.resolution_state === 'Satisfied' && entry.row.resolved_at != null)
-    .sort((a, b) => Date.parse(b.row.resolved_at!) - Date.parse(a.row.resolved_at!))[0];
+    .sort((a, b) => decodeIsoInstant(b.row.resolved_at!) - decodeIsoInstant(a.row.resolved_at!))[0];
   const lastSatisfiedAt = latestSatisfied?.row.resolved_at
-    ? asInstant(Date.parse(latestSatisfied.row.resolved_at))
+    ? decodeIsoInstant(latestSatisfied.row.resolved_at)
     : null;
-  if (lastSatisfiedAt != null && !Number.isFinite(Number(lastSatisfiedAt))) {
-    throw new TypeError('ActiveUsage occurrence has invalid resolved_at');
-  }
 
   if (latest.row.resolution_state === 'Open') {
     return {
@@ -173,7 +175,7 @@ export async function loadPowerSyncRoutineLocalRegistrations(
          FROM routine_occurrences
         WHERE identity_id = ?
           AND trigger_kind = 'ActiveUsage'
-        ORDER BY routine_id, became_due_at DESC, created_at DESC`,
+        ORDER BY routine_id, ${sqliteIsoInstantMsExpr('became_due_at')} DESC, ${sqliteIsoInstantMsExpr('created_at')} DESC`,
         [owner],
       ),
     ]);
@@ -296,7 +298,7 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
   const [definitions, membershipPaths, preferenceRows, overrideRows, occurrenceRows] =
     await Promise.all([
       db.getAll<DurableRoutineDefinitionRow>(
-        `SELECT id, identity_id, name, description, enabled, trigger_json, activated_at, version, updated_at
+        `SELECT id, identity_id, name, description, enabled, trigger_json, activated_at, created_at, version, updated_at
            FROM routine_definitions
           WHERE identity_id = ?
           ORDER BY id`,
@@ -335,7 +337,7 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
            FROM routine_occurrences
           WHERE identity_id = ?
             AND trigger_kind IN ('WallClock', 'Elapsed')
-          ORDER BY routine_id, became_due_at DESC, created_at DESC`,
+          ORDER BY routine_id, ${sqliteIsoInstantMsExpr('became_due_at')} DESC, ${sqliteIsoInstantMsExpr('created_at')} DESC`,
         [owner],
       ),
     ]);
@@ -354,11 +356,8 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
   );
   const occurrencesByRoutine = new Map<string, DurableLocalOccurrenceSnapshot[]>();
   for (const row of occurrenceRows) {
-    const resolvedAt = row.resolved_at == null ? null : Date.parse(row.resolved_at);
-    const becameDueAt = Date.parse(row.became_due_at);
-    if (!Number.isFinite(becameDueAt) || (resolvedAt != null && !Number.isFinite(resolvedAt))) {
-      throw new TypeError(`Routine occurrence '${row.occurrence_key}' has invalid instants`);
-    }
+    const resolvedAt = decodeNullableIsoInstant(row.resolved_at);
+    const becameDueAt = decodeIsoInstant(row.became_due_at);
     const occurrences = occurrencesByRoutine.get(row.routine_id) ?? [];
     occurrences.push({
       occurrenceKey: row.occurrence_key,
@@ -379,10 +378,9 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
     const trigger = deserializeRoutineTrigger(row.trigger_json);
     if (!trigger || !requiresDurableScheduleProjection(trigger)) continue;
 
-    const activatedAt = row.activated_at == null ? null : Date.parse(row.activated_at);
-    if (activatedAt != null && !Number.isFinite(activatedAt)) {
-      throw new TypeError(`Routine '${row.id}' has an invalid activated_at`);
-    }
+    const activatedAt =
+      decodeNullableIsoInstant(row.activated_at) ??
+      (row.enabled === 1 && row.created_at != null ? decodeIsoInstant(row.created_at) : null);
 
     const paths = pathsByRoutine.get(row.id) ?? [];
     const membershipPathEnabled =

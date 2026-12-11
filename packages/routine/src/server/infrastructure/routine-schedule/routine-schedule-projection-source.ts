@@ -8,6 +8,7 @@ import { asInstant, type RecurrenceEnginePort } from '@memoflow/time';
 import {
   computeDurableElapsedNextOccurrence,
   computeRoutineNextEligibleOccurrence,
+  computeRoutineScheduleRevision,
   requiresDurableScheduleProjection,
   RoutineDefinition,
   type DurableElapsedOccurrenceSnapshot,
@@ -162,6 +163,10 @@ export function createRoutineScheduleProjectionSource(deps: {
         }
 
         const occurrence = computeDurableElapsedNextOccurrence({
+          scheduleRevision: computeRoutineScheduleRevision({
+            trigger,
+            activatedAt: definition.activatedAt,
+          }),
           routineId: definition.id,
           trigger,
           activatedAt: definition.activatedAt,

@@ -1471,12 +1471,6 @@ importers:
 
   packages/agent-gateway:
     dependencies:
-      '@memoflow/repository-contracts':
-        specifier: workspace:*
-        version: link:../repository-contracts
-      '@memoflow/relation-contracts':
-        specifier: workspace:*
-        version: link:../relation-contracts
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
@@ -1489,6 +1483,12 @@ importers:
       '@memoflow/notification-contracts':
         specifier: workspace:*
         version: link:../notification-contracts
+      '@memoflow/relation-contracts':
+        specifier: workspace:*
+        version: link:../relation-contracts
+      '@memoflow/repository-contracts':
+        specifier: workspace:*
+        version: link:../repository-contracts
       '@memoflow/routine-contracts':
         specifier: workspace:*
         version: link:../routine-contracts
@@ -2758,6 +2758,9 @@ importers:
       '@memoflow/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3341,6 +3344,9 @@ importers:
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3548,6 +3554,9 @@ importers:
       '@memoflow/schedule-contracts':
         specifier: workspace:*
         version: link:../schedule-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3649,9 +3658,6 @@ importers:
 
   packages/setting-ui:
     dependencies:
-      '@memoflow/plugin-contracts':
-        specifier: workspace:*
-        version: link:../plugin-contracts
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3664,6 +3670,9 @@ importers:
       '@memoflow/http-client':
         specifier: workspace:*
         version: link:../http-client
+      '@memoflow/plugin-contracts':
+        specifier: workspace:*
+        version: link:../plugin-contracts
       '@memoflow/repository-contracts':
         specifier: workspace:*
         version: link:../repository-contracts
@@ -4255,9 +4264,6 @@ importers:
         version: '@typescript/typescript6@6.0.2'
 
 packages:
-
-  '@fontsource-variable/inter@5.3.0':
-    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
   '@0no-co/graphql.web@1.3.4':
     resolution: {integrity: sha512-imSwulOeDQodRy/olQmVEo2PiY6ntjkZ9eiGdw6lMYylh/tay9b7MusyJBmEnkL8GiKRKr6ltr+D42mY5bd8Bg==}
@@ -6132,6 +6138,9 @@ packages:
 
   '@floating-ui/vue@1.1.10':
     resolution: {integrity: sha512-vdf8f6rHnFPPLRsmL4p12wYl+Ux4mOJOkjzKEMYVnwdf7UFdvBtHlLvQyx8iKG5vhPRbDRgZxdtpmyigDPjzYg==}
+
+  '@fontsource-variable/inter@5.3.0':
+    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
   '@full-ui/headless-calendar@7.1.0':
     resolution: {integrity: sha512-T54tSUik/ia9Jj4xduFHv1p98eVBgLnE33Q6qhpg+WWkqKCLBCbtVyMcTPPIOP5jjTV2MbtjrRvRt1RLSryGHA==}
@@ -18689,9 +18698,6 @@ packages:
 
 snapshots:
 
-  '@fontsource-variable/inter@5.3.0': {}
-
-
   '@0no-co/graphql.web@1.3.4(graphql@16.8.1)':
     optionalDependencies:
       graphql: 16.8.1
@@ -21339,6 +21345,8 @@ snapshots:
     transitivePeerDependencies:
       - '@vue/composition-api'
       - vue
+
+  '@fontsource-variable/inter@5.3.0': {}
 
   '@full-ui/headless-calendar@7.1.0(temporal-polyfill@1.0.5)':
     dependencies:

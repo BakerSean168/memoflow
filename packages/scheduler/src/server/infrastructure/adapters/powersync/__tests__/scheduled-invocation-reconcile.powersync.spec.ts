@@ -109,13 +109,13 @@ async function reconcile() {
 }
 
 describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
-  it('leaves a naive-UTC terminal row unchanged when only serialization differs', async () => {
+  it('leaves a 6-digit Z-suffixed terminal row unchanged when only serialization differs', async () => {
     await insertTerminalRow({
-      runAt: '2026-10-25T12:00:00.000000',
+      runAt: '2026-10-25T12:00:00.000000Z',
       nextAttemptAt: null,
       claimExpiresAt: null,
-      createdAt: '2026-10-25T11:59:59.000000',
-      updatedAt: '2026-10-25T11:59:58.000000',
+      createdAt: '2026-10-25T11:59:59.000000Z',
+      updatedAt: '2026-10-25T11:59:58.000000Z',
     });
 
     const receipt = await reconcile();
@@ -149,11 +149,11 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
 
   it('reissues a new key when the persisted revision value really changed', async () => {
     await insertTerminalRow({
-      runAt: '2026-10-25T12:00:00.000000',
+      runAt: '2026-10-25T12:00:00.000000Z',
       nextAttemptAt: null,
       claimExpiresAt: null,
-      createdAt: '2026-10-25T11:59:59.000000',
-      updatedAt: '2026-10-25T11:59:58.000000',
+      createdAt: '2026-10-25T11:59:59.000000Z',
+      updatedAt: '2026-10-25T11:59:58.000000Z',
     });
     await db.execute('UPDATE scheduled_invocations SET source_revision = ? WHERE id = ?', [
       '2',

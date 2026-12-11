@@ -18,6 +18,7 @@ import type {
 } from '../../domain/ports';
 import {
   computeRoutineNextEligibleOccurrence,
+  computeRoutineScheduleRevision,
   type ProfileMembership,
   type RoutineDefinition,
   type RoutineProfile,
@@ -201,6 +202,10 @@ export function createRoutineConfigurationQueryService(
           const next =
             definition.trigger.timingOwner === 'scheduler'
               ? computeRoutineLocalElapsedPlan({
+                  scheduleRevision: computeRoutineScheduleRevision({
+                    trigger: definition.trigger,
+                    activatedAt: definition.activatedAt,
+                  }),
                   routineId: definition.id,
                   trigger: definition.trigger,
                   activatedAt: definition.activatedAt,

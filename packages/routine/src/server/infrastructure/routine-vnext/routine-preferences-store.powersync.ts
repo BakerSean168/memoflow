@@ -1,3 +1,4 @@
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { RoutinePreferencesStore } from '../../domain/ports';
@@ -29,8 +30,8 @@ export class PowerSyncRoutinePreferencesStore implements RoutinePreferencesStore
           identityId: row.identity_id,
           globalEnabled: row.global_enabled === 1,
           version: row.version,
-          createdAt: new Date(row.created_at),
-          updatedAt: new Date(row.updated_at),
+          createdAt: new Date(decodeIsoInstant(row.created_at)),
+          updatedAt: new Date(decodeIsoInstant(row.updated_at)),
         })
       : null;
   }
@@ -46,8 +47,8 @@ export class PowerSyncRoutinePreferencesStore implements RoutinePreferencesStore
         state.identityId,
         state.globalEnabled ? 1 : 0,
         state.version,
-        state.createdAt.toISOString(),
-        state.updatedAt.toISOString(),
+        encodeIsoInstant(state.createdAt),
+        encodeIsoInstant(state.updatedAt),
       ],
     );
   }

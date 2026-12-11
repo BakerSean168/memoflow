@@ -9,6 +9,13 @@
 import { randomUUID } from 'crypto';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+  sqliteIsoInstantMsExpr,
+} from '@memoflow/time';
+import {
   assertValidBusinessOperationReceipt,
   buildIdempotencyKeyString,
   type BusinessOperationReceipt,
@@ -110,10 +117,10 @@ export function decodeReceiptCursor(cursor: string | null | undefined): {
 
   const sep = raw.indexOf('|');
   if (sep !== -1) {
-    const ts = new Date(raw.slice(0, sep));
+    const ms = decodeIsoInstant(raw.slice(0, sep), { onInvalid: 'null' });
     const id = raw.slice(sep + 1);
-    if (!isNaN(ts.getTime()) && id.length > 0) {
-      return { cursorTs: ts, cursorId: id, valid: true };
+    if (ms !== null && id.length > 0) {
+      return { cursorTs: new Date(ms), cursorId: id, valid: true };
     }
   }
 
@@ -129,9 +136,9 @@ export function decodeReceiptCursor(cursor: string | null | undefined): {
     }
   }
 
-  const ts = new Date(raw);
-  if (!isNaN(ts.getTime())) {
-    return { cursorTs: ts, cursorId: '', valid: true };
+  const ms = decodeIsoInstant(raw, { onInvalid: 'null' });
+  if (ms !== null) {
+    return { cursorTs: new Date(ms), cursorId: '', valid: true };
   }
 
   return { cursorTs: new Date(0), cursorId: '', valid: false };
@@ -160,8 +167,8 @@ export function mapPowerSyncOutboxToReceipt(row: PowerSyncOutboxRow): BusinessOp
       claimId: row.claim_id,
       fencingToken: Number(row.fencing_token ?? 0),
       ownerToken: row.owner_token,
-      expiresAt: new Date(row.lease_expires_at).toISOString(),
-      lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at).toISOString() : null,
+      expiresAt: encodeIsoInstant(decodeIsoInstant(row.lease_expires_at)),
+      lastHeartbeatAt: encodeNullableIsoInstant(decodeNullableIsoInstant(row.last_heartbeat_at)),
       heartbeatIntervalMs: row.heartbeat_interval_ms ? Number(row.heartbeat_interval_ms) : null,
     };
   }
@@ -186,14 +193,14 @@ export function mapPowerSyncOutboxToReceipt(row: PowerSyncOutboxRow): BusinessOp
     attempt: Number(row.attempt ?? 0),
     lease,
     lastError: row.last_error ?? null,
-    nextRetryAt: row.next_retry_at ? new Date(row.next_retry_at).toISOString() : null,
-    deadLetterAt: row.dead_letter_at ? new Date(row.dead_letter_at).toISOString() : null,
+    nextRetryAt: encodeNullableIsoInstant(decodeNullableIsoInstant(row.next_retry_at)),
+    deadLetterAt: encodeNullableIsoInstant(decodeNullableIsoInstant(row.dead_letter_at)),
     correlationId: row.correlation_id ?? null,
     causationId: row.causation_id ?? null,
     attemptsHistory,
-    createdAt: new Date(row.created_at).toISOString(),
-    updatedAt: new Date(row.updated_at).toISOString(),
-    finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
+    createdAt: encodeIsoInstant(decodeIsoInstant(row.created_at)),
+    updatedAt: encodeIsoInstant(decodeIsoInstant(row.updated_at)),
+    finishedAt: encodeNullableIsoInstant(decodeNullableIsoInstant(row.finished_at)),
   };
 
   return assertValidBusinessOperationReceipt(rawReceipt);
@@ -202,6 +209,11 @@ export function mapPowerSyncOutboxToReceipt(row: PowerSyncOutboxRow): BusinessOp
 export function mapPowerSyncOutboxToNotificationDispatchOutbox(
   row: PowerSyncOutboxRow,
 ): import('@memoflow/database').NotificationDispatchOutbox {
+  const leaseExpiresAt = decodeNullableIsoInstant(row.lease_expires_at);
+  const lastHeartbeatAt = decodeNullableIsoInstant(row.last_heartbeat_at);
+  const nextRetryAt = decodeNullableIsoInstant(row.next_retry_at);
+  const deadLetterAt = decodeNullableIsoInstant(row.dead_letter_at);
+  const finishedAt = decodeNullableIsoInstant(row.finished_at);
   return {
     id: row.id,
     identityId: row.identity_id,
@@ -216,24 +228,27 @@ export function mapPowerSyncOutboxToNotificationDispatchOutbox(
     ownerToken: row.owner_token ?? null,
     claimId: row.claim_id ?? null,
     fencingToken: Number(row.fencing_token ?? 0),
-    leaseExpiresAt: row.lease_expires_at ? new Date(row.lease_expires_at) : null,
-    lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at) : null,
+    leaseExpiresAt: leaseExpiresAt == null ? null : new Date(leaseExpiresAt),
+    lastHeartbeatAt: lastHeartbeatAt == null ? null : new Date(lastHeartbeatAt),
     heartbeatIntervalMs: row.heartbeat_interval_ms ? Number(row.heartbeat_interval_ms) : null,
     lastError: row.last_error ?? null,
-    nextRetryAt: row.next_retry_at ? new Date(row.next_retry_at) : null,
-    deadLetterAt: row.dead_letter_at ? new Date(row.dead_letter_at) : null,
+    nextRetryAt: nextRetryAt == null ? null : new Date(nextRetryAt),
+    deadLetterAt: deadLetterAt == null ? null : new Date(deadLetterAt),
     correlationId: row.correlation_id ?? null,
     causationId: row.causation_id ?? null,
     attemptsHistoryJson: row.attempts_history_json ?? null,
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
-    finishedAt: row.finished_at ? new Date(row.finished_at) : null,
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
+    updatedAt: new Date(decodeIsoInstant(row.updated_at)),
+    finishedAt: finishedAt == null ? null : new Date(finishedAt),
   };
 }
 
 export function mapPowerSyncSharedOutboxToOutboxMessage(
   row: PowerSyncSharedOutboxRow,
 ): import('@memoflow/database').OutboxMessage {
+  const dispatchedAt = decodeNullableIsoInstant(row.dispatched_at);
+  const leaseExpiresAt = decodeNullableIsoInstant(row.lease_expires_at);
+  const lastHeartbeatAt = decodeNullableIsoInstant(row.last_heartbeat_at);
   return {
     id: row.id,
     identityId: row.identity_id ?? null,
@@ -249,15 +264,15 @@ export function mapPowerSyncSharedOutboxToOutboxMessage(
     // the earliest time the row may be processed again (lease boundary while
     // running, backoff deadline while retryable). Falls back to created_at for
     // rows that have never been claimed (NULL backoff column).
-    availableAt: new Date(row.next_retry_at || row.created_at),
+    availableAt: new Date(decodeIsoInstant(row.next_retry_at || row.created_at)),
     lastError: row.last_error ?? null,
-    dispatchedAt: row.dispatched_at ? new Date(row.dispatched_at) : null,
-    createdAt: new Date(row.created_at),
+    dispatchedAt: dispatchedAt == null ? null : new Date(dispatchedAt),
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
     ownerToken: row.owner_token ?? null,
     claimId: row.claim_id ?? null,
     fencingToken: row.fencing_token ? Number(row.fencing_token) : null,
-    leaseExpiresAt: row.lease_expires_at ? new Date(row.lease_expires_at) : null,
-    lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at) : null,
+    leaseExpiresAt: leaseExpiresAt == null ? null : new Date(leaseExpiresAt),
+    lastHeartbeatAt: lastHeartbeatAt == null ? null : new Date(lastHeartbeatAt),
   };
 }
 
@@ -377,19 +392,21 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     }>
   > {
     await this.ensureTablesExist();
-    const now = new Date();
-    const nowIso = now.toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
     const leaseDurationMs = input.leaseDurationMs || 30000;
     const limit = input.limit || 10;
+    const nextRetryExpr = sqliteIsoInstantMsExpr('next_retry_at');
+    const leaseExpr = sqliteIsoInstantMsExpr('lease_expires_at');
 
     const candidates = await this.db.getAll<PowerSyncOutboxRow>(
       `SELECT * FROM ${this.dispatchTable}
         WHERE status = 'pending'
-           OR (status = 'retryable' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-           OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?)
-        ORDER BY created_at ASC
+           OR (status = 'retryable' AND (next_retry_at IS NULL OR ${nextRetryExpr} <= ?))
+           OR (status = 'running' AND lease_expires_at IS NOT NULL AND ${leaseExpr} < ?)
+        ORDER BY ${sqliteIsoInstantMsExpr('created_at')} ASC
         LIMIT ?`,
-      [nowIso, nowIso, limit],
+      [nowMs, nowMs, limit],
     );
 
     const results = [];
@@ -397,7 +414,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     for (const candidate of candidates) {
       const newFencingToken = (candidate.fencing_token || 0) + 1;
       const newClaimId = randomUUID();
-      const newLeaseExpiresAtIso = new Date(now.getTime() + leaseDurationMs).toISOString();
+      const newLeaseExpiresAtIso = encodeIsoInstant(nowMs + leaseDurationMs);
 
       const updated = await this.db.writeTransaction(async (tx) => {
         const eligible = await tx.getOptional(
@@ -405,10 +422,10 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
             AND fencing_token = ?
             AND (
               status = 'pending'
-              OR (status = 'retryable' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-              OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?)
+              OR (status = 'retryable' AND (next_retry_at IS NULL OR ${nextRetryExpr} <= ?))
+              OR (status = 'running' AND lease_expires_at IS NOT NULL AND ${leaseExpr} < ?)
             )`,
-          [candidate.id, candidate.fencing_token, nowIso, nowIso],
+          [candidate.id, candidate.fencing_token, nowMs, nowMs],
         );
         if (!eligible) return null;
         await tx.execute(
@@ -427,8 +444,8 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
             AND fencing_token = ?
             AND (
               status = 'pending'
-              OR (status = 'retryable' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-              OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at < ?)
+              OR (status = 'retryable' AND (next_retry_at IS NULL OR ${nextRetryExpr} <= ?))
+              OR (status = 'running' AND lease_expires_at IS NOT NULL AND ${leaseExpr} < ?)
             )`,
           [
             input.ownerToken,
@@ -440,8 +457,8 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
             nowIso,
             candidate.id,
             candidate.fencing_token,
-            nowIso,
-            nowIso,
+            nowMs,
+            nowMs,
           ],
         );
 
@@ -478,10 +495,11 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     receipt: BusinessOperationReceipt;
   }> {
     await this.ensureTablesExist();
-    const now = new Date();
-    const nowIso = now.toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
     const leaseDurationMs = input.leaseDurationMs || 30000;
-    const newLeaseExpiresAtIso = new Date(now.getTime() + leaseDurationMs).toISOString();
+    const newLeaseExpiresAtIso = encodeIsoInstant(nowMs + leaseDurationMs);
+    const leaseExpr = sqliteIsoInstantMsExpr('lease_expires_at');
 
     return this.db.writeTransaction(async (tx) => {
       const eligible = await tx.getOptional(
@@ -490,8 +508,8 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
             AND owner_token = ?
             AND fencing_token = ?
             AND status = 'running'
-            AND lease_expires_at > ?`,
-        [input.claimId, input.claimId, input.ownerToken, input.fencingToken, nowIso],
+            AND ${leaseExpr} > ?`,
+        [input.claimId, input.claimId, input.ownerToken, input.fencingToken, nowMs],
       );
       if (eligible) {
         await tx.execute(
@@ -503,7 +521,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
           AND owner_token = ?
           AND fencing_token = ?
           AND status = 'running'
-          AND lease_expires_at > ?`,
+          AND ${leaseExpr} > ?`,
           [
             nowIso,
             newLeaseExpiresAtIso,
@@ -512,7 +530,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
             input.claimId,
             input.ownerToken,
             input.fencingToken,
-            nowIso,
+            nowMs,
           ],
         );
 
@@ -683,20 +701,21 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       params.push(status);
     }
 
-    let orderBy = 'ORDER BY updated_at DESC, id DESC';
+    const updatedExpr = sqliteIsoInstantMsExpr('updated_at');
+    let orderBy = `ORDER BY ${updatedExpr} DESC, id DESC`;
 
     if (lastCursor) {
       const { cursorTs, cursorId, valid } = decodeReceiptCursor(lastCursor);
       if (valid && cursorTs.getTime() >= 0) {
-        const cursorIso = cursorTs.toISOString();
+        const cursorMs = cursorTs.getTime();
         if (cursorId) {
-          whereClauses.push('(updated_at > ? OR (updated_at = ? AND id > ?))');
-          params.push(cursorIso, cursorIso, cursorId);
-        } else if (cursorTs.getTime() > 0) {
-          whereClauses.push('updated_at > ?');
-          params.push(cursorIso);
+          whereClauses.push(`(${updatedExpr} > ? OR (${updatedExpr} = ? AND id > ?))`);
+          params.push(cursorMs, cursorMs, cursorId);
+        } else if (cursorMs > 0) {
+          whereClauses.push(`${updatedExpr} > ?`);
+          params.push(cursorMs);
         }
-        orderBy = 'ORDER BY updated_at ASC, id ASC';
+        orderBy = `ORDER BY ${updatedExpr} ASC, id ASC`;
       }
     }
 
@@ -712,7 +731,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
       throw new Error('identityId is required');
     }
     const rows = await this.db.getAll<PowerSyncOutboxRow>(
-      `SELECT * FROM ${this.dispatchTable} WHERE identity_id = ? AND status = 'dead_letter' ORDER BY updated_at DESC`,
+      `SELECT * FROM ${this.dispatchTable} WHERE identity_id = ? AND status = 'dead_letter' ORDER BY ${sqliteIsoInstantMsExpr('updated_at')} DESC`,
       [identityId],
     );
     return rows.map(mapPowerSyncOutboxToReceipt);
@@ -724,8 +743,9 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
   }): Promise<BusinessOperationReceipt> {
     await this.ensureTablesExist();
     const { identityId, operationId } = params;
-    const now = new Date();
-    const nowIso = now.toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
+    const leaseExpr = sqliteIsoInstantMsExpr('lease_expires_at');
 
     return this.db.writeTransaction(async (tx) => {
       const existing = await tx.getOptional<PowerSyncOutboxRow>(
@@ -739,15 +759,15 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         );
       }
 
-      const nextRetryIso = new Date(now.getTime() - 1000).toISOString();
+      const nextRetryIso = encodeIsoInstant(nowMs - 1000);
 
       const eligible = await tx.getOptional(
         `SELECT id FROM ${this.dispatchTable}
         WHERE id = ?
           AND identity_id = ?
           AND status = 'dead_letter'
-          AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
-        [existing.id, identityId, nowIso],
+          AND (lease_expires_at IS NULL OR ${leaseExpr} < ?)`,
+        [existing.id, identityId, nowMs],
       );
       if (eligible) {
         await tx.execute(
@@ -763,8 +783,8 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
         WHERE id = ?
           AND identity_id = ?
           AND status = 'dead_letter'
-          AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
-          [nextRetryIso, nowIso, existing.id, identityId, nowIso],
+          AND (lease_expires_at IS NULL OR ${leaseExpr} < ?)`,
+          [nextRetryIso, nowIso, existing.id, identityId, nowMs],
         );
       } else {
         const current = await tx.getOptional<PowerSyncOutboxRow>(
@@ -800,24 +820,26 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
     limit?: number;
   }): Promise<Array<import('@memoflow/database').OutboxMessage>> {
     await this.ensureTablesExist();
-    const now = new Date();
-    const nowIso = now.toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
     const leaseDurationMs = input.leaseDurationMs ?? 30000;
     const limit = input.limit ?? 50;
-    const leaseExpiresAtIso = new Date(now.getTime() + leaseDurationMs).toISOString();
+    const leaseExpiresAtIso = encodeIsoInstant(nowMs + leaseDurationMs);
+    const leaseExpr = sqliteIsoInstantMsExpr('lease_expires_at');
+    const nextRetryExpr = sqliteIsoInstantMsExpr('next_retry_at');
 
     const candidates = await this.db.getAll<PowerSyncSharedOutboxRow>(
       `SELECT * FROM ${this.requestedTable}
         WHERE message_type = 'notification.requested'
-          AND (lease_expires_at IS NULL OR lease_expires_at < ?)
+          AND (lease_expires_at IS NULL OR ${leaseExpr} < ?)
           AND (
             status = 'pending'
-            OR (status = 'retryable' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-            OR (status = 'running' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+            OR (status = 'retryable' AND (next_retry_at IS NULL OR ${nextRetryExpr} <= ?))
+            OR (status = 'running' AND (next_retry_at IS NULL OR ${nextRetryExpr} <= ?))
           )
-        ORDER BY created_at ASC
+        ORDER BY ${sqliteIsoInstantMsExpr('created_at')} ASC
         LIMIT ?`,
-      [nowIso, nowIso, nowIso, limit],
+      [nowMs, nowMs, nowMs, limit],
     );
 
     const claimed: Array<import('@memoflow/database').OutboxMessage> = [];
@@ -840,7 +862,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
           WHERE id = ?
             AND status = ?
             AND attempts = ?
-            AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
+            AND (lease_expires_at IS NULL OR ${leaseExpr} < ?)`,
         [
           nowIso,
           leaseExpiresAtIso,
@@ -852,7 +874,7 @@ export class PowerSyncNotificationReliableAdapter implements NotificationReliabl
           candidate.id,
           candidate.status,
           candidate.attempts,
-          nowIso,
+          nowMs,
         ],
       );
 

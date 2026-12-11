@@ -1,4 +1,11 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+  sqliteIsoInstantMsExpr,
+} from '@memoflow/time';
 import type {
   NotificationCategory,
   NotificationEventMap,
@@ -54,15 +61,6 @@ interface NotificationRow {
   archived_at: string | null;
 }
 
-// Residual 1101 keep-boundary: PowerSync row ISO string → number|null (empty/invalid → null).
-// Soft residual 1101: projection unknown→undefined and AI positive-only keep-boundaries (no force-merge).
-// Soft residual 1141: auth PowerSync toMillis (same string→null shape; co-located; no force-merge).
-function toTimestamp(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? null : timestamp;
-}
-
 function toServerDTO(row: NotificationRow): NotificationServerDTO {
   return {
     id: row.id as NotificationServerDTO['id'],
@@ -82,15 +80,15 @@ function toServerDTO(row: NotificationRow): NotificationServerDTO {
     correlationId: row.correlation_id,
     causationId: row.causation_id,
     isRead: row.read_at !== null,
-    readAt: toTimestamp(row.read_at),
+    readAt: decodeNullableIsoInstant(row.read_at),
     actions: parseJsonSafe<NotificationServerDTO['actions']>(row.actions),
     metadata: parseJsonSafe<NotificationServerDTO['metadata']>(row.metadata),
-    expiresAt: toTimestamp(row.expires_at),
+    expiresAt: decodeNullableIsoInstant(row.expires_at),
     version: row.version ?? 1,
-    createdAt: toTimestamp(row.created_at) ?? Date.now(),
-    updatedAt: toTimestamp(row.updated_at) ?? Date.now(),
-    deletedAt: toTimestamp(row.deleted_at),
-    archivedAt: toTimestamp(row.archived_at),
+    createdAt: decodeIsoInstant(row.created_at),
+    updatedAt: decodeIsoInstant(row.updated_at),
+    deletedAt: decodeNullableIsoInstant(row.deleted_at),
+    archivedAt: decodeNullableIsoInstant(row.archived_at),
   };
 }
 
@@ -237,7 +235,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
             dto.importance,
             dto.urgency,
             dto.isRead ? 1 : 0,
-            dto.readAt ? new Date(dto.readAt).toISOString() : null,
+            dto.readAt ? encodeIsoInstant(dto.readAt) : null,
             dto.relatedEntityType ?? null,
             dto.relatedEntityId ?? null,
             dto.navigationIntent ? JSON.stringify(dto.navigationIntent) : null,
@@ -245,11 +243,11 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
             dto.causationId ?? null,
             dto.metadata ? JSON.stringify(dto.metadata) : null,
             dto.actions ? JSON.stringify(dto.actions) : null,
-            dto.expiresAt ? new Date(dto.expiresAt).toISOString() : null,
+            encodeNullableIsoInstant(dto.expiresAt),
             dto.version,
-            new Date(dto.updatedAt).toISOString(),
-            dto.deletedAt ? new Date(dto.deletedAt).toISOString() : null,
-            dto.archivedAt ? new Date(dto.archivedAt).toISOString() : null,
+            encodeIsoInstant(dto.updatedAt),
+            encodeNullableIsoInstant(dto.deletedAt),
+            encodeNullableIsoInstant(dto.archivedAt),
             dto.id,
           ],
         );
@@ -274,7 +272,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
             dto.importance,
             dto.urgency,
             dto.isRead ? 1 : 0,
-            dto.readAt ? new Date(dto.readAt).toISOString() : null,
+            encodeNullableIsoInstant(dto.readAt),
             dto.relatedEntityType ?? null,
             dto.relatedEntityId ?? null,
             dto.navigationIntent ? JSON.stringify(dto.navigationIntent) : null,
@@ -282,12 +280,12 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
             dto.causationId ?? null,
             dto.metadata ? JSON.stringify(dto.metadata) : null,
             dto.actions ? JSON.stringify(dto.actions) : null,
-            dto.expiresAt ? new Date(dto.expiresAt).toISOString() : null,
+            encodeNullableIsoInstant(dto.expiresAt),
             dto.version,
-            new Date(dto.createdAt).toISOString(),
-            new Date(dto.updatedAt).toISOString(),
-            dto.deletedAt ? new Date(dto.deletedAt).toISOString() : null,
-            dto.archivedAt ? new Date(dto.archivedAt).toISOString() : null,
+            encodeIsoInstant(dto.createdAt),
+            encodeIsoInstant(dto.updatedAt),
+            encodeNullableIsoInstant(dto.deletedAt),
+            encodeNullableIsoInstant(dto.archivedAt),
           ],
         );
       }
@@ -387,7 +385,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
   ): Promise<boolean> {
     const dto = notification.toServerDTO();
     if (dto.deletedAt === null) return false;
-    const deletedAt = new Date(dto.deletedAt).toISOString();
+    const deletedAt = encodeIsoInstant(dto.deletedAt);
     const saved = await this.db.writeTransaction(async (tx) => {
       // PowerSync views report zero rowsAffected. Check and write under one transaction.
       const row = await tx.getOptional<{ version: number | null; updated_at: string }>(
@@ -397,12 +395,12 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       if (
         !row ||
         (row.version ?? 1) !== expectedVersion ||
-        toTimestamp(row.updated_at) !== expectedUpdatedAt
+        decodeIsoInstant(row.updated_at) !== expectedUpdatedAt
       )
         return false;
       await tx.execute(
         `UPDATE ${this.tables.facts} SET deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
-        [deletedAt, new Date(dto.updatedAt).toISOString(), dto.id, dto.identityId],
+        [deletedAt, encodeIsoInstant(dto.updatedAt), dto.id, dto.identityId],
       );
       return true;
     });
@@ -416,11 +414,12 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
     channel: NotificationChannelType,
     now: Date,
   ): Promise<NotificationDeliveryUsage> {
-    const hourStart = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-    const dayStart = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    const hourStartMs = now.getTime() - 60 * 60 * 1000;
+    const dayStartMs = now.getTime() - 24 * 60 * 60 * 1000;
+    const createdExpr = sqliteIsoInstantMsExpr('n.created_at');
     const row = await this.db.getOptional<{ hour_count: number | null; day_count: number | null }>(
       `SELECT
-         SUM(CASE WHEN n.created_at >= ? THEN 1 ELSE 0 END) AS hour_count,
+         SUM(CASE WHEN ${createdExpr} >= ? THEN 1 ELSE 0 END) AS hour_count,
          COUNT(*) AS day_count
        FROM ${this.tables.decisions} d
        JOIN ${this.tables.facts} n ON n.id = d.notification_id
@@ -428,8 +427,8 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
          AND d.channel = ?
          AND d.outcome IN ('enqueued', 'deferred')
          AND n.workflow_key = ?
-         AND n.created_at >= ?`,
-      [hourStart, identityId, channel, workflowKey, dayStart],
+         AND ${createdExpr} >= ?`,
+      [hourStartMs, identityId, channel, workflowKey, dayStartMs],
     );
     return { hourCount: Number(row?.hour_count ?? 0), dayCount: Number(row?.day_count ?? 0) };
   }
@@ -488,7 +487,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
       filters.push('archived_at IS NOT NULL');
     }
 
-    let sql = `SELECT * FROM ${this.tables.facts} WHERE ${filters.join(' AND ')} ORDER BY created_at DESC`;
+    let sql = `SELECT * FROM ${this.tables.facts} WHERE ${filters.join(' AND ')} ORDER BY ${sqliteIsoInstantMsExpr('created_at')} DESC`;
     if (typeof options?.limit === 'number') {
       sql += ' LIMIT ?';
       params.push(options.limit);
@@ -544,7 +543,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
           AND related_entity_id = ?
           AND deleted_at IS NULL
           ${archiveFilter}
-        ORDER BY created_at DESC`,
+        ORDER BY ${sqliteIsoInstantMsExpr('created_at')} DESC`,
       [identityId, relatedEntityType, relatedEntityId],
     );
     return rows.map(hydrateNotification);
@@ -596,6 +595,7 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
 
   async markManyAsRead(identityId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
+    const nowIso = encodeIsoInstant(Date.now());
     const placeholders = ids.map(() => '?').join(', ');
     await this.db.execute(
       `UPDATE ${this.tables.facts}
@@ -604,12 +604,12 @@ export class PowerSyncNotificationRepository implements INotificationRepository 
               updated_at = ?
         WHERE identity_id = ?
           AND id IN (${placeholders})`,
-      [new Date().toISOString(), new Date().toISOString(), identityId, ...ids],
+      [nowIso, nowIso, identityId, ...ids],
     );
   }
 
   async markAllAsRead(identityId: string): Promise<void> {
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     await this.db.execute(
       `UPDATE ${this.tables.facts}
           SET is_read = 1,

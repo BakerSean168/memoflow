@@ -32,7 +32,7 @@ function makeScheduledRow(
     handler_key: 'routine.wallclock.fire',
     payload_version: 1,
     payload: '{"occurrenceId":"occurrence-1"}',
-    run_at: '2026-10-25T12:00:00.000000',
+    run_at: '2026-10-25T12:00:00.000000Z',
     source_revision: '1',
     retry_enabled: 1,
     max_retries: 3,
@@ -43,14 +43,14 @@ function makeScheduledRow(
     timeout_ms: null,
     status: 'dead_letter',
     attempt_count: 4,
-    next_attempt_at: '2026-10-25T12:00:00.500000',
+    next_attempt_at: '2026-10-25T12:00:00.500000Z',
     claim_token: null,
-    claim_expires_at: '2026-10-25T12:00:01.000000',
+    claim_expires_at: '2026-10-25T12:00:01.000000Z',
     fencing_token: 4,
     name: 'Routine',
     tags: '["routine"]',
-    created_at: '2026-10-25T11:59:59.000000',
-    updated_at: '2026-10-25T11:59:58.000000',
+    created_at: '2026-10-25T11:59:59.000000Z',
+    updated_at: '2026-10-25T11:59:58.000000Z',
     ...overrides,
   };
 }
@@ -63,8 +63,8 @@ function makeAttemptRow(
     identity_id: 'identity-1',
     invocation_id: 'invocation-1',
     attempt_number: 1,
-    started_at: '2026-10-25T12:00:00.000000',
-    finished_at: '2026-10-25T12:00:00.500000',
+    started_at: '2026-10-25T12:00:00.000000Z',
+    finished_at: '2026-10-25T12:00:00.500000Z',
     outcome: 'failed',
     result: null,
     failure_code: 'TIMEOUT',
@@ -73,19 +73,13 @@ function makeAttemptRow(
     worker_id: 'worker-1',
     claim_token: null,
     fencing_token: 4,
-    created_at: '2026-10-25T11:59:59.000000',
+    created_at: '2026-10-25T11:59:59.000000Z',
     ...overrides,
   };
 }
 
-describe('PowerSync schedulers mappers timestamp parsing (#731)', () => {
-  it('parses a naive UTC run_at as UTC instead of host-local time', () => {
-    const invocation = PowerSyncScheduledInvocationMapper.toDomain(makeScheduledRow());
-
-    expect(invocation.runAt).toBe(UTC_EPOCH);
-  });
-
-  it('parses every naive UTC scheduling timestamp as UTC', () => {
+describe('PowerSync schedulers mappers timestamp parsing (#731, #1330)', () => {
+  it('parses 6-digit Z-suffixed TIMESTAMPTZ timestamps consistently', () => {
     const invocation = PowerSyncScheduledInvocationMapper.toDomain(makeScheduledRow());
 
     expect(invocation).toMatchObject({
@@ -97,7 +91,20 @@ describe('PowerSync schedulers mappers timestamp parsing (#731)', () => {
     });
   });
 
-  it('keeps parsing Z-suffixed timestamps written by toRow', () => {
+  it('rejects timezone-less timestamps instead of shifting by host timezone', () => {
+    expect(() =>
+      PowerSyncScheduledInvocationMapper.toDomain(
+        makeScheduledRow({ run_at: '2026-10-25T12:00:00.000000' }),
+      ),
+    ).toThrow(TypeError);
+    expect(() =>
+      PowerSyncInvocationAttemptMapper.toDomain(
+        makeAttemptRow({ started_at: '2026-10-25T12:00:00.000000' }),
+      ),
+    ).toThrow(TypeError);
+  });
+
+  it('keeps parsing 3-digit Z-suffixed timestamps written by toRow', () => {
     const row = makeScheduledRow({
       run_at: '2026-10-25T12:00:00.000Z',
       next_attempt_at: '2026-10-25T12:00:00.500Z',
@@ -129,7 +136,7 @@ describe('PowerSync schedulers mappers timestamp parsing (#731)', () => {
     });
   });
 
-  it('parses naive UTC attempt timestamps as UTC', () => {
+  it('parses 6-digit Z-suffixed attempt timestamps', () => {
     const attempt = PowerSyncInvocationAttemptMapper.toDomain(makeAttemptRow());
 
     expect(attempt).toMatchObject({

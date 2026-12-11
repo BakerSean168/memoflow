@@ -16,6 +16,7 @@ import {
   buildRoutineWallClockSchedulingKey,
 } from '../routine-schedule-contract';
 import {
+  computeRoutineScheduleRevision,
   createElapsedTrigger,
   createWallClockTrigger,
   createTemporaryOverride,
@@ -219,11 +220,15 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
 
   it('projects durable last-satisfied Elapsed without a Desktop runtime', async () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
+    const trigger = createElapsedTrigger({ durationMs: 60 * 60_000 });
+    const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
+    const expectedOccurrenceKey =
+      `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const source = createSource(
       createReader({
         snapshot: {
           definition: buildFixtureFRoutine({
-            trigger: createElapsedTrigger({ durationMs: 60 * 60_000 }),
+            trigger,
             activatedAt: new Date(activatedAt),
           }),
           durableProfileGateOpen: true,
@@ -239,15 +244,11 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
       handlerKey: ROUTINE_ELAPSED_HANDLER_KEY,
       payloadVersion: ROUTINE_ELAPSED_PAYLOAD_VERSION,
       runAt: activatedAt + 60 * 60_000,
-      schedulingKey: buildRoutineElapsedSchedulingKey(
-        FIXTURE_F.routineId,
-        'routine:' + FIXTURE_F.routineId + ':elapsed:activation-' + activatedAt + ':1',
-      ),
+      schedulingKey: buildRoutineElapsedSchedulingKey(FIXTURE_F.routineId, expectedOccurrenceKey),
       payload: {
         routineId: FIXTURE_F.routineId,
         identityId: FIXTURE_F.identityId,
-        occurrenceKey:
-          'routine:' + FIXTURE_F.routineId + ':elapsed:activation-' + activatedAt + ':1',
+        occurrenceKey: expectedOccurrenceKey,
         scheduledFor: activatedAt + 60 * 60_000,
         dueAt: activatedAt + 60 * 60_000,
         sourceRevision: FIXTURE_F.version,
@@ -275,13 +276,15 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
 
   it('does not project another durable Elapsed while its business occurrence is open', async () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
+    const trigger = createElapsedTrigger({ durationMs: 60 * 60_000 });
+    const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
     const occurrenceKey =
-      'routine:' + FIXTURE_F.routineId + ':elapsed:activation-' + activatedAt + ':1';
+      `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const source = createSource(
       createReader({
         snapshot: {
           definition: buildFixtureFRoutine({
-            trigger: createElapsedTrigger({ durationMs: 60 * 60_000 }),
+            trigger,
             activatedAt: new Date(activatedAt),
           }),
           durableProfileGateOpen: true,
@@ -356,18 +359,19 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
   it('re-anchors last-satisfied Elapsed to its durable completion time', async () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
     const resolvedAt = Date.parse('2026-08-25T07:05:00.000Z');
+    const trigger = createElapsedTrigger({ durationMs: 60 * 60_000 });
+    const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
     const source = createSource(
       createReader({
         snapshot: {
           definition: buildFixtureFRoutine({
-            trigger: createElapsedTrigger({ durationMs: 60 * 60_000 }),
+            trigger,
             activatedAt: new Date(activatedAt),
           }),
           durableProfileGateOpen: true,
           elapsedOccurrences: [
             {
-              occurrenceKey:
-                'routine:' + FIXTURE_F.routineId + ':elapsed:activation-' + activatedAt + ':1',
+              occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`,
               sourceRevision: String(FIXTURE_F.version),
               resolutionState: 'Satisfied',
               resolvedAt,
@@ -381,7 +385,7 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
     expect(plan.desired).toHaveLength(1);
     expect(plan.desired[0]!.runAt).toBe(resolvedAt + 60 * 60_000);
     expect(plan.desired[0]!.payload).toMatchObject({
-      occurrenceKey: 'routine:' + FIXTURE_F.routineId + ':elapsed:satisfied-' + resolvedAt + ':1',
+      occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:satisfied-${resolvedAt}:1`,
       dueAt: resolvedAt + 60 * 60_000,
     });
   });
@@ -389,17 +393,19 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
   it('does not project a new satisfied anchor over an unresolved activation occurrence', async () => {
     const activatedAt = Date.parse('2026-08-25T06:00:00.000Z');
     const resolvedAt = activatedAt + 60_000;
+    const trigger = createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' });
+    const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
     const source = createSource(
       createReader({
         snapshot: {
           definition: buildFixtureFRoutine({
-            trigger: createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' }),
+            trigger,
             activatedAt: new Date(activatedAt),
           }),
           durableProfileGateOpen: true,
           elapsedOccurrences: [
             {
-              occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:activation-${activatedAt}:1`,
+              occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`,
               sourceRevision: String(FIXTURE_F.version),
               resolutionState: 'Open',
               resolvedAt: null,

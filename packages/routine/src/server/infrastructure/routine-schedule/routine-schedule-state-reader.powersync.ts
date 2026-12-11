@@ -1,4 +1,5 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { decodeIsoInstant, decodeNullableIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import { RoutineDefinition } from '../../domain/routine';
 import {
   deserializeRoutineTemporaryOverride,
@@ -67,18 +68,19 @@ export function createPowerSyncRoutineScheduleStateReader(
             `SELECT occurrence_key, source_revision, resolution_state, resolved_at
                FROM routine_occurrences
               WHERE identity_id = ? AND routine_id = ? AND trigger_kind = 'Elapsed'
-              ORDER BY became_due_at DESC, id DESC LIMIT 128`,
+              ORDER BY ${sqliteIsoInstantMsExpr('became_due_at')} DESC, id DESC LIMIT 128`,
             [identityId, routineId],
           ),
           db.getOptional<{ scheduled_for: string }>(
             `SELECT scheduled_for FROM routine_occurrences
               WHERE identity_id = ? AND routine_id = ? AND trigger_kind = 'WallClock'
                 AND scheduled_for IS NOT NULL
-              ORDER BY scheduled_for DESC, id DESC LIMIT 1`,
+              ORDER BY ${sqliteIsoInstantMsExpr('scheduled_for')} DESC, id DESC LIMIT 1`,
             [identityId, routineId],
           ),
         ]);
 
+      const activatedAt = decodeNullableIsoInstant(row.activated_at);
       const definition = RoutineDefinition.load({
         id: row.id,
         identityId: row.identity_id,
@@ -86,10 +88,10 @@ export function createPowerSyncRoutineScheduleStateReader(
         description: row.description,
         enabled: row.enabled === 1,
         trigger: deserializeRoutineTrigger(row.trigger_json),
-        activatedAt: row.activated_at == null ? null : new Date(row.activated_at),
+        activatedAt: activatedAt == null ? null : new Date(activatedAt),
         version: row.version,
-        createdAt: new Date(row.created_at),
-        updatedAt: new Date(row.updated_at),
+        createdAt: new Date(decodeIsoInstant(row.created_at)),
+        updatedAt: new Date(decodeIsoInstant(row.updated_at)),
       });
 
       return {
@@ -107,10 +109,10 @@ export function createPowerSyncRoutineScheduleStateReader(
           occurrenceKey: occurrence.occurrence_key,
           sourceRevision: occurrence.source_revision,
           resolutionState: requireElapsedResolutionState(occurrence.resolution_state),
-          resolvedAt: occurrence.resolved_at == null ? null : Date.parse(occurrence.resolved_at),
+          resolvedAt: decodeNullableIsoInstant(occurrence.resolved_at),
         })),
         lastWallClockScheduledFor:
-          lastWallClock == null ? null : Date.parse(lastWallClock.scheduled_for),
+          lastWallClock == null ? null : decodeIsoInstant(lastWallClock.scheduled_for),
       } satisfies RoutineScheduleSnapshot;
     },
 

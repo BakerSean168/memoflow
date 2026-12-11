@@ -127,7 +127,7 @@ describe('notification ownership surface', () => {
     expect(prisma).toContain('version: expectedVersion');
     expect(prisma).toContain('updatedAt: new Date(expectedUpdatedAt)');
     expect(powersync).toContain('identity_id = ? AND read_at IS NOT NULL AND deleted_at IS NULL');
-    expect(powersync).toContain('toTimestamp(row.updated_at) !== expectedUpdatedAt');
+    expect(powersync).toContain('decodeIsoInstant(row.updated_at) !== expectedUpdatedAt');
   });
   it('query and maintenance paths pass identity into related/delete after domain-service retirement', () => {
     // Owner projection must load the complete scoped identity before related filters.

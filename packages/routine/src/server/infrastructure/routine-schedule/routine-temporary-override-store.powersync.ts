@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { encodeIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from '../routine-vnext/powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { RoutineTemporaryOverride } from '../../domain/routine';
@@ -36,7 +37,7 @@ export class PowerSyncRoutineTemporaryOverrideStore implements RoutineTemporaryO
     return withRoutineWriteTransaction(this.db, async (tx) => {
       const overrideJson = serializeRoutineTemporaryOverride(input.override);
       if (overrideJson == null) throw new TypeError('Expected a non-null RoutineTemporaryOverride');
-      const timestamp = this.now().toISOString();
+      const timestamp = encodeIsoInstant(this.now());
       if (input.expectedVersion === undefined) {
         const existing = await tx.getOptional<{ routine_id: string }>(
           `SELECT routine_id FROM routine_temporary_overrides

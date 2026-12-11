@@ -220,7 +220,8 @@ describe('scheduler stored-state guards on real PowerSync (#709)', () => {
     const original = await repo.findById('inv');
     if (!original) throw new Error('seed missing');
     await db.execute(
-      `INSERT INTO scheduled_invocations (id, identity_id, owner_type, owner_id, scheduling_key, status) VALUES ('second', 'identity', 'task', 'owner', 'second', 'pending')`,
+      `INSERT INTO scheduled_invocations (id, identity_id, owner_type, owner_id, scheduling_key, status, run_at, created_at, updated_at) VALUES ('second', 'identity', 'task', 'owner', 'second', 'pending', ?, ?, ?)`,
+      [iso(now), iso(now), iso(now)],
     );
     await repo.save({
       ...original,
