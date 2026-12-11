@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
-import { asInstant } from '@memoflow/time';
+import { decodeIsoInstant, encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
 import type {
   ApplyRoutineInteractionInput,
   EnsureRoutineOccurrenceInput,
@@ -72,9 +72,11 @@ function assertEnum<T extends string>(value: string, allowed: readonly T[], fiel
 }
 
 function parseInstant(value: string, field: string) {
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) throw new TypeError(`Invalid ${field}: ${value}`);
-  return asInstant(parsed);
+  try {
+    return decodeIsoInstant(value);
+  } catch {
+    throw new TypeError(`Invalid ${field}: ${value}`);
+  }
 }
 
 function mapOccurrence(row: RoutineOccurrenceRow): RoutineOccurrenceFact {
@@ -136,7 +138,7 @@ function assertInteractionReplayMatches(
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
     ((input.action === 'Completed' || input.action === 'Skipped') &&
-      (Date.parse(row.acted_at) !== Number(input.actedAt) ||
+      (decodeIsoInstant(row.acted_at) !== Number(input.actedAt) ||
         row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
         !isDeepStrictEqual(
           row.metadata_json == null ? null : JSON.parse(row.metadata_json),
@@ -203,16 +205,17 @@ async function resolveOnDb(
       return raced;
     throw new Error(`Routine occurrence '${input.occurrenceKey}' resolution conflict`);
   }
+  const resolvedIso = encodeIsoInstant(input.resolvedAt);
   await db.execute(
     `UPDATE routine_occurrences
         SET resolution_state = ?, resolved_at = ?, resolution_kind = ?, resolution_reason = ?, updated_at = ?
       WHERE id = ? AND identity_id = ? AND routine_id = ? AND resolution_state = 'Open'`,
     [
       input.state,
-      new Date(Number(input.resolvedAt)).toISOString(),
+      resolvedIso,
       input.resolutionKind,
       input.reason?.trim() || null,
-      new Date(Number(input.resolvedAt)).toISOString(),
+      resolvedIso,
       current.id,
       input.identityId,
       input.routineId,
@@ -295,16 +298,8 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         return fact;
       }
 
-      const dueAt = new Date(Number(input.becameDueAt));
-      const scheduledFor = input.scheduledFor == null ? null : new Date(Number(input.scheduledFor));
-      if (
-        !Number.isFinite(dueAt.getTime()) ||
-        (scheduledFor != null && !Number.isFinite(scheduledFor.getTime()))
-      ) {
-        throw new TypeError('Routine occurrence instants must be valid');
-      }
       const id = `RoutineOccurrence_${randomUUID()}`;
-      const timestamp = dueAt.toISOString();
+      const timestamp = encodeIsoInstant(input.becameDueAt);
       await tx.execute(
         `INSERT INTO routine_occurrences (
            id, identity_id, routine_id, source, occurrence_key, scheduled_for,
@@ -320,7 +315,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           routineId,
           ROUTINE_OCCURRENCE_SOURCE,
           occurrenceKey,
-          scheduledFor?.toISOString() ?? null,
+          encodeNullableIsoInstant(input.scheduledFor),
           input.sourceRevision == null ? null : String(input.sourceRevision),
           buildIdempotencyKeyString({
             identityId,
@@ -467,7 +462,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
             'Routine local interaction requires trusted persisted occurrence context',
           );
         }
-        if (new Date(context.became_due_at).getTime() !== input.metadata.dueAt) {
+        if (decodeIsoInstant(context.became_due_at) !== input.metadata.dueAt) {
           throw new Error('Routine local interaction context does not match persisted occurrence');
         }
       }
@@ -502,7 +497,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
             WHERE identity_id = ? AND routine_id = ? LIMIT 1`,
           [input.identityId, input.routineId],
         );
-        const timestamp = new Date(Number(input.actedAt)).toISOString();
+        const timestamp = encodeIsoInstant(input.actedAt);
         if (existingOverride) {
           const { count } = await tx.get<{ count: number }>(
             `SELECT COUNT(*) AS count FROM routine_temporary_overrides WHERE identity_id = ? AND routine_id = ?`,
@@ -539,6 +534,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
       }
 
       const id = derivePrefixedId('RoutineInteraction', [input.identityId, idempotencyKey]);
+      const actedAtIso = encodeIsoInstant(input.actedAt);
       await tx.execute(
         `INSERT INTO routine_interactions (
            id, idempotency_key, identity_id, routine_id, occurrence_key, action,
@@ -551,11 +547,11 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           input.routineId,
           input.occurrenceKey,
           input.action,
-          new Date(Number(input.actedAt)).toISOString(),
+          actedAtIso,
           responseLatencyMs,
           snoozeDurationMs,
           input.metadata == null ? null : JSON.stringify(input.metadata),
-          new Date(Number(input.actedAt)).toISOString(),
+          actedAtIso,
         ],
       );
       const interaction = await tx.getOptional<RoutineInteractionRow>(

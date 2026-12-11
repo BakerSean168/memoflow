@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LeaseFencingException } from '@memoflow/reliable-messaging-contracts';
 import { createRecurrenceEngine } from '@memoflow/time';
 import {
+  computeRoutineScheduleRevision,
   createElapsedTrigger,
   createSnoozeOverride,
   type DurableElapsedOccurrenceSnapshot,
@@ -113,14 +114,15 @@ describe('createRoutineWallClockExecutionSource (ROUTINE-3401)', () => {
   it('executes a scheduler-owned Elapsed occurrence and emits canonical notification truth', async () => {
     const activatedAt = Date.parse('2026-08-25T15:00:00.000Z');
     const dueAt = activatedAt + 50 * 60_000;
-    const occurrenceKey =
-      'routine:' + FIXTURE_F.routineId + ':elapsed:activation-' + activatedAt + ':1';
+    const trigger = createElapsedTrigger({
+      durationMs: 50 * 60_000,
+      anchor: 'last-satisfied',
+    });
+    const revision = encodeURIComponent(computeRoutineScheduleRevision({ trigger, activatedAt }));
+    const occurrenceKey = `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:activation-${activatedAt}:1`;
     const deps = createDeployment({
       snapshot: buildFixtureFRoutine({
-        trigger: createElapsedTrigger({
-          durationMs: 50 * 60_000,
-          anchor: 'last-satisfied',
-        }),
+        trigger,
         activatedAt: new Date(activatedAt),
       }),
       now: dueAt + 1,

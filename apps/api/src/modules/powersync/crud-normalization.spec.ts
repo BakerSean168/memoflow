@@ -585,3 +585,45 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     ).rejects.toMatchObject({ code: 'P2024' });
   });
 });
+
+describe('semantic time upload normalization (#1332)', () => {
+  it('canonicalizes explicit-offset instant fields to UTC ISO strings', () => {
+    expect(
+      normalizeCrudData('routine_occurrences', {
+        became_due_at: '2026-12-11T11:37:09.452+08:00',
+        resolved_at: null,
+      }),
+    ).toEqual({
+      becameDueAt: '2026-12-11T03:37:09.452Z',
+      resolvedAt: null,
+    });
+  });
+
+  it('rejects timezone-less strings and bare Ymd values for instant fields', () => {
+    expect(() =>
+      normalizeCrudData('routine_occurrences', {
+        became_due_at: '2026-12-11T03:37:09.452000',
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      normalizeCrudData('routine_occurrences', {
+        became_due_at: '2026-12-11',
+      }),
+    ).toThrow(TypeError);
+  });
+
+  it('preserves valid Ymd fields and rejects invalid Ymd or ISO instant strings for Ymd fields', () => {
+    expect(
+      normalizeCrudData('task_occurrences', {
+        schedule_date: '2026-12-11',
+      }),
+    ).toEqual({
+      scheduleDate: '2026-12-11',
+    });
+    expect(() =>
+      normalizeCrudData('task_occurrences', {
+        schedule_date: '2026-12-11T00:00:00.000Z',
+      }),
+    ).toThrow(TypeError);
+  });
+});

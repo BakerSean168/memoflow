@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { decodeIsoInstant, decodeNullableIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { RoutineProfileStore } from '../../domain/ports';
@@ -524,6 +525,7 @@ async function insertMembership(
 }
 
 function mapDefinition(row: RoutineDefinitionPowerSyncRecord): RoutineDefinition {
+  const activatedAt = decodeNullableIsoInstant(row.activated_at);
   return RoutineDefinition.load({
     id: row.id,
     identityId: row.identity_id,
@@ -531,10 +533,10 @@ function mapDefinition(row: RoutineDefinitionPowerSyncRecord): RoutineDefinition
     description: row.description,
     enabled: row.enabled === 1,
     trigger: deserializeRoutineTrigger(row.trigger_json),
-    activatedAt: row.activated_at == null ? null : new Date(row.activated_at),
+    activatedAt: activatedAt == null ? null : new Date(activatedAt),
     version: Number(row.version),
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
+    updatedAt: new Date(decodeIsoInstant(row.updated_at)),
   });
 }
 
@@ -546,8 +548,8 @@ function mapProfile(row: RoutineProfilePowerSyncRecord): RoutineProfile {
     description: row.description,
     enabled: row.enabled === 1,
     version: Number(row.version),
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
+    updatedAt: new Date(decodeIsoInstant(row.updated_at)),
   });
 }
 
@@ -558,8 +560,8 @@ function mapMembership(row: ProfileMembershipPowerSyncRecord): ProfileMembership
     routineId: row.routine_id,
     enabled: row.enabled === 1,
     version: Number(row.version),
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
+    updatedAt: new Date(decodeIsoInstant(row.updated_at)),
   });
 }
 

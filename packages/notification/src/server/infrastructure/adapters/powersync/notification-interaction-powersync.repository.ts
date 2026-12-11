@@ -1,4 +1,5 @@
 import { derivePrefixedId } from '@memoflow/utils/shared';
+import { decodeIsoInstant, encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { NotificationInteractionDTO } from '@memoflow/notification-contracts';
 import type {
@@ -28,7 +29,7 @@ function toDTO(row: InteractionRow): NotificationInteractionDTO {
     notificationId: row.notification_id as NotificationInteractionDTO['notificationId'],
     actionKey: row.action_key,
     actionKind: row.action_kind as NotificationInteractionDTO['actionKind'],
-    occurredAt: new Date(row.occurred_at).getTime(),
+    occurredAt: decodeIsoInstant(row.occurred_at),
     commandReceiptId: row.command_receipt_id,
     outcome: row.outcome as NotificationInteractionDTO['outcome'],
     correlationId: row.correlation_id,
@@ -71,7 +72,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
              WHERE id = ? AND identity_id = ? AND notification_id = ? AND outcome != 'accepted'`,
             [
               'accepted',
-              new Date(input.occurredAt).toISOString(),
+              encodeIsoInstant(input.occurredAt),
               input.commandReceiptId ?? null,
               existing.id,
               input.identityId,
@@ -103,7 +104,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
           input.notificationId,
           input.actionKey,
           input.actionKind,
-          new Date(input.occurredAt).toISOString(),
+          encodeIsoInstant(input.occurredAt),
           input.commandReceiptId ?? null,
           input.outcome,
           input.correlationId ?? null,
@@ -134,7 +135,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
     notificationId: string,
   ): Promise<NotificationInteractionDTO[]> {
     const rows = await this.db.getAll<InteractionRow>(
-      `SELECT * FROM ${this.table} WHERE identity_id = ? AND notification_id = ? ORDER BY occurred_at ASC`,
+      `SELECT * FROM ${this.table} WHERE identity_id = ? AND notification_id = ? ORDER BY ${sqliteIsoInstantMsExpr('occurred_at')} ASC`,
       [identityId, notificationId],
     );
     return rows.map(toDTO);
@@ -153,7 +154,7 @@ export class NotificationInteractionPowerSyncRepository implements INotification
       const rows = await this.db.getAll<InteractionRow>(
         `SELECT * FROM ${this.table}
          WHERE identity_id = ? AND notification_id IN (${placeholders})
-         ORDER BY occurred_at ASC`,
+         ORDER BY ${sqliteIsoInstantMsExpr('occurred_at')} ASC`,
         [identityId, ...batch],
       );
       interactions.push(...rows.map(toDTO));

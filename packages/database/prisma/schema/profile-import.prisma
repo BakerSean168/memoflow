@@ -7,10 +7,10 @@ model ProfileImportOperation {
   effectiveDigest String @map("effective_digest")
   status String
   planJson String @map("plan_json")
-  schedulingReconciledAt DateTime? @map("scheduling_reconciled_at")
+  schedulingReconciledAt DateTime? @map("scheduling_reconciled_at") @db.Timestamptz(3)
   resultJson String? @map("result_json")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
   archive ProfileImportArchive?
 
@@ -36,8 +36,8 @@ model ProfileImportArchive {
   archiveState      String   @map("archive_state")
   computedManifest  String?  @map("computed_manifest")
   parsedContent     String?  @map("parsed_content")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account           Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
   operation         ProfileImportOperation? @relation(fields: [operationId], references: [id], onDelete: Cascade)
   chunks            ProfileImportArchiveChunk[]
@@ -52,7 +52,7 @@ model ProfileImportArchiveChunk {
   index     Int
   digest    String
   bytes     Bytes
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   archive   ProfileImportArchive @relation(fields: [archiveId], references: [id], onDelete: Cascade)
 
   @@id([archiveId, index])

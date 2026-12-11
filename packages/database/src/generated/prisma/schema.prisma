@@ -26,12 +26,12 @@ model Account {
   status            String               @default("Active") // AccountStatus: Active | Closed
   // profile
   profile           Json
-  createdAt         DateTime             @default(now()) @map("created_at")
-  updatedAt         DateTime             @updatedAt @map("updated_at")
-  closedAt          DateTime?            @map("closed_at")
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  closedAt          DateTime?            @map("closed_at") @db.Timestamptz(3)
   // Cloud avatar reference: the blob lives in AccountAvatar; this is the
   // server-authoritative last-write-wins timestamp used by other devices.
-  avatarUpdatedAt   DateTime?            @map("avatar_updated_at")
+  avatarUpdatedAt   DateTime?            @map("avatar_updated_at") @db.Timestamptz(3)
 
   // 关联关系
   cloudUser CloudAuthUser  @relation(fields: [id], references: [id], onDelete: Cascade)
@@ -42,6 +42,7 @@ model Account {
   externalAgentAuditEvents      ExternalAgentAuditEvent[]
   goals                         Goal[]
   profileImportOperations       ProfileImportOperation[]
+  profileImportSyncReceipts     ProfileImportSyncReceipt[]
   profileImportArchives         ProfileImportArchive[]
   labels                        Label[]
   goalLabels                    GoalLabel[]
@@ -83,11 +84,19 @@ model Account {
   taskPlanHistory                        TaskPlanHistory[]                       @relation("AccountTaskPlanHistory")
   routineOccurrences                     RoutineOccurrence[]                     @relation("AccountRoutineOccurrences")
   routineInteractions                    RoutineInteraction[]
+  notificationSyncEvents                 NotificationSyncEvent[]
+  notificationDesktopCutover             NotificationDesktopCutover?
+  taskReminderConsumptions               TaskReminderConsumption[]
+  goalReminderConsumptions               GoalReminderConsumption[]
   notificationInteractions               NotificationInteraction[]               @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes           NotificationDispatchOutbox[]            @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings                KnowledgeRemoteBinding[]
   knowledgeRepositoryInstallationIntents KnowledgeRepositoryInstallationIntent[]
   knowledgeWriteRequests                 KnowledgeWriteRequest[]
+
+  profileImportOwnerPresence ProfileImportOwnerPresence[]
+
+  profileImportAccountRevision ProfileImportAccountRevision?
 
   @@map("accounts")
 }
@@ -102,11 +111,37 @@ model AccountAvatar {
   accountId    String   @id @map("account_id")
   contentBytes Bytes    @map("content_bytes")
   byteSize     Int      @map("byte_size")
-  updatedAt    DateTime @map("updated_at")
+  updatedAt    DateTime @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@map("account_avatars")
+}
+
+/// Internal per-owner counter; PowerSync publishes only the coverage and presence bit.
+model ProfileImportOwnerPresence {
+  id              String  @id
+  identityId      String  @map("identity_id")
+  owner           String
+  coverageVersion Int?    @map("coverage_version")
+  factCount       BigInt  @default(0) @map("fact_count")
+  present         Boolean @default(false)
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, owner])
+  @@map("profile_import_owner_presence")
+}
+
+/// Server-authored opaque business generation; null coverage is not usable.
+model ProfileImportAccountRevision {
+  id              String @id
+  revision        BigInt @default(0)
+  coverageVersion Int?   @map("coverage_version")
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("profile_import_account_revisions")
 }
 
 // ==========================================
@@ -120,9 +155,9 @@ model AiConversation {
   name       String
   status     String // ACTIVE, ARCHIVED
   version    Int       @default(1)
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account      Account                     @relation(fields: [identityId], references: [id], onDelete: Cascade)
   agentBinding AiAgentConversationBinding?
@@ -142,9 +177,9 @@ model AiGoalSurfaceLease {
   runId      String   @map("run_id")
   ownerToken String?  @map("owner_token")
   fence      Int      @default(1)
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -166,8 +201,8 @@ model AiConversationAttention {
   state          String   @default("normal")
   revision       Int      @default(1)
   seenRevision   Int      @default(0) @map("seen_revision")
-  runStartedAt   DateTime @default(now()) @map("run_started_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  runStartedAt   DateTime @default(now()) @map("run_started_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -193,8 +228,8 @@ model AiExecutionRecord {
   estimatedCostUsd     Float?   @map("estimated_cost_usd")
   tokenUsage           String?  @map("token_usage")
   latencyMs            Int?     @map("latency_ms")
-  createdAt            DateTime @default(now()) @map("created_at")
-  completedAt          DateTime @default(now()) @map("completed_at")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt          DateTime @default(now()) @map("completed_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -212,7 +247,7 @@ model AiPermissionSetting {
   identityId String   @map("identity_id")
   revision   Int      @default(1)
   recordJson String   @map("record_json") @db.Text
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@index([identityId])
@@ -224,7 +259,7 @@ model AiPermissionRule {
   identityId String   @map("identity_id")
   agentId    String?  @map("agent_id")
   recordJson String   @map("record_json") @db.Text
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@index([identityId, agentId])
@@ -234,7 +269,7 @@ model AiPermissionRule {
 model AiPermissionAudit {
   id         String   @id
   identityId String   @map("identity_id")
-  occurredAt DateTime @map("occurred_at")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
   recordJson String   @map("record_json") @db.Text
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -255,9 +290,9 @@ model AiProviderConfig {
   isDefault            Boolean   @default(false) @map("is_default")
   priority             Int       @default(100) // 优先级
   version              Int       @default(1)
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
-  deletedAt            DateTime? @map("deleted_at")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account       Account                  @relation(fields: [identityId], references: [id], onDelete: Cascade)
   agentBindings AiAgentInstanceBinding[]
@@ -273,7 +308,7 @@ model AiProviderConfig {
 
 /**
  * An Agent's identity/configuration is independent from model-service credential onboarding.
- * Web only persists Mastra; Desktop uses localOnly PowerSync for the same domain contract.
+ * Web persists product-owned Agent rows; Desktop uses localOnly PowerSync for the same domain contract.
  */
 model AiAgentInstance {
   id                 String                       @id @default(uuid())
@@ -286,8 +321,8 @@ model AiAgentInstance {
   nativeConfig       Json?                        @map("native_config")
   legacyConnectionId String?                      @map("legacy_connection_id")
   revision           Int                          @default(1)
-  createdAt          DateTime                     @default(now()) @map("created_at")
-  updatedAt          DateTime                     @updatedAt @map("updated_at")
+  createdAt          DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
   account            Account                      @relation(fields: [identityId], references: [id], onDelete: Cascade)
   bindings           AiAgentInstanceBinding[]
   conversations      AiAgentConversationBinding[]
@@ -342,10 +377,10 @@ model AiProviderOnboardingSession {
   discoveryStatus  String    @map("discovery_status")
   modelsJson       String    @default("[]") @map("models_json")
   verifiedModelIds String    @default("[]") @map("verified_model_ids")
-  expiresAt        DateTime  @map("expires_at")
-  consumedAt       DateTime? @map("consumed_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt       DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -363,10 +398,10 @@ model AiProviderSecret {
   id             String    @id // opaque credential ref
   identityId     String    @map("identity_id")
   encryptedValue String    @map("encrypted_value")
-  expiresAt      DateTime? @map("expires_at")
-  revokedAt      DateTime? @map("revoked_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -394,11 +429,11 @@ model AiKnowledgeIndexEntry {
   chunks              Json?
   metadata            Json                       @default("{}")
   error               String?                    @db.Text
-  indexedAt           DateTime                   @map("indexed_at")
-  lastRequestedAt     DateTime?                  @map("last_requested_at")
-  createdAt           DateTime                   @default(now()) @map("created_at")
-  updatedAt           DateTime                   @updatedAt @map("updated_at")
-  deletedAt           DateTime?                  @map("deleted_at")
+  indexedAt           DateTime                   @map("indexed_at") @db.Timestamptz(3)
+  lastRequestedAt     DateTime?                  @map("last_requested_at") @db.Timestamptz(3)
+  createdAt           DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime?                  @map("deleted_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -418,7 +453,7 @@ model AiAgentRegistryMigration {
   @@map("ai_agent_registry_migrations")
 }
 
-/// External lifecycle metadata. Mastra snapshots remain the workflow state authority.
+/// External lifecycle metadata. BYOA owns the workflow state authority.
 model AiAssistedWorkflow {
   id            String   @id
   identityId    String   @map("identity_id")
@@ -433,8 +468,8 @@ model AiAssistedWorkflow {
   pendingJson   String?  @map("pending_json") @db.Text
   stepKey       String?  @map("step_key")
   stepsJson     String   @default("[]") @map("steps_json") @db.Text
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account       Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@unique([identityId, connectionId, requestKey])
@@ -451,9 +486,9 @@ model CloudAuthUser {
   email         String    @unique
   emailVerified Boolean   @default(false) @map("email_verified")
   image         String?
-  disabledAt    DateTime? @map("disabled_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions                 CloudAuthSession[]
   providerAccounts         CloudAuthProviderAccount[]
@@ -475,11 +510,11 @@ model CloudAuthSession {
   id                 String              @id @default(uuid())
   userId             String              @map("user_id")
   token              String              @unique
-  expiresAt          DateTime            @map("expires_at")
+  expiresAt          DateTime            @map("expires_at") @db.Timestamptz(3)
   ipAddress          String?             @map("ip_address")
   userAgent          String?             @map("user_agent")
-  createdAt          DateTime            @default(now()) @map("created_at")
-  updatedAt          DateTime            @updatedAt @map("updated_at")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user CloudAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -496,12 +531,12 @@ model CloudAuthProviderAccount {
   accessToken           String?   @map("access_token")
   refreshToken          String?   @map("refresh_token")
   idToken               String?   @map("id_token")
-  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
-  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
   scope                 String?
   password              String?
-  createdAt             DateTime  @default(now()) @map("created_at")
-  updatedAt             DateTime  @updatedAt @map("updated_at")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user CloudAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -514,9 +549,9 @@ model CloudAuthVerification {
   id         String   @id @default(uuid())
   identifier String
   value      String
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identifier])
   @@map("cloud_auth_verifications")
@@ -527,9 +562,9 @@ model CloudAuthDeviceCode {
   deviceCode      String    @unique @map("device_code")
   userCode        String    @unique @map("user_code")
   userId          String?   @map("user_id")
-  expiresAt       DateTime  @map("expires_at")
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
   status          String
-  lastPolledAt    DateTime? @map("last_polled_at")
+  lastPolledAt    DateTime? @map("last_polled_at") @db.Timestamptz(3)
   pollingInterval Int?      @map("polling_interval")
   clientId        String?   @map("client_id")
   scope           String?
@@ -550,11 +585,11 @@ model ExternalAgentPat {
   tokenDigest String    @unique @map("token_digest")
   audience    String
   scopes      String[]
-  expiresAt   DateTime  @map("expires_at")
-  revokedAt   DateTime? @map("revoked_at")
-  lastUsedAt  DateTime? @map("last_used_at")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  rateWindow  DateTime  @default(now()) @map("rate_window")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  rateWindow  DateTime  @default(now()) @map("rate_window") @db.Timestamptz(3)
   rateCount   Int       @default(0) @map("rate_count")
 
   user CloudAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -569,11 +604,11 @@ model ExternalAgentConnection {
   userId     String        @map("user_id")
   clientId   String        @map("client_id")
   resource   String
-  createdAt  DateTime      @default(now()) @map("created_at")
-  expiresAt  DateTime      @map("expires_at")
-  lastUsedAt DateTime?     @map("last_used_at")
-  revokedAt  DateTime?     @map("revoked_at")
-  rateWindow DateTime      @default(now()) @map("rate_window")
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime      @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt DateTime?     @map("last_used_at") @db.Timestamptz(3)
+  revokedAt  DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  rateWindow DateTime      @default(now()) @map("rate_window") @db.Timestamptz(3)
   rateCount  Int           @default(0) @map("rate_count")
   user       CloudAuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -597,14 +632,14 @@ model Goal {
   startDate      String?   @map("start_date")
   targetKind     String?   @map("target_kind")
   targetEndDate  String?   @map("target_end_date")
-  completedAt    DateTime? @map("completed_at")
-  archivedAt     DateTime? @map("archived_at")
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
   sortOrder      Int       @default(0) @map("sort_order")
   reminderConfig String?   @map("reminder_config")
   version        Int       @default(1)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account                  Account                   @relation(fields: [identityId], references: [id], onDelete: Cascade)
   keyResults               KeyResult[]               @relation("GoalKeyResults")
@@ -618,6 +653,21 @@ model Goal {
   @@index([targetEndDate])
   @@index([deletedAt])
   @@map("goals")
+}
+
+model GoalReminderConsumption {
+  id               String @id
+  identityId       String @map("identity_id")
+  goalId           String @map("goal_id")
+  scheduleRevision String @map("schedule_revision")
+  dueAt            BigInt @map("due_at")
+  triggerType      String @map("trigger_type")
+  triggerValue     Float  @map("trigger_value")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, goalId])
+  @@map("goal_reminder_consumptions")
 }
 
 model KeyResult {
@@ -636,8 +686,8 @@ model KeyResult {
   unit              String?
   weight            Int      @default(1)
   order             Int      @default(0)
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   goal                     Goal                      @relation("GoalKeyResults", fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
   linkedTaskPlans          TaskPlan[]                @relation("KeyResultTaskPlans")
@@ -661,9 +711,9 @@ model GoalRecord {
   authorship  String   @default("Manual")
   sourceType  String?  @map("source_type")
   sourceId    String?  @map("source_id")
-  recordedAt  DateTime @map("recorded_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  recordedAt  DateTime @map("recorded_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   keyResult KeyResult @relation(fields: [keyResultId, identityId], references: [id, identityId], onDelete: Cascade)
 
@@ -682,9 +732,9 @@ model GoalReview {
   challenges    String?
   adjustments   String?
   systemContext String   @map("system_context")
-  reviewedAt    DateTime @map("reviewed_at")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  reviewedAt    DateTime @map("reviewed_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   goal Goal @relation(fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
 
@@ -701,11 +751,11 @@ model KeyResultWeightSnapshot {
   oldWeight    Int      @map("old_weight")
   newWeight    Int      @map("new_weight")
   weightDelta  Int      @map("weight_delta")
-  snapshotTime DateTime @map("snapshot_time")
+  snapshotTime DateTime @map("snapshot_time") @db.Timestamptz(3)
   trigger      String
   reason       String?
   operatorId   String   @map("operator_id")
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   goal      Goal      @relation(fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
   keyResult KeyResult @relation(fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Cascade)
@@ -730,9 +780,9 @@ model Habit {
   frequency   String    @default("daily") /// daily | weekly
   goalId      String?   @map("goal_id") /// 关联目标（贡献策略使用）
   status      String    @default("Active") /// Active | Archived
-  startDate   DateTime? @map("start_date")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  startDate   DateTime? @map("start_date") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -746,10 +796,10 @@ model Habit {
 model HabitOccurrence {
   id             String   @id
   habitId        String   @map("habit_id")
-  occurrenceDate DateTime @map("occurrence_date") /// 本地日 00:00
+  occurrenceDate DateTime @map("occurrence_date") @db.Timestamptz(3) /// 本地日 00:00
   status         String   @default("Pending") /// Pending | Completed | Skipped
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   habit    Habit          @relation(fields: [habitId], references: [id], onDelete: Cascade)
   checkIns HabitCheckIn[]
@@ -762,9 +812,9 @@ model HabitOccurrence {
 model HabitCheckIn {
   id           String   @id
   occurrenceId String   @map("occurrence_id")
-  checkedAt    DateTime @map("checked_at")
+  checkedAt    DateTime @map("checked_at") @db.Timestamptz(3)
   note         String?
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   occurrence HabitOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
 
@@ -777,8 +827,8 @@ model HabitStreakProjection {
   habitId         String    @unique @map("habit_id")
   currentStreak   Int       @map("current_streak")
   longestStreak   Int       @map("longest_streak")
-  lastCheckInDate DateTime? @map("last_check_in_date")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  lastCheckInDate DateTime? @map("last_check_in_date") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
@@ -796,8 +846,8 @@ model Label {
   name           String
   normalizedName String   @map("normalized_name")
   color          String?
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account   Account     @relation(fields: [identityId], references: [id], onDelete: Cascade)
   goalLinks GoalLabel[]
@@ -861,14 +911,15 @@ model Notification {
   navigationIntent  String?   @map("navigation_intent")
   correlationId     String?   @map("correlation_id")
   causationId       String?   @map("causation_id")
-  readAt            DateTime? @map("read_at")
-  expiresAt         DateTime? @map("expires_at")
+  readAt            DateTime? @map("read_at") @db.Timestamptz(3)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(3)
   version           Int       @default(1)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  deletedAt         DateTime? @map("deleted_at")
-  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
   isRead            Boolean   @default(false) @map("is_read")
+  desktopHistoric   Boolean   @default(false) @map("desktop_historic")
 
   interactions      NotificationInteraction[]
   dispatchOutboxes  NotificationDispatchOutbox[]
@@ -888,7 +939,7 @@ model NotificationInteraction {
   notificationId   String   @map("notification_id")
   actionKey        String   @map("action_key")
   actionKind       String   @map("action_kind")
-  occurredAt       DateTime @map("occurred_at")
+  occurredAt       DateTime @map("occurred_at") @db.Timestamptz(3)
   commandReceiptId String?  @map("command_receipt_id")
   outcome          String
   correlationId    String?  @map("correlation_id")
@@ -910,9 +961,9 @@ model NotificationDeliveryDecisionRecord {
   outcome          String
   reason           String
   preferenceSource String?   @map("preference_source")
-  retryAt          DateTime? @map("retry_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  retryAt          DateTime? @map("retry_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
 
@@ -928,9 +979,9 @@ model NotificationPreference {
   workflowOverrides String    @default("{}") @map("workflow_overrides")
   quietHours        String?   @map("quiet_hours")
   version           Int       @default(1)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  deletedAt         DateTime? @map("deleted_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   @@index([identityId])
   @@map("notification_preferences")
@@ -951,18 +1002,18 @@ model NotificationDispatchOutbox {
   ownerToken          String?   @map("owner_token")
   claimId             String?   @map("claim_id")
   fencingToken        Int       @default(0) @map("fencing_token")
-  leaseExpiresAt      DateTime? @map("lease_expires_at")
-  lastHeartbeatAt     DateTime? @map("last_heartbeat_at")
+  leaseExpiresAt      DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt     DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
   heartbeatIntervalMs Int?      @map("heartbeat_interval_ms")
   lastError           String?   @map("last_error")
-  nextRetryAt         DateTime? @map("next_retry_at")
-  deadLetterAt        DateTime? @map("dead_letter_at")
+  nextRetryAt         DateTime? @map("next_retry_at") @db.Timestamptz(3)
+  deadLetterAt        DateTime? @map("dead_letter_at") @db.Timestamptz(3)
   correlationId       String?   @map("correlation_id")
   causationId         String?   @map("causation_id")
   attemptsHistoryJson String?   @map("attempts_history_json")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  finishedAt          DateTime? @map("finished_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt          DateTime? @map("finished_at") @db.Timestamptz(3)
 
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   account      Account      @relation("AccountNotificationDispatchOutboxes", fields: [identityId], references: [id])
@@ -973,14 +1024,54 @@ model NotificationDispatchOutbox {
   @@map("notification_dispatch_outbox")
 }
 
+/// Immutable logical requests and cancellation facts, not worker state.
+/// A cancellation may arrive before the request; do not FK the two events.
+model NotificationSyncEvent {
+  id             String   @id
+  identityId     String   @map("identity_id")
+  requestId      String   @map("request_id")
+  kind           String
+  eventJson      String   @map("event_json")
+  createdAt      DateTime @map("created_at") @db.Timestamptz(3)
+  streamPosition Int      @default(autoincrement()) @map("stream_position")
+  legacyFactKey  String?  @map("legacy_fact_key")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, requestId, kind])
+  @@unique([identityId, legacyFactKey, kind])
+  @@map("notification_sync_events")
+}
+
+/// Owner-controlled desktop routing boundary. Absent means legacy routing.
+/// Never change the boundary to infer delivery from timestamps.
+model NotificationDesktopCutover {
+  id                          String    @id
+  protocolVersion             Int       @map("protocol_version")
+  watermark                   Int
+  taskReminderCutoverAt       DateTime? @map("task_reminder_cutover_at") @db.Timestamptz(3)
+  taskReminderResumeWatermark Int?      @map("task_reminder_resume_watermark")
+  taskReminderRollbackAt      DateTime? @map("task_reminder_rollback_at") @db.Timestamptz(3)
+  taskRemindersLocal          Boolean   @default(false) @map("task_reminders_local")
+  goalReminderCutoverAt       DateTime? @map("goal_reminder_cutover_at") @db.Timestamptz(3)
+  goalReminderResumeWatermark Int?      @map("goal_reminder_resume_watermark")
+  goalReminderRollbackAt      DateTime? @map("goal_reminder_rollback_at") @db.Timestamptz(3)
+  goalRemindersLocal          Boolean   @default(false) @map("goal_reminders_local")
+  mode                        String
+
+  account Account @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("notification_desktop_cutovers")
+}
+
 // Generated from auth@1.7.6 and testing/oauth-schema.config.ts.
 // MemoFlow adds database UUID defaults and connection lookup/consent indexes.
 model Jwks {
   id         String    @id @default(uuid())
   publicKey  String
   privateKey String
-  createdAt  DateTime
-  expiresAt  DateTime?
+  createdAt  DateTime  @db.Timestamptz(3)
+  expiresAt  DateTime? @db.Timestamptz(3)
   alg        String?
   crv        String?
 
@@ -1000,8 +1091,8 @@ model OauthClient {
   clientCredentialsScopes          String[]              @default([])
   userId                           String?
   cloudauthuser                    CloudAuthUser?        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt                        DateTime?
-  updatedAt                        DateTime?
+  createdAt                        DateTime?             @db.Timestamptz(3)
+  updatedAt                        DateTime?             @db.Timestamptz(3)
   name                             String?
   uri                              String?
   icon                             String?
@@ -1047,8 +1138,8 @@ model OauthResource {
   customClaims                  Json?
   dpopBoundAccessTokensRequired Boolean?              @default(false)
   disabled                      Boolean?              @default(false)
-  createdAt                     DateTime?
-  updatedAt                     DateTime?
+  createdAt                     DateTime?             @db.Timestamptz(3)
+  updatedAt                     DateTime?             @db.Timestamptz(3)
   policyVersion                 Int?                  @default(1)
   metadata                      Json?
   oauthclientresources          OauthClientResource[]
@@ -1064,7 +1155,7 @@ model OauthClientResource {
   resourceId    String
   oauthresource OauthResource @relation(fields: [resourceId], references: [identifier], onDelete: Cascade)
   metadata      Json?
-  createdAt     DateTime?
+  createdAt     DateTime?     @db.Timestamptz(3)
 
   @@unique([clientId, resourceId], map: "oauthClientResource_clientId_resourceId_uidx")
   @@index([clientId])
@@ -1085,13 +1176,13 @@ model OauthRefreshToken {
   authorizationCodeId     String?
   resources               String[]
   requestedUserInfoClaims String[]
-  expiresAt               DateTime
-  createdAt               DateTime
-  revoked                 DateTime?
-  rotatedAt               DateTime?
+  expiresAt               DateTime           @db.Timestamptz(3)
+  createdAt               DateTime           @db.Timestamptz(3)
+  revoked                 DateTime?          @db.Timestamptz(3)
+  rotatedAt               DateTime?          @db.Timestamptz(3)
   rotationReplayResponse  String?
-  rotationReplayExpiresAt DateTime?
-  authTime                DateTime?
+  rotationReplayExpiresAt DateTime?          @db.Timestamptz(3)
+  authTime                DateTime?          @db.Timestamptz(3)
   confirmation            Json?
   scopes                  String[]
   oauthaccesstokens       OauthAccessToken[]
@@ -1120,9 +1211,9 @@ model OauthAccessToken {
   requestedUserInfoClaims String[]
   refreshId               String?
   oauthrefreshtoken       OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
-  expiresAt               DateTime
-  createdAt               DateTime
-  revoked                 DateTime?
+  expiresAt               DateTime           @db.Timestamptz(3)
+  createdAt               DateTime           @db.Timestamptz(3)
+  revoked                 DateTime?          @db.Timestamptz(3)
   confirmation            Json?
   scopes                  String[]
 
@@ -1145,8 +1236,8 @@ model OauthConsent {
   resources               String[]
   requestedUserInfoClaims String[]
   scopes                  String[]
-  createdAt               DateTime
-  updatedAt               DateTime
+  createdAt               DateTime       @db.Timestamptz(3)
+  updatedAt               DateTime       @db.Timestamptz(3)
 
   @@unique([userId, clientId, referenceId])
   @@index([clientId])
@@ -1156,7 +1247,7 @@ model OauthConsent {
 
 model OauthClientAssertion {
   id        String   @id @default(uuid())
-  expiresAt DateTime
+  expiresAt DateTime @db.Timestamptz(3)
 
   @@map("oauthClientAssertion")
 }
@@ -1170,10 +1261,10 @@ model ProfileImportOperation {
   effectiveDigest        String                @map("effective_digest")
   status                 String
   planJson               String                @map("plan_json")
-  schedulingReconciledAt DateTime?             @map("scheduling_reconciled_at")
+  schedulingReconciledAt DateTime?             @map("scheduling_reconciled_at") @db.Timestamptz(3)
   resultJson             String?               @map("result_json")
-  createdAt              DateTime              @default(now()) @map("created_at")
-  updatedAt              DateTime              @updatedAt @map("updated_at")
+  createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   account                Account               @relation(fields: [identityId], references: [id], onDelete: Cascade)
   archive                ProfileImportArchive?
 
@@ -1199,8 +1290,8 @@ model ProfileImportArchive {
   archiveState      String                      @map("archive_state")
   computedManifest  String?                     @map("computed_manifest")
   parsedContent     String?                     @map("parsed_content")
-  createdAt         DateTime                    @default(now()) @map("created_at")
-  updatedAt         DateTime                    @updatedAt @map("updated_at")
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
   account           Account                     @relation(fields: [identityId], references: [id], onDelete: Cascade)
   operation         ProfileImportOperation?     @relation(fields: [operationId], references: [id], onDelete: Cascade)
   chunks            ProfileImportArchiveChunk[]
@@ -1215,11 +1306,29 @@ model ProfileImportArchiveChunk {
   index     Int
   digest    String
   bytes     Bytes
-  createdAt DateTime             @default(now()) @map("created_at")
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   archive   ProfileImportArchive @relation(fields: [archiveId], references: [id], onDelete: Cascade)
 
   @@id([archiveId, index])
   @@map("profile_import_archive_chunks")
+}
+
+/// Server-authored sync acceptance. Reads through the same replication stream
+/// as the business rows; an HTTP response is not a replicated readback.
+model ProfileImportSyncReceipt {
+  id               String  @id
+  identityId       String  @map("identity_id")
+  protocolVersion  Int     @map("protocol_version")
+  batchId          String  @map("batch_id")
+  sourceDigest     String  @map("source_digest")
+  operationsDigest String  @map("operations_digest")
+  expectedRevision BigInt  @map("expected_revision")
+  acceptedRevision BigInt  @map("accepted_revision")
+  operationCount   Int     @map("operation_count")
+  account          Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, batchId])
+  @@map("profile_import_sync_receipts")
 }
 
 // ==========================================
@@ -1235,8 +1344,8 @@ model Relation {
   relationType String   @map("relation_type") /// references | related | depends_on | contributes_to
   objectType   String   @map("object_type")
   objectId     String   @map("object_id")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -1264,15 +1373,15 @@ model OutboxMessage {
   idempotencyKey  String?   @unique @map("idempotency_key")
   status          String    @default("pending")
   attempts        Int       @default(0)
-  availableAt     DateTime  @default(now()) @map("available_at")
+  availableAt     DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
   lastError       String?   @map("last_error")
-  dispatchedAt    DateTime? @map("dispatched_at")
-  createdAt       DateTime  @default(now()) @map("created_at")
+  dispatchedAt    DateTime? @map("dispatched_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   ownerToken      String?
   claimId         String?
   fencingToken    Int?
-  leaseExpiresAt  DateTime? @map("lease_expires_at")
-  lastHeartbeatAt DateTime? @map("last_heartbeat_at")
+  leaseExpiresAt  DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
 
   @@index([status, availableAt])
   @@index([correlationId])
@@ -1286,7 +1395,7 @@ model InboxReceipt {
   consumer    String
   outcome     String
   error       String?
-  processedAt DateTime @default(now()) @map("processed_at")
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
 
   @@id([id, consumer])
   @@index([consumer, outcome])
@@ -1298,9 +1407,9 @@ model ProjectionCursor {
   projector       String
   sourceName      String    @map("source_name")
   lastProcessedId String?   @map("last_processed_id")
-  lastProcessedAt DateTime? @map("last_processed_at")
+  lastProcessedAt DateTime? @map("last_processed_at") @db.Timestamptz(3)
   version         Int       @default(0)
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@id([projector, sourceName])
   @@map("reliable_projection_cursors")
@@ -1316,10 +1425,10 @@ model AccountClosureOperation {
   attempts         Int       @default(0)
   version          Int       @default(1)
   ownerToken       String?   @map("owner_token")
-  leaseExpiresAt   DateTime? @map("lease_expires_at")
-  lastHeartbeatAt  DateTime? @map("last_heartbeat_at")
-  nextRetryAt      DateTime? @map("next_retry_at")
-  deadLetterAt     DateTime? @map("dead_letter_at")
+  leaseExpiresAt   DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt  DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
+  nextRetryAt      DateTime? @map("next_retry_at") @db.Timestamptz(3)
+  deadLetterAt     DateTime? @map("dead_letter_at") @db.Timestamptz(3)
   eventId          String?   @map("event_id")
   reason           String?
   revokedSessions  Int       @default(0) @map("revoked_sessions")
@@ -1328,9 +1437,9 @@ model AccountClosureOperation {
   lastErrorCode    String?   @map("last_error_code")
   lastError        String?   @map("last_error")
   receiptJson      String?   @map("receipt_json")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  finishedAt       DateTime? @map("finished_at")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(3)
 
   @@unique([identityId, idempotencyKey])
   @@index([identityId])
@@ -1348,7 +1457,7 @@ model OperationAuditLog {
   operationId     String   @map("operation_id")
   action          String
   details         String?
-  createdAt       DateTime @default(now()) @map("created_at")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([actorIdentityId, createdAt])
   @@index([source, operationId])
@@ -1369,7 +1478,7 @@ model ExternalMutationReceipt {
   credentialType String?  @map("credential_type")
   clientId       String?  @map("client_id")
   consentScopes  String[] @default([]) @map("consent_scopes")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([identityId, createdAt])
   @@map("external_mutation_receipts")
@@ -1395,7 +1504,7 @@ model ExternalAgentAuditEvent {
   receiptId         String?  @map("receipt_id")
   replayed          Boolean?
   durationMs        Int      @map("duration_ms")
-  createdAt         DateTime @default(now()) @map("created_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([identityId, createdAt])
   @@index([identityId, requestId])
@@ -1414,10 +1523,10 @@ model RoutineDefinition {
   description String?
   enabled     Boolean   @default(true)
   triggerJson String?   @map("trigger_json")
-  activatedAt DateTime? @map("activated_at")
+  activatedAt DateTime? @map("activated_at") @db.Timestamptz(3)
   version     Int       @default(1)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account           Account                    @relation(fields: [identityId], references: [id], onDelete: Cascade)
   memberships       RoutineProfileMembership[]
@@ -1435,8 +1544,8 @@ model RoutinePreference {
   identityId    String   @unique @map("identity_id")
   globalEnabled Boolean  @default(true) @map("global_enabled")
   version       Int      @default(1)
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -1451,8 +1560,8 @@ model RoutineProfile {
   description String?
   enabled     Boolean  @default(true)
   version     Int      @default(1)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account     Account                    @relation(fields: [identityId], references: [id], onDelete: Cascade)
   memberships RoutineProfileMembership[]
@@ -1468,8 +1577,8 @@ model RoutineProfileMembership {
   routineId  String   @map("routine_id")
   enabled    Boolean  @default(true)
   version    Int      @default(1)
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account           @relation(fields: [identityId], references: [id], onDelete: Cascade)
   profile RoutineProfile    @relation(fields: [profileId, identityId], references: [id, identityId], onDelete: Cascade)
@@ -1487,8 +1596,8 @@ model RoutineProtocolDefinition {
   name           String
   definitionJson String   @map("definition_json")
   version        Int      @default(1)
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account  Account                  @relation(fields: [identityId], references: [id], onDelete: Cascade)
   sessions RoutineProtocolSession[]
@@ -1506,10 +1615,10 @@ model RoutineProtocolSession {
   status            String
   snapshotJson      String    @map("snapshot_json")
   terminationReason String?   @map("termination_reason")
-  endedAt           DateTime? @map("ended_at")
+  endedAt           DateTime? @map("ended_at") @db.Timestamptz(3)
   version           Int       @default(1)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account  Account                   @relation(fields: [identityId], references: [id], onDelete: Cascade)
   protocol RoutineProtocolDefinition @relation(fields: [protocolId, identityId], references: [id, identityId], onDelete: Restrict)
@@ -1528,37 +1637,36 @@ model RoutineOccurrence {
   routineId        String    @map("routine_id")
   source           String    @default("routine")
   occurrenceKey    String    @map("occurrence_key")
-  scheduledFor     DateTime? @map("scheduled_for")
+  scheduledFor     DateTime? @map("scheduled_for") @db.Timestamptz(3)
   sourceRevision   String?   @map("source_revision")
   idempotencyKey   String    @unique @map("idempotency_key")
   /// Infrastructure execution status retained during the ADR-077 reliability cutover.
   status           String
   /// Routine-owned business truth. Scheduler success must not imply satisfaction.
   triggerKind      String    @default("WallClock") @map("trigger_kind")
-  becameDueAt      DateTime  @default(now()) @map("became_due_at")
+  becameDueAt      DateTime  @default(now()) @map("became_due_at") @db.Timestamptz(3)
   resolutionState  String    @default("Open") @map("resolution_state")
-  resolvedAt       DateTime? @map("resolved_at")
+  resolvedAt       DateTime? @map("resolved_at") @db.Timestamptz(3)
   resolutionKind   String?   @map("resolution_kind")
   resolutionReason String?   @map("resolution_reason")
   attempt          Int       @default(0)
   ownerToken       String?   @map("owner_token")
   claimId          String?   @map("claim_id")
   fencingToken     Int       @default(0) @map("fencing_token")
-  leaseExpiresAt   DateTime? @map("lease_expires_at")
+  leaseExpiresAt   DateTime? @map("lease_expires_at") @db.Timestamptz(3)
   lastError        String?   @map("last_error")
-  nextRetryAt      DateTime? @map("next_retry_at")
-  deadLetterAt     DateTime? @map("dead_letter_at")
+  nextRetryAt      DateTime? @map("next_retry_at") @db.Timestamptz(3)
+  deadLetterAt     DateTime? @map("dead_letter_at") @db.Timestamptz(3)
   correlationId    String?   @map("correlation_id")
   causationId      String?   @map("causation_id")
   historyJson      String?   @map("history_json")
-  nextOccurrenceAt DateTime? @map("next_occurrence_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  finishedAt       DateTime? @map("finished_at")
+  nextOccurrenceAt DateTime? @map("next_occurrence_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(3)
 
-  routine      RoutineDefinition    @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
-  account      Account              @relation("AccountRoutineOccurrences", fields: [identityId], references: [id])
-  interactions RoutineInteraction[]
+  routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
+  account Account           @relation("AccountRoutineOccurrences", fields: [identityId], references: [id])
 
   @@unique([identityId, routineId, occurrenceKey])
   @@index([identityId])
@@ -1578,15 +1686,14 @@ model RoutineInteraction {
   routineId         String   @map("routine_id")
   occurrenceKey     String   @map("occurrence_key")
   action            String
-  actedAt           DateTime @map("acted_at")
+  actedAt           DateTime @map("acted_at") @db.Timestamptz(3)
   responseLatencyMs Int?     @map("response_latency_ms")
   snoozeDurationMs  Int?     @map("snooze_duration_ms")
   metadataJson      String?  @map("metadata_json")
-  createdAt         DateTime @default(now()) @map("created_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  account    Account            @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  routine    RoutineDefinition  @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
-  occurrence RoutineOccurrence? @relation(fields: [identityId, routineId, occurrenceKey], references: [identityId, routineId, occurrenceKey], onDelete: Cascade)
+  account Account           @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
 
   @@index([identityId, routineId, actedAt])
   @@index([identityId, occurrenceKey])
@@ -1598,8 +1705,8 @@ model RoutineTemporaryOverride {
   routineId    String   @map("routine_id")
   overrideJson String   @map("override_json")
   version      Int      @default(1)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   routine RoutineDefinition @relation(fields: [routineId, identityId], references: [id, identityId], onDelete: Cascade)
   account Account           @relation(fields: [identityId], references: [id], onDelete: Cascade)
@@ -1607,6 +1714,55 @@ model RoutineTemporaryOverride {
   @@id([identityId, routineId])
   @@unique([routineId, identityId])
   @@map("routine_temporary_overrides")
+}
+
+/// Routine local-v2 business occurrence generated by a desktop. Slice 6
+/// promotes the former localOnly table to a synced table: the cloud only
+/// stores it and never schedules, repairs or delivers on it.
+model RoutineLocalOccurrence {
+  id                       String    @id
+  identityId               String    @map("identity_id")
+  deviceId                 String    @map("device_id")
+  routineId                String    @map("routine_id")
+  occurrenceKey            String    @map("occurrence_key")
+  scheduledFor             DateTime? @map("scheduled_for") @db.Timestamptz(3)
+  sourceRevision           String?   @map("source_revision")
+  triggerKind              String    @map("trigger_kind")
+  becameDueAt              DateTime  @map("became_due_at") @db.Timestamptz(3)
+  resolutionState          String    @default("Open") @map("resolution_state")
+  resolvedAt               DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolutionKind           String?   @map("resolution_kind")
+  resolutionReason         String?   @map("resolution_reason")
+  scheduleRevision         String    @map("schedule_revision")
+  authorityEpoch           String    @map("authority_epoch")
+  origin                   String    @map("origin")
+  notificationEnqueueState String    @map("notification_enqueue_state")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([identityId, routineId, occurrenceKey, scheduleRevision])
+  @@index([identityId, routineId, becameDueAt])
+  @@map("routine_local_occurrences")
+}
+
+/// Per-device Routine local runtime recovery state. Slice 6 promotes the former
+/// localOnly table to a synced table; the cloud stores it verbatim.
+model RoutineLocalRuntimeState {
+  id                         String   @id
+  identityId                 String   @map("identity_id")
+  deviceId                   String   @map("device_id")
+  routineId                  String   @map("routine_id")
+  scheduleRevision           String   @map("schedule_revision")
+  authorityEpoch             String   @map("authority_epoch")
+  cursorJson                 String   @map("cursor_json")
+  accumulatedStateJson       String   @map("accumulated_state_json")
+  cutoverMarkerJson          String   @map("cutover_marker_json")
+  notificationRecoveryCursor String?  @map("notification_recovery_cursor")
+  projectionRecoveryCursor   String?  @map("projection_recovery_cursor")
+  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([identityId, deviceId, routineId])
+  @@map("routine_local_runtime_state")
 }
 
 /// Short-lived, identity-bound GitHub App installation orchestration intent.
@@ -1622,12 +1778,12 @@ model KnowledgeRepositoryInstallationIntent {
   installationId     String?   @map("installation_id")
   providerAccountId  String?   @map("provider_account_id")
   setupAction        String?   @map("setup_action")
-  expiresAt          DateTime  @map("expires_at")
-  callbackReceivedAt DateTime? @map("callback_received_at")
-  finalizedAt        DateTime? @map("finalized_at")
-  consumedAt         DateTime? @map("consumed_at")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(3)
+  callbackReceivedAt DateTime? @map("callback_received_at") @db.Timestamptz(3)
+  finalizedAt        DateTime? @map("finalized_at") @db.Timestamptz(3)
+  consumedAt         DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -1640,8 +1796,8 @@ model KnowledgeRepositoryInstallationIntent {
 /// Stable logical knowledge space shared by local/remote bindings.
 model KnowledgeSpace {
   id        String   @id
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   remoteBindings     KnowledgeRemoteBinding[]
   documentIdentities KnowledgeDocumentIdentity[]
@@ -1657,8 +1813,8 @@ model KnowledgeDocumentIdentity {
   knowledgeDocumentId String   @map("knowledge_document_id")
   origin              String
   originRequestId     String?  @map("origin_request_id")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   knowledgeSpace KnowledgeSpace @relation(fields: [knowledgeSpaceId], references: [id], onDelete: Cascade)
 
@@ -1677,8 +1833,8 @@ model KnowledgeRemoteBinding {
   installationId             String    @map("installation_id")
   repositoryId               String    @map("repository_id")
   repositoryFullNameSnapshot String    @map("repository_full_name_snapshot")
-  connectedAt                DateTime  @map("connected_at")
-  disconnectedAt             DateTime? @map("disconnected_at")
+  connectedAt                DateTime  @map("connected_at") @db.Timestamptz(3)
+  disconnectedAt             DateTime? @map("disconnected_at") @db.Timestamptz(3)
   version                    Int       @default(1)
 
   knowledgeSpace          KnowledgeSpace                    @relation(fields: [knowledgeSpaceId], references: [id], onDelete: Cascade)
@@ -1703,7 +1859,7 @@ model KnowledgeRemoteBinding {
 /// Latest provider observation. Provider loss never disconnects the durable binding.
 model RemoteRepositoryObservation {
   bindingId             String   @id @map("binding_id")
-  observedAt            DateTime @map("observed_at")
+  observedAt            DateTime @map("observed_at") @db.Timestamptz(3)
   accountId             String   @map("account_id")
   repositoryFullName    String   @map("repository_full_name")
   defaultBranch         String   @map("default_branch")
@@ -1726,7 +1882,7 @@ model RemoteHistoryFence {
   bindingId                  String   @id @map("binding_id")
   defaultBranch              String   @map("default_branch")
   lastConfirmedRemoteHeadSha String   @map("last_confirmed_remote_head_sha")
-  confirmedAt                DateTime @map("confirmed_at")
+  confirmedAt                DateTime @map("confirmed_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1741,8 +1897,8 @@ model KnowledgeProjectionCheckpoint {
   state              String
   failureCode        String?   @map("failure_code")
   failureMessage     String?   @map("failure_message")
-  lastAttemptAt      DateTime? @map("last_attempt_at")
-  projectedAt        DateTime? @map("projected_at")
+  lastAttemptAt      DateTime? @map("last_attempt_at") @db.Timestamptz(3)
+  projectedAt        DateTime? @map("projected_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1761,8 +1917,8 @@ model GithubWebhookDelivery {
   forced       Boolean   @default(false)
   status       String    @default("RECEIVED")
   errorMessage String?   @map("error_message")
-  receivedAt   DateTime  @default(now()) @map("received_at")
-  processedAt  DateTime? @map("processed_at")
+  receivedAt   DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1781,9 +1937,9 @@ model KnowledgeNoteProjection {
   contentHash         String    @map("content_hash")
   frontmatter         Json      @default("{}")
   markdownContent     String    @map("markdown_content") @db.Text
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1803,9 +1959,9 @@ model KnowledgeAttachmentProjection {
   blobSha      String    @map("blob_sha")
   byteSize     Int?      @map("byte_size")
   mediaType    String    @map("media_type")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1821,8 +1977,8 @@ model KnowledgeAttachmentContentCache {
   blobSha      String   @map("blob_sha")
   byteSize     Int      @map("byte_size")
   contentBytes Bytes    @map("content_bytes")
-  cachedAt     DateTime @default(now()) @map("cached_at")
-  expiresAt    DateTime @map("expires_at")
+  cachedAt     DateTime @default(now()) @map("cached_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -1852,12 +2008,12 @@ model KnowledgeWriteRequest {
   projectionErrorCode    String?   @map("projection_error_code")
   projectionErrorMessage String?   @map("projection_error_message")
   projectionAttempts     Int       @default(0) @map("projection_attempts")
-  projectedAt            DateTime? @map("projected_at")
+  projectedAt            DateTime? @map("projected_at") @db.Timestamptz(3)
   blobSha                String?   @map("blob_sha")
   markdownContent        String?   @map("markdown_content") @db.Text
-  createdAt              DateTime  @default(now()) @map("created_at")
-  updatedAt              DateTime  @updatedAt @map("updated_at")
-  completedAt            DateTime? @map("completed_at")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt            DateTime? @map("completed_at") @db.Timestamptz(3)
 
   account Account                @relation(fields: [identityId], references: [id], onDelete: Cascade)
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
@@ -1873,9 +2029,9 @@ model KnowledgeRepositoryLease {
   id         String   @id
   leaseKey   String   @unique @map("lease_key")
   ownerToken String   @map("owner_token")
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([expiresAt])
   @@map("knowledge_repository_leases")
@@ -1893,15 +2049,15 @@ model Schedule {
   description String?
   // ADR-080 canonical CalendarEntry range truth. Timed and AllDay are mutually exclusive by domain invariant.
   rangeKind   String    @map("range_kind")
-  timedStart  DateTime? @map("timed_start")
-  timedEnd    DateTime? @map("timed_end")
+  timedStart  DateTime? @map("timed_start") @db.Timestamptz(3)
+  timedEnd    DateTime? @map("timed_end") @db.Timestamptz(3)
   allDayStart String?   @map("all_day_start")
   allDayEnd   String?   @map("all_day_end")
   location    String?
   attendees   String?
-  createdAt   DateTime  @default(now()) @map("created_at")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   version     Int       @default(1)
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -1922,7 +2078,7 @@ model ScheduledInvocation {
   handlerKey        String    @map("handler_key")
   payloadVersion    Int       @map("payload_version")
   payload           Json
-  runAt             DateTime  @map("run_at")
+  runAt             DateTime  @map("run_at") @db.Timestamptz(3)
   sourceRevision    Json?     @map("source_revision")
   retryEnabled      Boolean   @default(true) @map("retry_enabled")
   maxRetries        Int       @map("max_retries")
@@ -1933,14 +2089,14 @@ model ScheduledInvocation {
   timeoutMs         Int?      @map("timeout_ms")
   status            String
   attemptCount      Int       @default(0) @map("attempt_count")
-  nextAttemptAt     DateTime? @map("next_attempt_at")
+  nextAttemptAt     DateTime? @map("next_attempt_at") @db.Timestamptz(3)
   claimToken        String?   @map("claim_token")
-  claimExpiresAt    DateTime? @map("claim_expires_at")
+  claimExpiresAt    DateTime? @map("claim_expires_at") @db.Timestamptz(3)
   fencingToken      Int       @default(0) @map("fencing_token")
   name              String?
   tags              Json
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account  Account             @relation(fields: [identityId], references: [id], onDelete: Cascade)
   attempts InvocationAttempt[]
@@ -1956,8 +2112,8 @@ model InvocationAttempt {
   identityId       String    @map("identity_id")
   invocationId     String    @map("invocation_id")
   attemptNumber    Int       @map("attempt_number")
-  startedAt        DateTime  @map("started_at")
-  finishedAt       DateTime? @map("finished_at")
+  startedAt        DateTime  @map("started_at") @db.Timestamptz(3)
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(3)
   outcome          String
   result           Json?
   failureCode      String?   @map("failure_code")
@@ -1966,7 +2122,7 @@ model InvocationAttempt {
   workerId         String?   @map("worker_id")
   claimToken       String?   @map("claim_token")
   fencingToken     Int?      @map("fencing_token")
-  createdAt        DateTime  @default(now()) @map("created_at")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account    Account             @relation(fields: [identityId], references: [id], onDelete: Cascade)
   invocation ScheduledInvocation @relation(fields: [invocationId], references: [id], onDelete: Cascade)
@@ -1990,9 +2146,9 @@ model SchedulingReconcileOperation {
   failureCode      String?  @map("failure_code")
   failureMessage   String?  @map("failure_message")
   failureRetryable Boolean? @map("failure_retryable")
-  startedAt        DateTime @map("started_at")
-  finishedAt       DateTime @map("finished_at")
-  createdAt        DateTime @default(now()) @map("created_at")
+  startedAt        DateTime @map("started_at") @db.Timestamptz(3)
+  finishedAt       DateTime @map("finished_at") @db.Timestamptz(3)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -2007,9 +2163,9 @@ model ScheduleLease {
   id         String   @id
   leaseKey   String   @unique @map("lease_key")
   ownerToken String   @map("owner_token")
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([expiresAt])
   @@map("schedule_leases")
@@ -2019,19 +2175,19 @@ model ScheduleRebuildOutbox {
   id             String    @id @default(uuid())
   identityId     String    @map("identity_id")
   scheduleId     String?   @map("schedule_id")
-  startTime      DateTime  @map("start_time")
-  endTime        DateTime  @map("end_time")
+  startTime      DateTime  @map("start_time") @db.Timestamptz(3)
+  endTime        DateTime  @map("end_time") @db.Timestamptz(3)
   sourceRevision Int       @default(1) @map("source_revision")
   idempotencyKey String?   @unique @map("idempotency_key")
   status         String    @default("pending")
   attempts       Int       @default(0)
   claimToken     String?   @map("claim_token")
-  claimedAt      DateTime? @map("claimed_at")
-  nextAttemptAt  DateTime? @map("next_attempt_at")
+  claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
-  processedAt    DateTime? @map("processed_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identityId, status])
   @@map("schedule_rebuild_outbox")
@@ -2046,13 +2202,13 @@ model ScheduleDomainEventOutbox {
   status         String    @default("pending")
   attempts       Int       @default(0)
   claimToken     String?   @map("claim_token")
-  claimedAt      DateTime? @map("claimed_at")
-  nextAttemptAt  DateTime? @map("next_attempt_at")
-  publishedAt    DateTime? @map("published_at")
+  claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(3)
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
   idempotencyKey String    @unique @map("idempotency_key")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identityId, status])
   @@map("schedule_domain_event_outbox")
@@ -2066,7 +2222,7 @@ model ScheduleEventConsumerReceipt {
   id             String   @id @default(uuid())
   idempotencyKey String   @unique @map("idempotency_key")
   effectCount    Int      @default(0) @map("effect_count")
-  consumedAt     DateTime @default(now()) @map("consumed_at")
+  consumedAt     DateTime @default(now()) @map("consumed_at") @db.Timestamptz(3)
 
   @@map("schedule_event_consumer_receipt")
 }
@@ -2081,7 +2237,7 @@ model ScheduleEventDeliveryLog {
   idempotencyKey String   @unique @map("idempotency_key")
   eventType      String   @map("event_type")
   aggregateId    String?  @map("aggregate_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([aggregateId])
   @@map("schedule_event_delivery_log")
@@ -2099,8 +2255,8 @@ model UserPreferenceRecord {
   namespace  String
   payload    Json
   revision   Int      @default(1)
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -2127,8 +2283,8 @@ model TaskPlan {
   status           String /// Task lifecycle: Active | Paused | Closed
   outcome          String    @default("Open") /// Open | Succeeded | Failed | Abandoned
   completionPolicy String    @default("AllowCorrection") @map("completion_policy")
-  closedAt         DateTime? @map("closed_at")
-  archivedAt       DateTime? @map("archived_at")
+  closedAt         DateTime? @map("closed_at") @db.Timestamptz(3)
+  archivedAt       DateTime? @map("archived_at") @db.Timestamptz(3)
   abandonedReason  String?   @map("abandoned_reason")
   importance       String    @default("moderate") /// ImportanceLevel
 
@@ -2149,9 +2305,9 @@ model TaskPlan {
 
   // ============ 版本与审计 ============
   version   Int       @default(1)
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
-  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   // ============ 关系映射 ============
   account   Account    @relation(fields: [identityId], references: [id], onDelete: Cascade)
@@ -2184,13 +2340,13 @@ model TaskOccurrence {
   scheduleTiming     String    @map("schedule_timing") /// JSON: TaskTiming
   importanceSnapshot String    @default("Moderate") @map("importance_snapshot")
   status             String /// TaskOccurrenceStatus
-  actualStartAt      DateTime? @map("actual_start_at")
+  actualStartAt      DateTime? @map("actual_start_at") @db.Timestamptz(3)
   result             String? /// JSON: TaskOccurrenceResult
   checklistState     String    @default("[]") @map("checklist_state") /// JSON: TaskOccurrenceChecklistItem[]
   version            Int       @default(1)
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
-  deletedAt          DateTime? @map("deleted_at")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account Account  @relation(fields: [identityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   plan    TaskPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
@@ -2215,11 +2371,11 @@ model TaskGoalOutbox {
   action           String    @default("complete")
   status           String    @default("PENDING")
   attempts         Int       @default(0)
-  availableAt      DateTime  @default(now()) @map("available_at")
+  availableAt      DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
   lastError        String?   @map("last_error")
-  dispatchedAt     DateTime? @map("dispatched_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  dispatchedAt     DateTime? @map("dispatched_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identityId, status, availableAt])
   @@index([status, availableAt])
@@ -2233,7 +2389,7 @@ model TaskPlanHistory {
   planId     String   @map("plan_id")
   action     String
   changes    String?
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   identity Account  @relation("AccountTaskPlanHistory", fields: [identityId], references: [id])
   plan     TaskPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
@@ -2241,6 +2397,22 @@ model TaskPlanHistory {
   @@index([identityId])
   @@index([planId])
   @@map("task_plan_history")
+}
+
+/// Append-only consumption facts for Task reminders after cloud retirement.
+model TaskReminderConsumption {
+  id               String @id
+  identityId       String @map("identity_id")
+  planId           String @map("plan_id")
+  occurrenceId     String @map("occurrence_id")
+  occurrenceKey    String @map("occurrence_key")
+  scheduleRevision String @map("schedule_revision")
+  dueAt            BigInt @map("due_at")
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, planId])
+  @@map("task_reminder_consumptions")
 }
 
 // ==========================================
@@ -2254,8 +2426,8 @@ model WalletAccount {
   name       String
   currency   String   @default("CNY")
   balance    Decimal  @default(0)
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -2274,8 +2446,8 @@ model WalletTransaction {
   category   String?
   note       String?
   goalId     String?  @map("goal_id") /// 与 Goal 的 relation（contributes_to）
-  occurredAt DateTime @map("occurred_at")
-  createdAt  DateTime @default(now()) @map("created_at")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account          WalletAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
   account_identity Account       @relation("AccountWalletTransactions", fields: [identityId], references: [id])

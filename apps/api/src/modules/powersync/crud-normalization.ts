@@ -12,6 +12,12 @@
  */
 
 import { parsePersistedTaskPlanSchedule } from '@memoflow/task-contracts';
+import {
+  POWERSYNC_TIME_FIELDS_BY_TABLE,
+  type PowerSyncTimeFieldSemantic,
+} from '@memoflow/powersync-schema';
+import { requireYmd } from '@memoflow/shared-primitives';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 
 /**
  * Mirrors the Account nickname invariant (2-20 chars) and the createDefault
@@ -108,6 +114,34 @@ function normalizeAccountProfile(value: unknown): unknown {
   return { ...profile, nickname: normalizeAccountNickname(profile.nickname) };
 }
 
+const TIME_FIELDS_BY_TABLE: Record<
+  string,
+  Readonly<Record<string, PowerSyncTimeFieldSemantic>>
+> = POWERSYNC_TIME_FIELDS_BY_TABLE;
+
+function normalizeTimeFieldValue(tableName: string, key: string, value: unknown): unknown {
+  if (value === null || value === undefined) {
+    return value;
+  }
+  const semantic = TIME_FIELDS_BY_TABLE[tableName]?.[key];
+  if (!semantic) {
+    return value;
+  }
+  if (semantic === 'instant') {
+    if (value instanceof Date || typeof value === 'number') {
+      return encodeIsoInstant(value);
+    }
+    if (typeof value === 'string') {
+      return encodeIsoInstant(decodeIsoInstant(value));
+    }
+    throw new TypeError(`Invalid instant value for ${tableName}.${key}`);
+  }
+  if (typeof value === 'string') {
+    return requireYmd(value);
+  }
+  throw new TypeError(`Invalid Ymd value for ${tableName}.${key}`);
+}
+
 function normalizeCrudValue(tableName: string, key: string, value: unknown): unknown {
   // Normalize before Prisma writes to its JSON column, including uploads from
   // a Desktop that has already downloaded a historically wrapped schedule.
@@ -134,7 +168,7 @@ function normalizeCrudValue(tableName: string, key: string, value: unknown): unk
     return normalizeBooleanLikeValue(normalized);
   }
 
-  return normalized;
+  return normalizeTimeFieldValue(tableName, key, normalized);
 }
 
 export function normalizeCrudData(

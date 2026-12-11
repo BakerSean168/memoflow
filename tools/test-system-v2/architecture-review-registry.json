@@ -287,7 +287,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d9599001f5450cf4f7c87963b98f37912b9642e08acb3b2b0a973b37f4385a56"
+      "sourceSha256": "4453a1aee837c9b317bdaaf7c0bbbac12de85500009d13254ef48c255908ae19"
     },
     {
       "path": "tools/ci-cd-platform/__tests__/failure-matrix.test.mjs",
@@ -2208,7 +2208,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "4afba0b65ed313329cd3af29a0eaab0ec1f2ce508fa5aba4e139fd2a2956e13f"
+      "sourceSha256": "d85842ca6176a4a510db2975364c424f42a61607caa98b59ac7b318b8450b090"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",
@@ -2567,7 +2567,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7da54a63d1dfcebbc60464be6eedd4adb74f6b372d8a59a759d9129f63a44de4"
+      "sourceSha256": "0bb9ae821205c29c6560c4c705fa8e8e8b0e1540299669169544606e4440f90b"
     },
     {
       "path": "packages/patterns/src/events/create-event-bus-adapter-dual.surface.spec.ts",

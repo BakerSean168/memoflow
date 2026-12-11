@@ -1,5 +1,11 @@
 import type { Ymd } from '@memoflow/shared-primitives';
 import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
+import {
   TaskOccurrenceChecklistItemSchema,
   TaskOccurrenceResultSchema,
   TaskOccurrenceStatus,
@@ -43,15 +49,15 @@ export class PowerSyncTaskOccurrenceMapper {
       }),
       importanceSnapshot: data.importance_snapshot as ImportanceLevel,
       status: data.status as TaskOccurrenceStatus,
-      actualStartAt: data.actual_start_at ? Date.parse(data.actual_start_at) : null,
+      actualStartAt: decodeNullableIsoInstant(data.actual_start_at),
       result: data.result ? TaskOccurrenceResultSchema.parse(JSON.parse(data.result)) : null,
       checklistState: TaskOccurrenceChecklistItemSchema.array().parse(
         JSON.parse(data.checklist_state || '[]'),
       ),
       version: Number(data.version),
-      createdAt: Date.parse(data.created_at),
-      updatedAt: Date.parse(data.updated_at),
-      deletedAt: data.deleted_at ? Date.parse(data.deleted_at) : null,
+      createdAt: decodeIsoInstant(data.created_at),
+      updatedAt: decodeIsoInstant(data.updated_at),
+      deletedAt: decodeNullableIsoInstant(data.deleted_at),
     });
   }
 
@@ -66,13 +72,13 @@ export class PowerSyncTaskOccurrenceMapper {
       scheduleTiming: JSON.stringify(dto.scheduleSnapshot.timing),
       importanceSnapshot: dto.importanceSnapshot,
       status: dto.status,
-      actualStartAt: dto.actualStartAt != null ? new Date(dto.actualStartAt).toISOString() : null,
+      actualStartAt: encodeNullableIsoInstant(dto.actualStartAt),
       result: dto.result ? JSON.stringify(dto.result) : null,
       checklistState: JSON.stringify(dto.checklistState),
       version: dto.version,
-      createdAt: new Date(dto.createdAt).toISOString(),
-      updatedAt: new Date(dto.updatedAt).toISOString(),
-      deletedAt: dto.deletedAt != null ? new Date(dto.deletedAt).toISOString() : null,
+      createdAt: encodeIsoInstant(dto.createdAt),
+      updatedAt: encodeIsoInstant(dto.updatedAt),
+      deletedAt: encodeNullableIsoInstant(dto.deletedAt),
     };
   }
 }

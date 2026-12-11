@@ -1,6 +1,7 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
+import { encodeIsoInstant } from '@memoflow/time';
 import { PowerSyncAIProviderConfigMapper, type PowerSyncAIProviderConfigRow } from './mappers';
 
 export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRepository {
@@ -122,7 +123,7 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
     if (!existing) {
       throw new Error('Provider config not found for the current identity.');
     }
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     await this.db.execute(
       `UPDATE ai_provider_configs SET is_default = 0, deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
       [now, now, id, identityId],
@@ -141,7 +142,7 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
         return 'NOT_FOUND' as const;
       }
 
-      const now = new Date().toISOString();
+      const now = encodeIsoInstant(Date.now());
       await tx.execute(
         `UPDATE ai_provider_configs SET is_default = 0, updated_at = ?
          WHERE identity_id = ? AND id <> ? AND deleted_at IS NULL`,

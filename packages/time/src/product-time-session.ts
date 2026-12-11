@@ -21,6 +21,7 @@ import {
   type ResolveEmptyLabelOptions,
   type TimeEmptyKind,
 } from './empty-catalog';
+import { decodeIsoInstant } from './codec/persistence';
 
 /**
  * Canonical preference slice the session applies.
@@ -144,8 +145,7 @@ function toInstantMs(value: number | string | Date | null | undefined): number |
     const time = value.getTime();
     return Number.isFinite(time) ? time : null;
   }
-  const parsed = Date.parse(String(value));
-  return Number.isFinite(parsed) ? parsed : null;
+  return decodeIsoInstant(value, { onInvalid: 'null' });
 }
 
 /**

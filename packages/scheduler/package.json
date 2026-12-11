@@ -39,6 +39,7 @@
     "express": "^5.2.1",
     "zod": "^4.6.5",
     "@memoflow/schedule-contracts": "workspace:*",
+    "@memoflow/time": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*"
   },

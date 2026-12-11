@@ -4,6 +4,7 @@ import type { RecurrenceEnginePort } from '@memoflow/time';
 import {
   computeDurableElapsedNextOccurrence,
   computeRoutineNextEligibleOccurrence,
+  computeRoutineScheduleRevision,
   requiresDurableScheduleProjection,
 } from '../../domain/routine';
 import type { RoutineOccurrenceNotificationWriterPort } from '../../domain/ports/routine-occurrence-notification-writer.port';
@@ -136,6 +137,10 @@ export function createRoutineScheduleExecutionSource(
         }
         if (!alreadyOpen) {
           const eligible = computeDurableElapsedNextOccurrence({
+            scheduleRevision: computeRoutineScheduleRevision({
+              trigger,
+              activatedAt: snapshot.definition.activatedAt,
+            }),
             routineId: input.routineId,
             trigger,
             activatedAt: snapshot.definition.activatedAt,

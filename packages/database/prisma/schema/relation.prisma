@@ -11,8 +11,8 @@ model Relation {
   relationType String   @map("relation_type") /// references | related | depends_on | contributes_to
   objectType   String   @map("object_type")
   objectId     String   @map("object_id")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 

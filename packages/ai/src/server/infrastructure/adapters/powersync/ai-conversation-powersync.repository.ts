@@ -4,6 +4,7 @@ import type { AIEventMap } from '@memoflow/ai-contracts';
 import { AIConversation } from '../../../domain/aggregates/ai-conversation';
 import type { IAIConversationRepository } from '../../../domain/repositories/i-ai-conversation-repository';
 import { createTypedEventPublisher, eventBus, flushDomainEvents } from '@memoflow/utils/domain';
+import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import { PowerSyncAIConversationMapper, type PowerSyncAIConversationRow } from './mappers';
 
 const aiEventPublisher = createTypedEventPublisher<AIEventMap>(eventBus);
@@ -105,7 +106,7 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
 
   async findByIdentityId(identityId: string): Promise<AIConversation[]> {
     const rows = await this.db.getAll<PowerSyncAIConversationRow>(
-      `SELECT * FROM ai_conversations WHERE identity_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC`,
+      `SELECT * FROM ai_conversations WHERE identity_id = ? AND deleted_at IS NULL ORDER BY ${sqliteIsoInstantMsExpr('updated_at')} DESC`,
       [identityId],
     );
     return rows.map((row) => PowerSyncAIConversationMapper.toDomain(row));
@@ -115,7 +116,7 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
     await this.events?.init();
     const existing = await this.findByIdForIdentity(identityId, id);
     if (!existing) throw new Error('Conversation not found for the current identity.');
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     await this.db.writeTransaction(async (tx) => {
       await tx.execute(
         `UPDATE ai_conversations SET status = ?, deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?`,
@@ -127,11 +128,11 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
 
   async recordActivity(identityId: string, id: string, at: number): Promise<void> {
     await this.events?.init();
-    const timestamp = new Date(at).toISOString();
+    const timestamp = encodeIsoInstant(at);
     await this.db.writeTransaction(async (tx) => {
       await tx.execute(
-        'UPDATE ai_conversations SET updated_at = ? WHERE id = ? AND identity_id = ? AND deleted_at IS NULL AND updated_at < ?',
-        [timestamp, id, identityId, timestamp],
+        `UPDATE ai_conversations SET updated_at = ? WHERE id = ? AND identity_id = ? AND deleted_at IS NULL AND ${sqliteIsoInstantMsExpr('updated_at')} < ?`,
+        [timestamp, id, identityId, at],
       );
       await this.events?.capture(tx, identityId, id);
     });

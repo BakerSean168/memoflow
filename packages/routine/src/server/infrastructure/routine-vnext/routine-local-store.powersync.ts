@@ -5,6 +5,7 @@ import {
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { EnsureRoutineOccurrenceInput } from '../../domain/ports';
+import { decodeIsoInstant, encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 
 export interface RoutineLocalPartition {
@@ -67,7 +68,7 @@ export class PowerSyncRoutineLocalStore {
     );
     if (existing && existing.device_id !== input.deviceId)
       throw new Error('Routine local device partition mismatch');
-    const timestamp = new Date(Number(input.becameDueAt)).toISOString();
+    const timestamp = encodeIsoInstant(input.becameDueAt);
     await this.db.execute(
       `INSERT OR IGNORE INTO routine_local_occurrences
        (id, identity_id, device_id, routine_id, occurrence_key, scheduled_for, source_revision,
@@ -80,7 +81,7 @@ export class PowerSyncRoutineLocalStore {
         input.deviceId,
         input.routineId,
         input.occurrenceKey,
-        input.scheduledFor == null ? null : new Date(Number(input.scheduledFor)).toISOString(),
+        encodeNullableIsoInstant(input.scheduledFor),
         input.sourceRevision == null ? null : String(input.sourceRevision),
         input.triggerKind,
         timestamp,
@@ -133,7 +134,7 @@ export class PowerSyncRoutineLocalStore {
       rows.map((row) => ({
         factId: row.id,
         state: row.action === 'Completed' ? 'Satisfied' : 'Skipped',
-        actedAt: Date.parse(row.acted_at),
+        actedAt: decodeIsoInstant(row.acted_at),
       })),
     );
   }
@@ -146,14 +147,15 @@ export class PowerSyncRoutineLocalStore {
   ): Promise<void> {
     const winner = reduceRoutineLocalResolution(facts);
     if (!winner) return;
+    const resolvedStamp = encodeIsoInstant(winner.actedAt);
     await this.db.execute(
       `UPDATE routine_local_occurrences
           SET resolution_state = ?, resolved_at = ?, updated_at = ?
         WHERE identity_id = ? AND device_id = ? AND routine_id = ? AND occurrence_key = ?`,
       [
         winner.state,
-        new Date(winner.actedAt).toISOString(),
-        new Date(winner.actedAt).toISOString(),
+        resolvedStamp,
+        resolvedStamp,
         partition.identityId,
         partition.deviceId,
         partition.routineId,

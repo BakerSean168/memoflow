@@ -9,6 +9,7 @@ import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
 import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { eventBus } from '@memoflow/utils/domain';
 import {
   PowerSyncTaskPlanMapper,
@@ -33,8 +34,8 @@ export class PowerSyncTaskPlanRepository
       id: String(row.id),
       name: String(row.name),
       color: row.color == null ? null : LabelColorSchema.parse(String(row.color)),
-      createdAt: Date.parse(String(row.created_at)),
-      updatedAt: Date.parse(String(row.updated_at)),
+      createdAt: decodeIsoInstant(String(row.created_at)),
+      updatedAt: decodeIsoInstant(String(row.updated_at)),
     };
   }
 
@@ -313,7 +314,7 @@ export class PowerSyncTaskPlanRepository
     if (!existing) {
       throw new Error('Task plan not found for the current identity.');
     }
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     await this.db.execute(
       'UPDATE task_plans SET deleted_at = ?, updated_at = ? WHERE id = ? AND identity_id = ?',
       [now, now, id, identityId],
@@ -327,7 +328,7 @@ export class PowerSyncTaskPlanRepository
     }
     await this.db.execute(
       'UPDATE task_plans SET deleted_at = NULL, archived_at = NULL, updated_at = ? WHERE id = ? AND identity_id = ?',
-      [new Date().toISOString(), id, identityId],
+      [encodeIsoInstant(Date.now()), id, identityId],
     );
   }
 

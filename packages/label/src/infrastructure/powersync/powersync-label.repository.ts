@@ -1,4 +1,5 @@
 import { LabelColorSchema } from '@memoflow/label-contracts';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { LabelRecord, NewLabelRecord } from '../../domain/label';
 import type { LabelListOptions, LabelRepository } from '../../domain/label-repository';
@@ -28,8 +29,8 @@ export class PowerSyncLabelRepository implements LabelRepository {
         record.name,
         record.normalizedName,
         record.color,
-        new Date(record.createdAt).toISOString(),
-        new Date(record.updatedAt).toISOString(),
+        encodeIsoInstant(record.createdAt),
+        encodeIsoInstant(record.updatedAt),
       ],
     );
     return record;
@@ -52,7 +53,7 @@ export class PowerSyncLabelRepository implements LabelRepository {
         next.name,
         next.normalizedName,
         next.color,
-        new Date(next.updatedAt).toISOString(),
+        encodeIsoInstant(next.updatedAt),
         input.labelId,
         input.identityId,
       ],
@@ -123,11 +124,8 @@ export class PowerSyncLabelRepository implements LabelRepository {
 }
 
 function fromRow(row: LabelRow): LabelRecord {
-  const createdAt = new Date(row.created_at).getTime();
-  const updatedAt = new Date(row.updated_at).getTime();
-  if (!Number.isFinite(createdAt) || !Number.isFinite(updatedAt)) {
-    throw new TypeError('Persisted Label timestamps must be valid epoch milliseconds.');
-  }
+  const createdAt = decodeIsoInstant(row.created_at);
+  const updatedAt = decodeIsoInstant(row.updated_at);
   return {
     id: row.id,
     identityId: row.identity_id,

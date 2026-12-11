@@ -11,7 +11,7 @@ import {
   type TaskAgentReceipt,
 } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import type { UserTimeContextPort } from '@memoflow/time';
+import { encodeIsoInstant, type UserTimeContextPort } from '@memoflow/time';
 import type { IEventBus } from '@memoflow/patterns';
 import type { TaskGoalMeasurementReadPort } from '../../../application/ports/task-workspace-read.ports';
 import { CreateTaskPlanUseCase } from '../../../application/use-cases/commands/create-task-plan.use-case';
@@ -93,7 +93,7 @@ export function createTaskPowerSyncAgentMutations(
           input.idempotencyKey,
           digest,
           JSON.stringify(saved),
-          new Date().toISOString(),
+          encodeIsoInstant(Date.now()),
         ],
       );
       return saved;

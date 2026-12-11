@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PowerSyncAppSchema } from './index';
+import { POWERSYNC_TIME_FIELDS_BY_TABLE, PowerSyncAppSchema } from './index';
 
 function getColumnType(tableName: keyof typeof PowerSyncAppSchema.props, columnName: string) {
   const table = PowerSyncAppSchema.props[tableName];
@@ -203,5 +203,40 @@ describe('PowerSyncAppSchema', () => {
     expect(PowerSyncAppSchema.props).not.toHaveProperty('editor_workspace_sessions');
     expect(PowerSyncAppSchema.props).not.toHaveProperty('editor_workspace_session_groups');
     expect(PowerSyncAppSchema.props).not.toHaveProperty('editor_workspace_session_group_tabs');
+  });
+
+  it('declares explicit instant/ymd semantics for every TEXT temporal column in PowerSyncAppSchema', () => {
+    const schemaProps = PowerSyncAppSchema.props as Record<
+      string,
+      { columns: ReadonlyArray<{ name: string; type: string }> }
+    >;
+
+    for (const [tableName, fields] of Object.entries(POWERSYNC_TIME_FIELDS_BY_TABLE)) {
+      const table = schemaProps[tableName];
+      expect(table, `Missing table ${tableName} in PowerSyncAppSchema`).toBeDefined();
+      for (const [colName, semantic] of Object.entries(fields)) {
+        const column = table.columns.find((entry) => entry.name === colName);
+        expect(column, `Missing ${tableName}.${colName}`).toBeDefined();
+        expect(column?.type, `${tableName}.${colName} must be TEXT`).toBe('TEXT');
+        expect(['instant', 'ymd']).toContain(semantic);
+      }
+    }
+
+    const temporalNamePattern =
+      /(_at|_date|_start|_end|_for|_time|run_at|started|finished|consumed|cached|observed|confirmed|projected|dispatched|available|processed|evaluated|occurred)$/i;
+
+    for (const table of PowerSyncAppSchema.tables) {
+      const declared = (
+        POWERSYNC_TIME_FIELDS_BY_TABLE as Record<string, Record<string, string> | undefined>
+      )[table.name];
+      for (const col of table.columns) {
+        if (col.type === 'TEXT' && temporalNamePattern.test(col.name)) {
+          expect(
+            declared?.[col.name],
+            `Undeclared TEXT temporal column ${table.name}.${col.name}`,
+          ).toBeDefined();
+        }
+      }
+    }
   });
 });

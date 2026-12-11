@@ -1,25 +1,33 @@
 import type { IGoalRecordRepository, GoalRecordQueryOptions } from '../../../domain';
 import { GoalRecord } from '../../../domain';
+import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type { GoalPowerSyncDatabase, PowerSyncLockContext } from './shared';
-import { toDbDateTime } from './shared';
 import { PowerSyncGoalRecordMapper } from './mappers/powersync-goal-record.mapper';
 import type { GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
 
-function buildTimeFilters(options?: GoalRecordQueryOptions): {
+function toEpochMs(value: Date | number): number {
+  return typeof value === 'number' ? value : value.getTime();
+}
+
+function buildTimeFilters(
+  options?: GoalRecordQueryOptions,
+  column = 'recorded_at',
+): {
   clauses: string[];
   params: unknown[];
 } {
   const clauses: string[] = [];
   const params: unknown[] = [];
+  const recordedExpr = sqliteIsoInstantMsExpr(column);
 
-  if (options?.startTime) {
-    clauses.push('recorded_at >= ?');
-    params.push(toDbDateTime(options.startTime));
+  if (options?.startTime !== undefined) {
+    clauses.push(`${recordedExpr} >= ?`);
+    params.push(toEpochMs(options.startTime));
   }
 
-  if (options?.endTime) {
-    clauses.push('recorded_at <= ?');
-    params.push(toDbDateTime(options.endTime));
+  if (options?.endTime !== undefined) {
+    clauses.push(`${recordedExpr} <= ?`);
+    params.push(toEpochMs(options.endTime));
   }
 
   return { clauses, params };
@@ -36,6 +44,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
     const { clauses, params } = buildTimeFilters(options);
     const orderDir = options?.orderBy === 'desc' ? 'DESC' : 'ASC';
     const limitClause = options?.limit ? ' LIMIT ?' : '';
+    const recordedExpr = sqliteIsoInstantMsExpr('recorded_at');
 
     const rows = await this.db.getAll<Record<string, unknown>>(
       `SELECT *
@@ -43,7 +52,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        WHERE identity_id = ?
          AND key_result_id = ?
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
-       ORDER BY recorded_at ${orderDir}, id ${orderDir}${limitClause}`,
+       ORDER BY ${recordedExpr} ${orderDir}, id ${orderDir}${limitClause}`,
       options?.limit
         ? [identityId, keyResultId, ...params, options.limit]
         : [identityId, keyResultId, ...params],
@@ -57,9 +66,10 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
     goalId: string,
     options?: GoalRecordQueryOptions,
   ): Promise<GoalRecord[]> {
-    const { clauses, params } = buildTimeFilters(options);
+    const { clauses, params } = buildTimeFilters(options, 'gr.recorded_at');
     const orderDir = options?.orderBy === 'desc' ? 'DESC' : 'ASC';
     const limitClause = options?.limit ? ' LIMIT ?' : '';
+    const recordedExpr = sqliteIsoInstantMsExpr('gr.recorded_at');
 
     const rows = await this.db.getAll<Record<string, unknown>>(
       `SELECT gr.*
@@ -68,7 +78,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        WHERE gr.identity_id = ?
          AND kr.goal_id = ?
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
-       ORDER BY gr.recorded_at ${orderDir}, gr.id ${orderDir}${limitClause}`,
+       ORDER BY ${recordedExpr} ${orderDir}, gr.id ${orderDir}${limitClause}`,
       options?.limit
         ? [identityId, goalId, ...params, options.limit]
         : [identityId, goalId, ...params],
@@ -95,6 +105,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
     const { clauses, params } = buildTimeFilters(options);
     const orderDir = options?.orderBy === 'desc' ? 'DESC' : 'ASC';
     const limitClause = options?.limit ? ' LIMIT ?' : '';
+    const recordedExpr = sqliteIsoInstantMsExpr('recorded_at');
 
     const rows = await this.db.getAll<Record<string, unknown>>(
       `SELECT *
@@ -102,7 +113,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        WHERE identity_id = ?
          AND key_result_id IN (${placeholders})
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
-       ORDER BY recorded_at ${orderDir}, id ${orderDir}${limitClause}`,
+       ORDER BY ${recordedExpr} ${orderDir}, id ${orderDir}${limitClause}`,
       options?.limit
         ? [identityId, ...keyResultIds, ...params, options.limit]
         : [identityId, ...keyResultIds, ...params],
@@ -173,8 +184,8 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
           dto.authorship,
           dto.sourceType,
           dto.sourceId,
-          toDbDateTime(dto.recordedAt),
-          toDbDateTime(dto.updatedAt),
+          encodeIsoInstant(dto.recordedAt),
+          encodeIsoInstant(dto.updatedAt),
           dto.id,
         ],
       );
@@ -193,9 +204,9 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
           dto.authorship,
           dto.sourceType,
           dto.sourceId,
-          toDbDateTime(dto.recordedAt),
-          toDbDateTime(dto.createdAt),
-          toDbDateTime(dto.updatedAt),
+          encodeIsoInstant(dto.recordedAt),
+          encodeIsoInstant(dto.createdAt),
+          encodeIsoInstant(dto.updatedAt),
         ],
       );
     }

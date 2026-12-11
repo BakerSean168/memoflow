@@ -337,7 +337,7 @@ describe('task mutations on real PowerSync views', () => {
           const getAll = tx.getAll.bind(tx);
           vi.spyOn(tx, 'getAll').mockImplementation(async (sql, parameters) => {
             const rows = await getAll(sql, parameters);
-            if (sql.includes('ORDER BY available_at')) {
+            if (sql.includes('ORDER BY') && sql.includes('available_at')) {
               await tx.execute(
                 change === 'deleted'
                   ? 'DELETE FROM task_goal_outbox'

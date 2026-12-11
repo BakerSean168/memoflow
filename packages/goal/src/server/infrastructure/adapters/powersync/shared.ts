@@ -12,18 +12,6 @@ export interface GoalPowerSyncDatabase extends PowerSyncLockContext {
   writeTransaction<T>(callback: (tx: PowerSyncLockContext) => Promise<T>): Promise<T>;
 }
 
-export function toDbDateTime(value: Date | string | number | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-export function fromDbDateTime(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
 export function asJsonString(value: unknown, fallback: string): string {
   try {
     return JSON.stringify(value);

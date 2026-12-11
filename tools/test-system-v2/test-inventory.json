@@ -12404,6 +12404,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/time/src/__tests__/persistence.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/time/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/time/src/__tests__/product-time-session.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14407,7 +14415,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 10
+      "fileCount": 11
     },
     {
       "id": "packages/transport-contracts/vitest.config.ts",
@@ -15090,7 +15098,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1247,
+    "unit": 1248,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,

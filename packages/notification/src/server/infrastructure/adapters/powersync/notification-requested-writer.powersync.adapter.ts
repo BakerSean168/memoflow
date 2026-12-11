@@ -15,6 +15,12 @@
  * crash/replay retry carrying the same envelope collapses onto the existing row.
  */
 
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import {
   type NotificationRequestedOutboxInput,
@@ -128,25 +134,28 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
               ownerToken: row.owner_token,
               claimId: row.claim_id,
               fencingToken: Number(row.fencing_token ?? 0),
-              expiresAt: new Date(row.lease_expires_at).toISOString(),
-              lastHeartbeatAt: row.last_heartbeat_at
-                ? new Date(row.last_heartbeat_at).toISOString()
-                : null,
+              expiresAt: encodeIsoInstant(decodeIsoInstant(row.lease_expires_at)),
+              lastHeartbeatAt: encodeNullableIsoInstant(
+                decodeNullableIsoInstant(row.last_heartbeat_at),
+              ),
               heartbeatIntervalMs: null,
             }
           : null,
       lastError: ['succeeded', 'skipped'].includes(status) ? null : (row.last_error ?? null),
       nextRetryAt:
         status === 'retryable' && row.next_retry_at
-          ? new Date(row.next_retry_at).toISOString()
+          ? encodeIsoInstant(decodeIsoInstant(row.next_retry_at))
           : null,
-      deadLetterAt: status === 'dead_letter' ? new Date(row.updated_at).toISOString() : null,
+      deadLetterAt:
+        status === 'dead_letter' ? encodeIsoInstant(decodeIsoInstant(row.updated_at)) : null,
       correlationId: row.correlation_id ?? null,
       causationId: row.causation_id ?? null,
       attemptsHistory: [],
-      createdAt: new Date(row.created_at).toISOString(),
-      updatedAt: new Date(row.updated_at).toISOString(),
-      finishedAt: terminal ? new Date(row.dispatched_at ?? row.updated_at).toISOString() : null,
+      createdAt: encodeIsoInstant(decodeIsoInstant(row.created_at)),
+      updatedAt: encodeIsoInstant(decodeIsoInstant(row.updated_at)),
+      finishedAt: terminal
+        ? encodeIsoInstant(decodeIsoInstant(row.dispatched_at ?? row.updated_at))
+        : null,
     });
   }
 
@@ -193,7 +202,7 @@ export class NotificationRequestedPowerSyncWriterAdapter implements Notification
       return this.mapToReceipt(existingByIdempotencyKey);
     }
 
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     const envelope = validated.envelope;
     const correlationId =
       envelope.correlationId ?? validated.correlationId ?? validated.operationId;

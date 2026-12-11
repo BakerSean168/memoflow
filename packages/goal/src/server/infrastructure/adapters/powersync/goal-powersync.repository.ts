@@ -14,7 +14,7 @@ import {
 } from '@memoflow/patterns';
 import { eventBus } from '@memoflow/utils/domain';
 import type { GoalPowerSyncDatabase, PowerSyncLockContext } from './shared';
-import { toDbDateTime } from './shared';
+import { decodeIsoInstant, encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
 import { PowerSyncGoalMapper } from './mappers/powersync-goal.mapper';
 import type { RawKeyResultData, RawGoalReviewData } from './mappers/powersync-goal.mapper';
 import { encodeGoalStartTimeframe, encodeGoalTimeframe } from '../goal-timeframe-persistence';
@@ -40,8 +40,8 @@ export class GoalPowerSyncRepository
       name: String(row.name),
       normalizedName: String(row.normalized_name),
       color: row.color == null ? null : LabelColorSchema.parse(String(row.color)),
-      createdAt: Date.parse(String(row.created_at)),
-      updatedAt: Date.parse(String(row.updated_at)),
+      createdAt: decodeIsoInstant(String(row.created_at)),
+      updatedAt: decodeIsoInstant(String(row.updated_at)),
     };
   }
 
@@ -248,13 +248,13 @@ export class GoalPowerSyncRepository
             start.startDate,
             target.targetKind,
             target.targetEndDate,
-            toDbDateTime(dto.completedAt),
-            toDbDateTime(dto.archivedAt),
+            encodeNullableIsoInstant(dto.completedAt),
+            encodeNullableIsoInstant(dto.archivedAt),
             dto.sortOrder,
             dto.reminderConfig ? JSON.stringify(dto.reminderConfig) : null,
             dto.version,
-            toDbDateTime(dto.updatedAt),
-            toDbDateTime(dto.deletedAt),
+            encodeIsoInstant(dto.updatedAt),
+            encodeNullableIsoInstant(dto.deletedAt),
             dto.id,
           ],
         );
@@ -276,14 +276,14 @@ export class GoalPowerSyncRepository
             start.startDate,
             target.targetKind,
             target.targetEndDate,
-            toDbDateTime(dto.completedAt),
-            toDbDateTime(dto.archivedAt),
+            encodeNullableIsoInstant(dto.completedAt),
+            encodeNullableIsoInstant(dto.archivedAt),
             dto.sortOrder,
             dto.reminderConfig ? JSON.stringify(dto.reminderConfig) : null,
             dto.version,
-            toDbDateTime(dto.createdAt),
-            toDbDateTime(dto.updatedAt),
-            toDbDateTime(dto.deletedAt),
+            encodeIsoInstant(dto.createdAt),
+            encodeIsoInstant(dto.updatedAt),
+            encodeNullableIsoInstant(dto.deletedAt),
           ],
         );
       }
@@ -358,12 +358,12 @@ export class GoalPowerSyncRepository
         start.startDate,
         target.targetKind,
         target.targetEndDate,
-        toDbDateTime(dto.completedAt),
-        toDbDateTime(dto.archivedAt),
+        encodeNullableIsoInstant(dto.completedAt),
+        encodeNullableIsoInstant(dto.archivedAt),
         dto.reminderConfig ? JSON.stringify(dto.reminderConfig) : null,
         dto.version,
-        toDbDateTime(dto.updatedAt),
-        toDbDateTime(dto.deletedAt),
+        encodeIsoInstant(dto.updatedAt),
+        encodeNullableIsoInstant(dto.deletedAt),
         dto.id,
         dto.identityId,
         expectedVersion,
@@ -441,7 +441,7 @@ export class GoalPowerSyncRepository
     const placeholders = ids.map(() => '?').join(', ');
     await this.db.execute(
       `UPDATE goals SET status = ?, updated_at = ? WHERE identity_id = ? AND id IN (${placeholders})`,
-      [status, toDbDateTime(new Date()), identityId, ...ids],
+      [status, encodeIsoInstant(Date.now()), identityId, ...ids],
     );
   }
 
@@ -578,7 +578,7 @@ export class GoalPowerSyncRepository
             progress.unit ?? null,
             keyResult.weight,
             keyResult.sortOrder,
-            toDbDateTime(keyResult.updatedAt),
+            encodeIsoInstant(keyResult.updatedAt),
             keyResult.id,
           ],
         );
@@ -605,8 +605,8 @@ export class GoalPowerSyncRepository
             progress.unit ?? null,
             keyResult.weight,
             keyResult.sortOrder,
-            toDbDateTime(keyResult.createdAt),
-            toDbDateTime(keyResult.updatedAt),
+            encodeIsoInstant(keyResult.createdAt),
+            encodeIsoInstant(keyResult.updatedAt),
           ],
         );
       }
@@ -656,8 +656,8 @@ export class GoalPowerSyncRepository
             review.challenges,
             review.adjustments,
             JSON.stringify(review.systemContext),
-            toDbDateTime(review.reviewedAt),
-            toDbDateTime(review.updatedAt),
+            encodeIsoInstant(review.reviewedAt),
+            encodeIsoInstant(review.updatedAt),
             review.id,
           ],
         );
@@ -675,9 +675,9 @@ export class GoalPowerSyncRepository
             review.challenges,
             review.adjustments,
             JSON.stringify(review.systemContext),
-            toDbDateTime(review.reviewedAt),
-            toDbDateTime(review.createdAt),
-            toDbDateTime(review.updatedAt),
+            encodeIsoInstant(review.reviewedAt),
+            encodeIsoInstant(review.createdAt),
+            encodeIsoInstant(review.updatedAt),
           ],
         );
       }
@@ -704,11 +704,11 @@ export class GoalPowerSyncRepository
           snapshot.oldWeight,
           snapshot.newWeight,
           snapshot.weightDelta,
-          toDbDateTime(snapshot.snapshotTime),
+          encodeIsoInstant(snapshot.snapshotTime),
           snapshot.trigger,
           snapshot.reason,
           snapshot.operatorId,
-          toDbDateTime(snapshot.createdAt),
+          encodeIsoInstant(snapshot.createdAt),
         ],
       );
     }

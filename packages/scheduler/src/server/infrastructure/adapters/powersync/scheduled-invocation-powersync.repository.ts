@@ -5,6 +5,7 @@ import type {
   SchedulingReconcileReceipt,
 } from '@memoflow/schedule-contracts';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { encodeIsoInstant, encodeNullableIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type {
   IScheduledInvocationRepository,
   ScheduledInvocationClaim,
@@ -73,17 +74,16 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
       params.push(options.status);
     }
     if (options.dueBefore !== undefined) {
-      const due = new Date(options.dueBefore).toISOString();
       clauses.push(
-        '((status = "pending" AND run_at <= ?) OR (status = "retry_wait" AND next_attempt_at <= ?))',
+        `((status = "pending" AND ${sqliteIsoInstantMsExpr('run_at')} <= ?) OR (status = "retry_wait" AND ${sqliteIsoInstantMsExpr('next_attempt_at')} <= ?))`,
       );
-      params.push(due, due);
+      params.push(options.dueBefore, options.dueBefore);
     }
     const limit = Math.max(1, Math.min(200, options.limit ?? 100));
     const sql =
       'SELECT * FROM scheduled_invocations WHERE ' +
       clauses.join(' AND ') +
-      ' ORDER BY run_at ASC, next_attempt_at ASC, id ASC LIMIT ?';
+      ` ORDER BY ${sqliteIsoInstantMsExpr('run_at')} ASC, ${sqliteIsoInstantMsExpr('next_attempt_at')} ASC, id ASC LIMIT ?`;
     const rows = await this.q.getAll<PowerSyncScheduledInvocationRow>(sql, [...params, limit]);
     return rows.map(PowerSyncScheduledInvocationMapper.toDomain);
   }
@@ -104,7 +104,7 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
   }
   async findRunnable(limit?: number): Promise<ScheduledInvocation[]> {
     const sql =
-      "SELECT * FROM scheduled_invocations WHERE status IN ('pending', 'retry_wait') ORDER BY run_at ASC, next_attempt_at ASC, id ASC" +
+      `SELECT * FROM scheduled_invocations WHERE status IN ('pending', 'retry_wait') ORDER BY ${sqliteIsoInstantMsExpr('run_at')} ASC, ${sqliteIsoInstantMsExpr('next_attempt_at')} ASC, id ASC` +
       (limit === undefined ? '' : ' LIMIT ?');
     const rows = await this.q.getAll<PowerSyncScheduledInvocationRow>(
       sql,
@@ -114,10 +114,8 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
   }
   async findDue(now: number, limit?: number): Promise<ScheduledInvocation[]> {
     const rows = await this.q.getAll<PowerSyncScheduledInvocationRow>(
-      `SELECT * FROM scheduled_invocations WHERE (status = 'pending' AND run_at <= ?) OR (status = 'retry_wait' AND next_attempt_at <= ?) ORDER BY COALESCE(next_attempt_at, run_at) ASC${limit === undefined ? '' : ' LIMIT ?'}`,
-      limit === undefined
-        ? [new Date(now).toISOString(), new Date(now).toISOString()]
-        : [new Date(now).toISOString(), new Date(now).toISOString(), limit],
+      `SELECT * FROM scheduled_invocations WHERE (status = 'pending' AND ${sqliteIsoInstantMsExpr('run_at')} <= ?) OR (status = 'retry_wait' AND ${sqliteIsoInstantMsExpr('next_attempt_at')} <= ?) ORDER BY ${sqliteIsoInstantMsExpr('COALESCE(next_attempt_at, run_at)')} ASC${limit === undefined ? '' : ' LIMIT ?'}`,
+      limit === undefined ? [now, now] : [now, now, limit],
     );
     return rows.map(PowerSyncScheduledInvocationMapper.toDomain);
   }
@@ -196,13 +194,8 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
   }): Promise<ScheduledInvocationClaim | null> {
     if (!this.transaction) return this.withTransaction((repo) => repo.claimAndStart(input));
     const eligible = await this.q.getOptional<{ id: string; attempt_count: number }>(
-      `SELECT id, attempt_count FROM scheduled_invocations WHERE id = ? AND identity_id = ? AND ((status = 'pending' AND run_at <= ?) OR (status = 'retry_wait' AND next_attempt_at <= ?))`,
-      [
-        input.invocationId,
-        input.identityId,
-        new Date(input.now).toISOString(),
-        new Date(input.now).toISOString(),
-      ],
+      `SELECT id, attempt_count FROM scheduled_invocations WHERE id = ? AND identity_id = ? AND ((status = 'pending' AND ${sqliteIsoInstantMsExpr('run_at')} <= ?) OR (status = 'retry_wait' AND ${sqliteIsoInstantMsExpr('next_attempt_at')} <= ?))`,
+      [input.invocationId, input.identityId, input.now, input.now],
     );
     if (!eligible) return null;
     // 同一逻辑 attempt 的 id 由 (invocationId, attemptNumber) 确定性派生。
@@ -214,14 +207,14 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
     );
     if (alreadyRecorded) return null;
     await this.q.execute(
-      `UPDATE scheduled_invocations SET status = 'running', attempt_count = attempt_count + 1, next_attempt_at = NULL, claim_token = ?, claim_expires_at = ?, fencing_token = fencing_token + 1 WHERE id = ? AND identity_id = ? AND ((status = 'pending' AND run_at <= ?) OR (status = 'retry_wait' AND next_attempt_at <= ?))`,
+      `UPDATE scheduled_invocations SET status = 'running', attempt_count = attempt_count + 1, next_attempt_at = NULL, claim_token = ?, claim_expires_at = ?, fencing_token = fencing_token + 1 WHERE id = ? AND identity_id = ? AND ((status = 'pending' AND ${sqliteIsoInstantMsExpr('run_at')} <= ?) OR (status = 'retry_wait' AND ${sqliteIsoInstantMsExpr('next_attempt_at')} <= ?))`,
       [
         input.claimToken,
-        new Date(input.claimExpiresAt).toISOString(),
+        encodeIsoInstant(input.claimExpiresAt),
         input.invocationId,
         input.identityId,
-        new Date(input.now).toISOString(),
-        new Date(input.now).toISOString(),
+        input.now,
+        input.now,
       ],
     );
     const row = await this.q.get<PowerSyncScheduledInvocationRow>(
@@ -280,7 +273,7 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
       'UPDATE scheduled_invocations SET status = ?, next_attempt_at = ?, claim_token = NULL, claim_expires_at = NULL WHERE id = ? AND identity_id = ? AND status = ? AND claim_token = ? AND fencing_token = ?',
       [
         input.status,
-        input.nextAttemptAt === null ? null : new Date(input.nextAttemptAt).toISOString(),
+        encodeNullableIsoInstant(input.nextAttemptAt),
         input.invocationId,
         input.identityId,
         'running',
@@ -291,7 +284,7 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
     await this.q.execute(
       'UPDATE invocation_attempts SET finished_at = ?, outcome = ?, result = ?, failure_code = ?, failure_message = ?, failure_retryable = ? WHERE invocation_id = ? AND attempt_number = ? AND claim_token = ? AND fencing_token = ? AND finished_at IS NULL',
       [
-        new Date(input.finishedAt).toISOString(),
+        encodeIsoInstant(input.finishedAt),
         input.outcome,
         input.result === undefined || input.result === null ? null : JSON.stringify(input.result),
         input.failureCode ?? null,
@@ -313,16 +306,18 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
     if (!this.transaction)
       return this.withTransaction((repo) => repo.recoverExpiredClaims(now, limit));
     const eligible = await this.q.get<{ count: number }>(
-      `SELECT COUNT(*) AS count FROM (SELECT id FROM scheduled_invocations WHERE status = 'running' AND claim_expires_at < ?${limit === undefined ? '' : ' LIMIT ' + Math.max(1, Math.floor(limit))})`,
-      [new Date(now).toISOString()],
+      `SELECT COUNT(*) AS count FROM (SELECT id FROM scheduled_invocations WHERE status = 'running' AND ${sqliteIsoInstantMsExpr('claim_expires_at')} < ?${limit === undefined ? '' : ' LIMIT ' + Math.max(1, Math.floor(limit))})`,
+      [now],
     );
+    const nowIso = encodeIsoInstant(now);
     await this.q.execute(
-      `UPDATE scheduled_invocations SET status = CASE WHEN retry_enabled = 1 AND attempt_count <= max_retries THEN 'retry_wait' ELSE 'dead_letter' END, next_attempt_at = CASE WHEN retry_enabled = 1 AND attempt_count <= max_retries THEN ? ELSE NULL END, claim_token = NULL, claim_expires_at = NULL WHERE status = 'running' AND claim_expires_at < ?${limit === undefined ? '' : ' LIMIT ' + Math.max(1, Math.floor(limit))}`,
-      [new Date(now).toISOString(), new Date(now).toISOString()],
+      `UPDATE scheduled_invocations SET status = CASE WHEN retry_enabled = 1 AND attempt_count <= max_retries THEN 'retry_wait' ELSE 'dead_letter' END, next_attempt_at = CASE WHEN retry_enabled = 1 AND attempt_count <= max_retries THEN ? ELSE NULL END, claim_token = NULL, claim_expires_at = NULL WHERE status = 'running' AND ${sqliteIsoInstantMsExpr('claim_expires_at')} < ?${limit === undefined ? '' : ' LIMIT ' + Math.max(1, Math.floor(limit))}`,
+      [nowIso, now],
     );
     return eligible.count;
   }
   async appendSchedulingReconcileReceipt(receipt: SchedulingReconcileReceipt): Promise<void> {
+    const finishedIso = encodeIsoInstant(receipt.finishedAt);
     await this.q.execute(
       'INSERT INTO scheduling_reconcile_operations (id, identity_id, owner_type, owner_id, status, desired_count, created_count, updated_count, deleted_count, unchanged_count, failure_code, failure_message, failure_retryable, started_at, finished_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
@@ -339,9 +334,9 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
         receipt.failure?.code ?? null,
         receipt.failure?.message ?? null,
         receipt.failure?.retryable === undefined ? null : receipt.failure.retryable ? 1 : 0,
-        new Date(receipt.startedAt).toISOString(),
-        new Date(receipt.finishedAt).toISOString(),
-        new Date(receipt.finishedAt).toISOString(),
+        encodeIsoInstant(receipt.startedAt),
+        finishedIso,
+        finishedIso,
       ],
     );
   }

@@ -44,26 +44,27 @@ class FakeOutboxDatabase implements IElectronDatabase {
     if (!sql.includes('FROM task_goal_outbox')) return [];
     expect(sql).not.toContain('event_id');
     expect(sql).toContain('SELECT id, payload, attempts, status');
-    const now = String(parameters[0]);
+    const nowMs = Number(parameters[0]);
     const limit = Number(parameters[1]);
     return this.rows
       .filter(
         (row) =>
-          (row.status === 'PENDING' || row.status === 'PROCESSING') && row.available_at <= now,
+          (row.status === 'PENDING' || row.status === 'PROCESSING') &&
+          Date.parse(row.available_at) <= nowMs,
       )
-      .sort((left, right) => left.available_at.localeCompare(right.available_at))
+      .sort((left, right) => Date.parse(left.available_at) - Date.parse(right.available_at))
       .slice(0, limit) as T[];
   }
 
   async getOptional<T>(sql: string, parameters: unknown[] = []): Promise<T | null> {
     if (!sql.includes('FROM task_goal_outbox')) return null;
     expect(sql).not.toContain('event_id');
-    if (sql.includes('WHERE available_at <= ?')) {
+    if (sql.includes('available_at') && sql.includes('<= ?')) {
       const row = this.rows.find((candidate) => candidate.id === String(parameters[1]));
       return (
         row &&
         ['PENDING', 'PROCESSING'].includes(row.status) &&
-        row.available_at <= String(parameters[0])
+        Date.parse(row.available_at) <= Number(parameters[0])
           ? row
           : null
       ) as T | null;
@@ -137,7 +138,8 @@ class FakeOutboxDatabase implements IElectronDatabase {
 
     if (sql.includes("SET status = 'PROCESSING'")) {
       const now = String(parameters[0]);
-      if (!['PENDING', 'PROCESSING'].includes(row.status) || row.available_at > now) {
+      const nowMs = Number(parameters[2]);
+      if (!['PENDING', 'PROCESSING'].includes(row.status) || Date.parse(row.available_at) > nowMs) {
         return { rowsAffected: 0 };
       }
       row.status = 'PROCESSING';

@@ -9,8 +9,8 @@ model WalletAccount {
   name       String
   currency   String   @default("CNY")
   balance    Decimal  @default(0)
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -29,8 +29,8 @@ model WalletTransaction {
   category    String?
   note        String?
   goalId      String?  @map("goal_id") /// 与 Goal 的 relation（contributes_to）
-  occurredAt  DateTime @map("occurred_at")
-  createdAt   DateTime @default(now()) @map("created_at")
+  occurredAt  DateTime @map("occurred_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account WalletAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
   account_identity Account @relation("AccountWalletTransactions", fields: [identityId], references: [id])

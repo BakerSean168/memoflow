@@ -275,7 +275,7 @@ describe('notification mutations on real PowerSync views', () => {
       const getAll = db.getAll.bind(db);
       vi.spyOn(db, 'getAll').mockImplementation(async (sql, params) => {
         const rows = await getAll(sql, params);
-        if (sql.includes('ORDER BY created_at ASC')) {
+        if (sql.includes('ORDER BY') && sql.includes('created_at')) {
           await db.execute(`UPDATE notification_dispatch_outbox SET ${change}`);
         }
         return rows;

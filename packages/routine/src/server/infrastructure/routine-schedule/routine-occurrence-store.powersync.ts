@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+  sqliteIsoInstantMsExpr,
+} from '@memoflow/time';
+import {
   assertValidBusinessOperationReceipt,
   buildIdempotencyKeyString,
   LeaseFencingException,
@@ -53,7 +60,7 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
       );
       if (existing) return this.reconcileClaim(tx, existing, input);
 
-      const now = new Date(input.claimedAt).toISOString();
+      const now = encodeIsoInstant(input.claimedAt);
       const id = `RoutineOccurrence_${randomUUID()}`;
       await tx.execute(
         `INSERT INTO routine_occurrences (
@@ -68,13 +75,13 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
           input.routineId,
           SOURCE,
           input.occurrenceKey,
-          new Date(input.scheduledFor).toISOString(),
+          encodeIsoInstant(input.scheduledFor),
           input.sourceRevision == null ? null : String(input.sourceRevision),
           key,
           input.triggerKind ?? 'WallClock',
-          new Date(input.becameDueAt ?? input.scheduledFor).toISOString(),
+          encodeIsoInstant(input.becameDueAt ?? input.scheduledFor),
           `owner:${randomUUID()}`,
-          new Date(input.leaseExpiresAt).toISOString(),
+          encodeIsoInstant(input.leaseExpiresAt),
           now,
           now,
         ],
@@ -95,8 +102,11 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
     if (existing.status === 'succeeded' || existing.status === 'skipped') {
       return toLease(existing);
     }
-    const now = new Date(input.claimedAt).toISOString();
-    if (existing.lease_expires_at != null && existing.lease_expires_at > now) {
+    const now = encodeIsoInstant(input.claimedAt);
+    if (
+      existing.lease_expires_at != null &&
+      decodeIsoInstant(existing.lease_expires_at) > input.claimedAt
+    ) {
       return toLease(existing);
     }
     const ownerToken = `owner:${randomUUID()}`;
@@ -105,8 +115,8 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
           SET owner_token = ?, fencing_token = fencing_token + 1,
               lease_expires_at = ?, attempt = attempt + 1, updated_at = ?
         WHERE id = ? AND status = 'running'
-          AND (lease_expires_at IS NULL OR lease_expires_at <= ?)`,
-      [ownerToken, new Date(input.leaseExpiresAt).toISOString(), now, existing.id, now],
+          AND (lease_expires_at IS NULL OR ${sqliteIsoInstantMsExpr('lease_expires_at')} <= ?)`,
+      [ownerToken, encodeIsoInstant(input.leaseExpiresAt), now, existing.id, input.claimedAt],
     );
     const current = await tx.get<OccurrenceRow>(`SELECT * FROM routine_occurrences WHERE id = ?`, [
       existing.id,
@@ -122,12 +132,12 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
     // #731: routine_occurrences is a PowerSync view; its INSTEAD OF trigger never reports
     // rowsAffected. Check the claim in the same transaction instead of trusting changes().
     return withRoutineWriteTransaction(tx, async (client) => {
-      const now = new Date(input.history.triggeredAt).toISOString();
+      const now = encodeIsoInstant(input.history.triggeredAt);
       const current = await client.getOptional<OccurrenceRow>(
         `SELECT * FROM routine_occurrences WHERE id = ?`,
         [input.occurrenceId],
       );
-      if (!current || !claimIsCurrent(current, input, now)) {
+      if (!current || !claimIsCurrent(current, input, input.history.triggeredAt)) {
         throw staleClaim(input, current?.fencing_token);
       }
       await client.execute(
@@ -136,17 +146,17 @@ export class PowerSyncRoutineOccurrenceStore implements RoutineOccurrenceStore {
                 last_error = NULL, history_json = ?,
                 next_occurrence_at = ?, attempt = attempt + 1, finished_at = ?, updated_at = ?
           WHERE id = ? AND status = 'running' AND owner_token = ? AND fencing_token = ?
-            AND (lease_expires_at IS NULL OR lease_expires_at >= ?)`,
+            AND (lease_expires_at IS NULL OR ${sqliteIsoInstantMsExpr('lease_expires_at')} >= ?)`,
         [
           input.status,
           JSON.stringify([input.history]),
-          input.nextOccurrenceAt == null ? null : new Date(input.nextOccurrenceAt).toISOString(),
+          encodeNullableIsoInstant(input.nextOccurrenceAt),
           now,
           now,
           input.occurrenceId,
           input.ownerToken,
           input.fencingToken,
-          now,
+          input.history.triggeredAt,
         ],
       );
       const updated = await client.getOptional<OccurrenceRow>(
@@ -188,13 +198,13 @@ function transactionClient(
 function claimIsCurrent(
   row: OccurrenceRow,
   input: RoutineOccurrenceCommitInput,
-  now: string,
+  nowMs: number,
 ): boolean {
   return (
     row.status === 'running' &&
     row.owner_token === input.ownerToken &&
     Number(row.fencing_token) === input.fencingToken &&
-    (row.lease_expires_at == null || row.lease_expires_at >= now)
+    (row.lease_expires_at == null || decodeIsoInstant(row.lease_expires_at) >= nowMs)
   );
 }
 
@@ -226,11 +236,11 @@ function toLease(row: OccurrenceRow): RoutineOccurrenceLease {
     identityId: row.identity_id,
     routineId: row.routine_id,
     occurrenceKey: row.occurrence_key,
-    scheduledFor: Date.parse(row.scheduled_for),
+    scheduledFor: decodeIsoInstant(row.scheduled_for),
     sourceRevision: row.source_revision,
     fencingToken: row.fencing_token,
     ownerToken: row.owner_token ?? '',
-    leaseExpiresAt: row.lease_expires_at == null ? 0 : Date.parse(row.lease_expires_at),
+    leaseExpiresAt: decodeNullableIsoInstant(row.lease_expires_at) ?? 0,
     alreadyFinalized: finalized,
     terminalStatus: finalized ? (row.status as RoutineTerminalStatus) : null,
   };

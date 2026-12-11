@@ -1,10 +1,13 @@
 import { GoalRecord } from '../../../../domain';
 import { GoalRecordId, KeyResultId } from '../../../../domain';
 import { IdentityId } from '@memoflow/utils/domain';
-import { fromDbDateTime } from '../shared';
+import { decodeIsoInstant } from '@memoflow/time';
 
 function requiredMs(value: string | null | undefined): number {
-  return (fromDbDateTime(value) ?? new Date()).getTime();
+  if (value == null) {
+    throw new TypeError('GoalRecord persistence row is missing required timestamp');
+  }
+  return decodeIsoInstant(value);
 }
 
 export class PowerSyncGoalRecordMapper {

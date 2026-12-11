@@ -330,6 +330,7 @@ class RoutineDb implements IElectronDatabase {
           enabled: this.definitionEnabled ? 1 : 0,
           trigger_json: this.triggerJson,
           activated_at: this.definitionActivatedAt,
+          created_at: this.definitionUpdatedAt,
           version: 1,
           updated_at: this.definitionUpdatedAt,
         },
@@ -407,8 +408,8 @@ class RoutineDb implements IElectronDatabase {
         description: null,
         enabled: 1,
         version: 1,
-        created_at: 1,
-        updated_at: 1,
+        created_at: new Date(1).toISOString(),
+        updated_at: new Date(1).toISOString(),
       } as T;
     }
     if (sql.includes('FROM routine_temporary_overrides')) {

@@ -14,14 +14,14 @@ model Goal {
   startDate           String?   @map("start_date")
   targetKind          String?   @map("target_kind")
   targetEndDate       String?   @map("target_end_date")
-  completedAt         DateTime? @map("completed_at")
-  archivedAt          DateTime? @map("archived_at")
+  completedAt         DateTime? @map("completed_at") @db.Timestamptz(3)
+  archivedAt          DateTime? @map("archived_at") @db.Timestamptz(3)
   sortOrder           Int       @default(0) @map("sort_order")
   reminderConfig      String?   @map("reminder_config")
   version             Int       @default(1)
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account                  Account                   @relation(fields: [identityId], references: [id], onDelete: Cascade)
   keyResults               KeyResult[]               @relation("GoalKeyResults")
@@ -67,8 +67,8 @@ model KeyResult {
   unit                   String?
   weight                 Int     @default(1)
   order                  Int     @default(0)
-  createdAt              DateTime @default(now()) @map("created_at")
-  updatedAt              DateTime @updatedAt @map("updated_at")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   goal                     Goal                      @relation("GoalKeyResults", fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
   linkedTaskPlans      TaskPlan[]            @relation("KeyResultTaskPlans")
@@ -92,9 +92,9 @@ model GoalRecord {
   authorship  String   @default("Manual")
   sourceType  String?  @map("source_type")
   sourceId    String?  @map("source_id")
-  recordedAt  DateTime @map("recorded_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  recordedAt  DateTime @map("recorded_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   keyResult KeyResult @relation(fields: [keyResultId, identityId], references: [id, identityId], onDelete: Cascade)
 
@@ -113,9 +113,9 @@ model GoalReview {
   challenges    String?
   adjustments   String?
   systemContext String   @map("system_context")
-  reviewedAt    DateTime @map("reviewed_at")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  reviewedAt    DateTime @map("reviewed_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   goal Goal @relation(fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
 
@@ -132,11 +132,11 @@ model KeyResultWeightSnapshot {
   oldWeight    Int      @map("old_weight")
   newWeight    Int      @map("new_weight")
   weightDelta  Int      @map("weight_delta")
-  snapshotTime DateTime @map("snapshot_time")
+  snapshotTime DateTime @map("snapshot_time") @db.Timestamptz(3)
   trigger      String
   reason       String?
   operatorId   String   @map("operator_id")
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   goal      Goal      @relation(fields: [goalId, identityId], references: [id, identityId], onDelete: Cascade)
   keyResult KeyResult @relation(fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Cascade)
