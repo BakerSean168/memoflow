@@ -1,4 +1,10 @@
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
 
 export interface PowerSyncAIProviderConfigRow {
   id: string;
@@ -37,10 +43,6 @@ export interface PowerSyncAIProviderConfigWriteRow {
 
 export class PowerSyncAIProviderConfigMapper {
   static toDTO(row: PowerSyncAIProviderConfigRow): AIProviderConfigServerDTO {
-    const createdAt = new Date(row.created_at).getTime();
-    const updatedAt = new Date(row.updated_at).getTime();
-    const deletedAt = row.deleted_at ? new Date(row.deleted_at).getTime() : null;
-
     return {
       id: row.id as AIProviderConfigServerDTO['id'],
       identityId: row.identity_id as AIProviderConfigServerDTO['identityId'],
@@ -54,9 +56,9 @@ export class PowerSyncAIProviderConfigMapper {
       isDefault: row.is_default === 1,
       priority: row.priority ?? 100,
       version: row.version ?? 1,
-      createdAt: Number.isNaN(createdAt) ? Date.now() : createdAt,
-      updatedAt: Number.isNaN(updatedAt) ? Date.now() : updatedAt,
-      deletedAt,
+      createdAt: decodeIsoInstant(row.created_at),
+      updatedAt: decodeIsoInstant(row.updated_at),
+      deletedAt: decodeNullableIsoInstant(row.deleted_at),
     };
   }
 
@@ -73,9 +75,9 @@ export class PowerSyncAIProviderConfigMapper {
       is_default: config.isDefault ? 1 : 0,
       priority: config.priority,
       version: config.version,
-      created_at: new Date(config.createdAt).toISOString(),
-      updated_at: new Date(config.updatedAt).toISOString(),
-      deleted_at: config.deletedAt ? new Date(config.deletedAt).toISOString() : null,
+      created_at: encodeIsoInstant(config.createdAt),
+      updated_at: encodeIsoInstant(config.updatedAt),
+      deleted_at: encodeNullableIsoInstant(config.deletedAt),
     };
   }
 }

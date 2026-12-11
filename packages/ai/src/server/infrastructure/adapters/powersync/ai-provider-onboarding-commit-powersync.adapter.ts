@@ -5,6 +5,7 @@ import type {
   IAIProviderOnboardingCommitPort,
 } from '../../../application/ports/provider-onboarding-commit.port';
 import type { AIProviderConnectionServerDTO } from '@memoflow/ai-contracts';
+import { encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
 
 interface OnboardingCommitRow {
   identity_id: string;
@@ -281,8 +282,8 @@ function toPersistence(config: AIProviderConnectionServerDTO): ProviderPersisten
     is_default: config.isDefault ? 1 : 0,
     priority: config.priority,
     version: config.version,
-    created_at: new Date(config.createdAt).toISOString(),
-    updated_at: new Date(config.updatedAt).toISOString(),
-    deleted_at: config.deletedAt ? new Date(config.deletedAt).toISOString() : null,
+    created_at: encodeIsoInstant(config.createdAt),
+    updated_at: encodeIsoInstant(config.updatedAt),
+    deleted_at: encodeNullableIsoInstant(config.deletedAt),
   };
 }

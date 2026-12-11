@@ -19,6 +19,13 @@
     },
     {
       "kind": "canonical",
+      "path": "packages/time/src/codec/persistence.ts",
+      "symbol": "decodeIsoInstant|decodeNullableIsoInstant|encodeIsoInstant|encodeNullableIsoInstant|sqliteIsoInstantMsExpr",
+      "reason": "Strict ISO-8601 instant persistence codec and SQLite instant normalization expression",
+      "owner": "platform"
+    },
+    {
+      "kind": "canonical",
       "path": "packages/time/src/free/format-helpers.ts",
       "symbol": "padTwoDigits|formatHHmmParts|formatHour|formatDisplayDate",
       "reason": "Pure string/Ymd presentation helpers only; no clock or timezone fallback",

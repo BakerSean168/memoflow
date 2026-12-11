@@ -12,15 +12,17 @@ export type {
   RawKeyResultData,
   RawGoalReviewData,
 } from '../../prisma/mappers/goal-state-mapper';
-import { fromDbDateTime } from '../shared';
+import { decodeIsoInstant, decodeNullableIsoInstant } from '@memoflow/time';
 
 function requiredMs(value: string | null | undefined): number {
-  return (fromDbDateTime(value) ?? new Date()).getTime();
+  if (value == null) {
+    throw new TypeError('Goal persistence row is missing required timestamp');
+  }
+  return decodeIsoInstant(value);
 }
 
 function optionalMs(value: string | null | undefined): number | null {
-  const d = fromDbDateTime(value);
-  return d ? d.getTime() : null;
+  return decodeNullableIsoInstant(value ?? null);
 }
 
 export class PowerSyncGoalMapper {

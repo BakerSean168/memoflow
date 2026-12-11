@@ -12,6 +12,7 @@ import {
   type GoalMutationReceipt,
 } from '@memoflow/goal-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
+import { encodeIsoInstant } from '@memoflow/time';
 import type { IEventBus } from '@memoflow/patterns';
 import { GoalPolicy } from '../../../domain';
 import { CreateGoalUseCase } from '../../../application/use-cases/commands/create-goal.use-case';
@@ -90,7 +91,7 @@ export function createGoalPowerSyncAgentMutations(
           'external_agent',
           input.idempotencyKey,
           'succeeded',
-          new Date().toISOString(),
+          encodeIsoInstant(Date.now()),
           authority.connectionId,
           capability,
           digest,

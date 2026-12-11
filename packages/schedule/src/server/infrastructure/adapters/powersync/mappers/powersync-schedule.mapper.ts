@@ -1,5 +1,6 @@
 import type { CalendarEntryRange } from '@memoflow/schedule-contracts';
 import { CalendarEntryRangeSchema } from '@memoflow/schedule-contracts';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { CalendarEntry } from '../../../../domain/aggregates/calendar-entry';
 import type { CalendarEntryState } from '../../../../domain/aggregates/calendar-entry';
 import { ScheduleId } from '../../../../domain/value-objects/schedule-id';
@@ -30,8 +31,8 @@ export class PowerSyncScheduleMapper {
       }
       return CalendarEntryRangeSchema.parse({
         kind: 'Timed',
-        start: new Date(data.timed_start).getTime(),
-        end: new Date(data.timed_end).getTime(),
+        start: decodeIsoInstant(data.timed_start),
+        end: decodeIsoInstant(data.timed_end),
       });
     }
 
@@ -61,8 +62,8 @@ export class PowerSyncScheduleMapper {
       location: data.location,
       attendees: data.attendees ? JSON.parse(data.attendees) : null,
       version: Number(data.version ?? 1),
-      createdAt: new Date(data.created_at),
-      updatedAt: new Date(data.updated_at),
+      createdAt: new Date(decodeIsoInstant(data.created_at)),
+      updatedAt: new Date(decodeIsoInstant(data.updated_at)),
     };
     return CalendarEntry.load(state);
   }
@@ -75,15 +76,15 @@ export class PowerSyncScheduleMapper {
       title: schedule.title,
       description: schedule.description ?? null,
       rangeKind: range.kind,
-      timedStart: range.kind === 'Timed' ? new Date(range.start).toISOString() : null,
-      timedEnd: range.kind === 'Timed' ? new Date(range.end).toISOString() : null,
+      timedStart: range.kind === 'Timed' ? encodeIsoInstant(range.start) : null,
+      timedEnd: range.kind === 'Timed' ? encodeIsoInstant(range.end) : null,
       allDayStart: range.kind === 'AllDay' ? range.start : null,
       allDayEnd: range.kind === 'AllDay' ? range.end : null,
       location: schedule.location ?? null,
       attendees: schedule.attendees ? JSON.stringify(schedule.attendees) : null,
       version: schedule.version,
-      createdAt: schedule.createdAt.toISOString(),
-      updatedAt: schedule.updatedAt.toISOString(),
+      createdAt: encodeIsoInstant(schedule.createdAt),
+      updatedAt: encodeIsoInstant(schedule.updatedAt),
     };
   }
 }

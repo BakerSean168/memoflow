@@ -5,6 +5,12 @@ import type {
 import type { CalendarEntry } from '../../../domain/aggregates/calendar-entry';
 import { LeaseLostError } from '@memoflow/patterns/lease';
 import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  sqliteIsoInstantMsExpr,
+} from '@memoflow/time';
+import {
   PowerSyncScheduleMapper,
   type PowerSyncScheduleRow,
 } from './mappers/powersync-schedule.mapper';
@@ -12,6 +18,11 @@ import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { toResultErrorException } from '@memoflow/transport-contracts/result';
 
 type Queryable = IElectronDatabaseTransaction;
+
+function decodeNullableDate(value: string | null): Date | null {
+  const ms = decodeNullableIsoInstant(value);
+  return ms === null ? null : new Date(ms);
+}
 
 type ScheduleRebuildOutboxRow = {
   id: string;
@@ -289,22 +300,19 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
     endTime: number,
     excludeId?: string,
   ): Promise<CalendarEntry[]> {
+    const startExpr = sqliteIsoInstantMsExpr('timed_start');
+    const endExpr = sqliteIsoInstantMsExpr('timed_end');
     const rows = await this.db.getAll<PowerSyncScheduleRow>(
       `SELECT * FROM schedules
        WHERE identity_id = ?
          AND range_kind = 'Timed'
-         AND timed_start < ?
-         AND timed_end > ?
+         AND ${startExpr} < ?
+         AND ${endExpr} > ?
          ${excludeId ? 'AND id != ?' : ''}
-       ORDER BY timed_start ASC`,
+       ORDER BY ${startExpr} ASC`,
       excludeId
-        ? [
-            identityId,
-            new Date(endTime).toISOString(),
-            new Date(startTime).toISOString(),
-            excludeId,
-          ]
-        : [identityId, new Date(endTime).toISOString(), new Date(startTime).toISOString()],
+        ? [identityId, endTime, startTime, excludeId]
+        : [identityId, endTime, startTime],
     );
     return rows.map((row) => PowerSyncScheduleMapper.toDomain(row));
   }
@@ -434,16 +442,19 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
     timeoutMs = 30000,
   ): Promise<ScheduleRebuildOutboxDTO[]> {
     await this.ensureOutboxTable();
-    const nowIso = new Date().toISOString();
-    const thresholdIso = new Date(Date.now() - timeoutMs).toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
+    const thresholdMs = nowMs - timeoutMs;
+    const nextAttemptExpr = sqliteIsoInstantMsExpr('next_attempt_at');
+    const claimedExpr = sqliteIsoInstantMsExpr('claimed_at');
 
     const candidates = await this.db.getAll<Record<string, unknown>>(
       `SELECT * FROM schedule_rebuild_outbox
        WHERE status = 'pending'
-          OR (status = 'retry' AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
-          OR (status = 'processing' AND claimed_at <= ?)
+          OR (status = 'retry' AND (next_attempt_at IS NULL OR ${nextAttemptExpr} <= ?))
+          OR (status = 'processing' AND ${claimedExpr} <= ?)
        ORDER BY created_at ASC LIMIT ?`,
-      [nowIso, thresholdIso, limit],
+      [nowMs, thresholdMs, limit],
     );
 
     if (candidates.length === 0) return [];
@@ -455,9 +466,9 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
        SET status = 'processing', claim_token = ?, claimed_at = ?, updated_at = ?
        WHERE id IN (${placeholders})
          AND (status = 'pending'
-              OR (status = 'retry' AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
-              OR (status = 'processing' AND claimed_at <= ?))`,
-      [claimToken, nowIso, nowIso, ...ids, thresholdIso, thresholdIso],
+              OR (status = 'retry' AND (next_attempt_at IS NULL OR ${nextAttemptExpr} <= ?))
+              OR (status = 'processing' AND ${claimedExpr} <= ?))`,
+      [claimToken, nowIso, nowIso, ...ids, nowMs, thresholdMs],
     );
 
     const claimed = await this.db.getAll<ScheduleRebuildOutboxRow>(
@@ -466,23 +477,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       [...ids, claimToken],
     );
 
-    return claimed.map((r) => ({
-      id: r.id,
-      identityId: r.identity_id,
-      scheduleId: r.schedule_id,
-      startTime: new Date(r.start_time),
-      endTime: new Date(r.end_time),
-      sourceRevision: Number(r.source_revision),
-      idempotencyKey: r.idempotency_key,
-      status: r.status,
-      attempts: Number(r.attempts),
-      claimToken: r.claim_token,
-      claimedAt: r.claimed_at ? new Date(r.claimed_at) : null,
-      nextAttemptAt: r.next_attempt_at ? new Date(r.next_attempt_at) : null,
-      lastError: r.last_error ?? null,
-      processedAt: r.processed_at ? new Date(r.processed_at) : null,
-      createdAt: new Date(r.created_at),
-    }));
+    return claimed.map(mapRebuildOutboxRowToDTO);
   }
 
   async markRebuildOutboxProcessed(
@@ -492,7 +487,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
     maxAttempts = 5,
   ): Promise<void> {
     await this.ensureOutboxTable();
-    const nowIso = new Date().toISOString();
+    const nowIso = encodeIsoInstant(Date.now());
     const existing = await this.db.getOptional<{ attempts: number }>(
       'SELECT attempts FROM schedule_rebuild_outbox WHERE id = ? AND claim_token = ? AND status = ? LIMIT 1',
       [id, claimToken, 'processing'],
@@ -533,7 +528,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       }
     } else {
       const backoffMs = Math.pow(2, nextAttempts) * 1000;
-      const nextAttemptIso = new Date(Date.now() + backoffMs).toISOString();
+      const nextAttemptIso = encodeIsoInstant(Date.now() + backoffMs);
       const res = await this.db.execute(
         `UPDATE schedule_rebuild_outbox
          SET status = 'retry', attempts = ?, next_attempt_at = ?, last_error = ?, claim_token = NULL, updated_at = ?
@@ -559,7 +554,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
   ): Promise<void> {
     await this.ensureOutboxTable();
     if (events.length === 0) return;
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     for (const evt of events) {
       const id = `outbox-evt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       await this.db.execute(
@@ -602,12 +597,12 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       status: r.status,
       attempts: Number(r.attempts),
       claimToken: r.claim_token ?? null,
-      claimedAt: r.claimed_at ? new Date(r.claimed_at) : null,
-      nextAttemptAt: r.next_attempt_at ? new Date(r.next_attempt_at) : null,
-      publishedAt: r.published_at ? new Date(r.published_at) : null,
+      claimedAt: decodeNullableDate(r.claimed_at),
+      nextAttemptAt: decodeNullableDate(r.next_attempt_at),
+      publishedAt: decodeNullableDate(r.published_at),
       lastError: r.last_error ?? null,
       idempotencyKey: r.idempotency_key,
-      createdAt: new Date(r.created_at),
+      createdAt: new Date(decodeIsoInstant(r.created_at)),
     }));
   }
 
@@ -619,16 +614,19 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
     import('../../../domain/repositories/i-schedule-repository').ScheduleDomainEventOutboxDTO[]
   > {
     await this.ensureOutboxTable();
-    const nowIso = new Date().toISOString();
-    const thresholdIso = new Date(Date.now() - timeoutMs).toISOString();
+    const nowMs = Date.now();
+    const nowIso = encodeIsoInstant(nowMs);
+    const thresholdMs = nowMs - timeoutMs;
+    const nextAttemptExpr = sqliteIsoInstantMsExpr('next_attempt_at');
+    const claimedExpr = sqliteIsoInstantMsExpr('claimed_at');
 
     const candidates = await this.db.getAll<Record<string, unknown>>(
       `SELECT * FROM schedule_domain_event_outbox
        WHERE status = 'pending'
-          OR (status = 'retry' AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
-          OR (status = 'processing' AND claimed_at <= ?)
+          OR (status = 'retry' AND (next_attempt_at IS NULL OR ${nextAttemptExpr} <= ?))
+          OR (status = 'processing' AND ${claimedExpr} <= ?)
        ORDER BY created_at ASC LIMIT ?`,
-      [nowIso, thresholdIso, limit],
+      [nowMs, thresholdMs, limit],
     );
 
     if (candidates.length === 0) return [];
@@ -640,9 +638,9 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
        SET status = 'processing', claim_token = ?, claimed_at = ?, updated_at = ?
        WHERE id IN (${placeholders})
          AND (status = 'pending'
-              OR (status = 'retry' AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
-              OR (status = 'processing' AND claimed_at <= ?))`,
-      [claimToken, nowIso, nowIso, ...ids, thresholdIso, thresholdIso],
+              OR (status = 'retry' AND (next_attempt_at IS NULL OR ${nextAttemptExpr} <= ?))
+              OR (status = 'processing' AND ${claimedExpr} <= ?))`,
+      [claimToken, nowIso, nowIso, ...ids, nowMs, thresholdMs],
     );
 
     const claimed = await this.db.getAll<ScheduleDomainEventOutboxRow>(
@@ -660,12 +658,12 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       status: r.status,
       attempts: Number(r.attempts),
       claimToken: r.claim_token,
-      claimedAt: r.claimed_at ? new Date(r.claimed_at) : null,
-      nextAttemptAt: r.next_attempt_at ? new Date(r.next_attempt_at) : null,
-      publishedAt: r.published_at ? new Date(r.published_at) : null,
+      claimedAt: decodeNullableDate(r.claimed_at),
+      nextAttemptAt: decodeNullableDate(r.next_attempt_at),
+      publishedAt: decodeNullableDate(r.published_at),
       lastError: r.last_error ?? null,
       idempotencyKey: r.idempotency_key,
-      createdAt: new Date(r.created_at),
+      createdAt: new Date(decodeIsoInstant(r.created_at)),
     }));
   }
 
@@ -687,7 +685,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       return;
     }
     await this.ensureOutboxTable();
-    const nowIso = new Date().toISOString();
+    const nowIso = encodeIsoInstant(Date.now());
     // The ownership guard and state transition share the serial write transaction.
     const existing = await this.db.getOptional<{
       attempts: number;
@@ -723,7 +721,7 @@ export class PowerSyncScheduleRepository implements IScheduleRepository {
       );
     } else {
       const backoffMs = Math.pow(2, nextAttempts) * 1000;
-      const nextAttemptIso = new Date(Date.now() + backoffMs).toISOString();
+      const nextAttemptIso = encodeIsoInstant(Date.now() + backoffMs);
       await this.db.execute(
         `UPDATE schedule_domain_event_outbox
          SET status = 'retry', attempts = ?, next_attempt_at = ?, last_error = ?, claim_token = NULL, updated_at = ?
@@ -751,17 +749,17 @@ function mapRebuildOutboxRowToDTO(r: ScheduleRebuildOutboxRow): ScheduleRebuildO
     id: r.id,
     identityId: r.identity_id,
     scheduleId: r.schedule_id,
-    startTime: new Date(r.start_time),
-    endTime: new Date(r.end_time),
+    startTime: new Date(decodeIsoInstant(r.start_time)),
+    endTime: new Date(decodeIsoInstant(r.end_time)),
     sourceRevision: Number(r.source_revision),
     idempotencyKey: r.idempotency_key,
     status: r.status,
     attempts: Number(r.attempts),
     claimToken: r.claim_token ?? null,
-    claimedAt: r.claimed_at ? new Date(r.claimed_at) : null,
-    nextAttemptAt: r.next_attempt_at ? new Date(r.next_attempt_at) : null,
+    claimedAt: decodeNullableDate(r.claimed_at),
+    nextAttemptAt: decodeNullableDate(r.next_attempt_at),
     lastError: r.last_error ?? null,
-    processedAt: r.processed_at ? new Date(r.processed_at) : null,
-    createdAt: new Date(r.created_at),
+    processedAt: decodeNullableDate(r.processed_at),
+    createdAt: new Date(decodeIsoInstant(r.created_at)),
   };
 }

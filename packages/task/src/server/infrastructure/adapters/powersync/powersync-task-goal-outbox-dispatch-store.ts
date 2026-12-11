@@ -1,4 +1,5 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type {
   PendingTaskGoalOutboxEvent,
   TaskGoalOutboxDispatchStore,
@@ -33,19 +34,21 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
     const claimLimit = normalizeClaimLimit(limit);
     if (claimLimit === 0) return [];
 
-    const now = this.options.now();
-    const nowIso = now.toISOString();
-    const leaseUntilIso = new Date(now.getTime() + this.options.processingLeaseMs).toISOString();
+    const nowMs = this.options.now().getTime();
+    const nowIso = encodeIsoInstant(nowMs);
+    const leaseUntilIso = encodeIsoInstant(nowMs + this.options.processingLeaseMs);
+    const availableExpr = sqliteIsoInstantMsExpr('available_at');
+    const createdExpr = sqliteIsoInstantMsExpr('created_at');
 
     return this.db.writeTransaction(async (tx) => {
       const candidates = await tx.getAll<PowerSyncOutboxRow>(
         `SELECT id, payload, attempts, status
            FROM task_goal_outbox
           WHERE status IN ('PENDING', 'PROCESSING')
-            AND available_at <= ?
-          ORDER BY available_at ASC, created_at ASC
+            AND ${availableExpr} <= ?
+          ORDER BY ${availableExpr} ASC, ${createdExpr} ASC
           LIMIT ?`,
-        [nowIso, claimLimit],
+        [nowMs, claimLimit],
       );
       const claimed: PendingTaskGoalOutboxEvent[] = [];
 
@@ -53,20 +56,20 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
         // Guard the original CAS inside the same serial write transaction.
         const matching = await tx.getOptional<{ id: string }>(
           `SELECT id FROM task_goal_outbox
-            WHERE available_at <= ?
+            WHERE ${availableExpr} <= ?
               AND status IN ('PENDING', 'PROCESSING')
               AND id = ?`,
-          [nowIso, candidate.id],
+          [nowMs, candidate.id],
         );
         if (!matching) continue;
 
         await tx.execute(
           `UPDATE task_goal_outbox
               SET status = 'PROCESSING', updated_at = ?, available_at = ?
-            WHERE available_at <= ?
+            WHERE ${availableExpr} <= ?
               AND status IN ('PENDING', 'PROCESSING')
               AND id = ?`,
-          [nowIso, leaseUntilIso, nowIso, candidate.id],
+          [nowIso, leaseUntilIso, nowMs, candidate.id],
         );
 
         claimed.push({
@@ -80,7 +83,7 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
   }
 
   async markDelivered(eventId: string): Promise<void> {
-    const nowIso = this.options.now().toISOString();
+    const nowIso = encodeIsoInstant(this.options.now());
     await this.db.writeTransaction(async (tx) => {
       await tx.execute(
         `UPDATE task_goal_outbox
@@ -115,8 +118,8 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
         [
           deadLetter ? 'DEAD_LETTER' : 'PENDING',
           error,
-          (deadLetter ? now : retryAvailableAt(now, row.attempts, this.options)).toISOString(),
-          now.toISOString(),
+          encodeIsoInstant(deadLetter ? now : retryAvailableAt(now, row.attempts, this.options)),
+          encodeIsoInstant(now),
           row.attempts,
           eventId,
         ],
@@ -125,7 +128,7 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
   }
 
   async replayDeadLetter(eventId: string): Promise<boolean> {
-    const nowIso = this.options.now().toISOString();
+    const nowIso = encodeIsoInstant(this.options.now());
     return this.db.writeTransaction(async (tx) => {
       const matching = await tx.getOptional<{ id: string }>(
         `SELECT id FROM task_goal_outbox WHERE status = 'DEAD_LETTER' AND id = ?`,

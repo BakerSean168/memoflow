@@ -1,4 +1,10 @@
 import { decodeTaskGoalProgress, encodeTaskGoalProgress } from '../../task-goal-progress-codec';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
 import { IdentityId } from '@memoflow/utils/domain';
 import type { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
@@ -66,8 +72,8 @@ export class PowerSyncTaskPlanMapper {
       outcome: (data.outcome ?? TaskPlanOutcome.Open) as TaskPlanOutcomeValue,
       completionPolicy: (data.completion_policy ??
         TaskPlanCompletionPolicy.AllowCorrection) as TaskPlanCompletionPolicyValue,
-      closedAt: data.closed_at ? new Date(data.closed_at).getTime() : null,
-      archivedAt: data.archived_at ? new Date(data.archived_at).getTime() : null,
+      closedAt: decodeNullableIsoInstant(data.closed_at),
+      archivedAt: decodeNullableIsoInstant(data.archived_at),
       abandonedReason: data.abandoned_reason ?? null,
       goalBinding:
         data.goal_id != null ||
@@ -92,9 +98,9 @@ export class PowerSyncTaskPlanMapper {
             (item) => ChecklistItemDefinition.of(item.title, item.order, item.id),
           )
         : [],
-      createdAt: new Date(data.created_at).getTime(),
-      updatedAt: new Date(data.updated_at).getTime(),
-      deletedAt: data.deleted_at ? new Date(data.deleted_at).getTime() : null,
+      createdAt: decodeIsoInstant(data.created_at),
+      updatedAt: decodeIsoInstant(data.updated_at),
+      deletedAt: decodeNullableIsoInstant(data.deleted_at),
       version: data.version ?? 1,
     };
 
@@ -111,8 +117,8 @@ export class PowerSyncTaskPlanMapper {
       status: dto.status,
       outcome: dto.outcome,
       completionPolicy: dto.completionPolicy,
-      closedAt: dto.closedAt != null ? new Date(dto.closedAt).toISOString() : null,
-      archivedAt: dto.archivedAt != null ? new Date(dto.archivedAt).toISOString() : null,
+      closedAt: encodeNullableIsoInstant(dto.closedAt),
+      archivedAt: encodeNullableIsoInstant(dto.archivedAt),
       abandonedReason: dto.abandonedReason,
       importance: dto.importance,
       schedule: JSON.stringify(dto.schedule),
@@ -122,9 +128,9 @@ export class PowerSyncTaskPlanMapper {
       ...encodeTaskGoalProgress(dto.goalBinding?.progressRule),
       checklist: dto.checklist.length ? JSON.stringify(dto.checklist) : null,
       version: dto.version,
-      createdAt: new Date(dto.createdAt).toISOString(),
-      updatedAt: new Date(dto.updatedAt).toISOString(),
-      deletedAt: dto.deletedAt != null ? new Date(dto.deletedAt).toISOString() : null,
+      createdAt: encodeIsoInstant(dto.createdAt),
+      updatedAt: encodeIsoInstant(dto.updatedAt),
+      deletedAt: encodeNullableIsoInstant(dto.deletedAt),
     };
   }
 }

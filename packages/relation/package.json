@@ -24,6 +24,7 @@
     "@memoflow/ipc-client": "workspace:*",
     "@memoflow/relation-contracts": "workspace:*",
     "@memoflow/repository-contracts": "workspace:*",
+    "@memoflow/time": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*"
   },

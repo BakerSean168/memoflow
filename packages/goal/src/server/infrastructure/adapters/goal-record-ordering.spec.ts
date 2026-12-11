@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@memoflow/database';
+import { sqliteIsoInstantMsExpr } from '@memoflow/time';
 import { GoalRecordPrismaRepository } from './prisma/goal-record-prisma.repository';
 import { GoalRecordPowerSyncRepository } from './powersync/goal-record-powersync.repository';
 import type { PowerSyncLockContext } from './powersync/shared';
@@ -52,7 +53,7 @@ describe('Goal record repository ordering', () => {
         const sqlDirection = direction.toUpperCase();
         expect(getAll).toHaveBeenCalledWith(
           expect.stringContaining(
-            `ORDER BY ${prefix}recorded_at ${sqlDirection}, ${prefix}id ${sqlDirection} LIMIT ?`,
+            `ORDER BY ${sqliteIsoInstantMsExpr(`${prefix}recorded_at`)} ${sqlDirection}, ${prefix}id ${sqlDirection} LIMIT ?`,
           ),
           method === 'findByKeyResultIds'
             ? ['identity-1', 'kr-1', 'kr-2', 2]

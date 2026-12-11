@@ -1,6 +1,7 @@
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { GoalClientDTO, GoalPageQuery } from '@memoflow/goal-contracts';
 import { ok, error, type Result } from '@memoflow/transport-contracts/result';
+import { sqliteIsoInstantMsExpr } from '@memoflow/time';
 import { SearchGoalPageUseCase } from '../../../application/use-cases/queries/search-goal-page.use-case';
 import { PowerSyncGoalMapper } from './mappers/powersync-goal.mapper';
 
@@ -84,9 +85,9 @@ export function createGoalPowerSyncPageQuery(db: IElectronDatabase) {
                 params.push(literal, literal);
               }
               if (q.after) {
-                where += ' AND (created_at < ? OR (created_at = ? AND id < ?))';
-                const date = new Date(q.after.createdAt).toISOString();
-                params.push(date, date, q.after.id);
+                const createdExpr = sqliteIsoInstantMsExpr('created_at');
+                where += ` AND (${createdExpr} < ? OR (${createdExpr} = ? AND id < ?))`;
+                params.push(q.after.createdAt, q.after.createdAt, q.after.id);
               }
               return rows(tx, owner, where, params, q.limit);
             },

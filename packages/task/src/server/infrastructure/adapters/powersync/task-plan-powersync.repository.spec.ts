@@ -343,7 +343,7 @@ it('pages real SQLite rows after owner, Goal/KR, status and label AND filtering'
         id,
         identity_id: id === 'other-owner' ? 'foreign' : identityId,
         key_result_id: id === 'other-kr' ? 'foreign-kr' : keyResultId,
-        deleted_at: id === 'deleted' ? '2026-09-29' : null,
+        deleted_at: id === 'deleted' ? '2026-09-29T00:00:00.000Z' : null,
         status: ['succeeded', 'succeeded-archived', 'failed', 'abandoned'].includes(id)
           ? 'Closed'
           : id === 'paused'
@@ -356,7 +356,7 @@ it('pages real SQLite rows after owner, Goal/KR, status and label AND filtering'
             : id === 'abandoned'
               ? 'Abandoned'
               : 'Open',
-        archived_at: id.includes('archived') ? '2026-09-29' : null,
+        archived_at: id.includes('archived') ? '2026-09-29T00:00:00.000Z' : null,
       };
       insert.run(...Object.values(seeded));
       for (const label of id === 'one-label' ? ['x'] : ['x', 'y']) {

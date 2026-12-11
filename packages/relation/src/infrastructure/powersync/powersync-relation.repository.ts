@@ -1,4 +1,5 @@
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import {
   subjectStorageId,
   subjectFromStorage,
@@ -37,7 +38,7 @@ export class PowerSyncRelationRepository implements RelationRepository {
       const existing = await findExact(tx, input);
       if (existing) return fromRow(existing);
       const id = this.idFactory();
-      const timestamp = new Date(this.now()).toISOString();
+      const timestamp = encodeIsoInstant(this.now());
       await tx.execute(
         `INSERT INTO relations
          (id, identity_id, subject_type, subject_id, relation_type, object_type, object_id, created_at, updated_at)
@@ -198,9 +199,7 @@ function findExact(
 }
 
 function fromRow(row: RelationRow): RelationDTO {
-  const createdAt = new Date(row.created_at).getTime();
-  if (!Number.isFinite(createdAt))
-    throw new TypeError('Persisted Relation created_at must be valid.');
+  const createdAt = decodeIsoInstant(row.created_at);
   return RelationDTOSchema.parse({
     id: row.id,
     subject: subjectFromStorage(row.subject_type, row.subject_id),

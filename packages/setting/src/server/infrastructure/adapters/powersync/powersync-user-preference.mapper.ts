@@ -3,6 +3,7 @@ import {
   parsePreferenceNamespace,
   parsePreferenceNamespacePayload,
 } from '@memoflow/setting-contracts';
+import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { UserPreferenceDocument } from '../../../preferences';
 
 export interface PowerSyncUserPreferenceRow {
@@ -25,8 +26,8 @@ export class PowerSyncUserPreferenceMapper {
       namespace,
       payload,
       revision: Number(row.revision),
-      createdAt: Date.parse(row.created_at),
-      updatedAt: Date.parse(row.updated_at),
+      createdAt: decodeIsoInstant(row.created_at),
+      updatedAt: decodeIsoInstant(row.updated_at),
     });
   }
 
@@ -46,8 +47,8 @@ export class PowerSyncUserPreferenceMapper {
       namespace: state.namespace,
       payload: JSON.stringify(state.payload),
       revision: state.revision,
-      createdAt: new Date(state.createdAt).toISOString(),
-      updatedAt: new Date(state.updatedAt).toISOString(),
+      createdAt: encodeIsoInstant(state.createdAt),
+      updatedAt: encodeIsoInstant(state.updatedAt),
     };
   }
 }

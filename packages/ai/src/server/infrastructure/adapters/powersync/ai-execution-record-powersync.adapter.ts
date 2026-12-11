@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { encodeIsoInstant } from '@memoflow/time';
 
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type {
@@ -51,7 +52,7 @@ export class AIExecutionRecordPowerSyncAdapter implements IAIExecutionRecordPort
           .update(JSON.stringify([input.identityId, input.operation, ...executionIdentity]))
           .digest('hex')
       : randomUUID();
-    const now = new Date().toISOString();
+    const now = encodeIsoInstant(Date.now());
     await this.db.execute(
       `INSERT INTO ai_execution_records (
          id, identity_id, operation, outcome, conversation_id, run_id, request_id, trace_id,

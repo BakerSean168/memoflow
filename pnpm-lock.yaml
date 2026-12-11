@@ -2976,6 +2976,9 @@ importers:
       '@memoflow/repository-contracts':
         specifier: workspace:*
         version: link:../repository-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts

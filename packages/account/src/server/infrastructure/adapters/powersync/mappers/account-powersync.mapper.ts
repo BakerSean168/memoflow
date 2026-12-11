@@ -8,6 +8,12 @@
  */
 import type { AccountState } from '../../../../domain';
 import { Account } from '../../../../domain';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
 import { IdentityId } from '@memoflow/utils/domain';
 import {
   AccountProfile,
@@ -32,9 +38,9 @@ export class AccountPowerSyncMapper {
       id: IdentityId.of(row.id),
       status: AccountStatus.of(row.status),
       profile: AccountProfile.create(profile),
-      createdAt: new Date(row.created_at).getTime(),
-      updatedAt: new Date(row.updated_at).getTime(),
-      closedAt: row.closed_at ? new Date(row.closed_at).getTime() : null,
+      createdAt: decodeIsoInstant(row.created_at),
+      updatedAt: decodeIsoInstant(row.updated_at),
+      closedAt: decodeNullableIsoInstant(row.closed_at),
       // Desktop rows are a local mirror; cloud avatar sync owns this signal.
       avatarUpdatedAt: null,
     };
@@ -49,9 +55,9 @@ export class AccountPowerSyncMapper {
       id: account.id.toString(),
       status: account.status.toString(),
       profile: JSON.stringify(profile),
-      created_at: new Date(account.createdAt).toISOString(),
-      updated_at: new Date(account.updatedAt).toISOString(),
-      closed_at: account.closedAt ? new Date(account.closedAt).toISOString() : null,
+      created_at: encodeIsoInstant(account.createdAt),
+      updated_at: encodeIsoInstant(account.updatedAt),
+      closed_at: encodeNullableIsoInstant(account.closedAt),
     };
   }
 

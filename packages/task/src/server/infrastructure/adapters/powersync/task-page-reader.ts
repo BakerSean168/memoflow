@@ -8,7 +8,7 @@ import {
   TaskReadOccurrenceSchema,
 } from '@memoflow/task-contracts';
 import { ok, error } from '@memoflow/transport-contracts/result';
-import { createTimeFacade, type UserTimeContextPort } from '@memoflow/time';
+import { createTimeFacade, sqliteIsoInstantMsExpr, type UserTimeContextPort } from '@memoflow/time';
 import {
   PowerSyncTaskPlanMapper,
   type PowerSyncTaskPlanRow,
@@ -133,9 +133,9 @@ export function createTaskPowerSyncReadQueries(
             params.push(`%${q.query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
           }
           if (q.after) {
-            where += ' AND (created_at < ? OR (created_at = ? AND id < ?))';
-            const date = new Date(q.after.createdAt).toISOString();
-            params.push(date, date, q.after.id);
+            const createdExpr = sqliteIsoInstantMsExpr('created_at');
+            where += ` AND (${createdExpr} < ? OR (${createdExpr} = ? AND id < ?))`;
+            params.push(q.after.createdAt, q.after.createdAt, q.after.id);
           }
           const values = await plans(tx, owner, where, params, q.limit + 1, time);
           return { items: values.slice(0, q.limit), hasMore: values.length > q.limit };

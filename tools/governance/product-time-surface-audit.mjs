@@ -68,13 +68,27 @@ function isTestOrFixture(rel) {
   );
 }
 
+const powersyncForbidden = [
+  ['raw Date.parse in PowerSync adapter', /\bDate\.parse\s*\(/g],
+  ['raw new Date(row/data) in PowerSync adapter', /\bnew\s+Date\s*\(\s*(?:row|data|r)\./g],
+  ['retired legacy fromDbDateTime/toDbDateTime', /\b(?:fromDbDateTime|toDbDateTime)\b/g],
+];
+
+function isPowerSyncAdapter(rel) {
+  return (
+    rel.startsWith('packages/') &&
+    (rel.includes('/adapters/powersync/') || rel.includes('/infrastructure/powersync/'))
+  );
+}
+
 const violations = [];
 for (const scanRoot of scanRoots) {
   for (const file of walk(scanRoot)) {
     const rel = relative(root, file).replace(/\\/g, '/');
     if (isTestOrFixture(rel)) continue;
     const source = readFileSync(file, 'utf8');
-    for (const [label, regex] of forbidden) {
+    const rules = isPowerSyncAdapter(rel) ? [...forbidden, ...powersyncForbidden] : forbidden;
+    for (const [label, regex] of rules) {
       regex.lastIndex = 0;
       let match;
       while ((match = regex.exec(source))) {
@@ -89,11 +103,11 @@ if (violations.length) {
   console.error('[product-time-surface-audit] FAIL: retired Product Time surface resurrected:');
   for (const violation of violations) console.error('  -', violation);
   console.error(
-    'Fix: resolve a canonical TimeContext at the boundary and use @memoflow/time explicitly.',
+    'Fix: resolve a canonical TimeContext or @memoflow/time persistence codec at the boundary.',
   );
   process.exit(1);
 }
 
 console.log(
-  '[product-time-surface-audit] OK: no retired ambient/mixed Product Time surface in production.',
+  '[product-time-surface-audit] OK: no retired ambient/mixed Product Time surface or raw PowerSync date parsing in production.',
 );

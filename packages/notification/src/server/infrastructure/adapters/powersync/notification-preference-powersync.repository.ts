@@ -1,5 +1,11 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { NotificationChannelType, QuietHoursDTO } from '@memoflow/notification-contracts';
+import {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+} from '@memoflow/time';
 import { parseJsonSafe } from '@memoflow/utils/shared';
 import { NotificationPreference } from '../../../domain/aggregates/notification-preference';
 import { QuietHours } from '../../../domain/value-objects/quiet-hours';
@@ -40,9 +46,12 @@ function hydratePreference(row: NotificationPreferenceRow): NotificationPreferen
       return dto ? QuietHours.fromDTO(dto) : null;
     })(),
     version: row.version ?? 1,
-    deletedAt: row.deleted_at ? new Date(row.deleted_at) : null,
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
+    deletedAt: (() => {
+      const deletedAtMs = decodeNullableIsoInstant(row.deleted_at);
+      return deletedAtMs === null ? null : new Date(deletedAtMs);
+    })(),
+    createdAt: new Date(decodeIsoInstant(row.created_at)),
+    updatedAt: new Date(decodeIsoInstant(row.updated_at)),
   });
 }
 
@@ -63,9 +72,9 @@ export class PowerSyncNotificationPreferenceRepository implements INotificationP
         JSON.stringify(dto.workflowOverrides),
         dto.quietHours ? JSON.stringify(dto.quietHours) : null,
         dto.version,
-        new Date(dto.createdAt).toISOString(),
-        new Date(dto.updatedAt).toISOString(),
-        dto.deletedAt ? new Date(dto.deletedAt).toISOString() : null,
+        encodeIsoInstant(dto.createdAt),
+        encodeIsoInstant(dto.updatedAt),
+        encodeNullableIsoInstant(dto.deletedAt),
       ],
     );
   }

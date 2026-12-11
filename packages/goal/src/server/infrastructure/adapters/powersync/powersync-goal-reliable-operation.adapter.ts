@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { encodeIsoInstant } from '@memoflow/time';
 import {
   assertValidBusinessOperationReceipt,
   GoalRecordReceiptInputSchema,
@@ -66,7 +67,7 @@ export class PowerSyncGoalReliableOperationAdapter implements GoalReliableOperat
     }
 
     const operationId = randomUUID();
-    const nowIso = new Date().toISOString();
+    const nowIso = encodeIsoInstant(Date.now());
 
     await this.db.execute(
       `INSERT OR IGNORE INTO goal_operation_receipts (

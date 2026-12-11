@@ -78,6 +78,9 @@ describe('Review snapshot persistence and wire contract parity', () => {
       goal_id: 'g',
       reflection: 'Done',
       system_context: JSON.stringify(facts),
+      reviewed_at: new Date(2).toISOString(),
+      created_at: new Date(2).toISOString(),
+      updated_at: new Date(2).toISOString(),
     });
     for (const context of [prisma, powersync.systemContext]) {
       expect(context).toEqual({ ...facts, signals: [] });
