@@ -9294,6 +9294,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/repository-ui/src/components/VaultWorkspaceChanges.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/repository-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/repository-ui/src/composables/useKnowledgeContextNotes.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14245,7 +14253,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 7
+      "fileCount": 8
     },
     {
       "id": "packages/repository/vitest.config.ts",
@@ -15082,7 +15090,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1246,
+    "unit": 1247,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
