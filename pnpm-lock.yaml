@@ -431,6 +431,9 @@ importers:
       '@memoflow/task-workspace-contracts':
         specifier: workspace:*
         version: link:../../packages/task-workspace-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../../packages/time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../../packages/transport-contracts
