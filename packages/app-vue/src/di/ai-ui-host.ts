@@ -28,7 +28,7 @@ import { semanticElevationClass } from '../shared/constants/semantic-elevation';
 import { COMPOSER_TEXTAREA_MAX_PX } from '../layouts/shell/panel-geometry';
 import { semanticToneStatusClass } from '../shared/constants/semantic-tone';
 import { renderSafeMarkdown } from '../shared/utils/safe-markdown';
-import { useAppShellStore } from '../layouts/shell/useAppShellStore';
+import { isPluginTabModule, useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { installPlatformRendererHost } from './platform-ui-host';
 
 export function installAiUiHost(): void {
@@ -58,7 +58,26 @@ export function installAiUiHost(): void {
     semanticElevationClass,
     semanticToneStatusClass,
     subscribeWorkspaceEvents,
-    useAppShellStore,
+    // AI's built-in business surface is a narrower port than the shell. A
+    // plugin tab has no built-in object semantics; its selected entities use
+    // the plugin capability bridge instead of pretending to be a core tab.
+    useAppShellStore: () => {
+      const shell = useAppShellStore();
+      return {
+        get rightPanelOpen() {
+          return shell.rightPanelOpen;
+        },
+        get panelSurface() {
+          return shell.panelSurface;
+        },
+        get activeTab() {
+          const tab = shell.activeTab;
+          if (!tab || isPluginTabModule(tab.module)) return null;
+          return { ...tab, module: tab.module };
+        },
+        openTab: (input) => shell.openTab(input),
+      };
+    },
     useLabelCatalog,
     useTaskNativeSurface,
   });

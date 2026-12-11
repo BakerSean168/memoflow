@@ -63,6 +63,10 @@ export interface ShellOrigin {
 
 /** 胶囊/深链可落地的业务模块标识。Settings 已升为独立场景，不在此列。 */
 export type ShellModule = 'goal' | 'task' | 'routine' | 'note' | 'notification' | 'schedule';
+/** Plugin tabs are namespaced by their declared host route, not a built-in module. */
+export type BusinessTabModule = ShellModule | `plugin:${string}`;
+export const isPluginTabModule = (module: BusinessTabModule): module is `plugin:${string}` =>
+  module.startsWith('plugin:');
 
 /** 模块 Tab 标题的 i18n key（详情未就绪及列表页使用）。 */
 export const MODULE_TITLE_KEYS: Record<ShellModule, string> = {
@@ -82,7 +86,7 @@ export type BusinessTabTitleSource = 'module' | 'object';
 
 export interface BusinessTab {
   id: string;
-  module: ShellModule;
+  module: BusinessTabModule;
   route: string;
   title: string;
   /** 模块 Tab 的标题键；渲染时按当前语言翻译。对象 Tab 不设置。 */
@@ -96,7 +100,7 @@ export interface BusinessTab {
 }
 
 export interface OpenTabInput {
-  module: ShellModule;
+  module: BusinessTabModule;
   route: string;
   title: string;
   /** 模块 Tab 传入；渲染时按当前语言翻译。对象 Tab 省略。 */
@@ -163,15 +167,18 @@ const BUSINESS_MODULES = new Set<ShellModule>([
 ]);
 
 let tabSeq = 0;
-function nextTabId(module: ShellModule): string {
+function nextTabId(module: BusinessTabModule): string {
   tabSeq += 1;
-  return `tab-${module}-${Date.now().toString(36)}-${tabSeq}`;
+  return `tab-${module.replace(/[^a-zA-Z0-9_-]/g, '-')}-${Date.now().toString(36)}-${tabSeq}`;
 }
 
 // Residual 1001: clamp elevated to ./clamp.
 
-function isBusinessModule(value: unknown): value is ShellModule {
-  return typeof value === 'string' && BUSINESS_MODULES.has(value as ShellModule);
+function isBusinessModule(value: unknown): value is BusinessTabModule {
+  return (
+    typeof value === 'string' &&
+    (BUSINESS_MODULES.has(value as ShellModule) || value.startsWith('plugin:/plugins/'))
+  );
 }
 
 export const useAppShellStore = defineStore('app-shell', {
@@ -426,7 +433,8 @@ export const useAppShellStore = defineStore('app-shell', {
         .map((tab) => {
           const route = canonicalizePersistedBusinessRoute(tab.route);
           // Object titles are data and must survive hydration untouched.
-          if (tab.titleSource === 'object') return { ...tab, route };
+          if (tab.titleSource === 'object' || isPluginTabModule(tab.module))
+            return { ...tab, route, titleSource: 'object' as const, titleKey: undefined };
           // Tabs persisted before titleSource existed were always module-owned:
           // no production writer ever persisted an object title.
           return {
@@ -484,7 +492,7 @@ export const useAppShellStore = defineStore('app-shell', {
         tab.title = title;
         tab.titleSource = 'object';
         delete tab.titleKey;
-      } else {
+      } else if (!isPluginTabModule(tab.module)) {
         tab.title = '';
         tab.titleSource = 'module';
         tab.titleKey = MODULE_TITLE_KEYS[tab.module];

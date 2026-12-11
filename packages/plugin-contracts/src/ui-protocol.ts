@@ -92,7 +92,20 @@ export const PluginUiResponseSchema = z.union([
 export type PluginUiResponse = z.infer<typeof PluginUiResponseSchema>;
 
 export const PluginUiInitializeParamsSchema = z.object({}).strict();
-export const PluginUiHostContextParamsSchema = z.object({}).strict();
+export const PluginUiHostContextParamsSchema = z
+  .object({
+    /** Explicit owner-UI request; no identity fields are sent to legacy callers. */
+    includeProfileIdentity: z.literal(true).optional(),
+  })
+  .strict();
+
+export const PluginUiProfileIdentitySchema = z
+  .object({
+    displayName: z.string().max(128),
+    avatar: z.string().startsWith('data:image/png;base64,').max(131072).nullable(),
+  })
+  .strict();
+export type PluginUiProfileIdentity = z.infer<typeof PluginUiProfileIdentitySchema>;
 export const PluginUiDisposeParamsSchema = z.object({}).strict();
 export const PluginUiToolResultParamsSchema = z
   .object({ tool: z.string().min(1).max(200), result: z.unknown() })
@@ -150,6 +163,15 @@ export const PluginThemeTokensSchema = z
   .strict();
 export type PluginThemeTokens = z.infer<typeof PluginThemeTokensSchema>;
 
+export const PLUGIN_UI_THEME_EVENT = 'themeChanged';
+export const PluginUiThemeChangedEventSchema = z
+  .object({
+    event: z.literal(PLUGIN_UI_THEME_EVENT),
+    session,
+    theme: PluginThemeTokensSchema,
+  })
+  .strict();
+
 export const PluginUiPluginRefSchema = z
   .object({ id: z.string().min(1), version: z.string().min(1) })
   .strict();
@@ -177,6 +199,7 @@ export const PluginUiHostContextResultSchema = z
     datasets: z.array(PluginUiDatasetSummarySchema),
     /** Live host-owned selection backing `*.read:selected` capabilities. */
     selection: PluginSelectionSnapshotSchema,
+    profileIdentity: PluginUiProfileIdentitySchema.optional(),
   })
   .strict();
 export type PluginUiHostContextResult = z.infer<typeof PluginUiHostContextResultSchema>;

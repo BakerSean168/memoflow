@@ -23,6 +23,10 @@ export interface PluginInstallation {
   codeDirectory: string;
   state: PluginLifecycleState;
   generation: number;
+  /** User intent survives application shutdown independently of the process. */
+  desiredEnabled?: boolean;
+  /** Host-owned diagnostic; never includes plugin output or private paths. */
+  startFailed?: boolean;
 }
 
 const isLifecycleState = (value: unknown): value is PluginLifecycleState =>
@@ -34,7 +38,12 @@ const orderDeclared = (declared: readonly string[], selected: readonly string[])
   return declared.filter((capability) => chosen.has(capability));
 };
 
-/** Local-only installation metadata. Enabled processes are never restored implicitly. */
+/** Legacy rows with an enabled process imply an explicit previous enable. */
+export function pluginDesiredEnabled(installation: PluginInstallation): boolean {
+  return installation.desiredEnabled ?? installation.state === 'enabled';
+}
+
+/** Local-only installation metadata; every runtime handle is recreated on load. */
 export class PluginRegistry {
   readonly installations = new Map<string, PluginInstallation>();
   /**
@@ -67,8 +76,9 @@ export class PluginRegistry {
       await this.save({
         ...stored,
         manifest,
-        // Crash/restart never resurrects a running plugin; an install that was
-        // never enabled keeps its `installed` state.
+        // A previous process/nonce is never reused. Preserve intent, and let
+        // the supervisor establish a fresh handle from the verified install.
+        desiredEnabled: pluginDesiredEnabled(stored),
         state: stored.state === 'installed' ? 'installed' : 'disabled',
         generation: stored.generation + 1,
       });

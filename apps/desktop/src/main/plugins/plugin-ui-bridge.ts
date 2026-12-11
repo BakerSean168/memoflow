@@ -17,6 +17,7 @@ import {
   type PluginUiRemoteResponse,
   type PluginUiSessionDescriptor,
   type PluginSelectionSnapshot,
+  type PluginUiProfileIdentity,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation } from './plugin-registry';
 import type { PluginRegistry } from './plugin-registry';
@@ -34,6 +35,7 @@ export interface PluginUiBridgeHostDeps {
   ) => PluginUiCapabilityFace;
   /** Host-owned selection captured into each new session descriptor. */
   readonly selectionSnapshot?: () => PluginSelectionSnapshot;
+  readonly profileIdentity?: (pluginId: string) => Promise<PluginUiProfileIdentity | undefined>;
   readonly invokePluginTool?: (
     pluginId: string,
     capability: string,
@@ -186,7 +188,11 @@ export class PluginUiBridgeHost {
       case 'toolResult':
         PluginUiToolResultParamsSchema.parse(params);
         return PluginUiAckResultSchema.parse({ accepted: true });
-      case 'hostContext':
+      case 'hostContext': {
+        const profileIdentity =
+          params.includeProfileIdentity === true
+            ? await this.deps.profileIdentity?.(installation.manifest.id)
+            : undefined;
         // Answered here, not in the renderer: the selection moves while the
         // frame is open and only Main owns its current value.
         return PluginUiHostContextResultSchema.parse({
@@ -201,7 +207,9 @@ export class PluginUiBridgeHost {
             layers: [...dataset.layers],
           })),
           selection: this.deps.selectionSnapshot?.() ?? { revision: 0, entities: [] },
+          ...(profileIdentity ? { profileIdentity } : {}),
         });
+      }
       case 'openExternal': {
         const parsed = PluginUiOpenExternalParamsSchema.parse(params);
         if (!this.deps.openExternal)
@@ -244,6 +252,8 @@ export class PluginUiBridgeHost {
       return sessionFailure('BRIDGE_INVALID_MESSAGE', 'Invalid method params');
     try {
       const result = await this.dispatch(method, params, resolved.installation);
+      const current = this.resolve(session);
+      if ('failure' in current) return current.failure;
       return { ok: true, result };
     } catch (error) {
       const cause = error as { code?: unknown };

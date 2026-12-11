@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { extname, resolve, sep } from 'node:path';
+import { dirname, extname, resolve, sep } from 'node:path';
 import {
   PLUGIN_UI_ENTRY,
   PLUGIN_UI_SCHEME,
@@ -30,6 +30,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -44,21 +45,28 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 
 /**
  * A sandboxed document cannot be trusted to ask for anything but its own static
- * assets: no network, no inline script, no frames, no forms. Permissions are
+ * assets: no external network, no inline script, no frames, no forms. Permissions are
  * denied by default and the document may not navigate the host. The source is
  * the concrete scheme origin because `sandbox` gives the frame an opaque origin,
  * where CSP `'self'` would not match.
  */
-const pluginUiCsp = (pluginId: string) => {
+const pluginUiCsp = (pluginId: string, version: string, manifest: PluginManifest) => {
   const origin = `${PLUGIN_UI_SCHEME}://${pluginId}`;
+  const uiPrefix = manifestUiDirectory(manifest.ui.entry);
+  const localAssets = `${origin}/${encodeURIComponent(version)}/${uiPrefix}`;
+  // Compressed GLB meshes use a local WebAssembly decoder. No JS eval is enabled.
+  const hasMeshAssets = manifest.artifacts.some((artifact) => {
+    const path = pluginUiEntryPath(artifact);
+    return path.startsWith(uiPrefix) && path.endsWith('.glb');
+  });
   return [
     "default-src 'none'",
-    `script-src ${origin}`,
+    `script-src ${origin}${hasMeshAssets ? " 'wasm-unsafe-eval'" : ''}`,
     `style-src ${origin} 'unsafe-inline'`,
     `img-src ${origin} data:`,
     `font-src ${origin} data:`,
     `media-src ${origin}`,
-    "connect-src 'none'",
+    `connect-src ${localAssets}`,
     "form-action 'none'",
     "base-uri 'none'",
   ].join('; ');
@@ -183,6 +191,11 @@ function verifiedInstallation(
   return { installation };
 }
 
+function manifestUiDirectory(entry: string): string {
+  const path = pluginUiEntryPath(entry);
+  return path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+}
+
 function manifestEntry(manifest: PluginManifest): string {
   return pluginUiEntryPath(manifest.ui.entry);
 }
@@ -233,11 +246,23 @@ export function createPluginUiResourceHandler(deps: PluginUiResourceHandlerDeps)
     } catch {
       return failure(500, 'INTERNAL');
     }
+    // ES modules, modulepreloads, and fonts in an opaque-origin iframe
+    // are CORS requests even when they belong to the same plugin. Expose only
+    // declared static UI artifacts, never private profile/plugin data or failures.
+    const uiRoot = resolve(codeDirectory, dirname(manifestEntry(installation.manifest)));
+    const isUiArtifact =
+      within(uiRoot, target) &&
+      installation.manifest.artifacts.some((artifact) => pluginUiEntryPath(artifact) === relative);
     return {
       status: 200,
       headers: {
         ...BASE_HEADERS,
-        'content-security-policy': pluginUiCsp(parsed.pluginId),
+        ...(isUiArtifact ? { 'access-control-allow-origin': 'null' } : {}),
+        'content-security-policy': pluginUiCsp(
+          parsed.pluginId,
+          parsed.version,
+          installation.manifest,
+        ),
         'content-type': MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream',
         'content-length': String(body.byteLength),
       },

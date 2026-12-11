@@ -23,6 +23,12 @@ interface ToolEntry {
   tool: PluginTool;
 }
 
+/** The reserved UI namespace is available only to the owning plugin frame.
+ * These tools do not enter the agent MCP exit or host-rendered card surface. */
+export function isUiOnlyPluginCapability(pluginId: string, name: string): boolean {
+  return name.startsWith(`plugin.${pluginId}.ui.`);
+}
+
 /** Mutable per-profile registry, shared with the existing single MCP server. */
 export class PluginToolRegistry {
   private readonly tools = new Map<string, ToolEntry>();
@@ -101,7 +107,12 @@ export class PluginToolRegistry {
   async invokeRead(capability: string, input: unknown): Promise<unknown> {
     const name = capability.replace(/[.-]/g, '_');
     const entry = this.tools.get(name);
-    if (!entry || entry.tool.effect !== 'read') throw new Error('UNAVAILABLE');
+    if (
+      !entry ||
+      entry.tool.effect !== 'read' ||
+      isUiOnlyPluginCapability(entry.pluginId, entry.tool.name)
+    )
+      throw new Error('UNAVAILABLE');
     if (entry.current() !== entry.generation) throw new Error('UNAVAILABLE');
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,7 +149,8 @@ export class PluginToolRegistry {
     } as unknown as LocalToolContext);
   }
   registerTools(server: McpServer, context: LocalToolContext) {
-    for (const [name, { tool }] of this.tools) {
+    for (const [name, { tool, pluginId }] of this.tools) {
+      if (isUiOnlyPluginCapability(pluginId, tool.name)) continue;
       server.registerTool(
         name,
         {

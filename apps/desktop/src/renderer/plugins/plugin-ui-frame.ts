@@ -6,6 +6,8 @@ import {
   PluginUiInitializeResultSchema,
   PluginUiAckResultSchema,
   PLUGIN_UI_SELECTION_EVENT,
+  PLUGIN_UI_THEME_EVENT,
+  PluginUiThemeChangedEventSchema,
   type PluginSelectionSnapshot,
   type PluginThemeTokens,
   type PluginUiBridgeMethod,
@@ -22,7 +24,10 @@ export interface PluginUiFrameMessageEvent {
 }
 
 export type PluginUiFrameOutcome =
-  | { readonly action: 'ignore'; readonly error?: { code: PluginUiErrorCode; message: string } }
+  | {
+      readonly action: 'ignore';
+      readonly error?: { code: PluginUiErrorCode; message: string };
+    }
   | { readonly action: 'reply'; readonly response: PluginUiResponse };
 
 export interface PluginUiRemoteTransport {
@@ -34,6 +39,7 @@ export interface PluginUiFrameSessionOptions {
   readonly descriptor: PluginUiSessionDescriptor;
   readonly theme: PluginThemeTokens;
   readonly transport: PluginUiRemoteTransport;
+  readonly onInitialize?: () => void;
   readonly onResize?: (height: number) => void;
   readonly onDispose?: () => void;
 }
@@ -96,8 +102,10 @@ export class PluginUiFrameSession {
   private closed = false;
   private readonly descriptor: PluginUiSessionDescriptor;
   private readonly frameWindow: unknown;
-  private readonly theme: PluginThemeTokens;
+  private theme: PluginThemeTokens;
+  private initialized = false;
   private readonly transport: PluginUiRemoteTransport;
+  private readonly onInitialize?: () => void;
   private readonly onResize?: (height: number) => void;
   private readonly onDispose?: () => void;
 
@@ -106,6 +114,7 @@ export class PluginUiFrameSession {
     this.frameWindow = options.frameWindow;
     this.theme = options.theme;
     this.transport = options.transport;
+    this.onInitialize = options.onInitialize;
     this.onResize = options.onResize;
     this.onDispose = options.onDispose;
   }
@@ -130,8 +139,28 @@ export class PluginUiFrameSession {
    */
   notifySelectionChanged(selection: PluginSelectionSnapshot): void {
     if (this.closed) return;
-    const target = this.frameWindow as { postMessage?: (message: unknown, target: string) => void };
+    const target = this.frameWindow as {
+      postMessage?: (message: unknown, target: string) => void;
+    };
     target.postMessage?.({ event: PLUGIN_UI_SELECTION_EVENT, selection }, '*');
+  }
+
+  /** Update the existing frame without discarding its unsaved state. */
+  notifyThemeChanged(theme: PluginThemeTokens): void {
+    if (this.closed) return;
+    this.theme = theme;
+    if (!this.initialized) return;
+    const target = this.frameWindow as {
+      postMessage?: (message: unknown, target: string) => void;
+    };
+    target.postMessage?.(
+      PluginUiThemeChangedEventSchema.parse({
+        event: PLUGIN_UI_THEME_EVENT,
+        session: this.descriptor.session,
+        theme,
+      }),
+      '*',
+    );
   }
 
   private reply(id: string, response: PluginUiResponse): PluginUiFrameOutcome {
@@ -148,18 +177,16 @@ export class PluginUiFrameSession {
     id: string,
   ): Promise<PluginUiFrameOutcome> {
     switch (method) {
-      case 'initialize':
-        return this.reply(
-          id,
-          success(
-            id,
-            PluginUiInitializeResultSchema.parse({
-              protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
-              plugin: this.descriptor.plugin,
-              theme: this.theme,
-            }),
-          ),
-        );
+      case 'initialize': {
+        const result = PluginUiInitializeResultSchema.parse({
+          protocolVersion: PLUGIN_UI_PROTOCOL_VERSION,
+          plugin: this.descriptor.plugin,
+          theme: this.theme,
+        });
+        this.initialized = true;
+        this.onInitialize?.();
+        return this.reply(id, success(id, result));
+      }
       case 'requestResize': {
         const { height } = params as { height: number };
         this.onResize?.(height);
@@ -196,7 +223,10 @@ export class PluginUiFrameSession {
     if (!this.frameWindow || event.source !== this.frameWindow)
       return {
         action: 'ignore',
-        error: { code: 'BRIDGE_BAD_SOURCE', message: 'Message did not come from the plugin frame' },
+        error: {
+          code: 'BRIDGE_BAD_SOURCE',
+          message: 'Message did not come from the plugin frame',
+        },
       };
     const id = requestIdOf(event.data);
     if (this.closed) {
@@ -204,13 +234,19 @@ export class PluginUiFrameSession {
         ? this.failed(id, 'BRIDGE_STALE_SESSION', 'Plugin UI session is closed')
         : {
             action: 'ignore',
-            error: { code: 'BRIDGE_STALE_SESSION', message: 'Plugin UI session is closed' },
+            error: {
+              code: 'BRIDGE_STALE_SESSION',
+              message: 'Plugin UI session is closed',
+            },
           };
     }
     if (!isRecord(event.data)) {
       return id
         ? this.failed(id, 'BRIDGE_INVALID_MESSAGE', 'Bridge message must be an object')
-        : { action: 'ignore', error: { code: 'BRIDGE_INVALID_MESSAGE', message: 'Not an object' } };
+        : {
+            action: 'ignore',
+            error: { code: 'BRIDGE_INVALID_MESSAGE', message: 'Not an object' },
+          };
     }
     const protocol = event.data.protocol;
     if (protocol !== undefined && protocol !== PLUGIN_UI_PROTOCOL_VERSION) {
@@ -218,7 +254,10 @@ export class PluginUiFrameSession {
         ? this.failed(id, 'BRIDGE_UNSUPPORTED_VERSION', 'Unsupported bridge protocol version')
         : {
             action: 'ignore',
-            error: { code: 'BRIDGE_UNSUPPORTED_VERSION', message: 'Unsupported version' },
+            error: {
+              code: 'BRIDGE_UNSUPPORTED_VERSION',
+              message: 'Unsupported version',
+            },
           };
     }
     const method = event.data.method;
@@ -234,7 +273,10 @@ export class PluginUiFrameSession {
     if (!envelope.success) {
       return id
         ? this.failed(id, 'BRIDGE_INVALID_MESSAGE', 'Malformed bridge message')
-        : { action: 'ignore', error: { code: 'BRIDGE_INVALID_MESSAGE', message: 'Malformed' } };
+        : {
+            action: 'ignore',
+            error: { code: 'BRIDGE_INVALID_MESSAGE', message: 'Malformed' },
+          };
     }
     if (envelope.data.session !== this.descriptor.session)
       return this.failed(envelope.data.id, 'BRIDGE_BAD_NONCE', 'Bridge session nonce mismatch');

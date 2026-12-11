@@ -75,10 +75,16 @@ export interface ComposePluginsDependencies {
    */
   readonly localToolProviders?: ReadonlyMap<string, PluginLocalToolProvider>;
   readonly installer?: PluginInstaller;
+  readonly developmentUpdate?: {
+    pluginId: string;
+    archive: string;
+    onError: (error: unknown) => void;
+  };
   /** Electron ports for the UI sandbox; absent in tests and non-Electron hosts. */
   readonly pluginUi?: {
     readonly ports: PluginUiHostPorts;
     readonly openExternal?: (url: string) => Promise<void>;
+    readonly profileIdentity?: import('../plugins/plugin-ui-bridge').PluginUiBridgeHostDeps['profileIdentity'];
     /** Host-owned identity and static fallback selection the plugin cannot widen. */
     readonly selection?: PluginCapabilitySelection;
     /**
@@ -283,6 +289,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       return { require: proxy.require as unknown as PluginUiCapabilityFace['require'] };
     },
     openExternal: dependencies.pluginUi?.openExternal,
+    profileIdentity: dependencies.pluginUi?.profileIdentity,
   });
 
   const supervisor = new PluginRuntimeSupervisor(
@@ -320,12 +327,16 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
   });
 
   return {
-    module: createPluginElectronModule(supervisor, {
-      runtime: ui,
-      ports: dependencies.pluginUi?.ports,
-      cards,
-      management,
-    }),
+    module: createPluginElectronModule(
+      supervisor,
+      {
+        runtime: ui,
+        ports: dependencies.pluginUi?.ports,
+        cards,
+        management,
+      },
+      dependencies.developmentUpdate,
+    ),
     supervisor,
     management,
     installer,

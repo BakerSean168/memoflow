@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -20,7 +20,7 @@ function fixture() {
   writeFileSync(path.join(dir, '.prettierignore'), 'ignored-dir\n');
   writeFileSync(path.join(dir, 'bad.ts'), 'export const x = "a"\n');
   writeFileSync(path.join(dir, 'good.ts'), "export const y = 'b';\n");
-  execFileSync('mkdir', ['-p', path.join(dir, 'ignored-dir')]);
+  mkdirSync(path.join(dir, 'ignored-dir'), { recursive: true });
   writeFileSync(path.join(dir, 'ignored-dir', 'also-bad.ts'), 'export const z = "c"\n');
   writeFileSync(path.join(dir, 'note.txt'), 'plain text\n');
   git(['add', '-A']);

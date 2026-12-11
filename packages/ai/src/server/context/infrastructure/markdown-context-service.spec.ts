@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { it, expect } from 'vitest';
 import { MarkdownContextService } from './markdown-context-service';
 
@@ -38,7 +39,7 @@ it('rebuilds the example dataset and rejects stale writes without resurrecting d
       chunks: 0,
     });
   } finally {
-    service.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -82,7 +83,7 @@ it('projects the owning document provenance onto each search hit', async () => {
     await service.delete(hits[0].path, hits[0].revision);
     expect(await service.search('哑铃', { datasetId: 'bodysense.body' })).toEqual([]);
   } finally {
-    service.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -110,7 +111,7 @@ it('persists both layers across restart and counts every block beyond the search
       expectedRevision: null,
     });
     expect(await service.stat({ datasetId: 'example' })).toEqual({ documents: 2, chunks: 111 });
-    service.close();
+    await service.close();
     service = new MarkdownContextService(files, index);
     expect(await service.list({ datasetId: 'example', layer: 'digest' })).toHaveLength(1);
     const hits = await service.search('summary', {
@@ -128,7 +129,7 @@ it('persists both layers across restart and counts every block beyond the search
     ).rejects.toThrow('CONFLICT');
     await expect(service.delete(hits[0].path, 'stale')).rejects.toThrow('CONFLICT');
   } finally {
-    service.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -174,7 +175,7 @@ it('isolates datasets, applies filters, and rejects escaped paths', async () => 
       service.write({ document: { ...document, datasetId: 'escape' }, expectedRevision: null }),
     ).rejects.toThrow('INVALID_PATH');
   } finally {
-    service.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -212,7 +213,7 @@ it('keeps chunk line ranges aligned with the source and survives a full rebuild'
       revision: hit.revision,
     });
   } finally {
-    service.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -240,13 +241,107 @@ it('reconciles a stale index with Markdown on restart after an interrupted delet
     const [hit] = await service.search('旧块', { datasetId: 'crash' });
     // Simulate a crash between unlinking Markdown and updating the index.
     await unlink(join(files, hit.path));
-    service.close();
+    await service.close();
     reopened = new MarkdownContextService(files, index);
     expect(await reopened.search('旧块', { datasetId: 'crash' })).toEqual([]);
     expect(await reopened.stat({ datasetId: 'crash' })).toEqual({ documents: 0, chunks: 0 });
   } finally {
-    service.close();
-    reopened?.close();
+    await service.close();
+    await reopened?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('drains admitted work, rejects later operations and releases both files on close', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-close-'));
+  const files = join(root, 'files');
+  const index = pathToFileURL(join(files, 'context-index.db')).href;
+  const service = new MarkdownContextService(files, index);
+  try {
+    const write = service.write({
+      document: {
+        datasetId: 'close',
+        objectType: 'note',
+        objectId: 'one',
+        layer: 'daily',
+        status: 'confirmed',
+        sourceRef: 'note:one',
+        observedAt: '2026-12-10',
+        content: '# Durable\npending close',
+      },
+      expectedRevision: null,
+    });
+    const read = service.search('pending', { datasetId: 'close' });
+    const closed = service.close();
+    expect(service.close()).toBe(closed);
+    await expect(service.rebuildIndex()).rejects.toThrow('CONTEXT_CLOSED');
+    expect(await write).toMatchObject({ objectId: 'one' });
+    expect(await read).toHaveLength(1);
+    await closed;
+    // On Windows an open native SQLite handle makes this directory rename or
+    // unlink fail. No sleep, GC, skipped cleanup, or retry is allowed.
+    const moved = join(root, 'moved');
+    await rename(files, moved);
+    const reopened = new MarkdownContextService(
+      moved,
+      pathToFileURL(join(moved, 'context-index.db')).href,
+    );
+    try {
+      expect(await reopened.search('pending', { datasetId: 'close' })).toHaveLength(1);
+    } finally {
+      await reopened.close();
+    }
+    await rm(moved, { recursive: true, force: true });
+  } finally {
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('retains the cross-process writer lock and rolls back failed mutations', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-writer-lock-'));
+  const files = join(root, 'files');
+  const service = new MarkdownContextService(
+    files,
+    pathToFileURL(join(files, 'context-index.db')).href,
+  );
+  let competing: DatabaseSync | undefined;
+  try {
+    await service.rebuildIndex();
+    competing = new DatabaseSync(join(files, '.context-lock.db'));
+    competing.exec('BEGIN IMMEDIATE');
+    const input = {
+      document: {
+        datasetId: 'lock',
+        objectType: 'note',
+        objectId: 'one',
+        layer: 'daily' as const,
+        status: 'confirmed',
+        sourceRef: 'note:one',
+        observedAt: '2026-12-10',
+        content: '# Lock\nbody',
+      },
+      expectedRevision: null,
+    };
+    await expect(service.write(input)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await service.list({ datasetId: 'lock' })).toHaveLength(0);
+    competing.exec('ROLLBACK');
+    const saved = await service.write(input);
+    await expect(service.write(input)).rejects.toMatchObject({ code: 'CONFLICT' });
+    // The failed operation must release the lock for another process.
+    competing.exec('BEGIN IMMEDIATE');
+    competing.exec('ROLLBACK');
+    expect(
+      await service.write({
+        ...input,
+        expectedRevision: saved.revision,
+        document: { ...input.document, content: 'updated' },
+      }),
+    ).toMatchObject({ content: 'updated' });
+  } finally {
+    if (competing?.isTransaction) competing.exec('ROLLBACK');
+    competing?.close();
+    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });

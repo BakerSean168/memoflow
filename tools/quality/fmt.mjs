@@ -13,13 +13,11 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { planFiles } from './lib/git-files.mjs';
 
-const toolDir = path.dirname(fileURLToPath(import.meta.url));
-const workspaceRoot = path.resolve(toolDir, '..', '..');
 const CHUNK = 150;
 
 function parseArgs(argv) {
@@ -46,21 +44,35 @@ export function stableDigest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function invokeOxfmt(root, bin, action, files) {
+function resolveOxfmt() {
+  const override = process.env.QUALITY_OXFMT_BIN;
+  if (override) return { command: override, prefix: [] };
+  const require = createRequire(import.meta.url);
+  const packageRoot = path.dirname(require.resolve('oxfmt/package.json'));
+  // Invoke the package's actual Node entry point, not a POSIX shell shim or
+  // Windows .cmd file. No shell interpolation; preserve the exact argv.
+  return { command: process.execPath, prefix: [path.join(packageRoot, 'bin', 'oxfmt')] };
+}
+
+function runOxfmt(root, invocation, args) {
+  return spawnSync(invocation.command, [...invocation.prefix, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function invokeOxfmt(root, invocation, action, files) {
   if (!files.length) return { listed: [], status: 0 };
   const listed = [];
   // Keep each argv well under OS command-line limits on Windows/Linux/macOS.
   for (let i = 0; i < files.length; i += CHUNK) {
     const chunk = files.slice(i, i + CHUNK);
-    const result = spawnSync(bin, [action, ...chunk], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const result = runOxfmt(root, invocation, [action, ...chunk]);
     if (result.error) throw result.error;
     const entries = (result.stdout ?? '')
       .split(/\r?\n/u)
-      .map((line) => line.trim())
+      .map((line) => line.trim().replace(/\\/gu, '/'))
       .filter(Boolean);
     // --list-different returns 1 for differences, 0 for no differences.
     // Other statuses or an error without reported paths fail closed.
@@ -93,19 +105,14 @@ function main() {
     head: args.head,
     files: args.files,
   });
-  const oxfmtBin =
-    process.env.QUALITY_OXFMT_BIN ?? path.join(workspaceRoot, 'node_modules', '.bin', 'oxfmt');
+  const oxfmtBin = resolveOxfmt();
   // Oxfmt --write reports a summary rather than the files it changed. Read
   // the exact set first, then write only that set, then verify convergence.
   const { listed: different } = invokeOxfmt(root, oxfmtBin, '--list-different', plan.checkable);
   if (args.action === 'write' && different.length > 0) {
     for (let i = 0; i < different.length; i += CHUNK) {
       const chunk = different.slice(i, i + CHUNK);
-      const result = spawnSync(oxfmtBin, ['--write', ...chunk], {
-        cwd: root,
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-      });
+      const result = runOxfmt(root, oxfmtBin, ['--write', ...chunk]);
       if (result.error || result.status !== 0) {
         throw new Error(`Oxfmt write failed: ${result.error ?? result.stderr ?? result.stdout}`);
       }

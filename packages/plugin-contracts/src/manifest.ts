@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { PluginManifestCardSchema, isHostCard } from './cards';
 
+/** 1.1 adds owner-UI-only capability isolation and live theme events. */
+export const PLUGIN_API_VERSION = '1.1.0';
+
 export const PluginIdSchema = z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
 const relativePath = z
   .string()

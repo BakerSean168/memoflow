@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { MarkdownContextService } from '@memoflow/ai';
 import { PluginManifestSchema } from '@memoflow/plugin-contracts';
@@ -204,21 +204,17 @@ describe('single MCP context aggregation', () => {
       expect(citation).toContain(hit.revision);
       void privateDoc;
     } finally {
-      service.close();
+      await service.close();
       await rm(root, { recursive: true, force: true });
     }
   });
 
   it('wires the registry and context tools into the desktop single bridge', () => {
-    const root = process.cwd();
     const tools = readFileSync(
-      resolve(root, 'apps/desktop/src/main/modules/ai/local-agent-tools.ts'),
+      new URL('../modules/ai/local-agent-tools.ts', import.meta.url),
       'utf8',
     );
-    const compose = readFileSync(
-      resolve(root, 'apps/desktop/src/main/runtime/compose-ai.ts'),
-      'utf8',
-    );
+    const compose = readFileSync(new URL('../runtime/compose-ai.ts', import.meta.url), 'utf8');
     expect(tools).toContain('domains?.pluginTools?.registerTools(server, context)');
     expect(tools).toContain('registerContextTools(');
     expect(compose).toContain('readonly contextRoot?: string');

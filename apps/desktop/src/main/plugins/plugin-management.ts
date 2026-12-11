@@ -12,7 +12,11 @@ import {
   type PluginManagementSummary,
   type PluginPageEntry,
 } from '@memoflow/plugin-contracts';
-import type { PluginInstallation, PluginRegistry } from './plugin-registry';
+import {
+  pluginDesiredEnabled,
+  type PluginInstallation,
+  type PluginRegistry,
+} from './plugin-registry';
 import type { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 
 export interface PluginManagementServiceDeps {
@@ -93,6 +97,8 @@ function summary(
     name: installation.manifest.name,
     version: installation.manifest.version,
     state: installation.state,
+    desiredEnabled: pluginDesiredEnabled(installation),
+    startFailed: installation.startFailed ?? false,
     imports: [...installation.manifest.capabilities.imports],
     exports: [...installation.manifest.capabilities.exports],
     grants: { imports: [...grants.imports], exports: [...grants.exports] },

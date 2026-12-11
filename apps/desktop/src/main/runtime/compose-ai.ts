@@ -185,7 +185,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       ...module,
       async destroy() {
         await destroy?.call(module);
-        contextService.close();
+        await contextService.close();
       },
     },
     portableCapability: instance.portableCapability,

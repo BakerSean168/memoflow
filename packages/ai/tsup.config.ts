@@ -11,6 +11,10 @@ export default defineConfig({
     'src/adapters/index.ts',
   ],
   format: ['esm'],
+  // Node 22 is the declared runtime floor. Keep the mandatory node: prefix
+  // for prefix-only builtins (notably node:sqlite) in emitted ESM.
+  target: 'node22',
+  removeNodeProtocol: false,
   dts: false,
   clean: true,
   sourcemap: true,
