@@ -14,7 +14,7 @@ describe('Routine durable activation boundary persistence', () => {
       schema.indexOf('model RoutineDefinition {'),
       schema.indexOf('model RoutinePreference {'),
     );
-    expect(model).toContain('activatedAt DateTime? @map("activated_at")');
+    expect(model).toContain('activatedAt DateTime? @map("activated_at") @db.Timestamptz(3)');
   });
 
   it('ships an additive migration with a safe enabled-row backfill', () => {

@@ -4,8 +4,8 @@ model Jwks {
   id         String    @id @default(uuid())
   publicKey  String
   privateKey String
-  createdAt  DateTime
-  expiresAt  DateTime?
+  createdAt  DateTime @db.Timestamptz(3)
+  expiresAt  DateTime? @db.Timestamptz(3)
   alg        String?
   crv        String?
 
@@ -25,8 +25,8 @@ model OauthClient {
   clientCredentialsScopes          String[]              @default([])
   userId                           String?
   cloudauthuser                    CloudAuthUser?        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt                        DateTime?
-  updatedAt                        DateTime?
+  createdAt                        DateTime? @db.Timestamptz(3)
+  updatedAt                        DateTime? @db.Timestamptz(3)
   name                             String?
   uri                              String?
   icon                             String?
@@ -72,8 +72,8 @@ model OauthResource {
   customClaims                  Json?
   dpopBoundAccessTokensRequired Boolean?              @default(false)
   disabled                      Boolean?              @default(false)
-  createdAt                     DateTime?
-  updatedAt                     DateTime?
+  createdAt                     DateTime? @db.Timestamptz(3)
+  updatedAt                     DateTime? @db.Timestamptz(3)
   policyVersion                 Int?                  @default(1)
   metadata                      Json?
   oauthclientresources          OauthClientResource[]
@@ -89,7 +89,7 @@ model OauthClientResource {
   resourceId    String
   oauthresource OauthResource @relation(fields: [resourceId], references: [identifier], onDelete: Cascade)
   metadata      Json?
-  createdAt     DateTime?
+  createdAt     DateTime? @db.Timestamptz(3)
 
   @@unique([clientId, resourceId], map: "oauthClientResource_clientId_resourceId_uidx")
   @@index([clientId])
@@ -110,13 +110,13 @@ model OauthRefreshToken {
   authorizationCodeId     String?
   resources               String[]
   requestedUserInfoClaims String[]
-  expiresAt               DateTime
-  createdAt               DateTime
-  revoked                 DateTime?
-  rotatedAt               DateTime?
+  expiresAt               DateTime @db.Timestamptz(3)
+  createdAt               DateTime @db.Timestamptz(3)
+  revoked                 DateTime? @db.Timestamptz(3)
+  rotatedAt               DateTime? @db.Timestamptz(3)
   rotationReplayResponse  String?
-  rotationReplayExpiresAt DateTime?
-  authTime                DateTime?
+  rotationReplayExpiresAt DateTime? @db.Timestamptz(3)
+  authTime                DateTime? @db.Timestamptz(3)
   confirmation            Json?
   scopes                  String[]
   oauthaccesstokens       OauthAccessToken[]
@@ -145,9 +145,9 @@ model OauthAccessToken {
   requestedUserInfoClaims String[]
   refreshId               String?
   oauthrefreshtoken       OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
-  expiresAt               DateTime
-  createdAt               DateTime
-  revoked                 DateTime?
+  expiresAt               DateTime @db.Timestamptz(3)
+  createdAt               DateTime @db.Timestamptz(3)
+  revoked                 DateTime? @db.Timestamptz(3)
   confirmation            Json?
   scopes                  String[]
 
@@ -170,8 +170,8 @@ model OauthConsent {
   resources               String[]
   requestedUserInfoClaims String[]
   scopes                  String[]
-  createdAt               DateTime
-  updatedAt               DateTime
+  createdAt               DateTime @db.Timestamptz(3)
+  updatedAt               DateTime @db.Timestamptz(3)
 
   @@index([clientId])
   @@index([userId])
@@ -181,7 +181,7 @@ model OauthConsent {
 
 model OauthClientAssertion {
   id        String   @id @default(uuid())
-  expiresAt DateTime
+  expiresAt DateTime @db.Timestamptz(3)
 
   @@map("oauthClientAssertion")
 }

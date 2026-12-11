@@ -19,6 +19,7 @@ describe('createProductTimeSession', () => {
     expect(session.formatYmd(null)).toBe('n/a');
     expect(session.formatRelative(null)).toBe('n/a');
     expect(session.formatDateTime('not-a-date')).toBe('?');
+    expect(session.formatDateTime('2026-08-01T09:30:00')).toBe('?');
   });
 
   it('applies preferences to the context and presentation', () => {

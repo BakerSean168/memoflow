@@ -11,12 +11,12 @@ model KnowledgeRepositoryInstallationIntent {
   installationId     String?   @map("installation_id")
   providerAccountId  String?   @map("provider_account_id")
   setupAction        String?   @map("setup_action")
-  expiresAt          DateTime  @map("expires_at")
-  callbackReceivedAt DateTime? @map("callback_received_at")
-  finalizedAt        DateTime? @map("finalized_at")
-  consumedAt         DateTime? @map("consumed_at")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(3)
+  callbackReceivedAt DateTime? @map("callback_received_at") @db.Timestamptz(3)
+  finalizedAt        DateTime? @map("finalized_at") @db.Timestamptz(3)
+  consumedAt         DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -29,8 +29,8 @@ model KnowledgeRepositoryInstallationIntent {
 /// Stable logical knowledge space shared by local/remote bindings.
 model KnowledgeSpace {
   id        String   @id
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   remoteBindings     KnowledgeRemoteBinding[]
   documentIdentities KnowledgeDocumentIdentity[]
@@ -46,8 +46,8 @@ model KnowledgeDocumentIdentity {
   knowledgeDocumentId String   @map("knowledge_document_id")
   origin              String
   originRequestId     String?  @map("origin_request_id")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   knowledgeSpace KnowledgeSpace @relation(fields: [knowledgeSpaceId], references: [id], onDelete: Cascade)
 
@@ -66,8 +66,8 @@ model KnowledgeRemoteBinding {
   installationId             String    @map("installation_id")
   repositoryId               String    @map("repository_id")
   repositoryFullNameSnapshot String    @map("repository_full_name_snapshot")
-  connectedAt                DateTime  @map("connected_at")
-  disconnectedAt             DateTime? @map("disconnected_at")
+  connectedAt                DateTime  @map("connected_at") @db.Timestamptz(3)
+  disconnectedAt             DateTime? @map("disconnected_at") @db.Timestamptz(3)
   version                    Int       @default(1)
 
   knowledgeSpace          KnowledgeSpace                    @relation(fields: [knowledgeSpaceId], references: [id], onDelete: Cascade)
@@ -92,7 +92,7 @@ model KnowledgeRemoteBinding {
 /// Latest provider observation. Provider loss never disconnects the durable binding.
 model RemoteRepositoryObservation {
   bindingId             String   @id @map("binding_id")
-  observedAt            DateTime @map("observed_at")
+  observedAt            DateTime @map("observed_at") @db.Timestamptz(3)
   accountId             String   @map("account_id")
   repositoryFullName    String   @map("repository_full_name")
   defaultBranch         String   @map("default_branch")
@@ -115,7 +115,7 @@ model RemoteHistoryFence {
   bindingId                  String   @id @map("binding_id")
   defaultBranch              String   @map("default_branch")
   lastConfirmedRemoteHeadSha String   @map("last_confirmed_remote_head_sha")
-  confirmedAt                DateTime @map("confirmed_at")
+  confirmedAt                DateTime @map("confirmed_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -130,8 +130,8 @@ model KnowledgeProjectionCheckpoint {
   state              String
   failureCode        String?   @map("failure_code")
   failureMessage     String?   @map("failure_message")
-  lastAttemptAt      DateTime? @map("last_attempt_at")
-  projectedAt        DateTime? @map("projected_at")
+  lastAttemptAt      DateTime? @map("last_attempt_at") @db.Timestamptz(3)
+  projectedAt        DateTime? @map("projected_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -150,8 +150,8 @@ model GithubWebhookDelivery {
   forced       Boolean   @default(false)
   status       String    @default("RECEIVED")
   errorMessage String?   @map("error_message")
-  receivedAt   DateTime  @default(now()) @map("received_at")
-  processedAt  DateTime? @map("processed_at")
+  receivedAt   DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -170,9 +170,9 @@ model KnowledgeNoteProjection {
   contentHash         String    @map("content_hash")
   frontmatter         Json      @default("{}")
   markdownContent     String    @map("markdown_content") @db.Text
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -192,9 +192,9 @@ model KnowledgeAttachmentProjection {
   blobSha      String    @map("blob_sha")
   byteSize     Int?      @map("byte_size")
   mediaType    String    @map("media_type")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -210,8 +210,8 @@ model KnowledgeAttachmentContentCache {
   blobSha      String   @map("blob_sha")
   byteSize     Int      @map("byte_size")
   contentBytes Bytes    @map("content_bytes")
-  cachedAt     DateTime @default(now()) @map("cached_at")
-  expiresAt    DateTime @map("expires_at")
+  cachedAt     DateTime @default(now()) @map("cached_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
 
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
 
@@ -241,12 +241,12 @@ model KnowledgeWriteRequest {
   projectionErrorCode    String?   @map("projection_error_code")
   projectionErrorMessage String?   @map("projection_error_message")
   projectionAttempts     Int       @default(0) @map("projection_attempts")
-  projectedAt            DateTime? @map("projected_at")
+  projectedAt            DateTime? @map("projected_at") @db.Timestamptz(3)
   blobSha                String?   @map("blob_sha")
   markdownContent        String?   @map("markdown_content") @db.Text
-  createdAt              DateTime  @default(now()) @map("created_at")
-  updatedAt              DateTime  @updatedAt @map("updated_at")
-  completedAt            DateTime? @map("completed_at")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt            DateTime? @map("completed_at") @db.Timestamptz(3)
 
   account Account                @relation(fields: [identityId], references: [id], onDelete: Cascade)
   binding KnowledgeRemoteBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
@@ -262,9 +262,9 @@ model KnowledgeRepositoryLease {
   id         String   @id
   leaseKey   String   @unique @map("lease_key")
   ownerToken String   @map("owner_token")
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([expiresAt])
   @@map("knowledge_repository_leases")

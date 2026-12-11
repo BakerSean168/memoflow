@@ -37,6 +37,14 @@ export {
 } from './facade';
 
 export type { TimeCodec, CodecOptions } from './codec/codec';
+export {
+  decodeIsoInstant,
+  decodeNullableIsoInstant,
+  encodeIsoInstant,
+  encodeNullableIsoInstant,
+  sqliteIsoInstantMsExpr,
+  type PersistenceDecodeOptions,
+} from './codec/persistence';
 export type { FormatApi } from './format/format';
 export {
   splitDurationMs,

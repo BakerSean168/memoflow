@@ -9,9 +9,9 @@ model AiConversation {
   name          String
   status        String // ACTIVE, ARCHIVED
   version       Int       @default(1)
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account  Account     @relation(fields: [identityId], references: [id], onDelete: Cascade)
   agentBinding AiAgentConversationBinding?
@@ -32,9 +32,9 @@ model AiGoalSurfaceLease {
   runId       String   @map("run_id")
   ownerToken  String?  @map("owner_token")
   fence       Int      @default(1)
-  expiresAt   DateTime @map("expires_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account     Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -54,8 +54,8 @@ model AiConversationAttention {
   state          String   @default("normal")
   revision       Int      @default(1)
   seenRevision   Int      @default(0) @map("seen_revision")
-  runStartedAt   DateTime @default(now()) @map("run_started_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  runStartedAt   DateTime @default(now()) @map("run_started_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -81,8 +81,8 @@ model AiExecutionRecord {
   estimatedCostUsd     Float?   @map("estimated_cost_usd")
   tokenUsage           String?  @map("token_usage")
   latencyMs            Int?     @map("latency_ms")
-  createdAt            DateTime @default(now()) @map("created_at")
-  completedAt          DateTime @default(now()) @map("completed_at")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt          DateTime @default(now()) @map("completed_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -100,7 +100,7 @@ model AiPermissionSetting {
   identityId String   @map("identity_id")
   revision   Int      @default(1)
   recordJson String   @map("record_json") @db.Text
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@index([identityId])
@@ -112,7 +112,7 @@ model AiPermissionRule {
   identityId String   @map("identity_id")
   agentId    String?  @map("agent_id")
   recordJson String   @map("record_json") @db.Text
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@index([identityId, agentId])
@@ -122,7 +122,7 @@ model AiPermissionRule {
 model AiPermissionAudit {
   id         String   @id
   identityId String   @map("identity_id")
-  occurredAt DateTime @map("occurred_at")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
   recordJson String   @map("record_json") @db.Text
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -144,9 +144,9 @@ model AiProviderConfig {
   isDefault       Boolean   @default(false) @map("is_default")
   priority        Int       @default(100) // 优先级
   version         Int       @default(1)
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   account       Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
   agentBindings AiAgentInstanceBinding[]
@@ -175,8 +175,8 @@ model AiAgentInstance {
   nativeConfig       Json?     @map("native_config")
   legacyConnectionId String?   @map("legacy_connection_id")
   revision           Int       @default(1)
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   account            Account   @relation(fields: [identityId], references: [id], onDelete: Cascade)
   bindings           AiAgentInstanceBinding[]
   conversations      AiAgentConversationBinding[]
@@ -231,10 +231,10 @@ model AiProviderOnboardingSession {
   discoveryStatus     String    @map("discovery_status")
   modelsJson          String    @default("[]") @map("models_json")
   verifiedModelIds    String    @default("[]") @map("verified_model_ids")
-  expiresAt           DateTime  @map("expires_at")
-  consumedAt          DateTime? @map("consumed_at")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
+  expiresAt           DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt          DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -252,10 +252,10 @@ model AiProviderSecret {
   id             String    @id // opaque credential ref
   identityId     String    @map("identity_id")
   encryptedValue String    @map("encrypted_value")
-  expiresAt      DateTime? @map("expires_at")
-  revokedAt      DateTime? @map("revoked_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -284,11 +284,11 @@ model AiKnowledgeIndexEntry {
   chunks          Json?
   metadata        Json                       @default("{}")
   error           String?                    @db.Text
-  indexedAt       DateTime                   @map("indexed_at")
-  lastRequestedAt DateTime?                  @map("last_requested_at")
-  createdAt       DateTime                   @default(now()) @map("created_at")
-  updatedAt       DateTime                   @updatedAt @map("updated_at")
-  deletedAt       DateTime?                  @map("deleted_at")
+  indexedAt       DateTime                   @map("indexed_at") @db.Timestamptz(3)
+  lastRequestedAt DateTime?                  @map("last_requested_at") @db.Timestamptz(3)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime?                  @map("deleted_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -322,8 +322,8 @@ model AiAssistedWorkflow {
   pendingJson String? @map("pending_json") @db.Text
   stepKey String? @map("step_key")
   stepsJson String @default("[]") @map("steps_json") @db.Text
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
   @@unique([identityId, connectionId, requestKey])
   @@index([identityId, connectionId])

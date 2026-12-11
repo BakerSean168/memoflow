@@ -22,13 +22,13 @@ model Notification {
   navigationIntent  String?   @map("navigation_intent")
   correlationId     String?   @map("correlation_id")
   causationId       String?   @map("causation_id")
-  readAt            DateTime? @map("read_at")
-  expiresAt         DateTime? @map("expires_at")
+  readAt            DateTime? @map("read_at") @db.Timestamptz(3)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(3)
   version           Int       @default(1)
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
-  deletedAt         DateTime? @map("deleted_at")
-  archivedAt        DateTime? @map("archived_at")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
   isRead            Boolean   @default(false) @map("is_read")
   desktopHistoric Boolean @default(false) @map("desktop_historic")
 
@@ -50,7 +50,7 @@ model NotificationInteraction {
   notificationId   String   @map("notification_id")
   actionKey        String   @map("action_key")
   actionKind       String   @map("action_kind")
-  occurredAt       DateTime @map("occurred_at")
+  occurredAt       DateTime @map("occurred_at") @db.Timestamptz(3)
   commandReceiptId String?  @map("command_receipt_id")
   outcome          String
   correlationId    String?  @map("correlation_id")
@@ -72,9 +72,9 @@ model NotificationDeliveryDecisionRecord {
   outcome          String
   reason           String
   preferenceSource String?   @map("preference_source")
-  retryAt          DateTime? @map("retry_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  retryAt          DateTime? @map("retry_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
 
@@ -90,9 +90,9 @@ model NotificationPreference {
   workflowOverrides String    @default("{}") @map("workflow_overrides")
   quietHours String?   @map("quiet_hours")
   version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   @@index([identityId])
   @@map("notification_preferences")
@@ -113,18 +113,18 @@ model NotificationDispatchOutbox {
   ownerToken          String?   @map("owner_token")
   claimId             String?   @map("claim_id")
   fencingToken        Int       @default(0) @map("fencing_token")
-  leaseExpiresAt      DateTime? @map("lease_expires_at")
-  lastHeartbeatAt     DateTime? @map("last_heartbeat_at")
+  leaseExpiresAt      DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt     DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
   heartbeatIntervalMs Int?      @map("heartbeat_interval_ms")
   lastError           String?   @map("last_error")
-  nextRetryAt         DateTime? @map("next_retry_at")
-  deadLetterAt        DateTime? @map("dead_letter_at")
+  nextRetryAt         DateTime? @map("next_retry_at") @db.Timestamptz(3)
+  deadLetterAt        DateTime? @map("dead_letter_at") @db.Timestamptz(3)
   correlationId       String?   @map("correlation_id")
   causationId         String?   @map("causation_id")
   attemptsHistoryJson String?   @map("attempts_history_json")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
-  finishedAt          DateTime? @map("finished_at")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt          DateTime? @map("finished_at") @db.Timestamptz(3)
 
   notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
   account      Account      @relation("AccountNotificationDispatchOutboxes", fields: [identityId], references: [id])
@@ -144,7 +144,7 @@ model NotificationSyncEvent {
   requestId String   @map("request_id")
   kind      String
   eventJson String   @map("event_json")
-  createdAt DateTime @map("created_at")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
   streamPosition Int @default(autoincrement()) @map("stream_position")
   legacyFactKey String? @map("legacy_fact_key")
 
@@ -161,13 +161,13 @@ model NotificationDesktopCutover {
   id String @id
   protocolVersion Int @map("protocol_version")
   watermark Int
-  taskReminderCutoverAt DateTime? @map("task_reminder_cutover_at")
+  taskReminderCutoverAt DateTime? @map("task_reminder_cutover_at") @db.Timestamptz(3)
   taskReminderResumeWatermark Int? @map("task_reminder_resume_watermark")
-  taskReminderRollbackAt DateTime? @map("task_reminder_rollback_at")
+  taskReminderRollbackAt DateTime? @map("task_reminder_rollback_at") @db.Timestamptz(3)
   taskRemindersLocal Boolean @default(false) @map("task_reminders_local")
-  goalReminderCutoverAt DateTime? @map("goal_reminder_cutover_at")
+  goalReminderCutoverAt DateTime? @map("goal_reminder_cutover_at") @db.Timestamptz(3)
   goalReminderResumeWatermark Int? @map("goal_reminder_resume_watermark")
-  goalReminderRollbackAt DateTime? @map("goal_reminder_rollback_at")
+  goalReminderRollbackAt DateTime? @map("goal_reminder_rollback_at") @db.Timestamptz(3)
   goalRemindersLocal Boolean @default(false) @map("goal_reminders_local")
   mode String
 

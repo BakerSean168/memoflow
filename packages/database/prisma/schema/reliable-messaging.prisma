@@ -17,15 +17,15 @@ model OutboxMessage {
   idempotencyKey String?   @unique @map("idempotency_key")
   status         String    @default("pending")
   attempts       Int       @default(0)
-  availableAt    DateTime  @default(now()) @map("available_at")
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
-  dispatchedAt   DateTime? @map("dispatched_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  dispatchedAt   DateTime? @map("dispatched_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   ownerToken     String?
   claimId        String?
   fencingToken   Int?
-  leaseExpiresAt DateTime? @map("lease_expires_at")
-  lastHeartbeatAt DateTime? @map("last_heartbeat_at")
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
 
   @@index([status, availableAt])
   @@index([correlationId])
@@ -39,7 +39,7 @@ model InboxReceipt {
   consumer    String
   outcome     String
   error       String?
-  processedAt DateTime @default(now()) @map("processed_at")
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
 
   @@id([id, consumer])
   @@index([consumer, outcome])
@@ -51,9 +51,9 @@ model ProjectionCursor {
   projector       String
   sourceName      String    @map("source_name")
   lastProcessedId String?   @map("last_processed_id")
-  lastProcessedAt DateTime? @map("last_processed_at")
+  lastProcessedAt DateTime? @map("last_processed_at") @db.Timestamptz(3)
   version         Int       @default(0)
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@id([projector, sourceName])
   @@map("reliable_projection_cursors")
@@ -69,10 +69,10 @@ model AccountClosureOperation {
   attempts         Int       @default(0)
   version          Int       @default(1)
   ownerToken       String?   @map("owner_token")
-  leaseExpiresAt   DateTime? @map("lease_expires_at")
-  lastHeartbeatAt  DateTime? @map("last_heartbeat_at")
-  nextRetryAt      DateTime? @map("next_retry_at")
-  deadLetterAt     DateTime? @map("dead_letter_at")
+  leaseExpiresAt   DateTime? @map("lease_expires_at") @db.Timestamptz(3)
+  lastHeartbeatAt  DateTime? @map("last_heartbeat_at") @db.Timestamptz(3)
+  nextRetryAt      DateTime? @map("next_retry_at") @db.Timestamptz(3)
+  deadLetterAt     DateTime? @map("dead_letter_at") @db.Timestamptz(3)
   eventId          String?   @map("event_id")
   reason           String?
   revokedSessions  Int       @default(0) @map("revoked_sessions")
@@ -81,9 +81,9 @@ model AccountClosureOperation {
   lastErrorCode    String?   @map("last_error_code")
   lastError        String?   @map("last_error")
   receiptJson      String?   @map("receipt_json")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
-  finishedAt       DateTime? @map("finished_at")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(3)
 
   @@unique([identityId, idempotencyKey])
   @@index([identityId])
@@ -101,7 +101,7 @@ model OperationAuditLog {
   operationId     String    @map("operation_id")
   action          String
   details         String?
-  createdAt       DateTime  @default(now()) @map("created_at")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([actorIdentityId, createdAt])
   @@index([source, operationId])
@@ -123,7 +123,7 @@ model ExternalMutationReceipt {
   credentialType String?  @map("credential_type")
   clientId       String?  @map("client_id")
   consentScopes  String[] @default([]) @map("consent_scopes")
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([identityId, createdAt])
   @@map("external_mutation_receipts")
@@ -149,7 +149,7 @@ model ExternalAgentAuditEvent {
   receiptId     String?  @map("receipt_id")
   replayed      Boolean?
   durationMs    Int      @map("duration_ms")
-  createdAt     DateTime @default(now()) @map("created_at")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([identityId, createdAt])
   @@index([identityId, requestId])

@@ -10,15 +10,15 @@ model Schedule {
   description          String?
   // ADR-080 canonical CalendarEntry range truth. Timed and AllDay are mutually exclusive by domain invariant.
   rangeKind            String    @map("range_kind")
-  timedStart           DateTime? @map("timed_start")
-  timedEnd             DateTime? @map("timed_end")
+  timedStart           DateTime? @map("timed_start") @db.Timestamptz(3)
+  timedEnd             DateTime? @map("timed_end") @db.Timestamptz(3)
   allDayStart          String?   @map("all_day_start")
   allDayEnd            String?   @map("all_day_end")
   location             String?
   attendees            String?
-  createdAt            DateTime  @default(now()) @map("created_at")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   version              Int       @default(1)
-  updatedAt            DateTime  @updatedAt @map("updated_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -41,7 +41,7 @@ model ScheduledInvocation {
   handlerKey     String   @map("handler_key")
   payloadVersion Int      @map("payload_version")
   payload        Json
-  runAt          DateTime @map("run_at")
+  runAt          DateTime @map("run_at") @db.Timestamptz(3)
   sourceRevision Json?    @map("source_revision")
   retryEnabled   Boolean  @default(true) @map("retry_enabled")
   maxRetries     Int      @map("max_retries")
@@ -52,14 +52,14 @@ model ScheduledInvocation {
   timeoutMs      Int?     @map("timeout_ms")
   status         String
   attemptCount   Int      @default(0) @map("attempt_count")
-  nextAttemptAt  DateTime? @map("next_attempt_at")
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(3)
   claimToken     String?  @map("claim_token")
-  claimExpiresAt DateTime? @map("claim_expires_at")
+  claimExpiresAt DateTime? @map("claim_expires_at") @db.Timestamptz(3)
   fencingToken   Int      @default(0) @map("fencing_token")
   name           String?
   tags           Json
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
   attempts InvocationAttempt[]
@@ -75,8 +75,8 @@ model InvocationAttempt {
   identityId     String   @map("identity_id")
   invocationId   String   @map("invocation_id")
   attemptNumber  Int      @map("attempt_number")
-  startedAt      DateTime @map("started_at")
-  finishedAt     DateTime? @map("finished_at")
+  startedAt      DateTime @map("started_at") @db.Timestamptz(3)
+  finishedAt     DateTime? @map("finished_at") @db.Timestamptz(3)
   outcome        String
   result         Json?
   failureCode    String?  @map("failure_code")
@@ -85,7 +85,7 @@ model InvocationAttempt {
   workerId       String?  @map("worker_id")
   claimToken     String?  @map("claim_token")
   fencingToken   Int?     @map("fencing_token")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
   invocation ScheduledInvocation @relation(fields: [invocationId], references: [id], onDelete: Cascade)
@@ -109,9 +109,9 @@ model SchedulingReconcileOperation {
   failureCode      String?  @map("failure_code")
   failureMessage   String?  @map("failure_message")
   failureRetryable Boolean? @map("failure_retryable")
-  startedAt        DateTime @map("started_at")
-  finishedAt       DateTime @map("finished_at")
-  createdAt        DateTime @default(now()) @map("created_at")
+  startedAt        DateTime @map("started_at") @db.Timestamptz(3)
+  finishedAt       DateTime @map("finished_at") @db.Timestamptz(3)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -128,9 +128,9 @@ model ScheduleLease {
   id         String   @id
   leaseKey   String   @unique @map("lease_key")
   ownerToken String   @map("owner_token")
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([expiresAt])
   @@map("schedule_leases")
@@ -140,19 +140,19 @@ model ScheduleRebuildOutbox {
   id             String    @id @default(uuid())
   identityId     String    @map("identity_id")
   scheduleId     String?   @map("schedule_id")
-  startTime      DateTime  @map("start_time")
-  endTime        DateTime  @map("end_time")
+  startTime      DateTime  @map("start_time") @db.Timestamptz(3)
+  endTime        DateTime  @map("end_time") @db.Timestamptz(3)
   sourceRevision Int       @default(1) @map("source_revision")
   idempotencyKey String?   @unique @map("idempotency_key")
   status         String    @default("pending")
   attempts       Int       @default(0)
   claimToken     String?   @map("claim_token")
-  claimedAt      DateTime? @map("claimed_at")
-  nextAttemptAt  DateTime? @map("next_attempt_at")
+  claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
-  processedAt    DateTime? @map("processed_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identityId, status])
   @@map("schedule_rebuild_outbox")
@@ -167,13 +167,13 @@ model ScheduleDomainEventOutbox {
   status         String    @default("pending")
   attempts       Int       @default(0)
   claimToken     String?   @map("claim_token")
-  claimedAt      DateTime? @map("claimed_at")
-  nextAttemptAt  DateTime? @map("next_attempt_at")
-  publishedAt    DateTime? @map("published_at")
+  claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(3)
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
   idempotencyKey String    @unique @map("idempotency_key")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([identityId, status])
   @@map("schedule_domain_event_outbox")
@@ -187,7 +187,7 @@ model ScheduleEventConsumerReceipt {
   id             String   @id @default(uuid())
   idempotencyKey String   @unique @map("idempotency_key")
   effectCount    Int      @default(0) @map("effect_count")
-  consumedAt     DateTime @default(now()) @map("consumed_at")
+  consumedAt     DateTime @default(now()) @map("consumed_at") @db.Timestamptz(3)
 
   @@map("schedule_event_consumer_receipt")
 }
@@ -202,7 +202,7 @@ model ScheduleEventDeliveryLog {
   idempotencyKey String   @unique @map("idempotency_key")
   eventType      String   @map("event_type")
   aggregateId    String?  @map("aggregate_id")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([aggregateId])
   @@map("schedule_event_delivery_log")

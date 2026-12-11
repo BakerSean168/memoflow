@@ -11,9 +11,9 @@ model Habit {
   frequency   String   @default("daily") /// daily | weekly
   goalId      String?  @map("goal_id") /// 关联目标（贡献策略使用）
   status      String   @default("Active") /// Active | Archived
-  startDate   DateTime? @map("start_date")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  startDate   DateTime? @map("start_date") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -27,10 +27,10 @@ model Habit {
 model HabitOccurrence {
   id             String   @id
   habitId        String   @map("habit_id")
-  occurrenceDate DateTime @map("occurrence_date") /// 本地日 00:00
+  occurrenceDate DateTime @map("occurrence_date") @db.Timestamptz(3) /// 本地日 00:00
   status         String   @default("Pending") /// Pending | Completed | Skipped
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   habit    Habit           @relation(fields: [habitId], references: [id], onDelete: Cascade)
   checkIns HabitCheckIn[]
@@ -43,9 +43,9 @@ model HabitOccurrence {
 model HabitCheckIn {
   id           String   @id
   occurrenceId String   @map("occurrence_id")
-  checkedAt    DateTime @map("checked_at")
+  checkedAt    DateTime @map("checked_at") @db.Timestamptz(3)
   note         String?
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   occurrence HabitOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
 
@@ -58,8 +58,8 @@ model HabitStreakProjection {
   habitId         String    @unique @map("habit_id")
   currentStreak   Int       @map("current_streak")
   longestStreak   Int       @map("longest_streak")
-  lastCheckInDate DateTime? @map("last_check_in_date")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  lastCheckInDate DateTime? @map("last_check_in_date") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
