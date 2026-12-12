@@ -96,6 +96,24 @@ function probeResult(): ProbeAIProviderConnectionRes {
     warnings: [],
   };
 }
+function catalogEntry(
+  id: 'openai' | 'custom',
+  overrides: { name?: string; defaultBaseUrl?: string; baseUrlEditable?: boolean } = {},
+) {
+  return {
+    id,
+    name: overrides.name ?? (id === 'custom' ? 'Custom OpenAI-compatible' : 'OpenAI'),
+    description: 'OpenAI-compatible endpoint',
+    icon: id,
+    protocol: 'openai_compatible' as const,
+    defaultBaseUrl:
+      overrides.defaultBaseUrl ?? (id === 'custom' ? '' : 'https://api.openai.com/v1'),
+    baseUrlEditable: overrides.baseUrlEditable ?? id === 'custom',
+    authKind: 'bearer_api_key' as const,
+    recommendedModelIds: ['model-1'],
+    capabilities: { supportsModelList: true, manualModelFallback: true },
+  };
+}
 async function setup(
   options: {
     native?: boolean;
@@ -152,6 +170,7 @@ async function setup(
     getProviderCatalog: vi.fn(async () => ok([])),
     updateProvider: vi.fn(async () => ok(provider())),
     deleteProvider: vi.fn(async () => ok(undefined)),
+    setDefaultProvider: vi.fn(async () => ok(undefined)),
     testProvider: vi.fn(async () => ok({ ok: true })),
     probeProviderConnection: vi.fn(async () => ok(probeResult())),
     probeProviderReplacement: vi.fn(async () => ok(probeResult())),
@@ -1501,5 +1520,132 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="ai-activity-mcp-error"]').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('tasks.list');
+  });
+});
+
+describe('Provider settings block and custom Provider CRUD', () => {
+  const savedId = '11111111-1111-4111-8111-111111111111';
+
+  async function openCreateDialog(
+    wrapper: VueWrapper,
+    client: Awaited<ReturnType<typeof setup>>['client'],
+  ) {
+    client.getProviderCatalog.mockResolvedValueOnce(
+      ok([catalogEntry('openai'), catalogEntry('custom')]),
+    );
+    await wrapper.get('[data-testid="ai-provider-config-add"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="ai-provider-config-catalog-custom"]').trigger('click');
+    await flushPromises();
+  }
+
+  it('shows an empty-state guide and never loads the catalogue before the dialog opens', async () => {
+    const { wrapper, client } = await setup();
+    expect(wrapper.find('[data-testid="ai-provider-config-section"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-provider-config-empty"]').exists()).toBe(true);
+    expect(client.getProviderCatalog).not.toHaveBeenCalled();
+    // The built-in vendor catalogue stays hidden until the user asks to add a provider.
+    expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
+  });
+
+  it('adds a custom Provider through an app-owned form and applies it to the live registry', async () => {
+    const { wrapper, client, epoch } = await setup();
+    await openCreateDialog(wrapper, client);
+    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('My Gateway');
+    await wrapper
+      .get('[data-testid="ai-provider-config-base-url"]')
+      .setValue('https://llm.example.com/v1');
+    await wrapper.get('[data-testid="ai-provider-config-api-key"]').setValue('sk-test-secret');
+
+    await wrapper.get('[data-testid="ai-provider-config-verify"]').trigger('click');
+    await flushPromises();
+    expect(client.probeProviderConnection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        catalogId: 'custom',
+        baseUrl: 'https://llm.example.com/v1',
+        apiKey: 'sk-test-secret',
+      }),
+    );
+    expect(wrapper.find('[data-testid="ai-provider-config-verified"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="ai-provider-config-model-model-2"]').trigger('click');
+    await wrapper.get('[data-testid="ai-provider-config-save"]').trigger('click');
+    await flushPromises();
+
+    expect(client.commitProviderOnboarding).toHaveBeenCalledWith({
+      onboardingId: 'single-use-onboarding-handle',
+      name: 'My Gateway',
+      defaultModelId: 'model-2',
+      isDefault: false,
+    });
+    // The created Provider is immediately part of the list the model registry reads.
+    expect(
+      wrapper
+        .find('[data-testid="ai-provider-config-item-22222222-2222-4222-8222-222222222222"]')
+        .exists(),
+    ).toBe(true);
+    expect(epoch.value).toBeGreaterThan(0);
+  });
+
+  it('blocks verification until the API Key and an HTTPS endpoint are valid', async () => {
+    const { wrapper, client } = await setup();
+    await openCreateDialog(wrapper, client);
+    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('My Gateway');
+    await wrapper
+      .get('[data-testid="ai-provider-config-base-url"]')
+      .setValue('http://insecure.example.com/v1');
+
+    const verify = wrapper.get('[data-testid="ai-provider-config-verify"]');
+    expect(verify.attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-testid="ai-provider-config-api-key"]').setValue('sk-test-secret');
+    expect(
+      wrapper.get('[data-testid="ai-provider-config-verify"]').attributes('disabled'),
+    ).toBeDefined();
+    expect(client.probeProviderConnection).not.toHaveBeenCalled();
+  });
+
+  it('masks the credential and never renders the vault reference or API Key', async () => {
+    const { wrapper } = await setup({ bound: true });
+    const mask = wrapper.get(`[data-testid="ai-provider-config-credential-${savedId}"]`);
+    expect(mask.text()).toContain('••');
+    expect(wrapper.text()).not.toContain('opaque-host-secret');
+    expect(wrapper.text()).not.toContain('sk-test-secret');
+  });
+
+  it('confirms before deleting and only removes after confirmation', async () => {
+    const { wrapper, client } = await setup({ bound: true });
+    confirmMock.mockResolvedValueOnce(false);
+    await wrapper.get(`[data-testid="ai-provider-config-delete-${savedId}"]`).trigger('click');
+    await flushPromises();
+    expect(confirmMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ variant: 'destructive' }),
+    );
+    expect(client.deleteProvider).not.toHaveBeenCalled();
+
+    await wrapper.get(`[data-testid="ai-provider-config-delete-${savedId}"]`).trigger('click');
+    await flushPromises();
+    expect(client.deleteProvider).toHaveBeenCalledWith(savedId);
+  });
+
+  it('renames a saved Provider from the edit form without touching its secret', async () => {
+    const { wrapper, client } = await setup({ bound: true });
+    await wrapper.get(`[data-testid="ai-provider-config-edit-${savedId}"]`).trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('Renamed service');
+    await wrapper.get('[data-testid="ai-provider-config-save"]').trigger('click');
+    await flushPromises();
+    expect(client.updateProvider).toHaveBeenCalledWith(savedId, { name: 'Renamed service' });
+    expect(client.commitProviderReplacement).not.toHaveBeenCalled();
+  });
+
+  it('toggles a saved Provider active state and marks another one default', async () => {
+    const { wrapper, client } = await setup({ bound: true });
+    await wrapper.get(`[data-testid="ai-provider-config-toggle-${savedId}"]`).trigger('click');
+    await flushPromises();
+    expect(client.updateProvider).toHaveBeenCalledWith(savedId, { isActive: false });
+
+    await wrapper.get(`[data-testid="ai-provider-config-default-${savedId}"]`).trigger('click');
+    await flushPromises();
+    expect(client.setDefaultProvider).toHaveBeenCalledWith(savedId);
   });
 });

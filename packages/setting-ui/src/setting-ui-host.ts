@@ -19,10 +19,15 @@ import type {
   AgentInstance,
   AgentRegistryCommand,
   AgentRegistrySnapshot,
+  AIProviderCatalogEntryDTO,
   AIProviderConfigClientDTO,
   AIProviderModelCatalogSnapshot,
   CommitAIProviderOnboardingReq,
   CommitAIProviderReplacementReq,
+  TestAIProviderReq,
+  TestAIProviderRes,
+  UpdateAIProviderConfigReq,
+  UpdateAIProviderConfigRes,
   AIChatPermissionMode,
   LocalAgentAuthState,
   LocalAgentConnection,
@@ -191,6 +196,8 @@ export interface SettingAiFacade {
   composerDefaults: SettingComposerDefaultsPort;
   invalidateConfiguration(): void;
   loadProviders(): Promise<AIProviderConfigClientDTO[]>;
+  /** Built-in + custom Provider catalogue used by the add/edit dialog. */
+  loadProviderCatalog(): Promise<AIProviderCatalogEntryDTO[]>;
   probeProviderConnection(
     request: ProbeAIProviderConnectionReq,
   ): Promise<ProbeAIProviderConnectionRes>;
@@ -212,6 +219,16 @@ export interface SettingAiFacade {
     providerId: string,
     force?: boolean,
   ): Promise<AIProviderModelCatalogSnapshot>;
+  /** Rename / toggle active / mark default. Secrets and endpoints only move
+   * through the replacement onboarding flow above. */
+  updateProvider(
+    id: string,
+    request: UpdateAIProviderConfigReq,
+  ): Promise<UpdateAIProviderConfigRes>;
+  deleteProvider(id: string): Promise<void>;
+  setDefaultProvider(providerId: string): Promise<void>;
+  /** Cheap authenticity probe against an already-saved Provider connection. */
+  testProvider(request: TestAIProviderReq): Promise<TestAIProviderRes>;
 }
 
 /** Desktop bridge surface used by the ACP / import-export flows. */
