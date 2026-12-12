@@ -122,31 +122,45 @@
               :key="group.key"
               :data-testid="`task-occurrence-group-${group.key}`"
             >
-              <div
-                class="flex items-center gap-2 border-b border-[hsl(var(--border-subtle))] px-1 pb-2"
+              <Button
+                type="button"
+                variant="ghost"
+                class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-b border-[hsl(var(--border-subtle))] px-1 pb-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground [&_svg]:size-3"
+                :aria-expanded="isGroupExpanded(group.key)"
+                :aria-controls="`task-occurrence-group-${group.key}-content`"
+                :data-testid="`task-occurrence-group-${group.key}-toggle`"
+                @click="toggleGroup(group.key)"
               >
-                <h2 class="text-xs font-medium text-muted-foreground">
-                  {{ group.label }}
-                </h2>
+                <ChevronRight
+                  class="shrink-0 transition-transform"
+                  :class="{ 'rotate-90': isGroupExpanded(group.key) }"
+                  aria-hidden="true"
+                />
+                <span>{{ group.label }}</span>
                 <span class="text-[11px] tabular-nums text-muted-foreground/80">
                   {{ group.occurrences.length }}
                 </span>
-              </div>
-              <div class="border-b border-[hsl(var(--border-subtle))]">
-                <TaskOccurrenceRow
-                  v-for="occurrence in group.occurrences"
-                  :key="occurrence.id"
-                  :occurrence="occurrence"
-                  :template="templateById.get(String(occurrence.planId))!"
-                  :busy="busyOccurrenceId === String(occurrence.id)"
-                  :inspect="true"
-                  @inspect="openOccurrenceInspect"
-                  @complete="completeOccurrence"
-                  @uncomplete="uncompleteOccurrence"
-                  @missed="markOccurrenceMissed"
-                  @skip="skipOccurrence"
-                  @checklist-change="setOccurrenceChecklistItem"
-                />
+              </Button>
+              <div :id="`task-occurrence-group-${group.key}-content`">
+                <div
+                  v-if="isGroupExpanded(group.key)"
+                  class="border-b border-[hsl(var(--border-subtle))]"
+                >
+                  <TaskOccurrenceRow
+                    v-for="occurrence in group.occurrences"
+                    :key="occurrence.id"
+                    :occurrence="occurrence"
+                    :template="templateById.get(String(occurrence.planId))!"
+                    :busy="busyOccurrenceId === String(occurrence.id)"
+                    :inspect="true"
+                    @inspect="openOccurrenceInspect"
+                    @complete="completeOccurrence"
+                    @uncomplete="uncompleteOccurrence"
+                    @missed="markOccurrenceMissed"
+                    @skip="skipOccurrence"
+                    @checklist-change="setOccurrenceChecklistItem"
+                  />
+                </div>
               </div>
             </section>
           </div>
@@ -229,7 +243,14 @@ import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
-import { CalendarCheck2, CircleAlert, ListChecks, Loader2, RefreshCw } from '@lucide/vue';
+import {
+  CalendarCheck2,
+  ChevronRight,
+  CircleAlert,
+  ListChecks,
+  Loader2,
+  RefreshCw,
+} from '@lucide/vue';
 import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import TaskOccurrenceInspectDialog from '../components/dialogs/TaskOccurrenceInspectDialog.vue';
 import TaskOccurrenceRow from '../components/TaskOccurrenceRow.vue';
@@ -488,6 +509,7 @@ const filteredOccurrences = computed(() =>
     (templateId) => templateById.value.get(templateId)?.name ?? '',
   ),
 );
+type TaskOccurrenceGroupKey = 'overdue' | 'today';
 // Overdue first, then Today; each occurrence renders once even when a merged read
 // (bounded day + historical open) returns the same row twice.
 const occurrenceGroups = computed(() => {
@@ -508,6 +530,22 @@ const occurrenceGroups = computed(() => {
 const visibleOccurrences = computed(() =>
   occurrenceGroups.value.flatMap((group) => group.occurrences),
 );
+// Disclosure state is view-local and never persisted: Overdue starts collapsed so a
+// long history cannot push Today below the fold, Today starts open, and an Overdue
+// group that is the only group starts open so the panel is never just headers.
+const groupExpansionOverrides = ref<Partial<Record<TaskOccurrenceGroupKey, boolean>>>({});
+const hasTodayGroup = computed(() => occurrenceGroups.value.some((group) => group.key === 'today'));
+function isGroupExpanded(key: TaskOccurrenceGroupKey): boolean {
+  const override = groupExpansionOverrides.value[key];
+  if (override !== undefined) return override;
+  return key === 'today' || !hasTodayGroup.value;
+}
+function toggleGroup(key: TaskOccurrenceGroupKey): void {
+  groupExpansionOverrides.value = {
+    ...groupExpansionOverrides.value,
+    [key]: !isGroupExpanded(key),
+  };
+}
 function matchesPlanState(template: TaskPlanViewModel): boolean {
   switch (planStateFilter.value) {
     case 'all':

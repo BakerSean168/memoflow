@@ -696,14 +696,90 @@ describe('Today overdue workbench', () => {
 
     const overdueGroup = wrapper.get('[data-testid="task-occurrence-group-overdue"]');
     const todayGroup = wrapper.get('[data-testid="task-occurrence-group-today"]');
-    expect(overdueGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
     expect(overdueGroup.attributes('data-testid')).toBe('task-occurrence-group-overdue');
-    expect(todayGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
     // Overdue renders before Today in DOM order.
     expect(
       overdueGroup.element.compareDocumentPosition(todayGroup.element) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // Overdue starts collapsed so a long history cannot bury Today; the count stays visible.
+    const overdueToggle = overdueGroup.get('[data-testid="task-occurrence-group-overdue-toggle"]');
+    expect(overdueToggle.attributes('aria-expanded')).toBe('false');
+    expect(overdueToggle.text()).toContain('1');
+    expect(overdueGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(0);
+    expect(todayGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+
+    await overdueToggle.trigger('click');
+    expect(overdueGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    expect(
+      overdueGroup
+        .get('[data-testid="task-occurrence-group-overdue-toggle"]')
+        .attributes('aria-expanded'),
+    ).toBe('true');
+  });
+
+  it('exposes each group header as a native disclosure button wired to its content', async () => {
+    const history = occurrence('history', { dueAt: Date.now() - 4 * 24 * HOUR, isOverdue: true });
+    const laterToday = occurrence('later-today', { dueAt: Date.now() + 4 * HOUR });
+    const { wrapper } = renderReal([history, laterToday]);
+    await flushPromises();
+
+    for (const key of ['overdue', 'today'] as const) {
+      const toggle = wrapper.get(`[data-testid="task-occurrence-group-${key}-toggle"]`);
+      expect(toggle.element.tagName).toBe('BUTTON');
+      expect(toggle.attributes('type')).toBe('button');
+      expect(toggle.attributes('aria-controls')).toBe(`task-occurrence-group-${key}-content`);
+      const chevron = toggle.get('svg');
+      expect(chevron.classes()).toContain('transition-transform');
+      expect(chevron.classes().includes('rotate-90')).toBe(
+        toggle.attributes('aria-expanded') === 'true',
+      );
+    }
+    // Both targets exist so `aria-controls` always resolves; only rows are conditional.
+    expect(wrapper.get('#task-occurrence-group-today-content').exists()).toBe(true);
+    expect(wrapper.get('#task-occurrence-group-overdue-content').exists()).toBe(true);
+    expect(
+      wrapper.findAll('#task-occurrence-group-overdue-content [data-testid="task-occurrence-row"]'),
+    ).toHaveLength(0);
+  });
+
+  it('opens Today by default and lets the user collapse it', async () => {
+    const history = occurrence('history', { dueAt: Date.now() - 4 * 24 * HOUR, isOverdue: true });
+    const laterToday = occurrence('later-today', { dueAt: Date.now() + 4 * HOUR });
+    const { wrapper } = renderReal([history, laterToday]);
+    await flushPromises();
+
+    const todayGroup = wrapper.get('[data-testid="task-occurrence-group-today"]');
+    const toggle = todayGroup.get('[data-testid="task-occurrence-group-today-toggle"]');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(todayGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+
+    await toggle.trigger('click');
+    expect(
+      todayGroup
+        .get('[data-testid="task-occurrence-group-today-toggle"]')
+        .attributes('aria-expanded'),
+    ).toBe('false');
+    expect(todayGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(0);
+    // The header keeps the count so a collapsed group is still legible.
+    expect(todayGroup.get('[data-testid="task-occurrence-group-today-toggle"]').text()).toContain(
+      '1',
+    );
+  });
+
+  it('opens Overdue by default only when no Today group is left', async () => {
+    const history = occurrence('history', { dueAt: Date.now() - 4 * 24 * HOUR, isOverdue: true });
+    const { wrapper } = renderReal([history]);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="task-occurrence-group-today"]').exists()).toBe(false);
+    const overdueGroup = wrapper.get('[data-testid="task-occurrence-group-overdue"]');
+    expect(
+      overdueGroup
+        .get('[data-testid="task-occurrence-group-overdue-toggle"]')
+        .attributes('aria-expanded'),
+    ).toBe('true');
+    expect(overdueGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
   });
 
   it('moves a due-today occurrence that already passed into overdue without duplicating it', async () => {
