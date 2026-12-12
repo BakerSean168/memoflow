@@ -1,0 +1,353 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { PowerSyncDatabase } from '@powersync/node';
+import { Schema, Table, column } from '@powersync/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DesktopPowerSyncConnector } from '../powersync';
+import { collectCrudUploadBatch, UPLOAD_BATCH_MAX_OPS } from '../powersync-crud';
+
+const sdk = vi.hoisted(() => ({ logs: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock('../../utils/api-config', () => ({ getApiBaseUrl: () => 'http://test.invalid' }));
+vi.mock('@memoflow/utils/logger', () => ({ createLogger: () => sdk.logs }));
+
+const schema = new Schema({
+  goals: new Table({
+    identity_id: column.text,
+    name: column.text,
+    status: column.text,
+    version: column.integer,
+    updated_at: column.text,
+  }),
+  task_plans: new Table({ identity_id: column.text, title: column.text }),
+  routine_definitions: new Table({ identity_id: column.text, name: column.text }),
+});
+
+type UploadBody = { transactions: { ops: Record<string, unknown>[] }[] };
+type UploadRequest = { ops: Record<string, unknown>[]; transactionCount: number };
+
+const staleGoalConflict = () => ({
+  ok: false,
+  code: 409,
+  error: {
+    code: 'CONFLICT',
+    context: {
+      code: 'row_version_conflict',
+      reason: 'stale_version',
+      identityId: 'owner',
+      table: 'goals',
+      rowId: 'goal-1',
+      operation: 'PATCH',
+      incomingVersion: 2,
+      currentVersion: 2,
+    },
+  },
+});
+
+const connector = () =>
+  new DesktopPowerSyncConnector(
+    { getAccessToken: async () => 'test' },
+    new AbortController().signal,
+  );
+
+function bodyOf(init: RequestInit): UploadBody {
+  return JSON.parse(String(init.body)) as UploadBody;
+}
+
+/** Records one entry per request so assertions can see the batch boundaries. */
+function record(init: RequestInit): UploadRequest {
+  const body = bodyOf(init);
+  return {
+    transactionCount: body.transactions.length,
+    ops: body.transactions.flatMap((transaction) => transaction.ops),
+  };
+}
+
+describe('batched PowerSync CRUD uplink', () => {
+  let root: string;
+  let db: PowerSyncDatabase;
+  beforeEach(async () => {
+    sdk.logs.info.mockReset();
+    sdk.logs.warn.mockReset();
+    sdk.logs.error.mockReset();
+    root = await mkdtemp(`${tmpdir()}/uplink-batch-`);
+    db = new PowerSyncDatabase({
+      schema,
+      database: {
+        dbFilename: `${root}/powersync.sqlite`,
+        openWorker: (file, options) => new Worker(file, { ...options, execArgv: [] }),
+      },
+    });
+    await db.waitForReady();
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await db.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const queueSize = async () =>
+    (await db.get<{ rows: number; transactions: number }>(
+      'SELECT COUNT(*) AS rows, COUNT(DISTINCT tx_id) AS transactions FROM ps_crud',
+    ))!;
+
+  it('uploads several whole local transactions in one request and clears them all', async () => {
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'one')`,
+      );
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-2', 'owner', 'two')`,
+      );
+    });
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'r')`,
+      );
+    });
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-3', 'owner', 'three')`,
+    );
+    expect(await queueSize()).toEqual({ rows: 4, transactions: 3 });
+
+    const requests: UploadRequest[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(record(init));
+        expect(await queueSize()).toEqual({ rows: 4, transactions: 3 });
+        return Response.json({ ok: true });
+      }),
+    );
+
+    await connector().uploadData(db);
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.transactionCount).toBe(3);
+    expect(requests[0]!.ops.map((op) => op.id)).toEqual([
+      'plan-1',
+      'plan-2',
+      'routine-1',
+      'plan-3',
+    ]);
+    // Completing the last transaction of the batch acknowledges every one of them.
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+    expect(sdk.logs.info).toHaveBeenCalledWith(
+      'Uploading CRUD batch',
+      expect.objectContaining({
+        opCount: 4,
+        txCount: 3,
+        tableCounts: { task_plans: 3, routine_definitions: 1 },
+      }),
+    );
+    expect(sdk.logs.info).toHaveBeenCalledWith(
+      'CRUD batch uploaded successfully',
+      expect.objectContaining({ opCount: 4, txCount: 3 }),
+    );
+  });
+
+  it('keeps a single local transaction at exactly one request', async () => {
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'one')`,
+    );
+    const fetchSpy = vi.fn(async (_url: unknown, init: RequestInit) => {
+      expect(record(init).transactionCount).toBe(1);
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await connector().uploadData(db);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('drains a 100-row backlog in at most three requests without splitting a transaction', async () => {
+    // 50 local transactions x 2 rows = 100 queued rows, the issue's acceptance case.
+    for (let index = 0; index < 50; index++) {
+      await db.writeTransaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'a')`,
+          [`plan-a-${index}`],
+        );
+        await tx.execute(
+          `INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'b')`,
+          [`plan-b-${index}`],
+        );
+      });
+    }
+    expect(await queueSize()).toEqual({ rows: 100, transactions: 50 });
+
+    const requests: UploadRequest[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(record(init));
+        return Response.json({ ok: true });
+      }),
+    );
+
+    await connector().uploadData(db);
+
+    expect(requests.length).toBeLessThanOrEqual(3);
+    expect(requests.reduce((total, request) => total + request.ops.length, 0)).toBe(100);
+    // Each request carries whole transactions only: every local transaction lands
+    // in exactly one request, never split across two (ADR-125 no-half-write).
+    for (const request of requests) {
+      expect(request.ops.length % 2).toBe(0);
+      const transactionIds = new Set(request.ops.map((op) => op.tx_id));
+      expect(transactionIds.size).toBe(request.transactionCount);
+      expect(request.ops.length).toBeLessThanOrEqual(UPLOAD_BATCH_MAX_OPS + 2);
+    }
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('drops only the conflicted row inside a cross-transaction batch and retries the rest', async () => {
+    await db.execute(`INSERT INTO ps_data__goals(id, data) VALUES ('goal-1', ?)`, [
+      JSON.stringify({
+        identity_id: 'owner',
+        name: 'Base',
+        status: 'Active',
+        version: 1,
+        updated_at: '2026-12-01T00:00:00.000Z',
+      }),
+    ]);
+    // Three local transactions, one of them the stale goal edit.
+    await db.execute(`UPDATE goals SET name = 'Local edit', version = 2 WHERE id = 'goal-1'`);
+    await db.execute(
+      `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'r')`,
+    );
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'survivor')`,
+    );
+    expect(await queueSize()).toEqual({ rows: 3, transactions: 3 });
+
+    const requests: UploadRequest[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const request = record(init);
+        requests.push(request);
+        if (request.ops.some((op) => op.type === 'goals')) {
+          expect(request.transactionCount).toBe(3);
+          // The whole batch is refused, so nothing was acknowledged.
+          expect(await queueSize()).toEqual({ rows: 3, transactions: 3 });
+          return Response.json(staleGoalConflict(), { status: 409 });
+        }
+        return Response.json({ ok: true });
+      }),
+    );
+
+    await connector().uploadData(db);
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.ops.map((op) => op.type)).toEqual(['routine_definitions', 'task_plans']);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+    expect(
+      await db.getAll(
+        'SELECT table_name, row_id, incoming_version, current_version FROM desktop_sync_row_conflicts',
+      ),
+    ).toEqual([
+      {
+        table_name: 'goals',
+        row_id: 'goal-1',
+        incoming_version: 2,
+        current_version: 2,
+      },
+    ]);
+  });
+
+  it('keeps every queued transaction after a failed batch so the retry can resend them', async () => {
+    await db.execute(`INSERT INTO ps_data__goals(id, data) VALUES ('goal-1', ?)`, [
+      JSON.stringify({
+        identity_id: 'owner',
+        name: 'Base',
+        status: 'Active',
+        version: 1,
+        updated_at: '2026-12-01T00:00:00.000Z',
+      }),
+    ]);
+    await db.execute(`UPDATE goals SET name = 'Local edit', version = 2 WHERE id = 'goal-1'`);
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'survivor')`,
+    );
+    const before = await db.getAll('SELECT * FROM ps_crud ORDER BY id');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ok: false }, { status: 503 })),
+    );
+
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 503/);
+
+    expect(await db.getAll('SELECT * FROM ps_crud ORDER BY id')).toEqual(before);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        expect(record(init).transactionCount).toBe(2);
+        return Response.json({ ok: true });
+      }),
+    );
+    await connector().uploadData(db);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('stops collecting at the op cap and never splits the transaction that crosses it', async () => {
+    await db.writeTransaction(async (tx) => {
+      for (let index = 0; index < 4; index++) {
+        await tx.execute(
+          `INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'group')`,
+          [`plan-group-${index}`],
+        );
+      }
+    });
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-tail', 'owner', 'tail')`,
+    );
+
+    const first = await collectCrudUploadBatch(db, 2);
+    expect(first?.transactions).toHaveLength(1);
+    expect(first?.ops).toHaveLength(4);
+    expect(first?.transactions[0]!.ops).toHaveLength(4);
+    expect(first?.last).toBe(first?.transactions[0]!.transaction);
+  });
+
+  it('stops collecting at the byte budget so a wide batch cannot exceed the body limit', async () => {
+    // Two ~4KB transactions: each fits alone, together they exceed 6KB.
+    const wide = 'x'.repeat(4 * 1024);
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-wide-1', 'owner', ?)`,
+      [wide],
+    );
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-wide-2', 'owner', ?)`,
+      [wide],
+    );
+
+    const first = await collectCrudUploadBatch(db, UPLOAD_BATCH_MAX_OPS, 6 * 1024);
+    expect(first?.transactions).toHaveLength(1);
+    expect(first?.ops.map((op) => op.id)).toEqual(['plan-wide-1']);
+  });
+
+  it('still uploads a single transaction that alone exceeds the byte budget', async () => {
+    // The per-transaction upload had no size bound either; an oversized row must
+    // not become permanently unuploadable by failing collection.
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-huge', 'owner', ?)`,
+      ['x'.repeat(8 * 1024)],
+    );
+
+    const batch = await collectCrudUploadBatch(db, UPLOAD_BATCH_MAX_OPS, 1024);
+    expect(batch?.transactions).toHaveLength(1);
+    expect(batch?.ops.map((op) => op.id)).toEqual(['plan-huge']);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        expect(record(init).transactionCount).toBe(1);
+        return Response.json({ ok: true });
+      }),
+    );
+    await connector().uploadData(db);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+});
