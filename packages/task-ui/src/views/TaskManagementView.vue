@@ -76,6 +76,7 @@
               v-for="template in filteredPlans"
               :key="template.id"
               :plan="template"
+              :goal-name="goalNameForPlan(template.id)"
               @view="openTaskDetail(template.id)"
               @abandon="abandon(template.id)"
               @delete="remove(template)"
@@ -154,6 +155,7 @@
                     :key="occurrence.id"
                     :occurrence="occurrence"
                     :template="templateById.get(String(occurrence.planId))!"
+                    :goal-name="goalNameForPlan(String(occurrence.planId))"
                     :busy="busyOccurrenceId === String(occurrence.id)"
                     :completion-phase="completionTransition.getPhase(String(occurrence.id))"
                     :inspect="true"
@@ -626,6 +628,45 @@ async function reloadSurface() {
   if (activeSurface.value === 'plans') await refetchTemplates();
   else await loadTodayOccurrences(true);
 }
+
+const goalNameById = ref<Record<string, string>>({});
+const requestedGoalIds = new Set<string>();
+
+function goalNameForPlan(planId: string): string | undefined {
+  const template = templateById.value.get(String(planId));
+  const goalId = template?.goalBinding?.goalId;
+  return goalId ? goalNameById.value[String(goalId)] : undefined;
+}
+
+watch(
+  templateById,
+  (map) => {
+    const missingIds: string[] = [];
+    for (const template of map.values()) {
+      const goalId = template.goalBinding?.goalId;
+      if (!goalId) continue;
+      const key = String(goalId);
+      if (requestedGoalIds.has(key)) continue;
+      requestedGoalIds.add(key);
+      missingIds.push(key);
+    }
+    if (!missingIds.length) return;
+    const identityScope = resolveIdentityScope();
+    for (const goalId of missingIds) {
+      void goalService
+        .getGoal?.(goalId)
+        ?.then((result) => {
+          if (identityScope !== resolveIdentityScope() || !result?.ok) return;
+          goalNameById.value = {
+            ...goalNameById.value,
+            [goalId]: result.data.name,
+          };
+        })
+        .catch(() => null);
+    }
+  },
+  { immediate: true },
+);
 
 async function resolveGoalScopeLabel() {
   const identityScope = resolveIdentityScope();

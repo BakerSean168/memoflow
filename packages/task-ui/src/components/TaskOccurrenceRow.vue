@@ -85,14 +85,21 @@
             >
               {{ statusLabel }}
             </Badge>
-            <span
-              v-if="template.goalBinding"
-              class="hidden shrink-0 items-center text-muted-foreground/75 @xl/panel:inline-flex"
-              :title="t('task.occurrence.goalLinked')"
-              :aria-label="t('task.occurrence.goalLinked')"
-            >
-              <Target class="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
+            <TooltipProvider v-if="template.goalBinding" :delay-duration="200">
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <span
+                    class="hidden shrink-0 items-center text-primary/75 @xl/panel:inline-flex"
+                    :aria-label="goalName || t('task.occurrence.goalLinked')"
+                  >
+                    <Target class="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top">{{
+                  goalName || t('task.occurrence.goalLinked')
+                }}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
           <div class="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
             <span class="shrink-0">{{ scheduleLabel }}</span>
@@ -231,13 +238,21 @@ const props = withDefaults(
   defineProps<{
     occurrence: TaskOccurrenceClientDTO;
     template: TaskPlanClientDTO;
+    goalName?: string;
     position?: { position: number; total: number } | null;
     busy?: boolean;
     inspect?: boolean;
     now?: number;
     completionPhase?: TaskCompletionAnimationPhase | null;
   }>(),
-  { position: null, busy: false, inspect: false, now: undefined, completionPhase: null },
+  {
+    goalName: undefined,
+    position: null,
+    busy: false,
+    inspect: false,
+    now: undefined,
+    completionPhase: null,
+  },
 );
 
 const emit = defineEmits<{

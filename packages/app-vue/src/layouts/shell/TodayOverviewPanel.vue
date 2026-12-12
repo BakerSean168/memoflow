@@ -63,41 +63,39 @@ onBeforeUnmount(() => {
     data-scroll-host="home"
   >
     <header
-      class="sticky top-0 z-10 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.92)] px-4 py-3 backdrop-blur-sm"
+      class="sticky top-0 z-10 flex min-h-11 items-center justify-between gap-3 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.82)] px-3 py-1.5 shadow-[0_1px_0_hsl(var(--border)/0.04)] backdrop-blur-sm @2xl/home:px-4"
     >
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 class="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-            {{ t('shell.home.title') }}
-          </h2>
-          <p
-            class="mt-0.5 text-[11px] text-[hsl(var(--foreground-subtle))]"
-            data-testid="today-overview-date"
-          >
-            {{ todayLabel }}
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5" :aria-label="t('shell.home.directActions')">
-          <Button
-            variant="ghost"
-            size="sm"
-            class="h-7 rounded-md px-2 text-[12px] text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
-            data-testid="today-overview-create-goal"
-            @click="emit('open-route', 'goal', '/goals?dialog=goal')"
-          >
-            <Target class="mr-1.5 h-3.5 w-3.5" />
-            {{ t('shell.home.newGoal') }}
-          </Button>
-          <Button
-            size="sm"
-            class="h-7 rounded-md px-2 text-[12px] shadow-none"
-            data-testid="today-overview-create-task"
-            @click="emit('open-route', 'task', '/tasks?dialog=quick-task')"
-          >
-            <Plus class="mr-1.5 h-3.5 w-3.5" />
-            {{ t('shell.home.quickTask') }}
-          </Button>
-        </div>
+      <div class="flex min-w-0 items-baseline gap-2.5">
+        <h2 class="shrink-0 text-[14px] font-semibold tracking-[-0.01em] text-foreground">
+          {{ t('shell.home.title') }}
+        </h2>
+        <p
+          class="truncate text-[12px] text-[hsl(var(--foreground-subtle))]"
+          data-testid="today-overview-date"
+        >
+          {{ todayLabel }}
+        </p>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5" :aria-label="t('shell.home.directActions')">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-7 rounded-md px-2 text-[12px] text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
+          data-testid="today-overview-create-goal"
+          @click="emit('open-route', 'goal', '/goals?dialog=goal')"
+        >
+          <Target class="mr-1.5 h-3.5 w-3.5" />
+          {{ t('shell.home.newGoal') }}
+        </Button>
+        <Button
+          size="sm"
+          class="h-7 rounded-md px-2 text-[12px] shadow-none"
+          data-testid="today-overview-create-task"
+          @click="emit('open-route', 'task', '/tasks?dialog=quick-task')"
+        >
+          <Plus class="mr-1.5 h-3.5 w-3.5" />
+          {{ t('shell.home.quickTask') }}
+        </Button>
       </div>
     </header>
 
