@@ -28,7 +28,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -96,7 +97,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -204,7 +206,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": ["data-portability:test"],
@@ -284,7 +287,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": ["desktop:test"],
           "unit-2": [],
@@ -333,7 +337,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": ["desktop:test"],
           "unit-2": [],
@@ -382,7 +387,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -458,7 +464,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": ["task:test"],
           "unit-2": ["desktop:test"],
@@ -695,7 +702,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",
@@ -1205,7 +1213,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",
@@ -1550,7 +1559,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -1922,7 +1932,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",
@@ -2277,7 +2288,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -2519,7 +2531,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",
@@ -2761,7 +2774,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -2837,7 +2851,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -3064,7 +3079,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",
@@ -3314,7 +3330,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": ["data-portability:test"],
@@ -3398,7 +3415,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -3475,7 +3493,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -3539,7 +3558,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [],
           "unit-2": [],
@@ -3899,7 +3919,8 @@
             "workspace:lint",
             "workspace:format",
             "workspace:sync",
-            "memoflow:governance-check"
+            "memoflow:governance-check",
+            "memoflow:governance-test"
           ],
           "unit-1": [
             "goal:test",

@@ -5,37 +5,23 @@ tags:
   - playbook
 description: Engineering Governance 变更手册
 created: 2026-03-14T00:00:00
-updated: 2026-10-03T10:30:00+09:00
+updated: 2026-12-12T00:00:00+08:00
 ---
 
 # Engineering Governance 变更手册
 
 ADR-113 已退休 Product Governance Runtime。本手册只描述 repository-native Engineering Governance。
 
-## 修改 engineering rule metadata
+## 修改或新增可执行约束
 
-1. 编辑 `tools/governance/engineering-rules.json`。
-2. 保持 rule code / tags 排序与唯一性，referencePath 必须指向真实、维护中的 standards/architecture source。
-3. 审查语义变化后运行：
-   ```bash
-   node tools/governance/engineering-rule-source-audit.mjs --write
-   node tools/governance/engineering-rule-source-audit.mjs --check
-   ```
-4. 运行 native adapter 的 `check` / `report`。
-5. 运行 `pnpm nx run memoflow:governance-check`。
-
-不要创建 Product Rule、RuleRevision、数据库 seed、HTTP/IPC endpoint 或 Product UI 来承载工程规则。
-
-## 新增可执行规则
-
-优先顺序：
-
-1. 先在 `docs/standards` 或 ADR 中明确约束与 owner；
+1. 先在 `docs/internals/standards` 或 ADR 中明确约束与 owner；
 2. 为真实业务 owner 补 characterization / contract evidence；
-3. 在 `tools/governance` 中实现 deterministic audit；
+3. 在 `tools/governance` 中实现或修改 deterministic audit；
 4. 给 audit 补 pass/fail fixture；
 5. 把 audit 接入 `project.json` 的 `memoflow:governance-check`；
-6. 必要时再把 metadata 加入 `engineering-rules.json`。
+6. 运行 `pnpm nx run memoflow:governance-check` 与 `pnpm nx run memoflow:governance-test`。
+
+约束的可执行形式只有 audit 一种；不要新建 rule metadata registry、semantic pin 或 adapter 层，也不要创建 Product Rule、RuleRevision、数据库 seed、HTTP/IPC endpoint 或 Product UI 来承载工程规则。
 
 Audit 必须尽量 fail-closed、可重复、无网络依赖；不得把产品数据库当作规则事实源。
 
@@ -54,10 +40,10 @@ Audit 必须尽量 fail-closed、可重复、无网络依赖；不得把产品�
 ## 最小验收
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
+node tools/governance/package-internal-boundary-audit.mjs
 node tools/governance/vnext-retirement-audit.mjs
 pnpm nx run memoflow:governance-check
+pnpm nx run memoflow:governance-test
 git diff --check
 ```
 
