@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # A fresh container must be usable without extra setup: provision the same
-# font stack CI uses for the visual-regression baselines, then install the
-# monorepo dependencies. Swap files, .env files, services and MCP profiles
-# stay manual.
+# font stack CI uses for the visual-regression baselines and the native build
+# toolchain, then install the monorepo dependencies. Swap files, .env files,
+# services and MCP profiles stay manual.
 cd "$(git rev-parse --show-toplevel)"
 
 expected_pnpm=$(node -p 'require("./package.json").packageManager.split("@").pop()')
@@ -26,10 +26,12 @@ readonly FONT_PACKAGES=(
   fonts-wqy-zenhei=0.9.45-8
 )
 
-install_fonts() {
-  echo 'Installing visual regression fonts ...'
+install_system_dependencies() {
+  echo 'Installing visual regression fonts and native build tools ...'
   sudo env DEBIAN_FRONTEND=noninteractive apt-get update
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${FONT_PACKAGES[@]}"
+  # python3 pulls in the standard library (including shlex), unlike python3-minimal.
+  # better-sqlite3 also needs make and g++ for its node-gyp source build.
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${FONT_PACKAGES[@]}" python3 make g++
   fc-cache -f
 }
 
@@ -75,7 +77,7 @@ case "${1:-}" in
     verify_state
     ;;
   ""|--install)
-    install_fonts
+    install_system_dependencies
     verify_fonts
     install_dependencies
     ;;

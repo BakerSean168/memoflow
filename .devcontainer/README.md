@@ -2,16 +2,16 @@
 
 Two cost-aware Dev Container profiles are available:
 
-| Profile            | Path                                   | Environment                                                                                 |
-| ------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **Lite (default)** | `.devcontainer/devcontainer.json`      | Node 22.20.0, pnpm 11.20.0, GH CLI, SSHD, CI fonts, monorepo dependencies; no Docker daemon |
-| **Full**           | `.devcontainer/full/devcontainer.json` | Lite plus Docker-in-Docker / Compose for API, PostgreSQL and E2E                            |
+| Profile            | Path                                   | Environment                                                                                                            |
+| ------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Lite (default)** | `.devcontainer/devcontainer.json`      | Node 22.20.0, pnpm 11.20.0, GH CLI, SSHD, CI fonts, Python/native build tools, monorepo dependencies; no Docker daemon |
+| **Full**           | `.devcontainer/full/devcontainer.json` | Lite plus Docker-in-Docker / Compose for API, PostgreSQL and E2E                                                       |
 
 Both profiles match the root `package.json` pnpm version, use a non-root `vscode` user, and do not impose an artificial `--cpus=2 --memory=8g` container limit. Select the VM machine type in Codespaces. SSHD supports `gh codespace ssh`.
 
-A fresh container is ready to develop in: the shared `post-create.sh` installs the CI visual-regression font stack and then runs `pnpm install --frozen-lockfile`. Swap files, `.env` files, launched services and repo-provided MCP settings stay manual. Use task-scoped Codespaces secrets, never committed credentials. The preexisting `mcp-config.json` is still available as an optional editor reference.
+A fresh container is ready to develop in: the shared `post-create.sh` installs the CI visual-regression font stack, `python3` (including its standard library), `make` and `g++`, and then runs `pnpm install --frozen-lockfile`. Swap files, `.env` files, launched services and repo-provided MCP settings stay manual. Use task-scoped Codespaces secrets, never committed credentials. The preexisting `mcp-config.json` is still available as an optional editor reference.
 
-Both profiles keep the Node build toolchain (`nodeGypDependencies`), because the monorepo compiles `better-sqlite3` from source and its install fails without Python. The install is frozen against `pnpm-lock.yaml` and retries registry hiccups with a longer fetch timeout.
+Both profiles keep the Node build toolchain (`nodeGypDependencies`), and explicitly install `python3`, `make` and `g++` with `--no-install-recommends` in postCreate, because the monorepo compiles `better-sqlite3` from source. The complete Python standard library is required: `python3-minimal` alone lacks modules such as `shlex` used by node-gyp. The install is frozen against `pnpm-lock.yaml` and retries registry hiccups with a longer fetch timeout.
 
 Provisioning costs time and disk on the first creation: the Ubuntu 24.04 image, the fonts and `node_modules` add several GB and a few extra minutes. Later starts reuse the cached image and the pnpm store. The GitHub Education storage allowance is shared, so stop and delete unused Codespaces.
 
@@ -44,7 +44,7 @@ pnpm exec nx show projects
 pnpm exec nx affected -t lint,typecheck,test --base=origin/main
 ```
 
-`bash .devcontainer/post-create.sh` without arguments re-runs the full provisioning (fonts plus `pnpm install --frozen-lockfile`); both steps are idempotent, so repeating them is safe.
+`bash .devcontainer/post-create.sh` without arguments re-runs the full provisioning (fonts, native build tools and `pnpm install --frozen-lockfile`); these steps are idempotent, so repeating them is safe.
 
 Use `gh codespace list` / `gh codespace ssh -c NAME` / `gh codespace stop -c NAME` / `gh codespace delete -c NAME`. Always commit and push a task branch before stopping/deleting the worker; never run production services inside it. Keep ports private and do not expose PostgreSQL.
 
