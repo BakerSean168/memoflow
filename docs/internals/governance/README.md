@@ -4,7 +4,7 @@ tags:
   - engineering-governance
 description: MemoFlow repository Engineering Governance 唯一维护入口
 created: 2026-03-14T00:00:00
-updated: 2026-10-03T10:30:00+09:00
+updated: 2026-12-12T00:00:00+08:00
 ---
 
 # Repository Engineering Governance
@@ -15,27 +15,25 @@ ADR-113 已退休 Product Governance Runtime。当前仓库中的 **Governance**
 
 Engineering Governance 的机器输入是：
 
-- `tools/governance/engineering-rules.json`：结构化 engineering rule metadata；
-- `tools/governance/pinned-engineering-rules.json`：semantic pin；
-- `tools/governance/*.mjs`：deterministic audits / adapters；
+- `tools/governance/*.mjs`：deterministic audits，每个 audit 只负责一条可执行约束；
 - `project.json` 与 CI workflows：执行入口；
 - `docs/internals/standards/**`：人读规则；
 - `AGENTS.md`：AI 协作与真实 owner vertical-slice policy。
+
+不存在 rule metadata registry、semantic pin 或 adapter 层：约束由 audit 直接执行，root gate 每个 audit 只运行一次。
 
 它不依赖 Product Rule UUID、Rule/RuleRevision 数据库、Product exporter 或 published Product snapshot。
 
 ## 常用验证
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode report
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode autofix-proposal
+node tools/governance/package-internal-boundary-audit.mjs
+node tools/governance/vnext-retirement-audit.mjs
 pnpm nx run memoflow:governance-check
+pnpm nx run memoflow:governance-test
 ```
 
-`autofix-proposal` 只产生 review-required 建议，不直接修改产品代码。
+`memoflow:governance-check` 只执行 audits；工具自身测试由独立的 `memoflow:governance-test` 承担，CI Lint lane 显式执行两者。
 
 ## 架构变化规则
 

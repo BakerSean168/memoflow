@@ -2,7 +2,7 @@
 tags: [adr, governance, retirement, engineering-governance, simplification]
 description: 退休虚构 Product Governance Runtime，仅保留 repository-native Engineering Governance
 created: 2026-09-29T13:30:00+08:00
-updated: 2026-10-03T10:30:00+09:00
+updated: 2026-12-12T00:00:00+08:00
 ---
 
 # ADR-113: Retire Product Governance Runtime, Keep Engineering Governance
@@ -116,6 +116,8 @@ docs/standards and/or repository engineering-rules registry
 tools/governance/engineering-rules.json
 ```
 
+该可选文件与随后的 pin/adapter 层已在 #1313 移除，见下方“当前实现说明”。
+
 不再为这些规则维护 DB、CRUD UI、RuleRevision、HTTP/IPC。
 
 ### 4. Reference-module policy 改为真实 vertical slice 验证
@@ -200,6 +202,19 @@ GOV-7903 的完成条件固定为：
 ## GOV-7903 closure evidence
 
 2026-10-03 已完成物理退休、generated/workspace slots 清理、真实 owner policy 与负向锁。12 项 typecheck、30 个 dependency tasks、三个 host build、10 个 package test targets、57 个 focused App-Vue tests、199 个 Engineering Governance tests 和 full uncached governance 均通过。完整 App-Vue / contracts 保留五个与本票无关的既有失败；没有 retirement-attributable blocker。Prod-like runtime smoke / live SQL 未执行。详见 [GOV-7903 closure evidence](https://github.com/BakerSean168/memoflow/blob/7a45112e1840950ead1ba98b748fc70fa1b38344/docs/plan/archive/2026-10-03-pvc-gov-7903-retirement-closure.md)。
+
+## 当前实现说明（2026-12-12，#1313）
+
+本 ADR 的 Product Governance 退休决策仍然有效，负向锁保留在 `tools/governance/vnext-retirement-manifest.json`。
+
+GOV-7902 引入的 repository-native rule metadata / semantic pin / adapter 层后来被证明只封装了一个实际审计，已整体删除。当前可执行面是：
+
+- `tools/governance/*.mjs`：直接 audit，每个 audit 负责一条约束；
+- `pnpm nx run memoflow:governance-check`：root gate，每个 audit 只执行一次；
+- `pnpm nx run memoflow:governance-test`：工具自身测试，CI Lint lane 显式执行；
+- `docs/internals/standards/**` 与 ADR-002：人读规则。
+
+层隔离约束的可执行部分由 `tools/governance/package-internal-boundary-audit.mjs` 直接执行，不再经由 adapter 间接运行。
 
 ## Consequences
 
