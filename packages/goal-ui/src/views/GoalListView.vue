@@ -6,66 +6,68 @@
       data-scroll-host="goal-list"
     >
       <div class="w-full py-2">
-        <div v-if="isLoading" class="divide-y" data-testid="goal-list-skeleton">
-          <div v-for="i in 6" :key="i" class="space-y-3 py-4">
-            <div class="flex justify-between gap-4">
-              <Skeleton class="h-5 w-2/5" />
-              <Skeleton class="h-5 w-12" />
+        <Transition name="content-fade">
+          <div v-if="isLoading" class="divide-y" data-testid="goal-list-skeleton">
+            <div v-for="i in 6" :key="i" class="space-y-3 py-4">
+              <div class="flex justify-between gap-4">
+                <Skeleton class="h-5 w-2/5" />
+                <Skeleton class="h-5 w-12" />
+              </div>
+              <Skeleton class="h-2 w-full" />
+              <Skeleton class="h-3 w-1/3" />
             </div>
-            <Skeleton class="h-2 w-full" />
-            <Skeleton class="h-3 w-1/3" />
           </div>
-        </div>
 
-        <div
-          v-else-if="goals.length > 0"
-          v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-          v-keyboard-list="{ selectable: true }"
-          data-testid="goal-list"
-        >
           <div
-            class="hidden grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_10rem] items-center gap-x-6 border-b border-[hsl(var(--border-subtle))] px-3 py-2 pr-12 text-[11px] font-medium text-muted-foreground @2xl/panel:grid"
-            data-testid="goal-list-column-header"
+            v-else-if="goals.length > 0"
+            v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+            v-keyboard-list="{ selectable: true }"
+            data-testid="goal-list"
           >
-            <span>{{ t('goal.list.goalColumn') }}</span>
-            <span>{{ t('goal.list.keyResultsColumn') }}</span>
-            <span>{{ t('goal.list.targetColumn') }}</span>
-            <div class="grid grid-cols-[2.5rem_5rem] items-center gap-2">
-              <span class="text-right">{{ t('goal.list.progressColumn') }}</span>
-              <span aria-hidden="true" />
+            <div
+              class="hidden grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_10rem] items-center gap-x-6 border-b border-[hsl(var(--border-subtle))] px-3 py-2 pr-12 text-[11px] font-medium text-muted-foreground @2xl/panel:grid"
+              data-testid="goal-list-column-header"
+            >
+              <span>{{ t('goal.list.goalColumn') }}</span>
+              <span>{{ t('goal.list.keyResultsColumn') }}</span>
+              <span>{{ t('goal.list.targetColumn') }}</span>
+              <div class="grid grid-cols-[2.5rem_5rem] items-center gap-2">
+                <span class="text-right">{{ t('goal.list.progressColumn') }}</span>
+                <span aria-hidden="true" />
+              </div>
             </div>
+
+            <GoalProgressRow
+              v-for="goal in goals"
+              :key="goal.id"
+              :goal="goal"
+              @view="handleViewGoal(goal)"
+              @edit="handleEditGoal(goal)"
+              @delete="handleDeleteGoal(String(goal.id))"
+            />
           </div>
 
-          <GoalProgressRow
-            v-for="goal in goals"
-            :key="goal.id"
-            :goal="goal"
-            @view="handleViewGoal(goal)"
-            @edit="handleEditGoal(goal)"
-            @delete="handleDeleteGoal(String(goal.id))"
-          />
-        </div>
-
-        <template v-else>
-          <AppEmptyState
-            v-if="systemView === 'active'"
-            :icon="Target"
-            :title="t('goal.list.noGoalsFound')"
-            :description="t('goal.list.createToStart')"
-            :action-label="t('goal.list.createGoal')"
-            testid="goals-empty-state"
-            @action="openCreate"
-          />
-          <AppEmptyState
-            v-else
-            :icon="Target"
-            :title="t('goal.list.viewEmpty')"
-            :description="t('goal.list.viewEmptyDescription')"
-            :action-label="emptyViewAction.label"
-            testid="goals-view-empty"
-            @action="emptyViewAction.run()"
-          />
-        </template>
+          <div v-else>
+            <AppEmptyState
+              v-if="systemView === 'active'"
+              :icon="Target"
+              :title="t('goal.list.noGoalsFound')"
+              :description="t('goal.list.createToStart')"
+              :action-label="t('goal.list.createGoal')"
+              testid="goals-empty-state"
+              @action="openCreate"
+            />
+            <AppEmptyState
+              v-else
+              :icon="Target"
+              :title="t('goal.list.viewEmpty')"
+              :description="t('goal.list.viewEmptyDescription')"
+              :action-label="emptyViewAction.label"
+              testid="goals-view-empty"
+              @action="emptyViewAction.run()"
+            />
+          </div>
+        </Transition>
       </div>
     </ScrollArea>
   </div>

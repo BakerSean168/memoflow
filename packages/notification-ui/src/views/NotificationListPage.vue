@@ -73,79 +73,81 @@
     >
       <div class="mx-auto max-w-5xl">
         <!-- 加载 = 行骨架（§0.3 禁整页 spinner） -->
-        <div
-          v-if="isLoading"
-          class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"
-          data-testid="notification-list-skeleton"
-          role="status"
-          :aria-label="t('notification.loading')"
-        >
-          <div v-for="i in 6" :key="i" class="flex min-h-14 items-start gap-3 px-1 py-3">
-            <Skeleton class="h-8 w-8 shrink-0 rounded-lg" />
-            <div class="min-w-0 flex-1 space-y-2 pt-0.5">
-              <div class="flex items-center justify-between gap-6">
-                <Skeleton class="h-3.5 w-2/5" />
-                <Skeleton class="h-3 w-14" />
+        <Transition name="content-fade">
+          <div
+            v-if="isLoading"
+            class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"
+            data-testid="notification-list-skeleton"
+            role="status"
+            :aria-label="t('notification.loading')"
+          >
+            <div v-for="i in 6" :key="i" class="flex min-h-14 items-start gap-3 px-1 py-3">
+              <Skeleton class="h-8 w-8 shrink-0 rounded-lg" />
+              <div class="min-w-0 flex-1 space-y-2 pt-0.5">
+                <div class="flex items-center justify-between gap-6">
+                  <Skeleton class="h-3.5 w-2/5" />
+                  <Skeleton class="h-3 w-14" />
+                </div>
+                <Skeleton class="h-3 w-4/5" />
+                <Skeleton class="h-3 w-1/3" />
               </div>
-              <Skeleton class="h-3 w-4/5" />
-              <Skeleton class="h-3 w-1/3" />
             </div>
           </div>
-        </div>
 
-        <ProductSurfaceState
-          v-else-if="isError"
-          family="collection"
-          kind="error"
-          :title="t('notification.error.fetchFailed')"
-          :description="t('notification.error.fetchFailedDescription')"
-          test-id="notifications-error-state"
-        >
-          <template #icon><CircleAlert class="h-8 w-8" /></template>
-          <template #actions>
-            <Button
-              variant="outline"
-              size="sm"
-              class="h-8"
-              data-testid="notifications-retry"
-              @click="refetch"
-            >
-              {{ t('notification.action.retry') }}
-            </Button>
-          </template>
-        </ProductSurfaceState>
+          <ProductSurfaceState
+            v-else-if="isError"
+            family="collection"
+            kind="error"
+            :title="t('notification.error.fetchFailed')"
+            :description="t('notification.error.fetchFailedDescription')"
+            test-id="notifications-error-state"
+          >
+            <template #icon><CircleAlert class="h-8 w-8" /></template>
+            <template #actions>
+              <Button
+                variant="outline"
+                size="sm"
+                class="h-8"
+                data-testid="notifications-retry"
+                @click="refetch"
+              >
+                {{ t('notification.action.retry') }}
+              </Button>
+            </template>
+          </ProductSurfaceState>
 
-        <ProductSurfaceState
-          v-else-if="notifications.length === 0 && selectedFilter === 'attention'"
-          family="collection"
-          kind="empty"
-          :title="t('notification.allCaughtUp')"
-          :description="t('notification.attentionEmptyDescription')"
-          test-id="notifications-attention-empty"
-        >
-          <template #icon><CheckCheck class="h-8 w-8" /></template>
-        </ProductSurfaceState>
+          <ProductSurfaceState
+            v-else-if="notifications.length === 0 && selectedFilter === 'attention'"
+            family="collection"
+            kind="empty"
+            :title="t('notification.allCaughtUp')"
+            :description="t('notification.attentionEmptyDescription')"
+            test-id="notifications-attention-empty"
+          >
+            <template #icon><CheckCheck class="h-8 w-8" /></template>
+          </ProductSurfaceState>
 
-        <ProductSurfaceState
-          v-else-if="notifications.length === 0"
-          family="collection"
-          kind="empty"
-          :title="t('notification.empty')"
-          :description="t('notification.emptyDescription')"
-          test-id="notifications-empty-state"
-        >
-          <template #icon><Bell class="h-8 w-8" /></template>
-        </ProductSurfaceState>
+          <ProductSurfaceState
+            v-else-if="notifications.length === 0"
+            family="collection"
+            kind="empty"
+            :title="t('notification.empty')"
+            :description="t('notification.emptyDescription')"
+            test-id="notifications-empty-state"
+          >
+            <template #icon><Bell class="h-8 w-8" /></template>
+          </ProductSurfaceState>
 
-        <div v-else data-testid="notifications-list">
-          <NotificationList
-            :notifications="notifications"
-            :loading="false"
-            @mark-read="handleMarkRead"
-            @execute-action="handleExecuteAction"
-            @notification-click="handleNotificationClick"
-          />
-        </div>
+          <div v-else data-testid="notifications-list">
+            <NotificationList
+              :notifications="notifications"
+              :loading="false"
+              @mark-read="handleMarkRead"
+              @execute-action="handleExecuteAction"
+              @notification-click="handleNotificationClick"
+            />
+          </div>
+        </Transition>
         <div
           v-if="total > store.pagination.pageSize || store.pagination.page > 1"
           class="mt-3 flex items-center justify-end gap-2 text-xs text-muted-foreground"

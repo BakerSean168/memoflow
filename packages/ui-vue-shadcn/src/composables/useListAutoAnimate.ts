@@ -17,11 +17,11 @@ const isTestEnv = Boolean(
       process?: { env?: { VITEST?: unknown } };
     }
   ).__vitest_worker__ ||
-    (
-      globalThis as {
-        process?: { env?: { VITEST?: unknown } };
-      }
-    ).process?.env?.VITEST,
+  (
+    globalThis as {
+      process?: { env?: { VITEST?: unknown } };
+    }
+  ).process?.env?.VITEST,
 );
 
 const noopDirective = {} as typeof rawVAutoAnimate;

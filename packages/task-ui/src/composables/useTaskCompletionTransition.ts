@@ -41,9 +41,7 @@ function prefersReducedMotion(): boolean {
  * progress bars reflect the new state right away, while the row stays anchored in
  * its captured group during the checkmark/strikethrough/collapse sequence.
  */
-export function useTaskCompletionTransition<G>(
-  options: UseTaskCompletionTransitionOptions<G>,
-) {
+export function useTaskCompletionTransition<G>(options: UseTaskCompletionTransitionOptions<G>) {
   const strikeDurationMs = options.strikeDurationMs ?? 520;
   const leaveDurationMs = options.leaveDurationMs ?? 240;
 

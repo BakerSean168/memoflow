@@ -6,6 +6,7 @@
 
     <div
       v-else
+      v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
       class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"
       v-keyboard-list
       data-testid="planner-day-event-list"
@@ -117,6 +118,7 @@ import type {
 import { plannerConflictSourceKeys } from '@memoflow/schedule-client';
 import {
   Button,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   Dialog,
   Sheet,
   SheetContent,
@@ -124,6 +126,7 @@ import {
   SheetTitle,
   SheetDescription,
   SheetFooter,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 const { ProductDialogShell } = scheduleUiHost.components;
 

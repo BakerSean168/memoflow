@@ -220,59 +220,101 @@
       data-scroll-host="routine"
     >
       <div class="mx-auto max-w-5xl px-4 py-3 @2xl/panel:px-6">
-        <div v-if="loading" class="divide-y" data-testid="routine-list-skeleton">
-          <div v-for="index in 6" :key="index" class="flex items-center gap-3 py-4">
-            <Skeleton class="h-8 w-8 rounded-md" />
-            <div class="min-w-0 flex-1 space-y-2">
-              <Skeleton class="h-4 w-1/3" />
-              <Skeleton class="h-3 w-1/2" />
+        <Transition name="content-fade">
+          <div v-if="loading" class="divide-y" data-testid="routine-list-skeleton">
+            <div v-for="index in 6" :key="index" class="flex items-center gap-3 py-4">
+              <Skeleton class="h-8 w-8 rounded-md" />
+              <div class="min-w-0 flex-1 space-y-2">
+                <Skeleton class="h-4 w-1/3" />
+                <Skeleton class="h-3 w-1/2" />
+              </div>
+              <Skeleton class="h-5 w-10 rounded-full" />
             </div>
-            <Skeleton class="h-5 w-10 rounded-full" />
           </div>
-        </div>
 
-        <div
-          v-else-if="error"
-          class="flex flex-col items-center gap-3 py-16 text-center"
-          role="alert"
-        >
-          <p class="text-sm text-destructive">{{ error }}</p>
-          <Button variant="outline" size="sm" @click="load">{{ t('routine.retry') }}</Button>
-        </div>
-
-        <template v-else>
-          <p
-            v-if="!snapshot.capabilities.localRuntime"
-            class="mb-3 rounded-lg border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.56)] px-3 py-2 text-[11px] text-muted-foreground"
-            data-testid="routine-desktop-execution-note"
-          >
-            {{ t('routine.home.desktopExecutionNote') }}
-          </p>
           <div
-            v-if="visibleDefinitions.length"
-            class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"
-            v-keyboard-list
-            data-testid="routine-list"
+            v-else-if="error"
+            class="flex flex-col items-center gap-3 py-16 text-center"
+            role="alert"
           >
-            <article
-              v-for="routine in visibleDefinitions"
-              :key="routine.id"
-              class="group flex min-h-14 items-center gap-3"
-              :data-testid="`routine-card-${routine.id}`"
+            <p class="text-sm text-destructive">{{ error }}</p>
+            <Button variant="outline" size="sm" @click="load">{{ t('routine.retry') }}</Button>
+          </div>
+
+          <div v-else>
+            <p
+              v-if="!snapshot.capabilities.localRuntime"
+              class="mb-3 rounded-lg border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-raised)/0.56)] px-3 py-2 text-[11px] text-muted-foreground"
+              data-testid="routine-desktop-execution-note"
             >
-              <button
-                type="button"
-                class="min-w-0 flex-1 text-left transition-colors hover:bg-[hsl(var(--hover)/0.52)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/60"
-                :data-keyboard-item="String(routine.id)"
-                @click="openEditRoutine(routine)"
+              {{ t('routine.home.desktopExecutionNote') }}
+            </p>
+            <div
+              v-if="visibleDefinitions.length"
+              v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+              class="divide-y divide-[hsl(var(--border-subtle))] border-y border-[hsl(var(--border-subtle))]"
+              v-keyboard-list
+              data-testid="routine-list"
+            >
+              <article
+                v-for="routine in visibleDefinitions"
+                :key="routine.id"
+                class="group flex min-h-14 items-center gap-3"
+                :data-testid="`routine-card-${routine.id}`"
               >
-                <div
-                  class="hidden grid-cols-[minmax(0,1fr)_10rem_10rem] items-center gap-x-6 px-3 py-2 @2xl/panel:grid"
-                  data-testid="routine-row-desktop"
+                <button
+                  type="button"
+                  class="min-w-0 flex-1 text-left transition-colors hover:bg-[hsl(var(--hover)/0.52)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/60"
+                  :data-keyboard-item="String(routine.id)"
+                  @click="openEditRoutine(routine)"
                 >
-                  <div class="min-w-0">
+                  <div
+                    class="hidden grid-cols-[minmax(0,1fr)_10rem_10rem] items-center gap-x-6 px-3 py-2 @2xl/panel:grid"
+                    data-testid="routine-row-desktop"
+                  >
+                    <div class="min-w-0">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <span class="min-w-0 truncate text-[13px] font-medium text-foreground">
+                          {{ routine.name }}
+                        </span>
+                        <Badge
+                          v-if="overrideSummary(routine.id)"
+                          variant="outline"
+                          class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal"
+                        >
+                          {{ overrideSummary(routine.id) }}
+                        </Badge>
+                      </div>
+                      <p
+                        v-if="routine.description"
+                        class="mt-1 truncate text-[11px] text-muted-foreground"
+                      >
+                        {{ routine.description }}
+                      </p>
+                    </div>
+
                     <div class="flex min-w-0 items-center gap-2">
-                      <span class="min-w-0 truncate text-[13px] font-medium text-foreground">
+                      <span class="truncate text-[12px] text-[hsl(var(--foreground-muted))]">
+                        {{ triggerSummary(routine.trigger) }}
+                      </span>
+                      <Badge
+                        v-if="localRuntimeUnavailable(routine.trigger)"
+                        variant="outline"
+                        class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal text-muted-foreground"
+                        data-testid="routine-desktop-runtime-badge"
+                      >
+                        {{ t('routine.card.desktopRuntimeRequired') }}
+                      </Badge>
+                    </div>
+
+                    <span class="truncate text-[12px] text-[hsl(var(--foreground-muted))]">
+                      {{ profileSummary(routine.id) }}
+                    </span>
+                  </div>
+
+                  <div class="px-1 py-4 @2xl/panel:hidden" data-testid="routine-row-compact">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="truncate text-sm font-medium text-foreground">
                         {{ routine.name }}
                       </span>
                       <Badge
@@ -285,122 +327,88 @@
                     </div>
                     <p
                       v-if="routine.description"
-                      class="mt-1 truncate text-[11px] text-muted-foreground"
+                      class="mt-1 truncate text-xs text-muted-foreground"
                     >
                       {{ routine.description }}
                     </p>
-                  </div>
-
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="truncate text-[12px] text-[hsl(var(--foreground-muted))]">
-                      {{ triggerSummary(routine.trigger) }}
-                    </span>
-                    <Badge
-                      v-if="localRuntimeUnavailable(routine.trigger)"
-                      variant="outline"
-                      class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal text-muted-foreground"
-                      data-testid="routine-desktop-runtime-badge"
+                    <div
+                      class="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
                     >
-                      {{ t('routine.card.desktopRuntimeRequired') }}
-                    </Badge>
+                      <span class="truncate">{{ triggerSummary(routine.trigger) }}</span>
+                      <Badge
+                        v-if="localRuntimeUnavailable(routine.trigger)"
+                        variant="outline"
+                        class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal"
+                      >
+                        {{ t('routine.card.desktopRuntimeRequired') }}
+                      </Badge>
+                      <span aria-hidden="true">·</span>
+                      <span class="truncate">{{ profileSummary(routine.id) }}</span>
+                    </div>
                   </div>
+                </button>
 
-                  <span class="truncate text-[12px] text-[hsl(var(--foreground-muted))]">
-                    {{ profileSummary(routine.id) }}
-                  </span>
+                <div class="flex shrink-0 items-center gap-1.5 pr-1">
+                  <Switch
+                    :model-value="routine.enabled"
+                    :data-testid="`routine-toggle-${routine.id}`"
+                    :aria-label="routine.name"
+                    :disabled="mutating"
+                    @update:model-value="toggleRoutine(routine, $event)"
+                  />
+
+                  <DropdownMenu :modal="false">
+                    <DropdownMenuTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        class="text-muted-foreground opacity-70 transition-opacity hover:text-foreground @2xl/panel:opacity-0 @2xl/panel:group-hover:opacity-100 @2xl/panel:focus-within:opacity-100"
+                        :aria-label="t('routine.card.moreActions')"
+                        :data-testid="`routine-more-${routine.id}`"
+                      >
+                        <MoreHorizontal class="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" class="w-44">
+                      <DropdownMenuItem
+                        v-if="overrideFor(routine.id)"
+                        :disabled="mutating"
+                        @click="clearOverride(routine)"
+                      >
+                        <Play class="mr-2 h-4 w-4" />
+                        {{ t('routine.card.clearOverride') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-else :disabled="mutating" @click="snoozeRoutine(routine)">
+                        <Clock3 class="mr-2 h-4 w-4" />
+                        {{ t('routine.card.snooze30') }}
+                      </DropdownMenuItem>
+
+                      <DropdownMenuSeparator />
+
+                      <DropdownMenuItem
+                        class="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                        :data-testid="`routine-delete-${routine.id}`"
+                        :disabled="mutating"
+                        @click="removeRoutine(routine)"
+                      >
+                        <Trash2 class="mr-2 h-4 w-4" />
+                        {{ t('routine.delete') }}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
+              </article>
+            </div>
 
-                <div class="px-1 py-4 @2xl/panel:hidden" data-testid="routine-row-compact">
-                  <div class="flex min-w-0 items-center gap-2">
-                    <span class="truncate text-sm font-medium text-foreground">
-                      {{ routine.name }}
-                    </span>
-                    <Badge
-                      v-if="overrideSummary(routine.id)"
-                      variant="outline"
-                      class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal"
-                    >
-                      {{ overrideSummary(routine.id) }}
-                    </Badge>
-                  </div>
-                  <p v-if="routine.description" class="mt-1 truncate text-xs text-muted-foreground">
-                    {{ routine.description }}
-                  </p>
-                  <div class="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                    <span class="truncate">{{ triggerSummary(routine.trigger) }}</span>
-                    <Badge
-                      v-if="localRuntimeUnavailable(routine.trigger)"
-                      variant="outline"
-                      class="h-5 shrink-0 rounded-full px-2 py-0 text-[10px] font-normal"
-                    >
-                      {{ t('routine.card.desktopRuntimeRequired') }}
-                    </Badge>
-                    <span aria-hidden="true">·</span>
-                    <span class="truncate">{{ profileSummary(routine.id) }}</span>
-                  </div>
-                </div>
-              </button>
-
-              <div class="flex shrink-0 items-center gap-1.5 pr-1">
-                <Switch
-                  :model-value="routine.enabled"
-                  :data-testid="`routine-toggle-${routine.id}`"
-                  :aria-label="routine.name"
-                  :disabled="mutating"
-                  @update:model-value="toggleRoutine(routine, $event)"
-                />
-
-                <DropdownMenu :modal="false">
-                  <DropdownMenuTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      class="text-muted-foreground opacity-70 transition-opacity hover:text-foreground @2xl/panel:opacity-0 @2xl/panel:group-hover:opacity-100 @2xl/panel:focus-within:opacity-100"
-                      :aria-label="t('routine.card.moreActions')"
-                      :data-testid="`routine-more-${routine.id}`"
-                    >
-                      <MoreHorizontal class="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" class="w-44">
-                    <DropdownMenuItem
-                      v-if="overrideFor(routine.id)"
-                      :disabled="mutating"
-                      @click="clearOverride(routine)"
-                    >
-                      <Play class="mr-2 h-4 w-4" />
-                      {{ t('routine.card.clearOverride') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem v-else :disabled="mutating" @click="snoozeRoutine(routine)">
-                      <Clock3 class="mr-2 h-4 w-4" />
-                      {{ t('routine.card.snooze30') }}
-                    </DropdownMenuItem>
-
-                    <DropdownMenuSeparator />
-
-                    <DropdownMenuItem
-                      class="text-destructive focus:bg-destructive/10 focus:text-destructive"
-                      :data-testid="`routine-delete-${routine.id}`"
-                      :disabled="mutating"
-                      @click="removeRoutine(routine)"
-                    >
-                      <Trash2 class="mr-2 h-4 w-4" />
-                      {{ t('routine.delete') }}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </article>
+            <AppEmptyState
+              v-else
+              :icon="Repeat2"
+              :title="t('routine.emptyTitle')"
+              :description="t('routine.emptyDescription')"
+              testid="routine-empty-state"
+            />
           </div>
-
-          <AppEmptyState
-            v-else
-            :icon="Repeat2"
-            :title="t('routine.emptyTitle')"
-            :description="t('routine.emptyDescription')"
-            testid="routine-empty-state"
-          />
-        </template>
+        </Transition>
       </div>
     </div>
 
@@ -462,6 +470,7 @@ import {
 import {
   Badge,
   Button,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -471,6 +480,7 @@ import {
   Skeleton,
   Switch,
   useConfirm,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import type {
   RoutineDefinitionDto,
