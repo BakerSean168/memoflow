@@ -213,22 +213,23 @@ export function createRoutineConfigurationQueryService(
                   temporaryOverride,
                 })
               : null;
-          const retryAt =
+          const presentationSlot =
             open && definition.trigger.timingOwner === 'scheduler'
               ? computeElapsedPresentationSlot({
                   becameDueAt: Number(open.becameDueAt),
                   durationMs: definition.trigger.durationMs,
                   at: now,
                   temporaryOverride,
-                }).nextAt
+                })
               : null;
-          const occurrenceAt =
-            retryAt ??
-            (open
-              ? Number(open.scheduledFor ?? open.becameDueAt)
+          const snoozed = presentationSlot?.snoozed === true && presentationSlot.currentAt > now;
+          const occurrenceAt = snoozed
+            ? presentationSlot.currentAt
+            : open
+              ? Number(open.becameDueAt)
               : next
                 ? Number(next.runAt)
-                : query.start);
+                : query.start;
           if (occurrenceAt > query.end) continue;
           occurrences.push({
             identityId,
@@ -241,16 +242,15 @@ export function createRoutineConfigurationQueryService(
             description: definition.description,
             occurrenceAt,
             intervalMs: definition.trigger.durationMs,
-            timingStatus:
-              retryAt !== null
-                ? 'scheduled'
-                : open
-                  ? 'awaiting-completion'
-                  : next
-                    ? occurrenceAt <= now
-                      ? 'due'
-                      : 'scheduled'
-                    : 'local-runtime',
+            timingStatus: snoozed
+              ? 'scheduled'
+              : open
+                ? 'awaiting-completion'
+                : next
+                  ? occurrenceAt <= now
+                    ? 'due'
+                    : 'scheduled'
+                  : 'local-runtime',
             endAt: null,
             revision: definition.version,
             editable: false,

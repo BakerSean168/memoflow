@@ -1221,7 +1221,7 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
-  it('re-presents consumed Elapsed reminders on wake and restart, with a future panel deadline', async () => {
+  it('re-presents consumed Elapsed reminders on wake and restart while awaiting completion', async () => {
     for (const routineId of ['elapsed-eyes', 'elapsed-movement']) {
       vi.clearAllMocks();
       const clock = { now: T0 };
@@ -1255,7 +1255,10 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
           includeElapsed: true,
         },
       );
-      expect(beforeWake.occurrences[0]?.occurrenceAt).toBe(clock.now + interval);
+      expect(beforeWake.occurrences[0]).toMatchObject({
+        occurrenceAt: T0 + interval,
+        timingStatus: 'awaiting-completion',
+      });
       clock.now = T0 + 5 * interval;
       await first.composed.durableLocalRuntime!.wake();
       expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
@@ -1270,8 +1273,8 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
         includeElapsed: true,
       });
       expect(upcoming.occurrences[0]).toMatchObject({
-        occurrenceAt: clock.now + interval,
-        timingStatus: 'scheduled',
+        occurrenceAt: T0 + interval,
+        timingStatus: 'awaiting-completion',
       });
       const restarted = createDurableComposition({
         clock,
@@ -1286,6 +1289,19 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
       ).toBe(retry.envelope.idempotencyKey);
       clock.now += interval;
       await restarted.composed.durableLocalRuntime!.wake();
+      const afterRestart = await restarted.composed.routineQueryPort.getUpcomingOccurrences(
+        'identity-1',
+        {
+          start: clock.now,
+          end: clock.now + 2 * interval,
+          limit: 10,
+          includeElapsed: true,
+        },
+      );
+      expect(afterRestart.occurrences[0]).toMatchObject({
+        occurrenceAt: T0 + interval,
+        timingStatus: 'awaiting-completion',
+      });
       expect(
         vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls.at(-1)![0].envelope
           .occurrenceKey,
