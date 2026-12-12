@@ -271,6 +271,7 @@ describe('RoutineConfigurationQueryService', () => {
     });
     let queryNow = now.getTime();
     const listOccurrences = vi.fn().mockResolvedValue([]);
+    const findRoutineTemporaryOverride = vi.fn().mockResolvedValue(null);
     const query = createRoutineConfigurationQueryService({
       routineProfileStore: {
         listDefinitions: vi.fn().mockResolvedValue([wall, elapsed]),
@@ -279,7 +280,7 @@ describe('RoutineConfigurationQueryService', () => {
       } as unknown as RoutineProfileStore,
       runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
       temporaryOverrideStore: {
-        findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+        findRoutineTemporaryOverride,
       } as unknown as RoutineTemporaryOverrideStore,
       now: () => queryNow,
       occurrenceTruthStore: {
@@ -314,13 +315,13 @@ describe('RoutineConfigurationQueryService', () => {
       timingStatus: 'due',
     });
 
-    queryNow -= 120_000;
+    queryNow += 120_000;
     listOccurrences.mockResolvedValue([
       {
         routineId: 'elapsed',
         occurrenceKey: key,
         resolutionState: 'Open',
-        scheduledFor: now.getTime() + 60_000,
+        scheduledFor: now.getTime() + 30_000,
         becameDueAt: now.getTime() + 60_000,
       },
     ]);
@@ -330,7 +331,23 @@ describe('RoutineConfigurationQueryService', () => {
     });
     expect(overdue.occurrences[0]).toMatchObject({
       occurrenceKey: key,
+      timingStatus: 'awaiting-completion',
+      occurrenceAt: now.getTime() + 60_000,
+    });
+    const snoozeUntil = queryNow + 60_000;
+    findRoutineTemporaryOverride.mockResolvedValue({ snoozeUntil });
+    const snoozed = await query.getUpcomingOccurrences('identity-1', range);
+    expect(snoozed.occurrences[0]).toMatchObject({
+      occurrenceKey: key,
       timingStatus: 'scheduled',
+      occurrenceAt: snoozeUntil,
+    });
+
+    queryNow = snoozeUntil;
+    const resumed = await query.getUpcomingOccurrences('identity-1', range);
+    expect(resumed.occurrences[0]).toMatchObject({
+      occurrenceKey: key,
+      timingStatus: 'awaiting-completion',
       occurrenceAt: now.getTime() + 60_000,
     });
     const planner = await query.getUpcomingOccurrences('identity-1', {
