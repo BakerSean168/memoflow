@@ -8,25 +8,28 @@
   >
     <div class="min-h-10 px-1.5 py-1.5">
       <div class="flex min-w-0 items-center gap-2">
-        <button
-          type="button"
-          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="mutationDisabled"
-          :aria-label="
-            occurrence.status === 'Completed'
-              ? t('task.action.undoComplete')
-              : t('task.action.complete')
-          "
-          :data-testid="`task-compact-complete-${occurrence.id}`"
-          @click.stop="toggleComplete"
-        >
-          <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
-          <CircleCheck
-            v-else-if="occurrence.status === 'Completed'"
-            class="h-4 w-4 text-emerald-500"
-          />
-          <Circle v-else class="h-4 w-4" />
-        </button>
+        <TooltipProvider :delay-duration="300">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <button
+                type="button"
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="mutationDisabled"
+                :aria-label="completeActionLabel"
+                :data-testid="`task-compact-complete-${occurrence.id}`"
+                @click.stop="toggleComplete"
+              >
+                <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
+                <CircleCheck
+                  v-else-if="occurrence.status === 'Completed'"
+                  class="h-4 w-4 text-emerald-500"
+                />
+                <Circle v-else class="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{{ completeActionLabel }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
 
         <button
           type="button"
@@ -183,6 +186,10 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '@memoflow/ui-vue-shadcn';
 import {
   CalendarDays,
@@ -247,6 +254,13 @@ const terminalStatusLabel = computed(() =>
   props.occurrence.status === 'Missed'
     ? t('task.occurrence.status.missed')
     : t('task.occurrence.status.skipped'),
+);
+// One pure-icon action on the quick/capsule row needs the same discoverability
+// as the shared row; the Missed/Skip entries already carry text menu labels.
+const completeActionLabel = computed(() =>
+  props.occurrence.status === 'Completed'
+    ? t('task.action.undoComplete')
+    : t('task.action.complete'),
 );
 const checklistAria = computed(() =>
   t('task.capsule.checklistCount', {

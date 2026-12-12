@@ -414,8 +414,15 @@ export function createTaskModule(dependencies: TaskModuleDependencies): TaskModu
       useCases.listTaskOccurrencesByPlan.execute(planId, identityId),
     listTaskOccurrencesByStatus: (identityId, status) =>
       useCases.listTaskOccurrencesByStatus.execute(identityId, status),
-    getTaskOccurrencesByDateRange: (identityId, startDate, endDate) =>
-      useCases.getTaskOccurrencesByDateRange.execute(identityId, startDate, endDate),
+    // includeOverdueOpen is part of the read contract: dropping it silently hid
+    // every unresolved occurrence older than the requested day from Today.
+    getTaskOccurrencesByDateRange: (identityId, startDate, endDate, includeOverdueOpen) =>
+      useCases.getTaskOccurrencesByDateRange.execute(
+        identityId,
+        startDate,
+        endDate,
+        includeOverdueOpen,
+      ),
   };
 
   return {

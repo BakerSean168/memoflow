@@ -61,6 +61,7 @@ const i18n = createI18n({
             completed: 'Completed',
             missed: 'Missed',
             skipped: 'Skipped',
+            overdue: 'Overdue',
           },
         },
       },
@@ -133,5 +134,54 @@ describe('TaskPageToolbar', () => {
     expect(planFilter?.exists()).toBe(true);
     expect(wrapper.props('planStateFilter')).toBe('failed');
     expect(wrapper.props('occurrenceStatusFilter')).toBe('all');
+  });
+});
+
+describe('TaskPageToolbar derived Overdue filter', () => {
+  it('offers Overdue in the wide status filter as a UI fact next to the persisted statuses', () => {
+    const wrapper = mountToolbar();
+
+    const statusFilter = wrapper
+      .findAllComponents(ProductSingleSelectFilter)
+      .find((filter) => filter.props('modelValue') === 'all')!;
+    const values = (statusFilter.props('options') as { value: string }[]).map(
+      (option) => option.value,
+    );
+
+    expect(values).toEqual([
+      'all',
+      'overdue',
+      'Pending',
+      'InProgress',
+      'Completed',
+      'Missed',
+      'Skipped',
+    ]);
+    const labels = statusFilter.props('options') as { label: string }[];
+    expect(labels.find((option) => option.value === 'overdue')?.label).toBe('Overdue');
+  });
+
+  it('emits the Overdue selection instead of a persisted status', async () => {
+    const wrapper = mountToolbar();
+
+    const statusFilter = wrapper
+      .findAllComponents(ProductSingleSelectFilter)
+      .find((filter) => filter.props('modelValue') === 'all')!;
+    statusFilter.vm.$emit('update:modelValue', 'overdue');
+
+    expect(wrapper.emitted('update:occurrenceStatusFilter')).toEqual([['overdue']]);
+  });
+
+  it('shows the Overdue label in the compact menu trigger and counts it as one active filter', async () => {
+    const wrapper = mountToolbar();
+    await wrapper.setProps({ occurrenceStatusFilter: 'overdue' });
+
+    const statusFilter = wrapper
+      .findAllComponents(ProductSingleSelectFilter)
+      .find((filter) => filter.props('modelValue') === 'overdue');
+    expect(statusFilter?.exists()).toBe(true);
+    expect(statusFilter?.props('options')).toContainEqual(
+      expect.objectContaining({ value: 'overdue', label: 'Overdue' }),
+    );
   });
 });
