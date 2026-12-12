@@ -19,7 +19,9 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   Skeleton,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import { useI18n } from 'vue-i18n';
@@ -126,7 +128,11 @@ useRoutineUpcomingInvalidation(() => {
       <p v-else-if="error && !occurrences.length" class="py-5 text-center text-xs text-destructive">
         {{ error }}
       </p>
-      <div v-else-if="visible.length" class="space-y-1">
+      <div
+        v-else-if="visible.length"
+        v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+        class="space-y-1"
+      >
         <p
           v-if="error"
           class="px-1.5 pb-1 text-[11px] text-destructive"

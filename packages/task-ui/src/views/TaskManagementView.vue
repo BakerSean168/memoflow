@@ -24,7 +24,7 @@
 
     <main
       :inert="showDialog || showQuickTaskDialog"
-      class="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-gutter-stable px-3 py-3 @md/panel:px-5 @md/panel:py-4"
+      class="flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none] scrollbar-gutter-stable px-3 py-3 @md/panel:px-5 @md/panel:py-4"
       data-scroll-host="task-management"
       data-testid="task-management-scroll-host"
     >
@@ -141,7 +141,10 @@
                   {{ group.occurrences.length }}
                 </span>
               </Button>
-              <div :id="`task-occurrence-group-${group.key}-content`">
+              <div
+                :id="`task-occurrence-group-${group.key}-content`"
+                v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+              >
                 <div
                   v-if="isGroupExpanded(group.key)"
                   class="border-b border-[hsl(var(--border-subtle))]"
@@ -152,6 +155,7 @@
                     :occurrence="occurrence"
                     :template="templateById.get(String(occurrence.planId))!"
                     :busy="busyOccurrenceId === String(occurrence.id)"
+                    :completion-phase="completionTransition.getPhase(String(occurrence.id))"
                     :inspect="true"
                     @inspect="openOccurrenceInspect"
                     @complete="completeOccurrence"
@@ -242,7 +246,12 @@ import {
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
+import {
+  Button,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  useConfirm,
+  vAutoAnimate,
+} from '@memoflow/ui-vue-shadcn';
 import {
   CalendarCheck2,
   ChevronRight,
@@ -264,6 +273,7 @@ import { useTaskStore } from '../stores/task-store';
 import { useTaskToday } from '../composables/useTaskToday';
 import TaskCompletionMeasurementDialog from '../components/dialogs/TaskCompletionMeasurementDialog.vue';
 import { useTaskOccurrenceActionCoordinator } from '../composables/useTaskOccurrenceActionCoordinator';
+import { useTaskCompletionTransition } from '../composables/useTaskCompletionTransition';
 import { useTaskPlanListQuery } from '../composables/useTaskPlanListQuery';
 import type {
   TaskNativeEditSession,
@@ -421,6 +431,25 @@ const {
 const taskStore = useTaskStore();
 const { instances, isLoading: instancesLoading, error: instancesError } = storeToRefs(taskStore);
 
+const resolveTodayGroup = (occurrence: TaskOccurrenceClientDTO): 'overdue' | 'today' | 'hidden' => {
+  if (!isTaskOccurrenceOnTodaySurface(occurrence, now.value)) return 'hidden';
+  if (!matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value)) {
+    return 'hidden';
+  }
+  const grouped = groupTaskOccurrencesForToday([occurrence], now.value);
+  return grouped.overdue.length > 0 ? 'overdue' : 'today';
+};
+
+const completionTransition = useTaskCompletionTransition<'overdue' | 'today' | 'hidden'>({
+  occurrences: instances,
+  resolveGroup: resolveTodayGroup,
+  shouldLeave: (occurrence, capturedGroup) => {
+    const nextGroup = resolveTodayGroup(occurrence);
+    if (nextGroup !== capturedGroup) return true;
+    return occurrenceSort.value === 'status';
+  },
+});
+
 const selectedOccurrence = ref<TaskOccurrenceClientDTO | null>(null);
 const selectedPlanName = ref('');
 async function updateInspectedOccurrence(action: Promise<TaskOccurrenceClientDTO | null>) {
@@ -496,14 +525,19 @@ function templateMatchesFilters(templateId: string): boolean {
 }
 
 const todayOccurrences = computed(() =>
-  instances.value.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence, now.value)),
+  instances.value.filter(
+    (occurrence) =>
+      isTaskOccurrenceOnTodaySurface(occurrence, now.value) ||
+      completionTransition.isCompleting(String(occurrence.id)),
+  ),
 );
 const filteredOccurrences = computed(() =>
   sortTaskOccurrences(
     todayOccurrences.value.filter(
       (occurrence) =>
         templateMatchesFilters(String(occurrence.planId)) &&
-        matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value),
+        (matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value) ||
+          completionTransition.isCompleting(String(occurrence.id))),
     ),
     occurrenceSort.value,
     (templateId) => templateById.value.get(templateId)?.name ?? '',
@@ -513,17 +547,31 @@ type TaskOccurrenceGroupKey = 'overdue' | 'today';
 // Overdue first, then Today; each occurrence renders once even when a merged read
 // (bounded day + historical open) returns the same row twice.
 const occurrenceGroups = computed(() => {
-  const grouped = groupTaskOccurrencesForToday(filteredOccurrences.value, now.value);
+  const overdue: TaskOccurrenceClientDTO[] = [];
+  const today: TaskOccurrenceClientDTO[] = [];
+  const seen = new Set<string>();
+  for (const occurrence of filteredOccurrences.value) {
+    const id = String(occurrence.id);
+    if (seen.has(id)) continue;
+    const group = completionTransition.getEffectiveGroup(occurrence);
+    if (group === 'overdue') {
+      seen.add(id);
+      overdue.push(occurrence);
+    } else if (group === 'today') {
+      seen.add(id);
+      today.push(occurrence);
+    }
+  }
   return [
     {
       key: 'overdue' as const,
       label: t('task.management.group.overdue'),
-      occurrences: grouped.overdue,
+      occurrences: overdue,
     },
     {
       key: 'today' as const,
       label: t('task.management.group.today'),
-      occurrences: grouped.today,
+      occurrences: today,
     },
   ].filter((group) => group.occurrences.length > 0);
 });

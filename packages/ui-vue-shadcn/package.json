@@ -52,9 +52,12 @@
   "dependencies": {
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
+    "@formkit/auto-animate": "^0.11.0",
     "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.48.0",
+    "@memoflow/time": "workspace:*",
     "@memoflow/ui-core": "workspace:*",
+    "@number-flow/vue": "^0.5.2",
     "@radix-icons/vue": "1.0.0",
     "@unovis/ts": "1.7.0",
     "@unovis/vue": "1.7.0",
@@ -67,13 +70,13 @@
     "highlight.js": "11.12.0",
     "markdown-it": "15.0.2",
     "marked": "18.0.14",
+    "motion-v": "^2.14.0",
     "reka-ui": "^2.10.5",
     "tailwind-merge": "^3.7.0",
     "vaul-vue": "0.4.1",
     "vee-validate": "4.15.1",
     "vue-sonner": "2.0.9",
-    "zod": "^4.6.5",
-    "@memoflow/time": "workspace:*"
+    "zod": "^4.6.5"
   },
   "peerDependencies": {
     "vue": "^3.5.39"

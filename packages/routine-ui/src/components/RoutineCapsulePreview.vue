@@ -23,6 +23,7 @@
       <section
         v-for="group in groups"
         :key="group.kind"
+        v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
         class="mb-3 space-y-1"
         :data-testid="`routine-capsule-group-${group.kind}`"
       >
@@ -33,7 +34,7 @@
           :title="groupAria(group)"
         >
           <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span aria-hidden="true">{{ group.rows.length }}</span>
+          <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
         </p>
         <div
           v-for="occurrence in group.rows"
@@ -103,7 +104,12 @@
 </template>
 
 <script setup lang="ts">
-import { SnoozeMenu } from '@memoflow/ui-vue-shadcn';
+import {
+  AnimatedNumber,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  SnoozeMenu,
+  vAutoAnimate,
+} from '@memoflow/ui-vue-shadcn';
 import { routineUiHost } from '../routine-ui-host';
 const {
   ROUTINE_SERVICE_KEY,

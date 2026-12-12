@@ -39,35 +39,50 @@ function surface(props = {}) {
 }
 beforeEach(() => vi.resetAllMocks());
 it('renders summary, progress and sorted rows, with optional summary/footer', async () => {
-  const w = surface();
-  expect(w.text()).toContain('Tasks');
-  expect(w.text()).toContain('Today');
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 0 / 可执行 1');
-  const progress = w.get('[data-testid="task-quick-progress"]');
-  expect(progress.attributes('data-progress')).toBe('0');
-  expect(progress.attributes('style')).toContain('clip-path: inset(0 100% 0 0)');
-  await w.setProps({
-    occurrences: [
-      instance({ status: 'Completed' }),
-      instance({ id: 'second' as ReturnType<typeof instance>['id'] }),
-    ],
-  });
-  const halfway = w.get('[data-testid="task-quick-progress"]');
-  expect(halfway.attributes('style')).toContain('clip-path: inset(0 50% 0 0)');
-  expect(halfway.attributes('style')).not.toContain('box-shadow');
-  expect(halfway.attributes('style')).not.toContain('filter');
-  expect(
-    w.get('[data-testid="task-quick-progress-track"]').attributes('style') ?? '',
-  ).not.toContain('filter');
-  expect(halfway.attributes('data-progress')).toBe('50');
-  expect(w.getComponent(TaskOccurrenceCompactList).props('rows')[0].occurrence.id).toBe('second');
-  await w.get('[data-testid="task-quick-view-all"]').trigger('click');
-  expect(w.emitted('view-all')).toEqual([[]]);
-  await w.setProps({ summary: false, viewAll: false });
-  expect(w.find('[data-testid="task-quick-count"]').exists()).toBe(false);
-  expect(w.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
-  expect(w.find('[data-testid="task-quick-view-all"]').exists()).toBe(false);
-  expect(w.find('input').exists()).toBe(false);
+  vi.useFakeTimers();
+  try {
+    const w = surface();
+    expect(w.text()).toContain('Tasks');
+    expect(w.text()).toContain('Today');
+    expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 0 / 可执行 1');
+    const progress = w.get('[data-testid="task-quick-progress"]');
+    expect(progress.attributes('data-progress')).toBe('0');
+    expect(progress.attributes('style')).toContain('clip-path: inset(0 100% 0 0)');
+    await w.setProps({
+      occurrences: [
+        instance({ status: 'Completed' }),
+        instance({ id: 'second' as ReturnType<typeof instance>['id'] }),
+      ],
+    });
+    const halfway = w.get('[data-testid="task-quick-progress"]');
+    expect(halfway.attributes('style')).toContain('clip-path: inset(0 50% 0 0)');
+    expect(halfway.attributes('style')).not.toContain('box-shadow');
+    expect(halfway.attributes('style')).not.toContain('filter');
+    expect(
+      w.get('[data-testid="task-quick-progress-track"]').attributes('style') ?? '',
+    ).not.toContain('filter');
+    expect(halfway.attributes('data-progress')).toBe('50');
+    const listDuringStrike = w.getComponent(TaskOccurrenceCompactList);
+    expect(listDuringStrike.props('rows')[0].occurrence.id).toBe('occurrence-1');
+    expect(listDuringStrike.props('getCompletionPhase')?.('occurrence-1')).toBe('strikethrough');
+    vi.advanceTimersByTime(520);
+    await flushPromises();
+    expect(
+      w.getComponent(TaskOccurrenceCompactList).props('getCompletionPhase')?.('occurrence-1'),
+    ).toBe('leaving');
+    vi.advanceTimersByTime(240);
+    await flushPromises();
+    expect(w.getComponent(TaskOccurrenceCompactList).props('rows')[0].occurrence.id).toBe('second');
+    await w.get('[data-testid="task-quick-view-all"]').trigger('click');
+    expect(w.emitted('view-all')).toEqual([[]]);
+    await w.setProps({ summary: false, viewAll: false });
+    expect(w.find('[data-testid="task-quick-count"]').exists()).toBe(false);
+    expect(w.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
+    expect(w.find('[data-testid="task-quick-view-all"]').exists()).toBe(false);
+    expect(w.find('input').exists()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it.each([
   [1, '33'],

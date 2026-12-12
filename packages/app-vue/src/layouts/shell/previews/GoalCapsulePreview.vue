@@ -9,7 +9,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CalendarDays, ListChecks, Target } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { AnimatedNumber, Button } from '@memoflow/ui-vue-shadcn';
 import {
   goalTimeframeEndBoundary,
   goalTimeframeLabel,
@@ -160,7 +160,7 @@ onMounted(() => {
               class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
               :data-testid="'goal-capsule-progress-' + goal.id"
             >
-              {{ goal.progress }}%
+              <AnimatedNumber :value="goal.progress" suffix="%" />
             </span>
           </div>
 

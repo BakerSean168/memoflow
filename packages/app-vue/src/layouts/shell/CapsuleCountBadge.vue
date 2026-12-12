@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { AnimatedNumber } from '@memoflow/ui-vue-shadcn';
 
 /**
  * Numeric module-capsule badge.
@@ -33,7 +34,7 @@ const tierClass = computed(() => {
   return 'text-success';
 });
 
-const display = computed(() => (props.count > 99 ? '99+' : String(props.count)));
+const isOverflow = computed(() => props.count > 99);
 </script>
 
 <template>
@@ -43,6 +44,6 @@ const display = computed(() => (props.count > 99 ? '99+' : String(props.count)))
     :data-testid="`capsule-badge-${id}`"
     role="img"
     :aria-label="t('shell.moduleWithCount', { name: label, count })"
-    >{{ display }}</span
-  >
+    ><template v-if="isOverflow">99+</template><AnimatedNumber v-else :value="count"
+  /></span>
 </template>

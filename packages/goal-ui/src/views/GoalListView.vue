@@ -19,6 +19,7 @@
 
         <div
           v-else-if="goals.length > 0"
+          v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
           v-keyboard-list="{ selectable: true }"
           data-testid="goal-list"
         >
@@ -79,7 +80,13 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Target } from '@lucide/vue';
-import { ScrollArea, Skeleton, useConfirm } from '@memoflow/ui-vue-shadcn';
+import {
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  ScrollArea,
+  Skeleton,
+  useConfirm,
+  vAutoAnimate,
+} from '@memoflow/ui-vue-shadcn';
 import GoalProgressRow from '../components/GoalProgressRow.vue';
 
 import { useGoal } from '../composables/useGoal';

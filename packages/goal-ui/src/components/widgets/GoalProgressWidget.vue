@@ -7,13 +7,16 @@
  */
 import { useI18n } from 'vue-i18n';
 import {
+  AnimatedNumber,
+  Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   Progress,
   Skeleton,
-  Button,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import { Target, ArrowRight } from '@lucide/vue';
 import type { GoalHomeProgressItem } from '@memoflow/goal-contracts';
@@ -66,7 +69,7 @@ const { t } = useI18n();
         </div>
       </template>
       <template v-else-if="goals.length">
-        <div class="space-y-3">
+        <div v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS" class="space-y-3">
           <button
             v-for="goal in goals"
             :key="goal.id"
@@ -83,8 +86,8 @@ const { t } = useI18n();
               <span
                 class="text-[11px] text-muted-foreground font-mono"
                 data-testid="goal-progress-value"
-                >{{ goal.progress }}%</span
-              >
+                ><AnimatedNumber :value="goal.progress" suffix="%"
+              /></span>
             </div>
             <Progress :model-value="goal.progress" class="h-1.5" />
           </button>

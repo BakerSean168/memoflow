@@ -20,6 +20,7 @@
     <!-- Notification List -->
     <div
       v-else
+      v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
       class="divide-y divide-[hsl(var(--border-subtle))]"
       v-keyboard-list
       data-testid="notifications-list"
@@ -44,6 +45,7 @@
 <script setup lang="ts">
 import { Loader2, Bell } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
+import { DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
 import NotificationItem from './NotificationItem.vue';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { notificationUiHost } from '../notification-ui-host';

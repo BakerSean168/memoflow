@@ -10,12 +10,19 @@ import {
   CircleCheck,
   Plus,
 } from '@lucide/vue';
-import { Button, Input, progressFillStyle, progressGlowStyle } from '@memoflow/ui-vue-shadcn';
+import {
+  AnimatedNumber,
+  Button,
+  Input,
+  progressFillStyle,
+  progressGlowStyle,
+} from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import {
   useTaskOccurrenceActionCoordinator,
   type TaskOccurrenceOperations,
 } from '../composables/useTaskOccurrenceActionCoordinator';
+import { useTaskCompletionTransition } from '../composables/useTaskCompletionTransition';
 import { useTaskPlanMutations } from '../composables/useTaskPlanMutations';
 import { buildQuickTaskRequest } from '../utils/quick-task-request';
 import TaskCompletionMeasurementDialog from './dialogs/TaskCompletionMeasurementDialog.vue';
@@ -104,6 +111,10 @@ const groupIndex = (item: TaskOccurrenceClientDTO) =>
     : isTaskOccurrenceOverdue(item, now.value)
       ? 0
       : 1;
+const completionTransition = useTaskCompletionTransition({
+  occurrences: () => props.occurrences,
+  resolveGroup: groupIndex,
+});
 const overdueCount = computed(
   () => props.occurrences.filter((item) => groupIndex(item) === 0).length,
 );
@@ -117,7 +128,7 @@ const visibleRows = computed(() => {
   return [...props.occurrences]
     .sort(
       (a, b) =>
-        groupIndex(a) - groupIndex(b) ||
+        completionTransition.getEffectiveGroup(a) - completionTransition.getEffectiveGroup(b) ||
         a.dueAt - b.dueAt ||
         String(a.id).localeCompare(String(b.id)),
     )
@@ -139,7 +150,9 @@ const GROUP_ICONS: Record<(typeof GROUP_DEFS)[number]['kind'], Component> = {
 const groups = computed(() =>
   GROUP_DEFS.map((definition, index) => ({
     ...definition,
-    rows: visibleRows.value.filter((row) => groupIndex(row.occurrence) === index),
+    rows: visibleRows.value.filter(
+      (row) => completionTransition.getEffectiveGroup(row.occurrence) === index,
+    ),
   })).filter((group) => group.rows.length),
 );
 function groupAria(group: { ariaKey: string; rows: unknown[] }): string {
@@ -166,13 +179,15 @@ async function createQuickTask() {
       :subtitle="compactSummary ? undefined : subtitle || '今日与逾期'"
     >
       <template v-if="!compactSummary && summary" #summary>
-        <span v-if="!loading || occurrences.length">逾期 {{ overdueCount }} · </span>
+        <span v-if="!loading || occurrences.length"
+          >逾期 <AnimatedNumber :value="overdueCount" /> ·
+        </span>
         <span data-testid="task-quick-count">
-          {{
-            loading && !occurrences.length
-              ? '—'
-              : `完成 ${completedCount} / 可执行 ${actionableCount}`
-          }}
+          <template v-if="loading && !occurrences.length">—</template>
+          <template v-else
+            >完成 <AnimatedNumber :value="completedCount" /> / 可执行
+            <AnimatedNumber :value="actionableCount"
+          /></template>
         </span>
       </template>
       <template #actions>
@@ -256,7 +271,11 @@ async function createQuickTask() {
       {{ t('task.quickSurface.empty') }}
     </CapsulePreviewState>
 
-    <div v-else class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5" data-testid="task-quick-list">
+    <div
+      v-else
+      class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5 [overflow-anchor:none]"
+      data-testid="task-quick-list"
+    >
       <CapsulePreviewState
         v-if="error || missingDetails"
         :kind="error ? 'error' : 'warning'"
@@ -276,15 +295,16 @@ async function createQuickTask() {
           :data-testid="`task-quick-group-${group.kind}`"
         >
           <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span aria-hidden="true">{{ group.rows.length }}</span>
+          <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
         </p>
         <p v-else class="text-xs text-muted-foreground">
-          {{ group.title }} {{ group.rows.length }}
+          {{ group.title }} <AnimatedNumber :value="group.rows.length" />
         </p>
         <TaskOccurrenceCompactList
           :rows="group.rows"
           :busy-occurrence-id="busyOccurrenceId"
           :compact="compactSummary"
+          :get-completion-phase="completionTransition.getPhase"
           @open-plan="emit('open-plan', $event)"
           @complete="completeOccurrence"
           @uncomplete="requestUncomplete"

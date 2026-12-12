@@ -38,7 +38,7 @@ import {
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
-import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
+import { Button, Dialog, MotionConfig } from '@memoflow/ui-vue-shadcn';
 import { useAppShellStore, MAX_BUSINESS_TABS } from './useAppShellStore';
 import { provideTaskNativeSurface } from './useTaskNativeSurface';
 import { provideGoalNativeSurface } from './useGoalNativeSurface';
@@ -794,298 +794,299 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
-    data-testid="app-shell"
-    :data-shell-state="shellState"
-  >
+  <MotionConfig reduced-motion="user">
     <div
-      v-if="needsEmailVerification"
-      data-testid="unverified-email-banner"
-      class="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100"
-      role="status"
+      class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
+      data-testid="app-shell"
+      :data-shell-state="shellState"
     >
-      <span>{{ t('shell.auth.unverifiedBanner') }}</span>
-      <Button
-        type="button"
-        size="sm"
-        class="h-auto rounded-md bg-amber-900/10 px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-900/15 dark:bg-amber-400/20 dark:text-amber-50 dark:hover:bg-amber-400/30"
-        data-testid="unverified-email-banner-action"
-        @click="goVerifyEmail"
+      <div
+        v-if="needsEmailVerification"
+        data-testid="unverified-email-banner"
+        class="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100"
+        role="status"
       >
-        {{ t('shell.auth.unverifiedAction') }}
-      </Button>
-    </div>
-
-    <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
-    <WindowHeader
-      mode="workspace"
-      :right-panel-open="rightPanelOpen"
-      :is-desktop="isDesktop"
-      :is-mac="isMac"
-      :window-controls="windowControls.windowControlsState"
-      :capsules="headerCapsules"
-      @toggle-sidebar="handleShellSidebarToggle"
-      @toggle-right-panel="() => void sync.togglePanel()"
-      @go-back="router.back()"
-      @go-forward="router.forward()"
-      @open-module="openHeaderModule"
-      @window-minimize="windowControls.minimizeWindow()"
-      @window-toggle-maximize="windowControls.toggleMaximize()"
-      @window-close="windowControls.closeWindow()"
-    >
-      <template #status-actions>
-        <DesktopUpdateShellIndicator @open-updates="openUpdateSettings" />
-        <SyncStatusIndicator
-          :cloud-account-bound="syncIndicatorVisible"
-          :cloud-state="desktopAccess?.cloudState"
-          :avatar-pending="cloudSyncPending"
-          :avatar-aligned-at="cloudAlignedAt"
-          @request-avatar-refresh="() => void refreshAccountAvatar()"
-          @dismiss-avatar-alignment="dismissCloudAlignment"
-          @connect-cloud="openCloudConnection"
-        />
+        <span>{{ t('shell.auth.unverifiedBanner') }}</span>
         <Button
-          variant="ghost"
-          size="icon"
-          class="flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-          :aria-label="t('shell.account.settings')"
-          :title="t('shell.account.settings')"
-          data-testid="shell-open-settings"
-          @click="openSettings()"
+          type="button"
+          size="sm"
+          class="h-auto rounded-md bg-amber-900/10 px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-900/15 dark:bg-amber-400/20 dark:text-amber-50 dark:hover:bg-amber-400/30"
+          data-testid="unverified-email-banner-action"
+          @click="goVerifyEmail"
         >
-          <Settings class="h-4 w-4" />
+          {{ t('shell.auth.unverifiedAction') }}
         </Button>
-        <ShellAccountMenu
-          :is-desktop="isDesktop"
-          :profiles="desktopProfiles"
-          :active-profile-id="desktopAccess?.profile?.profileId"
-          :user-name="userName"
-          :account-email="accountEmail"
-          :identity-kind="shellIdentityKind"
-          :cloud-connected="shellCloudConnected"
-          :cloud-state="desktopAccess?.cloudState"
-          @open-cloud-connection="openCloudConnection"
-          @add-account="addMenuAccount"
-          @switch-profile="switchProfile"
-          @refresh-profiles="refreshProfiles"
-          @logout="() => void handleLogout()"
-        />
-      </template>
-      <template #capsule-preview-goal="{ closePreview }">
-        <GoalCapsulePreview @select="openHeaderGoalPreview(closePreview, $event)" />
-      </template>
-      <template #capsule-preview-task="{ closePreview }">
-        <TaskCapsulePreview @select="openHeaderTaskPreview(closePreview, $event)" />
-      </template>
-      <template #capsule-preview-routine="{ closePreview }">
-        <RoutineCapsulePreview @select="openHeaderRoutinePreview(closePreview, $event)" />
-      </template>
-      <template #capsule-preview-note="{ closePreview }">
-        <NoteCapsulePreview @select="openHeaderNotePreview(closePreview, $event)" />
-      </template>
-      <template #capsule-preview-schedule="{ closePreview }">
-        <ScheduleCapsulePreview @select="openHeaderScheduleItem(closePreview, $event)" />
-      </template>
-      <template #capsule-preview-notification="{ closePreview }">
-        <NotificationCapsulePreview
-          @navigate="openHeaderNotificationDestination(closePreview, $event)"
-        />
-      </template>
-    </WindowHeader>
+      </div>
 
-    <!-- 主工作区（STATE A/B/C）：Hybrid Workspace。
+      <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
+      <WindowHeader
+        mode="workspace"
+        :right-panel-open="rightPanelOpen"
+        :is-desktop="isDesktop"
+        :is-mac="isMac"
+        :window-controls="windowControls.windowControlsState"
+        :capsules="headerCapsules"
+        @toggle-sidebar="handleShellSidebarToggle"
+        @toggle-right-panel="() => void sync.togglePanel()"
+        @go-back="router.back()"
+        @go-forward="router.forward()"
+        @open-module="openHeaderModule"
+        @window-minimize="windowControls.minimizeWindow()"
+        @window-toggle-maximize="windowControls.toggleMaximize()"
+        @window-close="windowControls.closeWindow()"
+      >
+        <template #status-actions>
+          <DesktopUpdateShellIndicator @open-updates="openUpdateSettings" />
+          <SyncStatusIndicator
+            :cloud-account-bound="syncIndicatorVisible"
+            :cloud-state="desktopAccess?.cloudState"
+            :avatar-pending="cloudSyncPending"
+            :avatar-aligned-at="cloudAlignedAt"
+            @request-avatar-refresh="() => void refreshAccountAvatar()"
+            @dismiss-avatar-alignment="dismissCloudAlignment"
+            @connect-cloud="openCloudConnection"
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            class="flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+            :aria-label="t('shell.account.settings')"
+            :title="t('shell.account.settings')"
+            data-testid="shell-open-settings"
+            @click="openSettings()"
+          >
+            <Settings class="h-4 w-4" />
+          </Button>
+          <ShellAccountMenu
+            :is-desktop="isDesktop"
+            :profiles="desktopProfiles"
+            :active-profile-id="desktopAccess?.profile?.profileId"
+            :user-name="userName"
+            :account-email="accountEmail"
+            :identity-kind="shellIdentityKind"
+            :cloud-connected="shellCloudConnected"
+            :cloud-state="desktopAccess?.cloudState"
+            @open-cloud-connection="openCloudConnection"
+            @add-account="addMenuAccount"
+            @switch-profile="switchProfile"
+            @refresh-profiles="refreshProfiles"
+            @logout="() => void handleLogout()"
+          />
+        </template>
+        <template #capsule-preview-goal="{ closePreview }">
+          <GoalCapsulePreview @select="openHeaderGoalPreview(closePreview, $event)" />
+        </template>
+        <template #capsule-preview-task="{ closePreview }">
+          <TaskCapsulePreview @select="openHeaderTaskPreview(closePreview, $event)" />
+        </template>
+        <template #capsule-preview-routine="{ closePreview }">
+          <RoutineCapsulePreview @select="openHeaderRoutinePreview(closePreview, $event)" />
+        </template>
+        <template #capsule-preview-note="{ closePreview }">
+          <NoteCapsulePreview @select="openHeaderNotePreview(closePreview, $event)" />
+        </template>
+        <template #capsule-preview-schedule="{ closePreview }">
+          <ScheduleCapsulePreview @select="openHeaderScheduleItem(closePreview, $event)" />
+        </template>
+        <template #capsule-preview-notification="{ closePreview }">
+          <NotificationCapsulePreview
+            @navigate="openHeaderNotificationDestination(closePreview, $event)"
+          />
+        </template>
+      </WindowHeader>
+
+      <!-- 主工作区（STATE A/B/C）：Hybrid Workspace。
          Sidebar 属于 Shell；Chat + Business 共享一个圆角 content well，
          圆角只表达主工作台层级，内部面板用 divider 分区。 -->
-    <div
-      class="workspace-stage relative flex min-h-0 flex-1 overflow-hidden"
-      :style="workspaceChromeStyle"
-      data-testid="shell-workspace-stage"
-    >
-      <!-- 中央区：AI 常驻层 + 业务面板。
+      <div
+        class="workspace-stage relative flex min-h-0 flex-1 overflow-hidden"
+        :style="workspaceChromeStyle"
+        data-testid="shell-workspace-stage"
+      >
+        <!-- 中央区：AI 常驻层 + 业务面板。
            三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局隐藏
            整个对话列，composer 随对话页一起离开（Issue #951）。 -->
-      <div
-        data-testid="shell-workspace-main"
-        class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-        :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
-      >
-        <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
         <div
-          data-testid="shell-ai-column"
-          class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
-          :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
-          :inert="aiControlsAvailable && shellState === 'focus'"
-          :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
+          data-testid="shell-workspace-main"
+          class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+          :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
         >
-          <AIWorkspacePane
-            v-if="aiControlsAvailable"
-            class="min-w-80"
-            ref="aiWorkspaceRef"
-            v-model:open="overlaySidebarOpen"
-          >
-            <template #navigation="{ overlay, close }">
-              <ConversationSidebar
-                v-if="aiControlsAvailable"
-                class="h-full w-full"
-                :groups="conversationGroups"
-                :archived-conversations="archivedConversations"
-                :archive-page="aiRef?.archivePage"
-                :archive-has-more="aiRef?.archiveHasMore"
-                @restore-conversation="handleRestoreConversation"
-                @change-archive-page="handleChangeArchivePage"
-                @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-                @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-                :title-busy="aiRef?.titleBusy"
-                :bulk-action="handleBulkConversationAction"
-                @archive-conversation="handleArchiveConversation"
-                @refresh-conversations="aiRef?.loadConversationList()"
-                :conversation-statuses="conversationStatuses"
-                :active-profile-id="desktopAccess?.profile?.profileId"
-                :active-conversation-id="activeConversationId"
-                :loading="Boolean(aiRef?.conversationListLoading)"
-                :is-desktop="isDesktop"
-                @new-conversation="handleNewConversation"
-                @select-conversation="handleSelectConversation"
-                @delete-conversation="handleDeleteConversation"
-              >
-                <template v-if="overlay" #toolbar-end>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                    :aria-label="t('common.close')"
-                    @click="close"
-                  >
-                    <X class="h-4 w-4" />
-                  </Button>
-                </template>
-              </ConversationSidebar>
-            </template>
-            <template #default="{ docked }">
-              <AIChatView
-                ref="aiRef"
-                class="min-h-0 w-full flex-1"
-                hide-conversation-sidebar
-                :composer-visible="shellState !== 'focus'"
-              >
-                <template #header-start>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                    :aria-label="t('shell.conversation.navigation')"
-                    data-testid="shell-sidebar-toggle"
-                    @click="handleShellSidebarToggle"
-                  >
-                    <PanelLeft class="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    v-if="!docked"
-                    data-testid="chat-new-conversation"
-                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                    :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                    @click="handleNewConversation"
-                  >
-                    <SquarePen class="h-4 w-4" />
-                  </Button>
-                  <span
-                    v-if="!docked"
-                    class="mx-1 h-4 w-px shrink-0 bg-border"
-                    aria-hidden="true"
-                  />
-                </template>
-              </AIChatView>
-            </template>
-          </AIWorkspacePane>
-          <AIChatView v-else />
-        </div>
-
-        <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
-        <div
-          class="workspace-business-host relative order-2 flex min-h-0 min-w-0 shrink-0 flex-col"
-          :inert="!showPanel"
-          data-testid="shell-business-pane-host"
-          :aria-hidden="showPanel ? undefined : 'true'"
-          :class="{
-            'workspace-business-host--resizing': isPanelResizing,
-            'flex-1': !aiControlsAvailable && shellState === 'focus',
-          }"
-          :style="{
-            width:
-              shellState === 'focus' ? '100%' : showPanel ? effectivePanelWidth() + 'px' : '0px',
-          }"
-        >
+          <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
           <div
-            class="workspace-business-surface h-full min-h-0 w-full overflow-hidden"
-            data-testid="shell-business-pane"
+            data-testid="shell-ai-column"
+            class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
+            :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
+            :inert="aiControlsAvailable && shellState === 'focus'"
+            :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
           >
-            <BusinessPanel
-              :tabs="tabs"
-              :active-tab-id="renderedTabId ?? null"
-              :layout="layout"
-              :panel-surface="panelSurface"
-              :focus-exit-collapses-panel="viewportFocusForced"
-              @activate-tab="(id: string) => void sync.activateTab(id)"
-              @close-tab="(id: string) => void sync.closeTab(id)"
-              @close-all-tabs="() => void sync.closeAllTabs()"
-              @close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
-              @show-home="() => void sync.goHome()"
-              @toggle-focus="handleToggleWorkspaceFocus"
-              @collapse-panel="() => void sync.closePanel()"
+            <AIWorkspacePane
+              v-if="aiControlsAvailable"
+              class="min-w-80"
+              ref="aiWorkspaceRef"
+              v-model:open="overlaySidebarOpen"
             >
-              <template #home>
-                <TodayOverviewPanel
-                  :active="showPanel && panelSurface === 'home'"
-                  @open-route="openPanelRoute"
-                />
+              <template #navigation="{ overlay, close }">
+                <ConversationSidebar
+                  v-if="aiControlsAvailable"
+                  class="h-full w-full"
+                  :groups="conversationGroups"
+                  :archived-conversations="archivedConversations"
+                  :archive-page="aiRef?.archivePage"
+                  :archive-has-more="aiRef?.archiveHasMore"
+                  @restore-conversation="handleRestoreConversation"
+                  @change-archive-page="handleChangeArchivePage"
+                  @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
+                  @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
+                  :title-busy="aiRef?.titleBusy"
+                  :bulk-action="handleBulkConversationAction"
+                  @archive-conversation="handleArchiveConversation"
+                  @refresh-conversations="aiRef?.loadConversationList()"
+                  :conversation-statuses="conversationStatuses"
+                  :active-profile-id="desktopAccess?.profile?.profileId"
+                  :active-conversation-id="activeConversationId"
+                  :loading="Boolean(aiRef?.conversationListLoading)"
+                  :is-desktop="isDesktop"
+                  @new-conversation="handleNewConversation"
+                  @select-conversation="handleSelectConversation"
+                  @delete-conversation="handleDeleteConversation"
+                >
+                  <template v-if="overlay" #toolbar-end>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      type="button"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                      :aria-label="t('common.close')"
+                      @click="close"
+                    >
+                      <X class="h-4 w-4" />
+                    </Button>
+                  </template>
+                </ConversationSidebar>
               </template>
-
-              <PanelErrorBoundary :reset-key="activeTabId">
-                <router-view v-slot="{ Component }">
-                  <KeepAlive :max="MAX_BUSINESS_TABS" :include="keepAliveInclude">
-                    <component
-                      :is="tabScope(renderedTabId)"
-                      v-if="Component && renderedTabId"
-                      :key="renderedTabId"
-                      :view="Component"
-                      :view-key="resolvePanelRouteIdentity($route.matched, $route.fullPath)"
+              <template #default="{ docked }">
+                <AIChatView
+                  ref="aiRef"
+                  class="min-h-0 w-full flex-1"
+                  hide-conversation-sidebar
+                  :composer-visible="shellState !== 'focus'"
+                >
+                  <template #header-start>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                      :aria-label="t('shell.conversation.navigation')"
+                      data-testid="shell-sidebar-toggle"
+                      @click="handleShellSidebarToggle"
+                    >
+                      <PanelLeft class="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      v-if="!docked"
+                      data-testid="chat-new-conversation"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                      :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
+                      @click="handleNewConversation"
+                    >
+                      <SquarePen class="h-4 w-4" />
+                    </Button>
+                    <span
+                      v-if="!docked"
+                      class="mx-1 h-4 w-px shrink-0 bg-border"
+                      aria-hidden="true"
                     />
-                  </KeepAlive>
-                  <component
-                    :is="Component"
-                    v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
-                    :key="$route.fullPath"
-                  />
-                </router-view>
-              </PanelErrorBoundary>
-            </BusinessPanel>
+                  </template>
+                </AIChatView>
+              </template>
+            </AIWorkspacePane>
+            <AIChatView v-else />
           </div>
 
+          <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
           <div
-            v-if="shellState === 'split' && showPanel"
-            data-testid="business-panel-resizer"
-            role="separator"
-            tabindex="0"
-            aria-orientation="vertical"
-            :aria-label="t('shell.panel.resize')"
-            :aria-valuemin="BUSINESS_HARD_MIN"
-            :aria-valuenow="Math.round(effectivePanelWidth())"
-            class="workspace-resizer workspace-resizer--left"
-            :title="t('shell.panel.resize')"
-            @pointerdown="startPanelResize"
-            @dblclick.stop="resetPanelWidth"
-            @keydown.left.prevent="resizePanelBy(24)"
-            @keydown.right.prevent="resizePanelBy(-24)"
-          />
+            class="workspace-business-host relative order-2 flex min-h-0 min-w-0 shrink-0 flex-col"
+            :inert="!showPanel"
+            data-testid="shell-business-pane-host"
+            :aria-hidden="showPanel ? undefined : 'true'"
+            :class="{
+              'workspace-business-host--resizing': isPanelResizing,
+              'flex-1': !aiControlsAvailable && shellState === 'focus',
+            }"
+            :style="{
+              width:
+                shellState === 'focus' ? '100%' : showPanel ? effectivePanelWidth() + 'px' : '0px',
+            }"
+          >
+            <div
+              class="workspace-business-surface h-full min-h-0 w-full overflow-hidden"
+              data-testid="shell-business-pane"
+            >
+              <BusinessPanel
+                :tabs="tabs"
+                :active-tab-id="renderedTabId ?? null"
+                :layout="layout"
+                :panel-surface="panelSurface"
+                :focus-exit-collapses-panel="viewportFocusForced"
+                @activate-tab="(id: string) => void sync.activateTab(id)"
+                @close-tab="(id: string) => void sync.closeTab(id)"
+                @close-all-tabs="() => void sync.closeAllTabs()"
+                @close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
+                @show-home="() => void sync.goHome()"
+                @toggle-focus="handleToggleWorkspaceFocus"
+                @collapse-panel="() => void sync.closePanel()"
+              >
+                <template #home>
+                  <TodayOverviewPanel
+                    :active="showPanel && panelSurface === 'home'"
+                    @open-route="openPanelRoute"
+                  />
+                </template>
+
+                <PanelErrorBoundary :reset-key="activeTabId">
+                  <router-view v-slot="{ Component }">
+                    <KeepAlive :max="MAX_BUSINESS_TABS" :include="keepAliveInclude">
+                      <component
+                        :is="tabScope(renderedTabId)"
+                        v-if="Component && renderedTabId"
+                        :key="renderedTabId"
+                        :view="Component"
+                        :view-key="resolvePanelRouteIdentity($route.matched, $route.fullPath)"
+                      />
+                    </KeepAlive>
+                    <component
+                      :is="Component"
+                      v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
+                      :key="$route.fullPath"
+                    />
+                  </router-view>
+                </PanelErrorBoundary>
+              </BusinessPanel>
+            </div>
+
+            <div
+              v-if="shellState === 'split' && showPanel"
+              data-testid="business-panel-resizer"
+              role="separator"
+              tabindex="0"
+              aria-orientation="vertical"
+              :aria-label="t('shell.panel.resize')"
+              :aria-valuemin="BUSINESS_HARD_MIN"
+              :aria-valuenow="Math.round(effectivePanelWidth())"
+              class="workspace-resizer workspace-resizer--left"
+              :title="t('shell.panel.resize')"
+              @pointerdown="startPanelResize"
+              @dblclick.stop="resetPanelWidth"
+              @keydown.left.prevent="resizePanelBy(24)"
+              @keydown.right.prevent="resizePanelBy(-24)"
+            />
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- 设置大弹窗：所有入口（齿轮 / 更新指示器 / 快捷键命令 / `/settings` 深链）
+      <!-- 设置大弹窗：所有入口（齿轮 / 更新指示器 / 快捷键命令 / `/settings` 深链）
          都打开这里。应用内入口不改路由，关闭即回到打开前的视图与状态；深链入口
          由上面的路由 watch 打开，关闭时把地址 replace 回下层视图。
 
@@ -1094,48 +1095,49 @@ onBeforeUnmount(() => {
          DialogPortal 挂到 body，同为 z-50。Reka 的 portal 在挂载时追加到 body 末尾，
          因此后打开的嵌套对话框 content 在 DOM 中晚于本弹窗 content 出现、绘制在
          其上方——不需要额外 z-index 令牌；AppShell.spec.ts 断言了该 DOM 顺序。 -->
-    <Dialog :open="settingsDialogOpen" @update:open="!$event && closeSettingsDialog()">
-      <!-- workspace recipe 自带 sm:h-* 与 max-h 上限；contentClass 连同基础 h-* 一起覆写，
+      <Dialog :open="settingsDialogOpen" @update:open="!$event && closeSettingsDialog()">
+        <!-- workspace recipe 自带 sm:h-* 与 max-h 上限；contentClass 连同基础 h-* 一起覆写，
            否则 sm 断点会回落到 recipe 的高度。 -->
-      <ProductDialogShell
-        :open="settingsDialogOpen"
-        test-id="shell-settings-dialog"
-        recipe="workspace"
-        size="lg"
-        headerless
-        :content-class="'h-[85vh] max-h-none sm:h-[85vh] sm:max-w-6xl'"
-        body-class="overflow-hidden p-0"
-        :close-label="t('common.close')"
-        @request-close="closeSettingsDialog"
-      >
-        <template #title>{{ t('setting.title') }}</template>
-        <!-- UserSettingsView 根节点是 h-full，外层补齐高度链；视图自带内部滚动。
+        <ProductDialogShell
+          :open="settingsDialogOpen"
+          test-id="shell-settings-dialog"
+          recipe="workspace"
+          size="lg"
+          headerless
+          :content-class="'h-[85vh] max-h-none sm:h-[85vh] sm:max-w-6xl'"
+          body-class="overflow-hidden p-0"
+          :close-label="t('common.close')"
+          @request-close="closeSettingsDialog"
+        >
+          <template #title>{{ t('setting.title') }}</template>
+          <!-- UserSettingsView 根节点是 h-full，外层补齐高度链；视图自带内部滚动。
              Issue #927：视图自己渲染唯一的头部行（面包屑 / 恢复默认 / 关闭），
              所以弹窗壳不带标题栏；关闭仍统一走 closeSettingsDialog。 -->
-        <div class="h-full min-h-0">
-          <UserSettingsView
-            :key="settingsDialogSession"
-            :initial-tab="settingsDialogTab"
-            @close="closeSettingsDialog"
-          />
-        </div>
-      </ProductDialogShell>
-    </Dialog>
-  </div>
-  <ProfileImportDialog
-    v-if="desktopAccess?.profile?.profileKind === 'registered'"
-    v-model:open="profileImportOpen"
-    :target="desktopAccess.profile"
-    :profiles="desktopProfiles"
-    :initial-source-id="profileImportSource"
-  />
-  <CloudConnectionDialog
-    v-if="isDesktop"
-    v-model:open="cloudConnectionOpen"
-    :profile-name="desktopAccess?.profile?.displayName"
-    :intent="cloudConnectionIntent"
-  />
-  <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
+          <div class="h-full min-h-0">
+            <UserSettingsView
+              :key="settingsDialogSession"
+              :initial-tab="settingsDialogTab"
+              @close="closeSettingsDialog"
+            />
+          </div>
+        </ProductDialogShell>
+      </Dialog>
+    </div>
+    <ProfileImportDialog
+      v-if="desktopAccess?.profile?.profileKind === 'registered'"
+      v-model:open="profileImportOpen"
+      :target="desktopAccess.profile"
+      :profiles="desktopProfiles"
+      :initial-source-id="profileImportSource"
+    />
+    <CloudConnectionDialog
+      v-if="isDesktop"
+      v-model:open="cloudConnectionOpen"
+      :profile-name="desktopAccess?.profile?.displayName"
+      :intent="cloudConnectionIntent"
+    />
+    <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
+  </MotionConfig>
 </template>
 
 <style scoped>

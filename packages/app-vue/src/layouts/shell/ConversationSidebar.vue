@@ -21,6 +21,11 @@ import {
   createConversationSelectionStore,
 } from './conversation-selection';
 import { useI18n } from 'vue-i18n';
+import {
+  AnimatedNumber,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  vAutoAnimate,
+} from '@memoflow/ui-vue-shadcn';
 import { toast } from 'vue-sonner';
 import {
   Archive,
@@ -479,7 +484,12 @@ async function closeSearch() {
       >
         {{ t('shell.conversation.noMatches') }}
       </p>
-      <div v-for="group in filteredGroups" :key="group.labelKey" class="mb-2">
+      <div
+        v-for="group in filteredGroups"
+        :key="group.labelKey"
+        v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+        class="mb-2"
+      >
         <p
           class="px-2 pb-1 pt-2 text-[10px] font-medium tracking-[0.025em] text-[hsl(var(--foreground-subtle))]"
         >
@@ -663,6 +673,7 @@ async function closeSearch() {
 
     <!-- 已归档专属分区：与置顶/会话列表并列，标题行折叠，空归档保留分区与空态文案。 -->
     <section
+      v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
       class="shrink-0 border-t border-[hsl(var(--border-subtle))] px-2 py-1"
       data-testid="conversation-archived-section"
     >
@@ -680,9 +691,9 @@ async function closeSearch() {
           aria-hidden="true"
         />
         <span>{{ t('shell.conversation.archived') }}</span>
-        <span class="ml-auto tabular-nums" data-testid="conversation-archived-count">{{
-          archivedConversations?.length ?? 0
-        }}</span>
+        <span class="ml-auto tabular-nums" data-testid="conversation-archived-count"
+          ><AnimatedNumber :value="archivedConversations?.length ?? 0"
+        /></span>
       </button>
       <div v-if="archivedOpen" id="conversation-archived-list">
         <p
@@ -692,7 +703,12 @@ async function closeSearch() {
         >
           {{ t('shell.conversation.noArchivedConversations') }}
         </p>
-        <ul v-else class="max-h-60 overflow-y-auto" data-testid="conversation-archived-list-items">
+        <ul
+          v-else
+          v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+          class="max-h-60 overflow-y-auto"
+          data-testid="conversation-archived-list-items"
+        >
           <li
             v-for="item in archivedConversations"
             :key="item.id"
