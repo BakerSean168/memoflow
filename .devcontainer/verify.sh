@@ -19,6 +19,10 @@ node --version
 pnpm --version
 gh --version
 
+# Reuse the provisioning preflight so both font fallbacks and dependencies
+# remain part of container acceptance.
+bash .devcontainer/post-create.sh --check
+
 node <<'NODE'
 const net = require('node:net');
 const socket = net.connect({ host: '127.0.0.1', port: 2222 });
