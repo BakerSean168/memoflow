@@ -4,9 +4,13 @@ import path from 'node:path';
 
 const ASSETS_PKG = '@memoflow/assets';
 const ASSETS_DIST = 'dist';
+// electron-builder copies the icon files into `<resources>/assets/...` through
+// extraResources, so packaged runs can read real icon files off disk.
+const PACKAGED_ASSETS_DIR = 'assets';
 
 function getPackagedRoots(): string[] {
   return [
+    path.join(process.resourcesPath, PACKAGED_ASSETS_DIR),
     path.join(process.resourcesPath, 'app.asar', 'node_modules', ASSETS_PKG, ASSETS_DIST),
     path.join(process.resourcesPath, 'app', 'node_modules', ASSETS_PKG, ASSETS_DIST),
     path.join(app.getAppPath(), 'node_modules', ASSETS_PKG, ASSETS_DIST),

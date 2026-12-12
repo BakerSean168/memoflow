@@ -396,6 +396,23 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.match(builder, /"npmRebuild": false/);
   assert.match(builder, /\.\.\/\.\.\/packages\/assets\/dist\/images\/logos\/MemoFlow\.ico/);
   assert.match(builder, /\.\.\/\.\.\/packages\/assets\/dist\/images\/logos\/MemoFlow-512\.png/);
+  // Tray and window icons must ship as real files. @memoflow/assets is bundled
+  // into the Electron main chunk, so its dist/ tree never reaches app.asar and
+  // the packaged runtime silently fell back to an inline SVG tray icon.
+  assert.match(builder, /"from": "\.\.\/\.\.\/packages\/assets\/src\/images\/logos"/);
+  assert.match(builder, /"to": "assets\/images\/logos"/);
+  for (const iconFile of [
+    'MemoFlow.ico',
+    'MemoFlow-Tray-Windows-16.png',
+    'MemoFlow-Tray-Windows-32.png',
+    'MemoFlow-32.png',
+    'MemoFlow-512.png',
+  ]) {
+    assert.ok(
+      builder.includes(`"${iconFile}"`),
+      `packaged tray/window icon resource missing from electron-builder config: ${iconFile}`,
+    );
+  }
   assert.match(builder, /"from": "\.\.\/\.\.\/packages\/database"/);
   assert.match(builder, /"to": "node_modules\/@memoflow\/database"/);
   assert.match(builder, /"from": "\.\.\/\.\.\/node_modules\/dotenv-expand"/);

@@ -139,10 +139,20 @@ export function resolveTrayIcon(): { image: NativeImage | string; guid?: string 
     }
 
     if (existsSync(icoPath)) {
+      // Prefer the real .ico file so Windows renders the shipped artwork
+      // instead of the inline SVG fallback, which reads as a dark square.
       return {
         image: icoPath,
         guid: DESKTOP_TRAY_GUID,
       };
+    }
+
+    // A packaged build without the icon file is a packaging regression, not a
+    // runtime detail: report it even though packaged diagnostics are quiet.
+    if (app.isPackaged) {
+      console.error('[icons] Packaged build is missing the Windows tray icon file', {
+        iconPath: icoPath,
+      });
     }
   }
 
