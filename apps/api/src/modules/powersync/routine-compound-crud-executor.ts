@@ -1,3 +1,4 @@
+import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 
@@ -128,19 +129,24 @@ async function executeOccurrence(
     if (!existing) {
       await delegate.upsert({ where: { idempotencyKey }, create, update: {} });
     } else if (existing.status === 'running' && isTerminalOccurrenceStatus(data.status)) {
-      await delegate.updateMany({
+      const result = await delegate.updateMany({
         where: { identityId, idempotencyKey, status: 'running' },
         data: mutable,
       });
+      assertOccurrenceUpdated(result);
     }
     return;
   }
 
-  // PowerSync uploads only changed columns, so completing or resolving an
-  // occurrence (a status/resolution PATCH) never carries an idempotency key.
-  // Fall back to the key already stored on the row targeted by this operation;
-  // a payload key, when present, must still agree with it.
-  const payloadKey = data.idempotencyKey ?? old.idempotencyKey;
+  // Changed-column PATCHes may target a legacy device-local id. Resolve the
+  // business key from tracked values before falling back to the stored row.
+  const occurrenceKey = data.occurrenceKey ?? old.occurrenceKey;
+  const payloadKey =
+    data.idempotencyKey ??
+    old.idempotencyKey ??
+    (typeof occurrenceKey === 'string' && occurrenceKey.trim().length > 0
+      ? buildIdempotencyKeyString({ identityId, source: 'routine', occurrenceKey })
+      : undefined);
   const idempotencyKey =
     typeof payloadKey === 'string' && payloadKey.trim().length > 0
       ? payloadKey
@@ -161,7 +167,11 @@ async function executeOccurrence(
       'idempotencyKey',
       'createdAt',
     ]);
-    await delegate.updateMany({ where: { id: operation.id, identityId }, data: mutable });
+    const result = await delegate.updateMany({
+      where: { id: operation.id, identityId },
+      data: mutable,
+    });
+    assertOccurrenceUpdated(result);
     return;
   }
 
@@ -184,7 +194,11 @@ async function executeOccurrence(
       'idempotencyKey',
       'createdAt',
     ]);
-    await delegate.updateMany({ where: { id: operation.id, identityId }, data: mutable });
+    const result = await delegate.updateMany({
+      where: { id: operation.id, identityId },
+      data: mutable,
+    });
+    assertOccurrenceUpdated(result);
     return;
   }
 
@@ -202,7 +216,14 @@ async function executeOccurrence(
     'idempotencyKey',
     'createdAt',
   ]);
-  await delegate.updateMany({ where: stableWhere, data: mutable });
+  const result = await delegate.updateMany({ where: stableWhere, data: mutable });
+  assertOccurrenceUpdated(result);
+}
+
+function assertOccurrenceUpdated(result: CountResult): void {
+  if (result.count !== 1) {
+    throw new Error('Routine occurrence is unavailable for this identity');
+  }
 }
 
 function isTerminalOccurrenceStatus(value: unknown): boolean {

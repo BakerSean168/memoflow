@@ -298,7 +298,12 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         return fact;
       }
 
-      const id = `RoutineOccurrence_${randomUUID()}`;
+      const idempotencyKey = buildIdempotencyKeyString({
+        identityId,
+        source: ROUTINE_OCCURRENCE_SOURCE,
+        occurrenceKey,
+      });
+      const id = derivePrefixedId('RoutineOccurrence', [idempotencyKey]);
       const timestamp = encodeIsoInstant(input.becameDueAt);
       await tx.execute(
         `INSERT INTO routine_occurrences (
@@ -317,11 +322,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           occurrenceKey,
           encodeNullableIsoInstant(input.scheduledFor),
           input.sourceRevision == null ? null : String(input.sourceRevision),
-          buildIdempotencyKeyString({
-            identityId,
-            source: ROUTINE_OCCURRENCE_SOURCE,
-            occurrenceKey,
-          }),
+          idempotencyKey,
           'succeeded',
           input.triggerKind,
           timestamp,

@@ -108,6 +108,34 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('uses the same occurrence id across independent offline databases', async () => {
+    const a = createDb();
+    const b = createDb();
+    try {
+      const input = {
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: 'due-1',
+        triggerKind: 'Elapsed' as const,
+        becameDueAt: asInstant(1000),
+      };
+      const first = await new PowerSyncRoutineOccurrenceTruthStore(a).ensureOpenOccurrence(input);
+      const second = await new PowerSyncRoutineOccurrenceTruthStore(b).ensureOpenOccurrence(input);
+      const other = await new PowerSyncRoutineOccurrenceTruthStore(b).ensureOpenOccurrence({
+        ...input,
+        occurrenceKey: 'due-2',
+      });
+      expect(second.id).toBe(first.id);
+      expect(other.id).not.toBe(first.id);
+      expect(first.id).toMatch(
+        /^RoutineOccurrence_[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+
   it('validates local-v2 definition ownership inside the write transaction', async () => {
     const db = createDb();
     try {
