@@ -116,6 +116,76 @@ async function editNumber(name: string, value: string) {
 }
 
 describe('RoutineEditorDialog Product controls', () => {
+  const preservedTriggers: RoutineTriggerDto[] = [
+    {
+      ...wallClock,
+      recurrence: { ...wallClock.recurrence, count: 7, until: 1_900_000_000_000 },
+    },
+    {
+      type: 'Elapsed',
+      timingOwner: 'scheduler',
+      durationMs: 90_123,
+      anchor: 'last-satisfied',
+    },
+    {
+      type: 'ActiveUsage',
+      timingOwner: 'local-runtime',
+      requiredActiveMs: 90_123,
+      anchor: 'last-satisfied',
+      naturalBreakCredit: { idleDurationMs: 150_321, effect: 'satisfy-and-reset' },
+      protocolBreakCredit: { kind: 'Eye', minimumBreakMs: 20_123 },
+    },
+  ];
+
+  it.each(preservedTriggers)(
+    'preserves the complete $type trigger when only renaming',
+    async (trigger) => {
+      const wrapper = await openEditor(trigger);
+      await testId('routine-name-input').setValue('Renamed routine');
+      expect(await submit(wrapper)).toEqual(trigger);
+      expect(wrapper.emitted('save')?.at(-1)?.[0]).toMatchObject({ name: 'Renamed routine' });
+    },
+  );
+
+  it('preserves recurrence limits when changing the local time', async () => {
+    const trigger = preservedTriggers[0]!;
+    const wrapper = await openEditor(trigger);
+    await openChip('routine-local-time-chip');
+    await testId('routine-local-time-hour').setValue('13');
+    await testId('routine-local-time-minute').setValue('23');
+    expect(await submit(wrapper)).toEqual({ ...trigger, localTime: '13:23' });
+  });
+
+  it('changes only the elapsed anchor while preserving fractional minutes', async () => {
+    const trigger = preservedTriggers[1]!;
+    const wrapper = await openEditor(trigger);
+    wrapper
+      .findComponent({ name: 'ElapsedTriggerEditor' })
+      .vm.$emit('update:anchor', 'profile-activation');
+    await flushPromises();
+    expect(await submit(wrapper)).toEqual({
+      ...trigger,
+      anchor: 'profile-activation',
+      timingOwner: 'local-runtime',
+    });
+    await openChip('routine-duration-chip');
+    await editNumber('durationMinutes', '3');
+    expect(await submit(wrapper)).toEqual({
+      ...trigger,
+      anchor: 'profile-activation',
+      timingOwner: 'local-runtime',
+      durationMs: 180_000,
+    });
+  });
+
+  it('preserves protocol credit and fractional idle duration when changing active duration', async () => {
+    const trigger = preservedTriggers[2]!;
+    const wrapper = await openEditor(trigger);
+    await openChip('routine-active-duration-chip');
+    await editNumber('activeMinutes', '4');
+    expect(await submit(wrapper)).toEqual({ ...trigger, requiredActiveMs: 240_000 });
+  });
+
   it('shows required feedback only after blur and keeps a failed save draft editable', async () => {
     const wrapper = await openEditor();
     const name = testId('routine-name-input');
