@@ -13,7 +13,7 @@ const { matrix, requiredSurfaces, validateMatrix, desktopRunner } = await import
 );
 test('UI-9001 has one canonical owner for every master-plan surface', () => {
   validateMatrix(matrix);
-  assert.equal(requiredSurfaces.length, 20);
+  assert.equal(requiredSurfaces.length, 19);
   for (const dimension of ['theme', 'locale', 'width'])
     assert.equal(new Set(matrix.map((entry) => entry[dimension])).size, 2);
   assert.equal(desktopRunner.acceptance, false);
