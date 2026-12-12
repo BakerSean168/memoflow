@@ -85,22 +85,27 @@ node -e "console.log('see docs/internals/governance/dual-registry.md')"
 
 E3b tax cut may merge many `*-dual.surface.spec.ts` in one directory into `dual-registry.surface.spec.ts` (table/describe suite). Locks must be preserved.
 
-## Repository-native Engineering Governance input
+## Engineering Governance input
 
-Engineering rules use `tools/governance/engineering-rules.json` and the semantic pin in
-`tools/governance/pinned-engineering-rules.json`. The native adapter needs no Product UUIDs,
-contracts, database, exporter or published Product snapshot. DDD-003 has explicit partial,
-read-only package-boundary coverage; DDD-001/002/004/005 remain visible and non-enforcing.
-`autofix-proposal` emits review-required guidance without applying changes.
+Each constraint is executed directly by one audit in `tools/governance/*.mjs`. There is no
+rule metadata registry, semantic pin or adapter layer: the audits are the only executable
+input, the root gate (`pnpm nx run memoflow:governance-check`) runs each of them exactly
+once, and the human-readable rules stay in `docs/internals/standards/**`. The
+Package-Internal Boundary audit above is the executable form of the layer-isolation
+constraint (ADR-002 / ADR-113).
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode report
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode autofix-proposal
+node tools/governance/package-internal-boundary-audit.mjs
+node tools/governance/vnext-retirement-audit.mjs
+pnpm nx run memoflow:governance-check
 ```
 
-ADR-113 is accepted and Product Governance Runtime is retired. The active rule runner operates only on real repository owners; there is no Product Governance package exclusion or compatibility input. The dependency audit traverses static module imports/re-exports with the TypeScript AST; subject-scanner violation strings are not input dependencies. The adapter closure itself uses Node built-ins only. TypeScript is tooling for the audit, not a runtime input dependency.
+ADR-113 is accepted and Product Governance Runtime is retired. Retired Product Governance paths are protected by the repository retirement manifest rather than by keeping legacy bundle/runtime artifacts physically present.
 
-Retired Product Governance paths are protected by the repository retirement manifest rather than by keeping legacy bundle/runtime artifacts physically present.
+The tool self-tests are a separate target so that a governance gate run never hides a
+failing tool suite behind an audit exit code:
+
+```bash
+pnpm nx run memoflow:governance-test
+```
+

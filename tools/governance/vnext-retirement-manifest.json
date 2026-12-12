@@ -131,9 +131,7 @@
         "tools/governance/published/governance-rule-bundle.v1.json"
       ],
       "requiredPaths": [
-        "tools/governance/engineering-rules.json",
-        "tools/governance/pinned-engineering-rules.json",
-        "tools/governance/engineering-rule-adapter.mjs",
+        "tools/governance/package-internal-boundary-audit.mjs",
         "docs/internals/governance/README.md",
         "docs/internals/standards/README.md",
         "docs/internals/decisions/ADR-113-retire-product-governance-runtime-keep-engineering-governance.md"

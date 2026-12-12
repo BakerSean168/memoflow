@@ -1,6 +1,6 @@
 ---
 tags: [standard, infrastructure, repository]
-updated: 2026-10-03T10:30:00+09:00
+updated: 2026-12-12T00:00:00+08:00
 ---
 
 # 仓储层开发规范
@@ -15,9 +15,7 @@ updated: 2026-10-03T10:30:00+09:00
 ## Engineering Governance input
 
 ```bash
-node tools/governance/engineering-rule-source-audit.mjs --check
-node tools/governance/engineering-input-dependency-audit.mjs
-node tools/governance/engineering-rule-adapter.mjs --source tools/governance/engineering-rules.json --mode check
+node tools/governance/package-internal-boundary-audit.mjs
 pnpm nx run memoflow:governance-check
 ```
 
