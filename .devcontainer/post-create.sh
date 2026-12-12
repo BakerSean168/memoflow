@@ -32,6 +32,23 @@ install_system_dependencies() {
   # python3 pulls in the standard library (including shlex), unlike python3-minimal.
   # better-sqlite3 also needs make and g++ for its node-gyp source build.
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${FONT_PACKAGES[@]}" python3 make g++
+  # Align the base image with the CI runner's CJK fallback order. Weak aliases
+  # preserve language matching (zh-cn still prefers Noto) and Latin faces.
+  sudo tee /etc/fonts/conf.d/60-memoflow-inter-fallback.conf > /dev/null <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <alias binding="weak">
+    <family>Inter</family>
+    <prefer>
+      <family>Arial</family>
+      <family>Liberation Sans</family>
+      <family>WenQuanYi Zen Hei</family>
+      <family>Noto Sans CJK SC</family>
+    </prefer>
+  </alias>
+</fontconfig>
+EOF
   fc-cache -f
 }
 
