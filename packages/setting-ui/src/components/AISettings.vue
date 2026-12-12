@@ -36,6 +36,7 @@ import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
+import ProviderSettingsSection from './ProviderSettingsSection.vue';
 
 const page = defineModel<AISettingsPage>('page', { default: 'overview' });
 const activityTab = defineModel<AIActivityTab>('activityTab', { default: 'mcp' });
@@ -647,6 +648,7 @@ onBeforeUnmount(() => {
           :title="t('aiAssistant.local.checking')"
           test-id="ai-provider-loading"
         />
+        <ProviderSettingsSection />
         <NewSessionDefaultSettings
           :instances="instances"
           :bindings="snapshot?.bindings ?? []"
