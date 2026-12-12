@@ -1,4 +1,4 @@
-import type { CrudTransaction } from '@powersync/common';
+import type { AbstractPowerSyncDatabase, CrudTransaction } from '@powersync/common';
 import { isRecord } from '@memoflow/utils/shared';
 
 /**
@@ -63,4 +63,77 @@ export function serializeCrudTransaction(transaction: CrudTransaction): Serializ
     assertSerializedCrudOperation(value);
     return value;
   });
+}
+
+/**
+ * Ops per uplink request. The API accepts a `transactions` array and applies
+ * every op inside one Prisma transaction, so grouping is a client-side choice:
+ * at ~1-3KB/op a 50-op batch is roughly 50-150KB, far inside the API's body
+ * parser, while a 100-row backlog drains in two round trips instead of one per
+ * local SQLite transaction.
+ */
+export const UPLOAD_BATCH_MAX_OPS = 50;
+
+/**
+ * Byte budget per uplink request. Ops are not uniformly small — notification
+ * content and JSON payload columns can be tens of KB each — so the op cap alone
+ * cannot bound the body. Staying under the API's parser limit matters more than
+ * batching here: an oversized request fails with 413 on every retry and would
+ * block the queue behind rows that used to upload one transaction at a time.
+ */
+export const UPLOAD_BATCH_MAX_BYTES = 512 * 1024;
+
+export interface CrudUploadTransaction {
+  /** The SDK transaction, used as the acknowledgement boundary. */
+  readonly transaction: CrudTransaction;
+  readonly ops: SerializedCrudOperation[];
+}
+
+export interface CrudUploadBatch {
+  /** Whole local transactions in queue order; each keeps its own ops grouping. */
+  readonly transactions: CrudUploadTransaction[];
+  /** Every op of the batch flattened in upload order, for conflict resolution. */
+  readonly ops: SerializedCrudOperation[];
+  /**
+   * The newest transaction of the batch. `complete()` acknowledges it and every
+   * earlier transaction emitted with it, so it is the only acknowledgement the
+   * upload needs after a successful request.
+   */
+  readonly last: CrudTransaction;
+}
+
+/**
+ * Collects queued local transactions into a single upload batch.
+ *
+ * Uses `getCrudTransactions()`, not `getCrudBatch(limit)`: the latter may split
+ * one local transaction across two batches, which would break ADR-125's
+ * "one upload, one Prisma transaction, no half write" contract when the second
+ * batch fails. The iterator always yields whole transactions and its
+ * `complete()` acknowledges all of them at once.
+ *
+ * The first transaction is always taken, even when it alone exceeds either
+ * budget: that is exactly what the per-transaction upload did, so an oversized
+ * row keeps its existing behaviour instead of becoming unuploadable.
+ */
+export async function collectCrudUploadBatch(
+  database: Pick<AbstractPowerSyncDatabase, 'getCrudTransactions'>,
+  maxOps: number = UPLOAD_BATCH_MAX_OPS,
+  maxBytes: number = UPLOAD_BATCH_MAX_BYTES,
+): Promise<CrudUploadBatch | null> {
+  const transactions: CrudUploadTransaction[] = [];
+  const ops: SerializedCrudOperation[] = [];
+  let bytes = 0;
+  for await (const transaction of database.getCrudTransactions()) {
+    const transactionOps = serializeCrudTransaction(transaction);
+    if (transactionOps.length === 0) continue;
+    const transactionBytes = Buffer.byteLength(JSON.stringify(transactionOps), 'utf8');
+    if (transactions.length > 0 && bytes + transactionBytes > maxBytes) break;
+    transactions.push({ transaction, ops: transactionOps });
+    ops.push(...transactionOps);
+    bytes += transactionBytes;
+    if (ops.length >= maxOps) break;
+  }
+  const last = transactions[transactions.length - 1];
+  if (!last) return null;
+  return { transactions, ops, last: last.transaction };
 }

@@ -1242,6 +1242,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/database/__tests__/powersync-uplink-batch.spec.ts",
+      "primarySuite": "boundary-main",
+      "collectors": [
+        "apps/desktop/vitest.main.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/database/legacy-local-account-migration.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -13637,7 +13645,7 @@
       "type": "primary",
       "suite": "boundary-main",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 22
     },
     {
       "id": "apps/desktop/playwright.config.ts",
@@ -15141,7 +15149,7 @@
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
-    "boundary-main": 21,
+    "boundary-main": 22,
     "e2e": 46,
     "perf": 2,
     "governance": 94
