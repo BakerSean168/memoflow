@@ -17,7 +17,7 @@ Provisioning costs time and disk on the first creation: the Ubuntu 24.04 image, 
 
 ### Visual regression fonts
 
-Both profiles install the same Ubuntu Noble font revisions CI provisions for the tracked PNG baselines: `fonts-noto-cjk=1:20230817+repack1-3`, `fonts-wqy-zenhei=0.9.45-8`, plus `fontconfig` and `fonts-liberation`. The base image is `mcr.microsoft.com/devcontainers/base:ubuntu-24.04` so the installed package revisions match the CI runner instead of drifting with the Debian archive. `post-create.sh` installs an idempotent fontconfig alias to align English CJK fallback with CI (`Inter:lang=en:charset=4e00` → `WenQuanYi Zen Hei`) while preserving Latin matching and Chinese language preferences. `post-create.sh` fails closed when `fc-match 'Inter:lang=zh-cn'` does not resolve to `Noto Sans CJK SC`. Visual baselines are still captured and compared on CI, which remains their authority.
+Both profiles install the same Ubuntu Noble font revisions CI provisions for the tracked PNG baselines: `fonts-noto-cjk=1:20230817+repack1-3`, `fonts-wqy-zenhei=0.9.45-8`, plus `fontconfig` and `fonts-liberation`. The base image is `mcr.microsoft.com/devcontainers/base:ubuntu-24.04` so the installed package revisions match the CI runner instead of drifting with the Debian archive. `post-create.sh` installs an idempotent fontconfig match rule to align English CJK fallback with CI (`Inter:lang=en:charset=4e00` → `WenQuanYi Zen Hei`) while preserving Latin matching and Chinese language preferences. `post-create.sh` fails closed when `fc-match 'Inter:lang=zh-cn'` does not resolve to `Noto Sans CJK SC`. Visual baselines are still captured and compared on CI, which remains their authority.
 
 ## Creating workers
 
