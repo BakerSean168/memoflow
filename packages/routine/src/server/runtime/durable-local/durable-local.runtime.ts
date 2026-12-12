@@ -148,7 +148,15 @@ function openOccurrence(
   registration: DurableLocalRoutineRegistration,
 ): DurableLocalOccurrenceSnapshot | null {
   return (
-    registration.occurrences.find((occurrence) => occurrence.resolutionState === 'Open') ?? null
+    registration.occurrences.find(
+      (occurrence) =>
+        occurrence.resolutionState === 'Open' &&
+        occurrence.triggerKind === registration.trigger.type &&
+        (registration.trigger.type !== 'Elapsed' ||
+          occurrence.occurrenceKey.startsWith(
+            `routine:${registration.routineId}:elapsed:revision-${encodeURIComponent(registration.scheduleRevision)}:`,
+          )),
+    ) ?? null
   );
 }
 
@@ -235,7 +243,18 @@ export function createDurableLocalRoutineRuntime(
     const snoozeUntil = override?.snoozeUntil ?? null;
     if (snoozeUntil == null) return null;
     const snoozeAt = Number(snoozeUntil);
-    if (at < snoozeAt) return null;
+    if (at < snoozeAt || snoozeAt <= occurrence.becameDueAt) return null;
+    // Overrides are routine-scoped. The latest fact before the snooze deadline
+    // owns it, including terminal facts so completion cannot transfer a snooze.
+    if (
+      registration.occurrences.some(
+        (other) =>
+          other.occurrenceKey !== occurrence.occurrenceKey &&
+          other.becameDueAt >= occurrence.becameDueAt &&
+          other.becameDueAt < snoozeAt,
+      )
+    )
+      return null;
     return {
       identityId: registration.identityId,
       routineId: registration.routineId,
@@ -394,14 +413,25 @@ export function createDurableLocalRoutineRuntime(
         continue;
       }
       const open = openOccurrence(registration);
-      const candidate = open
-        ? openDue(registration, open, at)
-        : (elapsedDue(registration, at) ?? latestWallClockDue(registration, at));
-      if (candidate == null) continue;
-      const key = presentationKey(candidate);
-      if (emittedPresentationKeys.has(key)) continue;
-      emittedPresentationKeys.add(key);
-      due.push(candidate);
+      const candidates =
+        registration.trigger.type === 'WallClock'
+          ? [
+              latestWallClockDue(registration, at),
+              ...registration.occurrences
+                .filter(
+                  (occurrence) =>
+                    occurrence.triggerKind === 'WallClock' && occurrence.resolutionState === 'Open',
+                )
+                .map((occurrence) => snoozeDue(registration, occurrence, at)),
+            ]
+          : [open ? openDue(registration, open, at) : elapsedDue(registration, at)];
+      for (const candidate of candidates) {
+        if (candidate == null) continue;
+        const key = presentationKey(candidate);
+        if (emittedPresentationKeys.has(key)) continue;
+        emittedPresentationKeys.add(key);
+        due.push(candidate);
+      }
     }
     return due;
   };

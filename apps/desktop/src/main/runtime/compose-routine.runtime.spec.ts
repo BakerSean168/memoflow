@@ -37,6 +37,79 @@ import {
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
 
+it.each(['Open', 'Satisfied'] as const)(
+  'keeps WallClock cycles independent of an old %s occurrence and snooze',
+  async (resolutionState) => {
+    const monday = Date.parse('2026-09-21T09:00:00Z');
+    const tuesday = monday + 86_400_000;
+    const due: DurableLocalOccurrenceDue[] = [];
+    const occurrences: DurableLocalOccurrenceSnapshot[] = [
+      {
+        occurrenceKey: `routine:routine-1:oc:${monday}`,
+        triggerKind: 'WallClock',
+        sourceRevision: '1',
+        resolutionState,
+        resolvedAt: resolutionState === 'Satisfied' ? monday + 900_000 : null,
+        becameDueAt: monday,
+      },
+    ];
+    const registration: DurableLocalRoutineRegistration = {
+      identityId: 'identity-1',
+      routineId: 'routine-1',
+      routineName: 'Daily',
+      routineDescription: null,
+      trigger: createWallClockTrigger({
+        localTime: '09:00',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+      }),
+      scheduleRevision: 'daily',
+      sourceRevision: '1',
+      activatedAt: monday - 1,
+      occurrences,
+      gates: {
+        routineEnabled: true,
+        temporaryOverride: {
+          snoozeUntil: asInstant(monday + 600_000),
+          expiresAt: asInstant(monday + 600_000),
+          suppressUntil: null,
+          overrideIntervalMs: null,
+          reason: 'test',
+          source: 'user',
+        },
+      },
+    };
+    const runtime = createDurableLocalRoutineRuntime({
+      now: () => tuesday,
+      loadRegistrations: async () => [registration],
+      onOccurrenceDue: (event) => {
+        due.push(event);
+        if (!occurrences.some((fact) => fact.occurrenceKey === event.occurrenceKey)) {
+          occurrences.unshift({
+            occurrenceKey: event.occurrenceKey,
+            triggerKind: 'WallClock',
+            sourceRevision: '1',
+            resolutionState: 'Open',
+            resolvedAt: null,
+            becameDueAt: event.dueAt,
+          });
+        }
+      },
+    });
+    await runtime.advance(tuesday);
+    await runtime.advance(tuesday + 30_000);
+    expect(
+      due.filter((event) => event.occurrenceKey === `routine:routine-1:oc:${tuesday}`),
+    ).toEqual([expect.objectContaining({ dueAt: tuesday })]);
+    expect(
+      due.filter((event) => event.notificationOccurrenceKey?.includes(`${tuesday}:snooze`)),
+    ).toEqual([]);
+    expect(
+      due.filter((event) => event.occurrenceKey === occurrences[1]?.occurrenceKey),
+    ).toHaveLength(resolutionState === 'Open' ? 1 : 0);
+  },
+);
+
 it('drives an independent Owner on the same durable Routine sweep and deadline timer', async () => {
   vi.useFakeTimers();
   const base = Date.parse('2030-01-01T00:00:00Z');

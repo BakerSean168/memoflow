@@ -164,7 +164,7 @@ describe('RoutineConfigurationQueryService', () => {
         timeZone: 'UTC',
         recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
       }),
-      now,
+      now: new Date('2026-09-21T00:00:00Z'),
     });
     const query = createRoutineConfigurationQueryService({
       routineProfileStore: {
@@ -196,6 +196,52 @@ describe('RoutineConfigurationQueryService', () => {
       }),
     ]);
   });
+
+  it.each(['Satisfied', 'Skipped'] as const)(
+    'excludes %s WallClock facts and pre-activation history without includeElapsed',
+    async (resolutionState) => {
+      const routine = RoutineDefinition.create({
+        id: 'resolved',
+        identityId: 'identity-1',
+        name: 'Daily',
+        trigger: createWallClockTrigger({
+          localTime: '09:00',
+          timeZone: 'UTC',
+          recurrence: { startDate: '2026-09-20', frequency: 'daily', interval: 1 },
+        }),
+        now: new Date('2026-09-21T00:00:00Z'),
+      });
+      const query = createRoutineConfigurationQueryService({
+        routineProfileStore: {
+          listDefinitions: vi.fn().mockResolvedValue([routine]),
+          listMembershipsForRoutines: vi.fn().mockResolvedValue([]),
+          findProfilesByIds: vi.fn().mockResolvedValue([]),
+        } as unknown as RoutineProfileStore,
+        runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
+        temporaryOverrideStore: {
+          findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+        } as unknown as RoutineTemporaryOverrideStore,
+        occurrenceTruthStore: {
+          listOccurrences: vi.fn().mockResolvedValue([
+            {
+              routineId: 'resolved',
+              occurrenceKey: `routine:resolved:oc:${Date.parse('2026-09-21T09:00:00Z')}`,
+              resolutionState,
+            },
+          ]),
+        } as unknown as import('../../domain/ports').RoutineOccurrenceTruthStore,
+        now: () => Date.parse('2026-09-21T10:00:00Z'),
+      });
+      const result = await query.getUpcomingOccurrences('identity-1', {
+        start: Date.parse('2026-09-20T00:00:00Z'),
+        end: Date.parse('2026-09-22T23:59:59Z'),
+        limit: 10,
+      });
+      expect(result.occurrences).toEqual([
+        expect.objectContaining({ occurrenceAt: Date.parse('2026-09-22T09:00:00Z') }),
+      ]);
+    },
+  );
 
   it('previews the exact occurrence key and runAt the durable trigger will use', async () => {
     const now = new Date('2026-09-21T00:00:00.000Z');
