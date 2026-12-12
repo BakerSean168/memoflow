@@ -52,6 +52,9 @@ expect_status() {
 }
 
 expect_status 0
+export TEST_EN_FAMILY='文泉驿正黑'
+expect_status 0
+unset TEST_EN_FAMILY
 rmdir "$fixture/node_modules"
 expect_status 1
 mkdir "$fixture/node_modules"

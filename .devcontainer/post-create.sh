@@ -32,21 +32,23 @@ install_system_dependencies() {
   # python3 pulls in the standard library (including shlex), unlike python3-minimal.
   # better-sqlite3 also needs make and g++ for its node-gyp source build.
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${FONT_PACKAGES[@]}" python3 make g++
-  # Align the base image with the CI runner's CJK fallback order. Weak aliases
-  # preserve language matching (zh-cn still prefers Noto) and Latin faces.
+  # Align English fallback with CI despite the image's later Noto/nonlatin rules.
+  # Check the first language: fontconfig may append a weak locale-derived en
+  # even to zh-cn requests. Chinese requests must keep their Noto preference.
   sudo tee /etc/fonts/conf.d/60-memoflow-inter-fallback.conf > /dev/null <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
-  <alias binding="weak">
-    <family>Inter</family>
-    <prefer>
-      <family>Arial</family>
-      <family>Liberation Sans</family>
-      <family>WenQuanYi Zen Hei</family>
-      <family>Noto Sans CJK SC</family>
-    </prefer>
-  </alias>
+  <match target="pattern">
+    <test name="family"><string>Inter</string></test>
+    <test name="lang" qual="first" compare="contains"><string>en</string></test>
+    <edit name="family" mode="prepend" binding="strong">
+      <string>Arial</string>
+      <string>Liberation Sans</string>
+      <string>WenQuanYi Zen Hei</string>
+      <string>Noto Sans CJK SC</string>
+    </edit>
+  </match>
 </fontconfig>
 EOF
   fc-cache -f
@@ -66,7 +68,7 @@ verify_fonts() {
   local cjk_family
   cjk_family=$(fc-match -f '%{family[0]}' 'Inter:lang=en:charset=4e00')
   echo "Font preflight: Inter:lang=en:charset=4e00 -> $cjk_family"
-  if [[ "$cjk_family" != 'WenQuanYi Zen Hei' ]]; then
+  if [[ "$cjk_family" != 'WenQuanYi Zen Hei' && "$cjk_family" != '文泉驿正黑' ]]; then
     echo 'Visual baselines require the WenQuanYi Zen Hei fallback for CJK glyphs in English text.' >&2
     exit 1
   fi
