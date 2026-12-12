@@ -17,7 +17,6 @@ import {
   type AIChatPermissionMode,
   type AgentInstance,
   type AgentInstanceModelBinding,
-  type AIProviderConfigClientDTO,
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { settingUiHost } from '../setting-ui-host';
@@ -35,7 +34,6 @@ const { SettingsSection, SettingsPropertyRow } = settingUiHost.components;
 const props = defineProps<{
   instances: AgentInstance[];
   bindings: AgentInstanceModelBinding[];
-  providers: AIProviderConfigClientDTO[];
 }>();
 
 const { t } = useI18n();

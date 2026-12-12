@@ -649,11 +649,7 @@ onBeforeUnmount(() => {
           test-id="ai-provider-loading"
         />
         <ProviderSettingsSection />
-        <NewSessionDefaultSettings
-          :instances="instances"
-          :bindings="snapshot?.bindings ?? []"
-          :providers="ai.providers.value"
-        />
+        <NewSessionDefaultSettings :instances="instances" :bindings="snapshot?.bindings ?? []" />
         <SettingsSection
           v-if="local"
           :title="t('setting.ai.moreSectionTitle')"

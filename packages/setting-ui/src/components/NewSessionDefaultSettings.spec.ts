@@ -7,7 +7,6 @@ import {
   LocalAgentStatusSchema,
   type AgentInstance,
   type AgentInstanceModelBinding,
-  type AIProviderConfigClientDTO,
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { AI_CLIENT_KEY, AI_LOCAL_AGENT_KEY } from '@setting-ui-test-host/di/keys';
@@ -68,7 +67,6 @@ function setup(
     props: {
       instances: options.instances ?? [instance('claude')],
       bindings: options.bindings ?? [],
-      providers: [{ id: 'provider-1', name: 'AnyRouter' } as unknown as AIProviderConfigClientDTO],
     },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages })],

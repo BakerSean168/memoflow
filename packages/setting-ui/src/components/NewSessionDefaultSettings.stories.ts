@@ -1,32 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount } from 'vue';
 import { userEvent, within } from 'storybook/test';
-import type {
-  AgentInstance,
-  AgentInstanceModelBinding,
-  AIProviderConfigClientDTO,
-} from '@memoflow/ai-contracts';
+import type { AgentInstance, AgentInstanceModelBinding } from '@memoflow/ai-contracts';
 import { settingUiHost } from '../setting-ui-host';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
 
 const now = Date.now();
-
-const provider = {
-  id: 'provider-demo-1',
-  identityId: 'identity-demo',
-  name: 'Anthropic',
-  providerDefinitionId: 'anthropic',
-  baseUrl: 'https://api.example.test',
-  credentialRef: 'credential-demo',
-  defaultModel: 'claude-sonnet-4.5',
-  isActive: true,
-  isDefault: true,
-  priority: 0,
-  version: 1,
-  createdAt: now,
-  updatedAt: now,
-  deletedAt: null,
-} as AIProviderConfigClientDTO;
 
 const instance: AgentInstance = {
   instanceId: 'codex-main',
@@ -59,11 +38,9 @@ const selection = {
  * supplies the two memory reads it needs and restores the facade on unmount.
  */
 function usePreviewAiFacade(options: { selection?: typeof selection; savedDefault?: boolean }) {
-  const providers = ref<AIProviderConfigClientDTO[]>([provider]);
   const original = settingUiHost.useAiFacade;
   settingUiHost.useAiFacade = (() => ({
-    providers,
-    loadProviders: async () => providers.value,
+    loadProviders: async () => [],
     invalidateConfiguration: () => undefined,
     composerDefaults: {
       readNewSessionDefault: () => ({
@@ -93,11 +70,10 @@ function renderSettings(
       return {
         instances: options.instances ?? [instance],
         bindings: options.selection ? [binding] : [],
-        providers: [provider],
       };
     },
     template:
-      '<div style="max-width: 760px"><NewSessionDefaultSettings :instances="instances" :bindings="bindings" :providers="providers" /></div>',
+      '<div style="max-width: 760px"><NewSessionDefaultSettings :instances="instances" :bindings="bindings" /></div>',
   };
 }
 
@@ -109,7 +85,6 @@ const meta = {
   args: {
     instances: [instance],
     bindings: [binding],
-    providers: [provider],
   },
 } satisfies Meta<typeof NewSessionDefaultSettings>;
 
