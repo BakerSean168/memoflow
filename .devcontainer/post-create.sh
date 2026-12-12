@@ -31,6 +31,9 @@ install_fonts() {
   sudo env DEBIAN_FRONTEND=noninteractive apt-get update
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${FONT_PACKAGES[@]}"
   fc-cache -f
+}
+
+verify_fonts() {
   # CI preflight: Inter has no local face, so Chinese text has to fall back to
   # Noto Sans CJK SC. Any other fallback invalidates visual comparisons.
   local zh_family
@@ -57,26 +60,23 @@ install_dependencies() {
   pnpm install --frozen-lockfile --fetch-retries 5 --fetch-timeout 120000
 }
 
-report_state() {
-  if command -v fc-match >/dev/null 2>&1; then
-    echo "Font preflight: Inter:lang=zh-cn -> $(fc-match -f '%{family}' 'Inter:lang=zh-cn')"
-  else
-    echo 'Fonts: fontconfig is not installed'
+verify_state() {
+  verify_fonts
+  if [[ ! -d node_modules ]]; then
+    echo 'Dependencies: node_modules is missing' >&2
+    exit 1
   fi
-  if [[ -d node_modules ]]; then
-    echo 'Dependencies: node_modules is present'
-  else
-    echo 'Dependencies: node_modules is missing'
-  fi
+  echo 'Dependencies: node_modules is present'
 }
 
 case "${1:-}" in
   --check)
-    # Verify only: install nothing, just report the current state.
-    report_state
+    # Verify only: install nothing and fail when provisioning is incomplete.
+    verify_state
     ;;
   ""|--install)
     install_fonts
+    verify_fonts
     install_dependencies
     ;;
   *)

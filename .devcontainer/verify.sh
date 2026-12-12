@@ -19,11 +19,9 @@ node --version
 pnpm --version
 gh --version
 
-# The provisioned font stack must resolve the same CJK fallback CI uses for the
-# tracked visual baselines.
-font_family=$(fc-match -f '%{family}' 'Inter:lang=zh-cn')
-echo "Font preflight: Inter:lang=zh-cn -> $font_family"
-test "$font_family" = 'Noto Sans CJK SC'
+# Reuse the provisioning preflight so both font fallbacks and dependencies
+# remain part of container acceptance.
+bash .devcontainer/post-create.sh --check
 
 node <<'NODE'
 const net = require('node:net');
