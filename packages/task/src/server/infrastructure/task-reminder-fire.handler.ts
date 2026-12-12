@@ -79,6 +79,7 @@ export interface CreateTaskReminderScheduledHandlerRegistrationDeps {
   readonly taskOccurrenceRepository: Pick<ITaskOccurrenceRepository, 'findByIdForIdentity'>;
   readonly taskPlanRepository: Pick<ITaskPlanRepository, 'findByIdForIdentity'>;
   readonly notificationRequestedWriter: NotificationRequestedWriterPort;
+  readonly deliveryChannel?: NotificationChannelType;
   readonly runCloudReminder?: <T>(
     identityId: string,
     run: (options?: { txClient: unknown }) => Promise<T>,
@@ -309,6 +310,7 @@ export function createTaskReminderScheduledHandlerRegistration(
             schedulingKey,
             String(occurrence.id),
             payload,
+            deps.deliveryChannel,
           );
           const receipt = options
             ? await deps.notificationRequestedWriter.enqueueNotificationRequested(request, options)

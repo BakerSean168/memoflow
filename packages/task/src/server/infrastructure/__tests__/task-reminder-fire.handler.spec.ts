@@ -1,3 +1,4 @@
+import { NotificationChannelType } from '@memoflow/notification-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   ScheduledHandlerResult,
@@ -111,6 +112,19 @@ function createDeps(
 }
 
 describe('createTaskReminderScheduledHandlerRegistration', () => {
+  it('requests InApp and Desktop when the desktop delivery channel is injected', async () => {
+    const writer = createWriter();
+    const registration = createTaskReminderScheduledHandlerRegistration({
+      ...createDeps(writer, createInstance(), createPlan()),
+      deliveryChannel: NotificationChannelType.Desktop,
+    });
+
+    expect((await registration.handler.execute(createContext())).status).toBe('succeeded');
+    expect(
+      writer.enqueueNotificationRequested.mock.calls[0]![0].envelope.suggestedChannels,
+    ).toEqual(['InApp', 'Desktop']);
+  });
+
   it('exposes the canonical handler key and payload version', () => {
     const registration = createTaskReminderScheduledHandlerRegistration(
       createDeps(createWriter(), createInstance(), createPlan()),

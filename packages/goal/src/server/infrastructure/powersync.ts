@@ -24,7 +24,10 @@ import {
   createGoalReminderFireHandler,
   type GoalReminderFirePayload,
 } from './goal-reminder-fire.handler';
-import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type {
+  NotificationChannelType,
+  NotificationRequestedWriterPort,
+} from '@memoflow/notification-contracts';
 import type { ScheduledHandlerRegistration } from '@memoflow/schedule-contracts';
 import type { GoalScheduleProjectionSource } from '../../schedule-projection';
 import { createGoalTaskProgressHandler } from '../application/event-handlers';
@@ -139,10 +142,12 @@ export function createGoalTaskProgressPowerSyncHandler(db: IElectronDatabase) {
 export function createGoalPowerSyncReminderFireHandler(
   db: IElectronDatabase,
   requestedWriter: NotificationRequestedWriterPort,
+  deliveryChannel?: NotificationChannelType,
 ): ScheduledHandlerRegistration<GoalReminderFirePayload> {
   return createGoalReminderFireHandler({
     goalRepository: createGoalPowerSyncRepositories(db).goalRepository,
     requestedWriter,
+    deliveryChannel,
   });
 }
 
