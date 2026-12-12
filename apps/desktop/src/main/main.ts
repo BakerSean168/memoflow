@@ -1,5 +1,5 @@
-import { NotificationChannelType } from '@memoflow/notification-contracts';
 import './runtime-init';
+import { NotificationChannelType } from '@memoflow/notification-contracts';
 import { DesktopProfileImportService } from './profile/desktop-profile-import-service';
 import { registerProfileImportIpc } from './profile/profile-import-ipc';
 /**
