@@ -19,6 +19,12 @@ node --version
 pnpm --version
 gh --version
 
+# The provisioned font stack must resolve the same CJK fallback CI uses for the
+# tracked visual baselines.
+font_family=$(fc-match -f '%{family}' 'Inter:lang=zh-cn')
+echo "Font preflight: Inter:lang=zh-cn -> $font_family"
+test "$font_family" = 'Noto Sans CJK SC'
+
 node <<'NODE'
 const net = require('node:net');
 const socket = net.connect({ host: '127.0.0.1', port: 2222 });
