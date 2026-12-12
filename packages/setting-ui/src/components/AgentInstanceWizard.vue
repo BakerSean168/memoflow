@@ -33,7 +33,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   close: [];
-  saveLocal: [input: LocalAgentConnectionInput];
+  /** `credential` is write-only: the host vaults it and returns only a handle. */
+  saveLocal: [input: LocalAgentConnectionInput, credential?: string];
 }>();
 const { t } = useI18n();
 const uid = `agent-add-${useId()}`;
@@ -45,6 +46,9 @@ const slug = ref('codex');
 const accent = ref('#6469da');
 const executablePath = ref('');
 const homePath = ref('');
+const acpArgs = ref('');
+const acpCredentialEnv = ref('');
+const acpCredential = ref('');
 const steps = ['agent', 'identity', 'config'] as const;
 const palette = ['#6469da', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'];
 const agents = computed(() =>
@@ -58,6 +62,9 @@ const agents = computed(() =>
         { id: 'gemini' as const, name: 'Gemini CLI' },
         { id: 'opencode' as const, name: 'OpenCode' },
         { id: 'goose' as const, name: 'Goose' },
+        // T3 `acpRegistry`: a user-added Agent is one driver kind whose command,
+        // ACP entry arguments and credential variable are configured per instance.
+        { id: 'custom-acp' as const, name: t('setting.agentInstances.customAcp') },
       ]
     : [],
 );
@@ -69,6 +76,7 @@ const validIdentity = computed(
     AgentInstanceSlugSchema.safeParse(slug.value).success &&
     !props.existingSlugs.includes(slug.value.trim()),
 );
+const isCustomAcp = computed(() => driver.value === 'custom-acp');
 const nativeInput = computed(() =>
   LocalAgentConnectionInputSchema.safeParse({
     driver: driver.value,
@@ -79,6 +87,21 @@ const nativeInput = computed(() =>
     homePath: homePath.value.trim() || undefined,
     enabled: true,
     writeScopes: ['goals:write', 'tasks:write'],
+    ...(isCustomAcp.value
+      ? {
+          acpLaunch: {
+            args: acpArgs.value
+              .split(/\s+/u)
+              .map((value) => value.trim())
+              .filter(Boolean),
+            // The handle is minted by the host from the write-only value; the
+            // wizard never invents one. The form's job is to declare the name.
+            ...(acpCredentialEnv.value.trim()
+              ? { credentialEnvName: acpCredentialEnv.value.trim() }
+              : {}),
+          },
+        }
+      : {}),
   }),
 );
 function defaultSlug(id: AgentDriverKind) {
@@ -93,6 +116,9 @@ function choose(id: AgentDriverKind) {
   slug.value = defaultSlug(id);
   executablePath.value = LOCAL_AGENT_DEFAULT_EXECUTABLES[id];
   homePath.value = '';
+  acpArgs.value = '';
+  acpCredentialEnv.value = '';
+  acpCredential.value = '';
   attempted.value = false;
 }
 function navigate(index: number) {
@@ -107,7 +133,12 @@ function navigate(index: number) {
 function finish() {
   attempted.value = true;
   if (props.busy || !validIdentity.value) return;
-  if (nativeInput.value.success) emit('saveLocal', nativeInput.value.data);
+  if (!nativeInput.value.success) return;
+  emit(
+    'saveLocal',
+    nativeInput.value.data,
+    isCustomAcp.value && acpCredential.value ? acpCredential.value : undefined,
+  );
 }
 watch(
   () => props.open,
@@ -324,6 +355,45 @@ watch(
                 :disabled="busy"
             /></SettingsPropertyRow>
             <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
+            <template v-if="isCustomAcp">
+              <SettingsPropertyRow
+                :label="t('setting.agentInstances.acpArgs')"
+                :description="t('setting.agentInstances.acpArgsHint')"
+                :html-for="`${uid}-acp-args`"
+                ><Input
+                  :id="`${uid}-acp-args`"
+                  v-model="acpArgs"
+                  data-testid="ai-instance-acp-args"
+                  :placeholder="t('setting.agentInstances.acpArgsPlaceholder')"
+                  class="h-8 rounded-lg bg-background"
+                  :disabled="busy"
+              /></SettingsPropertyRow>
+              <SettingsPropertyRow
+                :label="t('setting.agentInstances.acpCredentialEnv')"
+                :description="t('setting.agentInstances.acpCredentialEnvHint')"
+                :html-for="`${uid}-acp-env`"
+                ><Input
+                  :id="`${uid}-acp-env`"
+                  v-model="acpCredentialEnv"
+                  data-testid="ai-instance-acp-credential-env"
+                  placeholder="MY_AGENT_API_KEY"
+                  class="h-8 rounded-lg bg-background"
+                  :disabled="busy"
+              /></SettingsPropertyRow>
+              <SettingsPropertyRow
+                :label="t('setting.agentInstances.acpCredential')"
+                :description="t('setting.agentInstances.acpCredentialHint')"
+                :html-for="`${uid}-acp-secret`"
+                ><Input
+                  :id="`${uid}-acp-secret`"
+                  v-model="acpCredential"
+                  data-testid="ai-instance-acp-credential"
+                  type="password"
+                  autocomplete="off"
+                  class="h-8 rounded-lg bg-background"
+                  :disabled="busy || !acpCredentialEnv.trim()"
+              /></SettingsPropertyRow>
+            </template>
             <SettingsPropertyRow
               :label="t('aiAssistant.local.home')"
               :description="

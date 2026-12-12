@@ -38,6 +38,15 @@ export const LocalAgentDriverSchema = z.enum([
   'gemini',
   'opencode',
   'goose',
+  /**
+   * A user-added ACP Agent (T3 `acpRegistry` driver, issue #1325 slice 3).
+   *
+   * The driver kind is fixed so instance identity, conversation selection and
+   * permission policy stay typed; each user agent is one instance of it and
+   * carries its own launch configuration (`LocalAgentAcpLaunchSchema`). This is
+   * T3's split between a driver kind and a user-configured instance.
+   */
+  'custom-acp',
 ]);
 export type LocalAgentDriver = z.infer<typeof LocalAgentDriverSchema>;
 /** Native executables, not model services. The AGY CLI is distinct from its official ACP server. */
@@ -50,7 +59,71 @@ export const LOCAL_AGENT_DEFAULT_EXECUTABLES: Readonly<Record<LocalAgentDriver, 
   gemini: 'gemini',
   opencode: 'opencode',
   goose: 'goose',
+  // A user-added Agent always names its own command; there is no default binary.
+  'custom-acp': '',
 };
+/** Kinds a user can add from Settings without editing code. */
+export const USER_ADDED_LOCAL_AGENT_DRIVERS: readonly LocalAgentDriver[] = ['custom-acp'];
+/**
+ * ACP entry flags for a user-added Agent.
+ *
+ * Port of the launch half of T3 `AcpRegistrySetProviderInput`: the user names the
+ * Agent's own ACP entry arguments, never a shell command line. Values are bounded
+ * and character-restricted so no flag can smuggle a second command, a redirect,
+ * a path traversal or a newline into the spawn.
+ */
+export const LocalAgentAcpArgSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9@._/:+=,-]+$/u, 'Invalid ACP entry argument');
+export const LocalAgentAcpEnvNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/u, 'Invalid environment variable name');
+/**
+ * Stored credential slot for a user-added Agent.
+ *
+ * Only the opaque host-vault handle and the environment variable name it is
+ * injected as are stored; the secret value is resolved at the spawn edge and
+ * never enters this record, a log line or a settings response.
+ */
+export const LocalAgentAcpCredentialSchema = z
+  .object({
+    envName: LocalAgentAcpEnvNameSchema,
+    credentialRef: z.string().trim().min(1).max(200),
+  })
+  .strict();
+export type LocalAgentAcpCredential = z.infer<typeof LocalAgentAcpCredentialSchema>;
+/**
+ * Launch configuration for a user-added ACP Agent.
+ *
+ * Mirrors T3's write-only split (`AcpRegistrySetProviderInput.headers`): the user
+ * names the environment variable and hands the secret to a separate write-only
+ * field. `credential` is the minted vault handle the host writes back; a client
+ * cannot choose one, and the registry strips any supplied handle it did not mint.
+ */
+export const LocalAgentAcpLaunchSchema = z
+  .object({
+    /** Fixed ACP entry arguments reported by the Agent's own documentation. */
+    args: z.array(LocalAgentAcpArgSchema).max(8).default([]),
+    /** Environment variable the host-vaulted credential is injected as. */
+    credentialEnvName: LocalAgentAcpEnvNameSchema.optional(),
+    credential: LocalAgentAcpCredentialSchema.optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.credential && !value.credentialEnvName)
+      context.addIssue({
+        code: 'custom',
+        path: ['credentialEnvName'],
+        message: 'A stored credential requires its environment variable name',
+      });
+  });
+export type LocalAgentAcpLaunch = z.infer<typeof LocalAgentAcpLaunchSchema>;
 export const LocalAgentActivitySchema = z
   .object({
     toolCallId: id,
@@ -81,8 +154,14 @@ export const AgentInstanceSlugSchema = z
   .min(1)
   .max(64)
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
-/** Trusted settings input; never accepts secrets, arbitrary argv or environment. */
-export const LocalAgentConnectionInputSchema = z
+/**
+ * Trusted settings input; never accepts secrets, arbitrary argv or environment.
+ *
+ * The base object stays refinement-free so other contracts can `.pick()` the
+ * fields they expose (see `AgentNativeConfigSchema`); the rules live on the
+ * exported refined schema below.
+ */
+export const LocalAgentConnectionInputBaseSchema = z
   .object({
     driver: LocalAgentDriverSchema,
     instanceSlug: AgentInstanceSlugSchema.optional(),
@@ -96,8 +175,35 @@ export const LocalAgentConnectionInputSchema = z
     enabled: z.boolean(),
     nativePermissionMode: z.enum(['supervised', 'auto-approve']).optional(),
     writeScopes: z.array(LocalAgentWriteScopeSchema).max(6).default([]),
+    /** Present only for a user-added ACP Agent; built-in drivers reject it. */
+    acpLaunch: LocalAgentAcpLaunchSchema.optional(),
   })
   .strict();
+export const LocalAgentConnectionInputSchema = LocalAgentConnectionInputBaseSchema.superRefine(
+  (value, context) => {
+    if (value.driver === 'custom-acp') {
+      if (!value.executablePath)
+        context.addIssue({
+          code: 'custom',
+          path: ['executablePath'],
+          message: 'A custom ACP Agent requires its own command',
+        });
+      if (value.acpLaunch?.credential && value.driver !== 'custom-acp')
+        context.addIssue({
+          code: 'custom',
+          path: ['acpLaunch'],
+          message: 'ACP launch configuration is only valid for a custom ACP Agent',
+        });
+      return;
+    }
+    if (value.acpLaunch !== undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['acpLaunch'],
+        message: 'ACP launch configuration is only valid for a custom ACP Agent',
+      });
+  },
+);
 export type LocalAgentConnectionInput = z.infer<typeof LocalAgentConnectionInputSchema>;
 export const LocalAgentConnectionSchema = LocalAgentConnectionInputSchema.extend({
   id,
@@ -116,6 +222,26 @@ export const LocalAgentConversationCreateSchema = z
   })
   .strict();
 export type LocalAgentConversationCreate = z.infer<typeof LocalAgentConversationCreateSchema>;
+/**
+ * One accepted in-thread Agent switch.
+ *
+ * Port of T3's `provider.switch` bookkeeping (`OrchestrationV2Command`
+ * `provider.switch` + `thread.provider-switched`): the Thread keeps its identity,
+ * history and ordering; only the provider session changes, and the new provider
+ * is handed what ran before the switch. `throughItemId` is the last message the
+ * handoff covers, so a later switch never re-sends earlier history twice.
+ */
+export const LocalAgentContextHandoffSchema = z
+  .object({
+    fromConnectionId: id,
+    fromDriver: LocalAgentDriverSchema,
+    fromModelId: id,
+    /** Last conversation item covered by this handoff; null for an empty thread. */
+    throughItemId: id.nullable(),
+    createdAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export type LocalAgentContextHandoff = z.infer<typeof LocalAgentContextHandoffSchema>;
 export const LocalAgentConversationSchema = LocalAgentConversationCreateSchema.extend({
   id,
   runtimeKind: z.literal('local_agent'),
@@ -124,6 +250,8 @@ export const LocalAgentConversationSchema = LocalAgentConversationCreateSchema.e
   driver: LocalAgentDriverSchema,
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),
+  /** Present while the current Agent has not yet consumed the switch handoff. */
+  pendingHandoff: LocalAgentContextHandoffSchema.optional(),
 });
 export type LocalAgentConversation = z.infer<typeof LocalAgentConversationSchema>;
 
@@ -500,6 +628,21 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('create_conversation'),
       conversation: LocalAgentConversationCreateSchema,
+    })
+    .strict(),
+  /**
+   * Switch the Agent/model of an existing conversation (T3 `provider.switch`).
+   *
+   * The conversation id, its history and its ordering are preserved. The host
+   * records a context handoff so the new Agent receives what ran before the
+   * switch instead of an empty session. An active turn blocks the switch.
+   */
+  z
+    .object({
+      action: z.literal('switch_conversation'),
+      id,
+      connectionId: id,
+      modelId: id,
     })
     .strict(),
   z

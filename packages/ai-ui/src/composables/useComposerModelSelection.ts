@@ -370,6 +370,14 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     },
     { flush: 'sync' },
   );
+  /**
+   * Why an Agent cannot be selected right now.
+   *
+   * T3 switches providers inside one thread (a `provider.switch` command that
+   * keeps the thread and hands the new provider the prior history), so another
+   * local Agent is selectable while a conversation is open. Only a busy turn, a
+   * pending selection or a host that cannot switch blocks it.
+   */
   function composerSwitchBlockedReason(
     key: string,
   ): 'incompatible' | 'busy' | 'loading' | undefined {
@@ -377,11 +385,23 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     if (modelSelection.selectionLoading.value || nativeSelectionPending.value) return 'loading';
     if (!chatSession.chatConversationId.value) return undefined;
     const choice = chatSession.runtimeChoice.value;
-    if (choice.runtimeKind === 'local_agent')
-      return key === `local:${choice.connectionId}` ? undefined : 'incompatible';
-    return key.startsWith('agent:') ? undefined : 'incompatible';
+    // The builtin model-service binding is retired; only local Agents execute.
+    if (key.startsWith('agent:')) return 'incompatible';
+    if (!key.startsWith('local:')) return 'incompatible';
+    // Switching to another Agent needs the Desktop host operation, which records
+    // the handoff; a model change on the current Agent does not.
+    if (
+      !localAgent &&
+      (choice.runtimeKind !== 'local_agent' || key !== `local:${choice.connectionId}`)
+    )
+      return 'incompatible';
+    return undefined;
   }
-  async function selectComposerModel(key: string, agentKey: string) {
+  async function selectComposerModel(
+    key: string,
+    agentKey: string,
+    option?: { kind: keyof LocalAgentModelOptions; value: string },
+  ) {
     if (composerSwitchBlockedReason(agentKey)) return;
     const instance = agentRegistrySnapshot.value?.instances.find(
       (entry) => entry.enabled && composerAgentKey(entry) === agentKey,
@@ -499,15 +519,41 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
         throw new Error('Native Agent changed before model selection was committed');
       // Do not commit a partial empty-model selection. All failures preserve draft and prior route.
       if (chatSession.chatLoading.value || isWorkflowSelectionLocked()) return;
-      const choice = chatSession.runtimeChoice.value;
-      if (conversationId && (choice.runtimeKind !== 'local_agent' || choice.connectionId !== id))
-        return;
-      chatSession.runtimeChoice.value = {
-        runtimeKind: 'local_agent',
-        connectionId: id,
-        modelId: model.modelId,
-      };
+      // An open conversation moves to the new Agent in place (T3 provider.switch):
+      // same conversation id and history, new Agent session with a handoff.
+      if (conversationId) {
+        const switched = await localAgent.switchConversation(conversationId, id, model.modelId);
+        if (
+          disposed ||
+          identity !== resolveIdentity() ||
+          request !== explicitRuntimeSelection ||
+          conversationId !== chatSession.chatConversationId.value
+        )
+          return;
+        chatSession.runtimeChoice.value = {
+          runtimeKind: 'local_agent',
+          connectionId: switched.connectionId,
+          modelId: switched.modelId,
+        };
+      } else {
+        chatSession.runtimeChoice.value = {
+          runtimeKind: 'local_agent',
+          connectionId: id,
+          modelId: model.modelId,
+        };
+      }
 
+      if (option) {
+        // A level chosen on the previewed model is committed with it.
+        const identityKey = `${id}::${model.modelId}`;
+        nativeModelSelections.value = {
+          ...nativeModelSelections.value,
+          [identityKey]: {
+            ...nativeModelSelections.value[identityKey],
+            [option.kind]: option.value,
+          },
+        };
+      }
       if (!instance.legacyConnectionId) void loadAgentRegistry();
       await localChoices.refresh();
       rememberSelection();

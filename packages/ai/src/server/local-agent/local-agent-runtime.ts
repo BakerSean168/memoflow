@@ -26,6 +26,7 @@ import type {
   LocalMcpEndpoint,
   LocalGatewayAuditRecord,
   LocalAgentRequestResponse,
+  LocalAgentContextHandoff,
   AssistantRuntimeChoice,
   AssistantRuntimeSelectedEntity,
   AssistantRuntimeAttachment,
@@ -42,14 +43,18 @@ import {
   LocalAgentStatusSchema,
   LocalAgentActivitySchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
+  USER_ADDED_LOCAL_AGENT_DRIVERS,
+  LocalAgentDriverSchema,
 } from '@memoflow/ai-contracts';
-import { createCodexDriver, type CodexDriver } from './codex/driver';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import { buildNativeAdditionalContext } from './native-context';
-import { createClaudeDriver } from './claude/driver';
-import { createPiDriver } from './pi/driver';
-import { AcpDriver } from './acp-driver';
-import { createValidatedAcpDriver } from './built-in-drivers';
+import type { LocalAgentDriverRuntime } from './agent-driver-catalog';
+import {
+  createDefaultAgentProviderRegistry,
+  createRegisteredAgentDriver,
+} from './agent-provider-registry';
+import type { AgentProviderRegistry } from './provider-core/provider-registry';
+import { buildContextHandoff, handoffAppliesTo, handoffItems } from './native-handoff';
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
@@ -92,7 +97,8 @@ async function* mergeRunEvents(
   }
 }
 
-type Driver = Pick<CodexDriver, 'probe' | 'run' | 'respond' | 'cancel' | 'close'>;
+/** Every driver the runtime hosts; see `agent-driver-catalog.ts`. */
+type Driver = LocalAgentDriverRuntime;
 
 const RUNTIME_ITEM_MAX = 256;
 const RUNTIME_ITEM_TEXT_MAX = 200_000;
@@ -261,6 +267,20 @@ export interface LocalAgentRuntimeOptions {
   isActive?: () => boolean;
   bridge?: LocalAgentToolBridgePort;
   createDriver?: (connection: LocalAgentConnection, cwd: string) => Driver;
+  /**
+   * Resolve a host-vault credential handle for a user-added ACP Agent.
+   *
+   * The value is used only to build that Agent's process environment and is
+   * never stored, logged or returned. Without it, a custom Agent that declares a
+   * credential reports `login_required` instead of running unauthenticated.
+   */
+  resolveCredential?: (identityId: string, credentialRef: string) => Promise<string | null>;
+  /**
+   * Provider kinds this host can build. Defaults to the full built-in set; a
+   * host or a test may supply a narrower registry, and an unregistered kind is
+   * unavailable instead of being built by a fallback branch.
+   */
+  providers?: AgentProviderRegistry;
   /** Directory change push; only content changes are emitted, never timestamp-only updates. */
   onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
 }
@@ -347,7 +367,7 @@ const snapshotReasonSchema = z.enum([
 const observedCatalogSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   revision: z.number().int().nonnegative(),
-  driver: z.enum(['codex', 'claude', 'pi', 'dsh', 'antigravity']),
+  driver: LocalAgentDriverSchema,
   executablePath: z.string().min(1),
   resolvedExecutablePath: z.string().min(1).optional(),
   executableSignature: z.string().min(1).optional(),
@@ -401,6 +421,7 @@ export class LocalAgentRuntime {
   private pendingProbes = 0;
   private pendingRuns = 0;
   private stopped = false;
+  private providers?: AgentProviderRegistry;
   private readonly storageWork = new Set<Promise<unknown>>();
   private readonly logins: AntigravityLoginManager;
   private disposing?: Promise<void>;
@@ -561,16 +582,30 @@ export class LocalAgentRuntime {
       })
       .finally(() => this.storageWork.delete(task));
   }
-  private driver(connection: LocalAgentConnection): Driver {
+  /**
+   * One driver factory for every kind, shared with the provider registry.
+   *
+   * A custom ACP Agent resolves its own credential here, at the spawn edge: the
+   * driver receives a resolver bound to the current owner, so the plaintext never
+   * enters a connection record or an event.
+   */
+  private driver(connection: LocalAgentConnection, identityId?: string): Driver {
     if (this.options.createDriver) return this.options.createDriver(connection, this.options.cwd);
-    if (connection.driver === 'codex') return createCodexDriver(connection, this.options.cwd);
-    if (connection.driver === 'claude') return createClaudeDriver(connection, this.options.cwd);
-    if (connection.driver === 'pi') return createPiDriver(connection, this.options.cwd);
-    if (connection.driver === 'dsh' || connection.driver === 'antigravity')
-      return new AcpDriver(connection, this.options.cwd);
-    const acp = createValidatedAcpDriver(connection, this.options.cwd);
-    if (acp) return acp;
-    throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const resolveCredential = this.options.resolveCredential;
+    const driver = createRegisteredAgentDriver(this.providerRegistry(), {
+      connection,
+      cwd: this.options.cwd,
+      ...(resolveCredential && identityId
+        ? { resolveCredential: (ref: string) => resolveCredential(identityId, ref) }
+        : {}),
+    });
+    if (!driver) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    return driver;
+  }
+
+  /** Lazily built once: registration is cheap, and a test host may supply its own. */
+  private providerRegistry(): AgentProviderRegistry {
+    return (this.providers ??= this.options.providers ?? createDefaultAgentProviderRegistry());
   }
   /** Separate read-only Codex thread, without the user's session or MCP grants. */
   async generateConversationTitle(identityId: string, input: { content: string }): Promise<string> {
@@ -590,7 +625,7 @@ export class LocalAgentRuntime {
     );
     // Only Codex currently enforces a native read-only sandbox for this mode.
     if (connection.driver !== 'codex') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-    const driver = this.driver(connection);
+    const driver = this.driver(connection, identityId);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
     let title = '';
@@ -706,7 +741,7 @@ export class LocalAgentRuntime {
         );
         probedConnection = connection;
         return connection;
-      });
+      }, identityId);
     } catch (error) {
       // Explicit verify keeps its synchronous failure, but a failed attempt is
       // still the newest discovery fact for the next snapshot read.
@@ -1076,7 +1111,7 @@ export class LocalAgentRuntime {
     }
 
     try {
-      const outcome = await this.runProbe(async () => connection);
+      const outcome = await this.runProbe(async () => connection, identityId);
       await this.recordCatalog(identityId, id, connection, outcome.status, outcome.reason);
       if (outcome.status.status === 'ready') this.resetRefreshPolicy(key, REFRESH_MIN_INTERVAL_MS);
       else if (outcome.status.status === 'unavailable') this.scheduleBackoff(key);
@@ -1108,6 +1143,9 @@ export class LocalAgentRuntime {
 
   private implicitConnection(kind: LocalAgentDriver): LocalAgentConnection | null {
     if (!Object.prototype.hasOwnProperty.call(LOCAL_AGENT_DEFAULT_EXECUTABLES, kind)) return null;
+    // A user-added Agent has no implicit default: it exists only as a saved,
+    // separately named instance with its own command and entry arguments.
+    if (USER_ADDED_LOCAL_AGENT_DRIVERS.includes(kind)) return null;
     return {
       id: `implicit:${kind}`,
       driver: kind,
@@ -1158,7 +1196,7 @@ export class LocalAgentRuntime {
       async () => {
         let outcome: ProbeOutcome;
         try {
-          outcome = await this.runProbe(async () => connection);
+          outcome = await this.runProbe(async () => connection, identityId);
         } catch (error) {
           // Explicit verify still rejects, but the failed attempt is persisted first.
           if (!this.stopped && this.options.isActive?.() !== false) {
@@ -1189,6 +1227,7 @@ export class LocalAgentRuntime {
 
   private async runProbe(
     loadConnection: () => Promise<LocalAgentConnection>,
+    identityId: string,
   ): Promise<ProbeOutcome> {
     this.assertActive();
     // A saturated host queues discovery instead of surfacing a user-facing
@@ -1201,7 +1240,7 @@ export class LocalAgentRuntime {
       this.assertActive();
       await mkdir(this.options.cwd, { recursive: true });
       this.assertActive();
-      driver = this.driver(connection);
+      driver = this.driver(connection, identityId);
       this.probes.add(driver);
       const activeDriver = driver;
       let timedOut = false;
@@ -1351,6 +1390,42 @@ export class LocalAgentRuntime {
     } = saved;
     return LocalAgentConversationSchema.parse(view);
   }
+  /**
+   * Build the digest a switched Agent receives on its first turn.
+   *
+   * Only items that existed before the switch point are included, matching T3's
+   * per-switch delta: history added after the switch is already in the new
+   * Agent's own session and must not be duplicated.
+   */
+  private async handoffForTurn(
+    identityId: string,
+    conversation: {
+      id: string;
+      driver: LocalAgentDriver;
+      modelId: string;
+      pendingHandoff?: LocalAgentContextHandoff;
+    },
+  ): Promise<{ text: string; throughItemId: string | null } | undefined> {
+    const handoff = conversation.pendingHandoff;
+    if (!handoff) return undefined;
+    const history = await this.persist(() =>
+      this.options.store.listMessages(identityId, conversation.id),
+    );
+    const boundary = handoff.throughItemId
+      ? history.messages.findIndex((message) => message.id === handoff.throughItemId)
+      : history.messages.length - 1;
+    const covered = boundary >= 0 ? history.messages.slice(0, boundary + 1) : history.messages;
+    const built = buildContextHandoff({
+      conversationId: conversation.id,
+      fromDriver: handoff.fromDriver,
+      fromModelId: handoff.fromModelId,
+      toDriver: conversation.driver,
+      toModelId: conversation.modelId,
+      items: handoffItems(covered),
+    });
+    return built.text ? { text: built.text, throughItemId: handoff.throughItemId } : undefined;
+  }
+
   async listMessages(input: ConversationInput) {
     this.assertActive();
     const history = await this.persist(() =>
@@ -1369,6 +1444,86 @@ export class LocalAgentRuntime {
     return this.persist(() =>
       this.options.store.deleteConversation(input.identityId, input.conversationId),
     );
+  }
+
+  /**
+   * Switch this conversation to another Agent/model in place.
+   *
+   * Port of T3 `provider.switch`: the Thread is the conversation; switching the
+   * provider never creates another Thread and never drops history. MemoFlow keeps
+   * the same invariants:
+   *  - an active turn blocks the switch instead of being silently abandoned;
+   *  - the conversation id, its items and their order are unchanged;
+   *  - the previous Agent's native session is not reused (a session belongs to
+   *    one Agent), so the new Agent starts a session and is handed a bounded,
+   *    explicitly labelled digest of what ran before the switch.
+   */
+  async switchConversation(
+    identityId: string,
+    id: string,
+    input: { connectionId: string; modelId: string },
+  ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
+    this.assertActive();
+    if (
+      [...this.runs.values()].some(
+        (run) => run.identityId === identityId && run.conversationId === id,
+      )
+    )
+      throw new LocalAgentError('CONFLICT');
+    if ((await this.listAskUserSuspensions({ identityId, conversationId: id })).length)
+      throw new LocalAgentError('CONFLICT');
+    const current = await this.persist(() => this.options.store.getConversation(identityId, id));
+    const target = await this.persist(() =>
+      this.options.store.getConnection(identityId, input.connectionId),
+    );
+    if (!target.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    // The switch must be usable immediately: an unknown catalog passes through so
+    // the native session reports the real reason, but a fresh deterministic state
+    // or a fresh catalog without the model fails before anything is written.
+    const { status, fresh } = await this.readSnapshot(identityId, target.id);
+    if (status && fresh) {
+      if (status.status === 'login_required')
+        throw new LocalAgentError('LOCAL_AGENT_LOGIN_REQUIRED', target.driver);
+      if (status.status === 'not_installed')
+        throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED', target.driver);
+      if (status.status === 'ready' && !status.models.some((model) => model.id === input.modelId))
+        throw new LocalAgentError('LOCAL_AGENT_MODEL_UNSUPPORTED');
+    }
+    if (current.connectionId === target.id && current.modelId === input.modelId) {
+      const {
+        nativeSessionId: _native,
+        connectionFingerprint: _configuration,
+        accountFingerprint: _account,
+        historyOrderVersion: _historyOrder,
+        ...view
+      } = current;
+      return LocalAgentConversationSchema.parse(view);
+    }
+    // Record the switch point only. The digest is built at the next turn from the
+    // items that existed *before* it, so T3's delta rule holds: a later switch
+    // never re-sends history an earlier one already handed off.
+    const history = await this.persist(() => this.options.store.listMessages(identityId, id));
+    const switched = await this.persist(() =>
+      this.options.store.switchConversation(identityId, id, {
+        connectionId: target.id,
+        modelId: input.modelId,
+        handoff: {
+          fromConnectionId: current.connectionId,
+          fromDriver: current.driver,
+          fromModelId: current.modelId,
+          throughItemId: history.messages[history.messages.length - 1]?.id ?? null,
+          createdAt: Date.now(),
+        },
+      }),
+    );
+    const {
+      nativeSessionId: _native,
+      connectionFingerprint: _configuration,
+      accountFingerprint: _account,
+      historyOrderVersion: _historyOrder,
+      ...view
+    } = switched;
+    return LocalAgentConversationSchema.parse(view);
   }
 
   async *dispatchMessage(input: MessageInput): AsyncGenerator<AssistantRuntimeEvent> {
@@ -1456,6 +1611,7 @@ export class LocalAgentRuntime {
     });
     let assistant: AssistantRuntimeMessageView | undefined;
     let started = false;
+    let pendingHandoff: { text: string; throughItemId: string | null } | undefined;
     let staged: Awaited<ReturnType<typeof stageNativeAttachments>> | undefined;
     try {
       const { conversation, connection } = await this.persist(() =>
@@ -1466,9 +1622,14 @@ export class LocalAgentRuntime {
       run.connectionId = connection.id;
       run.modelId = modelId;
       if (input.signal?.aborted) run.abort.abort();
+      // A saved switch handoff belongs to the *new* Agent only: it is consumed by
+      // this turn and never replayed to the Agent that produced the history.
+      pendingHandoff = handoffAppliesTo(conversation.pendingHandoff, connection.id)
+        ? await this.handoffForTurn(input.identityId, conversation)
+        : undefined;
       await mkdir(this.options.cwd, { recursive: true });
       this.assertActive();
-      run.driver = this.driver(connection);
+      run.driver = this.driver(connection, input.identityId);
       if (run.abort.signal.aborted) {
         yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
@@ -1651,6 +1812,11 @@ export class LocalAgentRuntime {
               { key: 'memoflow_reference_format', value: MEMOFLOW_NATIVE_REFERENCE_FORMAT },
             ]
           : [];
+        // A pending Agent switch hands this new session what ran before the switch
+        // (T3 provider-switch handoff). It is host-authored history, not user input,
+        // so it stays application-scoped and never alters the user's turn text.
+        const handoff = pendingHandoff;
+        if (handoff) application.unshift({ key: 'memoflow_thread_handoff', value: handoff.text });
         const untrusted: { key: string; value: string }[] = [];
         if (selectedKnowledge.length) {
           untrusted.push({
@@ -1680,8 +1846,10 @@ export class LocalAgentRuntime {
         const additionalContext = buildNativeAdditionalContext({ application, untrusted });
         yield* driver.run({
           runtimeMode,
-          nativeSessionId: conversation.nativeSessionId,
-          accountFingerprint: conversation.accountFingerprint,
+          // A switch clears the previous Agent's native session; resume is only
+          // valid for the Agent that created it.
+          nativeSessionId: pendingHandoff ? null : conversation.nativeSessionId,
+          accountFingerprint: pendingHandoff ? null : conversation.accountFingerprint,
           modelId,
           ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
           content: nativeAttachmentPrompt(input.content, staged?.attachments ?? []),
@@ -1911,6 +2079,16 @@ export class LocalAgentRuntime {
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, true),
           );
+          // The new Agent accepted the handoff and answered, so it is delivered.
+          // A failed or cancelled turn keeps it for the retry that still needs it.
+          if (pendingHandoff)
+            await this.persist(() =>
+              this.options.store.clearHandoff(
+                input.identityId,
+                conversation.id,
+                pendingHandoff!.throughItemId,
+              ),
+            ).catch(() => undefined);
           yield {
             ...envelope(),
             type: 'assistant.run.completed',

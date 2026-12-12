@@ -33,6 +33,8 @@ export class AgentInstanceController {
     const command = AgentRegistryCommandSchema.safeParse(input);
     if (!command.success)
       return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Agent registry command' });
+    // A write-only credential is never logged or echoed; it travels only into the
+    // host vault through the registry.
     try {
       return ok(await this.registry.execute(cx.identityId, command.data));
     } catch (cause) {

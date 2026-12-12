@@ -174,6 +174,17 @@ export default {
     customColor: 'Choose a custom accent color',
     binaryHint: 'Executable on this device. Leave the default to use your PATH.',
     homeHint: 'Optional separate CLI configuration directory for this account.',
+    customAcp: 'Custom ACP Agent',
+    acpArgs: 'ACP entry arguments',
+    acpArgsHint:
+      'The flags this Agent needs to start its ACP server, as its own documentation lists them. Separate them with spaces.',
+    acpArgsPlaceholder: '--acp',
+    acpCredentialEnv: 'API key variable',
+    acpCredentialEnvHint:
+      'Environment variable name the Agent reads its key from. Leave empty when it signs in on its own.',
+    acpCredential: 'API key',
+    acpCredentialHint:
+      'Stored by SecretVault and injected only when this Agent starts. It is never shown again.',
     createInstance: 'Add Agent',
     idReadonlyHint: 'Stable identity used by conversations. It cannot be renamed.',
     connection: 'Connection',

@@ -849,7 +849,7 @@ describe('integrated picker configuration', () => {
     wrapper.unmount();
   });
 
-  it('keeps the options column on the committed model while browsing other Agents', async () => {
+  it('drives the options column from the browsed Agent, not from the last commit', async () => {
     const nativeModel = {
       key: 'agent:mastra::google-connection::gpt-4.1',
       agentKey: 'agent:mastra',
@@ -877,23 +877,24 @@ describe('integrated picker configuration', () => {
 
     await wrapper.get('[data-testid="ai-model-picker-agent-agent:work"]').trigger('click');
     await nextTick();
-    // The column follows the committed selection, so the current model's
-    // levels stay directly adjustable without re-clicking its model row.
-    expect(wrapper.get('[data-testid="ai-traits-model"]').text()).toBe('Model Alpha');
-    expect(wrapper.findAll('[data-testid^="ai-traits-effort-"]')).toHaveLength(3);
+    // Fixed spec: the Agent drives both right-hand columns. Choosing an Agent
+    // shows that Agent's model and its levels immediately — never the previous
+    // Agent's model, and never an empty column waiting for a model click.
+    expect(wrapper.get('[data-testid="ai-traits-model"]').text()).toBe('Work Model');
+    expect(wrapper.findAll('[data-testid^="ai-traits-effort-"]')).toHaveLength(2);
     expect(wrapper.find('[data-testid="ai-traits-locked"]').exists()).toBe(false);
-    expect(
-      wrapper.get('[data-testid="ai-traits-effort-high"]').attributes('disabled'),
-    ).toBeUndefined();
-    await wrapper.get('[data-testid="ai-traits-effort-high"]').trigger('click');
-    expect(wrapper.emitted('modelOption')).toEqual([['reasoningEffort', 'high']]);
 
-    await wrapper.get('[data-testid="ai-model-picker-option"]').trigger('click');
-    expect(wrapper.emitted('selectModel')).toEqual([[otherModel.key, 'agent:work']]);
+    // A level chosen on the previewed model commits that model with the level,
+    // so the click is never lost and the switch carries the user's intent.
+    await wrapper.get('[data-testid="ai-traits-effort-high"]').trigger('click');
+    expect(wrapper.emitted('modelOption')).toBeUndefined();
+    expect(wrapper.emitted('selectModel')).toEqual([
+      [otherModel.key, 'agent:work', { kind: 'reasoningEffort', value: 'high' }],
+    ]);
     wrapper.unmount();
   });
 
-  it('previews a browsed Agent default model read-only before any model is committed', async () => {
+  it('previews a browsed Agent default model with its own adjustable levels', async () => {
     const otherModel = {
       key: 'agent:work::other-connection::gpt-4.1',
       agentKey: 'agent:work',
@@ -913,14 +914,18 @@ describe('integrated picker configuration', () => {
     await openModels(wrapper);
     await wrapper.get('[data-testid="ai-model-picker-agent-agent:work"]').trigger('click');
     await nextTick();
-    // No model is committed, so the browsed Agent's default model stays a
-    // genuine read-only preview with the select-to-adjust hint.
+    // The browsed Agent's default model is presented with its own levels, and
+    // they are interactive: choosing one commits the model with that level.
     expect(wrapper.get('[data-testid="ai-traits-model"]').text()).toBe('Work Model');
     expect(wrapper.findAll('[data-testid^="ai-traits-effort-"]')).toHaveLength(2);
-    expect(wrapper.find('[data-testid="ai-traits-locked"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-traits-locked"]').exists()).toBe(false);
     expect(
       wrapper.get('[data-testid="ai-traits-effort-high"]').attributes('disabled'),
-    ).toBeDefined();
+    ).toBeUndefined();
+    await wrapper.get('[data-testid="ai-traits-effort-high"]').trigger('click');
+    expect(wrapper.emitted('selectModel')).toEqual([
+      [otherModel.key, 'agent:work', { kind: 'reasoningEffort', value: 'high' }],
+    ]);
     wrapper.unmount();
   });
 

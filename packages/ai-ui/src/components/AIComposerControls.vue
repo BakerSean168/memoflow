@@ -52,7 +52,16 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   refresh: [];
-  selectModel: [modelKey: string, agentId: string];
+  /**
+   * Commit a model. `option` carries a level chosen on a *previewed* model: the
+   * picker's options column follows the browsed Agent immediately, so a level
+   * chosen before its model is committed is applied in the same commit.
+   */
+  selectModel: [
+    modelKey: string,
+    agentId: string,
+    option?: { kind: keyof LocalAgentModelOptions; value: string },
+  ];
   modelOption: [kind: keyof LocalAgentModelOptions, value?: string];
   settings: [];
   permission: [mode: AIChatPermissionMode];
@@ -177,11 +186,21 @@ const browsedAgent = computed(() => props.agents.find((entry) => entry.id === ac
  * search keep the committed selection because no single Agent owns those rows.
  */
 const browsedModel = computed<ComposerModel | undefined>(() => {
-  if (selectedModel.value) return selectedModel.value;
   const agent = browsedAgent.value;
-  if (!agent) return undefined;
+  // Favorites and search span Agents, so only the committed model describes them.
+  if (!agent) return selectedModel.value;
   const agentModels = props.models.filter((model) => model.agentKey === agent.id);
-  return agentModels.find((model) => model.key === props.selectedModelKey) ?? agentModels[0];
+  // T3-aligned fixed spec: choosing an Agent drives the model list *and* the
+  // options column. The column shows the committed model when it belongs to this
+  // Agent, otherwise that Agent's default/first model — never the previous
+  // Agent's model, and never an empty column waiting for a model click.
+  return (
+    agentModels.find(
+      (model) => model.key === props.selectedModelKey && model.agentKey === props.selectedAgentId,
+    ) ??
+    agentModels.find((model) => model.key === props.selectedModelKey) ??
+    agentModels[0]
+  );
 });
 const browsedModelCommitted = computed(
   () => Boolean(browsedModel.value) && browsedModel.value === selectedModel.value,
@@ -200,11 +219,11 @@ const browsedServiceTier = computed(() => {
     return props.nativeModelOptions?.serviceTier ?? model.defaultServiceTier ?? 'default';
   return model.defaultServiceTier ?? 'default';
 });
-const lockedTraitsHint = computed(() =>
-  browsedModel.value && !browsedModelCommitted.value
-    ? t('aiAssistant.composer.selectModelToAdjust')
-    : '',
-);
+/**
+ * The options column is always interactive: a level chosen on a previewed model
+ * commits that model with the level in one action (see `chooseTrait`).
+ */
+const lockedTraitsHint = computed(() => '');
 const speedOptions = computed(() => {
   // Service tiers are discovered model parameters, like reasoning levels.
   const tiers = browsedModel.value?.serviceTiers ?? [];
@@ -253,14 +272,29 @@ const permissionPreview = computed(
 watch(permissionMenuOpen, () => {
   previewPermission.value = null;
 });
-const canAdjustBrowsed = computed(() => browsedModelCommitted.value && !props.disabled);
+const canAdjustBrowsed = computed(() => Boolean(browsedModel.value) && !props.disabled);
 
 function chooseTrait(kind: keyof LocalAgentModelOptions, value?: string) {
   if (!canAdjustBrowsed.value) return;
+  const model = browsedModel.value;
+  if (!model) return;
+  if (!browsedModelCommitted.value) {
+    // Previewed model: commit it together with the chosen level so the click is
+    // never lost and the Agent switch carries the user's intent.
+    if (value) emit('selectModel', model.key, model.agentKey, { kind, value });
+    else emit('selectModel', model.key, model.agentKey);
+    return;
+  }
   emit('modelOption', kind, value);
 }
 function chooseSpeed(value: string) {
   if (!canAdjustBrowsed.value || value === browsedServiceTier.value) return;
+  const model = browsedModel.value;
+  if (!model) return;
+  if (!browsedModelCommitted.value) {
+    emit('selectModel', model.key, model.agentKey, { kind: 'serviceTier', value });
+    return;
+  }
   emit('modelOption', 'serviceTier', value);
 }
 function movePermissionFocus(event: KeyboardEvent) {

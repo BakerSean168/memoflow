@@ -7,14 +7,14 @@ tags:
   - t3code
 description: T3 Code Agent Provider 体系的逐文件映射（类型、注册表、凭证、模型发现）与 MemoFlow 落点
 created: 2026-12-10T00:00:00+08:00
-updated: 2026-12-10T00:00:00+08:00
+updated: 2026-12-11T00:00:00+08:00
 ---
 
 # Agent Provider × T3 Code 映射
 
-> 本页为 #1325 第 1 片（Provider 调研 + 后端注册表骨架）的调研结果。它记录 T3 Code 的实际实现与 MemoFlow 的对应位置，不是实施计划；实施批次由 GitHub Issue 持有。
+> 本页为 #1325 的 Provider 调研与落点记录：第 1 片（注册表骨架）、第 2 片（Provider 设置 UI）与第 3 片（会话内切换 + 自定义 ACP Agent 后端）的对应关系都记在这里。它记录 T3 Code 的实际实现与 MemoFlow 的对应位置，不是实施计划；实施批次由 GitHub Issue 持有。
 >
-> 审查基准：T3 Code `bf1adc82`（`/data/home/projects/t3code-reference`，2026-12-10 `git pull --ff-only` 已是最新）；MemoFlow 主干 `6a275f4f`。只读 TypeScript 源码，不含构建产物。
+> 审查基准：T3 Code `7faf301d`（`/home/baker/projects/t3code`，2026-12-10 拉取）；MemoFlow 主干 `f0239ac2`。只读 TypeScript 源码，不含构建产物。
 >
 > 口径：**对应** 表示 MemoFlow 已有承担同一职责的代码；**新建** 表示本片新增；**未移植** 表示 MemoFlow 当前没有对应代码（并给出原因或归属切片的判断依据）。不把 T3 没有的机制写成 T3 有。
 
@@ -156,4 +156,44 @@ MemoFlow 现状：模型只来自驱动 `probe()`（Codex `model/list`、Claude 
 | `packages/ai/src/server/local-agent/agent-provider-registry.ts`              | 内置注册示例：Codex（`createCodexDriver` 原样接线，不改调用路径）与 `createDefaultAgentProviderRegistry()`                                                                                                                                                                                  |
 | `packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts` | 注册/注销/取用/列出、重复与伪造拒绝、自定义 kind 规则、凭证引用形状、Codex 默认注册                                                                                                                                                                                                         |
 
-边界：`AgentInstanceRegistry` 仍是实例与对话绑定的配置权威；新注册表只回答“有哪些 Provider kind、如何构造其驱动”，不探测、不持久化、不启动进程、不读写凭据值。会话切换、Provider 设置 UI、记忆系统不在本片。
+边界：`AgentInstanceRegistry` 仍是实例与对话绑定的配置权威；新注册表只回答“有哪些 Provider kind、如何构造其驱动”，不探测、不持久化、不启动进程、不读写凭据值。
+
+## 七、第 3 片：注册表接线、会话内切换与自定义 ACP Agent
+
+第 1 片的注册表只有 Codex 一条，未在执行路径上（第 2 片欠账）。第 3 片补齐三件事，均以 T3 为 oracle。
+
+### 7.1 注册表真正接线
+
+| T3                                                                          | MemoFlow                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/server/src/provider/builtInDrivers.ts`（`BUILT_IN_DRIVERS` 常量数组） | `agent-provider-registry.ts` 的 `builtInAgentProviderDefinitions()` 注册全部 kind（Codex/Claude/Pi/DSH/Antigravity/Gemini/OpenCode/Goose/`custom-acp`），`createDefaultAgentProviderRegistry()` 供宿主使用 |
+| `ProviderInstanceRegistry` 按 kind 建驱动                                   | `LocalAgentRuntime.driver()` 改为 `createRegisteredAgentDriver(registry, input)`；未注册的 kind 报 `LOCAL_AGENT_UNAVAILABLE`，不再有硬编码分支                                                             |
+| `adapterDriver.ts` 从 `ProviderDriver.create` 构造                          | `agent-driver-catalog.ts` 是每 kind 的实现（T3 `Drivers/`），注册表决定“有哪些 kind”；`built-in-drivers.ts` 双轨已删除                                                                                     |
+
+宿主可用 `LocalAgentRuntimeOptions.providers` 注入更窄的注册表，测试与受限宿主因此能证明“未注册即不可执行”。
+
+### 7.2 会话内切换（T3 `provider.switch`）
+
+| T3                                                                                                                                  | MemoFlow                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OrchestrationV2Command` 的 `provider.switch`（`packages/contracts/src/orchestrationV2.ts:4236`）与 `thread.provider-switched` 事件 | `LocalAgentClientCommandSchema.switch_conversation`；`LocalAgentRuntime.switchConversation()`                                                                                                      |
+| Thread 身份、历史、条目顺序不变，只换 provider session                                                                              | 同一 conversation id 与全部 items 不变；`LocalAgentRepository.switchConversation()` 原子改写 connection/model，清空 `nativeSessionId` 与 `accountFingerprint`                                      |
+| 切换中 provider 拿到“上次之后”的历史（`handoffBudget.ts`、`handoffCoverage()`）                                                     | `native-handoff.ts` 的 `buildContextHandoff()`：64 KB 上限、逐条标注 role/id/时间、保留最早 user 与最新消息、报告覆盖与省略数；作为 `memoflow_thread_handoff` application context 注入，成功后清除 |
+| 活跃 turn 拒绝切换（`providerSwitchWaitsForTurn`）                                                                                  | `switchConversation()` 在存在同会话 run 或待答 ask-user 时抛 `CONFLICT`                                                                                                                            |
+| 切换后旧 provider 的 session 不复用                                                                                                 | `dispatchMessage` 在 handoff 生效时传 `nativeSessionId: null`，且 `bindSession` 只接受本 Agent 的 session                                                                                          |
+
+UI：`useComposerModelSelection.composerSwitchBlockedReason()` 不再把“会话已打开时的其它 Agent”判为 `incompatible`；`selectComposerModel()` 在有会话时调用 `switchConversation()`，宿主确认后才移动本地选择（失败保留原选择并提示）。
+
+### 7.3 自定义 ACP Agent（T3 `acpRegistry`）
+
+| T3                                                                                          | MemoFlow                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ProviderDriverKind` 开放 slug；自定义 Agent 是 `acpRegistry` 驱动下的实例                  | 新增 `LocalAgentDriverSchema` 的 `custom-acp` kind；一个 kind 承载任意用户 Agent，实例各自携带启动配置                                                                                                |
+| `AcpRegistrySetProviderInput` 的 `providerId/apiType/baseUrl/headers`，`headers` write-only | `LocalAgentAcpLaunchSchema { args, credentialEnvName, credential? }`：`args` 是固定 ACP 入口参数（字符受限，拒绝 shell 注入）；`credentialEnvName` 是注入用的环境变量名；`credential` 只存 vault 句柄 |
+| 设置内不含明文；`ServerSecretStore` 保存                                                    | `AgentRegistryCommandSchema.credentialValue`（write-only）→ `AgentInstanceRegistry.mintCredential()` → `IAIProviderSecretVault.store()`；客户端自带的句柄被丢弃；替换/删除时 revoke 旧句柄            |
+| 驱动启动时合并 environment                                                                  | `customAcpLaunch().environment()` 在 spawn 前解析一次；缺失即 `LOCAL_AGENT_LOGIN_REQUIRED`；`AcpSessionRuntime` 只把值合入该子进程 env                                                                |
+| `AcpRegistryProbeResult` 用一次性 `session/new` 探针                                        | `AcpRegistryDriver.probe()` 走同一 `probeAcpProvider`，无 prompt                                                                                                                                      |
+
+设置 UI：`AgentInstanceWizard` 新增 “Custom ACP Agent” 卡片与 ACP 参数 / 凭据变量名 / API Key 三个字段；API Key 为 `type=password`、不显示既有值、保存后只留句柄。
+
+未移植（与第 1 片判断一致）：在线 registry 搜索/下载、T3 的 `model-manifest.json`、usage/maintenance、1Password secret provider、记忆系统。

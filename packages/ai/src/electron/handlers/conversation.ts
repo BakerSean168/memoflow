@@ -141,6 +141,13 @@ export function registerConversationHandlers(
             return ok(await runtime.setConversationStatus(owner, input.id, input.status));
           case 'create_conversation':
             return ok(await runtime.createConversation(owner, input.conversation));
+          case 'switch_conversation':
+            return ok(
+              await runtime.switchConversation(owner, input.id, {
+                connectionId: input.connectionId,
+                modelId: input.modelId,
+              }),
+            );
           case 'respond':
             return ok({ accepted: runtime.respond(owner, input.response) });
           case 'auth_start':

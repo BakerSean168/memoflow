@@ -54,6 +54,15 @@ export type AgentProviderOrigin = 'built-in' | 'custom';
 export interface AgentProviderCreateInput {
   readonly connection: LocalAgentConnection;
   readonly cwd: string;
+  /** Test seam for ACP transports; a production host leaves it unset. */
+  readonly openStream?: import('../acp/session-runtime').AcpStreamOpener;
+  /**
+   * Resolve a host-vault credential handle to a value at the spawn edge.
+   *
+   * Only a user-added ACP Agent declares a credential environment variable; the
+   * value is never stored on the definition, a connection or an event.
+   */
+  readonly resolveCredential?: (credentialRef: string) => Promise<string | null>;
 }
 
 export interface AgentProviderDefinition {

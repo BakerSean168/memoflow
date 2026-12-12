@@ -286,7 +286,7 @@ async function toggle(instance: AgentInstance, enabled: boolean) {
     }),
   );
 }
-async function createNative(input: LocalAgentConnectionInput) {
+async function createNative(input: LocalAgentConnectionInput, credential?: string) {
   if (!local || !input.instanceSlug) return;
   await mutate(
     () =>
@@ -303,8 +303,11 @@ async function createNative(input: LocalAgentConnectionInput) {
             homePath: input.homePath,
             writeScopes: input.writeScopes,
             nativePermissionMode: input.nativePermissionMode,
+            ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
           },
         },
+        // Write-only: the host vaults it and persists only the opaque handle.
+        ...(credential ? { credentialValue: credential } : {}),
       }),
     () => {
       selectedId.value = input.instanceSlug!;
@@ -324,7 +327,7 @@ async function rename(name: string) {
     }),
   );
 }
-async function saveNative(input: LocalAgentConnectionInput) {
+async function saveNative(input: LocalAgentConnectionInput, credential?: string) {
   const current = selected.value;
   if (!current || !local) return;
   await mutate(() =>
@@ -332,6 +335,7 @@ async function saveNative(input: LocalAgentConnectionInput) {
       action: 'update',
       instanceId: current.instanceId,
       expectedRevision: current.revision,
+      ...(credential ? { credentialValue: credential } : {}),
       patch: {
         name: input.name,
         enabled: input.enabled,
@@ -341,6 +345,7 @@ async function saveNative(input: LocalAgentConnectionInput) {
           homePath: input.homePath,
           writeScopes: input.writeScopes,
           nativePermissionMode: input.nativePermissionMode,
+          ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
         },
       },
     }),

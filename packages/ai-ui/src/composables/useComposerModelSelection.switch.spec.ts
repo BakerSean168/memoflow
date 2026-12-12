@@ -1,0 +1,257 @@
+import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
+installAiUiHost();
+import { computed, defineComponent, h, ref } from 'vue';
+import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentRegistrySnapshotSchema } from '@memoflow/ai-contracts';
+import type { AssistantRuntimeChoice } from '@memoflow/ai-contracts';
+import enAI from '@ai-ui-test-host/locales/en-US/aiAssistant';
+import enErrors from '@ai-ui-test-host/locales/en-US/errors';
+import { useComposerModelSelection } from './useComposerModelSelection';
+import type { useAIModelCatalog } from './useAIModelCatalog';
+
+/**
+ * In-thread Agent/model switch (#1325 slice 3), with T3 Code as the oracle.
+ *
+ * T3's `provider.switch` keeps the Thread and hands the new provider the history
+ * it has not seen. On the client that means: an open conversation may select
+ * another Agent, the host is told to switch (never to create a Thread), and the
+ * local choice only moves after the host confirms.
+ */
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('vue-sonner', () => ({
+  toast: { warning: vi.fn(), error: toastError, success: vi.fn(), info: vi.fn() },
+}));
+
+const identity = 'desktop-profile-a';
+
+function snapshot() {
+  return AgentRegistrySnapshotSchema.parse({
+    instances: [
+      {
+        instanceId: 'codex',
+        driver: 'codex',
+        name: 'Codex',
+        accentColor: '#6469da',
+        enabled: true,
+        legacyConnectionId: 'connection-codex',
+        revision: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        instanceId: 'claude',
+        driver: 'claude',
+        name: 'Claude Code',
+        accentColor: '#6469da',
+        enabled: true,
+        legacyConnectionId: 'connection-claude',
+        revision: 1,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ],
+    bindings: [],
+  });
+}
+
+function mounted(options: { switchResult?: Record<string, unknown>; draft?: boolean } = {}) {
+  const runtimeChoice = ref<AssistantRuntimeChoice>({
+    runtimeKind: 'local_agent',
+    connectionId: 'connection-codex',
+    modelId: 'gpt-5',
+  });
+  const chatConversationId = ref(options.draft ? '' : 'conversation-1');
+  const chatTimeline = ref(options.draft ? [] : [{ id: 'm1' }]);
+  const registrySnapshot = ref(snapshot());
+  const catalog = {
+    snapshot: computed(() => registrySnapshot.value),
+    entries: computed(() => ({
+      codex: {
+        instanceId: 'codex',
+        agentKey: 'local:connection-codex',
+        status: 'ready',
+        models: [
+          {
+            key: 'gpt-5',
+            agentKey: 'local:connection-codex',
+            agentInstanceId: 'codex',
+            providerId: 'connection-codex',
+            providerName: 'Codex',
+            modelId: 'gpt-5',
+            modelName: 'GPT-5',
+          },
+        ],
+      },
+      claude: {
+        instanceId: 'claude',
+        agentKey: 'local:connection-claude',
+        status: 'ready',
+        models: [
+          {
+            key: 'sonnet',
+            agentKey: 'local:connection-claude',
+            agentInstanceId: 'claude',
+            providerId: 'connection-claude',
+            providerName: 'Claude Code',
+            modelId: 'sonnet',
+            modelName: 'Sonnet',
+          },
+        ],
+      },
+    })),
+    loading: computed(() => false),
+    providerCatalogs: computed(() => ({})),
+    nativeStatuses: computed(() => ({})),
+    refresh: vi.fn(async () => {}),
+    ensureLoaded: vi.fn(async () => {}),
+  } as unknown as ReturnType<typeof useAIModelCatalog>;
+  const localAgent = {
+    listConnections: vi.fn(async () => [
+      {
+        id: 'connection-codex',
+        driver: 'codex',
+        name: 'Codex',
+        executablePath: 'codex',
+        enabled: true,
+        writeScopes: [],
+        revision: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'connection-claude',
+        driver: 'claude',
+        name: 'Claude Code',
+        executablePath: 'claude',
+        enabled: true,
+        writeScopes: [],
+        revision: 1,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ]),
+    cachedCatalogConnection: vi.fn(async () => null),
+    switchConversation: vi.fn(async (_id: string, connectionId: string, modelId: string) => ({
+      id: 'conversation-1',
+      runtimeKind: 'local_agent' as const,
+      connectionId,
+      modelId,
+      name: 'Shared',
+      driver: connectionId === 'connection-claude' ? ('claude' as const) : ('codex' as const),
+      createdAt: 1,
+      updatedAt: 2,
+      ...(options.switchResult ?? {}),
+    })),
+  };
+  const agentRegistryClient = {
+    list: vi.fn(async () => registrySnapshot.value),
+    execute: vi.fn(),
+  };
+  const localChoices = {
+    models: ref([]),
+    defaultChoice: ref<AssistantRuntimeChoice>({ runtimeKind: 'builtin' }),
+    connections: ref([]),
+    refresh: vi.fn(async () => {}),
+    probe: vi.fn(async () => {}),
+  } as unknown as Parameters<typeof useComposerModelSelection>[0]['localChoices'];
+  let composer: ReturnType<typeof useComposerModelSelection> | undefined;
+  const Host = defineComponent({
+    setup() {
+      composer = useComposerModelSelection({
+        providers: ref([]) as never,
+        loadProviders: async () => [],
+        resolveIdentity: () => identity,
+        catalog,
+        localAgent: localAgent as never,
+        agentRegistryClient: agentRegistryClient as never,
+        chatSession: {
+          runtimeChoice,
+          chatLoading: ref(false),
+          chatConversationId,
+          chatTimeline: chatTimeline as never,
+        },
+        localChoices,
+        isWorkflowSelectionLocked: () => false,
+      });
+      return () => h('div');
+    },
+  });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { render: () => null } }],
+  });
+  const wrapper = mount(Host, {
+    global: {
+      plugins: [
+        router,
+        createI18n({
+          legacy: false,
+          locale: 'en-US',
+          messages: { 'en-US': { aiAssistant: enAI, errors: enErrors } },
+        }),
+      ],
+    },
+  });
+  return { wrapper, composer: composer!, runtimeChoice, localAgent, agentRegistryClient };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  toastError.mockClear();
+});
+afterEach(() => localStorage.clear());
+
+describe('in-thread Agent and model switch', () => {
+  it('does not block another Agent while a conversation is open', () => {
+    const view = mounted();
+    // T3 switches providers inside the thread, so a different Agent is a valid
+    // target; only a busy turn or a pending selection blocks.
+    expect(view.composer.composerSwitchBlockedReason('local:connection-claude')).toBeUndefined();
+    expect(view.composer.composerSwitchBlockedReason('local:connection-codex')).toBeUndefined();
+  });
+
+  it('switches the open conversation in place instead of starting a new one', async () => {
+    const view = mounted();
+    await view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    // The host was told to switch the existing conversation, not to create one.
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+    );
+    expect(view.runtimeChoice.value).toEqual({
+      runtimeKind: 'local_agent',
+      connectionId: 'connection-claude',
+      modelId: 'sonnet',
+    });
+  });
+
+  it('keeps the previous selection when the host refuses the switch', async () => {
+    const view = mounted();
+    view.localAgent.switchConversation.mockRejectedValueOnce(new Error('active turn'));
+    await view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    expect(view.runtimeChoice.value).toEqual({
+      runtimeKind: 'local_agent',
+      connectionId: 'connection-codex',
+      modelId: 'gpt-5',
+    });
+    expect(toastError).toHaveBeenCalled();
+  });
+
+  it('still selects without switching when no conversation exists yet', async () => {
+    // A draft composer has no Thread to switch: the choice is committed locally
+    // and the first send creates the conversation on the chosen Agent.
+    const draft = mounted({ draft: true });
+    await draft.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    expect(draft.localAgent.switchConversation).not.toHaveBeenCalled();
+    expect(draft.runtimeChoice.value).toEqual({
+      runtimeKind: 'local_agent',
+      connectionId: 'connection-claude',
+      modelId: 'sonnet',
+    });
+  });
+});

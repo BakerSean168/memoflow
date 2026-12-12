@@ -65,7 +65,7 @@ function updateModelVisibility(modelId: string, visible: boolean | 'indeterminat
   if (typeof visible !== 'boolean') return;
   modelVisibility.setVisible(visibilityInstanceId.value, modelId, visible);
 }
-const names = {
+const names: Readonly<Record<LocalAgentDriver, string>> = {
   codex: 'Codex',
   claude: 'Claude Code',
   pi: 'Pi',
@@ -74,6 +74,7 @@ const names = {
   gemini: 'Gemini CLI',
   opencode: 'OpenCode',
   goose: 'Goose',
+  'custom-acp': 'Custom ACP Agent',
 };
 const form = reactive<LocalAgentConnectionInput>({
   driver: props.driver,

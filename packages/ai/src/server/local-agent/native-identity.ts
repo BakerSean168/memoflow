@@ -19,6 +19,9 @@ const files: Record<LocalAgentDriver, readonly string[]> = {
   gemini: [],
   opencode: [],
   goose: [],
+  // A user-added ACP Agent owns its own credentials and may store them anywhere;
+  // its `homePath` partition is the only identity boundary MemoFlow can verify.
+  'custom-acp': [],
 };
 async function boundedRead(path: string): Promise<string | null> {
   try {
@@ -98,7 +101,9 @@ export function nativeHome(driver: LocalAgentDriver, home?: string): string {
                 ? (process.env.OPENCODE_HOME ?? join(homedir(), '.local', 'share', 'opencode'))
                 : driver === 'goose'
                   ? (process.env.GOOSE_HOME ?? join(homedir(), '.goose'))
-                  : (process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')))
+                  : driver === 'custom-acp'
+                    ? (process.env.MEMOFLOW_ACP_HOME ?? join(homedir(), '.memoflow-acp'))
+                    : (process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent')))
   );
 }
 
@@ -170,7 +175,9 @@ export async function nativeIdentity(
           ? ['OPENCODE_HOME']
           : driver === 'goose'
             ? ['GOOSE_HOME']
-            : ['OPENAI_API_KEY', 'OPENAI_BASE_URL'])
+            : driver === 'custom-acp'
+              ? ['MEMOFLOW_ACP_HOME']
+              : ['OPENAI_API_KEY', 'OPENAI_BASE_URL'])
     hash.update(JSON.stringify([name, process.env[name] ?? null]));
   return hash.digest('hex');
 }

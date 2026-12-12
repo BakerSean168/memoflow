@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { codexAgentProvider, createDefaultAgentProviderRegistry } from '../agent-provider-registry';
+import {
+  createDefaultAgentProviderRegistry,
+  createRegisteredAgentDriver,
+} from '../agent-provider-registry';
 import type { Driver } from './driver';
 import { providerCredentialReference } from './provider-credential';
 import {
@@ -113,12 +116,49 @@ describe('built-in Agent providers', () => {
     expect(isBuiltInAgentProviderKind('some-custom-agent')).toBe(false);
   });
 
-  it('ships Codex as the first registered built-in provider', () => {
+  /**
+   * Slice 2 debt: the slice-1 registry registered only Codex, so it was not on
+   * the execution path. The default registry must now cover every kind the local
+   * Agent contract ships, plus the user-added ACP kind.
+   */
+  it('registers every local Agent driver kind, with Codex first', () => {
     const registry = createDefaultAgentProviderRegistry();
-    const entry = registry.get('codex');
+    const kinds = registry.list().map((entry) => entry.kind);
 
-    expect(entry).toMatchObject({ kind: 'codex', displayName: 'Codex', origin: 'built-in' });
-    expect(entry?.createDriver).toBe(codexAgentProvider.createDriver);
-    expect(registry.list()).toEqual([codexAgentProvider]);
+    expect(kinds).toEqual([...BUILT_IN_AGENT_PROVIDER_KINDS]);
+    expect(kinds[0]).toBe('codex');
+    expect(registry.get('codex')).toMatchObject({
+      kind: 'codex',
+      displayName: 'Codex',
+      origin: 'built-in',
+    });
+  });
+
+  it('registers the user-added ACP kind without an implicit credential', () => {
+    const registry = createDefaultAgentProviderRegistry();
+    const custom = registry.get('custom-acp');
+
+    // The driver kind ships with MemoFlow; a user adds *instances* of it, so the
+    // definition is built-in and carries no credential of its own.
+    expect(custom).toMatchObject({ kind: 'custom-acp', origin: 'built-in' });
+    expect(custom?.credential).toBeUndefined();
+  });
+
+  it('builds a driver only for a kind the registry actually ships', () => {
+    const registry = new AgentProviderRegistry();
+    const connection = {
+      id: 'c1',
+      driver: 'codex' as const,
+      name: 'Codex',
+      executablePath: 'codex',
+      enabled: true,
+      writeScopes: [],
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    expect(createRegisteredAgentDriver(registry, { connection, cwd: '/tmp' })).toBeUndefined();
+    registry.register(createDefaultAgentProviderRegistry().get('codex')!);
+    expect(createRegisteredAgentDriver(registry, { connection, cwd: '/tmp' })).toBeDefined();
   });
 });
