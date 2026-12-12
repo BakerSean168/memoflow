@@ -5,6 +5,7 @@ import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/
 import {
   AssistantRuntimeMessageViewSchema,
   AssistantRuntimeChoiceSchema,
+  type LocalAgentContextHandoff,
   type AssistantRuntimeChoice,
   LocalAgentConnectionInputSchema,
   LocalAgentConnectionSchema,
@@ -180,6 +181,9 @@ export class LocalAgentRepository {
         ...previous,
         ...parsed,
         homePath: parsed.homePath,
+        // Clearing is explicit: an omitted launch keeps the saved one, an absent
+        // one on a custom Agent removes it (the credential is revoked separately).
+        acpLaunch: parsed.acpLaunch,
         instanceSlug,
         accentColor: parsed.accentColor ?? previous.accentColor,
         revision: previous.revision + 1,
@@ -295,6 +299,74 @@ export class LocalAgentRepository {
       await tx.execute(
         'UPDATE ai_local_conversations SET record_json = ? WHERE id = ? AND identity_id = ?',
         [JSON.stringify(next), id, owner],
+      );
+    });
+  }
+  /**
+   * Move an existing conversation to another Agent/model without creating a new
+   * one (T3 `provider.switch`).
+   *
+   * History, item ordering and the conversation id are untouched. The native
+   * session and account fingerprint belong to the previous Agent, so both are
+   * cleared; the host records a handoff so the next turn of the new Agent is
+   * handed what ran before the switch. A live turn is rejected by the runtime
+   * before this method is reached.
+   */
+  async switchConversation(
+    owner: string,
+    id: string,
+    input: { connectionId: string; modelId: string; handoff: LocalAgentContextHandoff },
+  ): Promise<StoredLocalConversation> {
+    return this.db.writeTransaction(async (tx) => {
+      const conversation = await this.read(
+        'ai_local_conversations',
+        owner,
+        id,
+        StoredConversationSchema,
+        tx,
+      );
+      const connection = await this.read(
+        'ai_local_agent_connections',
+        owner,
+        input.connectionId,
+        LocalAgentConnectionSchema,
+        tx,
+      );
+      if (!connection.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      const next = StoredConversationSchema.parse({
+        ...conversation,
+        connectionId: connection.id,
+        driver: connection.driver,
+        modelId: input.modelId,
+        connectionFingerprint: connectionFingerprint(connection),
+        nativeSessionId: null,
+        accountFingerprint: null,
+        pendingHandoff: input.handoff,
+        updatedAt: Date.now(),
+      });
+      await tx.execute(
+        'UPDATE ai_local_conversations SET record_json = ? WHERE id = ? AND identity_id = ?',
+        [JSON.stringify(next), id, owner],
+      );
+      return next;
+    });
+  }
+  /** Clear a consumed handoff; a no-op when it was already cleared or replaced. */
+  async clearHandoff(owner: string, id: string, throughItemId: string | null): Promise<void> {
+    await this.db.writeTransaction(async (tx) => {
+      const conversation = await this.read(
+        'ai_local_conversations',
+        owner,
+        id,
+        StoredConversationSchema,
+        tx,
+      );
+      if (!conversation.pendingHandoff) return;
+      if (conversation.pendingHandoff.throughItemId !== throughItemId) return;
+      const { pendingHandoff: _handoff, ...rest } = conversation;
+      await tx.execute(
+        'UPDATE ai_local_conversations SET record_json = ? WHERE id = ? AND identity_id = ?',
+        [JSON.stringify(rest), id, owner],
       );
     });
   }

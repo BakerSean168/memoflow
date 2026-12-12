@@ -19,12 +19,14 @@ export async function probeAcpProvider(
   cwd: string,
   openStream?: AcpStreamOpener,
   args: readonly string[] = [],
+  env?: Readonly<Record<string, string>>,
 ): Promise<LocalAgentStatus> {
   const runtime = new AcpSessionRuntime({
     connection,
     cwd,
     emit: () => undefined,
     args,
+    ...(env ? { env } : {}),
     ...(openStream ? { openStream } : {}),
   });
   try {

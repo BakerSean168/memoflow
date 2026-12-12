@@ -152,6 +152,21 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       },
     ),
     ...dependencies.localAgent,
+    // A user-added ACP Agent's credential is resolved here, at the spawn edge,
+    // from the same host vault HTTP Providers use. Plaintext never leaves it.
+    resolveCredential: async (identityId, credentialRef) => {
+      try {
+        const resolved = await providerSecretVault.resolve({
+          identityId,
+          credentialRef: credentialRef as Parameters<
+            typeof providerSecretVault.resolve
+          >[0]['credentialRef'],
+        });
+        return resolved.value.trim() ? resolved.value : null;
+      } catch {
+        return null;
+      }
+    },
   });
 
   const instance = createAIModule({

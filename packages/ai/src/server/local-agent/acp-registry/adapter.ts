@@ -32,6 +32,10 @@ export function acpRegistryAdapter(kind: LocalAgentDriver): AcpRegistryAdapter |
   return { metadata, args: metadata.args, flavor: FLAVORS[kind] };
 }
 
-export function applyAcpFlavor(adapter: AcpRegistryAdapter, info: AcpSessionInfo) {
+/** Only the flavor seam is needed to validate a session; a user-added Agent has none. */
+export function applyAcpFlavor(
+  adapter: { readonly flavor?: AcpRegistryFlavor },
+  info: AcpSessionInfo,
+) {
   adapter.flavor?.afterSession?.(info);
 }

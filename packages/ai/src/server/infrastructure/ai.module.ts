@@ -607,6 +607,8 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
                 dependencies.localAgentRuntime!.cancelConnection(owner, connectionId),
             }
           : undefined,
+        // A user-added ACP Agent's credential is minted into this same host vault.
+        dependencies.providerSecretVault,
       )
     : null;
   const knowledgeQueryServices: AIKnowledgeQueryServices = hasKnowledgeIndexStack

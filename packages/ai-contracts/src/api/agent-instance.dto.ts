@@ -1,17 +1,20 @@
 import { z } from 'zod';
 import {
   AgentInstanceSlugSchema,
-  LocalAgentConnectionInputSchema,
+  LocalAgentConnectionInputBaseSchema,
   LocalAgentDriverSchema,
 } from './local-agent.dto';
 
 export const AgentDriverKindSchema = LocalAgentDriverSchema;
 export type AgentDriverKind = z.infer<typeof AgentDriverKindSchema>;
-export const AgentNativeConfigSchema = LocalAgentConnectionInputSchema.pick({
+export const AgentNativeConfigSchema = LocalAgentConnectionInputBaseSchema.pick({
   executablePath: true,
   homePath: true,
   writeScopes: true,
   nativePermissionMode: true,
+  // Present only for a user-added ACP Agent: its own entry arguments and the
+  // name of the environment variable its vault-held credential is injected as.
+  acpLaunch: true,
 })
   .partial()
   .strict();
@@ -74,6 +77,10 @@ export const AgentConversationSelectionSchema = z
   .strict();
 export type AgentConversationSelection = z.infer<typeof AgentConversationSelectionSchema>;
 
+/** Bounded write-only secret accepted by the instance registry; never echoed back. */
+export const AgentCredentialValueSchema = z.string().min(1).max(8192);
+export type AgentCredentialValue = z.infer<typeof AgentCredentialValueSchema>;
+
 const cas = {
   instanceId: AgentInstanceSlugSchema,
   expectedRevision: z.number().int().nonnegative(),
@@ -90,6 +97,14 @@ export const AgentRegistryCommandSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('create'),
       instance: CreateAgentInstanceSchema,
+      /**
+       * Write-only credential for a user-added ACP Agent.
+       *
+       * Port of T3 `AcpRegistrySetProviderInput.headers`: the value is accepted,
+       * stored in the host secret vault and never returned — the saved instance
+       * carries only the opaque handle.
+       */
+      credentialValue: AgentCredentialValueSchema.optional(),
     })
     .strict(),
   z
@@ -97,6 +112,8 @@ export const AgentRegistryCommandSchema = z.discriminatedUnion('action', [
       action: z.literal('update'),
       ...cas,
       patch: UpdateAgentInstanceSchema,
+      /** Write-only; replaces (and revokes) the instance's previous credential. */
+      credentialValue: AgentCredentialValueSchema.optional(),
     })
     .strict(),
   z.object({ action: z.literal('remove'), ...cas }).strict(),

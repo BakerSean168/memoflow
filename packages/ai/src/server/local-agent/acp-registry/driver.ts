@@ -8,8 +8,9 @@ import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 import { nativeIdentity, nativeModelVisibilityContext } from '../native-identity';
 import { NativeEventQueue } from '../native-event-queue';
 import { AcpSessionRuntime, type AcpStreamOpener } from '../acp/session-runtime';
-import { acpRegistryAdapter, applyAcpFlavor } from './adapter';
+import { acpRegistryAdapter, applyAcpFlavor, type AcpRegistryFlavor } from './adapter';
 import { probeAcpProvider } from './probe';
+import { customAcpLaunch } from '../custom-acp/launch';
 
 /**
  * Port of T3 `provider-acp-registry/src/server/driver.ts`.
@@ -23,6 +24,23 @@ import { probeAcpProvider } from './probe';
  * One driver instance serves one turn; `close()` is final, matching the legacy
  * ACP driver's single-use fence.
  */
+/**
+ * Extra launch data for a user-added Agent.
+ *
+ * A validated built-in entry has fixed arguments and no environment of its own.
+ * A user-added Agent supplies both: its own ACP entry arguments and an optional
+ * credential environment resolved at spawn time from the host secret vault.
+ */
+export interface AcpRegistryDriverLaunch {
+  readonly args: readonly string[];
+  /** Called once per process start; never cached in this object. */
+  readonly environment?: () => Promise<Readonly<Record<string, string>>>;
+  /** Provider-specific session validation; only built-in entries declare one. */
+  readonly flavor?: AcpRegistryFlavor;
+}
+
+type ResolvedAcpLaunch = AcpRegistryDriverLaunch;
+
 export class AcpRegistryDriver {
   private readonly queue = new NativeEventQueue();
   private runtime?: AcpSessionRuntime;
@@ -34,20 +52,55 @@ export class AcpRegistryDriver {
     private readonly connection: LocalAgentConnection,
     private readonly cwd: string,
     private readonly openStream?: AcpStreamOpener,
+    private readonly launch?: AcpRegistryDriverLaunch,
   ) {}
 
   private get stopped(): boolean {
     return this.cancelled || this.closed;
   }
 
-  async probe(): Promise<LocalAgentStatus> {
+  /**
+   * Explicit launch data wins; otherwise a validated registry entry supplies the
+   * fixed arguments and its flavor. An unknown kind has no launch at all.
+   */
+  private resolvedLaunch(): ResolvedAcpLaunch | undefined {
+    if (this.launch) return this.launch;
+    // A user-added Agent always derives its launch data from its own connection,
+    // so a caller cannot construct it without the configured arguments.
+    if (this.connection.driver === 'custom-acp') return customAcpLaunch(this.connection);
     const adapter = acpRegistryAdapter(this.connection.driver);
-    if (!adapter)
+    return adapter ? { args: adapter.args, flavor: adapter.flavor } : undefined;
+  }
+
+  async probe(): Promise<LocalAgentStatus> {
+    const launch = this.resolvedLaunch();
+    if (!launch)
       return {
         status: 'unavailable',
         message: new LocalAgentError('LOCAL_AGENT_UNAVAILABLE').message,
       };
-    const status = await probeAcpProvider(this.connection, this.cwd, this.openStream, adapter.args);
+    let env: Readonly<Record<string, string>> | undefined;
+    try {
+      env = launch.environment ? await launch.environment() : undefined;
+    } catch (error) {
+      return {
+        status:
+          error instanceof LocalAgentError && error.code === 'LOCAL_AGENT_LOGIN_REQUIRED'
+            ? 'login_required'
+            : 'unavailable',
+        message:
+          error instanceof LocalAgentError
+            ? error.message.slice(0, 500)
+            : new LocalAgentError('LOCAL_AGENT_UNAVAILABLE').message,
+      };
+    }
+    const status = await probeAcpProvider(
+      this.connection,
+      this.cwd,
+      this.openStream,
+      launch.args,
+      env,
+    );
     if (status.status !== 'ready') return status;
     const fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
     return {
@@ -64,8 +117,9 @@ export class AcpRegistryDriver {
         yield { type: 'cancelled' };
         return;
       }
-      const adapter = acpRegistryAdapter(this.connection.driver);
-      if (!adapter) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      const launch = this.resolvedLaunch();
+      if (!launch) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      const env = launch.environment ? await launch.environment() : undefined;
       const fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
       if (input.accountFingerprint && input.accountFingerprint !== fingerprint)
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
@@ -77,7 +131,8 @@ export class AcpRegistryDriver {
         connection: this.connection,
         cwd: this.cwd,
         emit: (event) => this.queue.push(event),
-        args: adapter.args,
+        args: launch.args,
+        ...(env ? { env } : {}),
         ...(this.openStream ? { openStream: this.openStream } : {}),
       });
       this.runtime = runtime;
@@ -97,7 +152,7 @@ export class AcpRegistryDriver {
         ...(input.runtimeMode ? { runtimeMode: input.runtimeMode } : {}),
       };
       const info = await runtime.openSession(prompt);
-      applyAcpFlavor(adapter, info);
+      if (launch.flavor) applyAcpFlavor({ flavor: launch.flavor }, info);
       await runtime.applyMode(info.modes, input.runtimeMode);
       await runtime.applyModel(info.config, input.modelId);
       if (input.modelOptions?.serviceTier)

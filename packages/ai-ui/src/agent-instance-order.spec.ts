@@ -45,6 +45,16 @@ describe('AI Settings fixed Provider grouping', () => {
     expect(input[0]?.instanceId).toBe('mastra');
   });
 
+  it('groups user-added ACP Agents last without disturbing the built-in order', () => {
+    expect(
+      sortAgentInstances([
+        native('my-acp-agent', 'custom-acp', 0),
+        native('codex', 'codex', 5),
+        native('another-acp', 'custom-acp', 0),
+      ]).map((entry) => entry.instanceId),
+    ).toEqual(['codex', 'another-acp', 'my-acp-agent']);
+  });
+
   it('keeps same-createdAt instances ordered by stable ID, not status or name', () => {
     expect(
       sortAgentInstances([

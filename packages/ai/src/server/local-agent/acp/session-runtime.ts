@@ -96,6 +96,8 @@ export class AcpSessionRuntime {
       emit: (event: NativeAgentEvent) => void;
       openStream?: AcpStreamOpener;
       args: readonly string[];
+      /** Extra process environment for this Agent only (e.g. its own credential). */
+      env?: Readonly<Record<string, string>>;
     },
   ) {}
 
@@ -106,7 +108,9 @@ export class AcpSessionRuntime {
     );
     const child = spawn(launch.executable, [...launch.args, ...this.options.args], {
       cwd: this.options.cwd,
-      env: { ...process.env, ...launch.env },
+      // A user-added Agent's credential is resolved immediately before this
+      // spawn and merged here only; it is never logged or persisted.
+      env: { ...process.env, ...launch.env, ...this.options.env },
       stdio: 'pipe',
       windowsHide: true,
     });

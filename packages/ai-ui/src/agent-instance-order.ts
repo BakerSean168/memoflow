@@ -1,6 +1,11 @@
 import type { AgentDriverKind, AgentInstance } from '@memoflow/ai-contracts';
 
-/** Fixed Desktop grouping, independent of enabled/probe state or display name. */
+/**
+ * Fixed Desktop grouping, independent of enabled/probe state or display name.
+ *
+ * User-added ACP Agents come last: their order among themselves stays stable by
+ * creation time, so adding one never reshuffles the built-in Agents above it.
+ */
 const DRIVER_ORDER: readonly AgentDriverKind[] = [
   'codex',
   'claude',
@@ -10,6 +15,7 @@ const DRIVER_ORDER: readonly AgentDriverKind[] = [
   'gemini',
   'opencode',
   'goose',
+  'custom-acp',
 ];
 
 export function sortAgentInstances(instances: readonly AgentInstance[]): AgentInstance[] {

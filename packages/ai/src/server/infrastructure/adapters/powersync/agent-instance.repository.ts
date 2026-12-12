@@ -47,6 +47,7 @@ function fromLegacy(connection: LocalAgentConnection): AgentInstance {
       ...(connection.homePath ? { homePath: connection.homePath } : {}),
       writeScopes: connection.writeScopes,
       nativePermissionMode: connection.nativePermissionMode,
+      ...(connection.acpLaunch ? { acpLaunch: connection.acpLaunch } : {}),
     },
     legacyConnectionId: connection.id,
     revision: connection.revision,
@@ -141,6 +142,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       homePath: record.nativeConfig?.homePath,
       nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
       writeScopes: record.nativeConfig?.writeScopes ?? [],
+      ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),
     });
     return fromLegacy(native);
   }
@@ -164,6 +166,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         writeScopes: record.nativeConfig?.writeScopes ?? prior.writeScopes,
         instanceSlug: prior.instanceSlug,
         accentColor: record.accentColor,
+        acpLaunch: record.nativeConfig?.acpLaunch,
       });
       return { ...fromLegacy(next), instanceId: record.instanceId };
     }
@@ -197,6 +200,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         homePath: record.nativeConfig?.homePath,
         nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
         writeScopes: record.nativeConfig?.writeScopes ?? [],
+        ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),
         revision: record.revision,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,

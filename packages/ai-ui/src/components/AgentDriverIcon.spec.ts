@@ -39,12 +39,21 @@ function mountIcon(driver: string, attrs: Record<string, unknown> = {}) {
   return mount(AgentDriverIcon, { props: { driver }, attrs });
 }
 
-describe('AgentDriverIcon', () => {
-  it('renders a verified brand glyph for every agent driver kind', () => {
-    const driverKinds = AgentDriverKindSchema.options;
-    expect(Object.keys(agentBrandGlyphs).sort()).toEqual([...driverKinds].sort());
+/**
+ * A user-added ACP Agent has no single brand: the kind covers any Agent a user
+ * configures, so it renders the generic fallback instead of a misleading logo.
+ * Every kind with a fixed vendor still carries a verified glyph.
+ */
+const USER_ADDED_DRIVER_KINDS = new Set(['custom-acp']);
+const brandedDriverKinds = AgentDriverKindSchema.options.filter(
+  (driver) => !USER_ADDED_DRIVER_KINDS.has(driver),
+);
 
-    for (const driver of driverKinds) {
+describe('AgentDriverIcon', () => {
+  it('renders a verified brand glyph for every built-in agent driver kind', () => {
+    expect(Object.keys(agentBrandGlyphs).sort()).toEqual([...brandedDriverKinds].sort());
+
+    for (const driver of brandedDriverKinds) {
       const glyph = agentBrandGlyphs[driver];
       const wrapper = mountIcon(driver);
       const svg = wrapper.find('svg');
@@ -62,6 +71,15 @@ describe('AgentDriverIcon', () => {
       expect(paths).toHaveLength(glyph.paths.length);
       expect(paths[0].attributes('d').startsWith(verifiedPathPrefixes[driver])).toBe(true);
     }
+  });
+
+  it('renders the generic fallback for a user-added ACP Agent', () => {
+    expect(agentBrandGlyphs['custom-acp']).toBeUndefined();
+    const wrapper = mountIcon('custom-acp');
+    const svg = wrapper.find('svg');
+    expect(svg.exists()).toBe(true);
+    expect(svg.attributes('stroke')).toBe('currentColor');
+    expect(svg.find('g').exists()).toBe(false);
   });
 
   it('falls back to the generic Lucide placeholder for unknown driver strings', () => {
@@ -94,7 +112,8 @@ describe('brand glyph normalization', () => {
   const glyphs = Object.entries(agentBrandGlyphs) as [string, AgentBrandGlyph][];
 
   it('keeps provenance and license evidence for every landed glyph', () => {
-    expect(glyphs.length).toBe(AgentDriverKindSchema.options.length);
+    // One verified glyph per vendor Agent; the user-added ACP kind is generic.
+    expect(glyphs.length).toBe(brandedDriverKinds.length);
     for (const [driver, glyph] of glyphs) {
       const verifiedPrefix = verifiedPathPrefixes[driver];
       expect(verifiedPrefix).toBeDefined();

@@ -21,6 +21,8 @@ const npmEntries: Record<LocalAgentDriver, string[]> = {
   gemini: [],
   opencode: [],
   goose: [],
+  // A user-added ACP Agent is always a user-installed command; nothing is bundled.
+  'custom-acp': [],
 };
 
 /** Resolve known npm launchers to files; never execute or interpret a shell shim. */

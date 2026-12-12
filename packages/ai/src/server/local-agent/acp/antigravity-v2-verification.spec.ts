@@ -6,7 +6,8 @@ import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { AcpDriver } from '../acp-driver';
 import type { NativeRpcTransport } from '../native-rpc-transport';
 import { AcpRegistryDriver } from '../acp-registry/driver';
-import { createValidatedAcpDriver } from '../built-in-drivers';
+import { createRegisteredAgentDriver } from '../agent-provider-registry';
+import { createDefaultAgentProviderRegistry } from '../agent-provider-registry';
 import {
   drive,
   emptyAgentRecord,
@@ -165,9 +166,16 @@ describe('Antigravity v2 independent verification', () => {
 
   it('is never enrolled in the stable v1 registry', async () => {
     const { home, executable } = await antigravityHome();
-    expect(createValidatedAcpDriver(connection(home, executable), '/offline')).toBeUndefined();
     const { acpProviderMetadata } = await import('../acp-registry/registry-support');
     expect(acpProviderMetadata('antigravity')).toBeUndefined();
+    // The provider registry routes Antigravity to its own v2 driver; the stable
+    // v1 ACP registry driver is never selected for it.
+    const driver = createRegisteredAgentDriver(createDefaultAgentProviderRegistry(), {
+      connection: connection(home, executable),
+      cwd: '/offline',
+    });
+    expect(driver).toBeInstanceOf(AcpDriver);
+    expect(driver).not.toBeInstanceOf(AcpRegistryDriver);
   });
 
   it('refuses a v2 initialize before opening a session on stable v1', async () => {

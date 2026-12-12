@@ -22,6 +22,8 @@ export const AGENT_SUPPORTED_RUNTIME_MODES = {
   gemini: ['approval-required', 'full-access'],
   opencode: ['approval-required', 'full-access'],
   goose: ['approval-required', 'full-access'],
+  // A user-added ACP Agent is generic stable v1: permission callbacks only.
+  'custom-acp': ['approval-required', 'full-access'],
 } as const satisfies Record<string, readonly AIChatPermissionMode[]>;
 
 export function resolveCompatibleRuntimeMode(

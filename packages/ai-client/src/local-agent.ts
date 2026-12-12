@@ -73,6 +73,12 @@ export interface LocalAgentClient {
   ): Promise<LocalAgentConversation>;
   setConversationStatus(id: string, status: 'Active' | 'Archived'): Promise<LocalAgentConversation>;
   createConversation(conversation: LocalAgentConversationCreate): Promise<LocalAgentConversation>;
+  /** Switch this conversation to another Agent/model in place; history is kept. */
+  switchConversation(
+    id: string,
+    connectionId: string,
+    modelId: string,
+  ): Promise<LocalAgentConversation>;
   respond(response: LocalAgentRequestResponse): Promise<boolean>;
   /** Explicit Google sign-in for one saved Antigravity instance. */
   startLogin(connectionId: string): Promise<LocalAgentAuthState>;
@@ -152,6 +158,11 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'set_conversation_status', id, status }, LocalAgentConversationSchema),
     createConversation: (conversation) =>
       invoke({ action: 'create_conversation', conversation }, LocalAgentConversationSchema),
+    switchConversation: (id, connectionId, modelId) =>
+      invoke(
+        { action: 'switch_conversation', id, connectionId, modelId },
+        LocalAgentConversationSchema,
+      ),
     async respond(response) {
       return (await invoke({ action: 'respond', response }, AssistantRuntimeApprovalResultSchema))
         .accepted;

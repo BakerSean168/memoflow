@@ -1,0 +1,325 @@
+import type { AssistantRuntimeEvent, LocalAgentConnection } from '@memoflow/ai-contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
+import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
+import { LocalAgentRuntime } from './local-agent-runtime';
+import type { NativeAgentEvent } from './native-events';
+import { buildContextHandoff } from './native-handoff';
+
+/**
+ * In-thread Agent switch (#1325 slice 3), with T3 `provider.switch` as the oracle.
+ *
+ * T3 keeps the Thread and its history when the provider changes, blocks the
+ * switch while a turn is active, and hands the new provider a bounded digest of
+ * what ran before the switch. These tests pin the same invariants against the
+ * real SQLite store and a scripted driver.
+ */
+
+const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
+const homes: string[] = [];
+afterEach(async () => {
+  databases.splice(0).forEach((db) => db.close());
+  await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
+});
+
+async function home() {
+  const directory = await mkdtemp(join(tmpdir(), 'mf-switch-'));
+  homes.push(directory);
+  return directory;
+}
+
+/** Two independent Agents, each recording the context it was handed. */
+function scriptedDriver(log: { connectionId: string; context?: unknown; session?: string }[]) {
+  return (connection: LocalAgentConnection) => ({
+    async *run(input: {
+      additionalContext?: Record<string, { value: string }>;
+      nativeSessionId?: string | null;
+    }): AsyncGenerator<NativeAgentEvent> {
+      log.push({
+        connectionId: connection.id,
+        ...(input.additionalContext ? { context: input.additionalContext } : {}),
+        ...(input.nativeSessionId ? { session: input.nativeSessionId } : {}),
+      });
+      yield {
+        type: 'session',
+        nativeSessionId: `native-${connection.id}`,
+        accountFingerprint: 'a',
+      };
+      yield { type: 'delta', content: `reply from ${connection.driver}` };
+      yield { type: 'completed' };
+    },
+    cancel() {},
+    async close() {},
+    respond: () => false,
+    async probe() {
+      return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
+    },
+  });
+}
+
+async function drain(stream: AsyncIterable<AssistantRuntimeEvent>) {
+  const events: AssistantRuntimeEvent[] = [];
+  for await (const event of stream) events.push(event);
+  return events;
+}
+
+describe('in-thread Agent switch', () => {
+  it('keeps the conversation and its history, then hands the new Agent the prior turns', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Shared thread',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'first question',
+      }),
+    );
+
+    const switched = await runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+    });
+    // Same Thread: the id survives, only the Agent/model fields change.
+    expect(switched.id).toBe(conversation.id);
+    expect(switched.connectionId).toBe(second.id);
+    expect(switched.driver).toBe('claude');
+
+    // History is intact and still in order.
+    const beforeSecondTurn = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    expect(beforeSecondTurn.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+    expect(beforeSecondTurn.messages[0]?.content).toBe('first question');
+
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'second question',
+      }),
+    );
+
+    // The new Agent starts its own native session (no foreign resume) and is
+    // handed the earlier turn instead of starting from nothing.
+    const secondRun = log[1]!;
+    expect(secondRun.connectionId).toBe(second.id);
+    expect(secondRun.session).toBeUndefined();
+    const handoff = JSON.stringify(secondRun.context ?? {});
+    expect(handoff).toContain('first question');
+    expect(handoff).toContain('reply from codex');
+
+    // After the new Agent answered, the handoff is consumed and never replayed.
+    const afterSwitch = await runtime.listMessages({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    expect(afterSwitch.messages.map((message) => message.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'assistant',
+    ]);
+    const stored = await store.getConversation('owner', conversation.id);
+    expect(stored.pendingHandoff).toBeUndefined();
+
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'third question',
+      }),
+    );
+    expect(JSON.stringify(log[2]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    await runtime.dispose();
+  });
+
+  it('refuses to switch while a turn is active instead of abandoning it', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Busy',
+    });
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: () => ({
+        async *run(): AsyncGenerator<NativeAgentEvent> {
+          yield { type: 'delta', content: 'partial' };
+          await blocked;
+          yield { type: 'completed' };
+        },
+        cancel() {
+          release();
+        },
+        async close() {
+          release();
+        },
+        respond: () => false,
+        async probe() {
+          return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
+        },
+      }),
+    });
+    const stream = runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: 'slow turn',
+    });
+    await stream.next();
+    await expect(
+      runtime.switchConversation('owner', conversation.id, {
+        connectionId: second.id,
+        modelId: 'model',
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    release();
+    await drain(stream);
+    // The refused switch changed nothing.
+    const stored = await store.getConversation('owner', conversation.id);
+    expect(stored.connectionId).toBe(first.id);
+    await runtime.dispose();
+  });
+
+  it('rejects a model the target Agent does not advertise', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Chat',
+    });
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver([]),
+    });
+    // A fresh ready catalog that lacks the requested model fails before any write.
+    await runtime.probeConnection('owner', second.id);
+    await expect(
+      runtime.switchConversation('owner', conversation.id, {
+        connectionId: second.id,
+        modelId: 'unknown-model',
+      }),
+    ).rejects.toMatchObject({ code: 'LOCAL_AGENT_MODEL_UNSUPPORTED' });
+    expect((await store.getConversation('owner', conversation.id)).connectionId).toBe(first.id);
+    await runtime.dispose();
+  });
+});
+
+describe('context handoff budget', () => {
+  const items = [
+    { id: 'u1', role: 'user' as const, content: 'the task statement', createdAt: 1 },
+    { id: 'a1', role: 'assistant' as const, content: 'first answer', createdAt: 2 },
+    { id: 'u2', role: 'user' as const, content: 'follow up', createdAt: 3 },
+    { id: 'a2', role: 'assistant' as const, content: 'second answer', createdAt: 4 },
+  ];
+  const base = {
+    conversationId: 'thread-1',
+    fromDriver: 'codex' as const,
+    fromModelId: 'gpt',
+    toDriver: 'claude' as const,
+    toModelId: 'sonnet',
+  };
+
+  it('labels every message with its role and ids and states the coverage', () => {
+    const handoff = buildContextHandoff({ ...base, items });
+    expect(handoff.text).toContain('Provider context handoff. Thread: thread-1.');
+    expect(handoff.text).toContain('Previous Agent: codex (gpt). Current Agent: claude (sonnet).');
+    expect(handoff.text).toContain('[Historical user message #1; id=u1;');
+    expect(handoff.text).toContain('Covered messages: 4. Omitted from this digest: 0.');
+    expect(handoff.throughItemId).toBe('a2');
+  });
+
+  it('keeps the first user turn and the newest messages when the budget is tight', () => {
+    const long = items.map((item, index) => ({
+      ...item,
+      content: `${item.content} ${'x'.repeat(index === 0 ? 10 : 2_000)}`,
+    }));
+    const handoff = buildContextHandoff({ ...base, items: long, maxBytes: 6_000 });
+    expect(handoff.included).toBeGreaterThan(1);
+    expect(handoff.included).toBeLessThan(long.length);
+    expect(handoff.omitted).toBe(long.length - handoff.included);
+    // The task statement is preserved and the newest turn is always included.
+    expect(handoff.text).toContain('the task statement');
+    expect(handoff.text).toContain('second answer');
+  });
+
+  it('produces nothing for an empty thread', () => {
+    expect(buildContextHandoff({ ...base, items: [] })).toEqual({
+      text: '',
+      throughItemId: null,
+      included: 0,
+      omitted: 0,
+    });
+  });
+});

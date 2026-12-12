@@ -3842,6 +3842,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-ui/src/components/AIModelPicker.interaction.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-ui/src/components/AIRuntimeUsageBadge.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4043,6 +4051,14 @@
     },
     {
       "path": "packages/ai-ui/src/composables/useComposerModelSelection.new-session.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-ui/src/composables/useComposerModelSelection.switch.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-ui/vitest.config.ts"
@@ -5065,6 +5081,26 @@
     },
     {
       "path": "packages/ai/src/server/local-agent/codex/driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/conversation-switch.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/local-agent/custom-acp-agent.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13534,7 +13570,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 118
+      "fileCount": 120
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14077,14 +14113,14 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 50
+      "fileCount": 52
     },
     {
       "id": "packages/ai/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 118
+      "fileCount": 120
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14699,6 +14735,8 @@
       "packages/ai/src/server/local-agent/codex-app-server-transport.spec.ts",
       "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
       "packages/ai/src/server/local-agent/codex/driver.spec.ts",
+      "packages/ai/src/server/local-agent/conversation-switch.spec.ts",
+      "packages/ai/src/server/local-agent/custom-acp-agent.spec.ts",
       "packages/ai/src/server/local-agent/dsh-driver.spec.ts",
       "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
       "packages/ai/src/server/local-agent/local-agent-snapshot.spec.ts",
@@ -15153,7 +15191,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1251,
+    "unit": 1255,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
