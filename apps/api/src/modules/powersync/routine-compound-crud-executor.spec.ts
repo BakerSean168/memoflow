@@ -248,6 +248,52 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
     });
   });
 
+  it('applies a legacy device completion PATCH to the canonical business-key row', async () => {
+    const routineOccurrence = occurrenceDelegate('succeeded');
+    routineOccurrence.findFirst.mockResolvedValue(null);
+    await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+      op: 'PATCH',
+      type: 'routine_occurrences',
+      id: 'device-b-random-id',
+      old: { idempotency_key: 'identity-1: routine occurrence key' },
+      data: { status: 'succeeded', resolution_state: 'Resolved', resolution_kind: 'Completed' },
+    });
+    expect(routineOccurrence.updateMany).toHaveBeenCalledWith({
+      where: { identityId: 'identity-1', idempotencyKey: 'identity-1: routine occurrence key' },
+      data: { status: 'succeeded', resolutionState: 'Resolved', resolutionKind: 'Completed' },
+    });
+  });
+
+  it.each([undefined, { idempotency_key: 'missing-business-key' }])(
+    'rejects an unmatched completion PATCH with tracked keys %j',
+    async (old) => {
+      const routineOccurrence = occurrenceDelegate(null);
+      routineOccurrence.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+          op: 'PATCH',
+          type: 'routine_occurrences',
+          id: 'device-b-random-id',
+          old,
+          data: { resolution_state: 'Resolved' },
+        }),
+      ).rejects.toThrow('Routine occurrence is unavailable for this identity');
+    },
+  );
+
+  it('rejects a canonical row that disappears before the update', async () => {
+    const routineOccurrence = occurrenceDelegate('succeeded');
+    routineOccurrence.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
+        op: 'PATCH',
+        type: 'routine_occurrences',
+        id: 'canonical-occurrence',
+        data: { resolution_state: 'Resolved' },
+      }),
+    ).rejects.toThrow('Routine occurrence is unavailable for this identity');
+  });
+
   it('rejects mutations to the canonical occurrence key', async () => {
     const routineOccurrence = occurrenceDelegate('running');
     await expect(
