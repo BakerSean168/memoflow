@@ -2,7 +2,8 @@
 
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import TaskOccurrenceRow from './TaskOccurrenceRow.vue';
@@ -179,5 +180,62 @@ describe('Today inspect intent', () => {
     await wrapper.get('[data-testid="task-occurrence-body"]').trigger('click');
     expect(wrapper.emitted('inspect')).toEqual([['occurrence-1']]);
     expect(wrapper.emitted('open-plan')).toBeUndefined();
+  });
+});
+
+describe('TaskOccurrenceRow action tooltips', () => {
+  const tooltipText = () => document.body.textContent ?? '';
+  const mounted: ReturnType<typeof mount>[] = [];
+  afterEach(() => {
+    mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+    document.body.innerHTML = '';
+  });
+
+  function mountAttached(overrides: Partial<TaskOccurrenceClientDTO> = {}, busy = false) {
+    const wrapper = mount(TaskOccurrenceRow, {
+      attachTo: document.body,
+      props: {
+        occurrence: instance(overrides),
+        template,
+        position: { position: 3, total: 10 },
+        now: day + 12 * 60 * 60_000,
+        busy,
+      },
+      global: { plugins: [i18n] },
+    });
+    mounted.push(wrapper);
+    return wrapper;
+  }
+
+  it.each([
+    ['task-occurrence-complete', 'Mark Complete', 'Mark Complete'],
+    ['task-occurrence-missed', 'Mark missed', 'Mark as missed'],
+    ['task-occurrence-skip', 'Skip', 'Skip this occurrence'],
+  ])('reveals a hover/focus tooltip for %s', async (testId, ariaLabel, tooltip) => {
+    const wrapper = mountAttached();
+    const button = wrapper.get(`[data-testid="${testId}"]`);
+    // The accessible name stays the existing aria-label; the tooltip adds visible copy.
+    expect(button.attributes('aria-label')).toBe(ariaLabel);
+    await button.trigger('focus');
+    await flushPromises();
+    expect(tooltipText()).toContain(tooltip);
+  });
+
+  it('keeps the undo tooltip on a completed occurrence', async () => {
+    const wrapper = mountAttached({ status: 'Completed' });
+    const undo = wrapper.get('[data-testid="task-occurrence-uncomplete"]');
+    expect(undo.attributes('aria-label')).toBe('Undo completion');
+    await undo.trigger('focus');
+    await flushPromises();
+    expect(tooltipText()).toContain('Undo completion');
+  });
+
+  it('never mutates the occurrence when a disabled busy row is focused', async () => {
+    const wrapper = mountAttached({}, true);
+    const missed = wrapper.get('[data-testid="task-occurrence-missed"]');
+    expect(missed.attributes('disabled')).toBeDefined();
+    await missed.trigger('focus');
+    await flushPromises();
+    expect(wrapper.emitted('missed')).toBeUndefined();
   });
 });

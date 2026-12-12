@@ -73,11 +73,32 @@ vi.mock('../composables/useTaskPlanListQuery', () => ({
 vi.mock('../composables/useTaskPlanMutations', () => ({
   useTaskPlanMutations: () => ({ createPlanSafe: mocks.createPlanSafe, isSaving: ref(false) }),
 }));
-vi.mock('../utils/task-occurrence-presentation', () => ({
-  isTaskOccurrenceOnTodaySurface: () => true,
-  isTaskOccurrenceOverdue: () => false,
-  sortTaskOccurrences: (rows: unknown[]) => rows,
-}));
+// Legacy Today membership is stubbed so unrelated quick-create/detail tests keep
+// their narrow fixtures. Setting `presentation.real` switches the derived
+// overdue/status helpers to the production implementation for grouping tests.
+const presentation = vi.hoisted(() => ({ real: false }));
+vi.mock('../utils/task-occurrence-presentation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/task-occurrence-presentation')>();
+  return {
+    ...actual,
+    isTaskOccurrenceOnTodaySurface: () => true,
+    isTaskOccurrenceOverdue: () => false,
+    matchesTaskOccurrenceStatusFilter: (row: { status: string }, filter: string) =>
+      presentation.real
+        ? actual.matchesTaskOccurrenceStatusFilter(
+            row as Parameters<typeof actual.matchesTaskOccurrenceStatusFilter>[0],
+            filter as Parameters<typeof actual.matchesTaskOccurrenceStatusFilter>[1],
+          )
+        : true,
+    groupTaskOccurrencesForToday: (rows: unknown[]) =>
+      presentation.real
+        ? actual.groupTaskOccurrencesForToday(
+            rows as Parameters<typeof actual.groupTaskOccurrencesForToday>[0],
+          )
+        : { overdue: [], today: rows },
+    sortTaskOccurrences: (rows: unknown[]) => rows,
+  };
+});
 vi.mock('@task-ui-test-host/shared/utils/product-time', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@task-ui-test-host/shared/utils/product-time')>()),
   startOfDayMs: () => 1000,
@@ -111,6 +132,7 @@ const toolbar = defineComponent({
   props: ['goalScopeLabel'],
   emits: [
     'update:active-surface',
+    'update:occurrence-status-filter',
     'update:plan-state-filter',
     'update:label-filter-ids',
     'create-task',
@@ -118,8 +140,8 @@ const toolbar = defineComponent({
   setup: (props) => () => h('div', props.goalScopeLabel),
 });
 const occurrenceRow = defineComponent({
-  props: ['template'],
-  setup: (props) => () => h('div', props.template.name),
+  props: ['template', 'occurrence'],
+  setup: (props) => () => h('div', { 'data-testid': 'task-occurrence-row' }, props.template.name),
 });
 const wrappers: ReturnType<typeof mount>[] = [];
 afterEach(() => {
@@ -140,12 +162,13 @@ beforeEach(() => {
 function render(
   detailFails = false,
   goalBinding: import('@memoflow/task-contracts').TaskGoalBindingDTO | null = null,
+  providedOccurrences?: TaskOccurrenceClientDTO[],
 ) {
   const pinia = createTestPinia();
   const store = useTaskStore(pinia);
-  const occurrences = [
+  const occurrences = providedOccurrences ?? [
     { id: 'occurrence', planId: 'outside-page', scheduledAt: 1500, status: 'Pending' },
-  ] as TaskOccurrenceClientDTO[];
+  ];
   mocks.range.mockImplementation(async () => {
     store.setInstances(occurrences);
     return occurrences;
@@ -626,3 +649,115 @@ it.each(['row', 'inspect'])(
       );
   },
 );
+
+describe('Today overdue workbench', () => {
+  const HOUR = 3_600_000;
+
+  function occurrence(
+    id: string,
+    overrides: Partial<TaskOccurrenceClientDTO> = {},
+  ): TaskOccurrenceClientDTO {
+    const now = Date.now();
+    return {
+      id,
+      planId: 'outside-page',
+      identityId: 'owner',
+      occurrenceKey: `outside-page:${id}`,
+      scheduleSnapshot: { date: '2026-09-29', timing: { kind: 'At', time: '09:00' } },
+      importanceSnapshot: 'Moderate',
+      status: 'Pending',
+      actualStartAt: null,
+      result: null,
+      checklistState: [],
+      dueAt: now + 4 * HOUR,
+      isOverdue: false,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      ...overrides,
+    } as TaskOccurrenceClientDTO;
+  }
+
+  function renderReal(rows: TaskOccurrenceClientDTO[]) {
+    presentation.real = true;
+    return render(false, null, rows);
+  }
+
+  afterEach(() => {
+    presentation.real = false;
+  });
+
+  it('puts an unresolved historical occurrence in the overdue section ahead of Today, once', async () => {
+    const history = occurrence('history', { dueAt: Date.now() - 4 * 24 * HOUR, isOverdue: true });
+    const laterToday = occurrence('later-today', { dueAt: Date.now() + 4 * HOUR });
+    const { wrapper } = renderReal([history, laterToday]);
+    await flushPromises();
+
+    const overdueGroup = wrapper.get('[data-testid="task-occurrence-group-overdue"]');
+    const todayGroup = wrapper.get('[data-testid="task-occurrence-group-today"]');
+    expect(overdueGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    expect(overdueGroup.attributes('data-testid')).toBe('task-occurrence-group-overdue');
+    expect(todayGroup.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    // Overdue renders before Today in DOM order.
+    expect(
+      overdueGroup.element.compareDocumentPosition(todayGroup.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('moves a due-today occurrence that already passed into overdue without duplicating it', async () => {
+    const past = occurrence('past', { dueAt: Date.now() - HOUR, isOverdue: true });
+    const { wrapper } = renderReal([past, past]);
+    await flushPromises();
+
+    expect(
+      wrapper.findAll(
+        '[data-testid="task-occurrence-group-overdue"] [data-testid="task-occurrence-row"]',
+      ),
+    ).toHaveLength(1);
+    expect(wrapper.find('[data-testid="task-occurrence-group-today"]').exists()).toBe(false);
+  });
+
+  it('hides an empty overdue section and keeps a future Today row out of it', async () => {
+    const { wrapper } = renderReal([occurrence('later', { dueAt: Date.now() + 4 * HOUR })]);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="task-occurrence-group-overdue"]').exists()).toBe(false);
+    expect(
+      wrapper.findAll(
+        '[data-testid="task-occurrence-group-today"] [data-testid="task-occurrence-row"]',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('filters by the derived Overdue fact and never by the persisted Missed status', async () => {
+    const history = occurrence('history', { dueAt: Date.now() - 4 * 24 * HOUR, isOverdue: true });
+    const confirmedMissed = occurrence('missed', {
+      status: 'Missed',
+      dueAt: Date.now() + 2 * HOUR,
+    });
+    const { wrapper } = renderReal([history, confirmedMissed]);
+    await flushPromises();
+    const controls = wrapper.findComponent(toolbar);
+
+    controls.vm.$emit('update:occurrence-status-filter', 'overdue');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="task-occurrence-group-overdue"]').text()).toContain(
+      'Plan outside page',
+    );
+
+    controls.vm.$emit('update:occurrence-status-filter', 'Missed');
+    await flushPromises();
+    // Confirmed Missed stays a real terminal fact on Today and is never
+    // re-labelled as overdue.
+    expect(wrapper.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="task-occurrence-group-overdue"]').exists()).toBe(false);
+
+    controls.vm.$emit('update:occurrence-status-filter', 'Pending');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="task-occurrence-row"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="task-occurrence-group-overdue"]').exists()).toBe(true);
+  });
+});

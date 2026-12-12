@@ -4,11 +4,15 @@ import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import { startOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
 import {
+  countOpenTaskOccurrences,
   getTaskOccurrenceDueAt,
   getTaskOccurrencePosition,
   getTaskOccurrenceStatusLabel,
+  groupTaskOccurrencesForToday,
+  isTaskOccurrenceInOverdueGroup,
   isTaskOccurrenceOnTodaySurface,
   isTaskOccurrenceOverdue,
+  matchesTaskOccurrenceStatusFilter,
   sortTaskOccurrences,
 } from './task-occurrence-presentation';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
@@ -128,5 +132,88 @@ describe('task occurrence presentation', () => {
       'later',
     ]);
     expect(source).toEqual([later, completed]);
+  });
+});
+
+describe('Today workbench overdue grouping', () => {
+  it('keeps a historical unresolved occurrence in the overdue group, not in Today', () => {
+    const history = occurrence('history', { dueAt: day - 4 * 86_400_000 + 9 * 60 * 60_000 });
+    const laterToday = occurrence('later-today', { dueAt: day + 18 * 60 * 60_000 });
+    const grouped = groupTaskOccurrencesForToday([history, laterToday], now);
+
+    expect(grouped.overdue.map((item) => item.id)).toEqual(['history']);
+    expect(grouped.today.map((item) => item.id)).toEqual(['later-today']);
+    expect(isTaskOccurrenceInOverdueGroup(history, now)).toBe(true);
+  });
+
+  it('moves a due-today unresolved occurrence into overdue once its due time passed, once only', () => {
+    const dueTodayPast = occurrence('due-today-past', { dueAt: day + 9 * 60 * 60_000 });
+    const dueTodayLater = occurrence('due-today-later', { dueAt: day + 18 * 60 * 60_000 });
+    // A merged read (bounded day + historical open) can return the same row twice.
+    const grouped = groupTaskOccurrencesForToday([dueTodayPast, dueTodayPast, dueTodayLater], now);
+
+    expect(grouped.overdue.map((item) => item.id)).toEqual(['due-today-past']);
+    expect(grouped.today.map((item) => item.id)).toEqual(['due-today-later']);
+  });
+
+  it('treats an all-day occurrence as due at the end of its product day', () => {
+    const allDay = occurrence('all-day', {
+      scheduleSnapshot: {
+        date: '2026-08-28' as TaskOccurrenceClientDTO['scheduleSnapshot']['date'],
+        timing: { kind: 'AllDay' },
+      },
+      dueAt: day + 24 * 60 * 60_000 - 1,
+    });
+    const afterMidnight = day + 25 * 60 * 60_000;
+
+    expect(isTaskOccurrenceOverdue(allDay, now)).toBe(false);
+    expect(isTaskOccurrenceOverdue(allDay, afterMidnight)).toBe(true);
+    expect(groupTaskOccurrencesForToday([allDay], now).today.map((item) => item.id)).toEqual([
+      'all-day',
+    ]);
+    expect(
+      groupTaskOccurrencesForToday([allDay], afterMidnight).overdue.map((item) => item.id),
+    ).toEqual(['all-day']);
+  });
+
+  it('never promotes a terminal occurrence back into the overdue group', () => {
+    for (const status of ['Completed', 'Missed', 'Skipped'] as const) {
+      const terminal = occurrence(status.toLowerCase(), {
+        dueAt: day - 86_400_000,
+        status,
+      });
+      expect(isTaskOccurrenceInOverdueGroup(terminal, now)).toBe(false);
+      expect(groupTaskOccurrencesForToday([terminal], now).overdue).toEqual([]);
+    }
+  });
+
+  it('separates the derived Overdue filter from Missed and keeps status filters literal', () => {
+    const history = occurrence('history', { dueAt: day - 4 * 86_400_000 });
+    const inProgressHistory = occurrence('in-progress-history', {
+      dueAt: day - 2 * 86_400_000,
+      status: 'InProgress',
+    });
+    const confirmedMissed = occurrence('missed', {
+      dueAt: day - 86_400_000,
+      status: 'Missed',
+    });
+
+    expect(matchesTaskOccurrenceStatusFilter(history, 'overdue', now)).toBe(true);
+    expect(matchesTaskOccurrenceStatusFilter(inProgressHistory, 'overdue', now)).toBe(true);
+    expect(matchesTaskOccurrenceStatusFilter(confirmedMissed, 'overdue', now)).toBe(false);
+    expect(matchesTaskOccurrenceStatusFilter(history, 'Missed', now)).toBe(false);
+    expect(matchesTaskOccurrenceStatusFilter(confirmedMissed, 'Missed', now)).toBe(true);
+    expect(matchesTaskOccurrenceStatusFilter(history, 'Pending', now)).toBe(true);
+    expect(matchesTaskOccurrenceStatusFilter(inProgressHistory, 'Pending', now)).toBe(false);
+    expect(matchesTaskOccurrenceStatusFilter(confirmedMissed, 'all', now)).toBe(true);
+  });
+
+  it('counts open occurrences once per id for the shared capsule badge', () => {
+    const history = occurrence('history', { dueAt: day - 86_400_000 });
+    const today = occurrence('today', { dueAt: day + 18 * 60 * 60_000 });
+    const inProgress = occurrence('in-progress', { status: 'InProgress' });
+    const completed = occurrence('completed', { status: 'Completed' });
+
+    expect(countOpenTaskOccurrences([history, history, today, inProgress, completed])).toBe(3);
   });
 });

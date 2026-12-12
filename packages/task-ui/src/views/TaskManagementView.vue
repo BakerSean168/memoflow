@@ -251,10 +251,12 @@ import type {
 import { useTaskPlanMutations } from '../composables/useTaskPlanMutations';
 import { mapTaskPlanDtoToViewModel } from '../utils/task-plan-presentation';
 import {
+  groupTaskOccurrencesForToday,
   isTaskOccurrenceOnTodaySurface,
-  isTaskOccurrenceOverdue,
+  matchesTaskOccurrenceStatusFilter,
   sortTaskOccurrences,
   type TaskOccurrenceSort,
+  type TaskOccurrenceStatusFilter,
 } from '../utils/task-occurrence-presentation';
 import { taskUiHost } from '../task-ui-host';
 import type { TaskPlanListQueryInput } from '../task-ui-host';
@@ -292,7 +294,11 @@ const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
 const planPage = ref(1);
 
 const activeSurface = ref<TaskSurface>('today');
-const occurrenceStatusFilter = ref<'all' | TaskOccurrenceClientDTO['status']>('all');
+const occurrenceStatusFilter = ref<TaskOccurrenceStatusFilter>('all');
+// One shared clock for the whole surface: crossing a due time or midnight must
+// re-derive the overdue/Today split without per-row timers.
+const now = ref(Date.now());
+let nowTick: ReturnType<typeof setInterval> | null = null;
 const planStateFilter = ref<TaskPlanStateFilter>('all');
 const labelFilterIds = ref<string[]>([]);
 const occurrenceSort = ref<TaskOccurrenceSort>('time');
@@ -469,38 +475,38 @@ function templateMatchesFilters(templateId: string): boolean {
 }
 
 const todayOccurrences = computed(() =>
-  instances.value.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence)),
+  instances.value.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence, now.value)),
 );
-const visibleOccurrences = computed(() =>
+const filteredOccurrences = computed(() =>
   sortTaskOccurrences(
     todayOccurrences.value.filter(
       (occurrence) =>
         templateMatchesFilters(String(occurrence.planId)) &&
-        (occurrenceStatusFilter.value === 'all' ||
-          occurrence.status === occurrenceStatusFilter.value),
+        matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value),
     ),
     occurrenceSort.value,
     (templateId) => templateById.value.get(templateId)?.name ?? '',
   ),
 );
-const occurrenceGroups = computed(() =>
-  [
+// Overdue first, then Today; each occurrence renders once even when a merged read
+// (bounded day + historical open) returns the same row twice.
+const occurrenceGroups = computed(() => {
+  const grouped = groupTaskOccurrencesForToday(filteredOccurrences.value, now.value);
+  return [
     {
       key: 'overdue' as const,
       label: t('task.management.group.overdue'),
-      occurrences: visibleOccurrences.value.filter(
-        (occurrence) =>
-          !taskUiHost.isTodayMs(occurrence.dueAt) && isTaskOccurrenceOverdue(occurrence),
-      ),
+      occurrences: grouped.overdue,
     },
     {
       key: 'today' as const,
       label: t('task.management.group.today'),
-      occurrences: visibleOccurrences.value.filter((occurrence) =>
-        taskUiHost.isTodayMs(occurrence.dueAt),
-      ),
+      occurrences: grouped.today,
     },
-  ].filter((group) => group.occurrences.length > 0),
+  ].filter((group) => group.occurrences.length > 0);
+});
+const visibleOccurrences = computed(() =>
+  occurrenceGroups.value.flatMap((group) => group.occurrences),
 );
 function matchesPlanState(template: TaskPlanViewModel): boolean {
   switch (planStateFilter.value) {
@@ -687,5 +693,17 @@ watch(
 
 onMounted(() => {
   if (activeSurface.value === 'today') void loadTodayOccurrences();
+  nowTick = setInterval(() => {
+    const previous = now.value;
+    now.value = Date.now();
+    // A new product day changes the bounded read window, not just the split.
+    if (taskUiHost.isSameDayMs(previous, now.value)) return;
+    if (activeSurface.value === 'today') void loadTodayOccurrences(true);
+  }, 60_000);
+});
+
+onBeforeUnmount(() => {
+  if (nowTick) clearInterval(nowTick);
+  nowTick = null;
 });
 </script>

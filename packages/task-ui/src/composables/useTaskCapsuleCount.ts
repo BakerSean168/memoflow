@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import { taskUiHost } from '../task-ui-host';
+import { countOpenTaskOccurrences } from '../utils/task-occurrence-presentation';
 import { useTaskOccurrences } from './useTaskOccurrences';
 
 /**
@@ -17,12 +18,9 @@ export function useTaskCapsuleCount() {
   const instances = ref<TaskOccurrenceClientDTO[]>([]);
   let request = 0;
 
-  const count = computed(
-    () =>
-      instances.value.filter(
-        (occurrence) => occurrence.status === 'Pending' || occurrence.status === 'InProgress',
-      ).length,
-  );
+  // Same caliber as Today (#1305): unresolved occurrences only, deduped by id so a
+  // merged read can never inflate the badge.
+  const count = computed(() => countOpenTaskOccurrences(instances.value));
 
   async function load(force = false): Promise<void> {
     const version = ++request;

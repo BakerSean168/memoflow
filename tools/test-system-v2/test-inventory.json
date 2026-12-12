@@ -11376,6 +11376,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/task-ui/src/composables/useTaskCapsuleCount.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/task-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/task-ui/src/composables/useTaskGoalBindingOptions.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14432,7 +14440,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 34
+      "fileCount": 35
     },
     {
       "id": "packages/task-workspace-contracts/vitest.config.ts",
@@ -15137,7 +15145,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1249,
+    "unit": 1250,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,

@@ -680,6 +680,10 @@ export default {
     goalLinked: '已绑定 Goal',
     openPlan: '打开计划「{title}」',
     markMissed: '标记错过',
+    tooltip: {
+      markMissed: '标记为已错过',
+      skip: '跳过本次任务',
+    },
   },
   capsule: {
     overdue: '逾期',

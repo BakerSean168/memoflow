@@ -205,6 +205,35 @@ describe('Task Instance API Smoke Tests', () => {
         '2024-01-02',
       );
     });
+
+    it('keeps includeOverdueOpen through the real composition root so history stays visible', async () => {
+      // Regression: the module api facade used to drop the 4th argument, so the
+      // Today surface never received unresolved occurrences from earlier days.
+      const overdue = await makeFakeInstance();
+      vi.mocked(ctx.instanceRepo.findOpenBeforeDate).mockResolvedValue([overdue]);
+
+      const res = await request(ctx.app)
+        .get(
+          '/api/v1/task-occurrences/by-date-range?startDate=1704067200000&endDate=1704153600000&includeOverdueOpen=true',
+        )
+        .set('Authorization', `Bearer ${ctx.token}`);
+
+      expect(res.status).toBe(200);
+      expect(ctx.instanceRepo.findOpenBeforeDate).toHaveBeenCalledWith(
+        TEST_IDENTITY_ID,
+        '2024-01-01',
+      );
+      expect(res.body.data.map((item: { id: string }) => item.id)).toEqual([overdue.id]);
+    });
+
+    it('never queries historical open facts when includeOverdueOpen is absent', async () => {
+      const res = await request(ctx.app)
+        .get('/api/v1/task-occurrences/by-date-range?startDate=1704067200000&endDate=1704153600000')
+        .set('Authorization', `Bearer ${ctx.token}`);
+
+      expect(res.status).toBe(200);
+      expect(ctx.instanceRepo.findOpenBeforeDate).not.toHaveBeenCalled();
+    });
   });
 
   // =========================================================================
