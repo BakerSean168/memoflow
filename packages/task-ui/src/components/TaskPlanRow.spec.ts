@@ -77,11 +77,11 @@ describe('TaskPlanRow', () => {
 
     expect(wrapper.get('[data-testid="task-plan-row"]').text()).toContain('Morning review');
     expect(wrapper.text()).toContain('Review the daily plan before deep work.');
-    expect(wrapper.text()).toContain('Enabled');
+    expect(wrapper.text()).not.toContain('Enabled');
     expect(wrapper.text()).toContain('2026-09-28');
     expect(wrapper.text()).toContain('All day');
     expect(wrapper.text()).toContain('Every day');
-    expect(wrapper.text()).toContain('Goal linked');
+    expect(wrapper.get('[aria-label="Goal linked"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('72%');
     expect(wrapper.text()).toContain('#Focus');
     expect(wrapper.find('[data-testid="task-plan-card"]').exists()).toBe(false);

@@ -28,7 +28,11 @@
               <h3 class="min-w-0 truncate text-sm font-medium text-foreground">
                 {{ plan.title }}
               </h3>
-              <Badge variant="secondary" class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal">
+              <Badge
+                v-if="!plan.isActive || plan.isArchived"
+                variant="secondary"
+                class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
+              >
                 {{ plan.stateText ?? plan.statusText }}
               </Badge>
             </div>
@@ -62,13 +66,21 @@
             </p>
           </div>
 
-          <div class="truncate text-sm text-muted-foreground">
-            {{ plan.goalBinding ? t('task.occurrence.goalLinked') : '—' }}
+          <div class="flex items-center text-sm text-muted-foreground">
+            <span
+              v-if="plan.goalBinding"
+              class="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              :title="t('task.occurrence.goalLinked')"
+              :aria-label="t('task.occurrence.goalLinked')"
+            >
+              <Target class="h-3.5 w-3.5 text-primary/75" aria-hidden="true" />
+            </span>
+            <span v-else aria-hidden="true">—</span>
           </div>
 
           <div class="grid min-w-0 grid-cols-[2.5rem_5rem] items-center gap-2">
             <span class="text-right text-sm font-medium tabular-nums text-foreground">
-              {{ progress }}%
+              <AnimatedNumber :value="progress" suffix="%" />
             </span>
             <Progress :model-value="progress" class="h-1 w-full" />
           </div>
@@ -79,7 +91,11 @@
             <div class="min-w-0">
               <div class="flex min-w-0 items-center gap-2">
                 <h3 class="truncate text-sm font-medium text-foreground">{{ plan.title }}</h3>
-                <Badge variant="secondary" class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal">
+                <Badge
+                  v-if="!plan.isActive || plan.isArchived"
+                  variant="secondary"
+                  class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
+                >
                   {{ plan.stateText ?? plan.statusText }}
                 </Badge>
               </div>
@@ -87,7 +103,9 @@
                 {{ plan.description }}
               </p>
             </div>
-            <span class="shrink-0 text-sm font-semibold tabular-nums">{{ progress }}%</span>
+            <span class="shrink-0 text-sm font-semibold tabular-nums">
+              <AnimatedNumber :value="progress" suffix="%" />
+            </span>
           </div>
           <Progress :model-value="progress" class="mt-3 h-1.5" />
           <div class="mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -104,8 +122,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CircleStop, Trash2 } from '@lucide/vue';
-import { Badge, Progress } from '@memoflow/ui-vue-shadcn';
+import { CircleStop, Target, Trash2 } from '@lucide/vue';
+import { AnimatedNumber, Badge, Progress } from '@memoflow/ui-vue-shadcn';
 import type { TaskPlanViewModel } from './types';
 import {
   getTaskPlanScheduleDate,

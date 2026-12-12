@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="h-full min-h-0 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--background))]"
+    class="@container/home h-full min-h-0 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--background))]"
     data-testid="today-overview-panel"
     data-scroll-host="home"
   >
@@ -101,7 +101,10 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <div class="grid gap-2 p-3" data-testid="today-overview-widgets">
+    <div
+      class="grid gap-3 p-3 @2xl/home:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl/home:items-start"
+      data-testid="today-overview-widgets"
+    >
       <DailyTodoWidget
         class="min-h-[9rem]"
         :active="active"
@@ -109,20 +112,22 @@ onBeforeUnmount(() => {
         @open-plan="emit('open-route', 'task', `/tasks/${$event}`)"
         @completed="refreshAfterTaskCompletion"
       />
-      <RoutineUpcomingWidget
-        class="min-h-[9rem]"
-        :active="active"
-        @view-all="emit('open-route', 'routine', '/routines')"
-      />
-      <GoalProgressWidget
-        class="min-h-[9rem]"
-        :goals="goalProgress"
-        :loading="isLoading"
-        :error="goalProgressError"
-        @retry="refreshGoalSummary"
-        @view-all="emit('open-route', 'goal', '/goals')"
-        @select="(id) => emit('open-route', 'goal', `/goals/${id}`)"
-      />
+      <div class="grid gap-3">
+        <RoutineUpcomingWidget
+          class="min-h-[9rem]"
+          :active="active"
+          @view-all="emit('open-route', 'routine', '/routines')"
+        />
+        <GoalProgressWidget
+          class="min-h-[9rem]"
+          :goals="goalProgress"
+          :loading="isLoading"
+          :error="goalProgressError"
+          @retry="refreshGoalSummary"
+          @view-all="emit('open-route', 'goal', '/goals')"
+          @select="(id) => emit('open-route', 'goal', `/goals/${id}`)"
+        />
+      </div>
     </div>
   </section>
 </template>
