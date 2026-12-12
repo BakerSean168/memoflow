@@ -171,10 +171,9 @@ export function createRoutineConfigurationQueryService(
       }
       const occurrences: RoutineUpcomingResponse['occurrences'] = [];
 
-      const facts =
-        query.includeElapsed && options.occurrenceTruthStore
-          ? await options.occurrenceTruthStore.listOccurrences({ identityId })
-          : [];
+      const facts = options.occurrenceTruthStore
+        ? await options.occurrenceTruthStore.listOccurrences({ identityId })
+        : [];
       for (const definition of definitions) {
         if (!definition.enabled || !definition.trigger) continue;
         if (
@@ -258,9 +257,15 @@ export function createRoutineConfigurationQueryService(
           continue;
         }
         if (definition.trigger.type !== 'WallClock') continue;
-        let cursor = asInstant(query.start > 0 ? query.start - 1 : query.start);
+        const start = Math.max(query.start, Number(definition.activatedAt ?? query.start));
+        let cursor = asInstant(start > 0 ? start - 1 : start);
+        const factsByKey = new Map(
+          facts
+            .filter((fact) => fact.routineId === definition.id)
+            .map((fact) => [fact.occurrenceKey, fact]),
+        );
 
-        for (let count = 0; count < query.limit; count += 1) {
+        for (let count = 0; count < query.limit;) {
           const occurrence = computeRoutineNextEligibleOccurrence({
             routineId: definition.id,
             engine: recurrenceEngine,
@@ -270,6 +275,9 @@ export function createRoutineConfigurationQueryService(
           });
           if (!occurrence || Number(occurrence.occurrenceAt) > query.end) break;
 
+          cursor = occurrence.occurrenceAt;
+          const fact = factsByKey.get(occurrence.occurrenceKey);
+          if (fact && fact.resolutionState !== 'Open') continue;
           occurrences.push({
             identityId,
             routineId: definition.id,
@@ -282,7 +290,7 @@ export function createRoutineConfigurationQueryService(
             editable: false,
             timingStatus: Number(occurrence.occurrenceAt) <= now ? 'overdue' : 'scheduled',
           });
-          cursor = occurrence.occurrenceAt;
+          count += 1;
         }
       }
 

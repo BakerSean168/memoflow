@@ -20,6 +20,7 @@ import type { NotificationRequestedWriterPort } from '@memoflow/notification';
 import {
   createActiveUsageTrigger,
   createElapsedTrigger,
+  computeRoutineScheduleRevision,
   createWallClockTrigger,
   registerRoutineNotificationOwnerCommands,
   type RoutineNotificationOwnerCommandRegistry,
@@ -36,6 +37,119 @@ import {
   UserResumeObserved,
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
+
+it.each(['Open', 'Satisfied'] as const)(
+  'keeps WallClock cycles independent of an old %s occurrence and snooze',
+  async (resolutionState) => {
+    const monday = Date.parse('2026-09-21T09:00:00Z');
+    const tuesday = monday + 86_400_000;
+    const due: DurableLocalOccurrenceDue[] = [];
+    const occurrences: DurableLocalOccurrenceSnapshot[] = [
+      {
+        occurrenceKey: `routine:routine-1:oc:${monday}`,
+        triggerKind: 'WallClock',
+        sourceRevision: '1',
+        resolutionState,
+        resolvedAt: resolutionState === 'Satisfied' ? monday + 900_000 : null,
+        becameDueAt: monday,
+      },
+    ];
+    const registration: DurableLocalRoutineRegistration = {
+      identityId: 'identity-1',
+      routineId: 'routine-1',
+      routineName: 'Daily',
+      routineDescription: null,
+      trigger: createWallClockTrigger({
+        localTime: '09:00',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+      }),
+      scheduleRevision: 'daily',
+      sourceRevision: '1',
+      activatedAt: monday - 1,
+      occurrences,
+      gates: {
+        routineEnabled: true,
+        temporaryOverride: {
+          snoozeUntil: asInstant(monday + 600_000),
+          expiresAt: asInstant(monday + 600_000),
+          suppressUntil: null,
+          overrideIntervalMs: null,
+          reason: 'test',
+          source: 'user',
+        },
+      },
+    };
+    const runtime = createDurableLocalRoutineRuntime({
+      now: () => tuesday,
+      loadRegistrations: async () => [registration],
+      onOccurrenceDue: (event) => {
+        due.push(event);
+        if (!occurrences.some((fact) => fact.occurrenceKey === event.occurrenceKey)) {
+          occurrences.unshift({
+            occurrenceKey: event.occurrenceKey,
+            triggerKind: 'WallClock',
+            sourceRevision: '1',
+            resolutionState: 'Open',
+            resolvedAt: null,
+            becameDueAt: event.dueAt,
+          });
+        }
+      },
+    });
+    await runtime.advance(tuesday);
+    await runtime.advance(tuesday + 30_000);
+    expect(
+      due.filter((event) => event.occurrenceKey === `routine:routine-1:oc:${tuesday}`),
+    ).toEqual([expect.objectContaining({ dueAt: tuesday })]);
+    expect(
+      due.filter((event) => event.notificationOccurrenceKey?.includes(`${tuesday}:snooze`)),
+    ).toEqual([]);
+    expect(
+      due.filter((event) => event.occurrenceKey === occurrences[1]?.occurrenceKey),
+    ).toHaveLength(resolutionState === 'Open' ? 1 : 0);
+  },
+);
+
+it('does not let an Open occurrence from a previous Elapsed plan block the current plan', async () => {
+  const due = vi.fn();
+  const runtime = createDurableLocalRoutineRuntime({ now: () => 2000, onOccurrenceDue: due });
+  runtime.replaceRegistrations([
+    {
+      identityId: 'identity-1',
+      routineId: 'routine-1',
+      routineName: 'Elapsed',
+      routineDescription: null,
+      trigger: {
+        type: 'Elapsed',
+        timingOwner: 'scheduler',
+        durationMs: 1000,
+        anchor: 'routine-activation',
+      },
+      scheduleRevision: 'new',
+      sourceRevision: '2',
+      activatedAt: 1000,
+      occurrences: [
+        {
+          occurrenceKey: 'routine:routine-1:elapsed:revision-old:activation-0:1',
+          triggerKind: 'Elapsed',
+          sourceRevision: '1',
+          resolutionState: 'Open',
+          resolvedAt: null,
+          becameDueAt: 500,
+        },
+      ],
+      gates: { routineEnabled: true },
+    },
+  ]);
+  await runtime.advance();
+  expect(due).toHaveBeenCalledWith(
+    expect.objectContaining({
+      occurrenceKey: 'routine:routine-1:elapsed:revision-new:activation-1000:1',
+      dueAt: 2000,
+    }),
+  );
+});
 
 it('drives an independent Owner on the same durable Routine sweep and deadline timer', async () => {
   vi.useFakeTimers();
@@ -1350,14 +1464,16 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
     expect(calls[1]![0].envelope.idempotencyKey).toBe(calls[0]![0].envelope.idempotencyKey);
   });
 
-  it('recovers a legacy Open occurrence during cutover and retries without a second business item', async () => {
+  it('recovers a current-plan Open occurrence during cutover and retries without a second business item', async () => {
     const clock = { now: T0 };
     const trigger = elapsed();
+    const revision = computeRoutineScheduleRevision({ trigger, activatedAt: T0 });
+    const key = `routine:routine-opaque:elapsed:revision-${encodeURIComponent(revision)}:activation-${T0}:1`;
     const db = new RoutineDb(JSON.stringify(trigger), new Date(T0).toISOString(), {
       activatedAt: new Date(T0).toISOString(),
     });
     db.seedOccurrence({
-      occurrenceKey: 'legacy:open',
+      occurrenceKey: key,
       triggerKind: 'Elapsed',
       sourceRevision: '1',
       becameDueAt: T0,
@@ -1376,12 +1492,12 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
 
     // Retain the business fact, but restore local presentation at the latest slot.
     expect(db.occurrenceCount()).toBe(1);
-    expect(db.occurrence('legacy:open')).toMatchObject({ resolution_state: 'Open' });
+    expect(db.occurrence(key)).toMatchObject({ resolution_state: 'Open' });
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
     expect(
       vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[1]![0].envelope
         .occurrenceKey,
-    ).toBe(`legacy:open:retry:${clock.now}`);
+    ).toBe(`${key}:retry:${clock.now}`);
   });
 
   it('presents a not-yet-due legacy occurrence once it falls due instead of dropping it', async () => {
