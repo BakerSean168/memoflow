@@ -201,6 +201,7 @@ export function createDurableLocalRoutineRuntime(
   const registrations = new Map<string, DurableLocalRoutineRegistration>();
   const wallClockScans = new Map<string, WallClockScan>();
   const emittedPresentationKeys = new Set<string>();
+  const pendingPresentations = new Map<string, DurableLocalOccurrenceDue>();
   /**
    * Legacy occurrences that existed before this device took over and were not
    * yet due at cutover. The retired cloud lane persisted them but could never
@@ -320,16 +321,26 @@ export function createDurableLocalRoutineRuntime(
       to: asInstant(Math.max(at, from)),
       inclusive: true,
     });
-    wallClockScans.set(key, {
-      scheduleRevision: registration.scheduleRevision,
-      from: Math.max(at, from),
-    });
+    const advanceScan = () =>
+      wallClockScans.set(key, {
+        scheduleRevision: registration.scheduleRevision,
+        from: Math.max(at, from),
+      });
     const latest = candidates[candidates.length - 1];
-    if (latest == null) return null;
-    if (isBlockedByOverride(registration.gates.temporaryOverride ?? null, Number(latest)))
+    if (latest == null) {
+      advanceScan();
       return null;
+    }
+    if (isBlockedByOverride(registration.gates.temporaryOverride ?? null, Number(latest))) {
+      advanceScan();
+      return null;
+    }
     const occurrenceKey = buildRoutineOccurrenceKey(registration.routineId, latest);
-    if (registration.occurrences.some((occurrence) => occurrence.occurrenceKey === occurrenceKey)) {
+    if (
+      registration.occurrences.some((occurrence) => occurrence.occurrenceKey === occurrenceKey) ||
+      emittedPresentationKeys.has(occurrenceKey)
+    ) {
+      advanceScan();
       return null;
     }
     return {
@@ -396,9 +407,17 @@ export function createDurableLocalRoutineRuntime(
     for (const registration of registrations.values()) {
       const atInstant = asInstant(at);
       if (!eligible(registration.gates, atInstant)) continue;
+      const pending = [...pendingPresentations.values()].filter(
+        (event) =>
+          laneKey(event.identityId, event.routineId) ===
+          laneKey(registration.identityId, registration.routineId),
+      );
+      if (pending.length > 0) {
+        due.push(...pending);
+        continue;
+      }
       const deferred = earliestDeferredDue(registration, at);
       if (deferred) {
-        emittedPresentationKeys.add(deferred.occurrenceKey);
         due.push({
           identityId: registration.identityId,
           routineId: registration.routineId,
@@ -429,7 +448,6 @@ export function createDurableLocalRoutineRuntime(
         if (candidate == null) continue;
         const key = presentationKey(candidate);
         if (emittedPresentationKeys.has(key)) continue;
-        emittedPresentationKeys.add(key);
         due.push(candidate);
       }
     }
@@ -492,15 +510,26 @@ export function createDurableLocalRoutineRuntime(
       if (options.loadRegistrations)
         runtime.replaceRegistrations(await options.loadRegistrations());
       const due = collectDue(at);
+      const errors: unknown[] = [];
       for (const event of due) {
         try {
           await options.onOccurrenceDue(event);
+          emittedPresentationKeys.add(presentationKey(event));
+          pendingPresentations.delete(presentationKey(event));
           deferredOpenOccurrences.delete(event.occurrenceKey);
+          if (event.triggerKind === 'WallClock' && !event.notificationOccurrenceKey) {
+            const lane = laneKey(event.identityId, event.routineId);
+            const registration = registrations.get(lane);
+            if (registration)
+              wallClockScans.set(lane, {
+                scheduleRevision: registration.scheduleRevision,
+                from: event.scheduledFor,
+              });
+          }
         } catch (error) {
-          // A transient persistence failure must not wedge the lane: drop the
-          // presentation marker so the next sweep retries the same occurrence.
-          emittedPresentationKeys.delete(presentationKey(event));
-          throw error;
+          // Preserve the exact presentation even if the next scan is in a new cycle.
+          pendingPresentations.set(presentationKey(event), event);
+          errors.push(error);
         }
       }
       // A committed occurrence is not in the in-memory registration yet, so
@@ -517,6 +546,8 @@ export function createDurableLocalRoutineRuntime(
         }
       }
       arm(nextDeadline);
+      if (errors.length === 1) throw errors[0];
+      if (errors.length > 1) throw new AggregateError(errors, 'Routine presentations failed');
     };
     const next = tail.then(work);
     // Keep the serial queue alive after a failed sweep; the caller still sees
@@ -536,6 +567,12 @@ export function createDurableLocalRoutineRuntime(
           throw new TypeError('Durable local registration ownership fields must not be empty');
         }
         owned.set(laneKey(registration.identityId, registration.routineId), registration);
+      }
+      for (const [key, event] of pendingPresentations) {
+        const lane = laneKey(event.identityId, event.routineId);
+        if (owned.get(lane)?.scheduleRevision !== registrations.get(lane)?.scheduleRevision) {
+          pendingPresentations.delete(key);
+        }
       }
       registrations.clear();
       for (const [key, registration] of owned) {
