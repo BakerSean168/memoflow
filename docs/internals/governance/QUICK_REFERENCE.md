@@ -12,14 +12,14 @@ updated: 2026-12-12T00:00:00+08:00
 
 ## 当前边界
 
-| Surface                   | Canonical owner                                  |
-| ------------------------- | ------------------------------------------------ |
-| Deterministic audits      | `tools/governance/*.mjs`                         |
-| Human standards           | `docs/internals/standards/**`                    |
-| Governance docs           | `docs/internals/governance/**`                   |
-| Architecture decisions    | `docs/internals/decisions/**`                    |
-| Root gate                 | `pnpm nx run memoflow:governance-check`          |
-| Tool self-tests           | `pnpm nx run memoflow:governance-test`           |
+| Surface                | Canonical owner                         |
+| ---------------------- | --------------------------------------- |
+| Deterministic audits   | `tools/governance/*.mjs`                |
+| Human standards        | `docs/internals/standards/**`           |
+| Governance docs        | `docs/internals/governance/**`          |
+| Architecture decisions | `docs/internals/decisions/**`           |
+| Root gate              | `pnpm nx run memoflow:governance-check` |
+| Tool self-tests        | `pnpm nx run memoflow:governance-test`  |
 
 不存在 Product Governance package/contracts/UI/DB/API/IPC/route/DI surface，也不存在 rule metadata registry、semantic pin 或 adapter 层。
 

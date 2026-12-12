@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const rootProject = JSON.parse(readFileSync(path.join(ROOT, 'project.json'), 'utf8'));
 const gateCommand = rootProject.targets['governance-check'].options.command;
-const gateScripts = [...gateCommand.matchAll(/node \.\/([\w./-]+\.mjs)/gu)].map((match) => match[1]);
+const gateScripts = [...gateCommand.matchAll(/node \.\/([\w./-]+\.mjs)/gu)].map(
+  (match) => match[1],
+);
 const TOOL_TEST_OWNERS = [
   'test:governance',
   'governance-tools:test',
@@ -17,7 +19,9 @@ const TOOL_TEST_OWNERS = [
 describe('root governance gate', () => {
   it('runs every referenced script exactly once', () => {
     expect(gateScripts.length).toBeGreaterThan(0);
-    expect(gateScripts.filter((script, index) => gateScripts.indexOf(script) !== index)).toEqual([]);
+    expect(gateScripts.filter((script, index) => gateScripts.indexOf(script) !== index)).toEqual(
+      [],
+    );
   });
 
   it('only references scripts that still exist in the repository', () => {
