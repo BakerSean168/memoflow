@@ -2,6 +2,7 @@ import { onBeforeUnmount, provide, ref } from 'vue';
 import { ok } from '@memoflow/transport-contracts/result';
 import type {
   AgentInstance,
+  AIProviderConfigClientDTO,
   LocalAgentConnection,
   LocalAgentStatus,
   PermissionCommand,
@@ -18,7 +19,7 @@ import {
 export function provideSettingsCapabilities(): void {
   const originalAi = settingUiHost.useAiFacade;
   const originalNotifications = settingUiHost.useNotificationPreferences;
-  const providers = ref([]);
+  const providers = ref<AIProviderConfigClientDTO[]>([]);
   let composerDefault: ReturnType<SettingComposerDefaultsPort['readNewSessionDefault']> = {
     enabled: false,
     selection: null,
@@ -29,6 +30,7 @@ export function provideSettingsCapabilities(): void {
   settingUiHost.useAiFacade = () => ({
     providers,
     loadProviders: async () => providers.value,
+    loadProviderCatalog: async () => [],
     invalidateConfiguration: () => undefined,
     probeProviderConnection: unavailableProvider,
     probeProviderReplacement: unavailableProvider,
@@ -36,6 +38,22 @@ export function provideSettingsCapabilities(): void {
     commitProviderOnboarding: unavailableProvider,
     commitProviderReplacement: unavailableProvider,
     refreshProviderModels: unavailableProvider,
+    updateProvider: async (id, request) => {
+      const provider = providers.value.find((entry) => entry.id === id);
+      if (!provider) throw new Error(`Provider ${id} is not part of this Storybook example.`);
+      Object.assign(provider, request);
+      return provider;
+    },
+    deleteProvider: async (id) => {
+      providers.value = providers.value.filter((provider) => provider.id !== id);
+    },
+    setDefaultProvider: async (providerId) => {
+      providers.value = providers.value.map((provider) => ({
+        ...provider,
+        isDefault: provider.id === providerId,
+      }));
+    },
+    testProvider: async () => ({ ok: true, latencyMs: 0 }),
     composerDefaults: {
       readNewSessionDefault: () => composerDefault,
       writeNewSessionDefault: (value: typeof composerDefault) => {
