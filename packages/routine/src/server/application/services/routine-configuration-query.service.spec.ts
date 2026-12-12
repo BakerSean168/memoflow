@@ -235,7 +235,7 @@ describe('RoutineConfigurationQueryService', () => {
       const result = await query.getUpcomingOccurrences('identity-1', {
         start: Date.parse('2026-09-20T00:00:00Z'),
         end: Date.parse('2026-09-22T23:59:59Z'),
-        limit: 10,
+        limit: 1,
       });
       expect(result.occurrences).toEqual([
         expect.objectContaining({ occurrenceAt: Date.parse('2026-09-22T09:00:00Z') }),

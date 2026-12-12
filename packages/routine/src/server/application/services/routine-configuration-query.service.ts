@@ -265,7 +265,7 @@ export function createRoutineConfigurationQueryService(
             .map((fact) => [fact.occurrenceKey, fact]),
         );
 
-        for (let count = 0; count < query.limit; count += 1) {
+        for (let count = 0; count < query.limit;) {
           const occurrence = computeRoutineNextEligibleOccurrence({
             routineId: definition.id,
             engine: recurrenceEngine,
@@ -290,7 +290,7 @@ export function createRoutineConfigurationQueryService(
             editable: false,
             timingStatus: Number(occurrence.occurrenceAt) <= now ? 'overdue' : 'scheduled',
           });
-          cursor = occurrence.occurrenceAt;
+          count += 1;
         }
       }
 
