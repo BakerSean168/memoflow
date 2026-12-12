@@ -43,7 +43,11 @@ function scriptedDriver(log: { connectionId: string; context?: unknown; session?
         ...(input.additionalContext ? { context: input.additionalContext } : {}),
         ...(input.nativeSessionId ? { session: input.nativeSessionId } : {}),
       });
-      yield { type: 'session', nativeSessionId: `native-${connection.id}`, accountFingerprint: 'a' };
+      yield {
+        type: 'session',
+        nativeSessionId: `native-${connection.id}`,
+        accountFingerprint: 'a',
+      };
       yield { type: 'delta', content: `reply from ${connection.driver}` };
       yield { type: 'completed' };
     },
@@ -116,10 +120,7 @@ describe('in-thread Agent switch', () => {
       identityId: 'owner',
       conversationId: conversation.id,
     });
-    expect(beforeSecondTurn.messages.map((message) => message.role)).toEqual([
-      'user',
-      'assistant',
-    ]);
+    expect(beforeSecondTurn.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
     expect(beforeSecondTurn.messages[0]?.content).toBe('first question');
 
     await drain(

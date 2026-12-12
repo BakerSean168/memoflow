@@ -93,18 +93,13 @@
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent class="w-44">
                 <DropdownMenuItem
-                  :class="occurrenceStatusFilter === 'all' ? 'bg-accent' : ''"
-                  @click="emit('update:occurrenceStatusFilter', 'all')"
-                >
-                  {{ t('task.management.filter.allStatuses') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-for="status in instanceStatuses"
+                  v-for="status in occurrenceStatusFilters"
                   :key="status"
                   :class="occurrenceStatusFilter === status ? 'bg-accent' : ''"
+                  :data-testid="`task-status-filter-${status.toLowerCase()}`"
                   @click="emit('update:occurrenceStatusFilter', status)"
                 >
-                  {{ occurrenceStatusLabel(status) }}
+                  {{ occurrenceStatusFilterLabel(status) }}
                 </DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -244,9 +239,12 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@memoflow/ui-vue-shadcn';
-import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import type { TaskPlanStateFilter, TaskSurface } from './types';
-import type { TaskOccurrenceSort } from '../utils/task-occurrence-presentation';
+import type {
+  TaskOccurrenceSort,
+  TaskOccurrenceStatusFilter,
+} from '../utils/task-occurrence-presentation';
+import { TASK_OCCURRENCE_STATUS_FILTERS } from '../utils/task-occurrence-presentation';
 import { taskUiHost } from '../task-ui-host';
 import type { LabelPickerOption } from '../task-ui-host';
 const LabelFilterPopover = taskUiHost.components['LabelFilterPopover'];
@@ -254,7 +252,7 @@ const ProductSingleSelectFilter = taskUiHost.components['ProductSingleSelectFilt
 const ProductSurfaceHeader = taskUiHost.components['ProductSurfaceHeader'];
 const ResponsivePrimaryAction = taskUiHost.components['ResponsivePrimaryAction'];
 
-type StatusFilter = 'all' | TaskOccurrenceClientDTO['status'];
+type StatusFilter = TaskOccurrenceStatusFilter;
 
 const props = defineProps<{
   activeSurface: TaskSurface;
@@ -279,13 +277,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const surfaces: TaskSurface[] = ['today', 'plans'];
-const instanceStatuses: TaskOccurrenceClientDTO['status'][] = [
-  'Pending',
-  'InProgress',
-  'Completed',
-  'Missed',
-  'Skipped',
-];
+const occurrenceStatusFilters = TASK_OCCURRENCE_STATUS_FILTERS;
 const planStateOptions: TaskPlanStateFilter[] = [
   'all',
   'active',
@@ -305,18 +297,13 @@ const surfaceFilterOptions = computed(() =>
     itemTestId: `task-surface-${surface}`,
   })),
 );
-const occurrenceStatusOptions = computed(() => [
-  {
-    value: 'all',
-    label: t('task.management.filter.allStatuses'),
-    itemTestId: 'task-status-filter-all',
-  },
-  ...instanceStatuses.map((status) => ({
+const occurrenceStatusOptions = computed(() =>
+  occurrenceStatusFilters.map((status) => ({
     value: status,
-    label: occurrenceStatusLabel(status),
+    label: occurrenceStatusFilterLabel(status),
     itemTestId: `task-status-filter-${status.toLowerCase()}`,
   })),
-]);
+);
 const planStateFilterOptions = computed(() =>
   planStateOptions.map((state) => ({
     value: state,
@@ -332,9 +319,7 @@ const sortFilterOptions = computed(() =>
   })),
 );
 const currentOccurrenceStatusLabel = computed(() =>
-  props.occurrenceStatusFilter === 'all'
-    ? t('task.management.filter.allStatuses')
-    : occurrenceStatusLabel(props.occurrenceStatusFilter),
+  occurrenceStatusFilterLabel(props.occurrenceStatusFilter),
 );
 const currentPlanStateLabel = computed(() => planStateLabel(props.planStateFilter));
 const currentSortLabel = computed(() => t(`task.management.sort.${props.occurrenceSort}`));
@@ -349,7 +334,10 @@ const activeFilterCount = computed(
         : 1) + props.labelFilterIds.length,
 );
 
-function occurrenceStatusLabel(status: TaskOccurrenceClientDTO['status']): string {
+function occurrenceStatusFilterLabel(status: StatusFilter): string {
+  if (status === 'all') return t('task.management.filter.allStatuses');
+  // `overdue` is the derived read fact, not a persisted TaskOccurrenceStatus.
+  if (status === 'overdue') return t('task.occurrence.status.overdue');
   return t(`task.occurrence.status.${status.toLowerCase()}`);
 }
 

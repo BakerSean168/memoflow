@@ -19,8 +19,7 @@ export function customAcpLaunch(
   connection: LocalAgentConnection,
   resolveCredential?: AcpCredentialResolver,
 ): AcpRegistryDriverLaunch {
-  if (connection.driver !== 'custom-acp')
-    throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+  if (connection.driver !== 'custom-acp') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   const launch = connection.acpLaunch;
   const credential = launch?.credential;
   return {

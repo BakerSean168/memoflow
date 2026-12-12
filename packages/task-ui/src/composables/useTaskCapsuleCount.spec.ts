@@ -1,0 +1,80 @@
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ok } from '@memoflow/transport-contracts/result';
+import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
+import { endOfDayMs, startOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
+import { mountTaskComposable } from './taskQueryTestUtils';
+import { useTaskCapsuleCount } from './useTaskCapsuleCount';
+import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+installTaskUiHost();
+
+vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+function occurrence(
+  id: string,
+  overrides: Partial<TaskOccurrenceClientDTO> = {},
+): TaskOccurrenceClientDTO {
+  return {
+    id,
+    planId: 'plan-a',
+    dueAt: Date.now() + 3_600_000,
+    status: 'Pending',
+    isOverdue: false,
+    ...overrides,
+  } as TaskOccurrenceClientDTO;
+}
+
+describe('Task capsule badge count', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reads the same bounded day + historical open range as Today', async () => {
+    const listOccurrencesByDateRange = vi.fn().mockResolvedValue(ok([]));
+    mountTaskComposable(useTaskCapsuleCount, {
+      service: { listOccurrencesByDateRange },
+    });
+    await flushPromises();
+
+    expect(listOccurrencesByDateRange).toHaveBeenCalledWith(
+      startOfDayMs(Date.now()),
+      endOfDayMs(Date.now()),
+      { includeOverdueOpen: true },
+    );
+  });
+
+  it('counts unresolved history plus today, deduped, excluding terminal facts (#1305/#915)', async () => {
+    const history = occurrence('history', {
+      dueAt: Date.now() - 4 * 86_400_000,
+      isOverdue: true,
+    });
+    const today = occurrence('today');
+    const inProgress = occurrence('in-progress', { status: 'InProgress' });
+    const completed = occurrence('completed', { status: 'Completed' });
+    const missed = occurrence('missed', { status: 'Missed' });
+    const skipped = occurrence('skipped', { status: 'Skipped' });
+    const { api } = mountTaskComposable(useTaskCapsuleCount, {
+      service: {
+        listOccurrencesByDateRange: vi
+          .fn()
+          .mockResolvedValue(ok([history, history, today, inProgress, completed, missed, skipped])),
+      },
+    });
+    await flushPromises();
+
+    expect(api.count.value).toBe(3);
+  });
+
+  it('keeps the last projection when the owner read fails instead of zeroing the badge', async () => {
+    const listOccurrencesByDateRange = vi
+      .fn()
+      .mockResolvedValueOnce(ok([occurrence('today')]))
+      .mockRejectedValueOnce(new Error('offline'));
+    const { api } = mountTaskComposable(useTaskCapsuleCount, {
+      service: { listOccurrencesByDateRange },
+    });
+    await flushPromises();
+    expect(api.count.value).toBe(1);
+
+    await api.load(true);
+    expect(api.count.value).toBe(1);
+  });
+});

@@ -689,6 +689,10 @@ export default {
     goalLinked: 'Goal linked',
     openPlan: 'Open plan {title}',
     markMissed: 'Mark missed',
+    tooltip: {
+      markMissed: 'Mark as missed',
+      skip: 'Skip this occurrence',
+    },
   },
   capsule: {
     overdue: 'Overdue',

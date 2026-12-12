@@ -154,11 +154,7 @@ describe('custom ACP Agent execution', () => {
       () => pair.client,
       customAcpLaunch(connection),
     );
-    const events = await drive(
-      driver,
-      { modelId: trace.meta.model },
-      policyFor(trace),
-    );
+    const events = await drive(driver, { modelId: trace.meta.model }, policyFor(trace));
     expect(events.some((event) => event.type === 'session')).toBe(true);
     expect(events.some((event) => event.type === 'completed')).toBe(true);
     // The configured ACP entry arguments are the ones the Agent is launched with.
@@ -175,8 +171,9 @@ describe('custom ACP Agent execution', () => {
       },
     });
     vault.values.set('credential_custom_1', 'sk-secret-value');
-    const launch = customAcpLaunch(connection, async (ref) =>
-      (await vault.resolve({ credentialRef: ref })) ?? null,
+    const launch = customAcpLaunch(
+      connection,
+      async (ref) => (await vault.resolve({ credentialRef: ref })) ?? null,
     );
     // Building the launch data reads no secret.
     expect(vault.resolve).not.toHaveBeenCalled();
@@ -234,10 +231,7 @@ describe('custom ACP Agent persistence and credential boundary', () => {
   it('lists the saved custom Agent as a selectable instance, never as an implicit default', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);
-    const registry = new AgentInstanceRegistry(
-      new AgentInstancePowerSyncRepository(db),
-      'desktop',
-    );
+    const registry = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
     const before = await registry.list('owner');
     // No implicit custom-acp instance exists; the kind is user-added only.
     expect(before.instances.some((instance) => instance.driver === 'custom-acp')).toBe(false);
@@ -293,9 +287,9 @@ describe('custom ACP Agent persistence and credential boundary', () => {
       credentialValue: 'sk-live-secret',
     });
     expect(created).toMatchObject({ instanceId: 'my-acp-agent' });
-    const stored = (
-      await new AgentInstancePowerSyncRepository(db).list('owner')
-    ).instances.find((instance) => instance.instanceId === 'my-acp-agent');
+    const stored = (await new AgentInstancePowerSyncRepository(db).list('owner')).instances.find(
+      (instance) => instance.instanceId === 'my-acp-agent',
+    );
     // Only the minted handle is persisted; the plaintext went to the vault.
     expect(stored?.nativeConfig?.acpLaunch?.credential).toEqual({
       envName: 'MY_AGENT_API_KEY',
@@ -337,9 +331,7 @@ describe('custom ACP Agent persistence and credential boundary', () => {
       },
       credentialValue: 'sk-live-secret',
     })) as { nativeConfig?: { acpLaunch?: { credential?: { credentialRef: string } } } };
-    expect(created.nativeConfig?.acpLaunch?.credential?.credentialRef).toBe(
-      'credential_custom_1',
-    );
+    expect(created.nativeConfig?.acpLaunch?.credential?.credentialRef).toBe('credential_custom_1');
   });
 
   it('revokes the previous handle when a new credential replaces it', async () => {

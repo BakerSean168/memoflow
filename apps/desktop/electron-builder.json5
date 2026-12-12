@@ -64,6 +64,23 @@
     {
       "from": "../../node_modules/file-uri-to-path",
       "to": "node_modules/file-uri-to-path"
+    },
+    {
+      // Tray and window icons must exist as real files in the packaged app.
+      // @memoflow/assets is bundled into the Electron main chunk, so its
+      // dist/ tree never reaches app.asar and the runtime icon lookup silently
+      // fell back to the inline SVG (a dark square in the Windows tray).
+      // Ship the icon files as unpacked extra resources under a fixed
+      // resources/ directory that asset-path resolves against.
+      "from": "../../packages/assets/src/images/logos",
+      "to": "assets/images/logos",
+      "filter": [
+        "MemoFlow.ico",
+        "MemoFlow-Tray-Windows-16.png",
+        "MemoFlow-Tray-Windows-32.png",
+        "MemoFlow-32.png",
+        "MemoFlow-512.png"
+      ]
     }
   ],
   "mac": {

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { expect, userEvent, within } from 'storybook/test';
 import {
   createMockTaskOccurrence,
   createMockTaskPlan,
@@ -166,4 +167,18 @@ export const RecurringPosition: Story = {
 
 export const Busy: Story = {
   args: { occurrence: mockOccurrence(), template: plan, busy: true, now },
+};
+
+/** Overdue history in the Today workbench: correction actions expose hover/focus copy. */
+export const OverdueActionTooltips: Story = {
+  args: { occurrence: mockOccurrence({ dueAt: now - 3 * 86_400_000 }), template: plan, now },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    const missed = await canvas.findByTestId('task-occurrence-missed');
+    await userEvent.hover(missed);
+    await expect(await canvas.findByText('Mark as missed')).toBeVisible();
+    const skip = await canvas.findByTestId('task-occurrence-skip');
+    await userEvent.hover(skip);
+    await expect(await canvas.findByText('Skip this occurrence')).toBeVisible();
+  },
 };

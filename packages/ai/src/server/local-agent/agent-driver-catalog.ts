@@ -65,7 +65,12 @@ export function createAgentDriver(
     case 'antigravity':
       return new AcpDriver(connection, cwd);
     case 'custom-acp':
-      return new AcpRegistryDriver(connection, cwd, openStream, customAcpLaunch(connection, input.resolveCredential));
+      return new AcpRegistryDriver(
+        connection,
+        cwd,
+        openStream,
+        customAcpLaunch(connection, input.resolveCredential),
+      );
     default: {
       // Validated generic ACP providers (Gemini, OpenCode, Goose) keep their
       // registry metadata; an unlisted kind is unavailable rather than guessed.

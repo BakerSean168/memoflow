@@ -1242,6 +1242,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/database/__tests__/powersync-uplink-batch.spec.ts",
+      "primarySuite": "boundary-main",
+      "collectors": [
+        "apps/desktop/vitest.main.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/database/legacy-local-account-migration.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -2155,6 +2163,14 @@
     },
     {
       "path": "apps/desktop/src/main/utils/__tests__/api-config.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/utils/__tests__/app-icon.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -11412,6 +11428,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/task-ui/src/composables/useTaskCapsuleCount.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/task-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/task-ui/src/composables/useTaskGoalBindingOptions.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13254,22 +13278,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "tools/governance/__tests__/engineering-input-independence.test.mjs",
-      "primarySuite": "governance",
-      "collectors": [
-        "tools/governance/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "tools/governance/__tests__/engineering-rule-source.test.mjs",
-      "primarySuite": "governance",
-      "collectors": [
-        "tools/governance/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "tools/governance/__tests__/failure-contract-inventory.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13279,6 +13287,14 @@
     },
     {
       "path": "tools/governance/__tests__/github-action-pinning.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "tools/governance/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "tools/governance/__tests__/governance-gate.test.mjs",
       "primarySuite": "governance",
       "collectors": [
         "tools/governance/vitest.config.ts"
@@ -13673,7 +13689,7 @@
       "type": "primary",
       "suite": "boundary-main",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 22
     },
     {
       "id": "apps/desktop/playwright.config.ts",
@@ -13901,7 +13917,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 20
     },
     {
       "id": "apps/api/vitest.integration.config.ts",
@@ -14027,7 +14043,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 121
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14468,7 +14484,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 34
+      "fileCount": 35
     },
     {
       "id": "packages/task-workspace-contracts/vitest.config.ts",
@@ -15175,14 +15191,14 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1253,
+    "unit": 1255,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
-    "boundary-main": 21,
+    "boundary-main": 22,
     "e2e": 46,
     "perf": 2,
-    "governance": 95
+    "governance": 94
   },
   "e2eGovernance": {
     "version": 2,

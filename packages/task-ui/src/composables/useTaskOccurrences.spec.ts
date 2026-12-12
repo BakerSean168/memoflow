@@ -355,4 +355,53 @@ describe('useTaskOccurrences template projection refresh', () => {
       'instance-week',
     ]);
   });
+
+  it('keeps historical open facts returned by an includeOverdueOpen read in the shared store', async () => {
+    const { composable, service } = mountComposable();
+    const history = instance('Pending', {
+      id: 'instance-history' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-24',
+      dueAt: Date.now() - 4 * 86_400_000,
+      isOverdue: true,
+    });
+    const today = instance('Pending', {
+      id: 'instance-today' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-29',
+    });
+    service.listOccurrencesByDateRange.mockResolvedValue(ok([history, today]));
+    const start = Date.UTC(2026, 8, 29);
+    const end = Date.UTC(2026, 8, 29, 23, 59, 59, 999);
+
+    const rows = await composable.fetchInstancesByDateRange(start, end, {
+      includeOverdueOpen: true,
+    });
+
+    expect(rows?.map((item) => String(item.id))).toEqual(['instance-history', 'instance-today']);
+    expect(useTaskStore().instances.map((item) => String(item.id))).toEqual(
+      expect.arrayContaining(['instance-history', 'instance-today']),
+    );
+  });
+
+  it('keeps the last good range when the historical read fails, instead of reporting empty', async () => {
+    const { composable, service } = mountComposable();
+    const store = useTaskStore();
+    const history = instance('Pending', {
+      id: 'instance-history' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-24',
+    });
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([history]));
+    const start = Date.UTC(2026, 8, 29);
+    const end = Date.UTC(2026, 8, 29, 23, 59, 59, 999);
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+
+    service.listOccurrencesByDateRange.mockRejectedValueOnce(new Error('offline'));
+    const failed = await composable.fetchInstancesByDateRange(start, end, {
+      includeOverdueOpen: true,
+      force: true,
+    });
+
+    expect(failed.map((item) => String(item.id))).toContain('instance-history');
+    expect(store.instances.map((item) => String(item.id))).toContain('instance-history');
+    expect(store.error).toBeTruthy();
+  });
 });

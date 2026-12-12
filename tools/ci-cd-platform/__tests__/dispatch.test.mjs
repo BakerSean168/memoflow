@@ -11,6 +11,7 @@ import { CI_TARGETS } from '../lib/task-selection.mjs';
 import { detectScope } from '../lib/scope-detector.mjs';
 import { CI_CHECK_JOBS, evaluateCiCheck } from '../lib/ci-check.mjs';
 import { planServerShards } from '../lib/server-shards.mjs';
+import { LINT_TASKS } from '../lib/dispatch.mjs';
 import { digest, validateDeliveryManifest } from '../lib/contracts.mjs';
 
 process.env.NX_DAEMON = 'false';
@@ -85,6 +86,24 @@ test('workflow runs Lint beside Changes, one Build + Typecheck and resource-owne
     root.jobs['web-visual'].includes('web:e2e:visual-regression'),
     'global PR still runs PR visuals rather than an unwired full-only executor',
   );
+});
+test('Lint lane keeps the governance gate and the tool self-tests as separate owners', async () => {
+  const keys = LINT_TASKS.map((task) => task.key);
+  assert.ok(keys.includes('memoflow:governance-check'));
+  assert.ok(keys.includes('memoflow:governance-test'));
+  const project = JSON.parse(await readFile('project.json', 'utf8'));
+  assert.equal(
+    project.targets['governance-check'].dependsOn,
+    undefined,
+    'the audit gate must not run the tool self-tests',
+  );
+  assert.deepEqual(project.targets['governance-test'].dependsOn, [
+    'test:governance',
+    'governance-tools:test',
+    'test-system-v2:test',
+    'test-system-v2:test:governance',
+    'test-system-v2:ruleset',
+  ]);
 });
 test('Server shards use history, retain exact ownership, balance work and do not depend on input order', () => {
   const tasks = Array.from({ length: 13 }, (_, i) => ({ key: `project-${i}:test:integration` }));

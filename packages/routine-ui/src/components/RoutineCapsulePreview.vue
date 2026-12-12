@@ -66,7 +66,7 @@
           <div class="grid shrink-0 place-items-center">
             <span
               v-if="occurrence.intervalMs"
-              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs text-muted-foreground"
+              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
               role="img"
               :aria-label="
                 t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
@@ -80,14 +80,16 @@
             </span>
             <span
               v-else-if="occurrence.occurrenceKey === nextKey"
-              class="routine-capsule-meta col-start-1 row-start-1 inline-flex text-xs text-muted-foreground"
+              class="routine-capsule-meta col-start-1 row-start-1 inline-flex text-xs text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
               role="img"
               :aria-label="t('routine.capsule.next')"
               :title="t('routine.capsule.next')"
             >
               <Clock class="h-3 w-3" aria-hidden="true" />
             </span>
-            <div class="routine-capsule-actions col-start-1 row-start-1 justify-self-end">
+            <div
+              class="routine-capsule-actions col-start-1 row-start-1 justify-self-end opacity-0 pointer-events-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
+            >
               <SnoozeMenu
                 :disabled="mutatingRoutineId !== null"
                 @snooze="snoozeRoutine(occurrence.routineId, $event)"
@@ -311,39 +313,3 @@ onMounted(() => {
   void load();
 });
 </script>
-
-<style scoped>
-/* Meta and actions share one grid cell; one fades out as the other fades in, so the row never shifts. */
-.routine-capsule-actions {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 120ms ease;
-}
-.routine-capsule-meta {
-  transition: opacity 120ms ease;
-}
-.routine-capsule-row:hover .routine-capsule-actions,
-.routine-capsule-row:focus-within .routine-capsule-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-.routine-capsule-row:hover .routine-capsule-meta,
-.routine-capsule-row:focus-within .routine-capsule-meta {
-  opacity: 0;
-}
-@media (hover: none) {
-  .routine-capsule-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .routine-capsule-meta {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .routine-capsule-actions,
-  .routine-capsule-meta {
-    transition: none;
-  }
-}
-</style>

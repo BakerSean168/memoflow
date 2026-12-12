@@ -1134,7 +1134,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "dc05fb5c2060e253495806770b3c868b765b8c3bf280d69404e2c19675b59a38"
+      "sourceSha256": "a914f48cacc2238e724a80c95caf641723b1018ff0bdef96c6f6429461f9ac35"
     },
     {
       "path": "apps/api/src/__tests__/smoke/task/task-plan.smoke.test.ts",
@@ -2259,7 +2259,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "848aa27fc4efa9914d72ecd0fb4581be9acfafa4807cd5133f47359052a7468e"
+      "sourceSha256": "a817655e67ce1d71a6f981024b7ba5592154b6f6fff61c2fda1b87cbb7e10cfa"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-public-surface.spec.ts",

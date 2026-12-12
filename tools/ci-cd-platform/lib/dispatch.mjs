@@ -33,6 +33,7 @@ export const LINT_TASKS = Object.freeze([
   },
   { key: 'workspace:sync', command: ['pnpm', 'exec', 'nx', 'sync:check'] },
   { key: 'memoflow:governance-check', project: 'memoflow', target: 'governance-check' },
+  { key: 'memoflow:governance-test', project: 'memoflow', target: 'governance-test' },
 ]);
 export function nxTask(project, target, shard) {
   return {
@@ -138,6 +139,7 @@ export function buildDispatch(manifest) {
       'verification-children': ['node', 'pnpm', 'postgres'],
     },
     ownership: {
+      'memoflow:governance-test': 'lint',
       'governance-tools:test': 'lint',
       'test-system-v2:test': 'lint',
       'desktop:test:boundary': 'verification-children (test:ipc + test:main)',

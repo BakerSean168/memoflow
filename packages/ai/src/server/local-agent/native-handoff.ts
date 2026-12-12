@@ -1,7 +1,4 @@
-import type {
-  AssistantRuntimeMessageView,
-  LocalAgentContextHandoff,
-} from '@memoflow/ai-contracts';
+import type { AssistantRuntimeMessageView, LocalAgentContextHandoff } from '@memoflow/ai-contracts';
 
 /**
  * In-thread Agent switch handoff.
@@ -88,8 +85,7 @@ export function buildContextHandoff(input: {
 }): BuiltContextHandoff {
   const maxBytes = Math.max(MIN_HANDOFF_BYTES, input.maxBytes ?? CONTEXT_HANDOFF_MAX_BYTES);
   const items = input.items.filter((item) => item.content.trim().length > 0);
-  if (items.length === 0)
-    return { text: '', throughItemId: null, included: 0, omitted: 0 };
+  if (items.length === 0) return { text: '', throughItemId: null, included: 0, omitted: 0 };
 
   const header = coverage({
     conversationId: input.conversationId,
@@ -144,9 +140,7 @@ export function buildContextHandoff(input: {
 }
 
 /** Project stored runtime messages onto the handoff item shape. */
-export function handoffItems(
-  messages: readonly AssistantRuntimeMessageView[],
-): HandoffItem[] {
+export function handoffItems(messages: readonly AssistantRuntimeMessageView[]): HandoffItem[] {
   return messages.map((message) => ({
     id: message.id,
     role: message.role,

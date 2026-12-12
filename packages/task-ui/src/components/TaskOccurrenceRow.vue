@@ -6,32 +6,42 @@
     :data-occurrence-status="occurrence.status"
   >
     <div class="flex min-h-14 items-center gap-2 px-2 py-2 pr-3 @md/panel:px-3">
-      <Button
-        v-if="occurrence.status !== 'Completed'"
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        class="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-        :disabled="busy"
-        :aria-label="t('task.action.complete')"
-        data-testid="task-occurrence-complete"
-        @click.stop="emit('complete', String(occurrence.id))"
-      >
-        <Circle class="h-4 w-4" />
-      </Button>
-      <Button
-        v-else
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        class="h-8 w-8 shrink-0 rounded-full text-foreground"
-        :disabled="busy"
-        :aria-label="t('task.action.undoComplete')"
-        data-testid="task-occurrence-uncomplete"
-        @click.stop="emit('uncomplete', String(occurrence.id))"
-      >
-        <CircleCheck class="h-4 w-4" />
-      </Button>
+      <TooltipProvider :delay-duration="300">
+        <Tooltip v-if="occurrence.status !== 'Completed'">
+          <TooltipTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+              :disabled="busy"
+              :aria-label="t('task.action.complete')"
+              data-testid="task-occurrence-complete"
+              @click.stop="emit('complete', String(occurrence.id))"
+            >
+              <Circle class="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{{ t('task.action.complete') }}</TooltipContent>
+        </Tooltip>
+        <Tooltip v-else>
+          <TooltipTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class="h-8 w-8 shrink-0 rounded-full text-foreground"
+              :disabled="busy"
+              :aria-label="t('task.action.undoComplete')"
+              data-testid="task-occurrence-uncomplete"
+              @click.stop="emit('uncomplete', String(occurrence.id))"
+            >
+              <CircleCheck class="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{{ t('task.action.undoComplete') }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
 
       <button
         type="button"
@@ -97,32 +107,44 @@
         class="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
         data-testid="task-occurrence-actions"
       >
-        <Button
-          v-if="occurrence.status === 'Pending' || occurrence.status === 'InProgress'"
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          class="h-8 w-8 text-muted-foreground"
-          :disabled="busy"
-          :aria-label="t('task.occurrence.markMissed')"
-          data-testid="task-occurrence-missed"
-          @click.stop="emit('missed', String(occurrence.id))"
-        >
-          <ClockAlert class="h-4 w-4" />
-        </Button>
-        <Button
-          v-if="occurrence.status === 'Pending' || occurrence.status === 'InProgress'"
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          class="h-8 w-8 text-muted-foreground"
-          :disabled="busy"
-          :aria-label="t('task.action.skip')"
-          data-testid="task-occurrence-skip"
-          @click.stop="emit('skip', String(occurrence.id))"
-        >
-          <SkipForward class="h-4 w-4" />
-        </Button>
+        <TooltipProvider :delay-duration="300">
+          <Tooltip v-if="occurrence.status === 'Pending' || occurrence.status === 'InProgress'">
+            <TooltipTrigger as-child>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="h-8 w-8 text-muted-foreground"
+                :disabled="busy"
+                :aria-label="t('task.occurrence.markMissed')"
+                data-testid="task-occurrence-missed"
+                @click.stop="emit('missed', String(occurrence.id))"
+              >
+                <ClockAlert class="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{{
+              t('task.occurrence.tooltip.markMissed')
+            }}</TooltipContent>
+          </Tooltip>
+          <Tooltip v-if="occurrence.status === 'Pending' || occurrence.status === 'InProgress'">
+            <TooltipTrigger as-child>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="h-8 w-8 text-muted-foreground"
+                :disabled="busy"
+                :aria-label="t('task.action.skip')"
+                data-testid="task-occurrence-skip"
+                @click.stop="emit('skip', String(occurrence.id))"
+              >
+                <SkipForward class="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{{ t('task.occurrence.tooltip.skip') }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
 
@@ -168,7 +190,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Badge, Button, Checkbox } from '@memoflow/ui-vue-shadcn';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@memoflow/ui-vue-shadcn';
 import { Circle, CircleCheck, ClockAlert, SkipForward } from '@lucide/vue';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import {

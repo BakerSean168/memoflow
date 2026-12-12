@@ -88,21 +88,27 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
     const before = await db.getAll<{ id: number; tx_id: number }>(
       'SELECT id, tx_id FROM ps_crud ORDER BY id',
     );
-    const requests: ReturnType<typeof serializeCrudTransaction>[] = [];
+    /** Per upload request: the row ids of each transaction, in queue order. */
+    const requestBatches: string[][] = [];
     let serverRevision = 1;
     let serverPayload = regional;
     const fetcher = vi.fn(async (_url: unknown, init: RequestInit) => {
-      const ops = JSON.parse(String(init.body)).transactions[0].ops as ReturnType<
-        typeof serializeCrudTransaction
-      >;
-      requests.push(ops);
-      if (ops[0]!.id === 'old') {
+      // One upload request now carries every queued local transaction, grouped.
+      const grouped = (
+        JSON.parse(String(init.body)) as {
+          transactions: { ops: ReturnType<typeof serializeCrudTransaction> }[];
+        }
+      ).transactions.map((transaction) => transaction.ops);
+      requestBatches.push(grouped.map((ops) => ops.map((op) => op.id).join('+')));
+      const ops = grouped.flat();
+      if (grouped[0]![0]!.id === 'old') {
+        expect(grouped).toHaveLength(3);
         expect(await db.getAll('SELECT id, tx_id FROM ps_crud ORDER BY id')).toEqual(before);
         return Response.json(conflict(), { status: 409 });
       }
       // No CRUD was acknowledged by migration, and the offline edit is already
       // visible under the canonical ID before the first successful upload.
-      if (requests.length === 2) {
+      if (requestBatches.length === 2) {
         expect(await db.getAll('SELECT id, tx_id FROM ps_crud ORDER BY id')).toEqual(before);
         const rows = await db.getAll<{ id: string; payload: string; revision: number }>(
           'SELECT id, payload, revision FROM user_preference_records',
@@ -131,11 +137,12 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
       { getAccessToken: async () => 'test' },
       new AbortController().signal,
     ).uploadData(db);
-    expect(requests.map((ops) => ops[0]!.id)).toEqual([
-      'old',
-      'canonical',
-      'routine-1',
-      'canonical',
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    // Whole transactions stay grouped and ordered across the batched retry: the
+    // preference ID migration rewrites IDs only, never the upload boundaries.
+    expect(requestBatches).toEqual([
+      ['old', 'routine-1', 'old'],
+      ['canonical', 'routine-1', 'canonical'],
     ]);
     expect(serverPayload).toEqual(edited);
     expect(serverRevision).toBe(2);

@@ -103,9 +103,10 @@ function setup() {
 }
 
 async function openPicker(wrapper: ReturnType<typeof setup>) {
-  (
-    wrapper.vm as unknown as { setMenu: (menu: 'models', open: boolean) => void }
-  ).setMenu('models', true);
+  (wrapper.vm as unknown as { setMenu: (menu: 'models', open: boolean) => void }).setMenu(
+    'models',
+    true,
+  );
   await nextTick();
 }
 

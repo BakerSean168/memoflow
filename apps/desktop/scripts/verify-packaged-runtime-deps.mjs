@@ -19,6 +19,17 @@ const seenPackages = new Set();
 const seenNativePackages = new Set();
 const requiredUnpackedPackages = new Set(powerSyncRuntimePackages);
 const requiredRuntimeLoaderPackages = new Set(nativeLoaderRuntimePackages);
+// Tray and window icons ship as unpacked extra resources next to app.asar.
+// The runtime resolves them from <resources>/assets/images/logos; without the
+// real files the Windows tray falls back to an inline SVG that reads as a dark
+// square, so a missing icon file is a packaging regression.
+const requiredIconResources = [
+  'assets/images/logos/MemoFlow.ico',
+  'assets/images/logos/MemoFlow-Tray-Windows-16.png',
+  'assets/images/logos/MemoFlow-Tray-Windows-32.png',
+  'assets/images/logos/MemoFlow-32.png',
+  'assets/images/logos/MemoFlow-512.png',
+];
 
 function normalizePath(filePath) {
   return filePath.replace(/\\/g, '/').replace(/^\/+/, '');
@@ -253,6 +264,18 @@ for (const asarPath of packagedAsars) {
     throw new Error(`Packaged app has no valid main entry in ${asarPath}`);
   verifiedEntry(appPackage.main);
   verifiedEntry('dist-renderer/index.html');
+  const resourcesRoot = path.dirname(asarPath);
+  const missingIconResources = requiredIconResources.filter(
+    (relativePath) => !fs.existsSync(path.join(resourcesRoot, ...relativePath.split('/'))),
+  );
+  if (missingIconResources.length > 0) {
+    throw new Error(
+      [
+        `Packaged Desktop is missing tray/window icon resources in ${resourcesRoot}`,
+        ...missingIconResources.map((relativePath) => `- ${relativePath}`),
+      ].join('\n'),
+    );
+  }
   // gray-matter@4 depends on js-yaml@3's safeLoad/safeDump API. electron-builder
   // can incorrectly hoist js-yaml@4 underneath gray-matter, breaking Local Vault.
   // The main entry and every split chunk must bundle gray-matter with its own

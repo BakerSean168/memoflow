@@ -11,7 +11,7 @@ import {
 } from '../components/dialogs/task-story-fixtures';
 
 type ManagementStoryParameters = {
-  mode?: 'ready' | 'empty' | 'error' | 'loading';
+  mode?: 'ready' | 'empty' | 'error' | 'loading' | 'overdue-only' | 'today-only';
 };
 
 function installManagementPorts(parameters: ManagementStoryParameters) {
@@ -40,6 +40,8 @@ function installManagementPorts(parameters: ManagementStoryParameters) {
       if (mode === 'loading') return new Promise(() => {});
       if (mode === 'error') throw new Error('Story double cannot reach the Task owner');
       if (mode === 'empty') return { ok: true, data: [] };
+      if (mode === 'overdue-only') return { ok: true, data: [overdue] };
+      if (mode === 'today-only') return { ok: true, data: [today] };
       return { ok: true, data: [overdue, today] };
     },
     getPlan: async () => ({ ok: true, data: plan }),
@@ -76,6 +78,28 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TodayWithOverdue: Story = {};
+
+/** Mixed list: the unresolved historical occurrence renders above Today, once. */
+export const TodayOverdueOnly: Story = {
+  parameters: { mode: 'overdue-only' },
+};
+
+/** No overdue rows: the overdue section must not render at all. */
+export const TodayWithoutOverdue: Story = {
+  parameters: { mode: 'today-only' },
+};
+
+/** Derived Overdue filter keeps the unresolved history and hides today-only rows. */
+export const TodayOverdueFilter: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByTestId('task-status-filter'));
+    await userEvent.click(await canvas.findByTestId('task-status-filter-overdue'));
+    const overdueGroup = await canvas.findByTestId('task-occurrence-group-overdue');
+    await expect(overdueGroup).toHaveTextContent('Morning focus block');
+    await expect(canvas.queryByTestId('task-occurrence-group-today')).toBeNull();
+  },
+};
 
 export const TodayEmpty: Story = {
   parameters: { mode: 'empty' },

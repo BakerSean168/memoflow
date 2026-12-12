@@ -12,7 +12,9 @@
  *     database file so sync and local business reads observe the same data.
  *   - The connector obtains a PowerSync-specific RS256 JWT from the API's
  *     `/powersync/token` endpoint, authenticating via the existing HS256 access token.
- *   - CRUD uploads are batched to `/powersync/crud` in the API.
+ *   - CRUD uploads are batched to `/powersync/crud` in the API: several local
+ *     transactions per request, whole transactions only, one Prisma transaction
+ *     per request server-side.
  *   - Profile runtime opens local-only first via `openPowerSyncLocalOnly()`, then
  *     promotes to sync with `ensurePowerSyncSyncMode()` after authentication.
  *     Use `shutdownPowerSync()` on profile teardown / app quit (data preserved).
@@ -23,7 +25,6 @@ import type {
   AbstractPowerSyncDatabase,
   PowerSyncBackendConnector,
   PowerSyncCredentials,
-  CrudTransaction,
 } from '@powersync/common';
 import { BrowserWindow, app } from 'electron';
 import path from 'path';
@@ -43,9 +44,9 @@ import { profileImportSyncReadbackKey } from './profile-import-staging';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
+  collectCrudUploadBatch,
   countPendingSyncableCrud,
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
-  serializeCrudTransaction,
 } from './powersync-crud';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
@@ -345,8 +346,10 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
   }
 
   /**
-   * Uploads local CRUD operations to the backend.
-   * The API's `/powersync/crud` endpoint applies them inside a Prisma $transaction.
+   * Uploads local CRUD operations to the backend, one batched request per pass.
+   * The API's `/powersync/crud` endpoint applies every transaction of the request
+   * inside a single Prisma $transaction, so a backlog drains in a few round trips
+   * instead of one per local SQLite transaction.
    */
   async uploadData(database: AbstractPowerSyncDatabase): Promise<void> {
     this.signal.throwIfAborted();
@@ -360,37 +363,36 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
       throw error;
     }
 
-    let transaction: CrudTransaction | null;
-
-    while ((transaction = await database.getNextCrudTransaction()) !== null) {
+    while (true) {
       try {
         this.signal.throwIfAborted();
-        const ops = serializeCrudTransaction(transaction);
+        const batch = await collectCrudUploadBatch(database);
+        if (!batch) return;
+        const { ops } = batch;
 
         const tableCounts = ops.reduce<Record<string, number>>((acc, op) => {
           acc[op.type] = (acc[op.type] ?? 0) + 1;
           return acc;
         }, {});
         const includesGoals = Object.keys(tableCounts).some((table) => table.includes('goal'));
-        console.log('[PowerSync] Uploading CRUD transaction', {
+        syncLogger.info('Uploading CRUD batch', {
           opCount: ops.length,
+          txCount: batch.transactions.length,
           tableCounts,
           includesGoals,
         });
 
         const response = await fetch(`${this.apiBaseUrl}/powersync/crud`, {
-          signal: AbortSignal.any([this.signal, AbortSignal.timeout(15_000)]),
+          // A batch carries many more ops than a single local transaction, so it
+          // may legitimately take longer than one round trip of server work.
+          signal: AbortSignal.any([this.signal, AbortSignal.timeout(30_000)]),
           method: 'PUT',
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            transactions: [
-              {
-                ops,
-              },
-            ],
+            transactions: batch.transactions.map((entry) => ({ ops: entry.ops })),
           }),
         });
 
@@ -429,12 +431,15 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           });
         }
 
-        console.log('[PowerSync] CRUD transaction uploaded successfully', {
+        syncLogger.info('CRUD batch uploaded successfully', {
           opCount: ops.length,
+          txCount: batch.transactions.length,
           includesGoals,
         });
 
-        await transaction.complete();
+        // One acknowledgement for the whole batch: complete() also clears every
+        // earlier transaction emitted with it, and a 409 never reaches here.
+        await batch.last.complete();
         recordUploadSuccess();
         void refreshSyncHealth();
       } catch (error) {
