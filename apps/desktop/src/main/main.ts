@@ -1,4 +1,5 @@
 import './runtime-init';
+import { NotificationChannelType } from '@memoflow/notification-contracts';
 import { DesktopProfileImportService } from './profile/desktop-profile-import-service';
 import { registerProfileImportIpc } from './profile/profile-import-ipc';
 /**
@@ -410,7 +411,11 @@ async function registerBusinessModules(
     },
   });
   scheduleOrchestrationModule.handlerRegistry.register(
-    createGoalPowerSyncReminderFireHandler(db, notificationComposed.requestedWriter),
+    createGoalPowerSyncReminderFireHandler(
+      db,
+      notificationComposed.requestedWriter,
+      NotificationChannelType.Desktop,
+    ),
   );
   const scheduleComposed = composeSchedule({
     calendarRepositories: calendarRepositorySet,
@@ -456,6 +461,7 @@ async function registerBusinessModules(
   // into the shared outbox consumed by the notification durable runtime.
   scheduleOrchestrationModule.handlerRegistry.register(
     createTaskReminderScheduledHandlerRegistration({
+      deliveryChannel: NotificationChannelType.Desktop,
       taskOccurrenceRepository: taskComposed.repositories.taskOccurrenceRepository,
       taskPlanRepository: taskComposed.repositories.taskPlanRepository,
       notificationRequestedWriter: notificationComposed.repositories.requestedWriter,

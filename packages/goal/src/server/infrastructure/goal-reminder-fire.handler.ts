@@ -97,6 +97,7 @@ export interface CreateGoalReminderFireHandlerDeps {
   readonly goalRepository: Pick<IGoalRepository, 'findByIdForIdentity'>;
   /** Durable NotificationRequested outbox writer (idempotent by operationId / idempotencyKey). */
   readonly requestedWriter: NotificationRequestedWriterPort;
+  readonly deliveryChannel?: NotificationChannelType;
 }
 
 type IneligibleReasonCode =
@@ -246,6 +247,7 @@ export async function executeGoalReminderFire(
     context.schedulingKey,
     goal,
     context.payload,
+    deps.deliveryChannel,
   );
   const receipt = await deps.requestedWriter.enqueueNotificationRequested(input);
 
