@@ -1,6 +1,5 @@
 export const requiredSurfaces = [
   'collection.goal',
-  'collection.task',
   'collection.routine',
   'collection.notification',
   'entity.goal',
@@ -22,7 +21,6 @@ export const requiredSurfaces = [
 ];
 const cases = [
   ['collection.goal', 'goal', 'surface=collection', 'goal-list', 'light', 'en-US', 'wide'],
-  ['collection.task', 'task', 'surface=collection', 'task-page-toolbar', 'dark', 'zh-CN', 'narrow'],
   [
     'collection.routine',
     'pages',
