@@ -87,6 +87,27 @@ describe('normalizeCrudData', () => {
     });
   });
 
+  it('decodes scheduler JSON text columns instead of double-encoding them (audit 06)', () => {
+    expect(
+      normalizeCrudData('scheduled_invocations', {
+        payload: '{"routineId":"routine-1"}',
+        tags: '["routine"]',
+        source_revision: '7',
+      }),
+    ).toEqual({
+      payload: { routineId: 'routine-1' },
+      tags: ['routine'],
+      sourceRevision: '7',
+    });
+    expect(normalizeCrudData('invocation_attempts', { result: '{"ok":true}' })).toEqual({
+      result: { ok: true },
+    });
+    // Already-decoded values (cloud-originated rows) pass through untouched.
+    expect(
+      normalizeCrudData('scheduled_invocations', { payload: { routineId: 'r' }, tags: [] }),
+    ).toEqual({ payload: { routineId: 'r' }, tags: [] });
+  });
+
   it('keeps malformed JSON unchanged instead of corrupting an upload batch', () => {
     expect(normalizeCrudData('goals', { tags: '[invalid]' })).toEqual({
       tags: '[invalid]',
@@ -182,14 +203,24 @@ describe('integer boolean upload normalization (#1142)', () => {
                 tags: '[]',
               },
             },
-            { op: 'PUT', type: 'schedules', id: 'schedule-1', data: { title: 'sibling', version: 1 } },
+            {
+              op: 'PUT',
+              type: 'schedules',
+              id: 'schedule-1',
+              data: { title: 'sibling', version: 1 },
+            },
           ],
         },
       ]),
     ).resolves.toMatchObject({ operationCount: 2 });
 
     expect(scheduledInvocation.createMany).toHaveBeenCalledWith({
-      data: expect.objectContaining({ id: 'invocation-1', retryEnabled: true }),
+      data: expect.objectContaining({
+        id: 'invocation-1',
+        retryEnabled: true,
+        payload: {},
+        tags: [],
+      }),
       skipDuplicates: true,
     });
     expect(schedule.createMany).toHaveBeenCalledWith({

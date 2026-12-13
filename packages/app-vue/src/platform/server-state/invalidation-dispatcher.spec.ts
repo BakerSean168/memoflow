@@ -9,6 +9,7 @@ import {
 import {
   goalHomeQueryKeys,
   notificationQueryKeys,
+  plannerOwnerQueryKeys,
   routineUpcomingQueryKeys,
   taskPlanQueryKeys,
 } from './query-keys';
@@ -52,13 +53,16 @@ describe('invalidation-dispatcher — key mapping', () => {
     return invalidateQueries.mock.calls.map((call) => call[0].queryKey as QueryKey);
   }
 
-  it('invalidates only the changed identity Goal summary and merges a turn of progress writes', async () => {
+  it('invalidates the changed identity Goal summary and Planner goal markers and merges a turn of progress writes', async () => {
     const dispatcher = createServerStateInvalidationDispatcher(queryClient);
     await Promise.all([
       dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'mutation' }),
       dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'powersync' }),
     ]);
-    expect(calledQueryKeys()).toEqual([goalHomeQueryKeys.identity('id-1')]);
+    expect(calledQueryKeys()).toEqual([
+      goalHomeQueryKeys.identity('id-1'),
+      plannerOwnerQueryKeys.goals('id-1'),
+    ]);
   });
 
   it('notification event invalidates lists + unread', async () => {

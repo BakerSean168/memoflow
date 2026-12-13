@@ -387,3 +387,38 @@ describe('settings installation entrypoint', () => {
     }
   });
 });
+
+describe('orphan publish cleanup (audit 08)', () => {
+  it('replaces a leftover destination directory instead of failing ENOTEMPTY', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'orphan-plugin-'));
+    try {
+      // Leftover from a crashed/failed earlier publish of the same version.
+      await fs.mkdir(join(root, 'demo.body/1.0.0/stale'), { recursive: true });
+      await fs.writeFile(join(root, 'demo.body/1.0.0/stale/old.txt'), 'stale');
+      const installer = new PluginInstaller(
+        root,
+        (async (input) =>
+          new Response(
+            String(input).startsWith('https://api.github.com/')
+              ? JSON.stringify({
+                  tag_name: '1.0.0',
+                  assets: [
+                    {
+                      name: 'plugin.tar.gz',
+                      browser_download_url:
+                        'https://github.com/demo/body/releases/download/1.0.0/plugin.tar.gz',
+                    },
+                  ],
+                })
+              : packageArchive(),
+          )) as typeof fetch,
+      );
+      const installed = await installer.install('demo/body@1.0.0');
+      expect(installed.codeDirectory).toBe(join(root, 'demo.body/1.0.0'));
+      expect(await fs.readFile(join(root, 'demo.body/1.0.0/ui/index.html'), 'utf8')).toBe('hello');
+      await expect(fs.stat(join(root, 'demo.body/1.0.0/stale'))).rejects.toThrow();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});

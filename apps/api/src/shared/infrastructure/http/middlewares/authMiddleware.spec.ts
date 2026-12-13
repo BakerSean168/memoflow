@@ -43,6 +43,23 @@ describe('cloud auth middleware', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('rejects when expected identity differs from session identity (audit 01)', async () => {
+    const cloudAuth = {
+      resolveNodePrincipal: vi.fn().mockResolvedValue({
+        identityId: 'user-b',
+        sessionId: 'session-id',
+        email: 'b@example.com',
+        emailVerified: true,
+      }),
+    } as unknown as CloudSessionCapability;
+    const req = requestStub({ headers: { 'x-memoflow-expected-identity': 'user-a' } });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+    await createAuthMiddleware(cloudAuth)(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(next).not.toHaveBeenCalled();
+  });
+
   it('maps a cloud principal onto the MemoFlow request identity', async () => {
     const cloudAuth = {
       resolveNodePrincipal: vi.fn().mockResolvedValue({

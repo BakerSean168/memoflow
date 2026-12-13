@@ -20,6 +20,13 @@ export interface DesktopSyncStatusProfilePort {
 
 export interface DesktopSyncStatusBusinessPort {
   getHealth(): SafeSyncHealth | Promise<SafeSyncHealth>;
+  /**
+   * Re-establish the cloud session/connection (restore). After an offline
+   * cold start the initial restore ends OFFLINE with nothing connected, so
+   * "sync now" must retry it — refreshing the health projection alone can
+   * never start business sync.
+   */
+  reconnect(): Promise<void>;
   /** Re-reads the health projection; a rejected promise is a failed status read. */
   refresh(): Promise<void> | void;
   subscribe(listener: (health: SafeSyncHealth) => void): () => void;
@@ -105,6 +112,7 @@ export class DesktopSyncStatusService implements DesktopSyncStatusSnapshotPort {
   }
 
   async syncNow(): Promise<DesktopSyncSnapshotDTO> {
+    await this.business.reconnect();
     await this.profile.flush().catch(() => false);
     // A refused refresh means the status could not be read; the caller reports
     // the failure instead of publishing a snapshot with a made-up queue count.

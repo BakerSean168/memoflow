@@ -189,7 +189,14 @@ export function createServerStateInvalidationDispatcher(
 
   function intentKeys(intent: ServerStateInvalidation): QueryKey[] {
     if (intent.target === 'notification') return notificationIntentKeys(intent);
-    if (intent.target === 'goal-home') return [goalHomeQueryKeys.identity(intent.identityScope)];
+    if (intent.target === 'goal-home') {
+      // Goal date markers are a second copied projection of the same owner
+      // facts; the Planner goals cache must go stale with the summary.
+      return [
+        goalHomeQueryKeys.identity(intent.identityScope),
+        plannerOwnerQueryKeys.goals(intent.identityScope),
+      ];
+    }
     if (intent.target === 'routine-upcoming') {
       // Every cached range belongs to one owner projection; all become stale, active
       // consumers re-read their current range through `subscribe`.
@@ -214,6 +221,9 @@ export function createServerStateInvalidationDispatcher(
         // A read started before the commit must not absorb the post-commit read.
         await queryClient.cancelQueries({
           queryKey: goalHomeQueryKeys.identity(intent.identityScope),
+        });
+        await queryClient.cancelQueries({
+          queryKey: plannerOwnerQueryKeys.goals(intent.identityScope),
         });
       }
       for (const key of intentKeys(intent)) {

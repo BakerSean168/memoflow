@@ -94,9 +94,6 @@ const LOCAL_WRITE_TOOLS: ReadonlySet<string> = new Set([
   'goal_panel_focus',
   'goal_panel_submit',
   'goal_panel_release',
-  'knowledge_draft_create',
-  'knowledge_draft_update',
-  'knowledge_draft_deliver',
 ]);
 function outcomeOf(result: unknown): string {
   if (typeof result !== 'object' || result === null || !('isError' in result)) return 'ok';

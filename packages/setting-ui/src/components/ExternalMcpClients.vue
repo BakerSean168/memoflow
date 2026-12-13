@@ -43,7 +43,7 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 let disposed = false;
 
-const scopes = [
+const scopes = computed(() => [
   { value: 'relations:write' as const, label: t('setting.ai.localMcp.scopeRelations') },
   { value: 'tasks:write' as const, label: t('setting.ai.localMcp.scopeTasks') },
   { value: 'goals:write' as const, label: t('setting.ai.localMcp.scopeGoals') },
@@ -63,7 +63,7 @@ const scopes = [
     value: 'knowledge:write' as const,
     label: t('setting.ai.localMcp.scopeKnowledge'),
   },
-];
+]);
 const active = computed(() => clients.value.filter((client) => client.revokedAt === null));
 const revoked = computed(() => clients.value.filter((client) => client.revokedAt !== null));
 const canCreate = computed(
@@ -234,23 +234,10 @@ async function copy(text: string, target: CopyTarget) {
 
 function scopeLabel(client: LocalMcpClient) {
   if (!client.writeScopes.length) return t('setting.ai.localMcp.readOnly');
-  return client.writeScopes
-    .map((value) =>
-      t(
-        value === 'tasks:write'
-          ? 'setting.ai.localMcp.scopeTasks'
-          : value === 'goals:write'
-            ? 'setting.ai.localMcp.scopeGoals'
-            : value === 'notifications:write'
-              ? 'setting.ai.localMcp.scopeNotifications'
-              : value === 'schedules:write'
-                ? 'setting.ai.localMcp.scopeSchedules'
-                : value === 'knowledge:write'
-                  ? 'setting.ai.localMcp.scopeKnowledge'
-                  : 'setting.ai.localMcp.scopeRoutines',
-      ),
-    )
-    .join(' · ');
+  // Reuse the creation checklist mapping so every scope (relations included)
+  // is labelled by the same table instead of a second hand-written chain.
+  const labels = new Map(scopes.value.map((scope) => [scope.value, scope.label]));
+  return client.writeScopes.map((value) => labels.get(value) ?? value).join(' · ');
 }
 
 function formatDate(value: number) {

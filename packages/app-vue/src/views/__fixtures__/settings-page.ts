@@ -78,7 +78,8 @@ export function externalAgents(
   let tokens = (options.pats ?? [pat]) as (typeof pat)[];
   let clients = (options.connections ?? []) as (typeof connection)[];
   return {
-    capabilities: async () => ok({ oauth: options.oauth ?? false }),
+    capabilities: async () =>
+      ok({ oauth: options.oauth ?? false, patWriteScopes: [], oauthWriteScopes: [] }),
     listPats: async () => ok([...tokens]),
     listConnections: async () => ok([...clients]),
     createPat: async () => {

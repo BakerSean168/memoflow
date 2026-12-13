@@ -242,6 +242,19 @@ describe('Windows main-window close lifecycle', () => {
     expect(main.isVisible()).toBe(false);
   });
 
+  it('hidden startup auto-enter keeps the main window in tray until explicit restore', async () => {
+    manager.setStartupHidden(true);
+    const gate = manager.createProfileAccessWindow();
+    gate.emit('ready-to-show');
+    expect(gate.isVisible()).toBe(false);
+    // Capability initialization finishing must not clear hidden intent before
+    // auto-enter transitions to the main window (audit zone 5 finding 05).
+    const main = await open();
+    expect(main.isVisible()).toBe(false);
+    expect(manager.focusActiveWindow()).toBe(true);
+    expect(main.isVisible()).toBe(true);
+  });
+
   it('a late ready event cannot expose a hidden PIN gate after startup finishes', () => {
     manager.setStartupHidden(true);
     const gate = manager.createProfileAccessWindow();

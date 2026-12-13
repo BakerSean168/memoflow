@@ -18,11 +18,15 @@ export function readLegacyLocalAccounts(dbPath: string): LegacyLocalAccountRow[]
   try {
     connection = new Database(dbPath, { readonly: true, fileMustExist: true });
     const objects = connection
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)")
-      .all('ps_data__accounts', 'ps_data_local__accounts') as Array<{ name: string }>;
-    const names = new Set(objects.map(({ name }) => name));
-    // Already migrated (or a fresh database): nothing to carry over.
-    if (!names.has('ps_data__accounts') || names.has('ps_data_local__accounts')) return [];
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .all('ps_data__accounts') as Array<{ name: string }>;
+    // No legacy table: fresh database or migration already finished and
+    // PowerSync dropped the synced table. The local table merely existing
+    // does NOT prove completion — a crash after PowerSync created it but
+    // before restore ran would otherwise discard the old profile. Capture
+    // whenever the legacy table survives; restore is INSERT OR IGNORE, so
+    // re-running after a partial restore never overwrites local rows.
+    if (objects.length === 0) return [];
     return connection
       .prepare('SELECT id, data FROM ps_data__accounts')
       .all() as LegacyLocalAccountRow[];

@@ -31,6 +31,8 @@ interface Options {
   readonly assisted?: GatewayAssistedPort;
   /** OAuth write/assisted calls; `EAG_OAUTH_WRITE_ENABLED=1` only. */
   readonly oauthWrites?: boolean;
+  /** Routine writes; `EAG_ROUTINE_WRITE_ENABLED=1` only. */
+  readonly routineWrites?: boolean;
   readonly admission: PilotAdmission;
   readonly audience: string;
   readonly cursorSecret: string;
@@ -225,7 +227,23 @@ export function composeAgentGatewayModule(options: Options): IApiModule {
         res.status(201).json({ data: result });
       });
       router.get('/agent-connections/capabilities', (_req, res) => {
-        res.json({ oauth: Boolean(options.oauth) });
+        // Reflect the deployment write switches so the account UI never
+        // offers (or displays as effective) write scopes the gateway
+        // would reject (audit 12).
+        const writeScopes = options.writes
+          ? [
+              'goals:write',
+              'tasks:write',
+              'notifications:write',
+              'schedules:write',
+              ...(options.routineWrites ? ['routines:write'] : []),
+            ]
+          : [];
+        res.json({
+          oauth: Boolean(options.oauth),
+          patWriteScopes: writeScopes,
+          oauthWriteScopes: options.oauth && options.oauthWrites ? writeScopes : [],
+        });
       });
       router.get(path, async (req, res) => {
         const identityId = (req as AuthenticatedRequest).user?.identityId;

@@ -79,12 +79,18 @@ export class TaskOccurrenceGenerationService {
   ): TaskOccurrence[] {
     const now = options.now ?? Date.now();
     const taskTime = createTimeFacade({ context: timeContext });
-    const fromDate =
-      options.fromDate ??
-      (plan.schedule.kind === TaskPlanScheduleKind.OneTime
+    // OneTime has one canonical date, not a rolling window: always materialize
+    // that date, however far out it is or whatever window the caller computed
+    // from previously existing occurrences (audit zone 2 finding 05).
+    const oneTimeDay =
+      plan.schedule.kind === TaskPlanScheduleKind.OneTime
         ? Number(taskTime.codec.startOfYmd(plan.schedule.calendarDate))
-        : now);
-    const toDate = options.targetDate ?? taskTime.calendar.addDays(now, TARGET_GENERATE_AHEAD_DAYS);
+        : null;
+    const fromDate = oneTimeDay ?? options.fromDate ?? now;
+    const toDate =
+      oneTimeDay !== null
+        ? taskTime.calendar.addDays(oneTimeDay, 1)
+        : (options.targetDate ?? taskTime.calendar.addDays(now, TARGET_GENERATE_AHEAD_DAYS));
 
     if (fromDate > toDate) return [];
 

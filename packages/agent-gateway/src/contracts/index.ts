@@ -190,8 +190,16 @@ export * from './failure';
 import type { ExternalAgentFailure } from './failure';
 export type ExternalAgentResult<T> = Result<T, ExternalAgentFailure>;
 /** First-party account controls; external credentials cannot call these methods. */
+export const ExternalAgentCapabilitiesSchema = z.object({
+  oauth: z.boolean(),
+  /** Write scopes a PAT created now could actually exercise (deployment switches). */
+  patWriteScopes: z.array(ExternalAgentScopeSchema),
+  /** Write scopes an OAuth grant could actually exercise right now. */
+  oauthWriteScopes: z.array(ExternalAgentScopeSchema),
+});
+export type ExternalAgentCapabilities = z.infer<typeof ExternalAgentCapabilitiesSchema>;
 export interface ExternalAgentClientPort {
-  capabilities(): Promise<ExternalAgentResult<{ oauth: boolean }>>;
+  capabilities(): Promise<ExternalAgentResult<ExternalAgentCapabilities>>;
   consentRequest(oauthQuery: string): Promise<ExternalAgentResult<ExternalAgentConsent>>;
   decideConsent(
     oauthQuery: string,
