@@ -241,14 +241,15 @@ describe('Desktop Update non-macOS failure matrix', () => {
   });
 
   scenario('cleanup-failure', async () => {
-    const { install, updater, forceExit } = await readyHarness(async () => {
-      throw new Error('cleanup failed');
+    const { install, updater, forceExit, shutdown } = await readyHarness(async () => {
+      throw new Error('routine occurrence flush failed');
     });
     await expect(install.requestRestartAndInstall()).resolves.toMatchObject({
       state: { type: 'failed', failure: { code: 'shutdown-failed' } },
     });
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
-    expect(forceExit).toHaveBeenCalledTimes(1);
+    expect(shutdown.shouldAllowProcessExit).toBe(false);
+    expect(forceExit).not.toHaveBeenCalled();
   });
 
   scenario('cleanup-timeout', async () => {

@@ -155,7 +155,16 @@ export class UpdateInstallCoordinator {
           true,
         ),
       );
-      this.terminateAfterDestructiveFailure();
+      if (settlement.status === 'timed-out') {
+        // The bounded cleanup elapsed with unknown partial state; keep the
+        // existing terminal policy for that case.
+        this.terminateAfterDestructiveFailure();
+      } else {
+        // A failed cleanup is a durability veto: the Profile and its in-memory
+        // due occurrences are still intact. Never hand off to the installer and
+        // never terminate; the user can persist the data and retry.
+        this.destructiveShutdownStarted = false;
+      }
       return failed;
     }
 

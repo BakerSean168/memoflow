@@ -169,22 +169,28 @@ export function composeRoutine(
   });
   let refreshLocalRoutineRegistrations: () => Promise<void> = async () => {};
   let occurrencePersistenceTail: Promise<void> = Promise.resolve();
-  let occurrencePersistenceFailure: unknown = null;
+  /**
+   * Failed writes are retained, not just reported. A quit that a failed flush
+   * vetoed leaves the Profile active; the next flush must re-run the actual
+   * write, otherwise draining the empty tail would silently drop the due fact.
+   */
+  const pendingOccurrencePersistence: Array<() => Promise<void>> = [];
   const enqueueOccurrencePersistence = (
     work: () => Promise<void>,
     onFailure?: () => void,
   ): void => {
-    occurrencePersistenceTail = occurrencePersistenceTail.then(work).catch((error) => {
-      occurrencePersistenceFailure = error;
+    occurrencePersistenceTail = occurrencePersistenceTail.then(work).catch(() => {
+      pendingOccurrencePersistence.push(work);
       onFailure?.();
     });
   };
   const flushRoutineOccurrencePersistence = async (): Promise<void> => {
     await occurrencePersistenceTail;
-    if (occurrencePersistenceFailure != null) {
-      const error = occurrencePersistenceFailure;
-      occurrencePersistenceFailure = null;
-      throw error;
+    while (pendingOccurrencePersistence.length > 0) {
+      // Keep the item at the head until it succeeds so a later flush can retry
+      // the exact same write (the sensor may have been stopped and restarted).
+      await pendingOccurrencePersistence[0]!();
+      pendingOccurrencePersistence.shift();
     }
   };
 

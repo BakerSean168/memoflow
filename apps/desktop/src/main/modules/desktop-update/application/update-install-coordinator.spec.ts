@@ -246,14 +246,13 @@ describe('UpdateInstallCoordinator', () => {
     expect(update.beginRestartAndInstall).toHaveBeenCalledTimes(2);
   });
 
-  it('never hands off an update when shared shutdown fails', async () => {
+  it('never hands off an update when durable shutdown cleanup fails, and keeps the process runnable', async () => {
     const update = new FakeUpdatePort();
     const receiptStore = new MemoryReceiptStore();
-    const shutdown = new DesktopShutdownCoordinator({
-      cleanup: vi.fn(async () => {
-        throw new Error('cleanup failed');
-      }),
+    const cleanup = vi.fn(async () => {
+      throw new Error('routine occurrence flush failed');
     });
+    const shutdown = new DesktopShutdownCoordinator({ cleanup });
     const forceExit = vi.fn();
 
     const coordinator = new UpdateInstallCoordinator({
@@ -271,8 +270,45 @@ describe('UpdateInstallCoordinator', () => {
       failure: { code: 'shutdown-failed' },
     });
     expect(update.handoffInstall).not.toHaveBeenCalled();
-    expect(shutdown.shouldAllowProcessExit).toBe(true);
-    expect(forceExit).toHaveBeenCalledTimes(1);
+    expect(shutdown.shouldAllowProcessExit).toBe(false);
+    expect(forceExit).not.toHaveBeenCalled();
+  });
+
+  it('can retry the install after a durability veto once the Profile is healthy again', async () => {
+    const update = new FakeUpdatePort();
+    const receiptStore = new MemoryReceiptStore();
+    let flushFails = true;
+    const cleanup = vi.fn(async () => {
+      if (flushFails) throw new Error('routine occurrence flush failed');
+    });
+    const shutdown = new DesktopShutdownCoordinator({ cleanup });
+    const forceExit = vi.fn();
+    const coordinator = new UpdateInstallCoordinator({
+      update,
+      shutdown,
+      receiptStore,
+      forceExit,
+    });
+
+    await expect(coordinator.requestRestartAndInstall()).resolves.toMatchObject({
+      state: { type: 'failed', failure: { code: 'shutdown-failed' } },
+    });
+    expect(update.handoffInstall).not.toHaveBeenCalled();
+
+    // The user kept the app alive, the write succeeded on retry, and the
+    // updater returned to Ready.
+    flushFails = false;
+    update.snapshot = {
+      ...update.snapshot,
+      state: { type: 'ready', intent: 'explicit', release },
+    };
+
+    await coordinator.requestRestartAndInstall();
+
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(update.beginRestartAndInstall).toHaveBeenCalledTimes(2);
+    expect(update.handoffInstall).toHaveBeenCalledOnce();
+    expect(forceExit).not.toHaveBeenCalled();
   });
 
   it('does not steal terminal ownership if normal quit acquired shutdown first', async () => {
