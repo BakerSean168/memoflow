@@ -148,9 +148,10 @@ async function handleAppReady(
   // survives: reactivation never re-enters a Profile directly.
   let restoringWindow = false;
   app.on('activate', async () => {
-    // focusActiveWindow rejects a hidden workspace whose runtime is gone; never
-    // treat that stale window as a recovered surface.
-    if (windowManager.focusActiveWindow() || restoringWindow) return;
+    // A transition is not a dead shell: restoring the gate now would deactivate
+    // the Profile it is opening. restoreActiveWindow folds this wake into a focus
+    // once the transition settles and reports it as consumed.
+    if (windowManager.restoreActiveWindow() || restoringWindow) return;
     restoringWindow = true;
     try {
       // Drop any in-memory Profile runtime so the gate is a real gate again:
@@ -237,7 +238,10 @@ export function registerAppLifecycleHandlers(
       activationPending = true;
       return;
     }
-    if (!windowManager.focusActiveWindow()) app.emit('activate');
+    // A wake during a gate/session transition is folded into a focus once the
+    // transition settles; emitting `activate` here would deactivate the Profile
+    // that transition is opening.
+    if (!windowManager.restoreActiveWindow()) app.emit('activate');
   };
   if (!claimWindowsInstance(app, restore)) return;
   const systemNotices = new SystemNoticeBridge();

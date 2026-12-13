@@ -73,6 +73,9 @@ export class WindowManager {
 
   private readonly config: Required<WindowManagerConfig>;
   private isTransitioning = false;
+  private pendingRestoreAfterTransition = false;
+  /** Windows whose renderer already reported ready-to-show. */
+  private readonly readyWindows = new WeakSet<BrowserWindow>();
   private profileNavigationPending = false;
   private activeMainProfileId: string | null = null;
   private profileAccessWindowStateManager: WindowStateManager | null = null;
@@ -142,6 +145,28 @@ export class WindowManager {
       !this.mainWindow.isDestroyed() &&
       this.runtimeManager?.getActiveProfileId() === this.activeMainProfileId
     );
+  }
+
+  /** True while a gate/session transition owns the foreground. */
+  isWindowTransitionPending(): boolean {
+    return this.isTransitioning;
+  }
+
+  /**
+   * Wake the shell from the tray, a global shortcut or a second instance.
+   *
+   * A transition has no stable window to reveal yet. Falling through to the
+   * `activate` recovery while the gate/session swap is in flight would deactivate
+   * the Profile that is being opened and throw the user back to the login gate, so
+   * the wake is folded into a focus once the transition settles. Returning true
+   * tells the caller the wake was consumed and must not escalate to `activate`.
+   */
+  restoreActiveWindow(): boolean {
+    if (this.isTransitioning) {
+      this.pendingRestoreAfterTransition = true;
+      return true;
+    }
+    return this.focusActiveWindow();
   }
 
   /** Restore only the current gate/window; never a renderer from an outgoing Profile. */
@@ -226,8 +251,10 @@ export class WindowManager {
 
     // Capture startup intent: capability initialization can finish before this renderer is ready.
     const showProfileAccessOnReady = !this.startupHidden;
+    const createdProfileAccessWindow = this.profileAccessWindow;
     // 准备好后显示
-    this.profileAccessWindow.once('ready-to-show', () => {
+    createdProfileAccessWindow.once('ready-to-show', () => {
+      this.readyWindows.add(createdProfileAccessWindow);
       if (showProfileAccessOnReady) this.profileAccessWindow?.show();
       logger.info('Profile Access window shown');
     });
@@ -323,7 +350,9 @@ export class WindowManager {
     this.mainWindowStateManager.manage(this.mainWindow);
 
     // 准备好后显示
-    this.mainWindow.once('ready-to-show', () => {
+    const createdMainWindow = this.mainWindow;
+    createdMainWindow.once('ready-to-show', () => {
+      this.readyWindows.add(createdMainWindow);
       // The runtime may have switched while this renderer was loading. A window
       // whose Profile is no longer active must never become visible.
       if (this.runtimeManager?.getActiveProfileId() !== profileId) return;
@@ -416,14 +445,17 @@ export class WindowManager {
       // 1. 创建主窗口（先不显示）
       const mainWin = this.createMainWindow(profileId, stateFilePath);
 
-      // 2. 等待主窗口准备好
-      await new Promise<void>((resolve) => {
-        if (mainWin.isVisible()) {
-          resolve();
-        } else {
-          mainWin.once('ready-to-show', () => resolve());
-        }
-      });
+      // 2. 等待主窗口准备好。A renderer that closed, failed to load or crashed
+      // must release the transition instead of holding isTransitioning forever.
+      const ready = await this.awaitWindowReady(mainWin);
+      if (!ready || mainWin.isDestroyed()) {
+        // The gate is still the live surface, so a dead workspace renderer is
+        // removed instead of staying hidden behind it. The caller rolls the
+        // Profile back and the user retries from the gate.
+        logger.warn('Main window did not become ready; releasing the transition', { profileId });
+        if (!mainWin.isDestroyed()) mainWin.destroy();
+        return false;
+      }
 
       // 3. The runtime may have switched while the renderer was loading. Showing
       // that window would pair A's data surface with B's active runtime, so the
@@ -449,6 +481,7 @@ export class WindowManager {
       return true;
     } finally {
       this.isTransitioning = false;
+      this.flushPendingRestore();
     }
   }
 
@@ -509,13 +542,11 @@ export class WindowManager {
       if (!preserveActiveSession) this.mainWindow?.destroy();
 
       // 2. 等待 Profile Access 窗口准备好
-      await new Promise<void>((resolve) => {
-        if (profileAccessWindow.isVisible()) {
-          resolve();
-        } else {
-          profileAccessWindow.once('ready-to-show', () => resolve());
-        }
-      });
+      const ready = await this.awaitWindowReady(profileAccessWindow);
+      if (!ready || profileAccessWindow.isDestroyed()) {
+        logger.warn('Profile Access window did not become ready; releasing the transition');
+        return false;
+      }
 
       // 3. 显示 Profile Access 窗口
       if (!this.startupHidden) profileAccessWindow.show();
@@ -525,7 +556,67 @@ export class WindowManager {
       return true;
     } finally {
       this.isTransitioning = false;
+      this.flushPendingRestore();
     }
+  }
+
+  /**
+   * Resolve when the window's renderer reports `ready-to-show`, or when it can no
+   * longer become ready (closed, failed to load, renderer gone).
+   *
+   * The transition awaits this before showing the incoming window; without the
+   * failure paths a crashed renderer would hold `isTransitioning` forever and the
+   * tray, shortcuts and second instance could never restore any window.
+   */
+  private awaitWindowReady(window: BrowserWindow): Promise<boolean> {
+    if (window.isDestroyed()) return Promise.resolve(false);
+    if (this.readyWindows.has(window) || window.isVisible()) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.removeListener('closed', onClosed);
+        window.removeListener('ready-to-show', onReady);
+        if (!window.isDestroyed()) {
+          window.webContents.removeListener('did-fail-load', onLoadFailure);
+          window.webContents.removeListener('render-process-gone', onRendererGone);
+        }
+        resolve(ready);
+      };
+      const onClosed = () => finish(false);
+      const onReady = () => finish(true);
+      // Only the top-level document decides readiness. -3 (ERR_ABORTED) is the
+      // previous load being superseded, not a terminal failure: the renderer can
+      // still reach ready-to-show.
+      const onLoadFailure = (
+        _event: unknown,
+        errorCode: number,
+        _description: string,
+        _url: string,
+        isMainFrame: boolean,
+      ) => {
+        if (isMainFrame === false || errorCode === -3) return;
+        finish(false);
+      };
+      const onRendererGone = () => finish(false);
+      window.once('closed', onClosed);
+      window.once('ready-to-show', onReady);
+      window.webContents.once('did-fail-load', onLoadFailure);
+      window.webContents.once('render-process-gone', onRendererGone);
+    });
+  }
+
+  /**
+   * A wake that arrived mid-transition focuses the settled window now. It never
+   * escalates to `activate`: that recovery deactivates the active Profile, which
+   * is exactly the account the transition just opened. When the transition left
+   * no focusable window behind, the identity entry is rebuilt directly instead.
+   */
+  private flushPendingRestore(): void {
+    if (!this.pendingRestoreAfterTransition || this.isTransitioning) return;
+    this.pendingRestoreAfterTransition = false;
+    if (!this.focusActiveWindow()) this.recoverIdentityEntry();
   }
 
   // ============ Window Access ============

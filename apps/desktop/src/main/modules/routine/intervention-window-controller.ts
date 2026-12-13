@@ -241,7 +241,14 @@ export function createInterventionWindowController(
     sync(controller);
   });
   const unsubscribeClose = options.host.onCloseRequested(() => {
-    if (destroyed || !projection) return;
+    if (destroyed) return;
+    // The empty state has no occurrence to dismiss. The host prevents the native
+    // close, so hiding is the close: without it the "Close window" control is a
+    // no-op that leaves the surface on screen.
+    if (!projection) {
+      options.host.hide();
+      return;
+    }
     // Electron host prevents native close. If persistence fails, leave the
     // surface visible and the runtime unchanged so the user can retry.
     const target = { occurrenceKey: projection.occurrenceKey, version: projection.version };
