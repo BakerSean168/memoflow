@@ -180,14 +180,13 @@ export function createGoalScheduleProjectionSource(deps: {
         return { owner: canonicalOwner, desired: [] };
       }
 
-      const now = time.now();
       const desiredByKey = new Map<string, ScheduledIntent<GoalReminderScheduledPayload>>();
 
       for (const trigger of goalDTO.reminderConfig.triggers.filter((item) => item.enabled)) {
         const triggerAt = calculateTriggerAt(goalDTO, trigger, time);
         const cutover = deps.localCutoverAt;
-        if (triggerAt === null || (cutover === undefined ? triggerAt <= now : triggerAt < cutover))
-          continue;
+        // Due reminders remain desired so restart repair cannot cancel pending retries.
+        if (triggerAt === null || (cutover !== undefined && triggerAt < cutover)) continue;
 
         // Keep cloud identity unchanged; a local key includes only schedule inputs
         // and instant, not the Goal's ordinary progress/name/version metadata.

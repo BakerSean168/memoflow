@@ -4,7 +4,7 @@ import path from 'node:path';
 import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import type { ScheduledIntent, SchedulingOwner } from '@memoflow/schedule-contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSchedulingKey } from '../../../../../scheduling';
 import { createScheduledInvocationSchedulingPort } from '../../../scheduling/scheduled-invocation-scheduling.adapter';
 import { PowerSyncScheduledInvocationRepository } from '../scheduled-invocation-powersync.repository';
@@ -109,6 +109,141 @@ async function reconcile() {
 }
 
 describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
+  it.each(['pending', 'retry_wait'] as const)(
+    'restart compensation keeps a valid overdue %s reminder executable and supersedes cancellation',
+    async (status) => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(runAt - 1_000);
+        const repository = new PowerSyncScheduledInvocationRepository(db);
+        const port = createScheduledInvocationSchedulingPort(repository);
+        const initial = { owner, desired: [intent] };
+        expect(initial.desired).toHaveLength(1);
+        await port.reconcile(initial.owner, initial.desired);
+        const [row] = await repository.findByOwner(initial.owner);
+        if (status === 'retry_wait') {
+          await repository.save({ ...row!, status, attemptCount: 1, nextAttemptAt: runAt + 5_000 });
+        }
+        vi.setSystemTime(runAt + 10_000);
+        const repaired = { owner, desired: [{ ...intent }] };
+        expect(await port.reconcile(repaired.owner, repaired.desired)).toMatchObject({
+          deletedCount: 0,
+          unchangedCount: 1,
+        });
+        expect(await repository.findById(row!.id)).toMatchObject({ status });
+        const claimed = await repository.claimAndStart({
+          invocationId: row!.id,
+          identityId: owner.identityId,
+          claimToken: 'restored',
+          claimExpiresAt: runAt + 70_000,
+          now: Date.now(),
+        });
+        expect(claimed).not.toBeNull();
+        expect(
+          await repository.completeAttempt({
+            invocationId: row!.id,
+            identityId: owner.identityId,
+            claimToken: 'restored',
+            fencingToken: claimed!.invocation.fencingToken,
+            attemptNumber: claimed!.attempt.attemptNumber,
+            outcome: 'succeeded',
+            status: 'succeeded',
+            nextAttemptAt: null,
+            finishedAt: Date.now(),
+          }),
+        ).toBe(true);
+        // Cancellation still removes due work; age alone never determines validity.
+        const cancelled = { owner, desired: [] };
+        expect(await port.reconcile(cancelled.owner, cancelled.desired)).toMatchObject({
+          deletedCount: 1,
+        });
+        expect(await repository.findById(row!.id)).toMatchObject({ status: 'superseded' });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(['succeeded', 'skipped'] as const)(
+    'rejects old %s completion after a running reminder is rescheduled',
+    async (outcome) => {
+      const repository = new PowerSyncScheduledInvocationRepository(db);
+      const port = createScheduledInvocationSchedulingPort(repository, { now: () => runAt });
+      await port.reconcile(owner, [intent]);
+      const [row] = await repository.findByOwner(owner);
+      const oldClaim = await repository.claimAndStart({
+        invocationId: row!.id,
+        identityId: owner.identityId,
+        claimToken: 'old',
+        claimExpiresAt: runAt + 60_000,
+        now: runAt,
+      });
+      expect(oldClaim).not.toBeNull();
+      expect(await port.reconcile(owner, [intent])).toMatchObject({ unchangedCount: 1 });
+      expect(await repository.findById(row!.id)).toMatchObject({
+        status: 'running',
+        claimToken: 'old',
+      });
+      const changed = {
+        ...intent,
+        runAt: runAt + 120_000,
+        sourceRevision: 2,
+        payload: { changed: true },
+      };
+      await port.reconcile(owner, [changed]);
+      const completeOld = () =>
+        repository.completeAttempt({
+          invocationId: row!.id,
+          identityId: owner.identityId,
+          claimToken: 'old',
+          fencingToken: oldClaim!.invocation.fencingToken,
+          attemptNumber: oldClaim!.attempt.attemptNumber,
+          outcome,
+          status: outcome,
+          nextAttemptAt: null,
+          finishedAt: runAt + 1_000,
+        });
+      expect(await completeOld()).toBe(false);
+      expect(await repository.findById(row!.id)).toMatchObject({
+        status: 'pending',
+        runAt: changed.runAt,
+        claimToken: null,
+      });
+      expect(await port.reconcile(owner, [changed])).toMatchObject({ unchangedCount: 1 });
+      expect(
+        await repository.claimAndStart({
+          invocationId: row!.id,
+          identityId: owner.identityId,
+          claimToken: 'early',
+          claimExpiresAt: changed.runAt + 60_000,
+          now: changed.runAt - 1,
+        }),
+      ).toBeNull();
+      const next = await repository.claimAndStart({
+        invocationId: row!.id,
+        identityId: owner.identityId,
+        claimToken: 'new',
+        claimExpiresAt: changed.runAt + 60_000,
+        now: changed.runAt,
+      });
+      expect(next).not.toBeNull();
+      expect(await completeOld()).toBe(false);
+      expect(
+        await repository.completeAttempt({
+          invocationId: row!.id,
+          identityId: owner.identityId,
+          claimToken: 'new',
+          fencingToken: next!.invocation.fencingToken,
+          attemptNumber: next!.attempt.attemptNumber,
+          outcome: 'succeeded',
+          status: 'succeeded',
+          nextAttemptAt: null,
+          finishedAt: changed.runAt + 1,
+        }),
+      ).toBe(true);
+    },
+  );
+
   it('leaves a 6-digit Z-suffixed terminal row unchanged when only serialization differs', async () => {
     await insertTerminalRow({
       runAt: '2026-10-25T12:00:00.000000Z',

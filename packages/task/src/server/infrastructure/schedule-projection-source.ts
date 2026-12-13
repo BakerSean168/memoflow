@@ -266,7 +266,6 @@ export function createTaskScheduleProjectionSource(deps: {
         planId,
         String(planDTO.identityId),
       );
-      const now = Date.now();
       const desiredByKey = new Map<string, ScheduledIntent<TaskReminderScheduledPayload>>();
 
       for (const occurrence of occurrences.filter(isSchedulableOccurrence)) {
@@ -276,11 +275,8 @@ export function createTaskScheduleProjectionSource(deps: {
         for (const trigger of planDTO.reminderConfig.triggers) {
           const reminderAt = calculateReminderAt(occurrence, trigger, timeContext);
           const cutover = deps.localCutoverAt;
-          if (
-            reminderAt === null ||
-            (cutover === undefined ? reminderAt <= now : reminderAt < cutover)
-          )
-            continue;
+          // Due reminders remain desired so restart repair cannot cancel pending retries.
+          if (reminderAt === null || (cutover !== undefined && reminderAt < cutover)) continue;
 
           // A cosmetic title/importance/version change is not a new deadline.
           // Include the occurrence's wall-clock inputs and the trigger identity,
