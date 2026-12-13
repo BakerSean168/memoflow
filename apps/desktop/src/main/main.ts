@@ -1101,6 +1101,7 @@ async function initializeShellRuntime(): Promise<void> {
     profileRegistry,
     profileRuntimeManager,
     cloudConnectionManager,
+    windowManager,
     deviceAuthCoordinator,
     new ProfileAutoEnterPreference(path.join(sharedResolver.configDir, 'profile-auto-enter.json')),
   );
