@@ -116,8 +116,8 @@ export class WindowManager {
   }
 
   /**
-   * Set the runtime manager instance. Must be called before profile-dependent
-   * IPC handlers (TRANSITION_TO_MAIN) are invoked.
+   * Set the runtime manager instance. Must be called before any Profile is
+   * activated; window transitions consult it for the active Profile identity.
    */
   setRuntimeManager(manager: DesktopProfileRuntimeManager): void {
     this.runtimeManager = manager;
@@ -324,6 +324,9 @@ export class WindowManager {
 
     // 准备好后显示
     this.mainWindow.once('ready-to-show', () => {
+      // The runtime may have switched while this renderer was loading. A window
+      // whose Profile is no longer active must never become visible.
+      if (this.runtimeManager?.getActiveProfileId() !== profileId) return;
       if (!this.startupHidden) this.mainWindow?.show();
       logger.info('Main window shown');
     });
@@ -376,6 +379,25 @@ export class WindowManager {
       logger.warn('Already transitioning');
       return false;
     }
+    // The activated runtime, not the renderer, owns this transition. A stale
+    // result from an earlier selection must never open a window over another
+    // Profile's live renderer.
+    if (this.runtimeManager?.getActiveProfileId() !== profileId) {
+      logger.warn('Refusing main window transition for an inactive Profile', { profileId });
+      return false;
+    }
+    if (
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      this.activeMainProfileId !== profileId &&
+      !this.returnToActiveSessionOnGateClose
+    ) {
+      logger.warn('Refusing main window transition over another Profile window', {
+        profileId,
+        activeMainProfileId: this.activeMainProfileId,
+      });
+      return false;
+    }
 
     this.isTransitioning = true;
     logger.info('Transitioning from Profile Access to main window');
@@ -403,7 +425,19 @@ export class WindowManager {
         }
       });
 
-      // 3. 显示主窗口
+      // 3. The runtime may have switched while the renderer was loading. Showing
+      // that window would pair A's data surface with B's active runtime, so the
+      // late commit is discarded and rolled back by the caller.
+      if (mainWin.isDestroyed() || this.runtimeManager?.getActiveProfileId() !== profileId) {
+        logger.warn('Discarding main window transition; its Profile is no longer active', {
+          profileId,
+          activeProfileId: this.runtimeManager?.getActiveProfileId() ?? null,
+        });
+        if (!mainWin.isDestroyed()) mainWin.destroy();
+        return false;
+      }
+
+      // 4. 显示主窗口
       if (!this.startupHidden) mainWin.show();
       this.desktopFeaturesRuntime?.bindWindow(mainWin);
 
@@ -420,15 +454,20 @@ export class WindowManager {
 
   /**
    * 关闭本地 Profile 后切换到 Profile Access 窗口
+   *
+   * A non-preserving transition has to retire the outgoing Profile before its
+   * renderer is destroyed. If the deactivation hook vetoes (for example an
+   * occurrence flush failed), the old main window is kept so the user can retry
+   * instead of leaving an orphan runtime behind a dead window.
    */
   async transitionToProfileAccessWindow(
     targetProfileId?: string,
     interactive = true,
     view?: 'login',
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (this.isTransitioning) {
       logger.warn('Already transitioning');
-      return;
+      return false;
     }
 
     this.isTransitioning = true;
@@ -441,6 +480,24 @@ export class WindowManager {
     const preserveActiveSession = view === 'login' && !targetProfileId && this.hasActiveSession();
 
     try {
+      if (!preserveActiveSession) {
+        if (!this.runtimeManager) {
+          if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+            logger.warn('Cannot retire the active Profile without a runtime manager');
+            return false;
+          }
+        } else {
+          try {
+            await this.runtimeManager.deactivateProfile();
+          } catch (error) {
+            logger.warn('Profile Access transition refused; keeping the active session', {
+              error,
+            });
+            return false;
+          }
+        }
+      }
+
       this.mainWindow?.hide();
       this.returnToActiveSessionOnGateClose = preserveActiveSession;
       const profileAccessWindow = this.createProfileAccessWindow(
@@ -448,7 +505,7 @@ export class WindowManager {
         interactive,
         view,
       );
-      // Destroy the old renderer before Profile Access can select a different runtime.
+      // Destroy the old renderer only after its Profile has been deactivated.
       if (!preserveActiveSession) this.mainWindow?.destroy();
 
       // 2. 等待 Profile Access 窗口准备好
@@ -465,6 +522,7 @@ export class WindowManager {
       this.desktopFeaturesRuntime?.bindWindow(profileAccessWindow);
 
       logger.info('Transition complete');
+      return true;
     } finally {
       this.isTransitioning = false;
     }
@@ -705,23 +763,6 @@ export class WindowManager {
    * 注册 IPC 处理器
    */
   private registerIpcHandlers(): void {
-    // 登录成功 → 切换到主窗口
-    ipcMain.handle(WindowChannels.TRANSITION_TO_MAIN, async () => {
-      if (this.isTransitioning)
-        return fail({ code: 'WINDOW_TRANSITION_PENDING', message: 'Profile 切换正在进行' });
-      logger.info('IPC window:transition-to-main received');
-      if (!this.runtimeManager) {
-        throw new Error('WindowManager: runtimeManager not set before TRANSITION_TO_MAIN');
-      }
-      const profileId = this.runtimeManager.getActiveProfileId();
-      const profileResolver = this.runtimeManager.getActiveProfileResolver();
-      if (!profileId || !profileResolver) {
-        throw new Error('No active profile available for main window transition');
-      }
-      await this.transitionToMainWindow(profileId, profileResolver.mainWindowStatePath);
-      return ok(null);
-    });
-
     ipcMain.handle(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, async (_event, input: unknown) => {
       const parsed = z
         .union([ProfileIdSchema, z.object({ view: z.literal('login') })])
@@ -748,7 +789,18 @@ export class WindowManager {
         const autoOpen = Boolean(
           targetProfileId && this.runtimeManager && target?.profileKind === 'registered',
         );
-        await this.transitionToProfileAccessWindow(targetProfileId, !autoOpen, view);
+        const transitioned = await this.transitionToProfileAccessWindow(
+          targetProfileId,
+          !autoOpen,
+          view,
+        );
+        // A vetoed deactivation keeps the current workspace and its runtime; the
+        // caller must not treat the gate as reached.
+        if (!transitioned)
+          return fail({
+            code: 'PROFILE_DEACTIVATE_BLOCKED',
+            message: '无法停用当前 Profile，已保留当前窗口',
+          });
         if (autoOpen && targetProfileId && this.runtimeManager) {
           try {
             const prepared = await this.runtimeManager.openProfile(targetProfileId);

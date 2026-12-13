@@ -653,6 +653,13 @@ it.each(['row', 'inspect'])(
 describe('Today overdue workbench', () => {
   const HOUR = 3_600_000;
 
+  // "Later today" must stay inside the product day for every wall-clock hour.
+  // Pin Date so a four-hour fixture offset cannot cross midnight on late-evening runs.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-29T10:00:00+08:00'));
+  });
+
   function occurrence(
     id: string,
     overrides: Partial<TaskOccurrenceClientDTO> = {},
@@ -685,6 +692,7 @@ describe('Today overdue workbench', () => {
   }
 
   afterEach(() => {
+    vi.useRealTimers();
     presentation.real = false;
   });
 

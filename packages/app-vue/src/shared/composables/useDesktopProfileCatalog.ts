@@ -106,6 +106,8 @@ export function useDesktopProfileCatalog(
 
   /**
    * Select a Profile and, when the main process accepts it, enter the workspace.
+   * The main process commits the window transition itself, so a stale renderer
+   * can never pair one Profile's surface with another Profile's runtime.
    * `password` is only sent when the caller verified it; a local account without
    * one relies on the remembered safeStorage key copy held by the main process.
    */
@@ -126,10 +128,7 @@ export function useDesktopProfileCatalog(
             remember: remember.value,
           },
     );
-    if (!opened) return false;
-    return !!(await invokeScoped(WindowChannels.TRANSITION_TO_MAIN, z.unknown(), {
-      silent: behavior.silent,
-    }));
+    return opened !== null;
   }
 
   /**

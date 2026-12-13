@@ -93,7 +93,6 @@ function createBridge(profiles: ProfileSummary[], activeProfileId: string | null
             data: { profileId: null, candidates: [], suppressed: false },
           };
         case ProfileAccessChannels.SELECT:
-        case WindowChannels.TRANSITION_TO_MAIN:
         case WindowChannels.SET_PROFILE_ACCESS_HEIGHT:
           return { ok: true };
         default:
