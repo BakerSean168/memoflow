@@ -539,7 +539,15 @@ export class WindowManager {
   recoverIdentityEntry(): BrowserWindow | null {
     if (this.isTransitioning) return this.profileAccessWindow;
     if (this.mainWindow && !this.hasActiveSession()) this.destroyMainWindow();
-    return this.createProfileAccessWindow();
+    const window = this.createProfileAccessWindow();
+    // Reusing an existing but hidden gate must actually reveal it; a fresh gate
+    // is revealed by its own ready-to-show handler.
+    if (!this.startupHidden && !window.isDestroyed()) {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    }
+    return window;
   }
 
   focusMainWindow(): boolean {
