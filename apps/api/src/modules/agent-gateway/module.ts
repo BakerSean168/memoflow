@@ -1,10 +1,14 @@
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
 import { z } from 'zod';
-import { CreateScopedPatSchema } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type ExternalAgentScopePolicy,
+  CreateScopedPatSchema,
+} from '@memoflow/agent-gateway';
 import { ExternalMutationError } from '@memoflow/database/transaction';
 import type { PilotAdmission } from './pilot-admission';
 import { createReadGateway, toNodeHandler } from '@memoflow/agent-gateway/server';
 import type {
+  GatewayToolCheckpoint,
   GoalReadPort,
   GatewayWritePort,
   GatewayAssistedPort,
@@ -32,10 +36,7 @@ interface Options {
   readonly toolCheckpoint: GatewayToolCheckpoint;
   readonly writes?: GatewayWritePort;
   readonly assisted?: GatewayAssistedPort;
-  /** OAuth write/assisted calls; `EAG_OAUTH_WRITE_ENABLED=1` only. */
-  readonly oauthWrites?: boolean;
-  /** Routine writes; `EAG_ROUTINE_WRITE_ENABLED=1` only. */
-  readonly routineWrites?: boolean;
+  readonly scopePolicy?: ExternalAgentScopePolicy;
   readonly admission: PilotAdmission;
   readonly audience: string;
   readonly cursorSecret: string;
@@ -60,11 +61,13 @@ interface Options {
  * @returns A transport-only module handle; default-off pilots mount no routes.
  */
 export function composeAgentGatewayModule(options: Options): IApiModule {
+  const policy = options.scopePolicy ?? createExternalAgentScopePolicy();
   const resourceMetadataUrl = options.oauth
     ? new URL('/.well-known/oauth-protected-resource/mcp', options.audience).href
     : undefined;
   const gateway = createReadGateway({
     ...options,
+    oauthWrites: policy.oauthWriteScopes.length > 0,
     resourceMetadataUrl,
     credentials: {
       authenticate: (authorization, context) =>
@@ -231,22 +234,10 @@ export function composeAgentGatewayModule(options: Options): IApiModule {
         res.status(201).json({ data: result });
       });
       router.get('/agent-connections/capabilities', (_req, res) => {
-        // Reflect the deployment write switches so the account UI never
-        // offers (or displays as effective) write scopes the gateway
-        // would reject (audit 12).
-        const writeScopes = options.writes
-          ? [
-              'goals:write',
-              'tasks:write',
-              'notifications:write',
-              'schedules:write',
-              ...(options.routineWrites ? ['routines:write'] : []),
-            ]
-          : [];
         res.json({
           oauth: Boolean(options.oauth),
-          patWriteScopes: writeScopes,
-          oauthWriteScopes: options.oauth && options.oauthWrites ? writeScopes : [],
+          patWriteScopes: options.writes ? policy.patWriteScopes : [],
+          oauthWriteScopes: options.oauth && options.writes ? policy.oauthWriteScopes : [],
         });
       });
       router.get(path, async (req, res) => {

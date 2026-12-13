@@ -23,7 +23,10 @@ import {
   createTaskReminderCloudFence,
 } from '../../runtime/task-reminder-cutover';
 import { createTaskReminderConsumptionUpload } from '../../runtime/task-reminder-consumption-upload';
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 import { createReadGateway } from '@memoflow/agent-gateway/server';
 import { createAccountPrismaActiveQuery } from '@memoflow/account';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
@@ -92,6 +95,7 @@ async function createFixture() {
   const identityId = String(IdentityId.generate());
   await seedAccount({ id: identityId });
   const pats = createScopedPatService({
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true }),
     database: prisma,
     audience,
     accountIsActive: createAccountPrismaActiveQuery(prisma),

@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@memoflow/database';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
 import { createReadGateway } from '@memoflow/agent-gateway/server';
-import type { GatewayCredentialPort, GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayCredentialPort,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 
 const audience = 'https://api.memo.test/mcp';
 const requestContext = {
@@ -14,7 +18,7 @@ const requestContext = {
 
 /**
  * In-memory PAT table keeps the real Cloud Auth service in the loop: issuance
- * validates the contract enum (relations:read plus the twelve-scope ceiling) and
+ * validates the contract enum (relations:read but no hosted relation writes) and
  * authentication enforces the scope allowlist, so neither side of the boundary
  * is bypassed by a mocked credential.
  */
@@ -103,6 +107,7 @@ function call(secret: string, name: string, args: Record<string, unknown> = {}) 
 
 function pats() {
   return createScopedPatService({
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true, routineWriteEnabled: true }),
     database: patDatabase(),
     audience,
     accountIsActive: async () => true,
@@ -163,9 +168,9 @@ describe('PAT scope → hosted relation tools boundary (#994)', () => {
     expect(f.audit).toHaveBeenCalledWith(expect.objectContaining({ scopeDecision: 'denied' }));
   });
 
-  it('accepts the twelve-scope ceiling including relations:read and rejects an unknown scope', async () => {
+  it('accepts all hosted scopes including relations:read but rejects relation writes', async () => {
     const service = pats();
-    const twelve = [
+    const hosted = [
       'goals:read',
       'tasks:read',
       'goals:write',
@@ -177,19 +182,20 @@ describe('PAT scope → hosted relation tools boundary (#994)', () => {
       'notifications:write',
       'labels:read',
       'relations:read',
-      'relations:write',
+      'schedules:read',
+      'schedules:write',
     ];
     const issued = await service.create('7d7fac4d-bb56-4d0a-af29-5b84ff344a37', {
-      name: 'twelve scope',
+      name: 'all hosted scopes',
       expiresInDays: 90,
-      scopes: twelve,
+      scopes: hosted,
     });
-    expect(issued.scopes).toEqual(twelve);
+    expect(issued.scopes).toEqual(hosted);
     await expect(
       service.create('8e8ab15e-cc67-4e1b-b03a-6c9500555b48', {
         name: 'relation writer',
         expiresInDays: 90,
-        scopes: ['relations:unknown'],
+        scopes: ['relations:write'],
       }),
     ).rejects.toThrow();
   });
