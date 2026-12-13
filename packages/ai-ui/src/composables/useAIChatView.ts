@@ -3,7 +3,6 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { getAIErrorMessage } from './error';
 import {
   KnowledgeDocumentIdSchema,
   type KnowledgeDocumentRef,
@@ -265,7 +264,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     composerCatalog,
     composerModels,
     composerModelKey,
-    composerSwitchBlockedReason,
     selectComposerModel,
     selectPermission,
   } = composerModel;
@@ -776,39 +774,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       ),
       canSaveNote: assistantSurface === 'desktop' && Boolean(repository),
       saveNote: saveLocalNote,
-      async select(choice: import('@memoflow/ai-contracts').AssistantRuntimeChoice) {
-        const key =
-          choice.runtimeKind === 'local_agent'
-            ? `local:${choice.connectionId}`
-            : 'agent:' + modelSelection.selectedAgentId.value;
-        if (composerSwitchBlockedReason(key)) return;
-        const conversationId = chatSession.chatConversationId.value;
-        if (choice.runtimeKind === 'local_agent' && conversationId && localAgent) {
-          // An open Thread moves to the new Agent in place (T3 provider.switch):
-          // same conversation and history, new Agent session with a handoff.
-          try {
-            const switched = await localAgent.switchConversation(
-              conversationId,
-              choice.connectionId,
-              choice.modelId,
-            );
-            if (chatSession.chatConversationId.value !== conversationId) return;
-            composerModel.bumpExplicitRuntimeSelection();
-            chatSession.runtimeChoice.value = {
-              runtimeKind: 'local_agent',
-              connectionId: switched.connectionId,
-              modelId: switched.modelId,
-            };
-            composerModel.rememberRuntimeChoice();
-          } catch (error) {
-            toast.error(getAIErrorMessage(error, t, 'aiAssistant.local.actionFailed'));
-          }
-          return;
-        }
-        composerModel.bumpExplicitRuntimeSelection();
-        chatSession.runtimeChoice.value = choice;
-        composerModel.rememberRuntimeChoice();
-      },
+      select: composerModel.selectRuntimeChoice,
       async setDefault() {
         try {
           await localChoices.saveDefault();
