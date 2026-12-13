@@ -73,6 +73,14 @@ describe('PowerSyncAppSchema', () => {
     );
   });
 
+  it('tracks the previous version and owner of each deletable versioned row', () => {
+    for (const table of POWERSYNC_VERSION_GUARDED_TABLES) {
+      if (table === 'scheduled_invocations') continue;
+      expect(PowerSyncAppSchema.props[table].trackPrevious, table).toMatchObject({
+        columns: expect.arrayContaining(['identity_id', 'version']),
+      });
+    }
+  });
   it('syncs Notification events without exposing desktop materialization or delivery receipts', () => {
     expect(PowerSyncAppSchema.props.notification_sync_events.localOnly).toBe(false);
     for (const table of [

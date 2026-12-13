@@ -24,10 +24,7 @@ import {
   executeUserPreferenceCrudOperation,
 } from './user-preference-crud-executor.js';
 import { executeRelationCrudOperation } from './relation-crud-executor.js';
-import {
-  executeRoutineCompoundCrudOperation,
-  isRoutineCompoundCrudTable,
-} from './routine-compound-crud-executor.js';
+import { executeRoutineCompoundCrudOperation } from './routine-compound-crud-executor.js';
 import { executeLabelLinkCrudOperation, isLabelLinkCrudTable } from './label-link-crud-executor.js';
 import {
   executeSchedulingReconcileCrudOperation,
@@ -458,7 +455,7 @@ export async function executeCrudBatch(
       await executeRelationCrudOperation(tx as never, identityId, op);
       return;
     }
-    if (isRoutineCompoundCrudTable(tableName)) {
+    if (tableName === 'routine_occurrences') {
       await executeRoutineCompoundCrudOperation(tx as never, identityId, op);
       return;
     }
@@ -561,6 +558,18 @@ export async function executeCrudBatch(
       });
       return;
     }
+    // All versioned DELETEs, including composite business keys, compare the
+    // actual SQLite base. Invocation initialization has no aggregate version;
+    // conversation title/status changes keep their own policy below.
+    if (
+      ROW_VERSION_GUARDED_TABLES.has(tableName) &&
+      (opType === 'DELETE'
+        ? tableName !== 'scheduled_invocations'
+        : tableName !== 'ai_conversations')
+    ) {
+      await executeRowVersionGuardedCrudOperation(tx, identityId, op);
+      return;
+    }
     const delegate = getPrismaDelegate(tx, tableName);
 
     if (!delegate) {
@@ -603,13 +612,6 @@ export async function executeCrudBatch(
         }
         return;
       }
-    }
-
-    if (ROW_VERSION_GUARDED_TABLES.has(tableName) && (opType === 'PUT' || opType === 'PATCH')) {
-      // ADR-125: a stale cloud/local double write must fail loudly instead
-      // of overwriting the winning aggregate revision.
-      await executeRowVersionGuardedCrudOperation(tx, identityId, op);
-      return;
     }
 
     if (

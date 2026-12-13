@@ -83,8 +83,14 @@ function createStore(initial: Row[], options: StoreOptions = {}) {
       const existing = rows.get(String(args.where.id));
       if (existing) Object.assign(existing, args.data);
     },
-    async deleteMany(): Promise<never> {
-      throw new Error('generic deleteMany must not run for version-guarded tables');
+    async deleteMany({ where }: { where: Record<string, unknown> }) {
+      let count = 0;
+      for (const [id, row] of rows)
+        if (matches(row, where)) {
+          rows.delete(id);
+          count++;
+        }
+      return { count };
     },
   };
   return { rows, delegate, genericWrites };
@@ -281,14 +287,55 @@ describe('row version guard', () => {
     ).rejects.toThrow(/Invalid goals row version/);
   });
 
-  it('rejects hard deletes on guarded tables instead of bypassing the guard', async () => {
+  it('deletes only the exact authenticated schedule revision and reports a stale or missing row', async () => {
+    const schedule = createStore([
+      { id: 'cal', identityId: IDENTITY, version: 2, title: 'Updated' },
+    ]);
+    const db = {
+      $transaction: async <T>(work: (tx: { schedule: typeof schedule.delegate }) => Promise<T>) =>
+        work({ schedule: schedule.delegate }),
+    };
+    const remove = (version: number, owner = IDENTITY) =>
+      executeCrudBatch(db as never, owner, [
+        { ops: [{ op: 'DELETE', type: 'schedules', id: 'cal', old: { version } }] },
+      ]);
+    await expect(remove(1)).rejects.toMatchObject({
+      code: 'row_version_conflict',
+      operation: 'DELETE',
+      incomingVersion: 1,
+      currentVersion: 2,
+      reason: 'stale_version',
+    });
+    await expect(remove(2, 'another')).rejects.toMatchObject({
+      reason: 'row_missing',
+      currentVersion: null,
+    });
+    expect(schedule.rows.get('cal')).toMatchObject({ title: 'Updated', version: 2 });
+    await remove(2);
+    expect(schedule.rows.has('cal')).toBe(false);
+    await expect(remove(2)).rejects.toMatchObject({ reason: 'row_missing' });
+  });
+
+  it('quarantines an incomplete DELETE instead of retrying it or deleting by id', async () => {
+    const { db, goal } = createDatabase([{ id: 'g', identityId: IDENTITY, version: 1 }]);
+    await expect(
+      executeCrudBatch(db as never, IDENTITY, [
+        { ops: [{ op: 'DELETE', type: 'goals', id: 'g' }] },
+      ]),
+    ).rejects.toMatchObject({
+      code: 'sync_transaction_rejected',
+      operation: { op: 'DELETE', id: 'g' },
+    });
+    expect(goal.rows.has('g')).toBe(true);
+  });
+  it('rejects unversioned deletes on guarded tables instead of bypassing the guard', async () => {
     await expect(
       executeRowVersionGuardedCrudOperation({ goal: createStore([]).delegate }, IDENTITY, {
         op: 'DELETE',
         type: 'goals',
         id: 'goal-1',
       }),
-    ).rejects.toThrow(/Unsupported DELETE/);
+    ).rejects.toThrow(/Invalid goals row version/);
   });
 
   it('scopes the compare-and-swap to the uploading identity', async () => {

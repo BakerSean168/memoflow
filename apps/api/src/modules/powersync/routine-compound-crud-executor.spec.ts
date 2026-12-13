@@ -1,3 +1,4 @@
+import { executeRowVersionGuardedCrudOperation } from './row-version-guard.js';
 import { executeCrudBatch } from './crud-executor.js';
 import { describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -13,7 +14,8 @@ import { executeRoutineCompoundCrudOperation } from './routine-compound-crud-exe
 
 function delegate() {
   return {
-    upsert: vi.fn(async () => ({})),
+    createMany: vi.fn(async () => ({ count: 1 })),
+    findFirst: vi.fn<() => Promise<Record<string, unknown> | null>>(async () => null),
     updateMany: vi.fn(async () => ({ count: 1 })),
     deleteMany: vi.fn(async () => ({ count: 1 })),
   };
@@ -53,9 +55,9 @@ function occurrenceDelegate(
 }
 
 describe('Routine compound-key PowerSync CRUD executor', () => {
-  it('upserts membership by the canonical composite key and normalizes booleans', async () => {
+  it('creates membership by the canonical composite key and normalizes booleans', async () => {
     const routineProfileMembership = delegate();
-    await executeRoutineCompoundCrudOperation({ routineProfileMembership }, 'identity-1', {
+    await executeRowVersionGuardedCrudOperation({ routineProfileMembership }, 'identity-1', {
       op: 'PUT',
       type: 'routine_profile_memberships',
       id: 'local-row-id',
@@ -70,56 +72,49 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
       },
     });
 
-    expect(routineProfileMembership.upsert).toHaveBeenCalledWith({
-      where: {
-        identityId_profileId_routineId: {
-          identityId: 'identity-1',
-          profileId: 'work',
-          routineId: 'routine-1',
-        },
-      },
-      create: expect.objectContaining({
+    expect(routineProfileMembership.createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
+      data: {
         identityId: 'identity-1',
         profileId: 'work',
         routineId: 'routine-1',
         enabled: true,
-      }),
-      update: expect.objectContaining({ enabled: true, version: 1 }),
+        version: 1,
+        createdAt: '2026-09-16T00:00:00.000Z',
+        updatedAt: '2026-09-16T00:00:00.000Z',
+      },
     });
-    expect(routineProfileMembership.upsert.mock.calls[0]?.[0].update).not.toHaveProperty(
-      'createdAt',
-    );
   });
 
   it('uses tracked previous keys for membership PATCH/DELETE and rejects key mutation', async () => {
     const routineProfileMembership = delegate();
     const db = { routineProfileMembership };
-    const old = { profile_id: 'work', routine_id: 'routine-1' };
+    const old = { profile_id: 'work', routine_id: 'routine-1', version: 1 };
 
-    await executeRoutineCompoundCrudOperation(db, 'identity-1', {
+    await executeRowVersionGuardedCrudOperation(db, 'identity-1', {
       op: 'PATCH',
       type: 'routine_profile_memberships',
       id: 'local-row-id',
       old,
-      data: { enabled: 0, updated_at: '2026-09-16T01:00:00.000Z' },
+      data: { enabled: 0, version: 2, updated_at: '2026-09-16T01:00:00.000Z' },
     });
     expect(routineProfileMembership.updateMany).toHaveBeenCalledWith({
-      where: { identityId: 'identity-1', profileId: 'work', routineId: 'routine-1' },
+      where: { identityId: 'identity-1', profileId: 'work', routineId: 'routine-1', version: 1 },
       data: expect.objectContaining({ enabled: false }),
     });
 
-    await executeRoutineCompoundCrudOperation(db, 'identity-1', {
+    await executeRowVersionGuardedCrudOperation(db, 'identity-1', {
       op: 'DELETE',
       type: 'routine_profile_memberships',
       id: 'local-row-id',
       old,
     });
     expect(routineProfileMembership.deleteMany).toHaveBeenCalledWith({
-      where: { identityId: 'identity-1', profileId: 'work', routineId: 'routine-1' },
+      where: { identityId: 'identity-1', profileId: 'work', routineId: 'routine-1', version: 1 },
     });
 
     await expect(
-      executeRoutineCompoundCrudOperation(db, 'identity-1', {
+      executeRowVersionGuardedCrudOperation(db, 'identity-1', {
         op: 'PATCH',
         type: 'routine_profile_memberships',
         id: 'local-row-id',
@@ -133,45 +128,116 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
     const routineTemporaryOverride = delegate();
     const db = { routineTemporaryOverride };
 
-    await executeRoutineCompoundCrudOperation(db, 'identity-1', {
+    await executeRowVersionGuardedCrudOperation(db, 'identity-1', {
       op: 'PUT',
       type: 'routine_temporary_overrides',
       id: 'local-row-id',
       data: {
         routine_id: 'routine-1',
+        version: 1,
         override_json: '{"reason":"meeting"}',
         created_at: '2026-09-16T00:00:00.000Z',
         updated_at: '2026-09-16T00:00:00.000Z',
       },
     });
-    expect(routineTemporaryOverride.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { identityId_routineId: { identityId: 'identity-1', routineId: 'routine-1' } },
-        create: expect.objectContaining({ identityId: 'identity-1', routineId: 'routine-1' }),
+    expect(routineTemporaryOverride.createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
+      data: expect.objectContaining({
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        version: 1,
       }),
-    );
+    });
 
-    await executeRoutineCompoundCrudOperation(db, 'identity-1', {
+    await executeRowVersionGuardedCrudOperation(db, 'identity-1', {
       op: 'DELETE',
       type: 'routine_temporary_overrides',
       id: 'local-row-id',
-      old: { routine_id: 'routine-1' },
+      old: { routine_id: 'routine-1', version: 1 },
     });
     expect(routineTemporaryOverride.deleteMany).toHaveBeenCalledWith({
-      where: { identityId: 'identity-1', routineId: 'routine-1' },
+      where: { identityId: 'identity-1', routineId: 'routine-1', version: 1 },
     });
   });
 
   it('fails closed when a compound-key delete lacks tracked previous values', async () => {
     await expect(
-      executeRoutineCompoundCrudOperation({ routineProfileMembership: delegate() }, 'identity-1', {
-        op: 'DELETE',
-        type: 'routine_profile_memberships',
-        id: 'local-row-id',
-      }),
+      executeRowVersionGuardedCrudOperation(
+        { routineProfileMembership: delegate() },
+        'identity-1',
+        {
+          op: 'DELETE',
+          type: 'routine_profile_memberships',
+          id: 'local-row-id',
+        },
+      ),
     ).rejects.toThrow('requires profileId');
   });
 
+  it.each([
+    {
+      type: 'routine_profile_memberships',
+      model: 'routineProfileMembership',
+      key: { profile_id: 'p', routine_id: 'r' },
+      patch: { enabled: 0 },
+    },
+    {
+      type: 'routine_temporary_overrides',
+      model: 'routineTemporaryOverride',
+      key: { routine_id: 'r' },
+      patch: { override_json: '{}' },
+    },
+  ])(
+    'reports a recoverable conflict for each stale $type operation',
+    async ({ type, model, key, patch }) => {
+      const store = delegate();
+      store.createMany.mockResolvedValue({ count: 0 });
+      store.updateMany.mockResolvedValue({ count: 0 });
+      store.deleteMany.mockResolvedValue({ count: 0 });
+      store.findFirst.mockResolvedValue({ version: 3 });
+      const db = { [model]: store };
+      const base = { type, id: 'transport-id' };
+      for (const op of ['PUT', 'PATCH', 'DELETE'] as const) {
+        const write =
+          op === 'PUT'
+            ? { data: { ...key, ...patch, version: 1 } }
+            : {
+                old: { ...key, version: 1 },
+                ...(op === 'PATCH' ? { data: { ...patch, version: 2 } } : {}),
+              };
+        await expect(
+          executeRowVersionGuardedCrudOperation(db, 'owner', { ...base, ...write, op }),
+        ).rejects.toMatchObject({
+          code: 'row_version_conflict',
+          rowId: base.id,
+          table: type,
+          operation: op,
+          reason: 'stale_version',
+          incomingVersion: op === 'PATCH' ? 2 : 1,
+          currentVersion: 3,
+        });
+      }
+      expect(store.updateMany).toHaveBeenCalledTimes(1);
+      expect(store.updateMany).toHaveBeenCalledWith({
+        where: {
+          identityId: 'owner',
+          routineId: 'r',
+          ...(model === 'routineProfileMembership' ? { profileId: 'p' } : {}),
+          version: 1,
+        },
+        data: expect.objectContaining({ version: 2 }),
+      });
+      await expect(
+        executeRowVersionGuardedCrudOperation(db, 'owner', {
+          ...base,
+          op: 'PATCH',
+          old: { ...key, version: 1 },
+          data: { ...patch, version: 4 },
+        }),
+      ).rejects.toThrow(/version/);
+      expect(store.updateMany).toHaveBeenCalledTimes(1);
+    },
+  );
   it('converges an offline terminal occurrence onto the canonical idempotency row', async () => {
     const routineOccurrence = occurrenceDelegate('running');
     await executeRoutineCompoundCrudOperation({ routineOccurrence }, 'identity-1', {
