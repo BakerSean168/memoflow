@@ -1111,6 +1111,67 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     expect(moved).toMatchObject({ documentId: first.documentId, created: false });
   });
 
+  it('keeps an Obsidian save that lands after the verified read and before the marker write', async () => {
+    const notePath = path.join(vault, 'notes/Plain.md');
+    const externalSave =
+      '---\ntitle: Plain Note\ntags: [alpha]\n---\n\n# Body\n\nObsidian saved this while binding.\n';
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+    const bindingId = (await runtime.getBinding())!.binding.id;
+
+    // The Vault scan reads the note first; the second read is the verified read
+    // whose bytes the marker write is fenced on. An editor save landing there is
+    // exactly the window that used to be overwritten by the marker patch.
+    const originalRead = fs.promises.readFile.bind(fs.promises);
+    let targetReads = 0;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation(async (...args) => {
+      const content = await originalRead(...args);
+      if (String(args[0]) === notePath) {
+        targetReads += 1;
+        if (targetReads === 2) await fs.promises.writeFile(notePath, externalSave, 'utf8');
+      }
+      return content;
+    });
+
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId,
+      relativePath: 'notes/Plain.md',
+      expectedContentHash: sha256(DOC_WITH_FRONTMATTER),
+    });
+
+    const after = await fs.promises.readFile(notePath, 'utf8');
+    expect(after).toBe(`---\nmemoflow_id: ${identity.documentId}\n${externalSave.slice(4)}`);
+    expect(removeIdentityMarker(after)).toBe(externalSave);
+    expect(identity).toMatchObject({ created: true, contentHash: sha256(after) });
+  });
+
+  it('refuses an AI note update when Obsidian saves after the verified read', async () => {
+    const notePath = path.join(vault, 'notes/Plain.md');
+    const externalSave = '# Body\n\nObsidian saved this while the AI edited.\n';
+    await writeNote('notes/Plain.md', DOC_WITH_FRONTMATTER);
+
+    const originalRead = fs.promises.readFile.bind(fs.promises);
+    let targetReads = 0;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation(async (...args) => {
+      const content = await originalRead(...args);
+      if (String(args[0]) === notePath) {
+        targetReads += 1;
+        if (targetReads === 1) await fs.promises.writeFile(notePath, externalSave, 'utf8');
+      }
+      return content;
+    });
+
+    await expect(
+      runtime.writeNote({
+        relativePath: 'notes/Plain.md',
+        contentMarkdown: '# AI rewrite\n',
+        knowledgeDocumentId: SECOND_DOCUMENT_ID as never,
+        expectedContentHash: sha256(DOC_WITH_FRONTMATTER),
+        requestId: 'ai-race-update',
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
+    expect(await fs.promises.readFile(notePath, 'utf8')).toBe(externalSave);
+  });
+
   it('adds a frontmatter block only when the note has none, keeping the body intact', async () => {
     await writeNote('notes/Raw.md', '# Raw body\n\nLine two\n');
     const bindingId = (await runtime.getBinding())!.binding.id;
