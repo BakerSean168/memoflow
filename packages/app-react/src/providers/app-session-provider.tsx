@@ -77,7 +77,7 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     return createResultHttpClient({ baseURL: MOBILE_API_BASE_URL, timeout: 15000 });
   }
 
-  if (!auth.current) auth.current = createCloudAuthHttpClient(undefined, { baseUrl: apiOrigin() });
+  if (!auth.current) auth.current = createCloudAuthHttpClient({ baseUrl: apiOrigin() });
 
   useEffect(() => {
     let cancelled = false;
