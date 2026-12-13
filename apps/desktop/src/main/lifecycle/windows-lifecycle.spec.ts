@@ -107,6 +107,9 @@ describe('Windows shell lifecycle', () => {
   it('keeps an explicitly hidden startup in tray and never enables auto-launch', async () => {
     await register();
     expect(manager.setStartupHidden).toHaveBeenNthCalledWith(1, true);
+    // Hidden intent must survive capability initialization so a later
+    // auto-enter main window stays in the tray (audit zone 5 finding 05).
+    expect(manager.setStartupHidden).not.toHaveBeenCalledWith(false);
     expect(manager.focusActiveWindow).not.toHaveBeenCalled();
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
   });
