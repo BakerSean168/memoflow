@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import { createTaskPowerSyncRepositories } from '@memoflow/task';
 import { createGoalPowerSyncRepositories } from '@memoflow/goal';
@@ -83,10 +84,15 @@ it.each(['Elapsed', 'WallClock'] as const)(
     await expect(runtime.advance(dueAt)).rejects.toBe(failure);
     expect(delivered.map((event) => event.routineId)).toEqual(['A', 'B', 'C']);
     await runtime.advance(dueAt + 30_000);
-    expect(delivered.map((event) => event.routineId)).toEqual(['A', 'B', 'C', 'A']);
+    // A's failed write is retried as the exact pending presentation. Elapsed B/C
+    // are still Open, so their same business occurrence re-presents on the newer
+    // deterministic slot. WallClock cycles stay keyed by their own occurrence.
+    expect(delivered.map((event) => event.routineId)).toEqual(
+      kind === 'Elapsed' ? ['A', 'B', 'C', 'A', 'B', 'C'] : ['A', 'B', 'C', 'A'],
+    );
     expect(delivered[3]).toEqual(delivered[0]);
     await runtime.advance(dueAt + 30_000);
-    expect(writer).toHaveBeenCalledTimes(4);
+    expect(writer).toHaveBeenCalledTimes(kind === 'Elapsed' ? 7 : 4);
   },
 );
 
@@ -380,7 +386,8 @@ it('arms durable Elapsed deadlines instead of waiting for the compensation sweep
     expect(due).toHaveLength(2);
     expect(due[1]).toMatchObject({
       triggerKind: 'Elapsed',
-      dueAt: base + 120_000,
+      scheduledFor: base + 120_000,
+      dueAt: base + 60_000,
       notificationOccurrenceKey: expect.stringContaining(':retry:'),
     });
   } finally {
@@ -1062,6 +1069,50 @@ async function activateProfile(composed: ReturnType<typeof composeRoutine>) {
   });
 }
 
+async function createRealRoutineComposition(options: {
+  readonly fixture: ReturnType<typeof createPowerSyncSqliteFixture>;
+  readonly routineTrigger: RoutineTrigger;
+  readonly clock: { now: number };
+  readonly routineId?: string;
+  readonly activatedAt?: number;
+}) {
+  const routineId = options.routineId ?? 'routine-real';
+  const activatedAt = options.activatedAt ?? options.clock.now;
+  const timestamp = new Date(activatedAt).toISOString();
+  await options.fixture.db.execute(
+    `INSERT INTO routine_definitions
+       (id, identity_id, name, description, enabled, trigger_json, activated_at, version, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 1, ?, ?, 1, ?, ?)`,
+    [
+      routineId,
+      'identity-1',
+      'Real routine',
+      'Real durable path.',
+      JSON.stringify(options.routineTrigger),
+      timestamp,
+      timestamp,
+      timestamp,
+    ],
+  );
+  const composed = composeRoutine({
+    db: options.fixture.db,
+    identityId: 'identity-1',
+    notificationRequestedWriter: createNotificationPowerSyncRepositories(options.fixture.db)
+      .requestedWriter,
+    idleSensor: new ControlledIdleSensor(),
+    durableLocalExecution: { now: () => options.clock.now },
+  });
+  return { composed, routineId };
+}
+
+function readRoutineOutbox(fixture: ReturnType<typeof createPowerSyncSqliteFixture>) {
+  return fixture.db.getAll<{
+    id: string;
+    idempotency_key: string;
+    payload_json: string;
+  }>('SELECT id, idempotency_key, payload_json FROM outbox_messages ORDER BY created_at, id');
+}
+
 describe('composeRoutine local Routine vertical slice', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1459,7 +1510,7 @@ describe('composeRoutine local Routine vertical slice', () => {
     const presented = writerFn.mock.calls[1][0] as {
       envelope: { occurrenceKey: string };
     };
-    expect(presented.envelope.occurrenceKey).toBe(occurrenceKey);
+    expect(presented.envelope.occurrenceKey).toBe(`${occurrenceKey}:snooze:${t0 + 61_100}`);
   });
 
   it('advances the ActiveUsage generation after skip so the next round still fires', async () => {
@@ -1566,6 +1617,69 @@ describe('composeRoutine local Routine vertical slice', () => {
     expect(writerFn).toHaveBeenCalledTimes(2);
     const secondKey = 'routine:routine-opaque:active-usage:2';
     expect(db.occurrence(secondKey)).toMatchObject({ resolution_state: 'Open' });
+  });
+
+  it('reconciles a remote ActiveUsage completion into the next generation and withdraws the stale presentation', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.parse('2026-09-17T03:00:00.000Z');
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    const firstKey = 'routine:routine-opaque:active-usage:1';
+    expect(composed.interventionRuntime.getSnapshot(firstKey)).toMatchObject({ state: 'Due' });
+
+    // Host A completed the same generation and the terminal fact synced here.
+    db.markResolved(firstKey, 'Satisfied', t0 + 1_500);
+    await composed.refreshLocalRoutineRegistrations();
+
+    expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+      accumulatedActiveMs: 0,
+      generation: 2,
+      thresholdSignaled: false,
+    });
+    expect(composed.interventionRuntime.getSnapshot(firstKey)).toMatchObject({
+      state: 'Dismissed',
+    });
+    expect(composed.interventionRuntime.listActive()).toEqual([]);
+  });
+
+  it('advances ActiveUsage when the threshold finds the generation already completed remotely', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.parse('2026-09-17T03:00:00.000Z');
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 500));
+
+    const firstKey = 'routine:routine-opaque:active-usage:1';
+    db.seedOccurrence({
+      occurrenceKey: firstKey,
+      triggerKind: 'ActiveUsage',
+      sourceRevision: '1',
+      becameDueAt: t0,
+      resolutionState: 'Satisfied',
+      resolvedAt: t0 + 600,
+    });
+
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+      accumulatedActiveMs: 0,
+      generation: 2,
+      thresholdSignaled: false,
+    });
+    expect(notificationWriter.enqueueNotificationRequested).not.toHaveBeenCalled();
+    expect(db.occurrence(firstKey)).toMatchObject({ resolution_state: 'Satisfied' });
   });
 
   it('re-presents the same profile-activation Elapsed at snooze expiry', async () => {
@@ -1991,6 +2105,43 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
     expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(2);
   });
 
+  it('presents an overdue legacy Elapsed fact on its current slot only once per instant', async () => {
+    const clock = { now: T0 };
+    const routineTrigger = createElapsedTrigger({ durationMs: 1_000, anchor: 'last-satisfied' });
+    const revision = computeRoutineScheduleRevision({ trigger: routineTrigger, activatedAt: T0 });
+    const key = `routine:routine-opaque:elapsed:revision-${encodeURIComponent(revision)}:activation-${T0}:1`;
+    const db = new RoutineDb(JSON.stringify(routineTrigger), new Date(T0).toISOString(), {
+      activatedAt: new Date(T0).toISOString(),
+    });
+    db.seedOccurrence({
+      occurrenceKey: key,
+      triggerKind: 'Elapsed',
+      sourceRevision: '1',
+      becameDueAt: T0 + 1_000,
+      resolutionState: 'Open',
+    });
+    const { composed } = createDurableComposition({
+      clock,
+      routineTrigger,
+      activatedAt: T0,
+      db,
+    });
+    await activateProfile(composed);
+
+    clock.now = T0 + 5_000;
+    // Startup refresh and the durable runtime start scan the same instant. The
+    // legacy Open fact must use the current presentation slot in both scans.
+    await composed.refreshLocalRoutineRegistrations();
+    await composed.durableLocalRuntime!.advance();
+
+    expect(notificationWriter.enqueueNotificationRequested).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(notificationWriter.enqueueNotificationRequested).mock.calls[0]![0].envelope
+        .occurrenceKey,
+    ).toBe(`${key}:retry:${T0 + 5_000}`);
+    expect(db.occurrenceCount()).toBe(1);
+  });
+
   it('recovers two legacy routines whose exact terminal keys blocked regeneration', async () => {
     // The two production routines named by the design (§6) are replicated with
     // their real ids; no production database is read or modified.
@@ -2213,5 +2364,153 @@ describe('composeRoutine default desktop Elapsed/WallClock execution', () => {
     expect(db.occurrence(occurrenceKey)).toMatchObject({ resolution_state: 'Open' });
     expect(db.occurrenceCount()).toBe(1);
     expect(composed.durableLocalRuntime).not.toBeNull();
+  });
+});
+
+describe('composeRoutine real NotificationRequested persistence', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('persists a second ActiveUsage notification row at snooze expiry with a distinct display key', async () => {
+    const fixture = createPowerSyncSqliteFixture();
+    const t0 = Date.parse('2026-09-21T08:00:00.000Z');
+    try {
+      const { composed, routineId } = await createRealRoutineComposition({
+        fixture,
+        routineTrigger: createActiveUsageTrigger({ requiredActiveMs: 1_000 }),
+        clock: { now: t0 },
+      });
+      await composed.refreshLocalRoutineRegistrations();
+      composed.activeUsageRuntime.advance(asInstant(t0));
+      composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const occurrenceKey = `routine:${routineId}:active-usage:1`;
+      expect(await readRoutineOutbox(fixture)).toHaveLength(1);
+
+      await composed.routineCommandPort.respondToOccurrence({
+        commandId: 'snooze-real-active-1',
+        identityId: 'identity-1',
+        routineId,
+        occurrenceKey,
+        action: 'snooze',
+        snoozeDurationMs: 60_000,
+        at: t0 + 1_100,
+      });
+      composed.activeUsageRuntime.advance(asInstant(t0 + 62_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const rows = await readRoutineOutbox(fixture);
+      expect(rows).toHaveLength(2);
+      const payloads = rows.map(
+        (row) => JSON.parse(row.payload_json) as { occurrenceKey: string; idempotencyKey: string },
+      );
+      expect(payloads.map((payload) => payload.occurrenceKey)).toContain(occurrenceKey);
+      const rePresentation = payloads.find((payload) => payload.occurrenceKey !== occurrenceKey);
+      expect(rePresentation?.occurrenceKey).toBe(`${occurrenceKey}:snooze:${t0 + 61_100}`);
+      expect(new Set(payloads.map((payload) => payload.idempotencyKey)).size).toBe(2);
+      expect(
+        rows.some((row) => row.idempotency_key.includes(`${occurrenceKey}:snooze:${t0 + 61_100}`)),
+      ).toBe(true);
+      expect(
+        await fixture.db.getAll<{ occurrence_key: string }>(
+          'SELECT occurrence_key FROM routine_occurrences',
+        ),
+      ).toEqual([{ occurrence_key: occurrenceKey }]);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it('persists a second profile Elapsed notification row at snooze expiry with a distinct display key', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const fixture = createPowerSyncSqliteFixture();
+    const t0 = Date.parse('2026-09-21T10:00:00.000Z');
+    vi.setSystemTime(t0);
+    try {
+      const { composed, routineId } = await createRealRoutineComposition({
+        fixture,
+        routineTrigger: createElapsedTrigger({ durationMs: 1_000, anchor: 'profile-activation' }),
+        clock: { now: t0 },
+      });
+      await composed.refreshLocalRoutineRegistrations();
+      composed.elapsedRuntime.advance(asInstant(t0 + 1_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const occurrenceKey = `routine:${routineId}:elapsed:profile-${t0}:1`;
+      expect(await readRoutineOutbox(fixture)).toHaveLength(1);
+
+      await composed.routineCommandPort.respondToOccurrence({
+        commandId: 'snooze-real-elapsed-1',
+        identityId: 'identity-1',
+        routineId,
+        occurrenceKey,
+        action: 'snooze',
+        snoozeDurationMs: 60_000,
+        at: t0 + 1_100,
+      });
+      composed.elapsedRuntime.advance(asInstant(t0 + 62_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const rows = await readRoutineOutbox(fixture);
+      expect(rows).toHaveLength(2);
+      const payloads = rows.map(
+        (row) => JSON.parse(row.payload_json) as { occurrenceKey: string; idempotencyKey: string },
+      );
+      expect(payloads.map((payload) => payload.occurrenceKey)).toContain(occurrenceKey);
+      expect(payloads.map((payload) => payload.occurrenceKey)).toContain(
+        `${occurrenceKey}:snooze:${t0 + 61_100}`,
+      );
+      expect(new Set(payloads.map((payload) => payload.idempotencyKey)).size).toBe(2);
+      expect(
+        await fixture.db.getAll<{ occurrence_key: string }>(
+          'SELECT occurrence_key FROM routine_occurrences',
+        ),
+      ).toEqual([{ occurrence_key: occurrenceKey }]);
+    } finally {
+      fixture.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it('emits one Elapsed request when startup refresh and runtime start scan the same offline instant', async () => {
+    const fixture = createPowerSyncSqliteFixture();
+    const t0 = Date.parse('2026-09-21T08:00:00.000Z');
+    const interval = 10 * 60_000;
+    let composed: ReturnType<typeof composeRoutine> | null = null;
+    try {
+      const trigger = createElapsedTrigger({ durationMs: interval, anchor: 'last-satisfied' });
+      const created = await createRealRoutineComposition({
+        fixture,
+        routineTrigger: trigger,
+        clock: { now: t0 + 35 * 60_000 },
+        activatedAt: t0,
+      });
+      composed = created.composed;
+      await composed.refreshLocalRoutineRegistrations();
+      await composed.durableLocalRuntime.start();
+
+      const rows = await readRoutineOutbox(fixture);
+      expect(rows).toHaveLength(1);
+      const revision = computeRoutineScheduleRevision({ trigger, activatedAt: t0 });
+      const businessKey = `routine:${created.routineId}:elapsed:revision-${encodeURIComponent(revision)}:activation-${t0}:1`;
+      expect(JSON.parse(rows[0]!.payload_json)).toMatchObject({
+        occurrenceKey: `${businessKey}:retry:${t0 + 30 * 60_000}`,
+        workflowKey: 'routine.intervention',
+      });
+      expect(
+        await fixture.db.get<{ became_due_at: string; scheduled_for: string }>(
+          'SELECT became_due_at, scheduled_for FROM routine_occurrences WHERE occurrence_key = ?',
+          [businessKey],
+        ),
+      ).toEqual({
+        became_due_at: new Date(t0 + interval).toISOString(),
+        scheduled_for: new Date(t0 + 30 * 60_000).toISOString(),
+      });
+    } finally {
+      composed?.durableLocalRuntime.stop();
+      fixture.close();
+    }
   });
 });
