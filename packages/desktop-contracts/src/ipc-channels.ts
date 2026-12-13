@@ -382,7 +382,6 @@ export const DataPortabilityChannels = {
 } as const;
 
 export const WindowChannels = {
-  TRANSITION_TO_MAIN: 'window:transition-to-main',
   TRANSITION_TO_PROFILE_ACCESS: 'window:transition-to-profile-access',
   /**
    * Layout-only height for the identity window. The registration state is
