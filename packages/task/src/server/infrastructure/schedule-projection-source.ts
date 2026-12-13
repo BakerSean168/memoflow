@@ -268,11 +268,70 @@ export function createTaskScheduleProjectionSource(deps: {
       );
       const desiredByKey = new Map<string, ScheduledIntent<TaskReminderScheduledPayload>>();
 
-      for (const occurrence of occurrences.filter(isSchedulableOccurrence)) {
+      const schedulable = occurrences.filter(isSchedulableOccurrence);
+      // Absolute triggers are plan-level one-shot reminders: they fire once at
+      // the configured instant, not once per pending occurrence. Relative
+      // triggers expand per occurrence below.
+      const representative = [...schedulable].sort((a, b) =>
+        String(a.scheduleDate).localeCompare(String(b.scheduleDate)),
+      )[0];
+      if (representative) {
+        for (const trigger of planDTO.reminderConfig.triggers) {
+          if (trigger.type !== 'Absolute' || trigger.absoluteTime === null) continue;
+          const reminderAt = trigger.absoluteTime;
+          const cutover = deps.localCutoverAt;
+          if (cutover !== undefined && reminderAt < cutover) continue;
+          const revision =
+            cutover === undefined
+              ? `${planDTO.version}`
+              : derivePrefixedId('TaskReminderSchedule', [
+                  String(timeContext.timeZone),
+                  reminderIdentity(trigger),
+                ]);
+          const schedulingKey =
+            cutover === undefined
+              ? buildSchedulingKey('task.reminder', planId, reminderIdentity(trigger))
+              : derivePrefixedId('TaskReminder', [
+                  identityId,
+                  planId,
+                  revision,
+                  String(reminderAt),
+                ]);
+          if (desiredByKey.has(schedulingKey)) continue;
+          desiredByKey.set(schedulingKey, {
+            schedulingKey,
+            handlerKey: TASK_REMINDER_HANDLER_KEY,
+            runAt: reminderAt,
+            payloadVersion: TASK_REMINDER_PAYLOAD_VERSION,
+            payload: {
+              planId: planDTO.id,
+              occurrenceId: representative.id,
+              occurrenceKey: representative.occurrenceKey,
+              taskTitle: planDTO.name,
+              reminderType: trigger.type,
+              reminderValue: trigger.relativeValue,
+              reminderUnit: trigger.relativeUnit,
+              reminderAbsoluteTime: trigger.absoluteTime,
+              anchorTime: getOccurrenceAnchorTime(representative, timeContext),
+              reminderTime: reminderAt,
+            },
+            sourceRevision: revision,
+            priority: neutralPriority(planDTO.importance),
+            timeoutMs: null,
+            observability: {
+              name: buildIntentName(planDTO, trigger),
+              tags: ['task', 'task-reminder', `plan:${planDTO.id}`],
+            },
+          });
+        }
+      }
+
+      for (const occurrence of schedulable) {
         const occurrenceIdentity = occurrence.occurrenceKey ?? occurrence.id;
         const anchorTime = getOccurrenceAnchorTime(occurrence, timeContext);
 
         for (const trigger of planDTO.reminderConfig.triggers) {
+          if (trigger.type === 'Absolute') continue;
           const reminderAt = calculateReminderAt(occurrence, trigger, timeContext);
           const cutover = deps.localCutoverAt;
           // Due reminders remain desired so restart repair cannot cancel pending retries.
