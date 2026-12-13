@@ -157,6 +157,7 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     const action = planCloudAvatarSync({
       isCloudAccount: isCloudAccount.value,
       pending: state.pending,
+      pendingRevision: state.pendingRevision,
       serverUpdatedAt: meta.data.updatedAt,
       lastSyncedAt: state.lastSyncedAt,
     });
