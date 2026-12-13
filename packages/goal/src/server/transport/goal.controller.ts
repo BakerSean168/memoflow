@@ -264,7 +264,6 @@ export class GoalController {
       description: input.description ?? undefined,
       weight: input.weight,
       initialValue: input.initialValue,
-      currentValue: input.currentValue,
       targetValue: input.targetValue,
       target: input.target,
       aggregationMethod: input.calculationMethod,

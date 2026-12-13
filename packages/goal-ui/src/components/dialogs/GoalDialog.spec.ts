@@ -937,7 +937,7 @@ describe('GoalDialog vNext surface (GOAL-5101)', () => {
     expect((dom('draft-kr-target-input').element as HTMLInputElement).value).toBe('40');
     expect((dom('draft-kr-unit-input').element as HTMLInputElement).value).toBe('tickets');
 
-    await dom('draft-kr-current-input').setValue('80');
+    expect((dom('draft-kr-current-input').element as HTMLInputElement).readOnly).toBe(true);
     await dom('save-key-result-draft').trigger('click');
     await nextTick();
     await dom('save-goal-button').trigger('click');
@@ -952,7 +952,6 @@ describe('GoalDialog vNext surface (GOAL-5101)', () => {
             id: keyResult.id,
             title: 'Reduce support backlog',
             initialValue: 120,
-            currentValue: 80,
             targetValue: 40,
             unit: 'tickets',
             weight: 4,
@@ -960,6 +959,7 @@ describe('GoalDialog vNext surface (GOAL-5101)', () => {
         ],
       }),
     );
+    expect(mocks.updateGoal.mock.calls[0]?.[1].keyResults[0]).not.toHaveProperty('currentValue');
     wrapper.unmount();
   });
 

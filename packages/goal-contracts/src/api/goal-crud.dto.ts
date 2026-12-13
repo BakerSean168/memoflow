@@ -90,9 +90,12 @@ export const UpdateGoalSchema = z
     reminderConfig: GoalReminderConfigRequestSchema.nullable().optional(),
     keyResults: z
       .array(
-        KeyResultInputSchema.extend({
-          id: brandedId<KeyResultId>().optional(),
-        }).strict(),
+        z.union([
+          KeyResultInputSchema.omit({ currentValue: true }).extend({
+            id: brandedId<KeyResultId>(),
+          }),
+          KeyResultInputSchema.omit({ id: true }),
+        ]),
       )
       .max(50)
       .optional(),

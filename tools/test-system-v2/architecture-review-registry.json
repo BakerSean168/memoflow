@@ -1678,7 +1678,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9adfe62b08b15e3fc3e0d739c6074e6e8f0f862a53e43e0f0d03bf5fa63efc2c"
+      "sourceSha256": "0f29d8047364242cfdbeca2b1190acec1f2d93a2b7deca080935194476afcee5"
     },
     {
       "path": "packages/goal-contracts/src/portable-v3.spec.ts",
