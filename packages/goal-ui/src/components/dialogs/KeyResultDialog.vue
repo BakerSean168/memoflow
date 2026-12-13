@@ -18,6 +18,7 @@
           v-model:title="draft.title"
           v-model:description="draft.description"
           v-model:initial-value="draft.initialValue"
+          :current-readonly="editing"
           v-model:current-value="currentValueModel"
           v-model:target-value="draft.targetValue"
           v-model:target="draft.target"
@@ -222,7 +223,7 @@ async function submit(): Promise<void> {
     description: draft.description.trim() || null,
     calculationMethod: draft.calculationMethod,
     initialValue: Number(draft.initialValue),
-    currentValue: Number(draft.currentValue),
+    ...(!editing.value ? { currentValue: Number(draft.currentValue) } : {}),
     targetValue: Number(draft.targetValue),
     target: draft.target,
     unit: draft.unit.trim() || null,

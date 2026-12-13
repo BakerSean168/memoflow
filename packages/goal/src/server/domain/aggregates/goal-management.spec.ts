@@ -174,8 +174,7 @@ describe('Goal aggregate management', () => {
       title: 'KR1 updated',
       description: 'details',
       weight: 4,
-      startValue: 1,
-      currentValue: 6,
+      initialValue: 1,
       targetValue: 12,
       unit: 'items',
     });

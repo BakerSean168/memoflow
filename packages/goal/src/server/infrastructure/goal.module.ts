@@ -276,7 +276,7 @@ export function createGoalUseCases(deps: GoalModuleDependencies): GoalModuleUseC
     getGoal: new GetGoalUseCase(goalRepository),
     listGoals: new ListGoalsUseCase(goalRepository),
     getHomeSummary: new GetGoalHomeSummaryUseCase(goalRepository),
-    updateGoal: new UpdateGoalUseCase(goalRepository, goalPolicy, goalWriteTransactionRunner),
+    updateGoal: new UpdateGoalUseCase(goalPolicy, goalWriteTransactionRunner),
     deleteGoal: new DeleteGoalUseCase(
       goalRepository,
       goalPolicy,
@@ -298,11 +298,7 @@ export function createGoalUseCases(deps: GoalModuleDependencies): GoalModuleUseC
 
     // Key Result / 关键结果
     addKeyResult: new AddGoalKeyResultUseCase(goalRepository, goalPolicy),
-    updateKeyResult: new UpdateGoalKeyResultUseCase(
-      goalRepository,
-      goalPolicy,
-      goalRecordRepository,
-    ),
+    updateKeyResult: new UpdateGoalKeyResultUseCase(goalPolicy, goalWriteTransactionRunner),
     updateKeyResultProgress: new UpdateGoalKeyResultProgressUseCase(goalRepository, goalPolicy),
     deleteKeyResult: new DeleteGoalKeyResultUseCase(goalRepository, goalPolicy),
 

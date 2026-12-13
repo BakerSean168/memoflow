@@ -129,13 +129,9 @@ export function createGoalPowerSyncAgentMutations(
     );
     return {
       create: new CreateGoalUseCase(goalRepository, new GoalPolicy(), runner, goalRecordRepository),
-      update: new UpdateGoalUseCase(goalRepository, new GoalPolicy(), runner),
+      update: new UpdateGoalUseCase(new GoalPolicy(), runner),
       addKr: new AddGoalKeyResultUseCase(goalRepository, new GoalPolicy()),
-      updateKr: new UpdateGoalKeyResultUseCase(
-        goalRepository,
-        new GoalPolicy(),
-        goalRecordRepository,
-      ),
+      updateKr: new UpdateGoalKeyResultUseCase(new GoalPolicy(), runner),
     };
   }
   function assertCreateAllowed(parsed: CreateInput, authority: GoalAgentMutationAuthority) {

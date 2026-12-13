@@ -41,18 +41,24 @@ export type AddKeyResultRes = KeyResultClientDTO;
 /**
  * 更新关键结果 Schema
  */
-export const UpdateKeyResultSchema = z.object({
-  expectedVersion: z.number().int().min(1),
-  title: z.string().min(1).max(KEY_RESULT_TITLE_MAX_LENGTH).optional(),
-  description: z.string().max(KEY_RESULT_DESCRIPTION_MAX_LENGTH).nullable().optional(),
-  initialValue: z.number().optional(),
-  calculationMethod: z.enum(KeyResultCalculationMethod).optional(),
-  currentValue: z.number().optional(),
-  targetValue: z.number().optional(),
-  target: GoalTimeframeSchema.nullable().optional(),
-  unit: z.string().max(50).nullable().optional(),
-  weight: z.number().int('权重必须为整数').min(1, '权重最小为 1').max(5, '权重最大为 5').optional(),
-});
+export const UpdateKeyResultSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1),
+    title: z.string().min(1).max(KEY_RESULT_TITLE_MAX_LENGTH).optional(),
+    description: z.string().max(KEY_RESULT_DESCRIPTION_MAX_LENGTH).nullable().optional(),
+    initialValue: z.number().optional(),
+    calculationMethod: z.enum(KeyResultCalculationMethod).optional(),
+    targetValue: z.number().optional(),
+    target: GoalTimeframeSchema.nullable().optional(),
+    unit: z.string().max(50).nullable().optional(),
+    weight: z
+      .number()
+      .int('权重必须为整数')
+      .min(1, '权重最小为 1')
+      .max(5, '权重最大为 5')
+      .optional(),
+  })
+  .strict();
 
 export type UpdateKeyResultReq = z.infer<typeof UpdateKeyResultSchema>;
 

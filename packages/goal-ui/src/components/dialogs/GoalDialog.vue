@@ -1066,7 +1066,10 @@ async function persistDraft(context?: GoalNativeSubmitContext): Promise<GoalClie
     return;
   }
   const labelIds = [...draft.labelIds];
-  const keyResults = draft.keyResults.map((item) => ({ ...item }));
+  // Current is an editable tracking seed only for newly created key results.
+  const keyResults = draft.keyResults.map(({ id, currentValue, ...definition }) =>
+    id ? { ...definition, id } : { ...definition, currentValue },
+  );
   const common = {
     name: draft.name.trim(),
     summary: draft.summary.trim() || undefined,
