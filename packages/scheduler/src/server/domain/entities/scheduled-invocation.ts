@@ -218,10 +218,13 @@ export class ScheduledInvocation {
       priority: params.priority,
       timeoutMs: params.timeoutMs ?? null,
       observability: { name: params.name ?? null, tags: [...(params.tags ?? [])] },
-      status: this.status === 'running' ? this.status : 'pending',
+      // The adapter only applies changed fingerprints. Revoke the old execution
+      // atomically with its replacement; completion CAS must reject the old fence.
+      status: 'pending',
+      fencingToken: this.fencingToken + (this.status === 'running' ? 1 : 0),
       nextAttemptAt: null,
-      claimToken: this.status === 'running' ? this.claimToken : null,
-      claimExpiresAt: this.status === 'running' ? this.claimExpiresAt : null,
+      claimToken: null,
+      claimExpiresAt: null,
       updatedAt: params.now ?? Date.now(),
     };
   }

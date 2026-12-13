@@ -107,6 +107,9 @@ describe('task schedule projection source -> ScheduledIntent', () => {
           'relative:30:Minutes',
         ),
       );
+      vi.setSystemTime(new Date('2030-01-11T00:00:00Z'));
+      const repaired = await source.buildPlanProjection(plan.id, String(identityId));
+      expect(repaired.desired).toEqual(projection.desired);
     } finally {
       vi.useRealTimers();
     }
