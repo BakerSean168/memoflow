@@ -358,6 +358,7 @@ export function composeRoutine(
       triggerKind,
       action,
       at,
+      snoozeDurationMs,
     }) => {
       // One unified path for every response surface. Snooze re-arms the same
       // generation so the local runtime re-presents the occurrence once its
@@ -375,6 +376,22 @@ export function composeRoutine(
           elapsedRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
         } else {
           elapsedRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
+        }
+      }
+      // Converge the already-presented intervention window with the business
+      // response: completing/skipping/snoozing from the notification card or
+      // in-app notification must withdraw it instead of letting it escalate.
+      if (interventionRuntime.getSnapshot(occurrenceKey)) {
+        if (action === 'complete') {
+          interventionRuntime.execute(occurrenceKey, { action: 'complete', at });
+        } else if (action === 'skip') {
+          interventionRuntime.execute(occurrenceKey, { action: 'dismiss', at });
+        } else if (snoozeDurationMs != null) {
+          interventionRuntime.execute(occurrenceKey, {
+            action: 'snooze',
+            durationMs: snoozeDurationMs,
+            at,
+          });
         }
       }
       await refreshLocalRoutineRegistrations();

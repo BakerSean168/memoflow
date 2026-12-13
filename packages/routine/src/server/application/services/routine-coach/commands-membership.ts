@@ -234,6 +234,7 @@ export function createMembershipCommands(
           triggerKind: receipt.occurrence.triggerKind,
           action: responseAction,
           at: actedAt,
+          snoozeDurationMs,
         });
       }
       if (input.action === 'snooze') {

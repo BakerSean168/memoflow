@@ -1347,6 +1347,13 @@ describe('composeRoutine local Routine vertical slice', () => {
       at: t0 + 1_100,
     });
 
+    // The presented intervention window snoozes with the same duration
+    // instead of continuing to escalate (audit zone 5 finding 08).
+    expect(composed.interventionRuntime.getSnapshot(occurrenceKey)).toMatchObject({
+      state: 'Snoozed',
+      snoozeUntil: t0 + 1_100 + 60_000,
+    });
+
     // Still snoozed: the override blocks accumulation and re-presentation.
     composed.activeUsageRuntime.advance(asInstant(t0 + 30_000));
     await composed.flushRoutineOccurrencePersistence();
@@ -1445,6 +1452,14 @@ describe('composeRoutine local Routine vertical slice', () => {
       at: t0 + 1_200,
     });
     await composed.flushRoutineOccurrencePersistence();
+
+    // The already-presented intervention window converges with the response
+    // instead of continuing to escalate (audit zone 5 finding 08).
+    expect(composed.interventionRuntime.getSnapshot(firstKey)).toMatchObject({
+      state: 'Completed',
+      completionReason: 'explicit-complete',
+    });
+    expect(composed.interventionRuntime.listActive()).toEqual([]);
 
     // Exactly one generation advance, no double reset.
     expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({

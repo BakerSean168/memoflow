@@ -235,6 +235,7 @@ export interface CreateRoutineCoachCommandServiceOptions {
     readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
     readonly action: 'snooze' | 'complete' | 'skip';
     readonly at: number;
+    readonly snoozeDurationMs?: number;
   }) => void | Promise<void>;
   readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly onOverrideChanged?: (input: {
