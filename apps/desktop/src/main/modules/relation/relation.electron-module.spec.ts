@@ -448,6 +448,26 @@ describe('binding a discovered Vault note end to end', () => {
         } as never),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(rows).toHaveLength(2);
+
+      // A note that opens with a horizontal rule keeps its body: the marker is
+      // prepended as a complete block instead of opening one that swallows it.
+      const ruleNote = '---\n\n# Rule\n\nBody after the horizontal rule.\n';
+      const rulePath = path.join(vault, 'notes/Rule.md');
+      await fs.promises.writeFile(rulePath, ruleNote, 'utf8');
+      const ruleBound = await binder.bind('identity-1', {
+        goalId: LINK.goalId,
+        candidate: {
+          ...candidate,
+          relativePath: 'notes/Rule.md',
+          contentHash: createHash('sha256').update(ruleNote).digest('hex'),
+        },
+        requestId: 'e2e-rule',
+      } as never);
+      expect(ruleBound).toMatchObject({ status: 'linked', markerCreated: true });
+      expect(await fs.promises.readFile(rulePath, 'utf8')).toBe(
+        `---\nmemoflow_id: ${ruleBound.documentId}\n---\n\n${ruleNote}`,
+      );
+      expect(rows).toHaveLength(3);
     } finally {
       await fs.promises.rm(root, { recursive: true, force: true });
     }
