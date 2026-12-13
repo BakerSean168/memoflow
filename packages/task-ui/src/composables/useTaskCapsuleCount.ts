@@ -55,6 +55,11 @@ export function useTaskCapsuleCount() {
   watch(resolveIdentityScope, () => void load(), { immediate: true });
 
   const tick = setInterval(() => void load(), 60_000);
+  onScopeDispose(
+    runtime.dispatcher.subscribe(({ target, identityScope }) => {
+      if (target === 'task-occurrence' && identityScope === resolveIdentityScope()) void load();
+    }),
+  );
   onScopeDispose(() => {
     request += 1;
     activeKeyHash = null;

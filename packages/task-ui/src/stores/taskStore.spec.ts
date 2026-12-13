@@ -38,14 +38,13 @@ describe('useTaskStore (instances/currentInstance + UI state; templates in query
     store.setLoading(true);
     store.setError('failed');
     store.setPage(3);
-    store.setInitialized(true);
 
     expect(store.getInstanceById(instance.id)?.status).toBe('Completed');
     expect(store.currentInstance?.status).toBe('Completed');
     expect(store.pagination.page).toBe(3);
     expect(store.isLoading).toBe(true);
     expect(store.error).toBe('failed');
-    expect(store.isInitialized).toBe(true);
+    expect('isInitialized' in store).toBe(false);
 
     store.removeInstance(instance.id);
     expect(store.getInstanceById(instance.id)).toBeUndefined();
@@ -54,7 +53,7 @@ describe('useTaskStore (instances/currentInstance + UI state; templates in query
     expect(store.instances).toEqual([]);
     expect(store.currentInstance).toBeNull();
     expect(store.pagination.page).toBe(1);
-    expect(store.isInitialized).toBe(false);
+    expect('setInitialized' in store).toBe(false);
   });
 
   it('holds no template / graph / dependency server DTO or template total', () => {

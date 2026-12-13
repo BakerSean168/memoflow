@@ -91,7 +91,8 @@ export const GOAL_HOME_PROJECTION_TABLES = new Set([
  * Map a PowerSync table batch to pilot invalidation intents.
  *
  * Pilot tables: `notifications` → notification lists/unread; `task_plans` → task template
- * lists/details; Routine projection tables → identity-scoped routine-upcoming. Non-pilot
+ * lists/details and occurrences; task_occurrences/schedules → Task/Calendar owner facts;
+ * Routine projection tables → identity-scoped routine-upcoming. Non-pilot
  * tables yield no intents and keep flowing through the legacy Pinia invalidator
  * (plan §3.3 mapping table).
  *
@@ -121,6 +122,12 @@ export function mapTablesToInvalidationIntents(
       source: 'powersync',
       projection: 'all',
     });
+  }
+  if (unique.includes('task_occurrences')) {
+    intents.push({ target: 'task-occurrence', identityScope, source: 'powersync' });
+  }
+  if (unique.includes('schedules')) {
+    intents.push({ target: 'schedule-calendar', identityScope, source: 'powersync' });
   }
   if (unique.some((table) => ROUTINE_PROJECTION_TABLES.has(table))) {
     intents.push({

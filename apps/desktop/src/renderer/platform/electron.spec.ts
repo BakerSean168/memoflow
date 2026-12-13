@@ -46,16 +46,6 @@ vi.mock('@memoflow/goal-ui', () => ({
   useGoalStore: () => ({ setInitialized: vi.fn() }),
 }));
 
-vi.mock('@memoflow/task-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@memoflow/task-ui')>()),
-  useTaskStore: () => ({ setInitialized: vi.fn() }),
-}));
-
-vi.mock('@memoflow/schedule-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@memoflow/schedule-ui')>()),
-  useScheduleStore: () => ({ setInitialized: vi.fn() }),
-}));
-
 function emitDbChanged(tables: string[]): void {
   for (const cb of handlers.get(RendererEventChannels.DB_CHANGED) ?? []) {
     cb({ tables });
@@ -115,10 +105,19 @@ describe('initElectronFeatures DB_CHANGED pilot routing (Step 3)', () => {
   it('emits no pilot intents for a non-pilot table batch', () => {
     initElectronFeatures({} as never);
 
-    emitDbChanged(['schedules']);
+    emitDbChanged(['accounts']);
 
     expect(dispatchedIntents()).toHaveLength(0);
   }, 60_000);
+
+  it('routes Task and Calendar facts to identity-scoped reads without a Pinia flag', () => {
+    initElectronFeatures({} as never);
+    emitDbChanged(['schedules', 'task_occurrences', 'schedules']);
+    expect(dispatchedIntents()).toEqual([
+      { target: 'task-occurrence', identityScope: 'profile-1', source: 'powersync' },
+      { target: 'schedule-calendar', identityScope: 'profile-1', source: 'powersync' },
+    ]);
+  });
 
   it('ignores DB_CHANGED payloads without tables', () => {
     initElectronFeatures({} as never);

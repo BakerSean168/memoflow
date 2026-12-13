@@ -38,6 +38,23 @@ function service() {
 describe('canonical Task Today projection', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('refreshes occurrences and referenced plan details while the quick panel stays mounted', async () => {
+    const owner = service();
+    const runtime = createTestServerStateRuntime();
+    const { api } = mountTaskComposable(useTaskToday, { service: owner, runtime });
+    await api.load();
+    owner.listOccurrencesByDateRange.mockResolvedValueOnce(ok([occurrence('new', 'added')]));
+    await runtime.dispatcher.invalidate({
+      target: 'task-occurrence',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    await flushPromises();
+    expect(api.instances.value.map((item) => item.id)).toEqual(['new']);
+    expect(api.templates.value.map((item) => item.id)).toEqual(['added']);
+    expect(owner.listOccurrencesByDateRange).toHaveBeenCalledTimes(2);
+  });
+
   it('shares bounded day + overdue reads and distinct referenced details across quick hosts, never a Plan list', async () => {
     const owner = service();
     const runtime = createTestServerStateRuntime();
