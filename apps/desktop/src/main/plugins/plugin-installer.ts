@@ -230,6 +230,9 @@ export class PluginInstaller {
         await fs.writeFile(target, bytes, { flag: 'wx', mode: binaries.has(path) ? 0o755 : 0o644 });
       }
       await fs.mkdir(dirname(destination), { recursive: true });
+      // Clear an orphan left by a crashed or failed earlier publish; renaming
+      // onto a non-empty directory would fail ENOTEMPTY forever.
+      await fs.rm(destination, { recursive: true, force: true });
       await fs.rename(staging, destination);
     } finally {
       await fs.rm(staging, { recursive: true, force: true });
