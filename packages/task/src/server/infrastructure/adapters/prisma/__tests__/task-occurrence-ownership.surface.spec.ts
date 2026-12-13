@@ -178,9 +178,11 @@ describe('task occurrence ownership surface', () => {
 
   it('prisma/powersync deleteMany filter by identity (residual 157)', () => {
     expect(prisma).toContain('async deleteMany(identityId: string, ids: string[])');
-    expect(prisma).toContain('where: { id: { in: ids }, identityId }');
+    expect(prisma).toMatch(
+      /where:\s*\{\s*id: \{ in: ids \},\s*identityId,\s*status: 'Pending',\s*deletedAt: null/,
+    );
     expect(powersync).toContain(
-      'DELETE FROM task_occurrences WHERE identity_id = ? AND id IN (${placeholders})',
+      "WHERE identity_id = ? AND id IN (${placeholders}) AND status = 'Pending' AND deleted_at IS NULL",
     );
   });
 });

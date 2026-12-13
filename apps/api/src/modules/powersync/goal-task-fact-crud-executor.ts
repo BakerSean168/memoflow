@@ -23,6 +23,7 @@ import {
 import {
   TaskGoalBindingTrigger,
   TaskGoalSettlementSourceType,
+  RETIRED_TASK_SLOT,
   TaskOccurrenceResultSchema,
   TaskOccurrenceResultKind,
   TaskOccurrenceStatus,
@@ -352,9 +353,13 @@ async function projectPlan(
   if (!hasDelegate(tx, 'taskPlan') || !hasDelegate(tx, 'taskOccurrence')) return;
   const plan = await delegate(tx, 'taskPlan').findFirst({ where: { id: planId, identityId } });
   if (!plan || plan.deletedAt != null) return;
-  const occurrences = await delegate(tx, 'taskOccurrence').findMany({
-    where: { planId, identityId },
-  });
+  // Match Task repository reads: retired schedule projections are not
+  // execution facts and must not inflate the plan settlement clock.
+  const occurrences = (
+    await delegate(tx, 'taskOccurrence').findMany({
+      where: { planId, identityId },
+    })
+  ).filter((row) => row.status !== RETIRED_TASK_SLOT);
   const schedule = TaskPlanSchedule.create(parsePersistedTaskPlanSchedule(plan.schedule));
   const outcome = outcomeEvaluator.evaluate(
     { outcome: plan.outcome as never, schedule },

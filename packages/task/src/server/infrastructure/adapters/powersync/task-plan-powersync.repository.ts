@@ -6,7 +6,7 @@ import {
 } from '../../../domain/repositories/i-task-plan-repository';
 import { TaskPlan } from '../../../domain/aggregates/task-plan';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
-import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
 import {
@@ -89,11 +89,35 @@ export class PowerSyncTaskPlanRepository
   }
 
   protected async persist(plan: TaskPlan): Promise<void> {
+    if ('writeTransaction' in this.db) {
+      await (this.db as IElectronDatabase).writeTransaction((tx) =>
+        new PowerSyncTaskPlanRepository(tx, this.eventBus).persist(plan),
+      );
+      return;
+    }
     const data = PowerSyncTaskPlanMapper.toPersistence(plan);
-    const existing = await this.db.getOptional<{ id: string }>(
-      'SELECT id FROM task_plans WHERE id = ? LIMIT 1',
-      [data.id],
-    );
+    // Outcome projection does not advance the definition version (ADR-128).
+    // Guard both in the write lock: INSTEAD OF triggers report zero changes.
+    const existing = await this.db.getOptional<{
+      identity_id: string;
+      version: number;
+      outcome: string;
+      deleted_at: string | null;
+    }>('SELECT identity_id, version, outcome, deleted_at FROM task_plans WHERE id = ? LIMIT 1', [
+      data.id,
+    ]);
+    const expected = data.version - 1;
+    const expectedOutcome = data.outcome === 'Abandoned' ? 'Open' : data.outcome;
+    if (
+      existing
+        ? existing.identity_id !== data.identityId ||
+          existing.version !== expected ||
+          (existing.outcome !== expectedOutcome && existing.outcome !== data.outcome) ||
+          existing.deleted_at !== null
+        : expected !== 0
+    ) {
+      throw new OptimisticConcurrencyError('TaskPlan', data.id, expected, existing?.version ?? 0);
+    }
     const mutableColumns: readonly (readonly [string, unknown])[] = [
       ['identity_id', data.identityId],
       ['name', data.name],
@@ -121,8 +145,8 @@ export class PowerSyncTaskPlanRepository
 
     if (existing) {
       await this.db.execute(
-        `UPDATE task_plans SET ${mutableColumns.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
-        [...mutableColumns.map(([, value]) => value), data.id],
+        `UPDATE task_plans SET ${mutableColumns.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ? AND identity_id = ? AND version = ? AND deleted_at IS NULL`,
+        [...mutableColumns.map(([, value]) => value), data.id, data.identityId, expected],
       );
       return;
     }

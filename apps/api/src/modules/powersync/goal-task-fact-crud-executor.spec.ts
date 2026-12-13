@@ -207,7 +207,86 @@ function completed(result: string, version = 2): CrudOperation {
     data: { status: 'Completed', version, result },
   };
 }
+const retire: CrudOperation = {
+  op: 'PATCH',
+  type: 'task_occurrences',
+  id: 'occ-1',
+  old: { version: 1, identity_id: IDENTITY_ID, status: 'Pending' },
+  data: { status: 'Retired', deleted_at: new Date(recordedAt + 10).toISOString() },
+};
+const regenerate: CrudOperation = {
+  op: 'PATCH',
+  type: 'task_occurrences',
+  id: 'occ-1',
+  old: { version: 1, identity_id: IDENTITY_ID, status: 'Retired' },
+  data: { status: 'Pending', deleted_at: null, schedule_timing: '{"kind":"AllDay"}' },
+};
+
 describe('goal/task fact sync (ADR-128)', () => {
+  it.each(['completion-first', 'pause-first', 'reschedule-first'] as const)(
+    'keeps execution evidence and sibling edits across offline schedule retirement (%s)',
+    async (order) => {
+      const db = singlePlan();
+      const result = JSON.stringify({
+        ...JSON.parse(completionFact('EachCompletion')),
+        actualDurationMinutes: 17,
+        note: 'reviewed',
+      });
+      const completion = completed(result);
+      completion.data!.checklist_state = '[{"id":"done","checked":true}]';
+      if (order === 'completion-first') await db.upload([completion]);
+      await db.upload([
+        retire,
+        { op: 'PATCH', type: 'task_plans', id: 'plan-1', data: { name: 'Updated', version: 2 } },
+      ]);
+      if (order === 'reschedule-first') await db.upload([regenerate]);
+      if (order !== 'completion-first') await db.upload([completion]);
+      await db.upload([retire, regenerate]);
+      expect(db.tx.taskOccurrence.rows).toMatchObject([
+        {
+          status: 'Completed',
+          result,
+          checklistState: completion.data!.checklist_state,
+          deletedAt: null,
+          version: 2,
+        },
+      ]);
+      expect(db.tx.taskPlan.rows[0]).toMatchObject({
+        name: 'Updated',
+        status: 'Closed',
+        outcome: 'Succeeded',
+      });
+      expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+      expect(db.tx.goalRecord.rows).toHaveLength(1);
+    },
+  );
+  it('retires only the observed open slot; regeneration cannot reset another execution revision', async () => {
+    const db = singlePlan();
+    await db.upload([retire]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Retired', version: 1 });
+    expect(db.tx.taskOccurrence.rows[0].deletedAt).toBeTruthy();
+    await db.upload([regenerate]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      status: 'Pending',
+      version: 1,
+      deletedAt: null,
+    });
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { version: 2, status: 'InProgress' },
+      },
+    ]);
+    await db.upload([retire, regenerate]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      status: 'InProgress',
+      version: 2,
+      deletedAt: null,
+    });
+  });
+
   it.each(['rebind-first', 'completion-first', 'outbox-first'] as const)(
     'reconstructs the original completion and never redirects on retry (%s)',
     async (order) => {

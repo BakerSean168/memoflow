@@ -325,6 +325,60 @@ describe('stale row version resolution with the real Node SDK queue', () => {
     expect(reported).toMatchObject({ table_name: 'schedules', reason: 'stale_version' });
   });
 
+  it.each(['stale_version', 'row_missing'])(
+    'quarantines only the rejected occurrence, retaining sibling facts and later edits (%s)',
+    async (reason) => {
+      await seedTaskPlan();
+      await db.writeTransaction(async (tx) => {
+        await tx.execute(
+          "UPDATE task_occurrences SET status='Completed', version=2 WHERE id='occurrence-1'",
+        );
+        await tx.execute(
+          "INSERT INTO task_occurrences(id,identity_id,plan_id,status,version) VALUES ('occurrence-2','owner','plan-1','Completed',2)",
+        );
+        await tx.execute(
+          "UPDATE task_plans SET name='Independent edit', version=2 WHERE id='plan-1'",
+        );
+      });
+      await db.execute(
+        "UPDATE task_occurrences SET status='Pending', version=3 WHERE id='occurrence-1'",
+      );
+      const requests: ReturnType<typeof serializeCrudTransaction>[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: unknown, init: RequestInit) => {
+          const ops = uploadedOps(init);
+          requests.push(ops);
+          if (requests.length === 1)
+            return Response.json(
+              conflict({
+                table: 'task_occurrences',
+                rowId: 'occurrence-1',
+                reason,
+                currentVersion: reason === 'row_missing' ? null : 2,
+              }),
+              { status: 409 },
+            );
+          return acceptedUpload(init);
+        }),
+      );
+      await new DesktopPowerSyncConnector(
+        { getAccessToken: async () => 'test' },
+        new AbortController().signal,
+      ).uploadData(db);
+      expect(requests).toHaveLength(2);
+      expect(requests[1]?.map((op) => op.id)).toEqual(['occurrence-2', 'plan-1', 'occurrence-1']);
+      expect(requests[1]?.[2]?.data).toMatchObject({ version: 3 });
+      expect(await db.getNextCrudTransaction()).toBeNull();
+      const reported = await db.get<{ payload: string }>(
+        'SELECT payload FROM desktop_sync_row_conflicts',
+      );
+      expect(JSON.parse(reported.payload).ops).toMatchObject([
+        { id: 'occurrence-1', data: { version: 2 } },
+      ]);
+    },
+  );
+
   it('converges the whole conflicted transaction so its instance deletes never upload', async () => {
     await seedTaskPlan();
     await db.writeTransaction(async (tx) => {

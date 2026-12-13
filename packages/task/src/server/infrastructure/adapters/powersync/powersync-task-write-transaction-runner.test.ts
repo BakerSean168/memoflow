@@ -240,12 +240,7 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
     sql: string,
     parameters?: unknown[],
   ): Promise<T | null> {
-    if (sql.includes('SELECT id FROM task_plans WHERE id = ?')) {
-      const id = String(parameters?.[0]);
-      return (state.plans.has(id) ? { id } : null) as T | null;
-    }
-
-    if (sql.includes('FROM task_plans WHERE id = ? AND identity_id = ?')) {
+    if (sql.includes('FROM task_plans WHERE id = ?')) {
       const id = String(parameters?.[0]);
       const row = state.plans.get(id);
       if (row) {
@@ -284,7 +279,7 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
 
     if (
       sql.includes(
-        'SELECT id FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ?',
+        'FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ?',
       )
     ) {
       const [planId, identityId, occurrenceKey] = (parameters ?? []).map(String);

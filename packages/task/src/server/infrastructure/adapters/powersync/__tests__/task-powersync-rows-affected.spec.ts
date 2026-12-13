@@ -9,8 +9,11 @@ import { PowerSyncTaskGoalOutboxDispatchStore } from '../powersync-task-goal-out
 import { PowerSyncTaskWriteTransactionRunner } from '../powersync-task-write-transaction-runner';
 import { OptimisticConcurrencyError } from '../../../../domain/errors/optimistic-concurrency.error';
 
+import { TaskGoalBindingSchema } from '@memoflow/task-contracts';
 import { createTimeContext } from '@memoflow/time';
 import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
+import { BindTaskToGoalUseCase } from '../../../../application/use-cases/commands/bind-task-to-goal.use-case';
+import { UnbindTaskFromGoalUseCase } from '../../../../application/use-cases/commands/unbind-task-from-goal.use-case';
 import { PowerSyncTaskPlanRepository } from '../task-plan-powersync.repository';
 import { createTaskLocalReminderPowerSync } from '../../../task-local-reminder.powersync';
 import {
@@ -25,6 +28,9 @@ let db: PowerSyncDatabase;
 let dbPath: string;
 const identityId = 'IdentityId_task-regression';
 const occurrenceId = 'TaskOccurrenceId_regression';
+const testBinding = TaskGoalBindingSchema.parse({
+  goalId: 'GoalId_11111111-1111-4111-8111-111111111111',
+});
 const now = '2026-10-29T00:00:00.000Z';
 const future = '2026-10-29T00:01:00.000Z';
 
@@ -74,6 +80,139 @@ const store = () => new PowerSyncTaskGoalOutboxDispatchStore(db, { now: () => ne
 const outbox = () => db.get<Record<string, unknown>>('SELECT * FROM task_goal_outbox');
 
 describe('task mutations on real PowerSync views', () => {
+  it.each(['pause', 'reschedule'] as const)(
+    'tracks %s as a revision-bound retirement and reuses the slot on regeneration',
+    async (action) => {
+      await seedOccurrence();
+      const before = await loadOccurrence();
+      await (await db.getNextCrudTransaction())!.complete();
+      const repo = new PowerSyncTaskOccurrenceRepository(db);
+      if (action === 'pause')
+        expect(
+          await repo.deleteIncompleteOccurrencesFrom(
+            String(before.planId),
+            identityId,
+            before.scheduleDate,
+          ),
+        ).toBe(1);
+      else await repo.deleteMany(identityId, [occurrenceId]);
+      expect(await repo.findByIdForIdentity(identityId, occurrenceId)).toBeNull();
+      const retirement = (await db.getNextCrudTransaction())!;
+      expect(retirement.crud.map((entry) => entry.toJSON())).toMatchObject([
+        {
+          op: 'PATCH',
+          type: 'task_occurrences',
+          id: occurrenceId,
+          old: { version: 1, identity_id: identityId, status: 'Pending' },
+          data: { status: 'Retired', deleted_at: expect.any(String) },
+        },
+      ]);
+      await retirement.complete();
+      await repo.saveMany([before]);
+      expect(
+        (await db.getNextCrudTransaction())!.crud.map((entry) => entry.toJSON()),
+      ).toMatchObject([
+        {
+          op: 'PATCH',
+          old: { version: 1, status: 'Retired' },
+          data: { status: 'Pending', deleted_at: null },
+        },
+      ]);
+      expect(await db.getAll('SELECT id,status,version,deleted_at FROM task_occurrences')).toEqual([
+        { id: occurrenceId, status: 'Pending', version: 1, deleted_at: null },
+      ]);
+      before.complete(12, 'done');
+      await repo.save(before);
+      await repo.deleteMany(identityId, [occurrenceId]);
+      expect((await loadOccurrence()).status).toBe('Completed');
+    },
+  );
+
+  it.each(['bind', 'unbind'] as const)(
+    'does not reopen a plan completed while awaiting %s context',
+    async (action) => {
+      const plan = aLoadedTaskPlan();
+      if (action === 'unbind') plan.bindToGoal(testBinding.goalId);
+      const plans = new PowerSyncTaskPlanRepository(db);
+      await plans.save(plan);
+      const time = {
+        getUserTimeContext: async () => {
+          // Projection-only writes deliberately preserve the definition version.
+          await db.execute(
+            "UPDATE task_plans SET status='Closed', outcome='Succeeded', closed_at=? WHERE id=?",
+            [now, plan.id],
+          );
+          return createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 });
+        },
+      };
+      const runner = new PowerSyncTaskWriteTransactionRunner(db);
+      const result =
+        action === 'bind'
+          ? await new BindTaskToGoalUseCase(runner, time).execute(
+              plan.id,
+              plan.identityId,
+              testBinding,
+            )
+          : await new UnbindTaskFromGoalUseCase(runner, time).execute(plan.id, plan.identityId);
+      expect(result.ok).toBe(false);
+      expect(
+        await db.get('SELECT status, outcome, closed_at, goal_id, version FROM task_plans'),
+      ).toEqual({
+        status: 'Closed',
+        outcome: 'Succeeded',
+        closed_at: now,
+        goal_id: action === 'bind' ? null : testBinding.goalId,
+        version: 1,
+      });
+    },
+  );
+
+  it.each(['version', 'owner', 'outcome', 'missing'])(
+    'fails a stale definition save on %s, despite PowerSync reporting zero changes',
+    async (change) => {
+      const plan = aLoadedTaskPlan();
+      const plans = new PowerSyncTaskPlanRepository(db);
+      await plans.save(plan);
+      plan.bindToGoal(testBinding.goalId);
+      plan.advanceVersion();
+      const sql = {
+        version: "UPDATE task_plans SET name='Peer', version=2",
+        owner: "UPDATE task_plans SET identity_id='other'",
+        outcome: "UPDATE task_plans SET status='Closed', outcome='Succeeded'",
+        missing: 'DELETE FROM task_plans',
+      }[change];
+      await db.execute(sql);
+      const before = await db.getAll('SELECT * FROM task_plans');
+      await expect(plans.save(plan)).rejects.toThrow(OptimisticConcurrencyError);
+      expect(await db.getAll('SELECT * FROM task_plans')).toEqual(before);
+    },
+  );
+
+  it('binds and unbinds once per transaction with an unchanged lifecycle', async () => {
+    const plan = aLoadedTaskPlan();
+    await new PowerSyncTaskPlanRepository(db).save(plan);
+    const time = {
+      getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+    };
+    const runner = new PowerSyncTaskWriteTransactionRunner(db);
+    expect(
+      (await new BindTaskToGoalUseCase(runner, time).execute(plan.id, plan.identityId, testBinding))
+        .ok,
+    ).toBe(true);
+    expect(await db.get('SELECT goal_id,version,status FROM task_plans')).toEqual({
+      goal_id: testBinding.goalId,
+      version: 2,
+      status: 'Active',
+    });
+    expect(
+      (await new UnbindTaskFromGoalUseCase(runner, time).execute(plan.id, plan.identityId)).ok,
+    ).toBe(true);
+    expect(await db.get('SELECT goal_id,version,status FROM task_plans')).toEqual({
+      goal_id: null,
+      version: 3,
+      status: 'Active',
+    });
+  });
   it('recovers one latest reminder, atomically rolls back, and revokes on completion without replay', async () => {
     const owner = anIdentityId();
     const date = Date.parse(now);

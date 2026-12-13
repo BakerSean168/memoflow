@@ -1,4 +1,14 @@
-import { ResultErrorException, type ResultError } from '@memoflow/transport-contracts/result';
+import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
+import type { UserTimeContextPort } from '@memoflow/time';
+import {
+  error,
+  fail,
+  ok,
+  type Result,
+  ResultErrorException,
+  type ResultError,
+} from '@memoflow/transport-contracts/result';
+import type { TaskPlan } from '../../../domain/aggregates/task-plan';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
 import {
   TaskLabelOwnershipError,
@@ -54,4 +64,27 @@ export function mapTaskWriteErrorToResultError(
   }
 
   return mapInfraErrorToResultError(error, fallbackMessage);
+}
+
+/** Finish potentially slow cross-module reads before opening the write
+ * transaction. Only a freshly loaded, owner-scoped plan may be edited. */
+export async function editTaskPlan(
+  runner: TaskWriteTransactionRunner,
+  time: UserTimeContextPort,
+  identityId: string,
+  id: string,
+  edit: (plan: TaskPlan) => void,
+): Promise<Result<TaskPlanClientDTO>> {
+  try {
+    const context = await time.getUserTimeContext(identityId);
+    return await runner.run(async ({ planRepository }) => {
+      const plan = await planRepository!.findByIdForIdentity(identityId, id);
+      if (!plan || plan.deletedAt !== null) return error('NOT_FOUND', `TaskPlan ${id} not found`);
+      edit(plan);
+      await planRepository!.save(plan);
+      return ok(plan.toClientDTOAt(context));
+    });
+  } catch (caught) {
+    return fail(mapTaskWriteErrorToResultError(caught, 'Failed to update task plan'));
+  }
 }
