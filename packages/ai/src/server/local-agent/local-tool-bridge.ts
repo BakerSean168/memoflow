@@ -1,6 +1,7 @@
 import {
   LocalMcpClientCreateSchema,
   PermissionCommandSchema,
+  type LocalAgentWriteScope,
   type LocalGatewayAuditRecord,
   type LocalMcpClient,
   type LocalMcpClientCreate,
@@ -82,6 +83,22 @@ function writeScopeForOperation(
   if (operation.object === 'knowledge') return 'knowledge:write';
   return undefined;
 }
+/**
+ * Native Agent runs are governed by the business permission policy
+ * (executeAuthorized), not by a per-connection transport scope list.
+ * The grant therefore carries every business write scope so tool
+ * registration never hides a tool the policy would allow; external MCP
+ * clients keep their explicit token scopes.
+ */
+export const NATIVE_WRITE_SCOPES: readonly LocalAgentWriteScope[] = [
+  'goals:write',
+  'tasks:write',
+  'routines:write',
+  'notifications:write',
+  'schedules:write',
+  'relations:write',
+  'knowledge:write',
+];
 /** Tools that mutate business state or the visible Goal panel; everything else is a read. */
 const LOCAL_WRITE_TOOLS: ReadonlySet<string> = new Set([
   ...Object.keys(writeToolDescriptors),
@@ -238,11 +255,7 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
       // Explicit settings/revocation must also make formerly hidden tools
       // available; their execution still passes the unified checkpoint.
       for (const connection of await this.options.store.listConnections(owner)) {
-        if (
-          connection.writeScopes.includes('goals:write') &&
-          connection.writeScopes.includes('tasks:write')
-        )
-          continue;
+        if (NATIVE_WRITE_SCOPES.every((scope) => connection.writeScopes.includes(scope))) continue;
         await this.options.store.updateConnection(owner, connection.id, connection.revision, {
           driver: connection.driver,
           name: connection.name,
@@ -252,7 +265,7 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
           instanceSlug: connection.instanceSlug,
           accentColor: connection.accentColor,
           nativePermissionMode: connection.nativePermissionMode,
-          writeScopes: ['goals:write', 'tasks:write'],
+          writeScopes: [...NATIVE_WRITE_SCOPES],
         });
       }
     }
@@ -598,8 +611,7 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
           !this.live(token!, grant) ||
           signal.aborted ||
           !current.enabled ||
-          current.revision !== grant.revision ||
-          (scope.endsWith(':write') && !current.writeScopes.some((value) => value === scope))
+          current.revision !== grant.revision
         )
           throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
         return;
@@ -858,7 +870,7 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
     const grant: Grant = {
       input,
       revision: connection.revision,
-      writeScopes: [...connection.writeScopes],
+      writeScopes: [...NATIVE_WRITE_SCOPES],
       expiresAt: Date.now() + 6 * 60 * 60 * 1000,
       controller: new AbortController(),
     };

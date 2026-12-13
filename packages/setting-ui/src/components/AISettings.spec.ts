@@ -489,7 +489,15 @@ describe('T3-style Agent settings and native instance configuration', () => {
         instanceId: 'codex-work',
         nativeConfig: expect.objectContaining({
           homePath: '/work/account',
-          writeScopes: ['goals:write', 'tasks:write'],
+          writeScopes: [
+            'goals:write',
+            'tasks:write',
+            'routines:write',
+            'notifications:write',
+            'schedules:write',
+            'relations:write',
+            'knowledge:write',
+          ],
         }),
       }),
     });
@@ -1032,7 +1040,15 @@ it('configures AGY as an official native ACP Agent rather than a model API servi
       nativeConfig: expect.objectContaining({
         executablePath: 'agy_acp_server',
         homePath: '/native/agy-profile',
-        writeScopes: ['goals:write', 'tasks:write'],
+        writeScopes: [
+          'goals:write',
+          'tasks:write',
+          'routines:write',
+          'notifications:write',
+          'schedules:write',
+          'relations:write',
+          'knowledge:write',
+        ],
       }),
     }),
   });
