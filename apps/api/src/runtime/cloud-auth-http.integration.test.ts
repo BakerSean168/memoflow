@@ -98,6 +98,106 @@ describe('Cloud auth HTTP and PostgreSQL contracts', () => {
     expect(expired.body).toBeNull();
   });
 
+  it('deletes only the authenticated account tree including linked plans, protocol sessions and agent bindings', async () => {
+    const db = await getPrisma();
+    const email = 'delete-tree@example.test';
+    const user = await registerVerified(email);
+    const other = await registerVerified('keep-tree@example.test');
+    for (const { id: identityId } of [user, other]) {
+      const goalId = 'goal-' + identityId;
+      const keyResultId = 'kr-' + identityId;
+      const protocolId = 'protocol-' + identityId;
+      const connectionId = 'connection-' + identityId;
+      const conversationId = 'conversation-' + identityId;
+      // Use the driver accepted by the prepared Web database without changing its constraints.
+      const instanceId = 'mastra';
+      await db.account.create({ data: { id: identityId, profile: {} } });
+      await db.goal.create({ data: { id: goalId, identityId, name: 'Goal' } });
+      await db.keyResult.create({
+        data: {
+          id: keyResultId,
+          identityId,
+          goalId,
+          title: 'KR',
+          aggregationMethod: 'Sum',
+          targetValue: 10,
+        },
+      });
+      await db.taskPlan.create({
+        data: {
+          id: 'plan-' + identityId,
+          identityId,
+          goalId,
+          keyResultId,
+          name: 'Linked task',
+          status: 'Active',
+          schedule: {},
+        },
+      });
+      await db.routineProtocolDefinition.create({
+        data: { id: protocolId, identityId, name: 'Protocol', definitionJson: '{}' },
+      });
+      await db.routineProtocolSession.create({
+        data: {
+          id: 'session-' + identityId,
+          identityId,
+          protocolId,
+          protocolVersion: 1,
+          status: 'Active',
+          snapshotJson: '{}',
+        },
+      });
+      await db.aiProviderConfig.create({
+        data: {
+          id: connectionId,
+          identityId,
+          name: 'Provider',
+          providerDefinitionId: 'test',
+          baseUrl: 'https://example.test',
+          credentialRef: 'fixture',
+        },
+      });
+      await db.aiAgentInstance.create({
+        data: { identityId, instanceId, name: 'Agent', driver: 'mastra' },
+      });
+      await db.aiAgentInstanceBinding.create({
+        data: { identityId, instanceId, connectionId, modelId: 'test' },
+      });
+      await db.aiConversation.create({
+        data: { id: conversationId, identityId, name: 'Conversation', status: 'ACTIVE' },
+      });
+      await db.aiAgentConversationBinding.create({
+        data: { identityId, instanceId, conversationId },
+      });
+    }
+
+    const signedIn = await post('/sign-in/email', { email, password });
+    expect(signedIn.status).toBe(200);
+    const cookies = signedIn.headers['set-cookie'] as unknown as string[];
+    const deletion = await post('/account-security/delete-account', {
+      password,
+      confirmation: 'DELETE',
+    })
+      .set('cookie', cookies.map((value) => value.split(';')[0]).join('; '))
+      .set('x-memoflow-expected-identity', user.id);
+    expect(deletion.status, JSON.stringify(deletion.body)).toBe(200);
+    expect(deletion.body).toMatchObject({ status: true });
+    for (const { id: identityId } of [user, other]) {
+      const count = identityId === user.id ? 0 : 1;
+      const where = { identityId };
+      expect(await db.cloudAuthUser.count({ where: { id: identityId } })).toBe(count);
+      expect(await db.account.count({ where: { id: identityId } })).toBe(count);
+      expect(await db.taskPlan.count({ where })).toBe(count);
+      expect(await db.keyResult.count({ where })).toBe(count);
+      expect(await db.routineProtocolSession.count({ where })).toBe(count);
+      expect(await db.routineProtocolDefinition.count({ where })).toBe(count);
+      expect(await db.aiAgentInstanceBinding.count({ where })).toBe(count);
+      expect(await db.aiAgentConversationBinding.count({ where })).toBe(count);
+      expect(await db.aiAgentInstance.count({ where })).toBe(count);
+      expect(await db.aiProviderConfig.count({ where })).toBe(count);
+    }
+  });
+
   it('resets the persisted credential through the captured email callback and consumes its token once', async () => {
     const email = 'reset-auth@example.test';
     const user = await registerVerified(email);

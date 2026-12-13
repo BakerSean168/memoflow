@@ -20,6 +20,7 @@
 import type { Result } from '@memoflow/transport-contracts';
 import { fail } from '@memoflow/transport-contracts';
 import type {
+  CloudAvatarScope,
   AccountAvatarContent,
   AccountAvatarMeta,
   AccountAvatarUploadResult,
@@ -76,18 +77,19 @@ export class AccountClientService implements IAccountApiClient {
     return this.apiClient.closeAccount(request);
   }
 
-  async getMyAvatarMeta(): Promise<Result<AccountAvatarMeta>> {
-    return this.apiClient.getMyAvatarMeta();
+  async getMyAvatarMeta(scope: CloudAvatarScope): Promise<Result<AccountAvatarMeta>> {
+    return this.apiClient.getMyAvatarMeta(scope);
   }
 
-  async downloadMyAvatar(): Promise<Result<AccountAvatarContent>> {
-    return this.apiClient.downloadMyAvatar();
+  async downloadMyAvatar(scope: CloudAvatarScope): Promise<Result<AccountAvatarContent>> {
+    return this.apiClient.downloadMyAvatar(scope);
   }
 
   async uploadMyAvatar(
+    scope: CloudAvatarScope,
     request: UploadAccountAvatarReq,
   ): Promise<Result<AccountAvatarUploadResult>> {
-    return this.apiClient.uploadMyAvatar(request);
+    return this.apiClient.uploadMyAvatar(scope, request);
   }
 }
 

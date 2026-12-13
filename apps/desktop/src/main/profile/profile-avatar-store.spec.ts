@@ -1,12 +1,20 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSharedPathResolver } from '../paths/shared-path-resolver';
 import { resolveDesktopStorageRoots } from '../paths/desktop-storage-roots';
 import { createProfilePathResolver } from '../paths/profile-path-resolver';
-import { PROFILE_AVATAR_DATA_URL_PREFIX } from '@memoflow/desktop-contracts';
+import { ProfileAvatarChannels, PROFILE_AVATAR_DATA_URL_PREFIX } from '@memoflow/desktop-contracts';
 import { ProfileAvatarStore } from './profile-avatar-store';
+import { registerProfileAvatarIpc } from './profile-avatar-ipc';
+import type { DesktopProfileRuntimeManager } from './desktop-profile-runtime-manager';
+
+const handlers = vi.hoisted(
+  () => new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>(),
+);
+vi.mock('electron', () => ({ ipcMain: { handle: handlers.set.bind(handlers) } }));
+vi.mock('../database/powersync', () => ({ getPowerSyncDatabase: () => null }));
 
 // 1×1 transparent PNG.
 const PNG_BYTES = Buffer.from(
@@ -50,6 +58,24 @@ describe('ProfileAvatarStore', () => {
     expect(fs.existsSync(avatarPath)).toBe(true);
     expect(avatarPath).toBe(path.join(root, 'data/profiles', profileId, 'storage/avatar.png'));
     await expect(store.read(profileId)).resolves.toBe(PNG_DATA_URL);
+  });
+
+  it('does not retarget queued IPC file reads or saves to another active profile', async () => {
+    const profileId = 'p_aaaaaaaaaaaaaaaaaaaaaaaa';
+    let active = profileId;
+    registerProfileAvatarIpc({
+      getSharedResolver: () => shared,
+      getActiveProfileId: () => active,
+    } as unknown as DesktopProfileRuntimeManager);
+    const save = handlers.get(ProfileAvatarChannels.SAVE)!;
+    const load = handlers.get(ProfileAvatarChannels.LOAD)!;
+    const request = { profileId, dataUrl: PNG_DATA_URL };
+    await expect(save({}, request)).resolves.toMatchObject({ ok: true });
+    await expect(load({}, profileId)).resolves.toMatchObject({ ok: true, data: PNG_DATA_URL });
+    active = 'p_bbbbbbbbbbbbbbbbbbbbbbbb';
+    await expect(save({}, request)).resolves.toMatchObject({ ok: false });
+    await expect(load({}, profileId)).resolves.toMatchObject({ ok: false });
+    await expect(store.read(active)).resolves.toBeNull();
   });
 
   it('returns null when a Profile has no avatar yet', async () => {

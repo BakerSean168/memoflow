@@ -6,6 +6,8 @@
  * (`pending`) always retries first so a stale cloud copy cannot erase it.
  */
 
+import type { CloudAvatarScope } from '@memoflow/account-contracts';
+
 export interface CloudAvatarSyncState {
   /** Server timestamp of the last avatar this device uploaded or downloaded. */
   lastSyncedAt: number | null;
@@ -46,9 +48,9 @@ export function planCloudAvatarSync(input: CloudAvatarSyncPlanInput): CloudAvata
 
 export interface CloudAvatarSyncStateStore {
   /** Persisted state for one cloud account, or null when the account never synced. */
-  read(accountKey: string): Promise<CloudAvatarSyncState | null>;
+  read(scope: CloudAvatarScope): Promise<CloudAvatarSyncState | null>;
   /** Persist the full state; the caller owns revision monotonicity. */
-  write(accountKey: string, state: CloudAvatarSyncState): Promise<void>;
+  write(scope: CloudAvatarScope, state: CloudAvatarSyncState): Promise<void>;
 }
 
 export const EMPTY_CLOUD_AVATAR_SYNC_STATE: CloudAvatarSyncState = {
@@ -75,7 +77,7 @@ export function createBrowserCloudAvatarSyncStore(
     : localStorage,
 ): CloudAvatarSyncStateStore {
   return {
-    async read(accountKey) {
+    async read({ accountKey }) {
       if (!storage) return null;
       try {
         const raw = storage.getItem(storageKey(accountKey));
@@ -93,7 +95,7 @@ export function createBrowserCloudAvatarSyncStore(
         return null;
       }
     },
-    async write(accountKey, state) {
+    async write({ accountKey }, state) {
       if (!storage) return;
       try {
         storage.setItem(storageKey(accountKey), JSON.stringify(state));
