@@ -140,6 +140,16 @@ export function abandon(ctx: LifecycleContext, reason?: string): void {
   });
 }
 
+// Both a local command and a merged set of sync facts must produce a
+// valid lifecycle. In particular, a successful plan can never stay Active.
+export function projectEvaluatedStatus(
+  currentStatus: string,
+  outcome: TaskPlanOutcomeValue,
+): TaskPlanStatus {
+  if (outcome !== TaskPlanOutcome.Open) return TaskPlanStatus.Closed;
+  return currentStatus === TaskPlanStatus.Paused ? TaskPlanStatus.Paused : TaskPlanStatus.Active;
+}
+
 /** Automatic evaluator result; unknown/correctable facts remain Open, never default to Failed. */
 export function applyEvaluation(
   ctx: LifecycleContext,
@@ -155,13 +165,8 @@ export function applyEvaluation(
   }
   const now = Date.now();
   ctx.props.outcome = outcome;
-  if (outcome === TaskPlanOutcome.Open) {
-    if (ctx.props.status === TaskPlanStatus.Closed) ctx.props.status = TaskPlanStatus.Active;
-    ctx.props.closedAt = null;
-  } else {
-    ctx.props.status = TaskPlanStatus.Closed;
-    ctx.props.closedAt = now;
-  }
+  ctx.props.status = projectEvaluatedStatus(ctx.props.status, outcome);
+  ctx.props.closedAt = outcome === TaskPlanOutcome.Open ? null : now;
   ctx.props.abandonedReason = null;
   ctx.props.updatedAt = now;
   ctx.addHistory('plan_outcome_evaluated', { outcome });

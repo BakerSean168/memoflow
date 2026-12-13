@@ -256,7 +256,12 @@ describe('goal/task fact sync (ADR-128)', () => {
         data: { status: 'Completed', version: 2 },
       },
     ]);
-    expect(db.tx.taskPlan.rows[0].outcome).toBe('Succeeded');
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Succeeded',
+      status: 'Closed',
+      version: 1,
+      closedAt: expect.any(Date),
+    });
     expect(db.tx.goalRecord.rows).toHaveLength(1);
     expect(db.tx.goalRecord.rows[0]).toMatchObject({
       sourceType: 'TASK_TEMPLATE',
@@ -265,6 +270,43 @@ describe('goal/task fact sync (ADR-128)', () => {
       retractedAt: null,
     });
     expect(db.tx.keyResult.rows[0].currentValue).toBe(3);
+
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-2',
+        data: { status: 'Pending', version: 3 },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Open',
+      status: 'Active',
+      closedAt: null,
+      version: 1,
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_plans',
+        id: 'plan-1',
+        data: {
+          status: 'Closed',
+          outcome: 'Abandoned',
+          abandoned_reason: 'End plan',
+          closed_at: '2026-12-14T01:00:00.000Z',
+          version: 2,
+        },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Abandoned',
+      status: 'Closed',
+      abandonedReason: 'End plan',
+      version: 2,
+    });
   });
 
   it('offline completion syncing late loses to an online uncomplete, no ghost contribution', async () => {

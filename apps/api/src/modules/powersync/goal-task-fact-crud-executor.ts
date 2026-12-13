@@ -13,7 +13,7 @@
 
 import { GoalRecord, KeyResultProgress } from '@memoflow/goal';
 import { GoalRecordAuthorship, GoalRecordSourceType } from '@memoflow/goal-contracts';
-import { TaskPlanOutcomeEvaluator, TaskPlanSchedule } from '@memoflow/task';
+import { projectEvaluatedStatus, TaskPlanOutcomeEvaluator, TaskPlanSchedule } from '@memoflow/task';
 import {
   TaskGoalBindingTrigger,
   TaskOccurrenceStatus,
@@ -350,10 +350,17 @@ async function projectPlan(
     occurrences.reduce((sum, row) => sum + (typeof row.version === 'number' ? row.version : 0), 0) +
     (typeof plan.version === 'number' ? plan.version : 0);
 
-  if (outcome !== plan.outcome) {
+  const status = projectEvaluatedStatus(String(plan.status), outcome);
+  const open = outcome === TaskPlanOutcome.Open;
+  if (outcome !== plan.outcome || status !== plan.status || open !== (plan.closedAt == null)) {
     await delegate(tx, 'taskPlan').updateMany({
       where: { id: planId, identityId },
-      data: { outcome },
+      data: {
+        outcome,
+        status,
+        closedAt: open ? null : (plan.closedAt ?? new Date()),
+        ...(outcome === TaskPlanOutcome.Abandoned ? {} : { abandonedReason: null }),
+      },
     });
   }
 

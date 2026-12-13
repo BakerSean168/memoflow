@@ -11,7 +11,7 @@
  * Soft residual 1095: data-portability parseJsonField keep-boundary (no force-merge).
  */
 
-import { parsePersistedTaskPlanSchedule } from '@memoflow/task-contracts';
+import { parsePersistedTaskPlanSchedule, TaskPlanOutcome } from '@memoflow/task-contracts';
 import {
   POWERSYNC_TIME_FIELDS_BY_TABLE,
   type PowerSyncTimeFieldSemantic,
@@ -231,7 +231,14 @@ export function normalizeCrudData(
 
   return Object.fromEntries(
     Object.entries(data)
-      .filter(([key]) => !DERIVED_FIELDS_BY_TABLE[tableName]?.has(key))
+      .filter(
+        ([key, value]) =>
+          // Explicit abandonment is a user decision, never an evaluator result.
+          (tableName === 'task_plans' &&
+            key === 'outcome' &&
+            value === TaskPlanOutcome.Abandoned) ||
+          !DERIVED_FIELDS_BY_TABLE[tableName]?.has(key),
+      )
       .map(([key, value]) => [snakeToCamel(key), normalizeCrudValue(tableName, key, value)]),
   );
 }

@@ -62,5 +62,6 @@ export {
 export { createTaskPrismaAgentMutations } from './server/infrastructure/adapters/prisma/task-agent-mutations';
 
 /** ADR-128 fact-sync projection seams for the PowerSync upload boundary. */
+export { projectEvaluatedStatus } from './server/domain/aggregates/task-plan-lifecycle.policy';
 export { TaskPlanOutcomeEvaluator } from './server/domain/services/task-plan-outcome-evaluator';
 export { TaskPlanSchedule } from './server/domain/value-objects/task-plan-schedule';

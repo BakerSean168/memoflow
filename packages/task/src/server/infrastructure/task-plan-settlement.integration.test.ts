@@ -111,12 +111,12 @@ async function seedFifteenOccurrencePlan(
   return { identityId, module, plan, finalInstance: occurrences[14] };
 }
 
-async function loadOutcome(seed: SeededPlan) {
+async function loadOutcome(seed: SeededPlan, expectedVersion = seed.plan.version) {
   const saved = await seed.module.taskPlanRepository.findByIdForIdentity(
     String(seed.identityId),
     String(seed.plan.id),
   );
-  expect(saved?.version).toBe(seed.plan.version);
+  expect(saved?.version).toBe(expectedVersion);
   return saved?.outcome;
 }
 
@@ -284,7 +284,8 @@ describe('SETTLE-3501 finite-plan durable settlement', () => {
         { reason: 'End plan' },
       );
       expect(result.ok).toBe(true);
-      expect(await loadOutcome(seed)).toBe(TaskPlanOutcome.Abandoned);
+      // Abandon is an explicit user command, not an evaluator projection.
+      expect(await loadOutcome(seed, seed.plan.version + 1)).toBe(TaskPlanOutcome.Abandoned);
       const after = await seed.module.taskOccurrenceRepository.findByPlanId(
         String(seed.plan.id),
         String(seed.identityId),
