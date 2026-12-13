@@ -183,3 +183,77 @@ it('rolls back the real Goal mutation when receipt persistence fails', async () 
     sql.close();
   }
 });
+
+it('persists independent draft identities and terminal revisions; consumes only the reviewed one', async () => {
+  const f = fixture();
+  const port = createGoalPowerSyncAgentMutations(f.db);
+  const grant = { connectionId: 'owner', authorize: async () => {} };
+  const input = { idempotencyKey: 'reviewed', goal: { name: 'Reviewed Goal' } };
+  const snapshot = (id: string) =>
+    f.sql.prepare('SELECT status, revision FROM goal_agent_drafts WHERE id = ?').get(id);
+  try {
+    const original = await port.saveDraft(input, cx, grant);
+    expect(await port.saveDraft(input, cx, grant)).toEqual(original);
+    expect(snapshot(original.draftId)).toMatchObject({
+      status: 'pending',
+      revision: original.revision,
+    });
+    await port.discardDraft(
+      { draftId: original.draftId, expectedRevision: original.revision },
+      cx,
+      grant,
+    );
+    expect(snapshot(original.draftId)).toMatchObject({
+      status: 'discarded',
+      revision: original.revision + 1,
+    });
+    const current = await port.saveDraft(input, cx, grant);
+    expect(current.draftId).not.toBe(original.draftId);
+    const review = { draftId: current.draftId, expectedRevision: current.revision };
+    await expect(
+      port.applyDraft({ ...review, expectedRevision: current.revision + 1 }, cx, grant),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(
+      port.discardDraft({ ...review, expectedRevision: current.revision + 1 }, cx, grant),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await port.listDrafts(cx, grant)).toEqual([{ ...current, input }]);
+    const [first, second] = await Promise.all([
+      port.applyDraft(review, cx, grant),
+      port.applyDraft(review, cx, grant),
+    ]);
+    expect(second).toEqual(first);
+    expect(snapshot(current.draftId)).toMatchObject({
+      status: 'applied',
+      revision: current.revision + 1,
+    });
+    expect(await port.listDrafts(cx, grant)).toEqual([]);
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 1 });
+  } finally {
+    f.close();
+  }
+});
+it('checks the current host consent against the stored Goal and keeps the review pending on rejection', async () => {
+  const f = fixture();
+  const port = createGoalPowerSyncAgentMutations(f.db);
+  const grant = { connectionId: 'owner', authorize: async () => {} };
+  const input = { idempotencyKey: 'consent', goal: { name: 'Review before writing' } };
+  const requireForm = {
+    ...grant,
+    assertCreateAllowed: () => {
+      throw new Error('form required');
+    },
+  };
+  try {
+    await expect(port.saveDraft(input, cx, requireForm)).rejects.toThrow('form required');
+    expect(await port.listDrafts(cx, grant)).toEqual([]);
+    const draft = await port.saveDraft(input, cx, grant);
+    const review = { draftId: draft.draftId, expectedRevision: draft.revision };
+    await expect(port.applyDraft(review, cx, requireForm)).rejects.toThrow('form required');
+    expect(await port.listDrafts(cx, grant)).toEqual([{ ...draft, input }]);
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+    const receipt = await port.applyDraft(review, cx, grant);
+    expect(receipt.result.goalId).toBeTruthy();
+  } finally {
+    f.close();
+  }
+});
