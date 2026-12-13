@@ -61,6 +61,18 @@ describe('createAxiosInstance', () => {
     expect(seenAuth == null || seenAuth === false || seenAuth === '').toBe(true);
   });
 
+  it('injects expected identity header from provider (audit 01)', async () => {
+    const instance = createAxiosInstance({ expectedIdentityProvider: () => 'identity-a' });
+    let seen: unknown;
+    instance.defaults.adapter = async (config) => {
+      const headers = config.headers as { get?: (k: string) => unknown };
+      seen = headers.get?.('x-memoflow-expected-identity');
+      return { data: { ok: true, data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+    await instance.put('/accounts/me', {});
+    expect(seen).toBe('identity-a');
+  });
+
   it('merges extra axiosConfig', () => {
     const instance = createAxiosInstance({
       axiosConfig: { timeout: 1234 },
@@ -188,5 +200,24 @@ describe('ResultHttpClient', () => {
       expect(result.error.code).toBe('INTERNAL_ERROR');
       expect(result.error.message).toMatch(/envelope|dual-track/i);
     }
+  });
+  it('401 without token refresh still fires onUnauthorized (audit 09)', async () => {
+    const onUnauthorized = vi.fn();
+    const client = new ResultHttpClient({ baseURL: 'http://localhost', onUnauthorized });
+    client.getAxiosInstance().defaults.adapter = async (config) => {
+      throw Object.assign(new Error('Request failed'), {
+        response: {
+          data: { ok: false, error: { message: 'expired', code: 'UNAUTHORIZED' } },
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          config,
+        },
+        config,
+      });
+    };
+    const result = await client.get('/accounts/me');
+    expect(result.ok).toBe(false);
+    expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 });

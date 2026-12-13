@@ -1,11 +1,37 @@
 import { describe, expect, it, vi } from 'vitest';
 import { memoryAdapter, type MemoryDB } from 'better-auth/adapters/memory';
 import { createCloudAuth } from './cloud-auth';
+import { createExternalAgentOAuth } from './external-agent-oauth';
 
 const issuer = 'https://api.memo.test/api/auth';
 const resource = 'https://api.memo.test/mcp';
 
 describe('production external-agent OAuth composition', () => {
+  it('lists only live connections without a page cap (audit 11)', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const oauth = createExternalAgentOAuth(
+      {
+        db: {
+          externalAgentConnection: { findMany },
+          oauthClient: { findMany: vi.fn().mockResolvedValue([]) },
+          oauthConsent: { findMany: vi.fn().mockResolvedValue([]) },
+        },
+        bounded: (run: () => unknown) => run(),
+      } as never,
+      {
+        resource,
+        webOrigin: 'https://app.memo.test',
+        allowedClientIds: [],
+        accountIsActive: async () => true,
+      } as never,
+      async () => false,
+    );
+    await oauth.list('identity-a');
+    const query = findMany.mock.calls[0][0];
+    expect(query.where).toMatchObject({ userId: 'identity-a', revokedAt: null });
+    expect(query.where.expiresAt.gt).toBeInstanceOf(Date);
+    expect(query).not.toHaveProperty('take');
+  });
   it('publishes resource-bound discovery with PKCE and CIMD, keeping DCR closed', async () => {
     const memory: MemoryDB = Object.fromEntries(
       [

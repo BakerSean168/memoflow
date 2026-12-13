@@ -235,31 +235,7 @@ interface ActiveRun {
   driver?: Driver;
   grant?: LocalAgentToolGrant;
   abort: AbortController;
-  permissions: NativePermissionLedger;
   businessApprovals?: Map<string, (approved: BusinessApprovalDecision) => void>;
-}
-/**
- * Per-run memory of native (Provider-side) permission requests. Native permission
- * prompts are a separate authority from MemoFlow business write scopes: this ledger
- * only deduplicates identical prompts and remembers a decline for the rest of the run,
- * so a rejected capability is not asked for again in a loop.
- */
-interface NativePermissionLedger {
-  readonly declined: Set<string>;
-  readonly pending: Map<string, { primaryRequestId: string; duplicateRequestIds: string[] }>;
-  readonly keyByRequestId: Map<string, string>;
-  readonly suppressed: Set<string>;
-}
-function createNativePermissionLedger(): NativePermissionLedger {
-  return {
-    declined: new Set(),
-    pending: new Map(),
-    keyByRequestId: new Map(),
-    suppressed: new Set(),
-  };
-}
-function nativePermissionKey(request: { title: string; scope?: string }): string {
-  return `${request.title.trim().toLowerCase()}\u0000${(request.scope ?? '').trim().toLowerCase()}`;
 }
 export interface LocalAgentRuntimeOptions {
   store: LocalAgentRepository;
@@ -1644,7 +1620,6 @@ export class LocalAgentRuntime {
           ...input,
           runId: randomUUID(),
           abort: new AbortController(),
-          permissions: createNativePermissionLedger(),
         };
         this.runs.set(run.runId, run);
       });
@@ -2063,47 +2038,6 @@ export class LocalAgentRuntime {
                 resolution: 'answered',
               },
             };
-          } else if (event.request.type === 'permission') {
-            const ledger = run.permissions;
-            const key = nativePermissionKey(event.request);
-            const requestId = event.request.requestId;
-            ledger.keyByRequestId.set(requestId, key);
-            if (ledger.declined.has(key)) {
-              // Declined earlier in this run: answer for the user instead of prompting
-              // again, and surface a readable denial instead of a retry loop.
-              ledger.suppressed.add(requestId);
-              run.driver.respond(requestId, {
-                type: 'permission',
-                decision: 'decline',
-              });
-              yield {
-                ...envelope(),
-                type: 'assistant.activity',
-                data: {
-                  activityType: 'native_tool',
-                  toolCallId: `permission:${requestId}`,
-                  label: event.request.title.slice(0, 240) || 'permission',
-                  state: 'denied',
-                },
-              };
-            } else {
-              const pending = ledger.pending.get(key);
-              if (pending) {
-                // Same capability is already waiting for the user: one card answers both.
-                ledger.suppressed.add(requestId);
-                pending.duplicateRequestIds.push(requestId);
-              } else {
-                ledger.pending.set(key, {
-                  primaryRequestId: requestId,
-                  duplicateRequestIds: [],
-                });
-                yield {
-                  ...envelope(),
-                  type: 'assistant.request.required',
-                  data: event.request,
-                };
-              }
-            }
           } else {
             yield {
               ...envelope(),
@@ -2112,19 +2046,6 @@ export class LocalAgentRuntime {
             };
           }
         } else if (event.type === 'request_resolved') {
-          const ledger = run.permissions;
-          const key = ledger.keyByRequestId.get(event.requestId);
-          if (ledger.suppressed.has(event.requestId)) continue;
-          const pending = key === undefined ? undefined : ledger.pending.get(key);
-          if (key !== undefined && pending?.primaryRequestId === event.requestId) {
-            const next = pending.duplicateRequestIds.shift();
-            if (next === undefined) ledger.pending.delete(key);
-            else {
-              // The Provider withdrew the visible prompt; promote the next identical one.
-              pending.primaryRequestId = next;
-              ledger.suppressed.delete(next);
-            }
-          }
           yield {
             ...envelope(),
             type: 'assistant.request.resolved',
@@ -2423,17 +2344,6 @@ export class LocalAgentRuntime {
       !run.driver?.respond(input.requestId, input.response)
     )
       return false;
-    if (input.response.type === 'permission') {
-      const ledger = run.permissions;
-      const key = ledger.keyByRequestId.get(input.requestId);
-      const pending = key === undefined ? undefined : ledger.pending.get(key);
-      if (key !== undefined && pending?.primaryRequestId === input.requestId) {
-        ledger.pending.delete(key);
-        for (const duplicate of pending.duplicateRequestIds)
-          run.driver.respond(duplicate, input.response);
-      }
-      if (key !== undefined && input.response.decision === 'decline') ledger.declined.add(key);
-    }
     return true;
   }
   cancelRun(input: { identityId: string; runId: string }): boolean {

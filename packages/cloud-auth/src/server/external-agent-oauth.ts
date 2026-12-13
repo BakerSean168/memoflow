@@ -457,9 +457,10 @@ export function createExternalAgentOAuth(
     async list(userId: string) {
       return store.bounded(async () => {
         if (!(await activeUser(userId))) throw new Error('Inactive account');
+        // Live connections only, uncapped (audit 11): truncating at 100
+        // would strand older still-valid grants with no revoke path.
         const rows = await db.externalAgentConnection.findMany({
-          where: { userId },
-          take: 100,
+          where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         });
         const [clients, consents] = await Promise.all([
