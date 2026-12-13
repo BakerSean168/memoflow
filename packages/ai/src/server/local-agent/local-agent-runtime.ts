@@ -1681,7 +1681,7 @@ export class LocalAgentRuntime {
       createdAt: Date.now(),
     });
     let assistant: AssistantRuntimeMessageView | undefined;
-    let started = false;
+    let executionPending = false;
     let pendingHandoff:
       | { throughItemId: string | null; build: (maxBytes: number) => string }
       | undefined;
@@ -1749,7 +1749,6 @@ export class LocalAgentRuntime {
         },
         createdAt: now,
       };
-      await this.persist(() => this.options.store.saveMessage(input.identityId, assistant!, false));
       this.assertActive();
       const question = inspectGoalIntent(input.content);
       if (question) {
@@ -1810,6 +1809,9 @@ export class LocalAgentRuntime {
       );
       const events = new NativeEventQueue();
       run.businessApprovals = new Map();
+      // The user turn is durable. A rejected bridge must surface as a failed
+      // run, but there is no running assistant to checkpoint until it opens.
+      executionPending = true;
       run.grant = await this.options.bridge?.open({
         identityId: input.identityId,
         connectionId: connection.id,
@@ -1850,7 +1852,8 @@ export class LocalAgentRuntime {
             });
           }),
       });
-      started = true;
+      await this.persist(() => this.options.store.saveMessage(input.identityId, assistant!, false));
+      this.assertActive();
       yield {
         ...envelope(),
         type: 'assistant.run.started',
@@ -2193,7 +2196,7 @@ export class LocalAgentRuntime {
         yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
-      if (!started) throw error;
+      if (!executionPending) throw error;
       if (assistant && !this.stopped && this.options.isActive?.() !== false) {
         assistant.runOutcome = { runId: run.runId, status: 'failed' };
         syncAssistantContent(assistant);
