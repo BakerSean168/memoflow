@@ -159,7 +159,10 @@ export class UpdateInstallCoordinator {
 
     if (settlement.reason !== 'update-install') {
       // Normal quit acquired ownership first. It will own terminal exit; never
-      // race it with a second installer handoff.
+      // race it with a second installer handoff. This install flight never
+      // authorized a terminal exit, so release the install lock: once the user
+      // cancels the vetoed quit, a later install request may retry.
+      this.destructiveShutdownStarted = false;
       return this.update.failInstall(
         installFailure(
           'shutdown-failed',

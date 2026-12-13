@@ -378,9 +378,9 @@ describe('DesktopUpdateCoordinator', () => {
     },
   );
 
-  it('cannot retry a non-retryable checksum failure programmatically', async () => {
+  it('recovers a non-retryable checksum failure to idle and re-checks metadata', async () => {
     const engine = new FakeEngine();
-    engine.check.mockResolvedValue({ kind: 'available', release });
+    engine.check.mockResolvedValueOnce({ kind: 'available', release });
     engine.download.mockRejectedValueOnce(
       new DesktopUpdateEngineError({
         code: 'checksum-mismatch',
@@ -394,12 +394,15 @@ describe('DesktopUpdateCoordinator', () => {
     await vi.waitFor(() =>
       expect(coordinator.getSnapshot().state).toMatchObject({
         type: 'failed',
-        recoverableTo: 'available',
+        recoverableTo: 'idle',
       }),
     );
-    const failed = coordinator.getSnapshot();
-    expect(await coordinator.check()).toEqual(failed);
-    expect(engine.check).toHaveBeenCalledTimes(1);
+    // A fresh metadata check is safe even though re-downloading the same
+    // artifact is not expected to repair an integrity failure.
+    engine.check.mockResolvedValueOnce({ kind: 'up-to-date' });
+    const rechecked = await coordinator.check('explicit');
+    expect(rechecked.state).toMatchObject({ type: 'idle', lastOutcome: 'up-to-date' });
+    expect(engine.check).toHaveBeenCalledTimes(2);
     expect(engine.download).toHaveBeenCalledTimes(1);
     expect(engine.prepare).not.toHaveBeenCalled();
     coordinator.destroy();

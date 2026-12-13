@@ -343,6 +343,45 @@ describe('UpdateInstallCoordinator', () => {
     expect(shutdown.currentOwnerReason).toBe('normal-quit');
   });
 
+  it('retries install after a concurrent normal quit vetoes and the user cancels it', async () => {
+    let cleanupFails = true;
+    const cleanup = vi.fn(async () => {
+      if (cleanupFails) throw new Error('routine occurrence flush failed');
+    });
+    const shutdown = new DesktopShutdownCoordinator({ cleanup });
+    const update = new FakeUpdatePort();
+    const receiptStore = new MemoryReceiptStore();
+    const forceExit = vi.fn();
+    const coordinator = new UpdateInstallCoordinator({
+      update,
+      shutdown,
+      receiptStore,
+      forceExit,
+    });
+
+    // The normal quit owns cleanup and fails its durability check; the
+    // concurrent install request observes that settlement but must not turn it
+    // into a permanent install lock.
+    const normalQuit = shutdown.request('normal-quit');
+    const install = coordinator.requestRestartAndInstall();
+    await normalQuit;
+    await expect(install).resolves.toMatchObject({
+      state: { type: 'failed', failure: { code: 'shutdown-failed' } },
+    });
+    expect(update.handoffInstall).not.toHaveBeenCalled();
+
+    // The user cancels the quit, fixes the veto and retries the install.
+    cleanupFails = false;
+
+    const retried = await coordinator.requestRestartAndInstall();
+
+    expect(update.beginRestartAndInstall).toHaveBeenCalledTimes(2);
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(retried.state.type).toBe('restarting');
+    expect(update.handoffInstall).toHaveBeenCalledOnce();
+    expect(forceExit).not.toHaveBeenCalled();
+  });
+
   it('forces process exit if installer handoff throws after destructive cleanup', async () => {
     const update = new FakeUpdatePort();
     update.handoffInstall.mockImplementationOnce(() => {
