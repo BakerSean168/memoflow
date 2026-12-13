@@ -174,6 +174,65 @@ function upload(app: Express, ops: unknown[], transactionId = randomBytes(32).to
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
 
+it('checks schedule deletion and both Routine business keys atomically on reconnect', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const schedule = { type: 'schedules', id: 'calendar' };
+  const membership = { type: 'routine_profile_memberships', id: identityId + ':work:r' };
+  const override = { type: 'routine_temporary_overrides', id: identityId + ':r' };
+  const keys = { routine_id: 'r', profile_id: 'work' };
+  await upload(app, [
+    {
+      ...schedule,
+      op: 'PUT',
+      data: { title: 'Base', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+    { type: 'routine_definitions', id: 'r', op: 'PUT', data: { name: 'Walk', version: 1 } },
+    { type: 'routine_profiles', id: 'work', op: 'PUT', data: { name: 'Work', version: 1 } },
+    { ...membership, op: 'PUT', data: { ...keys, enabled: 1, version: 1 } },
+    { ...override, op: 'PUT', data: { routine_id: 'r', override_json: '{}', version: 1 } },
+  ]).expect(200);
+  await upload(app, [
+    { ...schedule, op: 'PATCH', data: { title: 'Updated', version: 2 } },
+    { ...membership, op: 'PATCH', old: { ...keys, version: 1 }, data: { enabled: 0, version: 2 } },
+    {
+      ...override,
+      op: 'PATCH',
+      old: { routine_id: 'r', version: 1 },
+      data: { override_json: '{"a":2}', version: 2 },
+    },
+  ]).expect(200);
+  const remove = { ...schedule, op: 'DELETE', old: { identity_id: identityId, version: 2 } };
+  for (const stale of [
+    { ...remove, old: { identity_id: identityId, version: 1 } },
+    { ...membership, op: 'PATCH', old: { ...keys, version: 1 }, data: { enabled: 1, version: 2 } },
+    { ...override, op: 'DELETE', old: { routine_id: 'r', version: 1 } },
+  ]) {
+    const result = await upload(app, stale.type === 'schedules' ? [stale] : [remove, stale]).expect(
+      409,
+    );
+    expect(result.body.error.context).toMatchObject({
+      code: 'row_version_conflict',
+      table: stale.type,
+      rowId: stale.id,
+      operation: stale.op,
+      currentVersion: 2,
+    });
+    expect(await prisma.schedule.findUnique({ where: { id: schedule.id } })).toMatchObject({
+      title: 'Updated',
+      version: 2,
+    });
+  }
+  await upload(app, [
+    remove,
+    { ...membership, op: 'DELETE', old: { ...keys, version: 2 } },
+    { ...override, op: 'DELETE', old: { routine_id: 'r', version: 2 } },
+  ]).expect(200);
+  expect(await prisma.schedule.findUnique({ where: { id: schedule.id } })).toBeNull();
+  expect(await prisma.routineProfileMembership.count({ where: { identityId } })).toBe(0);
+  expect(await prisma.routineTemporaryOverride.count({ where: { identityId } })).toBe(0);
+});
+
 it('replays a committed calendar create after response loss without reviving a later deletion', async () => {
   const { identityId } = await createFixture();
   const app = createUplinkApp(identityId);
@@ -322,6 +381,45 @@ it('applies a local upload that is current and merges mixed batches without disc
   expect((await prisma.goal.findFirstOrThrow({ where: { id: sibling.id } })).name).toBe(
     'Sibling local edit',
   );
+});
+
+it('commits a Goal tombstone with its sibling, acknowledges retries and ignores late edits', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const goal = await prisma.goal.create({
+    data: { id: String(IdentityId.generate()), identityId, name: 'Updated', version: 2 },
+  });
+  const id = randomBytes(32).toString('hex');
+  const ops = [
+    { id: goal.id, type: 'goals', op: 'DELETE', old: { identity_id: identityId, version: 1 } },
+    {
+      id: 'sibling-calendar',
+      type: 'schedules',
+      op: 'PUT',
+      data: { title: 'Meeting', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+  ];
+  await upload(app, ops, id).expect(200);
+  await upload(app, [
+    {
+      id: 'sibling-calendar',
+      type: 'schedules',
+      op: 'PATCH',
+      data: { title: 'Later', version: 2 },
+    },
+    { id: goal.id, type: 'goals', op: 'PATCH', data: { name: 'Late edit', version: 3 } },
+  ]).expect(200);
+  const retry = await upload(app, ops, id).expect(200);
+  expect(retry.body.data.transactionIds).toEqual([id]);
+  expect(await prisma.goal.findUnique({ where: { id: goal.id } })).toMatchObject({
+    name: 'Updated',
+    version: 3,
+    deletedAt: expect.any(Date),
+  });
+  expect(await prisma.schedule.findUnique({ where: { id: 'sibling-calendar' } })).toMatchObject({
+    title: 'Later',
+    version: 2,
+  });
 });
 
 it('merges task plan uplink with the same LWW contract (ADR-128)', async () => {

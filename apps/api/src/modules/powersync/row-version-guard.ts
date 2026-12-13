@@ -5,10 +5,13 @@ import {
 } from '@memoflow/powersync-schema';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 import type { CrudDelegateContainer } from './table-mapping.js';
 
 interface RowVersionGuardPolicy {
   readonly delegate: string;
+  /** These tables have no Prisma id: the SDK id is for correlating conflicts only. */
+  readonly compoundKey?: readonly string[];
   /**
    * Natural business key. When two surfaces independently generate the same
    * logical row they get different `id`s; an upload must converge on the row
@@ -64,11 +67,17 @@ const ROW_VERSION_GUARD_POLICIES: Record<PowerSyncVersionGuardedTable, RowVersio
   routine_definitions: { delegate: 'routineDefinition' },
   routine_preferences: { delegate: 'routinePreference', naturalKey: [] },
   routine_profiles: { delegate: 'routineProfile' },
+  routine_profile_memberships: {
+    delegate: 'routineProfileMembership',
+    compoundKey: ['profileId', 'routineId'],
+  },
+  routine_temporary_overrides: { delegate: 'routineTemporaryOverride', compoundKey: ['routineId'] },
   routine_protocol_definitions: { delegate: 'routineProtocolDefinition' },
   routine_protocol_sessions: { delegate: 'routineProtocolSession' },
   notifications: { delegate: 'notification', naturalKey: ['idempotencyKey'] },
   notification_preferences: { delegate: 'notificationPreference', naturalKey: [] },
-  // ai_conversations keeps its bespoke title/archive guard in crud-executor.
+  // Only hard deletes. Title/archive changes keep the bespoke conversation guard.
+  ai_conversations: { delegate: 'aiConversation' },
   // Scheduler initialization PUT must never reset an executed invocation
   // (issue #1361, finding 05); execution transitions arrive as PATCH.
   scheduled_invocations: {
@@ -106,7 +115,7 @@ export class PowerSyncRowVersionConflictError extends Error {
   constructor(
     readonly table: string,
     readonly rowId: string,
-    readonly operation: 'PUT' | 'PATCH',
+    readonly operation: CrudOperation['op'],
     readonly incomingVersion: number | null,
     readonly currentVersion: number | null,
     readonly reason: RowVersionConflictReason,
@@ -121,6 +130,7 @@ export class PowerSyncRowVersionConflictError extends Error {
 }
 
 interface VersionedRowDelegate {
+  deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>;
   createMany(args: {
     data: Record<string, unknown>;
     skipDuplicates: true;
@@ -444,6 +454,79 @@ async function applyPatch(
   );
 }
 
+function trackedRevision(operation: CrudOperation, version: unknown): number {
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw new PowerSyncPermanentUploadError(
+      `Invalid ${operation.type} row version in tracked values`,
+    );
+  }
+  return version;
+}
+
+/**
+ * Composite PUT is an insert, never an unconditional upsert. PATCH and
+ * DELETE compare the revision captured by the original local transaction.
+ * The read after a failed conditional write is diagnostic only.
+ */
+async function applyTrackedWrite(
+  delegate: VersionedRowDelegate,
+  identityId: string,
+  operation: CrudOperation,
+  compoundKey: readonly string[] | undefined,
+): Promise<void> {
+  const { op, type, id } = operation;
+  const data = normalizeCrudData(type, operation.data);
+  const source = op === 'PUT' ? data : normalizeCrudData(type, operation.old);
+  const key: Record<string, unknown> = { identityId };
+  if (!compoundKey) key.id = id;
+  for (const field of compoundKey ?? []) {
+    const value = source[field];
+    if (typeof value !== 'string' || !value.trim())
+      throw new PowerSyncPermanentUploadError(`Routine PowerSync CRUD requires ${field}`);
+    if (data[field] !== undefined && data[field] !== value)
+      throw new PowerSyncPermanentUploadError(`Routine PowerSync CRUD cannot mutate ${field}`);
+    key[field] = value;
+    delete data[field];
+  }
+  delete data.id;
+  delete data.identityId;
+  let incoming: number;
+  if (op === 'PUT') {
+    incoming = trackedRevision(operation, data.version);
+    if (
+      (await delegate.createMany({ data: { ...data, ...key }, skipDuplicates: true })).count === 1
+    )
+      return;
+  } else {
+    const expected = trackedRevision(operation, operation.old?.version);
+    const where = { ...key, version: expected };
+    if (op === 'DELETE') {
+      if (typeof delegate.deleteMany !== 'function')
+        throw new Error('Conditional deletion unavailable');
+      incoming = expected;
+      if ((await delegate.deleteMany({ where })).count === 1) return;
+    } else {
+      incoming = trackedRevision(operation, data.version);
+      if (incoming !== expected + 1)
+        throw new PowerSyncPermanentUploadError(
+          `Invalid ${type} revision: version must advance by one`,
+        );
+      delete data.createdAt;
+      if ((await delegate.updateMany({ where, data })).count === 1) return;
+    }
+  }
+  const current = await delegate.findFirst({ where: key });
+  if (op !== 'DELETE' && current && isAppliedReplay(data, current)) return;
+  throw new PowerSyncRowVersionConflictError(
+    type,
+    id,
+    op,
+    incoming,
+    typeof current?.version === 'number' ? current.version : null,
+    current ? 'stale_version' : 'row_missing',
+  );
+}
+
 /**
  * Applies a version-guarded upload without routing it through the generic
  * last-write-wins upsert/update path.
@@ -453,16 +536,36 @@ export async function executeRowVersionGuardedCrudOperation(
   identityId: string,
   operation: CrudOperation,
 ): Promise<void> {
-  if (operation.op !== 'PUT' && operation.op !== 'PATCH') {
-    throw new TypeError(
-      `Unsupported ${operation.op} on version-guarded table ${operation.type} through PowerSync`,
-    );
-  }
   if (!isVersionGuardedTable(operation.type)) {
     throw new TypeError(`Table ${operation.type} is not version-guarded`);
   }
   const tableName = operation.type;
   const delegate = getVersionedDelegate(tx, tableName);
+  const { compoundKey, simpleConflict } = ROW_VERSION_GUARD_POLICIES[tableName];
+  if (operation.op === 'DELETE' && simpleConflict) {
+    // ADR-128: definitions keep a delete-wins tombstone. Occurrence pruning
+    // targets the exact state the desktop saw: if a completion landed in
+    // the meantime the prune loses, not the other facts in its transaction.
+    const expected = trackedRevision(operation, operation.old?.version);
+    const where = { identityId, id: operation.id, deletedAt: null };
+    const deletedAt = new Date();
+    if (tableName === 'task_occurrences') {
+      const status = operation.old?.status;
+      if (typeof status !== 'string' || !status)
+        throw new PowerSyncPermanentUploadError('Missing tracked occurrence status');
+      await delegate.updateMany({
+        where: { ...where, version: expected, status },
+        data: { deletedAt, version: expected + 1 },
+      });
+    } else {
+      await delegate.updateMany({ where, data: { deletedAt, version: { increment: 1 } } });
+    }
+    return;
+  }
+  if (operation.op === 'DELETE' || compoundKey) {
+    await applyTrackedWrite(delegate, identityId, operation, compoundKey);
+    return;
+  }
   if (operation.op === 'PUT') {
     await applyCreate(delegate, identityId, operation, tableName);
     return;

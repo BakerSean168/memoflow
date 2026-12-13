@@ -2,9 +2,9 @@ import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
+import { PowerSyncAppSchema, POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
 import { PowerSyncDatabase } from '@powersync/node';
-import { Schema, Table, column } from '@powersync/common';
+import { Schema } from '@powersync/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopPowerSyncConnector } from '../powersync';
 import { GUARDED_TABLES, resolveRowVersionConflict } from '../powersync-row-version-conflict';
@@ -38,34 +38,20 @@ function uploadedOps(init: RequestInit): ReturnType<typeof serializeCrudTransact
   return body.transactions.flatMap((transaction) => transaction.ops);
 }
 
-const schema = new Schema({
-  goals: new Table({
-    identity_id: column.text,
-    name: column.text,
-    status: column.text,
-    version: column.integer,
-    updated_at: column.text,
-  }),
-  task_plans: new Table({
-    identity_id: column.text,
-    name: column.text,
-    version: column.integer,
-    deleted_at: column.text,
-    updated_at: column.text,
-  }),
-  task_occurrences: new Table({
-    identity_id: column.text,
-    plan_id: column.text,
-    state: column.text,
-  }),
-  schedules: new Table({
-    identity_id: column.text,
-    title: column.text,
-    version: column.integer,
-    updated_at: column.text,
-  }),
-  routine_definitions: new Table({ identity_id: column.text, name: column.text }),
-});
+// Exercise the actual SQLite triggers shipped by the shared schema.
+const schema = new Schema(
+  PowerSyncAppSchema.tables.filter(({ name }) =>
+    [
+      'goals',
+      'task_plans',
+      'task_occurrences',
+      'schedules',
+      'routine_profile_memberships',
+      'routine_temporary_overrides',
+      'routine_definitions',
+    ].includes(name),
+  ),
+);
 
 describe('stale row version resolution with the real Node SDK queue', () => {
   it('accepts exactly the version-guarded tables the API guard enforces', () => {
@@ -126,7 +112,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
       }),
     ]);
     await db.execute(`INSERT INTO ps_data__task_occurrences(id, data) VALUES ('occurrence-1', ?)`, [
-      JSON.stringify({ identity_id: 'owner', plan_id: 'plan-1', state: 'Pending' }),
+      JSON.stringify({ identity_id: 'owner', plan_id: 'plan-1', status: 'Pending', version: 1 }),
     ]);
   };
   beforeEach(async () => {
@@ -187,6 +173,105 @@ describe('stale row version resolution with the real Node SDK queue', () => {
     expect(payload.ops[0]!.data).toMatchObject({ name: 'Local edit', version: 2 });
   });
 
+  it('keeps the original slot state and revision when SQLite prunes a pending occurrence', async () => {
+    await seedTaskPlan();
+    await db.execute("DELETE FROM task_occurrences WHERE id = 'occurrence-1'");
+    expect(await headOps()).toMatchObject([
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        old: { identity_id: 'owner', version: 1, status: 'Pending' },
+      },
+    ]);
+  });
+
+  it('tracks the deleted schedule revision and journals only its rejected transaction', async () => {
+    await db.execute(
+      `INSERT INTO schedules(id, identity_id, title, version) VALUES ('calendar', 'owner', 'Base', 1)`,
+    );
+    await (await db.getNextCrudTransaction())!.complete();
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('sibling', 'owner', 'Sibling')`,
+      );
+      await tx.execute(
+        `DELETE FROM schedules WHERE id = 'calendar' AND identity_id = 'owner' AND version = 1`,
+      );
+    });
+    const ops = await headOps();
+    expect(ops[1]).toMatchObject({
+      op: 'DELETE',
+      type: 'schedules',
+      id: 'calendar',
+      old: { identity_id: 'owner', version: 1 },
+    });
+    await db.execute(
+      `INSERT INTO schedules(id, identity_id, title, version) VALUES ('calendar', 'owner', 'Later', 1)`,
+    );
+    const proof = {
+      table: 'schedules',
+      rowId: 'calendar',
+      operation: 'DELETE',
+      incomingVersion: 1,
+      currentVersion: 2,
+    };
+    for (const mismatch of [
+      { identityId: 'another' },
+      { incomingVersion: 2 },
+      { operation: 'PATCH' },
+    ]) {
+      expect(
+        await resolveRowVersionConflict(db, ops, conflict({ ...proof, ...mismatch })),
+      ).toBeNull();
+    }
+    expect(await resolveRowVersionConflict(db, ops, conflict(proof))).toMatchObject(proof);
+    const journal = await db.get<{ payload: string }>(
+      'SELECT payload FROM desktop_sync_row_conflicts',
+    );
+    expect(JSON.parse(journal.payload)).toMatchObject({
+      ops: [{ id: 'sibling' }, { op: 'DELETE', old: { version: 1 } }],
+    });
+    expect(await headOps()).toMatchObject([{ op: 'PUT', data: { title: 'Later' } }]);
+  });
+
+  it.each([
+    {
+      table: 'routine_profile_memberships',
+      keys: { profile_id: 'work', routine_id: 'r' },
+      columns: 'profile_id, routine_id, enabled',
+      values: "'work','r',1",
+      change: 'enabled=0',
+    },
+    {
+      table: 'routine_temporary_overrides',
+      keys: { routine_id: 'r' },
+      columns: 'routine_id, override_json',
+      values: "'r','{}'",
+      change: "override_json='null'",
+    },
+  ])(
+    'tracks the business key and base revision on $table changes',
+    async ({ table, keys, columns, values, change }) => {
+      await db.execute(
+        `INSERT INTO ${table}(id,identity_id,version,${columns}) VALUES ('row','owner',1,${values})`,
+      );
+      await (await db.getNextCrudTransaction())!.complete();
+      await db.execute(`UPDATE ${table} SET ${change}, version=2 WHERE id='row'`);
+      const ops = await headOps();
+      expect(ops).toMatchObject([
+        { op: 'PATCH', data: { version: 2 }, old: { ...keys, identity_id: 'owner', version: 1 } },
+      ]);
+      const proof = { table, rowId: 'row', currentVersion: 3 };
+      expect(await resolveRowVersionConflict(db, ops, conflict(proof))).toMatchObject(proof);
+      await db.execute(`DELETE FROM ${table} WHERE id='row'`);
+      const deletes = await headOps();
+      expect(deletes).toMatchObject([{ op: 'DELETE', old: { ...keys, version: 2 } }]);
+      expect(
+        await resolveRowVersionConflict(db, deletes, conflict({ ...proof, operation: 'DELETE' })),
+      ).toMatchObject({ ...proof, operation: 'DELETE' });
+      expect(await db.getNextCrudTransaction()).toBeNull();
+    },
+  );
   it('recovers a conflict on a schedule guarded after the old goals/task_plans list', async () => {
     await db.execute(`INSERT INTO ps_data__schedules(id, data) VALUES ('schedule-1', ?)`, [
       JSON.stringify({

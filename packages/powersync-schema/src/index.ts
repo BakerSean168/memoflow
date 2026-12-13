@@ -18,7 +18,18 @@
  *   - `@@map` names are used as table keys (snake_case SQL names).
  */
 
-import { column, Schema, Table } from '@powersync/common';
+import { column, type ColumnsType, Schema, Table } from '@powersync/common';
+
+// PowerSync DELETE has no data payload. Capture its base at the SQLite
+// mutation, not at upload time when the row is already gone.
+function versionedTable<C extends ColumnsType>(
+  columns: C,
+  extraColumns: (keyof C & string)[] = [],
+) {
+  return new Table(columns, {
+    trackPrevious: { columns: ['identity_id', 'version', ...extraColumns] },
+  });
+}
 
 // ──────────────────────────────────────────────
 // Account
@@ -142,7 +153,7 @@ const goal_local_reminder_cutovers = new Table(
   { localOnly: true },
 );
 
-const goals = new Table({
+const goals = versionedTable({
   identity_id: column.text,
   name: column.text,
   summary: column.text,
@@ -256,7 +267,7 @@ const task_local_reminder_cutovers = new Table(
   { localOnly: true },
 );
 
-const task_plans = new Table({
+const task_plans = versionedTable({
   identity_id: column.text,
   name: column.text,
   description: column.text,
@@ -282,22 +293,25 @@ const task_plans = new Table({
   deleted_at: column.text,
 });
 
-const task_occurrences = new Table({
-  plan_id: column.text, // FK to TaskPlan
-  identity_id: column.text,
-  occurrence_key: column.text,
-  schedule_date: column.text, // Ymd
-  schedule_timing: column.text, // JSON: TaskTiming
-  importance_snapshot: column.text,
-  status: column.text,
-  actual_start_at: column.text,
-  result: column.text, // JSON: TaskOccurrenceResult
-  checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
-  version: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-  deleted_at: column.text,
-});
+const task_occurrences = versionedTable(
+  {
+    plan_id: column.text, // FK to TaskPlan
+    identity_id: column.text,
+    occurrence_key: column.text,
+    schedule_date: column.text, // Ymd
+    schedule_timing: column.text, // JSON: TaskTiming
+    importance_snapshot: column.text,
+    status: column.text,
+    actual_start_at: column.text,
+    result: column.text, // JSON: TaskOccurrenceResult
+    checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
+    version: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+    deleted_at: column.text,
+  },
+  ['status'],
+);
 
 const task_plan_history = new Table({
   identity_id: column.text,
@@ -360,7 +374,7 @@ const relations = new Table({
 // Schedule
 // ──────────────────────────────────────────────
 
-const schedules = new Table({
+const schedules = versionedTable({
   identity_id: column.text,
   title: column.text,
   description: column.text,
@@ -465,7 +479,7 @@ const schedule_domain_event_outbox = new Table(
 // Routine Coach vNext
 // ──────────────────────────────────────────────
 
-const routine_definitions = new Table({
+const routine_definitions = versionedTable({
   identity_id: column.text,
   name: column.text,
   description: column.text,
@@ -477,7 +491,7 @@ const routine_definitions = new Table({
   updated_at: column.text,
 });
 
-const routine_preferences = new Table({
+const routine_preferences = versionedTable({
   identity_id: column.text,
   global_enabled: column.integer,
   version: column.integer,
@@ -485,7 +499,7 @@ const routine_preferences = new Table({
   updated_at: column.text,
 });
 
-const routine_profiles = new Table({
+const routine_profiles = versionedTable({
   identity_id: column.text,
   name: column.text,
   description: column.text,
@@ -495,7 +509,7 @@ const routine_profiles = new Table({
   updated_at: column.text,
 });
 
-const routine_profile_memberships = new Table(
+const routine_profile_memberships = versionedTable(
   {
     identity_id: column.text,
     profile_id: column.text,
@@ -505,7 +519,7 @@ const routine_profile_memberships = new Table(
     created_at: column.text,
     updated_at: column.text,
   },
-  { trackPrevious: { columns: ['profile_id', 'routine_id'] } },
+  ['profile_id', 'routine_id'],
 );
 
 const routine_local_occurrences = new Table({
@@ -588,7 +602,7 @@ const routine_interactions = new Table({
   created_at: column.text,
 });
 
-const routine_temporary_overrides = new Table(
+const routine_temporary_overrides = versionedTable(
   {
     identity_id: column.text,
     routine_id: column.text,
@@ -597,10 +611,10 @@ const routine_temporary_overrides = new Table(
     created_at: column.text,
     updated_at: column.text,
   },
-  { trackPrevious: { columns: ['routine_id'] } },
+  ['routine_id'],
 );
 
-const routine_protocol_definitions = new Table({
+const routine_protocol_definitions = versionedTable({
   identity_id: column.text,
   name: column.text,
   definition_json: column.text,
@@ -609,7 +623,7 @@ const routine_protocol_definitions = new Table({
   updated_at: column.text,
 });
 
-const routine_protocol_sessions = new Table({
+const routine_protocol_sessions = versionedTable({
   identity_id: column.text,
   protocol_id: column.text,
   protocol_version: column.integer,
@@ -626,7 +640,7 @@ const routine_protocol_sessions = new Table({
 // Notification
 // ──────────────────────────────────────────────
 
-const notifications = new Table({
+const notifications = versionedTable({
   identity_id: column.text,
   type: column.text,
   category: column.text,
@@ -969,7 +983,7 @@ const notification_interactions = new Table({
   causation_id: column.text,
 });
 
-const notification_preferences = new Table({
+const notification_preferences = versionedTable({
   identity_id: column.text,
   global_channels: column.text, // JSON Partial<Record<channel, boolean>>
   workflow_overrides: column.text, // JSON workflowKey -> channel overrides
@@ -984,7 +998,7 @@ const notification_preferences = new Table({
 // AI
 // ──────────────────────────────────────────────
 
-const ai_conversations = new Table({
+const ai_conversations = versionedTable({
   identity_id: column.text,
   name: column.text,
   status: column.text,
@@ -1498,6 +1512,9 @@ export const POWERSYNC_VERSION_GUARDED_TABLES = [
   'routine_definitions',
   'routine_preferences',
   'routine_profiles',
+  'routine_profile_memberships',
+  'routine_temporary_overrides',
+  'ai_conversations',
   'routine_protocol_definitions',
   'routine_protocol_sessions',
   'notifications',
