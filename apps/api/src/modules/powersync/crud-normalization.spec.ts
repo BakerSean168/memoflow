@@ -1,5 +1,5 @@
 import { InvocationAttempt } from '@memoflow/scheduler';
-import { executeCrudBatch } from './crud-executor.js';
+import { executeCrudBatch, PowerSyncTransactionRejectedError } from './crud-executor.js';
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeCrudData } from './crud-normalization';
 
@@ -117,8 +117,8 @@ describe('integer boolean upload normalization (#1142)', () => {
     const scheduledInvocation = {
       findFirst: vi.fn(async () => null),
       // Prisma rejects a non-boolean for a Boolean column with a validation
-      // error that carries no P-code, so it is not isolated as poison: the
-      // entire batch is rejected (the production #1142 failure mode).
+      // error that carries no P-code, so the whole request is rejected rather
+      // than committing a partial batch (the production #1142 failure mode).
       upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
         if (typeof create.retryEnabled !== 'boolean') {
           throw new Error('PrismaClientValidationError: retryEnabled must be Boolean, got Int');
@@ -523,40 +523,74 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     expect(invocationAttempt.update).toHaveBeenCalledTimes(2);
   });
 
-  it('isolates a poison operation and keeps applying the rest of the batch', async () => {
-    const invocationAttempt = attemptDelegate(null);
-    invocationAttempt.upsert.mockRejectedValue(
-      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
-    );
-    const schedule = scheduleDelegate();
-    const db = {
-      $transaction: async <T>(
-        work: (tx: {
-          invocationAttempt: typeof invocationAttempt;
-          schedule: typeof schedule;
-        }) => Promise<T>,
-      ) => work({ invocationAttempt, schedule }),
+  it('rolls back the whole original transaction and rejects it when one operation is permanently invalid', async () => {
+    const committed = {
+      goalRecords: new Set<string>(),
+      keyResults: new Set<string>(),
     };
+    let staged = committed;
+    const goalRecord = {
+      upsert: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
+        staged.goalRecords.delete(where.id);
+      }),
+    };
+    const keyResult = {
+      upsert: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
+        if (where.id === 'kr-1') {
+          throw Object.assign(new Error('Foreign key constraint failed'), {
+            code: 'P2003',
+            meta: { modelName: 'KeyResult', field_name: 'goal_records_key_result_id_fkey' },
+          });
+        }
+        staged.keyResults.delete(where.id);
+      }),
+    };
+    const $transaction = vi.fn(
+      async <T>(work: (tx: Record<string, unknown>) => Promise<T>): Promise<T> => {
+        // Model Postgres/Prisma rollback: only a returning callback commits.
+        staged = {
+          goalRecords: new Set(committed.goalRecords),
+          keyResults: new Set(committed.keyResults),
+        };
+        const result = await work({ goalRecord, keyResult });
+        committed.goalRecords = staged.goalRecords;
+        committed.keyResults = staged.keyResults;
+        return result;
+      },
+    );
+    const db = { $transaction };
 
-    await executeCrudBatch(db, 'identity-1', [
+    const rejection = await executeCrudBatch(db, 'identity-1', [
       {
         ops: [
-          { op: 'PUT', type: 'invocation_attempts', id: 'attempt-1', data: attemptData },
-          {
-            op: 'PUT',
-            type: 'schedules',
-            id: 'schedule-1',
-            data: { title: 'survives', range_kind: 'Timed' },
-          },
+          { op: 'DELETE', type: 'goal_records', id: 'record-1' },
+          { op: 'DELETE', type: 'key_results', id: 'kr-1' },
         ],
       },
-    ]);
+    ]).then(
+      () => null,
+      (error: unknown) => error,
+    );
 
-    expect(schedule.upsert).toHaveBeenCalledWith({
-      where: { id: 'schedule-1' },
-      create: expect.objectContaining({ identityId: 'identity-1', title: 'survives' }),
-      update: expect.objectContaining({ identityId: 'identity-1', title: 'survives' }),
+    expect(rejection).toBeInstanceOf(PowerSyncTransactionRejectedError);
+    expect(rejection).toMatchObject({
+      code: 'sync_transaction_rejected',
+      transactionIndex: 0,
+      transactionCount: 1,
+      operationIndex: 1,
+      prismaCode: 'P2003',
+      operation: { op: 'DELETE', type: 'key_results', id: 'kr-1' },
     });
+    // The sibling history deletion never commits outside the rejected transaction.
+    expect([...committed.goalRecords]).toEqual([]);
+    expect([...committed.keyResults]).toEqual([]);
+    expect(goalRecord.deleteMany).toHaveBeenCalledOnce();
+    // No per-operation replay: one failed request, no second transaction.
+    expect($transaction).toHaveBeenCalledOnce();
   });
 
   it('still rejects the batch for transient infrastructure errors', async () => {
