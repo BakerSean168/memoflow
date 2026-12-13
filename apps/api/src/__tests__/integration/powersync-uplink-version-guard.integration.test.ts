@@ -1093,6 +1093,7 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
           title: 'Calendar entry',
           range_kind: 'AllDay',
           all_day_start: '2026-12-05',
+          version: 1,
         }),
       ]),
     ),

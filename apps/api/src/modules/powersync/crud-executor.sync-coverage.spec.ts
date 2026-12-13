@@ -10,6 +10,8 @@ const repoRoot = resolve(__dirname, '../../../../..');
 function simpleDelegate() {
   return {
     upsert: vi.fn().mockResolvedValue(undefined),
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findFirst: vi.fn().mockResolvedValue(null),
     update: vi.fn().mockResolvedValue(undefined),
     updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -182,12 +184,10 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
         },
       ]);
 
-      expect(delegate.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'protocol-1' },
-          create: expect.objectContaining({ id: 'protocol-1', identityId: IDENTITY_ID }),
-        }),
-      );
+      expect(delegate.createMany).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: 'protocol-1', identityId: IDENTITY_ID, version: 1 }),
+        skipDuplicates: true,
+      });
     },
   );
 

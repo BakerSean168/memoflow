@@ -4,6 +4,9 @@ import { executeCrudBatch } from './crud-executor.js';
 function simpleDelegate() {
   return {
     upsert: vi.fn().mockResolvedValue(undefined),
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findFirst: vi.fn().mockResolvedValue(null),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     update: vi.fn().mockResolvedValue(undefined),
     deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
   };
@@ -98,10 +101,9 @@ describe('PowerSync Routine schedule dirty-owner convergence', () => {
       { onRoutineScheduleChanged: changed },
     );
 
-    expect(tx.routineDefinition.update).toHaveBeenCalledWith({
-      where: { id: 'routine-definition' },
+    expect(tx.routineDefinition.updateMany).toHaveBeenCalledWith({
+      where: { id: 'routine-definition', identityId: 'identity-1' },
       data: {
-        identityId: 'identity-1',
         enabled: true,
         activatedAt: '2026-09-28T08:00:00.000Z',
       },
