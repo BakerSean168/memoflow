@@ -448,12 +448,7 @@ describe('Knowledge projection note applyChanges', () => {
       data: { deletedAt: expect.any(Date), commitSha: 'commit-sha' },
     });
     expect(recorder.upsert).toHaveBeenCalledTimes(2);
-    expect(recorder.order).toEqual([
-      'begin',
-      'delete',
-      'upsert:notes/a.md',
-      'upsert:notes/b.md',
-    ]);
+    expect(recorder.order).toEqual(['begin', 'delete', 'upsert:notes/a.md', 'upsert:notes/b.md']);
   });
 });
 

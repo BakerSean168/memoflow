@@ -102,24 +102,18 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
     const renamedFromPaths = changeSet.notes.flatMap((note) =>
       note.previousPath ? [note.previousPath] : [],
     );
-    const declaredDeletedPaths = [...new Set(changeSet.deletedPaths ?? [])];
-    const vacatedPaths = [...new Set([...declaredDeletedPaths, ...renamedFromPaths])];
+    const vacatedPaths = [...new Set([...(changeSet.deletedPaths ?? []), ...renamedFromPaths])];
     const upsertPaths = new Set(projections.map((projection) => projection.relativePath));
     // A path that this commit also writes is not a removal: the incoming file
     // owns it, so only paths left vacant can be soft-deleted or announced as gone.
     const removedPaths = vacatedPaths.filter((relativePath) => !upsertPaths.has(relativePath));
-    // Renamed-from paths announce their own deletion below, where the identity
-    // guard can suppress it when the document simply moved.
-    const declaredRemovals = declaredDeletedPaths.filter(
-      (relativePath) => !upsertPaths.has(relativePath),
-    );
     const previousAtUpsertPath = await Promise.all(
       changeSet.notes.map((note) =>
         this.options.projectionRepository.findByPath(connection.id, note.relativePath),
       ),
     );
     const deletedProjections = await Promise.all(
-      vacatedPaths.map((relativePath) =>
+      removedPaths.map((relativePath) =>
         this.options.projectionRepository.findByPath(connection.id, relativePath),
       ),
     );
@@ -168,30 +162,18 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
           ? RepositoryNoteMutationType.ContentUpdated
           : RepositoryNoteMutationType.Created);
       this.publishProjectionMutation(connection, projection, mutation);
-
-      if (note.previousPath && !upsertPaths.has(note.previousPath)) {
-        const previousPathProjection = deletedProjections.find(
-          (candidate) => candidate?.relativePath === note.previousPath,
-        );
-        if (
-          !previousPathProjection?.knowledgeDocumentId ||
-          previousPathProjection.knowledgeDocumentId !== projection.knowledgeDocumentId
-        ) {
-          this.publishDeletedProjectionMutation(
-            connection,
-            note.previousPath,
-            previousPathProjection ?? null,
-          );
-        }
-      }
     });
 
-    for (const relativePath of declaredRemovals) {
-      const previous = deletedProjections.find(
-        (candidate) => candidate?.relativePath === relativePath,
-      );
+    // The same source can be listed as both removed and renamed. Announce
+    // each net removal once, and never announce a surviving document as gone.
+    const survivingManagedIds = new Set(projections.map((note) => note.knowledgeDocumentId));
+    removedPaths.forEach((relativePath, index) => {
+      const previous = deletedProjections[index];
+      if (previous?.knowledgeDocumentId && survivingManagedIds.has(previous.knowledgeDocumentId)) {
+        return;
+      }
       this.publishDeletedProjectionMutation(connection, relativePath, previous ?? null);
-    }
+    });
   }
 
   async applySnapshot(

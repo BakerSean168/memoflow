@@ -733,6 +733,13 @@ describe('KnowledgeRepositoryProjectionService', () => {
             markdownContent: `---\ntitle: New\nmemoflow_id: ${documentId}\n---\n\n# New`,
             status: 'renamed' as const,
           },
+          // A commit can explicitly remove the same path the rename vacates.
+          {
+            relativePath: 'notes/old-name.md',
+            blobSha: null,
+            markdownContent: null,
+            status: 'removed' as const,
+          },
         ],
       });
     const deliveryRepository = new MemoryDeliveryRepository();
@@ -807,6 +814,7 @@ describe('KnowledgeRepositoryProjectionService', () => {
     const documentId = 'kdoc_550e8400-e29b-41d4-a716-446655440291';
     const projectionRepository = new MemoryProjectionRepository();
     const deliveryRepository = new MemoryDeliveryRepository();
+    const publishMutation = vi.fn();
     const getMarkdownChanges = vi
       .fn()
       .mockResolvedValueOnce({
@@ -845,6 +853,7 @@ describe('KnowledgeRepositoryProjectionService', () => {
       webhookSecret,
       connectionRepository: new MemoryConnectionRepository(),
       deliveryRepository,
+      publishMutation,
       projectionRepository,
       githubAppClient: githubClient({
         getMarkdownChanges,
@@ -892,6 +901,13 @@ describe('KnowledgeRepositoryProjectionService', () => {
       ).toBe('Processed'),
     );
 
+    expect(projectionRepository.applyChanges).toHaveBeenCalledWith(
+      connection().id,
+      'after-sha-2',
+      expect.any(Array),
+      [],
+    );
+    expect(publishMutation.mock.calls.some(([event]) => event.mutation === 'deleted')).toBe(false);
     const projectedByPath = new Map(
       [...projectionRepository.rows.values()].map((row) => [row.relativePath, row]),
     );
@@ -920,8 +936,18 @@ describe('KnowledgeRepositoryProjectionService', () => {
         commitSha: 'after-sha',
         requiresFullSnapshot: false,
         changes: [
-          { relativePath: 'notes/alpha.md', blobSha: 'blob-alpha', markdownContent: alpha, status: 'added' as const },
-          { relativePath: 'notes/beta.md', blobSha: 'blob-beta', markdownContent: beta, status: 'added' as const },
+          {
+            relativePath: 'notes/alpha.md',
+            blobSha: 'blob-alpha',
+            markdownContent: alpha,
+            status: 'added' as const,
+          },
+          {
+            relativePath: 'notes/beta.md',
+            blobSha: 'blob-beta',
+            markdownContent: beta,
+            status: 'added' as const,
+          },
         ],
       })
       .mockResolvedValueOnce({
@@ -976,9 +1002,8 @@ describe('KnowledgeRepositoryProjectionService', () => {
     });
     await vi.waitFor(() =>
       expect(
-        [...deliveryRepository.rows.values()].find(
-          (row) => row.deliveryId === 'delivery-swap-old',
-        )?.status,
+        [...deliveryRepository.rows.values()].find((row) => row.deliveryId === 'delivery-swap-old')
+          ?.status,
       ).toBe('Processed'),
     );
 
@@ -989,9 +1014,8 @@ describe('KnowledgeRepositoryProjectionService', () => {
     });
     await vi.waitFor(() =>
       expect(
-        [...deliveryRepository.rows.values()].find(
-          (row) => row.deliveryId === 'delivery-swap-new',
-        )?.status,
+        [...deliveryRepository.rows.values()].find((row) => row.deliveryId === 'delivery-swap-new')
+          ?.status,
       ).toBe('Processed'),
     );
 
@@ -2196,6 +2220,13 @@ describe('KnowledgeRepositoryProjectionService', () => {
           requiresFullSnapshot: false,
           changes: [],
           attachmentChanges: [
+            {
+              relativePath: 'assets/diagram.png',
+              blobSha: null,
+              byteSize: null,
+              mediaType: 'image/png',
+              status: 'removed' as const,
+            },
             {
               relativePath: 'assets/diagram.png',
               previousPath: 'assets/old-diagram.png',
