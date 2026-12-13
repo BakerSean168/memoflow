@@ -21,6 +21,7 @@ export interface DesktopInstallationEvidence {
   readonly isMacAppStore?: boolean;
   readonly isWindowsStore?: boolean;
   readonly portableExecutable?: boolean;
+  readonly windowsNsisInstalled?: boolean;
   readonly appImage?: boolean;
   readonly linuxPackageManager?: DesktopLinuxPackageManager;
   readonly macosTrust?: DesktopMacosTrust;
@@ -35,6 +36,7 @@ export interface DesktopInstallationDetection {
     | 'system-store'
     | 'portable'
     | 'direct-nsis'
+    | 'windows-archive'
     | 'direct-signed-macos'
     | 'direct-appimage'
     | 'package-manager'
@@ -84,7 +86,11 @@ export function detectDesktopInstallationOwner(
   }
 
   if (evidence.platform === 'win32') {
-    return detection('memoflow-direct', 'direct-nsis');
+    if (evidence.windowsNsisInstalled) {
+      return detection('memoflow-direct', 'direct-nsis');
+    }
+    // ZIP/unknown provenance: check-only, never self-install (finding 06).
+    return detection('portable', 'windows-archive');
   }
 
   if (evidence.platform === 'darwin') {
