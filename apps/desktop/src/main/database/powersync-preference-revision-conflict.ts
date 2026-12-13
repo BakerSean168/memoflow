@@ -50,10 +50,7 @@ function integer(value: unknown, minimum: number): number | null {
   return Number.isSafeInteger(value) && (value as number) >= minimum ? (value as number) : null;
 }
 
-function payload(
-  namespace: PreferenceNamespace,
-  value: unknown,
-): Record<string, unknown> | null {
+function payload(namespace: PreferenceNamespace, value: unknown): Record<string, unknown> | null {
   try {
     const decoded = typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
     return parsePreferenceNamespacePayload(namespace, decoded) as Record<string, unknown>;
@@ -120,9 +117,7 @@ function findHeadOperation(
           op.data.namespace !== conflict.namespace
         )
           return false;
-        return (
-          op.data.identity_id === undefined || op.data.identity_id === conflict.identityId
-        );
+        return op.data.identity_id === undefined || op.data.identity_id === conflict.identityId;
       }) ?? null
     );
   }
@@ -138,8 +133,7 @@ function findHeadOperation(
       if (op.data.revision !== conflict.expectedRevision + 1) return false;
       if (op.data.identity_id !== undefined && op.data.identity_id !== conflict.identityId)
         return false;
-      if (op.data.namespace !== undefined && op.data.namespace !== conflict.namespace)
-        return false;
+      if (op.data.namespace !== undefined && op.data.namespace !== conflict.namespace) return false;
       return true;
     }) ?? null
   );
@@ -231,10 +225,7 @@ export async function resolvePreferenceRevisionConflict(
       const nextPayload = payload(conflict.namespace, data.payload);
       if (!nextPayload) return null;
       if (entry.op === 'PUT') {
-        if (
-          data.identity_id !== conflict.identityId ||
-          data.namespace !== conflict.namespace
-        )
+        if (data.identity_id !== conflict.identityId || data.namespace !== conflict.namespace)
           return null;
         previousPayload = nextPayload;
         previousRevision = revision;
