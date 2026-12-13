@@ -207,8 +207,36 @@ export function createRRuleRecurrenceEngine(): RecurrenceEnginePort {
         throw new TypeError(`Invalid recurrence boundary: ${String(after)}`);
       }
       const rule = new RRule(toOptions(schedule));
-      const next = rule.after(instantToFloatingDate(after, schedule.timeZone), inclusive);
-      return next == null ? null : floatingDateToInstant(next, schedule.timeZone);
+      const satisfies = (value: Instant): boolean => (inclusive ? value >= after : value > after);
+      const floatingAfter = instantToFloatingDate(after, schedule.timeZone);
+      // Gap/overlap resolution can move an occurrence by up to the transition
+      // jump relative to its floating wall time, so the next absolute occurrence
+      // may have a floating wall time before `after` (a gap shifted forward past
+      // the boundary) or after it (an overlap resolved to the earlier instant).
+      // Enumerate the floating window around the boundary, then apply the
+      // absolute ordering contract instead of trusting floating order.
+      const near = rule.between(
+        new Date(floatingAfter.getTime() - DST_BOUNDARY_CANDIDATE_PAD_MS),
+        new Date(floatingAfter.getTime() + DST_BOUNDARY_CANDIDATE_PAD_MS),
+        true,
+      );
+      const resolvedNear = near
+        .map((date) => floatingDateToInstant(date, schedule.timeZone))
+        .sort((left, right) => left - right);
+      const hit = resolvedNear.find(satisfies);
+      if (hit != null) return hit;
+
+      // No occurrence resolves into the padded window; continue in floating
+      // space strictly after it, re-checking the absolute bound per candidate.
+      let cursor = new Date(floatingAfter.getTime() + DST_BOUNDARY_CANDIDATE_PAD_MS);
+      let occurrence = rule.after(cursor, false);
+      while (occurrence != null) {
+        const candidate = floatingDateToInstant(occurrence, schedule.timeZone);
+        if (satisfies(candidate)) return candidate;
+        cursor = occurrence;
+        occurrence = rule.after(cursor, false);
+      }
+      return null;
     },
   };
 }
