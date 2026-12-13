@@ -3,6 +3,7 @@ import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { ExternalAgentChannels } from '@memoflow/desktop-contracts';
 import {
   CreateScopedPatSchema,
+  ExternalAgentCapabilitiesSchema,
   ExternalAgentConsentSchema,
   ExternalAgentFailureSchema,
   OAuthConnectionSchema,
@@ -86,7 +87,7 @@ function createExternalAgentClient(context: ExternalAgentRequestContext): Extern
     );
   return {
     capabilities: () =>
-      request(`${CONNECTIONS_ROOT}/capabilities`, z.object({ oauth: z.boolean() })),
+      request(`${CONNECTIONS_ROOT}/capabilities`, ExternalAgentCapabilitiesSchema),
     consentRequest: (oauthQuery) =>
       request('/api/auth/external-agent/consent-request', ExternalAgentConsentSchema, 'POST', {
         oauth_query: oauthQuery,
