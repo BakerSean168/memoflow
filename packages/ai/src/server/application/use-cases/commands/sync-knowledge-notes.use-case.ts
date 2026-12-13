@@ -102,7 +102,6 @@ export class SyncKnowledgeNotesUseCase {
       try {
         const indexed = await this.knowledgeIngestionPort.indexNote({
           note: resource,
-          providerConfig: options?.providerConfig,
         });
         await this.knowledgeIndexRepository.upsert(indexed);
         indexedNotes.push(indexed);

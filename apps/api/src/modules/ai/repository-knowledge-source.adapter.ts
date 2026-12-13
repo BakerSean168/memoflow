@@ -66,6 +66,22 @@ export class RepositoryKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       .map(({ resource }) => resource);
   }
 
+  async listIndexableDocumentRefs(identityId: string) {
+    const entries = await this.db.knowledgeNoteProjection.findMany({
+      where: {
+        deletedAt: null,
+        knowledgeDocumentId: { not: null },
+        binding: { identityId, disconnectedAt: null },
+      },
+      select: { knowledgeDocumentId: true, binding: { select: { knowledgeSpaceId: true } } },
+    });
+    return entries.flatMap(({ knowledgeDocumentId, binding }) =>
+      knowledgeDocumentId
+        ? [{ knowledgeDocumentId, knowledgeSpaceId: binding.knowledgeSpaceId }]
+        : [],
+    );
+  }
+
   async listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]> {
     return this.loadNotes(identityId, limit);
   }

@@ -286,7 +286,7 @@ describe('Desktop composeAI BYOA-only ownership', () => {
         modelId: 'fixture',
       } as never);
       const store = (runtime as any).options.store;
-      vi.spyOn(store, 'getConnection').mockResolvedValue({ driver: 'codex' });
+      vi.spyOn(store, 'getConnection').mockResolvedValue({ driver: 'codex', enabled: true });
       const close = vi.fn(async () => {});
       const run = vi.fn(async function* (request: any) {
         expect(request.sessionId).toBeUndefined();
@@ -341,7 +341,11 @@ describe('Desktop composeAI BYOA-only ownership', () => {
           await rejection;
         }
         expect(close).toHaveBeenCalledTimes(1);
-        const execute = (owner: string, prompt: string) => runtime.executeReadOnly(owner, prompt);
+        const execute = (
+          owner: string,
+          prompt: string,
+          selection?: { connectionId: string; modelId: string },
+        ) => runtime.executeReadOnly(owner, prompt, selection);
         // Exercise the public capability through composeAI's real module factory.
         vi.mocked(createAIPowerSyncRepositories).mockReturnValueOnce({
           ...repositorySet,
@@ -383,39 +387,50 @@ describe('Desktop composeAI BYOA-only ownership', () => {
           analyticsReadPort: { buildContext: async () => ({}) } as never,
         });
         const analyticsInput = vi.mocked(createAIModule).mock.calls.at(-1)![0];
+        vi.spyOn(analyticsInput.localAgentRuntime!, 'getDefaultChoice').mockResolvedValue({
+          runtimeKind: 'local_agent',
+          connectionId: 'offline',
+          modelId: 'fixture',
+        });
         vi.spyOn(analyticsInput.localAgentRuntime!, 'executeReadOnly').mockImplementation(execute);
         const analyticsModule = vi.mocked(createAIModule).mock.results.at(-1)!.value;
         const legacyComplete = vi.spyOn(OpenAICompatibleGateway.prototype, 'complete');
         const cx = { identityId: 'owner' } as never;
         for (const operation of [
-          () =>
-            analyticsModule.knowledge.queryKnowledge({ query: 'Question' }, cx).then((value) => {
-              expect(value.ok).toBe(true);
-              return value.ok ? value.data.answer : '';
-            }),
-          () =>
-            analyticsModule.knowledge
-              .expandKnowledge({ instruction: 'Expand' }, cx)
-              .then((value) => {
-                expect(value.ok).toBe(true);
-                return value.ok ? value.data.expandedContent : '';
-              }),
-          () =>
-            analyticsModule.evaluationOperations
-              .queryAnalytics({ query: 'Question' }, { identityId: 'owner' } as never)
-              .then((value) => {
-                expect(value.ok).toBe(true);
-                return value.ok ? value.data.answer : '';
-              }),
+          () => analyticsModule.knowledge.queryKnowledge({ query: 'Question' }, cx),
+          () => analyticsModule.knowledge.expandKnowledge({ instruction: 'Expand' }, cx),
         ]) {
           const pending = operation();
           if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
-          expect(await pending).toBe(
-            outcome === 'success'
-              ? 'Offline title'
-              : 'Unable to synthesize an answer. Please retry.',
-          );
+          const result = await pending;
+          if (outcome === 'success') {
+            expect(result).toMatchObject({ ok: true, data: { providerId: 'offline' } });
+            if (result.ok)
+              expect(
+                'answer' in result.data ? result.data.answer : result.data.expandedContent,
+              ).toBe('Offline title');
+          } else {
+            expect(result).toMatchObject({
+              ok: false,
+              error: { code: outcome === 'timeout' ? 'TIMEOUT' : 'INTERNAL_ERROR' },
+            });
+          }
         }
+        const pending = analyticsModule.evaluationOperations.queryAnalytics(
+          { query: 'Question' },
+          cx,
+        );
+        if (outcome === 'timeout') await vi.advanceTimersByTimeAsync(30_000);
+        const analyzed = await pending;
+        expect(analyzed).toMatchObject({
+          ok: true,
+          data: {
+            answer:
+              outcome === 'success'
+                ? 'Offline title'
+                : 'Unable to synthesize an answer. Please retry.',
+          },
+        });
         expect(legacyComplete).not.toHaveBeenCalled();
         close.mockClear();
 

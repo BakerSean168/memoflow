@@ -1,6 +1,9 @@
 import { AIExecutionError } from '../../../../../shared/ai-execution-error';
 import { AgentRegistryError } from '../../../agent-instance/agent-instance.repository';
-import { assertKnowledgeAgentSelection } from '../ai-provider-resolution';
+import {
+  assertKnowledgeAgentSelection,
+  resolveKnowledgeExecution,
+} from '../ai-provider-resolution';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type ExpandKnowledgeReq,
@@ -126,6 +129,10 @@ class StubKnowledgeSourcePort implements IKnowledgeSourcePort {
     },
   ]);
 
+  public readonly listIndexableDocumentRefs = vi.fn(async () => [
+    { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOC_ID },
+    { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: 'live-beyond-limit' },
+  ]);
   public readonly listIndexableNotes = vi.fn<
     (identityId: string, limit: number) => Promise<KnowledgeSourceNote[]>
   >(async (identityId, limit) => this.listRelevantNotes(identityId, '', limit));
@@ -216,6 +223,9 @@ class StubKnowledgeIndexRepository implements IKnowledgeIndexRepository {
     vectorRecallReason: 'Vector availability has not been probed in this test stub.',
   }));
 
+  public readonly listDocumentRefs = vi.fn<
+    () => Promise<Array<{ knowledgeSpaceId: string; knowledgeDocumentId: string }>>
+  >(async () => []);
   public readonly findByDocumentRefs = vi.fn<
     (
       identityId: string,
@@ -452,22 +462,17 @@ describe('AIKnowledgeQueryService', () => {
       32,
     );
     expect(ingestionPort.indexNote).toHaveBeenCalledTimes(1);
-    expect(ingestionPort.indexNote).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerConfig: expect.objectContaining({
-          model: 'gpt-4o-mini',
-        }),
-      }),
-    );
+    expect(ingestionPort.indexNote.mock.calls[0]?.[0]).not.toHaveProperty('providerConfig');
     expect(knowledgeIndexRepository.upsert).toHaveBeenCalledTimes(1);
     expect(queryPort.query).toHaveBeenCalledTimes(1);
     expect(executionRecordPort.record).toHaveBeenCalledTimes(2);
     expect(queryPort.query).toHaveBeenCalledWith(
       expect.objectContaining({
         requestId: expect.any(String),
-        providerConfig: expect.objectContaining({
-          model: 'gpt-4o-mini',
-        }),
+        execution: {
+          kind: 'provider',
+          providerConfig: expect.objectContaining({ model: 'gpt-4o-mini' }),
+        },
       }),
     );
     for (const [call] of executionRecordPort.record.mock.calls) {
@@ -687,18 +692,13 @@ describe('AIKnowledgeQueryService', () => {
         requestId: expect.any(String),
         instruction: 'Expand this note with citation guidance.',
         currentContent: '# Repository Grounding',
-        providerConfig: expect.objectContaining({
-          model: 'gpt-4o-mini',
-        }),
+        execution: {
+          kind: 'provider',
+          providerConfig: expect.objectContaining({ model: 'gpt-4o-mini' }),
+        },
       }),
     );
-    expect(ingestionPort.indexNote).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerConfig: expect.objectContaining({
-          model: 'gpt-4o-mini',
-        }),
-      }),
-    );
+    expect(ingestionPort.indexNote.mock.calls[0]?.[0]).not.toHaveProperty('providerConfig');
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('expected ok');
     expect(result.data.expandedContent).toContain('Grounded answers');
@@ -707,7 +707,7 @@ describe('AIKnowledgeQueryService', () => {
     expect(result.data.matchedResourceCount).toBe(1);
   });
 
-  it('reindexes knowledge with the active provider config so batch rebuilds can use provider embeddings', async () => {
+  it('rebuilds a bounded index without a provider and retires only confirmed missing references', async () => {
     const sourcePort = new StubKnowledgeSourcePort();
     const knowledgeIndexRepository = new StubKnowledgeIndexRepository();
     const ingestionPort = new StubKnowledgeIngestionPort();
@@ -719,18 +719,6 @@ describe('AIKnowledgeQueryService', () => {
       executionRecordPort,
     );
     const service = new ReindexKnowledgeUseCase(
-      new StubProviderConfigRepository([
-        {
-          id: 'provider-1',
-          identityId: 'identity-1',
-          providerDefinitionId: 'openai',
-          baseUrl: 'https://api.openai.com/v1',
-          defaultModel: 'gpt-4o-mini',
-          isActive: true,
-          isDefault: true,
-          name: 'Main provider',
-        },
-      ]) as unknown as IAIProviderConfigRepository,
       reindexAll,
       new SyncNoteByIdUseCase(
         sourcePort,
@@ -738,30 +726,25 @@ describe('AIKnowledgeQueryService', () => {
         ingestionPort,
         executionRecordPort,
       ),
-      secretVault,
     );
 
-    await service.execute(
-      {
-        force: true,
-        limit: 20,
-      },
-      {
-        requestId: 'req-knowledge-1',
-        traceId: 'req-knowledge-1',
-        startedAt: 1_700_000_000_000,
-        source: 'system',
-        identityId: 'identity-1',
-      },
+    const removed = { knowledgeSpaceId: 'old-space', knowledgeDocumentId: DOC_ID };
+    knowledgeIndexRepository.listDocumentRefs.mockResolvedValue([
+      removed,
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOC_ID },
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: 'live-beyond-limit' },
+    ]);
+    const result = await service.execute({ force: true, limit: 1 }, {
+      identityId: 'identity-1',
+    } as never);
+    expect(result.ok).toBe(true);
+    expect(knowledgeIndexRepository.removeByDocumentRef).toHaveBeenCalledExactlyOnceWith(
+      'identity-1',
+      removed,
     );
-
-    expect(ingestionPort.indexNote).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerConfig: expect.objectContaining({
-          model: 'gpt-4o-mini',
-        }),
-      }),
-    );
+    expect(sourcePort.listIndexableDocumentRefs).toHaveBeenCalledWith('identity-1');
+    expect(sourcePort.getNoteById).not.toHaveBeenCalled();
+    expect(ingestionPort.indexNote.mock.calls[0]?.[0]).not.toHaveProperty('providerConfig');
   });
 
   it('reindexes only the requested saved note and returns its authoritative index result', async () => {
@@ -781,23 +764,7 @@ describe('AIKnowledgeQueryService', () => {
       ingestionPort,
       executionRecordPort,
     );
-    const service = new ReindexKnowledgeUseCase(
-      new StubProviderConfigRepository([
-        {
-          id: 'provider-1',
-          identityId: 'identity-1',
-          providerDefinitionId: 'openai',
-          baseUrl: 'https://api.openai.com/v1',
-          defaultModel: 'gpt-4o-mini',
-          isActive: true,
-          isDefault: true,
-          name: 'Main provider',
-        },
-      ]) as unknown as IAIProviderConfigRepository,
-      reindexAll,
-      syncById,
-      secretVault,
-    );
+    const service = new ReindexKnowledgeUseCase(reindexAll, syncById);
 
     const result = await service.execute(
       { knowledgeDocumentIds: [DOC_ID], force: false },
@@ -825,7 +792,6 @@ describe('AIKnowledgeQueryService', () => {
     const ingestionPort = new StubKnowledgeIngestionPort();
     const executionRecordPort = new StubExecutionLogPort();
     const service = new ReindexKnowledgeUseCase(
-      new StubProviderConfigRepository([]) as unknown as IAIProviderConfigRepository,
       new ReindexAllKnowledgeUseCase(
         sourcePort,
         knowledgeIndexRepository,
@@ -852,9 +818,7 @@ describe('AIKnowledgeQueryService', () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(ingestionPort.indexNote).toHaveBeenCalledWith(
-      expect.objectContaining({ providerConfig: undefined }),
-    );
+    expect(ingestionPort.indexNote.mock.calls[0]?.[0]).not.toHaveProperty('providerConfig');
   });
 });
 
@@ -999,6 +963,11 @@ describe('Knowledge Agent selection authority', () => {
       throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
     });
     const service = new QueryKnowledgeUseCase(providers, sync, queryPort, undefined, vault, {
+      list: vi.fn().mockResolvedValue({
+        instances: [
+          { instanceId: 'mastra-work', driver: 'codex', enabled: true, legacyConnectionId: 'p' },
+        ],
+      }),
       assertModelBinding,
       assertTurnSelection,
     });
@@ -1064,7 +1033,18 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
       new StubKnowledgeIngestionPort(),
     );
     const assertModelBinding = vi.fn(async () => {});
+    const resolve = vi.spyOn(vault, 'resolve');
     const service = new Service(providers, sync, queryPort, undefined, vault, {
+      list: vi.fn().mockResolvedValue({
+        instances: [
+          {
+            instanceId: 'agent-1',
+            driver: 'codex',
+            enabled: true,
+            legacyConnectionId: 'provider-1',
+          },
+        ],
+      }),
       assertModelBinding,
       assertTurnSelection: vi.fn(),
     });
@@ -1079,6 +1059,10 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
       { identityId: 'identity-1' },
     );
     expect(result.ok).toBe(true);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(
+      (queryPort.query.mock.calls[0] ?? queryPort.expand.mock.calls[0])?.[0].execution,
+    ).toEqual({ kind: 'local_agent', connectionId: 'provider-1', modelId: 'gpt-4o-mini' });
     expect(assertModelBinding).toHaveBeenCalledWith(
       'identity-1',
       'agent-1',
@@ -1088,8 +1072,86 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
   },
 );
 
+it.each([
+  ['codex', 'wrong-connection', 'AI_CONFIGURATION_REQUIRED'],
+  ['claude', 'chosen-connection', 'AI_CAPABILITY_UNSUPPORTED'],
+])(
+  'never substitutes a BYOK provider for an unavailable native selection: %s',
+  async (driver, providerId, code) => {
+    const vault = createAIProviderSecretVaultStub();
+    const resolve = vi.spyOn(vault, 'resolve');
+    const registry = {
+      list: vi.fn().mockResolvedValue({
+        instances: [
+          {
+            instanceId: 'chosen',
+            enabled: true,
+            driver,
+            legacyConnectionId: 'chosen-connection',
+          },
+        ],
+      }),
+      assertTurnSelection: vi.fn(),
+      assertModelBinding: vi.fn(),
+    };
+    const providers = new StubProviderConfigRepository([]);
+    const query = new QueryKnowledgeUseCase(
+      providers as never,
+      {} as never,
+      new StubKnowledgeQueryPort(),
+      undefined,
+      vault,
+      registry,
+    );
+    const result = await query.execute(
+      {
+        query: 'Which notes?',
+        agentInstanceId: 'chosen',
+        modelId: 'model',
+        providerId,
+        conversationId: 'chat',
+      },
+      { identityId: 'owner' } as never,
+    );
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(registry.assertTurnSelection).not.toHaveBeenCalled();
+  },
+);
+
+it('resolves the selected provider and model without consulting an unrelated local default', async () => {
+  const providers = new StubProviderConfigRepository([
+    {
+      id: 'selected-provider',
+      identityId: 'identity-1',
+      providerDefinitionId: 'openai',
+      baseUrl: 'https://example.test/v1',
+      isActive: true,
+      name: 'Chosen provider',
+      defaultModel: 'not-selected',
+    },
+  ]);
+  const choice = vi.fn();
+  const target = await resolveKnowledgeExecution(
+    'identity-1',
+    { providerId: 'selected-provider', modelId: 'chosen-model' },
+    providers as never,
+    createAIProviderSecretVaultStub(),
+    undefined,
+    choice,
+  );
+  expect(target).toMatchObject({
+    providerId: 'selected-provider',
+    execution: {
+      kind: 'provider',
+      providerConfig: { model: 'chosen-model', baseUrl: 'https://example.test/v1' },
+    },
+  });
+  expect(choice).not.toHaveBeenCalled();
+});
+
 describe('External Agent query sidepaths', () => {
-  it.each(['success', 'failure', 'unconfigured'])(
+  it.each(['success', 'failure', 'empty', 'unconfigured'])(
     'routes knowledge query/expand and analytics through offline executor: %s',
     async (outcome) => {
       const { OpenAICompatibleKnowledgeQueryAdapter } =
@@ -1104,7 +1166,7 @@ describe('External Agent query sidepaths', () => {
       });
       const execute = vi.fn(async () => {
         if (outcome === 'failure') throw new Error('offline executor failed');
-        return 'External answer';
+        return outcome === 'empty' ? '   ' : 'External answer';
       });
       const knowledge = new OpenAICompatibleKnowledgeQueryAdapter(
         gateway,
@@ -1116,20 +1178,102 @@ describe('External Agent query sidepaths', () => {
       );
       const base = {
         identityId: 'owner',
-        providerConfig: {} as never,
+        execution: {
+          kind: 'local_agent' as const,
+          connectionId: 'selected-agent',
+          modelId: 'chosen-model',
+        },
         indexedNotes: [],
         question: 'Question',
       };
-      const query = await knowledge.query(base);
-      const expanded = await knowledge.expand({ ...base, instruction: 'Expand' });
-      const analyzed = await analytics.query({ ...base, context: {} as never });
+      if (outcome === 'success') {
+        expect((await knowledge.query(base)).answer).toBe('External answer');
+        expect((await knowledge.expand({ ...base, instruction: 'Expand' })).expandedContent).toBe(
+          'External answer',
+        );
+        expect(execute).toHaveBeenCalledWith('owner', expect.any(String), base.execution);
+      } else {
+        await expect(knowledge.query(base)).rejects.toThrow();
+        await expect(knowledge.expand({ ...base, instruction: 'Expand' })).rejects.toThrow();
+      }
+      const analyzed = await analytics.query({
+        ...base,
+        providerConfig: {} as never,
+        context: {} as never,
+      });
       const expected =
         outcome === 'success' ? 'External answer' : 'Unable to synthesize an answer. Please retry.';
-      expect(query.answer).toBe(expected);
-      expect(expanded.expandedContent).toBe(expected);
       expect(analyzed.answer).toBe(expected);
       expect(execute).toHaveBeenCalledTimes(outcome === 'unconfigured' ? 0 : 3);
       expect(gateway.complete).not.toHaveBeenCalled();
     },
   );
 });
+
+it.each(['unmanaged', 'failed', 'empty', 'empty-output', 'timeout'] as const)(
+  'distinguishes retrieval and execution outcomes: %s',
+  async (outcome) => {
+    const source = new StubKnowledgeSourcePort();
+    const note = (await source.listRelevantNotes('identity-1', 'test', 1))[0]!;
+    source.listRelevantNotes.mockResolvedValue(
+      outcome === 'empty'
+        ? []
+        : [outcome === 'unmanaged' ? { ...note, knowledgeDocumentId: null } : note],
+    );
+    source.listIndexableNotes.mockResolvedValue([]);
+    const index = new StubKnowledgeIndexRepository();
+    const ingestion = new StubKnowledgeIngestionPort();
+    const stale = await ingestion.indexNote({ note });
+    index.findRelevantNotes.mockResolvedValue([stale]);
+    source.getNoteById.mockResolvedValue(null);
+    if (outcome === 'failed') ingestion.indexNote.mockRejectedValue(new Error('index unavailable'));
+    const sync = new SyncRelevantKnowledgeUseCase(source, index, ingestion);
+    const logs = new StubExecutionLogPort();
+    const port = new StubKnowledgeQueryPort();
+    if (outcome === 'timeout')
+      port.query.mockRejectedValue(new AIExecutionError('timeout', 'private diagnostics'));
+    if (outcome === 'empty-output')
+      port.query.mockResolvedValue({
+        answer: '   ',
+        citations: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      });
+    const useCase = new QueryKnowledgeUseCase(
+      new StubProviderConfigRepository([]) as never,
+      sync,
+      port,
+      logs,
+      undefined,
+      undefined,
+      async () => ({ runtimeKind: 'local_agent', connectionId: 'native', modelId: 'selected' }),
+    );
+    const result = await useCase.execute({ query: 'test' }, { identityId: 'identity-1' } as never);
+    expect(index.removeByDocumentRef).toHaveBeenCalledExactlyOnceWith('identity-1', {
+      knowledgeSpaceId: SPACE_ID,
+      knowledgeDocumentId: DOC_ID,
+    });
+    if (outcome === 'empty') {
+      expect(result).toMatchObject({ ok: true, data: { matchedResourceCount: 0, citations: [] } });
+      expect(port.query).not.toHaveBeenCalled();
+    } else {
+      const codes = {
+        unmanaged: 'KNOWLEDGE_IDENTITY_REQUIRED',
+        failed: 'KNOWLEDGE_INDEX_FAILED',
+        'empty-output': 'VALIDATION_ERROR',
+        timeout: 'TIMEOUT',
+      };
+      expect(result).toMatchObject({ ok: false, error: { code: codes[outcome] } });
+      expect(JSON.stringify(result)).not.toContain('private diagnostics');
+      if (outcome === 'failed' || outcome === 'unmanaged')
+        expect(port.query).not.toHaveBeenCalled();
+    }
+    expect(logs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: outcome === 'empty' ? 'succeeded' : 'failed',
+        operation: 'knowledge.query',
+        providerConnectionId: 'native',
+        modelId: 'selected',
+      }),
+    );
+  },
+);

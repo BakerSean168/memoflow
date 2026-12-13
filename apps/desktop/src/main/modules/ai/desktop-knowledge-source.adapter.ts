@@ -31,6 +31,21 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     );
   }
 
+  async listIndexableDocumentRefs(_identityId: string) {
+    const snapshot = await this.localVault.getBinding();
+    if (!snapshot) return [];
+    if (snapshot.health.state !== 'Available')
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
+    const scan = await this.localVault.scanVault({ requireComplete: true });
+    if (scan.binding.id !== snapshot.binding.id)
+      throw new LocalVaultRuntimeError('CONFLICT', 'The Vault changed during index reconciliation');
+    return scan.notes.flatMap(({ knowledgeDocumentId }) =>
+      knowledgeDocumentId
+        ? [{ knowledgeDocumentId, knowledgeSpaceId: scan.binding.knowledgeSpaceId }]
+        : [],
+    );
+  }
+
   async listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]> {
     const snapshot = await this.localVault.getBinding();
     if (!snapshot || snapshot.health.state !== 'Available') return [];
@@ -73,6 +88,9 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     knowledgeSpaceId?: string,
   ): Promise<KnowledgeSourceNote | null> {
     const snapshot = await this.localVault.getBinding();
+    // A temporarily offline Vault cannot authoritatively confirm a deletion.
+    if (snapshot && snapshot.health.state !== 'Available' && knowledgeSpaceId)
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
     if (!snapshot || snapshot.health.state !== 'Available') return null;
     if (knowledgeSpaceId && snapshot.binding.knowledgeSpaceId !== knowledgeSpaceId) return null;
     const id = KnowledgeDocumentIdSchema.safeParse(knowledgeDocumentId);

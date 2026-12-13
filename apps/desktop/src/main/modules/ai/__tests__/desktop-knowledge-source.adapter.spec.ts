@@ -77,6 +77,17 @@ function createLocalVaultPort(active = true): LocalVaultElectronPort {
 }
 
 describe('DesktopKnowledgeSourceAdapter', () => {
+  it('requires a complete manifest and never converts scan errors into an empty index', async () => {
+    const vault = createLocalVaultPort();
+    const source = new DesktopKnowledgeSourceAdapter(vault);
+    expect(await source.listIndexableDocumentRefs('identity-1')).toEqual([
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOCUMENT_ID },
+    ]);
+    expect(vault.scanVault).toHaveBeenCalledWith({ requireComplete: true });
+    vi.mocked(vault.scanVault).mockRejectedValueOnce(new Error('scan incomplete'));
+    await expect(source.listIndexableDocumentRefs('identity-1')).rejects.toThrow('scan incomplete');
+    expect(vault.readNote).not.toHaveBeenCalled();
+  });
   it('hydrates relevant resources exclusively from the selected local Vault', async () => {
     const localVault = createLocalVaultPort();
     const adapter = new DesktopKnowledgeSourceAdapter(localVault);

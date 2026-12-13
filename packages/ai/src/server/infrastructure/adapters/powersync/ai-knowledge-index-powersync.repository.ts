@@ -98,6 +98,22 @@ function localIndexId(
 export class AIKnowledgeIndexPowerSyncRepository implements IKnowledgeIndexRepository {
   constructor(private readonly db: IElectronDatabase) {}
 
+  async listDocumentRefs(identityId: string): Promise<KnowledgeDocumentIndexRef[]> {
+    return this.db.getAll<KnowledgeDocumentIndexRef>(
+      'SELECT knowledge_space_id AS knowledgeSpaceId, knowledge_document_id AS knowledgeDocumentId FROM ' +
+        LOCAL_INDEX_TABLE +
+        ' WHERE identity_id = ?',
+      [identityId],
+    );
+  }
+
+  async removeByBinding(identityId: string, bindingId: string): Promise<void> {
+    await this.db.execute(
+      'DELETE FROM ' + LOCAL_INDEX_TABLE + ' WHERE identity_id = ? AND repository_id = ?',
+      [identityId, bindingId],
+    );
+  }
+
   async getDiagnostics(): Promise<KnowledgeIndexDiagnostics> {
     return {
       persistenceBackend: 'powersync-local-knowledge-index',

@@ -213,6 +213,13 @@ async function registerBusinessModules(
   const ownership = createRuntimeOwnership('desktop-local', undefined, () => new Date());
   logger.info('[runtime-ownership] Desktop host ownership', ownership);
 
+  const profileIdentityId = mainRuntime?.profileRuntimeManager.getCurrentIdentityId();
+  if (!profileIdentityId) {
+    throw new Error(
+      'Reminder local Routine runtime requires an active or prepared profile identity',
+    );
+  }
+
   // Local Vault routes `openInObsidian` through the single registry-owned
   // ExternalEditorPort (CapabilityRegistry gates degradation), not through a
   // second Electron `shell` provider. The port is resolved lazily at use-time:
@@ -243,6 +250,8 @@ async function registerBusinessModules(
     noteCollectionSettingsFilePath: profilePaths.localVaultNoteCollectionSettingsPath,
     localProfileId: profilePaths.profileId,
     platform: localVaultPlatform,
+    beforeReleaseBinding: (bindingId): Promise<void> =>
+      aiComposed.releaseVaultIndex(profileIdentityId, bindingId),
   });
 
   // Step D：宿主 runtime 负责 feature 装配。通知/提醒 composer 先于 schedule
@@ -296,12 +305,6 @@ async function registerBusinessModules(
       { channelType: 'Desktop', status: 'available' },
     ],
   });
-  const profileIdentityId = mainRuntime?.profileRuntimeManager.getCurrentIdentityId();
-  if (!profileIdentityId) {
-    throw new Error(
-      'Reminder local Routine runtime requires an active or prepared profile identity',
-    );
-  }
   const routineComposed = composeRoutine({
     db,
     identityId: profileIdentityId,

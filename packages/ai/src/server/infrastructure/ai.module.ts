@@ -419,6 +419,8 @@ function providerOnboardingFailure<T>(cause: unknown): Result<T> {
     case 'transport':
       return error('SERVICE_UNAVAILABLE', 'AI provider is unavailable');
     case 'permission_denied':
+    case 'knowledge_identity_required':
+    case 'knowledge_index_failed':
     case 'knowledge_context_stale':
     case 'internal':
       return error('INTERNAL_ERROR', 'AI provider onboarding failed');
@@ -555,8 +557,8 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     new OpenAICompatibleKnowledgeQueryAdapter(
       openAICompatibleGateway,
       dependencies.localAgentRuntime
-        ? (identityId, prompt) =>
-            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
+        ? (identityId, prompt, selection) =>
+            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt, selection)
         : undefined,
     );
   const hasKnowledgeIndexStack = Boolean(
@@ -626,6 +628,9 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
+          dependencies.localAgentRuntime
+            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
+            : undefined,
         ),
         expand: new ExpandKnowledgeUseCase(
           providerConfigRepository,
@@ -639,9 +644,11 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
+          dependencies.localAgentRuntime
+            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
+            : undefined,
         ),
         reindex: new ReindexKnowledgeUseCase(
-          providerConfigRepository,
           new ReindexAllKnowledgeUseCase(
             dependencies.knowledgeSourcePort!,
             dependencies.knowledgeIndexRepository!,
@@ -649,7 +656,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
             dependencies.executionRecordPort,
           ),
           knowledgeIndexServices!.syncById,
-          dependencies.providerSecretVault,
         ),
       }
     : {

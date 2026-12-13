@@ -11,9 +11,13 @@ export interface KnowledgeQueryCitation {
   score: number;
 }
 
+export type KnowledgeExecution =
+  | { kind: 'provider'; providerConfig: ChatExecutionProviderConfig }
+  | { kind: 'local_agent'; connectionId: string; modelId: string };
+
 export interface KnowledgeQueryInput {
   identityId: string;
-  providerConfig: ChatExecutionProviderConfig;
+  execution: KnowledgeExecution;
   question: string;
   indexedNotes: KnowledgeIndexedNote[];
   maxCitations?: number;
@@ -28,7 +32,7 @@ export interface KnowledgeQueryResult {
 
 export interface KnowledgeExpansionInput {
   identityId: string;
-  providerConfig: ChatExecutionProviderConfig;
+  execution: KnowledgeExecution;
   instruction: string;
   currentContent?: string;
   indexedNotes: KnowledgeIndexedNote[];

@@ -31,6 +31,7 @@ describe('LocalVaultRuntime', () => {
   let platform: LocalVaultPlatform;
   let runtime: LocalVaultRuntime;
   let bindingFilePath: string;
+  const release = vi.fn(async (_bindingId: string) => {});
 
   beforeEach(async () => {
     root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'memoflow-local-vault-'));
@@ -41,7 +42,9 @@ describe('LocalVaultRuntime', () => {
       selectDirectory: vi.fn(async () => vault),
       openExternal: vi.fn(async () => undefined),
     };
+    release.mockClear();
     runtime = new LocalVaultRuntime({
+      beforeReleaseBinding: release,
       bindingFilePath,
       writeLedgerFilePath: path.join(root, 'profile', 'local-vault-write-ledger.json'),
       localProfileId: PROFILE_ID,
@@ -61,6 +64,19 @@ describe('LocalVaultRuntime', () => {
     expect(snapshot?.binding.detachedAt).toBeNull();
     return snapshot!;
   }
+
+  it('releases the old binding only on Vault replacement or detach, not re-selection', async () => {
+    const first = await selectVault();
+    await selectVault();
+    expect(release).not.toHaveBeenCalled();
+    const other = path.join(root, 'Other');
+    await fs.promises.mkdir(other);
+    vi.mocked(platform.selectDirectory).mockResolvedValueOnce(other);
+    const second = await selectVault();
+    await runtime.detachVault();
+    await runtime.detachVault();
+    expect(release.mock.calls).toEqual([[first.binding.id], [second.binding.id]]);
+  });
 
   async function bindingId() {
     return (await runtime.getBinding())!.binding.id;

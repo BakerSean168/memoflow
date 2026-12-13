@@ -19,6 +19,27 @@ function projectionRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('RepositoryKnowledgeSourceAdapter', () => {
+  it('lists the complete owner-scoped identity manifest without retrieving Markdown', async () => {
+    const row = projectionRow();
+    const findMany = vi.fn().mockResolvedValue([row]);
+    const source = new RepositoryKnowledgeSourceAdapter({
+      knowledgeNoteProjection: { findMany },
+    } as never);
+    expect(await source.listIndexableDocumentRefs('owner')).toEqual([
+      {
+        knowledgeSpaceId: row.binding.knowledgeSpaceId,
+        knowledgeDocumentId: row.knowledgeDocumentId,
+      },
+    ]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        deletedAt: null,
+        knowledgeDocumentId: { not: null },
+        binding: { identityId: 'owner', disconnectedAt: null },
+      },
+      select: { knowledgeDocumentId: true, binding: { select: { knowledgeSpaceId: true } } },
+    });
+  });
   it('loads only identity-owned connected projections and exposes the source digest for indexing', async () => {
     const findMany = vi.fn(async () => [
       projectionRow({
