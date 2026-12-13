@@ -41,17 +41,15 @@ describe('ImportSettings V3', () => {
 
   it('applies canonical V3 using only the host-owned identity', async () => {
     await expect(useCase.execute('destination-user', v3())).resolves.toEqual({
-      schemaVersion: 3,
-      imported: 2,
-      skipped: 0,
-      warnings: [],
+      ok: true,
+      data: { schemaVersion: 3, imported: 2, skipped: 0, warnings: [] },
     });
     expect(portableService.apply).toHaveBeenCalledWith('destination-user', profile);
   });
 
   it.each([1, 2, 4])('rejects non-V3 schemaVersion %s before mutation', async (schemaVersion) => {
-    await expect(useCase.execute('destination-user', v3({ schemaVersion }))).rejects.toThrow(
-      'only V3 is supported',
+    await expect(useCase.execute('destination-user', v3({ schemaVersion }))).resolves.toMatchObject(
+      { ok: false, error: { code: 'VALIDATION_ERROR' } },
     );
     expect(portableService.apply).not.toHaveBeenCalled();
   });
@@ -59,7 +57,7 @@ describe('ImportSettings V3', () => {
   it('explicitly rejects the former V1/V2 settings shape', async () => {
     await expect(
       useCase.execute('destination-user', { version: '2.0.0', settings: { appearance: {} } }),
-    ).rejects.toThrow('Legacy preference import V1/V2 is unsupported under ADR-111');
+    ).resolves.toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
     expect(portableService.apply).not.toHaveBeenCalled();
   });
 
@@ -72,9 +70,10 @@ describe('ImportSettings V3', () => {
       { preferences: { ...profile, presentation: { ...profile.presentation, typo: true } } },
     ],
   ])('rejects %s leakage before mutation', async (_name, overrides) => {
-    await expect(useCase.execute('destination-user', v3(overrides))).rejects.toThrow(
-      'Invalid preference V3 import',
-    );
+    await expect(useCase.execute('destination-user', v3(overrides))).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR' },
+    });
     expect(portableService.apply).not.toHaveBeenCalled();
   });
 });
