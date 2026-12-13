@@ -152,12 +152,13 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
             finishedAt: Date.now(),
           }),
         ).toBe(true);
-        // Cancellation still removes due work; age alone never determines validity.
+        // Terminal history is immutable (audit 09): cancelling the desired
+        // set must not rewrite a succeeded delivery to superseded.
         const cancelled = { owner, desired: [] };
         expect(await port.reconcile(cancelled.owner, cancelled.desired)).toMatchObject({
-          deletedCount: 1,
+          deletedCount: 0,
         });
-        expect(await repository.findById(row!.id)).toMatchObject({ status: 'superseded' });
+        expect(await repository.findById(row!.id)).toMatchObject({ status: 'succeeded' });
       } finally {
         vi.useRealTimers();
       }

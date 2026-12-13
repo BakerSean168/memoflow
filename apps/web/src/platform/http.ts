@@ -14,5 +14,12 @@ export const resultHttpClient = new ResultHttpClient({
     }
     window.location.href = '/auth';
   },
+  expectedIdentityProvider: () => {
+    try {
+      return useAuthenticationStore().getIdentityId;
+    } catch {
+      return null;
+    }
+  },
   enableLogging: import.meta.env.DEV,
 });

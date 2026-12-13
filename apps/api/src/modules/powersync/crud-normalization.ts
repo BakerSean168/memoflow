@@ -37,10 +37,24 @@ function normalizeAccountNickname(value: unknown): string {
   return value;
 }
 
+/**
+ * JSON columns on tables that flow through the generic PowerSync CRUD upload.
+ * Desktop SQLite stores them as TEXT (JSON.stringify in the PowerSync mappers),
+ * so uploads arrive as JSON strings; without decoding, Prisma persists a JSON
+ * string into the Json column and cloud readers (e.g. scheduler handlers
+ * reading `payload`) see double-encoded text instead of the value (audit
+ * zone 3 finding 06). Every Json column that a PowerSync-writable table
+ * exposes must be listed here; keep this in sync with
+ * `packages/database/prisma/schema/*.prisma`. `source_revision` is excluded:
+ * the client stores it as a plain string and the Prisma mapper accepts the
+ * string form.
+ */
 export const JSON_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   accounts: new Set(['profile']),
   user_preference_records: new Set(['payload']),
   goals: new Set(['tags']),
+  scheduled_invocations: new Set(['payload', 'tags']),
+  invocation_attempts: new Set(['result']),
   ai_knowledge_index_entries: new Set(['keywords', 'embedding', 'chunks', 'metadata']),
 };
 

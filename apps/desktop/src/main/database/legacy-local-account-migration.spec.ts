@@ -40,9 +40,14 @@ describe('legacy local Account migration', () => {
     ]);
   });
 
-  it('does not double-migrate once the local table exists', () => {
+  it('still captures rows when a crash left the local table created but unrestored', () => {
     const file = createDatabase(['ps_data__accounts', 'ps_data_local__accounts']);
-    expect(readLegacyLocalAccounts(file)).toEqual([]);
+    expect(readLegacyLocalAccounts(file)).toEqual([
+      {
+        id: 'identity-1',
+        data: JSON.stringify({ status: 'Active', profile: '{"nickname":"Kept"}' }),
+      },
+    ]);
   });
 
   it('restores captured rows into the local-only table', async () => {

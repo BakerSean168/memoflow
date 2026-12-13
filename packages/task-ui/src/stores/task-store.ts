@@ -12,6 +12,8 @@ import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 
 export interface TaskState {
   instances: TaskOccurrenceClientDTO[];
+  /** Membership of each date-range query window, by window key (audit 12). */
+  instanceWindows: Record<string, string[]>;
   currentInstance: TaskOccurrenceClientDTO | null;
   isLoading: boolean;
   error: string | null;
@@ -22,6 +24,7 @@ export interface TaskState {
 export const useTaskStore = defineStore('task', {
   state: (): TaskState => ({
     instances: [],
+    instanceWindows: {},
     currentInstance: null,
     isLoading: false,
     error: null,
@@ -36,6 +39,23 @@ export const useTaskStore = defineStore('task', {
   actions: {
     setInstances(i: TaskOccurrenceClientDTO[]) {
       this.instances = i;
+      this.instanceWindows = {};
+    },
+    /**
+     * Replace one query window's membership with the authoritative result.
+     * Entities absent from the refreshed window are dropped unless another
+     * window still references them, so a completed-elsewhere occurrence
+     * cannot linger as a stale Pending row (audit 12).
+     */
+    replaceInstanceWindow(windowKey: string, incoming: TaskOccurrenceClientDTO[]) {
+      const byId = new Map(this.instances.map((item) => [String(item.id), item]));
+      for (const item of incoming) byId.set(String(item.id), item);
+      this.instanceWindows = {
+        ...this.instanceWindows,
+        [windowKey]: incoming.map((item) => String(item.id)),
+      };
+      const referenced = new Set(Object.values(this.instanceWindows).flat());
+      this.instances = [...byId.values()].filter((item) => referenced.has(String(item.id)));
     },
     addInstance(i: TaskOccurrenceClientDTO) {
       this.instances.push(i);
@@ -47,6 +67,9 @@ export const useTaskStore = defineStore('task', {
     },
     removeInstance(id: string) {
       this.instances = this.instances.filter((i) => i.id !== id);
+      for (const key of Object.keys(this.instanceWindows)) {
+        this.instanceWindows[key] = this.instanceWindows[key]!.filter((itemId) => itemId !== id);
+      }
     },
     setCurrentInstance(i: TaskOccurrenceClientDTO | null) {
       this.currentInstance = i;

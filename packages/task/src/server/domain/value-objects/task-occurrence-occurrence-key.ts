@@ -1,7 +1,8 @@
 import type { Ymd } from '@memoflow/shared-primitives';
 import { createTimeFacade, type TimeContext } from '@memoflow/time';
 
-/** Canonical deterministic occurrence identity: `{planId}:{scheduleDate}`. */
+/** Canonical deterministic occurrence identity: `{planId}:{slotDate}` — the original
+ * recurrence slot. Immutable across reschedules; scheduleDate is the movable fact. */
 export function buildTaskOccurrenceOccurrenceKeyFromDate(
   planId: string,
   scheduleDate: Ymd,

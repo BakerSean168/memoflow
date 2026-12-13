@@ -22,6 +22,8 @@ export default {
     enable: '启用',
     disable: '停用',
     uninstall: '卸载',
+    update: '更新',
+    updating: '更新中…',
     grants: '授权',
     hideGrants: '收起授权',
   },

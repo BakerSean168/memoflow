@@ -25,6 +25,10 @@ class InMemoryAccountRepository implements IAccountRepository {
     return acc ? acc : null;
   }
 
+  async updateAvatarTimestamp(id: string, updatedAt: number): Promise<void> {
+    this.accounts.get(id)?.markAvatarUpdated(updatedAt as never);
+  }
+
   async delete(id: string): Promise<void> {
     this.accounts.delete(id);
   }

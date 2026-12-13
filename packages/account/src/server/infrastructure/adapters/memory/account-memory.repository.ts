@@ -8,6 +8,10 @@ export class MemoryAccountRepository implements IAccountRepository {
     this.accounts.set(String(account.id), account);
   }
 
+  async updateAvatarTimestamp(id: string, updatedAt: number): Promise<void> {
+    this.accounts.get(id)?.markAvatarUpdated(updatedAt as never);
+  }
+
   async findById(id: string): Promise<Account | null> {
     return this.accounts.get(id) ?? null;
   }

@@ -10934,6 +10934,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/setting-ui/src/components/ProviderSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/setting-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/setting-ui/src/components/SettingAdvancedActions.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14467,7 +14475,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 23
+      "fileCount": 24
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -15210,7 +15218,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1257,
+    "unit": 1258,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,

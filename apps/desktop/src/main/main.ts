@@ -201,6 +201,7 @@ async function registerBusinessModules(
   profilePaths: ProfilePathResolver,
   getCloudAccessToken: () => Promise<string | null>,
   closeCurrentCloudConnection: () => Promise<void>,
+  restoreCloudConnection: () => Promise<void>,
 ): Promise<void> {
   const startTime = performance.now();
 
@@ -757,6 +758,7 @@ async function registerBusinessModules(
     },
     business: {
       getHealth: getCurrentSyncHealth,
+      reconnect: restoreCloudConnection,
       // An unreadable upload queue rejects the refresh; the status read fails
       // explicitly instead of reporting an empty queue.
       refresh: async () => {
@@ -1038,6 +1040,7 @@ async function initializeShellRuntime(): Promise<void> {
       isPackaged: app.isPackaged,
       platform: process.platform,
       resourcesPath: process.resourcesPath,
+      execPath: process.execPath,
       isMacAppStore: electronProcess.mas === true,
       isWindowsStore: electronProcess.windowsStore === true,
       env: process.env,
@@ -1134,6 +1137,11 @@ async function initializeShellRuntime(): Promise<void> {
           if (profileRuntimeManager.getActiveProfileId() !== profilePaths.profileId) return;
           await cloudConnectionManager.clearSession(profilePaths.profileId);
         });
+      },
+      async () => {
+        const descriptor = profileRuntimeManager.getActiveProfileDescriptorSync();
+        if (descriptor?.profileId !== profilePaths.profileId) return;
+        await cloudConnectionManager.restore(descriptor);
       },
     );
   });

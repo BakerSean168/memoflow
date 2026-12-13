@@ -168,11 +168,13 @@ export function createScopedPatService(options: Options) {
     },
     async list(identityId: string, context?: RequestContext) {
       if (!(await isActive(identityId, context))) throw new Error('Inactive account');
+      // Live credentials only, uncapped: a truncated list would strand
+      // older still-valid tokens beyond the page with no way to revoke
+      // them (audit 11). Revoked/expired rows stay server-side for audit.
       return db.externalAgentPat.findMany({
-        where: { userId: identityId },
+        where: { userId: identityId, revokedAt: null, expiresAt: { gt: new Date() } },
         select: publicFields,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 100,
       });
     },
     async revoke(identityId: string, id: string, context?: RequestContext) {

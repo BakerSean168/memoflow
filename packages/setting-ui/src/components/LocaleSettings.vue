@@ -172,12 +172,21 @@ const languageOptions = [
 ];
 
 const timezoneOpts = computed<Array<{ label: string; value: RegionalPreferences['timeZone'] }>>(
-  () => [
-    { label: 'UTC', value: TimeZoneIdSchema.parse('UTC') },
-    { label: t('setting.locale.tzBeijing'), value: TimeZoneIdSchema.parse('Asia/Shanghai') },
-    { label: t('setting.locale.tzTokyo'), value: TimeZoneIdSchema.parse('Asia/Tokyo') },
-    { label: t('setting.locale.tzNewYork'), value: TimeZoneIdSchema.parse('America/New_York') },
-  ],
+  () => {
+    const options = [
+      { label: 'UTC', value: TimeZoneIdSchema.parse('UTC') },
+      { label: t('setting.locale.tzBeijing'), value: TimeZoneIdSchema.parse('Asia/Shanghai') },
+      { label: t('setting.locale.tzTokyo'), value: TimeZoneIdSchema.parse('Asia/Tokyo') },
+      { label: t('setting.locale.tzNewYork'), value: TimeZoneIdSchema.parse('America/New_York') },
+    ];
+    // The current (possibly device/imported) zone must always be selectable;
+    // a missing option renders blank and invites an accidental UTC overwrite.
+    const current = props.modelValue.timeZone;
+    if (!options.some((option) => option.value === current)) {
+      options.push({ label: current, value: current });
+    }
+    return options;
+  },
 );
 
 // One stable instant makes the formats comparable; use the same facade as product dates.

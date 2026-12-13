@@ -87,6 +87,22 @@
                 variant="ghost"
                 size="xs"
                 :disabled="isBusy(plugin) || plugin.state === 'enabling'"
+                :aria-busy="updating.has(plugin.id)"
+                :data-testid="`plugin-update-${plugin.id}`"
+                @click="runUpdate(plugin)"
+              >
+                {{
+                  t(
+                    updating.has(plugin.id)
+                      ? 'pluginManagement.actions.updating'
+                      : 'pluginManagement.actions.update',
+                  )
+                }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                :disabled="isBusy(plugin) || plugin.state === 'enabling'"
                 :data-testid="`plugin-uninstall-${plugin.id}`"
                 @click="runAction(plugin, PluginChannels.MANAGEMENT_UNINSTALL, 'uninstall')"
               >
@@ -336,6 +352,7 @@ const loading = ref(true);
 const loadError = ref(false);
 const expanded = ref<string | null>(null);
 const pending = reactive(new Set<string>());
+const updating = reactive(new Set<string>());
 const enabling = reactive(new Set<string>());
 const saving = reactive(new Set<string>());
 const drafts = reactive<Record<string, PluginGrantSet>>({});
@@ -453,6 +470,30 @@ async function runAction(
   } finally {
     pending.delete(plugin.id);
     enabling.delete(plugin.id);
+  }
+}
+
+/** Update checks the installed repository for a newer release in place:
+ * grants and data are preserved, the row stays busy, failures land in the
+ * row error slot with retry, success refreshes the list version. */
+async function runUpdate(plugin: PluginManagementSummary): Promise<void> {
+  if (isBusy(plugin) || pending.has(plugin.id)) return;
+  delete rowErrors[plugin.id];
+  retries[plugin.id] = () => runUpdate(plugin);
+  pending.add(plugin.id);
+  updating.add(plugin.id);
+  try {
+    const parsed = PluginManagementInstallResponseSchema.safeParse(
+      await bridge!.invoke(PluginChannels.MANAGEMENT_UPDATE, { pluginId: plugin.id }),
+    );
+    if (!parsed.success) rowErrors[plugin.id] = t('pluginManagement.errors.INVALID_RESPONSE');
+    else if (!parsed.data.ok) rowErrors[plugin.id] = parsed.data.error.message;
+    else await load();
+  } catch {
+    rowErrors[plugin.id] = t('pluginManagement.errors.INTERNAL');
+  } finally {
+    pending.delete(plugin.id);
+    updating.delete(plugin.id);
   }
 }
 

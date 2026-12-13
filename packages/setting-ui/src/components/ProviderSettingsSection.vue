@@ -13,7 +13,7 @@
  * vault. Settings never receive a plaintext credential, so the list can only show
  * a mask.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Check, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -71,6 +71,7 @@ const models = ref<ModelChoice[]>([]);
 const selectedModelId = ref('');
 const onboardingId = ref<string | null>(null);
 const replacementReady = ref(false);
+const verifiedBaseUrl = ref<string | null>(null);
 
 const editingProvider = computed(
   () => providers.value.find((item) => item.id === editingId.value) ?? null,
@@ -89,12 +90,38 @@ const canVerify = computed(
     formApiKey.value.trim().length > 0 &&
     (!baseUrlEditable.value || isHttpsUrl(formBaseUrl.value)),
 );
+const baseUrlChanged = computed(
+  () =>
+    mode.value === 'edit' &&
+    baseUrlEditable.value &&
+    formBaseUrl.value.trim() !== (editingProvider.value?.baseUrl ?? ''),
+);
+// A changed Base URL (or a freshly entered API key) only takes effect through
+// a probed replacement; saving without one would silently drop the edit.
+const connectionChangeUnprobed = computed(
+  () =>
+    mode.value === 'edit' &&
+    !replacementReady.value &&
+    (baseUrlChanged.value || formApiKey.value.trim().length > 0),
+);
 const canSave = computed(
   () =>
     !saving.value &&
     formName.value.trim().length > 0 &&
-    (mode.value === 'create' ? verified.value : true),
+    (mode.value === 'create' ? verified.value : !connectionChangeUnprobed.value),
 );
+
+// The onboarding handle is bound to the probed endpoint: editing the Base URL
+// afterwards invalidates the verification instead of saving the old endpoint.
+watch(formBaseUrl, (value) => {
+  if (verifiedBaseUrl.value !== null && value.trim() !== verifiedBaseUrl.value) {
+    onboardingId.value = null;
+    replacementReady.value = false;
+    verifiedBaseUrl.value = null;
+    models.value = [];
+    selectedModelId.value = '';
+  }
+});
 
 function isHttpsUrl(value: string): boolean {
   try {
@@ -148,6 +175,7 @@ function resetForm(): void {
   selectedModelId.value = '';
   onboardingId.value = null;
   replacementReady.value = false;
+  verifiedBaseUrl.value = null;
   formError.value = '';
   saving.value = false;
   verifying.value = false;
@@ -180,6 +208,7 @@ function selectCatalog(entry: AIProviderCatalogEntryDTO): void {
   formBaseUrl.value = entry.defaultBaseUrl;
   onboardingId.value = null;
   replacementReady.value = false;
+  verifiedBaseUrl.value = null;
   models.value = [];
   selectedModelId.value = '';
   formError.value = '';
@@ -191,6 +220,7 @@ function chooseModel(modelId: string): void {
 }
 
 function applyProbe(result: ProbeAIProviderConnectionRes): void {
+  verifiedBaseUrl.value = formBaseUrl.value.trim();
   onboardingId.value = result.onboardingId;
   replacementReady.value = true;
   models.value = result.models.map((model) => ({ id: model.id, name: model.name || model.id }));
@@ -262,6 +292,23 @@ async function save(): Promise<void> {
       });
       toast.success(t('setting.ai.providerCreated'));
     } else if (editingId.value) {
+      if (connectionChangeUnprobed.value) {
+        formError.value = t('setting.ai.providerBaseUrlNeedsProbe');
+        return;
+      }
+      // Name/default edits ride along with a connection replacement instead of
+      // being dropped; applying them first keeps the replacement retryable if
+      // it fails afterwards.
+      const patch: UpdateAIProviderConfigReq = {};
+      if (formName.value.trim() !== (editingProvider.value?.name ?? '')) {
+        patch.name = formName.value.trim();
+      }
+      if (formIsDefault.value !== (editingProvider.value?.isDefault ?? false)) {
+        patch.isDefault = formIsDefault.value;
+      }
+      if (Object.keys(patch).length > 0) {
+        await ai.updateProvider(editingId.value, patch);
+      }
       if (replacementReady.value && onboardingId.value) {
         if (!selectedModelId.value) {
           formError.value = t('setting.ai.modelTitle');
@@ -272,18 +319,8 @@ async function save(): Promise<void> {
           defaultModelId: selectedModelId.value,
         });
         toast.success(t('setting.ai.providerConnectionReplaced'));
-      } else {
-        const patch: UpdateAIProviderConfigReq = {};
-        if (formName.value.trim() !== (editingProvider.value?.name ?? '')) {
-          patch.name = formName.value.trim();
-        }
-        if (formIsDefault.value !== (editingProvider.value?.isDefault ?? false)) {
-          patch.isDefault = formIsDefault.value;
-        }
-        if (Object.keys(patch).length > 0) {
-          await ai.updateProvider(editingId.value, patch);
-          toast.success(t('setting.ai.providerUpdated'));
-        }
+      } else if (Object.keys(patch).length > 0) {
+        toast.success(t('setting.ai.providerUpdated'));
       }
     }
     formApiKey.value = '';
@@ -565,6 +602,13 @@ onMounted(() => {
             />
             <p class="text-[11px] text-muted-foreground">
               {{ t('setting.agentInstances.endpointHint') }}
+            </p>
+            <p
+              v-if="connectionChangeUnprobed"
+              class="text-[11px] text-destructive"
+              data-testid="ai-provider-config-base-url-needs-probe"
+            >
+              {{ t('setting.ai.providerBaseUrlNeedsProbe') }}
             </p>
           </div>
 

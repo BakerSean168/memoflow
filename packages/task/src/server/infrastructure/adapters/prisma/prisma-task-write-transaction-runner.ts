@@ -55,16 +55,14 @@ export class PrismaTaskWriteTransactionRunner implements TaskWriteTransactionRun
             });
           },
         };
-        const eventsToPublish = [];
+        // Goal settlement (durable outbox) and post-commit domain events are
+        // independent paths: scheduling subscribers must always observe
+        // occurrence state changes, including uncomplete (audit 08).
         for (const event of events) {
           const record = toTaskGoalOutboxRecord(event);
-          if (record) {
-            await goalOutbox.append(record);
-          } else {
-            eventsToPublish.push(event);
-          }
+          if (record) await goalOutbox.append(record);
         }
-        postCommitEvents = eventsToPublish;
+        postCommitEvents = events;
         return result;
       },
       // When this runner already received an owner tx it joins it unchanged;

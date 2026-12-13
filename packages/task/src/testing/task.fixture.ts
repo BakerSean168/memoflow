@@ -258,6 +258,13 @@ export function aRelativeReminder(value = 15, unit = 'Minutes' as const): TaskRe
   return TaskReminderConfig.createRelativeReminder(value, unit);
 }
 
+export function anAbsoluteReminder(absoluteTime: number): TaskReminderConfig {
+  return TaskReminderConfig.create({
+    enabled: true,
+    triggers: [{ type: 'Absolute', absoluteTime, relativeValue: null, relativeUnit: null }],
+  });
+}
+
 export function aChecklist(...titles: string[]): ChecklistItemDefinition[] {
   if (titles.length === 0) {
     titles = ['Step 1', 'Step 2', 'Step 3'];

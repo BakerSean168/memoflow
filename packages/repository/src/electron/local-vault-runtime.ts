@@ -62,6 +62,9 @@ const MAX_COLLECTION_PAGE_SIZE = 500;
 // Budget serialized payloads at 2x their size to allow for JS string/object overhead.
 const MAX_CACHED_NOTE_BYTES = 128 * 1024 * 1024;
 const NOTE_READ_CONCURRENCY = 8;
+// Bounded retries for the metadata-only identity patch: each retry rebuilds the
+// patch from the bytes an editor saved, so the editor's body is never replaced.
+const MAX_IDENTITY_WRITE_ATTEMPTS = 3;
 const SYNC_IGNORED_DIRECTORIES = new Set([...DEFAULT_EXCLUDED_DIRECTORY_NAMES, '.memory-flow']);
 
 function normalizeSearchValue(value: string): string {
@@ -376,17 +379,31 @@ function hashContent(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function encodeCollectionCursor(offset: number): string {
-  return Buffer.from(JSON.stringify({ o: offset }), 'utf8').toString('base64url');
+interface CollectionSnapshot {
+  id: string;
+  bindingId: string;
+  items: KnowledgeNoteCollectionItem[];
+  complete: boolean;
+  skippedCount: number;
 }
 
-function decodeCollectionCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
+function encodeCollectionCursor(snapshotId: string, offset: number): string {
+  return Buffer.from(JSON.stringify({ s: snapshotId, o: offset }), 'utf8').toString('base64url');
+}
+
+function decodeCollectionCursor(cursor: string): { snapshotId: string; offset: number } {
   try {
     const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      s?: unknown;
       o?: unknown;
     };
-    if (Number.isInteger(parsed.o) && (parsed.o as number) >= 0) return parsed.o as number;
+    if (
+      typeof parsed.s === 'string' &&
+      parsed.s &&
+      Number.isInteger(parsed.o) &&
+      (parsed.o as number) >= 0
+    )
+      return { snapshotId: parsed.s, offset: parsed.o as number };
   } catch {
     // Fall through to the single rejection below.
   }
@@ -452,6 +469,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   private cachedNoteBytes = 0;
   private catalogFlight: { generation: number; promise: Promise<VaultCatalog | null> } | null =
     null;
+  private collectionSnapshot: CollectionSnapshot | null = null;
 
   constructor(private readonly options: LocalVaultRuntimeOptions) {
     this.platform = options.platform ?? createElectronLocalVaultPlatform();
@@ -573,7 +591,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   async getGitChanges(): Promise<LocalVaultGitChanges> {
     const scope = await this.captureScope();
-    const observation = await readVaultGitChanges(scope.root);
+    const settings = await this.noteCollectionSettings.read(scope.binding.id);
+    const observation = await readVaultGitChanges(scope.root, settings.includedFolders);
     this.assertScope(scope);
     return { bindingId: scope.binding.id, ...observation, observedAt: this.now() };
   }
@@ -590,51 +609,72 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
    * Never writes to the Vault; filtering happens before pagination.
    */
   async listKnowledgeNotes(request: ListKnowledgeNotesReq = {}): Promise<ListKnowledgeNotesRes> {
-    const catalog = await this.getCatalog();
-    if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
-    this.assertScope(catalog.scope);
-    const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
-    const query = normalizeSearchValue(request.query?.trim() ?? '');
     const limit = Math.min(
       Math.max(request.limit ?? DEFAULT_COLLECTION_PAGE_SIZE, 1),
       MAX_COLLECTION_PAGE_SIZE,
     );
-    const offset = decodeCollectionCursor(request.cursor);
-
-    const items = catalog.scan.notes
-      .filter(
-        (note) =>
-          isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
-          !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
-      )
-      .filter(
-        (note) =>
-          !query ||
-          normalizeSearchValue(note.title).includes(query) ||
-          normalizeSearchValue(note.relativePath).includes(query),
-      )
-      .map<KnowledgeNoteCollectionItem>((note) => ({
-        sourceKind: 'LocalVault',
+    // A cursor pages through the immutable snapshot its first page built:
+    // one Vault scan per load, and external edits between pages can neither
+    // duplicate nor drop rows. A fresh load (no cursor) rescans and
+    // replaces the snapshot; settings edits and rebinding drop it.
+    let snapshot: CollectionSnapshot;
+    let offset = 0;
+    if (request.cursor) {
+      const decoded = decodeCollectionCursor(request.cursor);
+      if (!this.collectionSnapshot || this.collectionSnapshot.id !== decoded.snapshotId)
+        throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Collection cursor is invalid');
+      snapshot = this.collectionSnapshot;
+      offset = decoded.offset;
+    } else {
+      const catalog = await this.getCatalog();
+      if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
+      this.assertScope(catalog.scope);
+      const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
+      const query = normalizeSearchValue(request.query?.trim() ?? '');
+      const items = catalog.scan.notes
+        .filter(
+          (note) =>
+            isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
+            !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
+        )
+        .filter(
+          (note) =>
+            !query ||
+            normalizeSearchValue(note.title).includes(query) ||
+            normalizeSearchValue(note.relativePath).includes(query),
+        )
+        .map<KnowledgeNoteCollectionItem>((note) => ({
+          sourceKind: 'LocalVault',
+          bindingId: catalog.scope.binding.id,
+          knowledgeSpaceId: catalog.scope.binding.knowledgeSpaceId,
+          relativePath: note.relativePath,
+          contentHash: note.contentHash,
+          documentId: note.knowledgeDocumentId,
+          title: note.title,
+          updatedAt: Number(note.updatedAt),
+        }))
+        .sort(
+          (left, right) =>
+            right.updatedAt - left.updatedAt || left.relativePath.localeCompare(right.relativePath),
+        );
+      snapshot = {
+        id: randomUUID(),
         bindingId: catalog.scope.binding.id,
-        knowledgeSpaceId: catalog.scope.binding.knowledgeSpaceId,
-        relativePath: note.relativePath,
-        contentHash: note.contentHash,
-        documentId: note.knowledgeDocumentId,
-        title: note.title,
-        updatedAt: Number(note.updatedAt),
-      }))
-      .sort(
-        (left, right) =>
-          right.updatedAt - left.updatedAt || left.relativePath.localeCompare(right.relativePath),
-      );
-
-    const page = items.slice(offset, offset + limit);
+        items,
+        complete: catalog.incomplete === null,
+        skippedCount: catalog.skippedCount,
+      };
+      this.collectionSnapshot = snapshot;
+    }
+    const page = snapshot.items.slice(offset, offset + limit);
     const next = offset + limit;
     return {
       items: page,
-      complete: catalog.incomplete === null,
-      ...(catalog.skippedCount ? { skippedCount: catalog.skippedCount } : {}),
-      ...(next < items.length ? { cursor: encodeCollectionCursor(next) } : {}),
+      complete: snapshot.complete,
+      ...(snapshot.skippedCount ? { skippedCount: snapshot.skippedCount } : {}),
+      ...(next < snapshot.items.length
+        ? { cursor: encodeCollectionCursor(snapshot.id, next) }
+        : {}),
     };
   }
 
@@ -652,6 +692,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.update(scope.binding.id, request.settings);
       // The collection projection and every open scan depend on these rules.
+      this.collectionSnapshot = null;
       this.invalidateCatalogProjection();
       return settings;
     });
@@ -662,6 +703,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return this.runMutation(async () => {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.reset(scope.binding.id);
+      this.collectionSnapshot = null;
       this.invalidateCatalogProjection();
       return settings;
     });
@@ -952,6 +994,12 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
    * the exact bytes the caller observed. A concurrent identity write is
    * recognised by stripping exactly the marker line this runtime adds, so the
    * winner's ID is reused instead of minting a second one.
+   *
+   * The whole-Vault uniqueness scan runs *before* the target read so the
+   * verified read and the patch write stay adjacent: an editor save landing in
+   * that window makes the verified re-read fail, and the patch is rebuilt from
+   * the bytes the editor just saved instead of replacing them. Retries are
+   * bounded; exhausting them is an explicit conflict, never a silent overwrite.
    */
   async ensureStableDocumentIdentity(
     request: EnsureStableDocumentIdentityReq,
@@ -988,25 +1036,90 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       }
       const canonicalPath = await fs.promises.realpath(candidate);
       assertContained(scope.root, canonicalPath);
-      const raw = await fs.promises.readFile(canonicalPath, 'utf8');
-      this.assertScope(scope);
-      const contentHash = hashContent(raw);
-      const existing = readNoteIdentityMarker(raw);
 
-      if (contentHash === request.expectedContentHash) {
-        if (existing) {
-          await this.assertDocumentIdUniqueInVault(scope, existing, relativePath);
-          return {
-            bindingId: scope.binding.id,
-            relativePath,
-            documentId: existing,
-            contentHash,
-            created: false,
-          };
+      // Scan first, read second: the scan is the slow step, so keeping it on the
+      // far side of the target read removes the window this bug exploited.
+      const documentIdAtPath = await this.collectVaultDocumentIds(scope);
+      const assertUnique = (documentId: string): void => {
+        const otherPaths = (documentIdAtPath.get(documentId) ?? []).filter(
+          (carryingPath) => carryingPath !== relativePath,
+        );
+        if (otherPaths.length > 0) {
+          throw new LocalVaultRuntimeError(
+            'CONFLICT',
+            'Knowledge document identity already exists in this Vault',
+          );
         }
-        const documentId = `kdoc_${randomUUID()}` as KnowledgeDocumentId;
-        await this.assertDocumentIdUniqueInVault(scope, documentId, relativePath);
+      };
+
+      const documentId = `kdoc_${randomUUID()}` as KnowledgeDocumentId;
+      // `authorized` becomes true on the read that proves the caller observed
+      // these exact bytes. Later reads are retries after an editor save, so the
+      // patch follows the editor's newest body instead of restoring the old one.
+      let authorized = false;
+      for (let attempt = 1; attempt <= MAX_IDENTITY_WRITE_ATTEMPTS; attempt++) {
+        let raw: string;
+        try {
+          raw = await fs.promises.readFile(canonicalPath, 'utf8');
+        } catch (error) {
+          if (isMissing(error)) {
+            throw new LocalVaultRuntimeError('NOT_FOUND', 'Vault note was not found');
+          }
+          throw error;
+        }
+        this.assertScope(scope);
+        const contentHash = hashContent(raw);
+        const existing = readNoteIdentityMarker(raw);
+
+        if (!authorized) {
+          if (existing) {
+            // Accept a marker only when the caller's bytes plus exactly that
+            // marker line are what is on disk, i.e. a concurrent call already
+            // won this identity for the same note.
+            const withoutMarker = removeIdentityMarker(raw);
+            const wonByConcurrentCall =
+              withoutMarker !== null && hashContent(withoutMarker) === request.expectedContentHash;
+            if (contentHash !== request.expectedContentHash && !wonByConcurrentCall) {
+              throw new LocalVaultRuntimeError(
+                'CONFLICT',
+                'The note changed since it was read; reload before binding',
+              );
+            }
+            assertUnique(existing);
+            return {
+              bindingId: scope.binding.id,
+              relativePath,
+              documentId: existing,
+              contentHash,
+              created: false,
+            };
+          }
+          if (contentHash !== request.expectedContentHash) {
+            throw new LocalVaultRuntimeError(
+              'CONFLICT',
+              'The note changed since it was read; reload before binding',
+            );
+          }
+          authorized = true;
+        } else if (existing) {
+          // An editor introduced an identity marker after this call was
+          // authorized. Adopting it would need a fresh uniqueness scan, so the
+          // caller reloads instead of this runtime guessing an identity.
+          throw new LocalVaultRuntimeError(
+            'CONFLICT',
+            'The note changed since it was read; reload before binding',
+          );
+        }
+
+        assertUnique(documentId);
         const patched = insertIdentityMarker(raw, documentId);
+
+        // Verify immediately before the replace. If an editor saved after this
+        // read, the next attempt rebuilds the patch from the newer body.
+        const currentRaw = await fs.promises.readFile(canonicalPath, 'utf8');
+        this.assertScope(scope);
+        if (hashContent(currentRaw) !== contentHash) continue;
+
         try {
           await this.atomicReplace(canonicalPath, patched);
         } catch (error) {
@@ -1025,45 +1138,27 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         };
       }
 
-      // The bytes moved on. Accept only when the sole difference is our marker,
-      // i.e. a concurrent call already won this identity for the same note.
-      if (existing) {
-        const withoutMarker = removeIdentityMarker(raw);
-        if (withoutMarker !== null && hashContent(withoutMarker) === request.expectedContentHash) {
-          await this.assertDocumentIdUniqueInVault(scope, existing, relativePath);
-          return {
-            bindingId: scope.binding.id,
-            relativePath,
-            documentId: existing,
-            contentHash,
-            created: false,
-          };
-        }
-      }
       throw new LocalVaultRuntimeError(
         'CONFLICT',
-        'The note changed since it was read; reload before binding',
+        'The note kept changing while binding; reload before binding',
       );
     });
   }
 
-  private async assertDocumentIdUniqueInVault(
-    scope: VaultReadScope,
-    documentId: KnowledgeDocumentId,
-    ownRelativePath: string,
-  ): Promise<void> {
+  /** Complete identity scan: `documentId` to every path currently carrying it. */
+  private async collectVaultDocumentIds(scope: VaultReadScope): Promise<Map<string, string[]>> {
+    const documentIdAtPath = new Map<string, string[]>();
     await this.walkNotes(
       scope,
       (note) => {
-        if (note.knowledgeDocumentId === documentId && note.relativePath !== ownRelativePath) {
-          throw new LocalVaultRuntimeError(
-            'CONFLICT',
-            'Knowledge document identity already exists in this Vault',
-          );
-        }
+        if (!note.knowledgeDocumentId) return;
+        const paths = documentIdAtPath.get(note.knowledgeDocumentId);
+        if (paths) paths.push(note.relativePath);
+        else documentIdAtPath.set(note.knowledgeDocumentId, [note.relativePath]);
       },
       { requireComplete: true, pruneCache: false },
     );
+    return documentIdAtPath;
   }
 
   /**
@@ -1093,6 +1188,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     assertContained(root, candidate);
 
     let existing: {
+      canonicalPath: string;
       contentMarkdown: string;
       contentHash: string;
       knowledgeDocumentId: KnowledgeDocumentId | null;
@@ -1114,6 +1210,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       this.assertScope(scope);
       const parsed = matter(contentMarkdown, {});
       existing = {
+        canonicalPath,
         contentMarkdown,
         contentHash: hashContent(contentMarkdown),
         knowledgeDocumentId: readStableKnowledgeDocumentId(parsed.data as Record<string, unknown>),
@@ -1227,6 +1324,17 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
     try {
       if (existing) {
+        // Verify immediately before replacing. The AI body was authored against
+        // the bytes read above, so an editor save in that window must fail
+        // explicitly instead of being overwritten by the older AI content.
+        const currentMarkdown = await fs.promises.readFile(existing.canonicalPath, 'utf8');
+        this.assertScope(scope);
+        if (hashContent(currentMarkdown) !== existing.contentHash) {
+          throw new LocalVaultRuntimeError(
+            'CONFLICT',
+            'The note changed since it was read; reload before editing',
+          );
+        }
         await this.atomicReplace(candidate, contentMarkdown);
       } else {
         await this.exclusiveCreate(candidate, contentMarkdown);
@@ -1540,6 +1648,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   private invalidateProjection(): void {
     this.generation++;
+    this.collectionSnapshot = null;
     this.invalidateCatalogProjection();
   }
 

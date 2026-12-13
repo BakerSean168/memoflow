@@ -110,6 +110,13 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     return this._props.scheduleSnapshot.date;
   }
 
+  /** Original recurrence slot date, encoded in the immutable occurrenceKey.
+   * Rescheduling moves scheduleDate only; generation and finite-plan
+   * settlement judge coverage by slot, never by the moved date. */
+  get slotDate(): Ymd {
+    return this._props.occurrenceKey.slice(this._props.occurrenceKey.lastIndexOf(':') + 1) as Ymd;
+  }
+
   get importanceSnapshot(): ImportanceLevel {
     return this._props.importanceSnapshot;
   }
@@ -275,10 +282,6 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
 
     const previousDueDate = this.dueDateAt(timeContext);
     this._props.scheduleSnapshot = next;
-    this._props.occurrenceKey = buildTaskOccurrenceOccurrenceKeyFromDate(
-      String(this._props.planId),
-      next.date,
-    );
     this._props.updatedAt = now as Instant;
     this.advanceVersion();
     const newDueDate = this.dueDateAt(timeContext);

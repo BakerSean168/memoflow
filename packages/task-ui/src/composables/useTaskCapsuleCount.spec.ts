@@ -5,6 +5,7 @@ import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import { endOfDayMs, startOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
 import { mountTaskComposable } from './taskQueryTestUtils';
 import { useTaskCapsuleCount } from './useTaskCapsuleCount';
+import { taskUiHost } from '../task-ui-host';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
 installTaskUiHost();
 
@@ -76,5 +77,27 @@ describe('Task capsule badge count', () => {
 
     await api.load(true);
     expect(api.count.value).toBe(1);
+  });
+
+  it('moves immediately when the Today range cache is patched by a completion (audit 12)', async () => {
+    const today = occurrence('today');
+    const { api, runtime } = mountTaskComposable(useTaskCapsuleCount, {
+      service: {
+        listOccurrencesByDateRange: vi.fn().mockResolvedValue(ok([today])),
+      },
+    });
+    await flushPromises();
+    expect(api.count.value).toBe(1);
+
+    // Same patch updateInstanceProjection applies after completing in the panel.
+    runtime.queryClient.setQueriesData<TaskOccurrenceClientDTO[]>(
+      { queryKey: taskUiHost.taskOccurrenceQueryKeys.ranges('identity-1') },
+      (current) =>
+        current?.map((item) =>
+          item.id === today.id ? { ...item, status: 'Completed' as const } : item,
+        ) ?? current,
+    );
+
+    expect(api.count.value).toBe(0);
   });
 });

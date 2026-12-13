@@ -253,14 +253,15 @@ describe('TaskOccurrence canonical aggregate (TASK-7303)', () => {
     expect(occurrence.result).toBeNull();
   });
 
-  it('reschedules only occurrence reality and rotates the deterministic occurrence key', () => {
+  it('reschedules only occurrence reality and keeps the original slot identity', () => {
     const planId = TaskPlanId.generate();
     const occurrence = makeOccurrence({ planId, scheduleSnapshot: snapshot('2026-03-09') });
     const next = snapshot('2026-03-10');
 
     expect(occurrence.reschedule(next, UTC, 123)).toBe(true);
     expect(occurrence.scheduleDate).toBe('2026-03-10');
-    expect(occurrence.occurrenceKey).toBe(`${planId}:2026-03-10`);
+    expect(occurrence.occurrenceKey).toBe(`${planId}:2026-03-09`);
+    expect(occurrence.slotDate).toBe('2026-03-09');
   });
 
   it('applies Plan projection only to future Pending occurrences', () => {

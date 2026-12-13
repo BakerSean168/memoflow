@@ -91,6 +91,8 @@ export default {
       offlineAccess: '保持连接',
     },
     writeWarning: '持有此令牌的程序可在授权范围内直接写入。',
+    writeScopesUnavailable: '此部署已禁用写入权限，因此无法授予。',
+    writeScopesInactive: '此凭据的写入权限当前在此部署上未启用。',
     createReplayed:
       '该令牌已由先前的提交创建，密钥不会再次显示。如果当时没有保存，请撤销后重新创建。',
   },

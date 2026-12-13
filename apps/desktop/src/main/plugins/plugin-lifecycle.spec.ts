@@ -21,7 +21,19 @@ function demoManifest(): PluginManifest {
       imports: ['memoflow.task.propose', 'memoflow.goal.read:selected'],
       exports: ['plugin.demo.body.summary'],
     },
-    context: { datasets: [] },
+    context: {
+      datasets: [
+        {
+          id: 'demo.summary',
+          schemaVersion: 1,
+          objectTypes: ['metric'],
+          layers: ['daily'],
+          retention: {},
+          sensitivity: 'private',
+          writePolicy: 'user_confirmed',
+        },
+      ],
+    },
     contributes: {
       pages: [
         { id: 'body', title: 'Body', path: '/plugins/demo.body/body', view: 'main' },
@@ -34,11 +46,17 @@ function demoManifest(): PluginManifest {
 function memoryDb() {
   const rows: Array<{ id: string; metadata: string }> = [];
   const grants: Array<{ plugin_id: string; metadata: string }> = [];
+  const datasets: Array<{ id: string; plugin_id: string; metadata: string }> = [];
   const db = {
     rows,
     grants,
+    datasets,
     getAll: async <T>(sql: string) =>
-      (sql.includes('plugin_grants') ? grants.slice() : rows.slice()) as T[],
+      (sql.includes('plugin_grants')
+        ? grants.slice()
+        : sql.includes('plugin_datasets')
+          ? datasets.slice()
+          : rows.slice()) as T[],
     execute: vi.fn(async (sql: string, args: unknown[]) => {
       if (sql.includes('INSERT OR REPLACE INTO plugin_installations')) {
         const id = String(args[0]);
@@ -58,6 +76,20 @@ function memoryDb() {
         const existing = grants.findIndex((row) => row.plugin_id === pluginId);
         if (existing >= 0) grants[existing] = { plugin_id: pluginId, metadata };
         else grants.push({ plugin_id: pluginId, metadata });
+      }
+      if (sql.includes('INSERT OR REPLACE INTO plugin_datasets')) {
+        const id = String(args[0]);
+        const existing = datasets.findIndex((row) => row.id === id);
+        const row = { id, plugin_id: String(args[1]), metadata: String(args[2]) };
+        if (existing >= 0) datasets[existing] = row;
+        else datasets.push(row);
+      }
+      if (sql.includes('DELETE FROM plugin_datasets')) {
+        const pluginId = String(args[0]);
+        const keep = new Set(args.slice(1).map(String));
+        for (let index = datasets.length - 1; index >= 0; index--)
+          if (datasets[index]!.plugin_id === pluginId && !keep.has(datasets[index]!.id))
+            datasets.splice(index, 1);
       }
       if (sql.includes('DELETE FROM plugin_grants')) {
         const pluginId = String(args[0]);
@@ -474,5 +506,159 @@ describe('plugin management IPC', () => {
         { pluginId: 'demo.body', grants: { imports: ['memoflow.unknown'], exports: [] } },
       ),
     ).toMatchObject({ ok: false, error: { code: 'GRANT_NOT_DECLARED' } });
+  });
+});
+
+describe('plugin install/update atomicity (audit 08+09)', () => {
+  function host() {
+    return {
+      start: vi.fn(async () => ({ tools: [], dispose: vi.fn(async () => {}) })),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+  }
+
+  it('serializes concurrent installs and rolls back published code when registration fails', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const order: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const installer = {
+      install: vi.fn(async (source: string) => {
+        order.push('start:' + source);
+        if (source.includes('body')) await gate;
+        order.push('end:' + source);
+        return {
+          manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
+          codeDirectory: '/code/' + source,
+          repository: 'https://github.com/' + source.split('@')[0],
+        };
+      }),
+    };
+    const h = host();
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h as never,
+    );
+    const first = supervisor.install('demo/body@1.0.0');
+    const second = supervisor.install('demo/other@1.0.0');
+    await vi.waitFor(() => expect(order).toEqual(['start:demo/body@1.0.0']));
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual([
+      'start:demo/body@1.0.0',
+      'end:demo/body@1.0.0',
+      'start:demo/other@1.0.0',
+      'end:demo/other@1.0.0',
+    ]);
+
+    // Registration failure after publish removes the orphan code directory.
+    const failing = new PluginRegistry(db as never);
+    failing.save = async () => {
+      throw new Error('DB_WRITE_FAILED');
+    };
+    const orphanHost = host();
+    const orphanSupervisor = new PluginRuntimeSupervisor(
+      failing,
+      new PluginToolRegistry(),
+      {
+        install: async () => ({
+          manifest: { ...demoManifest(), id: 'demo.orphan' },
+          codeDirectory: '/code/demo.orphan/1.0.0',
+          repository: 'https://github.com/demo/orphan',
+        }),
+      } as never,
+      orphanHost as never,
+    );
+    await expect(orphanSupervisor.install('demo/orphan@1.0.0')).rejects.toThrow('DB_WRITE_FAILED');
+    expect(orphanHost.removeCode).toHaveBeenCalledWith(
+      expect.objectContaining({ codeDirectory: '/code/demo.orphan/1.0.0' }),
+    );
+    expect(failing.installations.has('demo.orphan')).toBe(false);
+  });
+
+  it('clears datasets on uninstall and prunes retired datasets on save', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    await registry.save({
+      manifest: demoManifest(),
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 1,
+    });
+    expect(db.datasets.map((row) => row.id)).toEqual(['demo.body:demo.summary']);
+    // A manifest that retires the dataset prunes its row on the next save.
+    await registry.save({
+      manifest: { ...demoManifest(), context: { datasets: [] } },
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 2,
+    });
+    expect(db.datasets).toEqual([]);
+    await registry.save({
+      manifest: demoManifest(),
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 3,
+    });
+    expect(db.datasets).toHaveLength(1);
+    await registry.remove('demo.body');
+    expect(db.datasets).toEqual([]);
+  });
+
+  it('updates in place preserving grants and enable intent, removing old code', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const h = host();
+    let version = '1.0.0';
+    const installer = {
+      install: vi.fn(async () => ({
+        manifest: {
+          ...demoManifest(),
+          version,
+          context: { datasets: version === '1.0.0' ? demoManifest().context.datasets : [] },
+        },
+        codeDirectory: `/code/demo.body/${version}`,
+        repository: 'https://github.com/demo/body',
+      })),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h as never,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    await registry.saveGrants('demo.body', { imports: ['memoflow.task.propose'], exports: [] });
+    await supervisor.enable('demo.body');
+    expect(db.datasets).toHaveLength(1);
+
+    // Same version is not an update and leaves the installation untouched.
+    await expect(supervisor.update('demo.body')).rejects.toThrow('ALREADY_UP_TO_DATE');
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+
+    version = '1.1.0';
+    const updated = await supervisor.update('demo.body');
+    expect(updated.manifest.version).toBe('1.1.0');
+    expect(updated.state).toBe('enabled');
+    expect(updated.desiredEnabled).toBe(true);
+    expect(registry.grantSetFor('demo.body')).toEqual({
+      imports: ['memoflow.task.propose'],
+      exports: [],
+    });
+    expect(h.removeCode).toHaveBeenCalledWith(
+      expect.objectContaining({ codeDirectory: '/code/demo.body/1.0.0' }),
+    );
+    expect(db.datasets).toEqual([]);
+    await expect(supervisor.update('demo.missing')).rejects.toThrow('NOT_INSTALLED');
   });
 });

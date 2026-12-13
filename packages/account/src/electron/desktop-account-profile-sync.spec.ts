@@ -85,7 +85,9 @@ function createHarness(options?: {
     ) {
       pending = { owner_id: String(parameters[0]), revision: Number(parameters[1]) };
     }
-    if (sql.includes('DELETE FROM account_profile_sync_outbox')) pending = null;
+    if (sql.includes('DELETE FROM account_profile_sync_outbox')) {
+      if (pending && pending.revision === Number(parameters[0])) pending = null;
+    }
     return { rowsAffected: 1 };
   };
   const txExecute = vi.fn(applySql);
@@ -208,10 +210,10 @@ describe('DesktopAccountProfileSync', () => {
 
     await expect(harness.sync.flush()).resolves.toBe(true);
 
+    // No delivered baseline: only the nickname is safe to send; a full
+    // projection would clear bio/avatar set on another device (audit 02).
     expect(harness.pushCloudProfile).toHaveBeenCalledWith('session-token', {
       nickname: 'Local Name',
-      avatar: 'https://example.com/avatar.png',
-      bio: 'Local bio',
     });
     expect(harness.db.execute).toHaveBeenCalledWith(expect.stringContaining('revision = ?'), [4]);
   });
@@ -292,8 +294,6 @@ describe('DesktopAccountProfileSync', () => {
 
     expect(harness.pushCloudProfile).toHaveBeenCalledWith('session-token', {
       nickname: 'Offline Name',
-      avatar: 'https://example.com/avatar.png',
-      bio: 'Local bio',
     });
     expect(harness.db.execute).toHaveBeenCalledWith(expect.stringContaining('revision = ?'), [2]);
   });
@@ -380,7 +380,9 @@ describe('DesktopAccountProfileSync', () => {
     });
     await harness.sync.update({ nickname: 'Next Name' }, ipcContext('cloud-1'));
 
-    await expect(harness.sync.flush()).resolves.toBe(true);
+    // The post-save flush is serialized and delivers the intent itself.
+    await expect(harness.sync.flush()).resolves.toBe(false);
+    await vi.waitFor(() => expect(harness.pending).toBeNull());
 
     expect(harness.snapshot).toMatchObject({
       owner_id: 'cloud-1',
@@ -410,5 +412,67 @@ describe('DesktopAccountProfileSync', () => {
       pending: true,
       failureCategory: 'authorization',
     });
+  });
+
+  it('pushes only fields changed against the baseline, never clearing other-device bio', async () => {
+    const harness = createHarness({
+      cloudAccountId: 'cloud-1',
+      token: 'session-token',
+      pending: { owner_id: 'cloud-1', revision: 1 },
+      snapshot: {
+        owner_id: 'cloud-1',
+        nickname: 'Old Name',
+        bio: null,
+        avatar_url: null,
+        synced_at: 1_700_000_000_000,
+      },
+    });
+    // Local bio/avatar are empty on this device; only the nickname changed.
+    harness.repository.findById.mockResolvedValue({
+      profile: { nickname: 'Next Name', avatarUrl: '', bio: '' },
+    } as never);
+
+    await expect(harness.sync.flush()).resolves.toBe(true);
+
+    expect(harness.pushCloudProfile).toHaveBeenCalledWith('session-token', {
+      nickname: 'Next Name',
+    });
+  });
+
+  it('serializes concurrent flushes so the newest save lands last', async () => {
+    const harness = createHarness({
+      cloudAccountId: 'cloud-1',
+      token: 'session-token',
+      pending: { owner_id: 'cloud-1', revision: 1 },
+    });
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    harness.pushCloudProfile
+      .mockImplementationOnce(
+        (_token: string, request: { nickname?: string }) =>
+          new Promise<void>((resolve) => {
+            order.push(request.nickname ?? '');
+            releaseFirst = () => {
+              // A newer save landed while the first request was in flight.
+              harness.setPending({ owner_id: 'cloud-1', revision: 2 });
+              harness.repository.findById.mockResolvedValue({
+                profile: { nickname: 'Newest Name', avatarUrl: '', bio: '' },
+              } as never);
+              resolve();
+            };
+          }),
+      )
+      .mockImplementation(async (_token: string, request: { nickname?: string }) => {
+        order.push(request.nickname ?? '');
+      });
+
+    const first = harness.sync.flush();
+    const second = harness.sync.flush();
+    await vi.waitFor(() => expect(order).toEqual(['Local Name']));
+    releaseFirst();
+    await Promise.all([first, second]);
+
+    expect(order).toEqual(['Local Name', 'Newest Name']);
+    await expect(harness.sync.getState()).resolves.toMatchObject({ pending: false });
   });
 });

@@ -454,6 +454,7 @@ export const PluginChannels = {
   MANAGEMENT_ENABLE: 'plugin:management:enable',
   MANAGEMENT_DISABLE: 'plugin:management:disable',
   MANAGEMENT_UNINSTALL: 'plugin:management:uninstall',
+  MANAGEMENT_UPDATE: 'plugin:management:update',
   /** Renderer → Main: write the explicit grant subset for one plugin. */
   MANAGEMENT_GRANTS_WRITE: 'plugin:management:grants:write',
 } as const;

@@ -45,6 +45,12 @@ const service = injected;
 const { t } = useI18n();
 const visible = ref(true);
 const oauthEnabled = ref(false);
+const patWriteScopes = ref<string[]>([]);
+const oauthWriteScopes = ref<string[]>([]);
+const scopeUsable = (scope: string) =>
+  !scope.endsWith(':write') || patWriteScopes.value.includes(scope);
+const hasInactiveWriteScope = (scopes: readonly string[], usable: readonly string[]) =>
+  scopes.some((scope) => scope.endsWith(':write') && !usable.includes(scope));
 const busy = ref(false);
 const error = ref<ExternalAgentFailureCode>();
 const connections = ref<OAuthConnection[]>([]);
@@ -144,6 +150,9 @@ async function load() {
       return;
     }
     oauthEnabled.value = capabilities.data.oauth;
+    patWriteScopes.value = capabilities.data.patWriteScopes;
+    oauthWriteScopes.value = capabilities.data.oauthWriteScopes;
+    for (const scope of scopeOptions) if (!scopeUsable(scope)) selectedScopes.value[scope] = false;
     if (props.summary) return;
     const patList = await service.listPats();
     if (patList.ok) pats.value = patList.data;
@@ -307,6 +316,13 @@ onMounted(load);
         </div>
 
         <p class="text-sm">{{ connection.scopes.map(scopeName).join(' · ') }}</p>
+        <p
+          v-if="hasInactiveWriteScope(connection.scopes, oauthWriteScopes)"
+          class="text-xs text-muted-foreground"
+          data-testid="oauth-write-inactive"
+        >
+          {{ t('account.externalAgents.writeScopesInactive') }}
+        </p>
         <p class="text-xs text-muted-foreground">
           {{
             t('account.externalAgents.connectedOn', {
@@ -359,6 +375,13 @@ onMounted(load);
         </div>
         <p class="mt-2 font-mono">{{ pat.prefix }}…</p>
         <p class="mt-1">{{ pat.scopes.map(scopeName).join(' · ') }}</p>
+        <p
+          v-if="hasInactiveWriteScope(pat.scopes, patWriteScopes)"
+          class="mt-1 text-xs text-muted-foreground"
+          data-testid="pat-write-inactive"
+        >
+          {{ t('account.externalAgents.writeScopesInactive') }}
+        </p>
         <p class="mt-1 text-xs text-muted-foreground" data-testid="pat-last-used">
           {{
             pat.lastUsedAt
@@ -469,11 +492,22 @@ onMounted(load);
                 class="flex items-center gap-2"
                 :data-testid="`pat-scope-${scope}`"
               >
-                <Checkbox v-model="selectedScopes[scope]" :aria-label="scopeName(scope)" />
+                <Checkbox
+                  v-model="selectedScopes[scope]"
+                  :disabled="!scopeUsable(scope)"
+                  :aria-label="scopeName(scope)"
+                />
                 {{ scopeName(scope) }}
               </label>
             </div>
           </fieldset>
+          <p
+            v-if="scopeOptions.some((scope) => !scopeUsable(scope))"
+            class="text-xs text-muted-foreground"
+            data-testid="pat-write-unavailable"
+          >
+            {{ t('account.externalAgents.writeScopesUnavailable') }}
+          </p>
           <fieldset :disabled="busy">
             <legend class="mb-2 text-sm font-medium">
               {{ t('account.externalAgents.expiryLegend') }}

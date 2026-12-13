@@ -45,7 +45,11 @@ const PassthroughStub = defineComponent({
   },
 });
 
-function createService(options?: { failCanonical?: boolean; profile?: UserPreferenceProfile }) {
+function createService(options?: {
+  failCanonical?: boolean;
+  profile?: UserPreferenceProfile;
+  regionalRevision?: number;
+}) {
   const profile = options?.profile ?? canonicalProfile;
   return {
     getPreferenceProfile: vi.fn().mockResolvedValue(ok(profile)),
@@ -56,7 +60,7 @@ function createService(options?: { failCanonical?: boolean; profile?: UserPrefer
       return ok(
         namespace === 'presentation'
           ? { namespace, preferences: profile.presentation, revision: 3 }
-          : { namespace, preferences: profile.regional, revision: 4 },
+          : { namespace, preferences: profile.regional, revision: options?.regionalRevision ?? 4 },
       );
     }),
     patchPreferenceNamespace: vi
@@ -265,6 +269,49 @@ describe('UserPreferenceSettingsSection canonical ownership', () => {
         .attributes('aria-checked'),
     ).toBe('true');
     expect(wrapper.find('[data-testid="user-preference-mutation-error"]').exists()).toBe(true);
+  });
+
+  it('merges rapid accent edits into one patch against the latest revision', async () => {
+    const service = createService();
+    let release!: (value: unknown) => void;
+    service.patchPreferenceNamespace.mockImplementation(
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    const { wrapper } = mountSection(service);
+    await flushPromises();
+
+    await wrapper.get('[data-testid="appearance-accent-option-dark-violet"]').trigger('click');
+    await wrapper.get('[data-testid="appearance-accent-option-light-ocean-blue"]').trigger('click');
+    await flushPromises();
+
+    // Second edit queued behind the in-flight patch, not racing it with the
+    // same expected revision.
+    expect(service.patchPreferenceNamespace).toHaveBeenCalledTimes(1);
+    release(ok({ namespace: 'presentation', revision: 4, changedKeys: [] }));
+    await flushPromises();
+    expect(service.patchPreferenceNamespace).toHaveBeenCalledTimes(2);
+    expect(service.patchPreferenceNamespace).toHaveBeenLastCalledWith(
+      'presentation',
+      { lightAccent: 'ocean-blue', accent: 'violet' },
+      4,
+    );
+    release(ok({ namespace: 'presentation', revision: 5, changedKeys: [] }));
+    await flushPromises();
+  });
+
+  it('keeps the device timezone at revision zero instead of showing UTC', async () => {
+    const profile: UserPreferenceProfile = {
+      ...canonicalProfile,
+      regional: { timeZone: 'UTC', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
+    };
+    const { wrapper } = mountSection(createService({ profile, regionalRevision: 0 }));
+    await flushPromises();
+
+    const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const values = wrapper
+      .findAll('[data-testid="select-model-value"]')
+      .map((node) => node.attributes('data-value'));
+    expect(values).toContain(deviceTimeZone);
   });
 
   it('contains canonical load failure inside the User Preferences section', async () => {

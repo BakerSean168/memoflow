@@ -298,7 +298,11 @@ export function createGoalUseCases(deps: GoalModuleDependencies): GoalModuleUseC
 
     // Key Result / 关键结果
     addKeyResult: new AddGoalKeyResultUseCase(goalRepository, goalPolicy),
-    updateKeyResult: new UpdateGoalKeyResultUseCase(goalRepository, goalPolicy),
+    updateKeyResult: new UpdateGoalKeyResultUseCase(
+      goalRepository,
+      goalPolicy,
+      goalRecordRepository,
+    ),
     updateKeyResultProgress: new UpdateGoalKeyResultProgressUseCase(goalRepository, goalPolicy),
     deleteKeyResult: new DeleteGoalKeyResultUseCase(goalRepository, goalPolicy),
 

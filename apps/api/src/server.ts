@@ -520,6 +520,7 @@ async function bootstrap(): Promise<void> {
         }
       : undefined,
     oauthWrites: env.EAG_OAUTH_WRITE_ENABLED,
+    routineWrites: env.EAG_ROUTINE_WRITE_ENABLED,
     audience: env.EAG_AUDIENCE ?? 'http://localhost:3000/mcp',
     cursorSecret: env.EAG_CURSOR_SECRET ?? '',
     oauth: cloudAuth.externalAgents,

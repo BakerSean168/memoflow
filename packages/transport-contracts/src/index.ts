@@ -10,4 +10,4 @@ export * from './result';
 export type { Context } from './context';
 export type { ExecutionContext, ExecutionSource, RequestContext } from './execution-context';
 
-export type { ClientInfo } from './client-info';
+export { EXPECTED_IDENTITY_HEADER, type ClientInfo } from './client-info';

@@ -2,7 +2,12 @@
  * Update Goal Key Result Use Case
  */
 
-import { GoalVersionConflictError, type IGoalRepository } from '../../../domain';
+import {
+  GoalVersionConflictError,
+  KeyResultProgress,
+  type IGoalRecordRepository,
+  type IGoalRepository,
+} from '../../../domain';
 import { GoalPolicy } from '../../../domain';
 import type { GoalMutationReceipt, GoalTimeframe } from '@memoflow/goal-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
@@ -13,6 +18,7 @@ export class UpdateGoalKeyResultUseCase {
   constructor(
     private readonly goalRepository: IGoalRepository,
     private readonly goalPolicy: GoalPolicy,
+    private readonly goalRecordRepository: IGoalRecordRepository,
   ) {}
 
   async execute(
@@ -48,6 +54,25 @@ export class UpdateGoalKeyResultUseCase {
       return error('NOT_FOUND', `KeyResult not found: ${keyResultId}`);
     }
 
+    // Aggregation-method change re-derives currentValue from the authoritative
+    // record history in the same write; an explicit currentValue wins.
+    let currentValue = updates.currentValue;
+    if (
+      currentValue === undefined &&
+      updates.aggregationMethod !== undefined &&
+      updates.aggregationMethod !== keyResult.progress.aggregationMethod
+    ) {
+      const history = await this.goalRecordRepository.findByKeyResultId(identityId, keyResultId, {
+        orderBy: 'asc',
+      });
+      currentValue = KeyResultProgress.fromDTO({
+        ...keyResult.progress,
+        aggregationMethod: updates.aggregationMethod,
+        ...(updates.initialValue !== undefined ? { initialValue: updates.initialValue } : {}),
+        ...(updates.targetValue !== undefined ? { targetValue: updates.targetValue } : {}),
+      }).recalculateFromHistory(history.map((record) => record.value)).currentValue;
+    }
+
     goal.updateKeyResult(keyResultId, {
       title: updates.title,
       description: updates.description,
@@ -55,7 +80,7 @@ export class UpdateGoalKeyResultUseCase {
       initialValue: updates.initialValue,
       target: updates.target,
       aggregationMethod: updates.aggregationMethod,
-      currentValue: updates.currentValue,
+      currentValue,
       targetValue: updates.targetValue,
       unit: updates.unit,
     });

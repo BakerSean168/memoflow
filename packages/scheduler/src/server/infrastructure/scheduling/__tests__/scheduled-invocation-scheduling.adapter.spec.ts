@@ -78,7 +78,13 @@ function createRepository(initial: readonly ScheduledInvocationState[]) {
         const keep = new Set(keepSchedulingKeys);
         let count = 0;
         stored = stored.map((item) => {
-          if (keep.has(item.schedulingKey) || item.status === 'superseded') return item;
+          // Mirror the real repositories: only unfinished deliveries can be
+          // cancelled; terminal history is immutable (audit 09).
+          if (
+            keep.has(item.schedulingKey) ||
+            !['pending', 'running', 'retry_wait'].includes(item.status)
+          )
+            return item;
           count += 1;
           return {
             ...item,
@@ -86,6 +92,7 @@ function createRepository(initial: readonly ScheduledInvocationState[]) {
             claimToken: null,
             claimExpiresAt: null,
             nextAttemptAt: null,
+            fencingToken: item.fencingToken + 1,
           };
         });
         return count;

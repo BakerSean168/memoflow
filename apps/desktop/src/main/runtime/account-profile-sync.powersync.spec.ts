@@ -123,23 +123,40 @@ describe('DesktopAccountProfileSync on a real PowerSync profile database', () =>
 
   it('records the delivered snapshot and clears the outbox after a successful flush', async () => {
     await harness.sync.update({ nickname: 'Online Name' }, ipcContext(CLOUD_ACCOUNT_ID));
-    harness.setToken('session-token');
 
+    // The post-save flush is serialized behind the save. While the cloud is
+    // still unreachable it delivers nothing and leaves the intent queued.
+    await expect(harness.sync.flush()).resolves.toBe(false);
+    expect(harness.pushCloudProfile).not.toHaveBeenCalled();
+    await expect(
+      harness.db.getAll('SELECT id, owner_id, revision FROM account_profile_sync_outbox'),
+    ).resolves.toEqual([{ id: 'current', owner_id: CLOUD_ACCOUNT_ID, revision: 1 }]);
+
+    harness.setToken('session-token');
     await expect(harness.sync.flush()).resolves.toBe(true);
 
+    // Only the field changed against the baseline goes up: a full projection
+    // would clear the bio set on another device (audit 02).
+    expect(harness.pushCloudProfile).toHaveBeenCalledTimes(1);
     expect(harness.pushCloudProfile).toHaveBeenCalledWith('session-token', {
       nickname: 'Online Name',
-      avatar: null,
-      bio: 'Local bio',
     });
     await expect(harness.db.getAll('SELECT * FROM account_profile_sync_outbox')).resolves.toEqual(
       [],
     );
+    // The delivered snapshot keeps the untouched baseline fields and is
+    // timestamped, so the next flush diffs against what the cloud knows.
     await expect(
-      harness.db.get<{ nickname: string; synced_at: number }>(
-        'SELECT nickname, synced_at FROM account_profile_sync_snapshot WHERE id = ?',
+      harness.db.get<{ nickname: string; bio: string | null; synced_at: number }>(
+        'SELECT nickname, bio, synced_at FROM account_profile_sync_snapshot WHERE id = ?',
         ['current'],
       ),
-    ).resolves.toMatchObject({ nickname: 'Online Name', synced_at: expect.any(Number) });
+    ).resolves.toMatchObject({
+      nickname: 'Online Name',
+      bio: 'Local bio',
+      synced_at: expect.any(Number),
+    });
+    // The outbox is empty, so there is nothing left to deliver.
+    await expect(harness.sync.flush()).resolves.toBe(false);
   });
 });

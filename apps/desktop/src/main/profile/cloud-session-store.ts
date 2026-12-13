@@ -22,7 +22,9 @@ export class CloudSessionStore {
   }
 
   /**
-   * Persist a session, or keep it in process memory only.
+   * Persist a session, or keep it in process memory only. The choice is
+   * explicit at every call site: there is no default to silently upgrade a
+   * non-remembered session to disk.
    *
    * `persist: false` removes any previously persisted copy first, so a
    * "remember me" choice is never silently upgraded or downgraded by an older
@@ -31,13 +33,31 @@ export class CloudSessionStore {
   async save(
     profileId: string,
     session: StoredCloudSession,
-    options: { persist?: boolean } = {},
+    options: { persist: boolean },
   ): Promise<void> {
-    if (options.persist === false) {
+    if (!options.persist) {
       await this.removePersisted(profileId);
       this.processSessions.set(profileId, session);
       return;
     }
+    await this.persistToDisk(profileId, session);
+  }
+
+  /**
+   * Refresh an existing session in place, preserving where it lives: a
+   * process-only (non-remembered) session stays in memory and never reaches
+   * disk, a persisted session is rewritten on disk. Background restore uses
+   * this so it cannot change the user's "remember me" choice.
+   */
+  async refresh(profileId: string, session: StoredCloudSession): Promise<void> {
+    if (this.processSessions.has(profileId)) {
+      this.processSessions.set(profileId, session);
+      return;
+    }
+    await this.persistToDisk(profileId, session);
+  }
+
+  private async persistToDisk(profileId: string, session: StoredCloudSession): Promise<void> {
     let encrypted: Buffer;
     try {
       encrypted = await encryptSafeStorageString(JSON.stringify(session));

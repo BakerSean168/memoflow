@@ -95,8 +95,12 @@ async function handleAppReady(
     console.log('[Lifecycle] Notification capability initialized');
 
     windowManager.setDesktopFeaturesRuntime(desktopFeaturesRuntime);
-    windowManager.setStartupHidden(false);
+    // Hidden-start intent survives capability initialization: auto-enter may
+    // still transition to the main window afterwards, and that window must
+    // stay in the tray. Only a missing tray (no way back) or an explicit
+    // user restore clears it (audit zone 5 finding 05).
     if (!desktopFeaturesRuntime.tray) {
+      windowManager.setStartupHidden(false);
       windowManager.focusActiveWindow();
       // No native warning: the shell renders this through its own toast host.
       // main sends only the notice id, the renderer owns the localized text.

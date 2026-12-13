@@ -348,9 +348,9 @@ describe('useTaskOccurrences template projection refresh', () => {
     expect(week.map((item) => item.id)).toEqual(['instance-week']);
     const today = await composable.fetchInstancesByDateRange(todayStart, todayEnd);
     expect(today.map((item) => item.id)).toEqual(['instance-today']);
-    // The pre-seeded instance-a stays too: the store is the union of fetched ranges.
+    // The store is the union of window memberships; the pre-seeded
+    // instance-a belongs to no window and is dropped (audit 12).
     expect(store.instances.map((item) => String(item.id)).sort()).toEqual([
-      'instance-a',
       'instance-today',
       'instance-week',
     ]);
@@ -403,5 +403,44 @@ describe('useTaskOccurrences template projection refresh', () => {
     expect(failed.map((item) => String(item.id))).toContain('instance-history');
     expect(store.instances.map((item) => String(item.id))).toContain('instance-history');
     expect(store.error).toBeTruthy();
+  });
+
+  it('drops occurrences absent from a refreshed window, keeps other windows (audit 12)', async () => {
+    const { composable, service } = mountComposable();
+    const store = useTaskStore();
+    const yesterday = instance('Pending', {
+      id: 'instance-yesterday' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-12',
+    });
+    const today = instance('Pending');
+    const start = Date.UTC(2026, 8, 13);
+    const end = Date.UTC(2026, 8, 13, 23, 59, 59, 999);
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([yesterday, today]));
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    expect(store.instances.map((item) => String(item.id)).sort()).toEqual([
+      'instance-a',
+      'instance-yesterday',
+    ]);
+
+    // Another window still references yesterday.
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([yesterday]));
+    await composable.fetchInstancesByDateRange(start - 86_400_000, end - 86_400_000);
+
+    // Yesterday completed on another device: authoritative refresh omits it.
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([today]));
+    await composable.fetchInstancesByDateRange(start, end, {
+      includeOverdueOpen: true,
+      force: true,
+    });
+    expect(store.instances.map((item) => String(item.id)).sort()).toEqual([
+      'instance-a',
+      'instance-yesterday',
+    ]);
+
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([]));
+    await composable.fetchInstancesByDateRange(start - 86_400_000, end - 86_400_000, {
+      force: true,
+    });
+    expect(store.instances.map((item) => String(item.id))).toEqual(['instance-a']);
   });
 });
