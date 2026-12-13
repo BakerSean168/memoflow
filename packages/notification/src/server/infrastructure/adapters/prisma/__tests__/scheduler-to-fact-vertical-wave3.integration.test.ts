@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'crypto';
+import { IdentityId } from '@memoflow/utils/domain';
 import { createTimeContext } from '@memoflow/time';
 import { FakeTimer } from '@memoflow/patterns/scheduler';
 import {
@@ -126,7 +127,7 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
   beforeEach(async () => {
     prisma = await getPrisma();
     await cleanAll();
-    identityId = `identity_${randomUUID()}`;
+    identityId = IdentityId.generate();
     await seedAccount({ id: identityId });
 
     reliableAdapter = new NotificationReliableOperationPrismaAdapter(prisma);

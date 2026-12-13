@@ -71,6 +71,7 @@ export function createMockInstanceRepo(): ITaskOccurrenceRepository {
   return {
     save: vi.fn().mockResolvedValue(undefined),
     saveMany: vi.fn().mockResolvedValue(undefined),
+    savePlanSchedule: vi.fn().mockResolvedValue(undefined),
     findByIdForIdentity: vi.fn().mockResolvedValue(null),
     findByPlanId: vi.fn().mockResolvedValue([]),
     findByIdentityId: vi.fn().mockResolvedValue([]),
