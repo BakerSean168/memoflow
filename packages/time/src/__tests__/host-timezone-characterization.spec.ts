@@ -130,6 +130,26 @@ describe('TIME-1206 host-timezone boundary characterization', () => {
     ).toBe(Date.parse('2026-11-01T05:30:00.000Z'));
   });
 
+  it('freezes DST gap behavior as shift-forward for Europe/Berlin', () => {
+    expect(
+      combineYmdHmWithTimeZone(
+        asYmd('2026-03-29'),
+        asHm('02:30'),
+        requireTimeZoneId('Europe/Berlin'),
+      ),
+    ).toBe(Date.parse('2026-03-29T01:30:00.000Z')); // 02:30 CET -> 03:30 CEST
+  });
+
+  it('freezes DST overlap behavior as the earlier occurrence for Europe/Berlin', () => {
+    expect(
+      combineYmdHmWithTimeZone(
+        asYmd('2026-10-25'),
+        asHm('02:30'),
+        requireTimeZoneId('Europe/Berlin'),
+      ),
+    ).toBe(Date.parse('2026-10-25T00:30:00.000Z')); // 02:30 CEST, before the fall-back
+  });
+
   it('fires a spring-forward gap reminder once when swept in segments', () => {
     const engine = createRRuleRecurrenceEngine();
     const schedule: RecurrenceSchedule = {
@@ -193,6 +213,70 @@ describe('TIME-1206 host-timezone boundary characterization', () => {
       .map((value) => Number(value));
 
     expect(wholeDay).toEqual([Date.parse('2026-11-01T05:30:00.000Z')]);
+    expect(segmented).toEqual(wholeDay);
+  });
+
+  it('fires a Berlin spring-forward gap reminder once when swept in segments', () => {
+    const engine = createRRuleRecurrenceEngine();
+    const schedule: RecurrenceSchedule = {
+      startDate: asYmd('2026-03-29'),
+      localTime: asHm('02:30'),
+      timeZone: requireTimeZoneId('Europe/Berlin'),
+      frequency: 'daily',
+      interval: 1,
+      byWeekday: [],
+      count: null,
+      until: null,
+    };
+
+    const segmented = segmentedWallClockScan(
+      engine,
+      schedule,
+      Date.parse('2026-03-29T00:59:00.000Z'),
+      Date.parse('2026-03-29T02:00:00.000Z'),
+      30_000,
+    );
+    const wholeDay = engine
+      .between(schedule, {
+        from: asInstant(Date.parse('2026-03-28T23:00:00.000Z')),
+        to: asInstant(Date.parse('2026-03-29T21:59:59.999Z')),
+        inclusive: true,
+      })
+      .map((value) => Number(value));
+
+    expect(wholeDay).toEqual([Date.parse('2026-03-29T01:30:00.000Z')]);
+    expect(segmented).toEqual(wholeDay);
+  });
+
+  it('fires a Berlin fall-back overlap reminder once at the earlier instant when swept in segments', () => {
+    const engine = createRRuleRecurrenceEngine();
+    const schedule: RecurrenceSchedule = {
+      startDate: asYmd('2026-10-25'),
+      localTime: asHm('02:30'),
+      timeZone: requireTimeZoneId('Europe/Berlin'),
+      frequency: 'daily',
+      interval: 1,
+      byWeekday: [],
+      count: null,
+      until: null,
+    };
+
+    const segmented = segmentedWallClockScan(
+      engine,
+      schedule,
+      Date.parse('2026-10-24T23:30:00.000Z'),
+      Date.parse('2026-10-25T01:30:00.000Z'),
+      30_000,
+    );
+    const wholeDay = engine
+      .between(schedule, {
+        from: asInstant(Date.parse('2026-10-24T22:00:00.000Z')),
+        to: asInstant(Date.parse('2026-10-25T22:59:59.999Z')),
+        inclusive: true,
+      })
+      .map((value) => Number(value));
+
+    expect(wholeDay).toEqual([Date.parse('2026-10-25T00:30:00.000Z')]);
     expect(segmented).toEqual(wholeDay);
   });
 });
