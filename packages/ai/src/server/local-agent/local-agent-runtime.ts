@@ -379,6 +379,8 @@ function statusReason(status: LocalAgentStatus): SnapshotReason | undefined {
 /** One Desktop Profile's native resources; no inference, retry or checkpoint authority. */
 export class LocalAgentRuntime {
   private readonly runs = new Map<string, ActiveRun>();
+  /** Per-conversation command serialization (T3 orchestration command queue). */
+  private readonly conversationLocks = new Map<string, Promise<void>>();
   // Ephemeral Profile-owned observation, not configuration, authentication or retry authority.
   private readonly executionFailures = new Map<
     string,
@@ -415,6 +417,33 @@ export class LocalAgentRuntime {
       verify: (identityId, connectionId) => this.probeConnection(identityId, connectionId),
       stopSessions: (identityId, connectionId) => this.cancelConnection(identityId, connectionId),
     });
+  }
+
+  /**
+   * Serialize switch and turn admission per conversation. T3 runs provider
+   * switches through its orchestration command queue, so a switch and a turn
+   * can never interleave their check-then-await steps.
+   */
+  private async withConversationLock<T>(
+    identityId: string,
+    conversationId: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const key = JSON.stringify([identityId, conversationId]);
+    const previous = this.conversationLocks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => current);
+    this.conversationLocks.set(key, chained);
+    await previous;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (this.conversationLocks.get(key) === chained) this.conversationLocks.delete(key);
+    }
   }
 
   private catalogFile(identityId: string, connectionId: string): string {
@@ -1466,6 +1495,16 @@ export class LocalAgentRuntime {
     id: string,
     input: { connectionId: string; modelId: string },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
+    return this.withConversationLock(identityId, id, () =>
+      this.switchConversationLocked(identityId, id, input),
+    );
+  }
+
+  private async switchConversationLocked(
+    identityId: string,
+    id: string,
+    input: { connectionId: string; modelId: string },
+  ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     this.assertActive();
     if (
       [...this.runs.values()].some(
@@ -1506,17 +1545,26 @@ export class LocalAgentRuntime {
     // items that existed *before* it, so T3's delta rule holds: a later switch
     // never re-sends history an earlier one already handed off.
     const history = await this.persist(() => this.options.store.listMessages(identityId, id));
+    // Same Agent with a live native session: the session carries the context
+    // across the model change, so no digest is recorded. A handoff is only
+    // needed when the next turn starts a fresh native session.
+    const keepsSession = current.connectionId === target.id && current.nativeSessionId !== null;
     const switched = await this.persist(() =>
       this.options.store.switchConversation(identityId, id, {
         connectionId: target.id,
         modelId: input.modelId,
-        handoff: {
-          fromConnectionId: current.connectionId,
-          fromDriver: current.driver,
-          fromModelId: current.modelId,
-          throughItemId: history.messages[history.messages.length - 1]?.id ?? null,
-          createdAt: Date.now(),
-        },
+        ...(keepsSession
+          ? {}
+          : {
+              handoff: {
+                fromConnectionId: current.connectionId,
+                fromDriver: current.driver,
+                fromModelId: current.modelId,
+                toConnectionId: target.id,
+                throughItemId: history.messages[history.messages.length - 1]?.id ?? null,
+                createdAt: Date.now(),
+              },
+            }),
       }),
     );
     const {
@@ -1590,14 +1638,18 @@ export class LocalAgentRuntime {
     await this.acquireRunSlot();
     let run!: ActiveRun;
     try {
-      this.assertActive();
-      if (sameConversationRun()) throw new LocalAgentError('CONFLICT');
-      run = {
-        ...input,
-        runId: randomUUID(),
-        abort: new AbortController(),
-      };
-      this.runs.set(run.runId, run);
+      // Admission is serialized with switches: whichever command takes the
+      // conversation lock first wins, the other observes its result.
+      await this.withConversationLock(input.identityId, input.conversationId, async () => {
+        this.assertActive();
+        if (sameConversationRun()) throw new LocalAgentError('CONFLICT');
+        run = {
+          ...input,
+          runId: randomUUID(),
+          abort: new AbortController(),
+        };
+        this.runs.set(run.runId, run);
+      });
     } finally {
       this.releaseRunSlot();
     }
@@ -1887,8 +1939,14 @@ export class LocalAgentRuntime {
           runtimeMode,
           // A switch clears the previous Agent's native session; resume is only
           // valid for the Agent that created it.
-          nativeSessionId: pendingHandoff ? null : conversation.nativeSessionId,
-          accountFingerprint: pendingHandoff ? null : conversation.accountFingerprint,
+          // A handoff turn starts fresh unless a failed attempt already bound
+          // the target session; then the retry resumes that session.
+          nativeSessionId:
+            pendingHandoff && !conversation.nativeSessionId ? null : conversation.nativeSessionId,
+          accountFingerprint:
+            pendingHandoff && !conversation.nativeSessionId
+              ? null
+              : conversation.accountFingerprint,
           modelId,
           ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
           content: nativeAttachmentPrompt(input.content, staged?.attachments ?? []),
@@ -1920,6 +1978,7 @@ export class LocalAgentRuntime {
               event.nativeSessionId,
               event.accountFingerprint,
               modelId,
+              connection.id,
             ),
           );
           continue;
@@ -2075,7 +2134,7 @@ export class LocalAgentRuntime {
                 conversation.id,
                 pendingHandoff!.throughItemId,
               ),
-            ).catch(() => undefined);
+            );
           yield {
             ...envelope(),
             type: 'assistant.run.completed',

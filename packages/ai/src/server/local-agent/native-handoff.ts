@@ -165,5 +165,5 @@ export function handoffAppliesTo(
   handoff: LocalAgentContextHandoff | undefined,
   connectionId: string,
 ): handoff is LocalAgentContextHandoff {
-  return handoff !== undefined && handoff.fromConnectionId !== connectionId;
+  return handoff !== undefined && handoff.toConnectionId === connectionId;
 }

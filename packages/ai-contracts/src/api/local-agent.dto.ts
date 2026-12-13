@@ -236,6 +236,10 @@ export const LocalAgentContextHandoffSchema = z
     fromConnectionId: id,
     fromDriver: LocalAgentDriverSchema,
     fromModelId: id,
+    /** Connection the handoff was written for; only its first turn consumes it. */
+    toConnectionId: id,
+    /** Native session the target Agent created for the handoff turn, once known. */
+    nativeSessionId: id.optional(),
     /** Last conversation item covered by this handoff; null for an empty thread. */
     throughItemId: id.nullable(),
     createdAt: z.number().int().nonnegative(),

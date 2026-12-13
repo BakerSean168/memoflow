@@ -297,6 +297,225 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
+  it('keeps the native session when only the model changes on the same Agent', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Same agent',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'first question',
+      }),
+    );
+    await runtime.switchConversation('owner', conversation.id, {
+      connectionId: first.id,
+      modelId: 'model-2',
+    });
+    const stored = await store.getConversation('owner', conversation.id);
+    expect(stored.modelId).toBe('model-2');
+    expect(stored.nativeSessionId).toBe(`native-${first.id}`);
+    expect(stored.pendingHandoff).toBeUndefined();
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'second question',
+      }),
+    );
+    // The session (and its context) survives; no digest is replayed.
+    expect(log[1]?.session).toBe(`native-${first.id}`);
+    expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    await runtime.dispose();
+  });
+
+  it('recovers the target session when the first handoff turn fails', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Retry handoff',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    let failTarget = true;
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: (connection: LocalAgentConnection) => ({
+        async *run(input: {
+          additionalContext?: Record<string, { value: string }>;
+          nativeSessionId?: string | null;
+        }): AsyncGenerator<NativeAgentEvent> {
+          log.push({
+            connectionId: connection.id,
+            ...(input.additionalContext ? { context: input.additionalContext } : {}),
+            ...(input.nativeSessionId ? { session: input.nativeSessionId } : {}),
+          });
+          yield {
+            type: 'session',
+            nativeSessionId: input.nativeSessionId ?? `native-${connection.id}`,
+            accountFingerprint: 'a',
+          };
+          if (connection.id === second.id && failTarget) throw new Error('provider unavailable');
+          yield { type: 'delta', content: `reply from ${connection.driver}` };
+          yield { type: 'completed' };
+        },
+        cancel() {},
+        async close() {},
+        respond: () => false,
+        async probe() {
+          return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
+        },
+      }),
+    });
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'first question',
+      }),
+    );
+    await runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+    });
+    const failed = await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'second question',
+      }),
+    );
+    expect(failed.at(-1)?.type).toBe('assistant.run.failed');
+    // The handoff is bound to the session the target Agent already created.
+    const afterFailure = await store.getConversation('owner', conversation.id);
+    expect(afterFailure.nativeSessionId).toBe(`native-${second.id}`);
+    expect(afterFailure.pendingHandoff?.nativeSessionId).toBe(`native-${second.id}`);
+    failTarget = false;
+    const retried = await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'second question again',
+      }),
+    );
+    expect(retried.at(-1)?.type).toBe('assistant.run.completed');
+    // Retry resumed the bound target session instead of forcing a fresh one.
+    expect(log.at(-1)?.session).toBe(`native-${second.id}`);
+    expect((await store.getConversation('owner', conversation.id)).pendingHandoff).toBeUndefined();
+    await runtime.dispose();
+  });
+
+  it('serializes a switch against a concurrent send instead of mixing bindings', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Race',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'first question',
+      }),
+    );
+    // Slow the switch's history read so the send is attempted mid-switch.
+    const original = store.listMessages.bind(store);
+    let releaseList!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    let gated = true;
+    store.listMessages = async (owner: string, conversationId: string) => {
+      if (gated) {
+        gated = false;
+        await gate;
+      }
+      return original(owner, conversationId);
+    };
+    const switching = runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+    });
+    const sending = drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'racing question',
+      }),
+    );
+    releaseList();
+    await switching;
+    await sending;
+    // Whichever order won, the binding belongs to one Agent only: the send
+    // was admitted after the switch and ran on the new Agent.
+    const stored = await store.getConversation('owner', conversation.id);
+    expect(stored.connectionId).toBe(second.id);
+    expect(stored.nativeSessionId).toBe(`native-${second.id}`);
+    expect(log.at(-1)?.connectionId).toBe(second.id);
+    await runtime.dispose();
+  });
+
   it('rejects a model the target Agent does not advertise', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);
