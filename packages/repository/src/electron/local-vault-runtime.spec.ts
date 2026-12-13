@@ -883,6 +883,37 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     >({ code: 'VALIDATION_ERROR' });
   });
 
+  it('pages through one immutable snapshot despite external edits between pages', async () => {
+    await writeNote('notes/Alpha.md', '# Alpha');
+    await writeNote('notes/Beta.md', '# Beta');
+    await writeNote('notes/Gamma.md', '# Gamma');
+
+    const first = await runtime.listKnowledgeNotes({ limit: 2 });
+    // External edit + new note after page one must not shift page two.
+    await writeNote('notes/Alpha.md', '# Alpha edited externally');
+    await writeNote('notes/Delta.md', '# Delta');
+    const second = await runtime.listKnowledgeNotes({ limit: 2, cursor: first.cursor });
+
+    const seen = [...first.items, ...second.items].map((item) => item.relativePath);
+    expect(seen.sort()).toEqual(['notes/Alpha.md', 'notes/Beta.md', 'notes/Gamma.md']);
+    expect(second.cursor).toBeUndefined();
+
+    // A fresh load rescans and invalidates the previous snapshot cursor.
+    const staleCursor = first.cursor;
+    await runtime.listKnowledgeNotes({ limit: 2 });
+    await expect(
+      runtime.listKnowledgeNotes({ limit: 2, cursor: staleCursor }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+    // The fresh load sees the external changes.
+    const fresh = await runtime.listKnowledgeNotes({ limit: 10 });
+    expect(fresh.items.map((item) => item.relativePath).sort()).toEqual([
+      'notes/Alpha.md',
+      'notes/Beta.md',
+      'notes/Delta.md',
+      'notes/Gamma.md',
+    ]);
+  });
+
   // `?`, `:`, `|` and `"` are legal note-name characters on macOS/Linux, the
   // platforms Obsidian vaults are enumerated from here. Windows cannot create
   // such files, so the fixture is skipped there.
