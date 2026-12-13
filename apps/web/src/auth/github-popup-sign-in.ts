@@ -25,7 +25,9 @@ interface OAuthPopupCompleteMessage {
  * callback returns to /auth/popup-complete on the MemoFlow origin; that tiny
  * completion surface verifies the shared session, notifies its opener using a
  * request-scoped same-origin postMessage, then closes itself. Parent-side
- * session polling remains as a compatibility fallback.
+ * session polling is the fallback when the opener channel is severed; it is
+ * bound to this request by requiring a session created after the flow began,
+ * so a pre-existing session is never mistaken for this sign-in succeeding.
  */
 export async function startGithubPopupSignIn(
   service: CloudAuthWebClientPort,
@@ -54,6 +56,17 @@ export async function startGithubPopupSignIn(
       },
     };
   }
+
+  // Baseline before provider navigation: only a different session id proves
+  // this request authenticated. Without a readable baseline the polling
+  // fallback cannot tell a pre-existing session from this sign-in, so fail
+  // honestly instead of risking a false success.
+  const baseline = await service.getSession();
+  if (!baseline.ok) {
+    popup.close();
+    return { kind: 'failed', error: baseline.error };
+  }
+  const baselineSessionId = baseline.data.session?.id ?? null;
 
   const started = await service.beginGithubSignIn(callbackURL.toString());
   if (!started.ok) {
@@ -91,7 +104,7 @@ export async function startGithubPopupSignIn(
       checking = true;
       try {
         const session = await service.getSession();
-        if (session.ok && session.data.session) {
+        if (session.ok && session.data.session && session.data.session.id !== baselineSessionId) {
           finish({ kind: 'authenticated' });
           return true;
         }
