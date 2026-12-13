@@ -94,14 +94,14 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       const binding = unwrapOrThrowError(await repository.getLocalVaultBinding());
       if (!binding || binding.health.state !== 'Available')
         throw new Error('Select an available local Vault first');
-      const knowledgeDocumentId = KnowledgeDocumentIdSchema.parse(`kdoc_${crypto.randomUUID()}`);
+      const noteFileId = crypto.randomUUID();
       const result = unwrapOrThrowError(
         await repository.writeLocalVaultNote({
+          operation: 'create',
           expectedBindingId: binding.binding.id,
-          relativePath: `notes/${knowledgeDocumentId}.md`,
+          relativePath: `notes/${noteFileId}.md`,
           contentMarkdown: content,
-          requestId: `local-note-save:${knowledgeDocumentId}`,
-          knowledgeDocumentId,
+          requestId: `local-note-save:${noteFileId}`,
         }),
       );
       const documentId = result.note.knowledgeDocumentId;

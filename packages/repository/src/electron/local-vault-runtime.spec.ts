@@ -62,6 +62,10 @@ describe('LocalVaultRuntime', () => {
     return snapshot!;
   }
 
+  async function bindingId() {
+    return (await runtime.getBinding())!.binding.id;
+  }
+
   it('persists binding ownership by stable local profile and keeps reads mutation-free', async () => {
     const selected = await selectVault();
     const before = await fs.promises.readFile(bindingFilePath, 'utf8');
@@ -241,6 +245,7 @@ describe('LocalVaultRuntime', () => {
       expect(note.title).toBe(`Revision ${version}`);
     }
     await runtime.writeConfirmedNote({
+      expectedBindingId: await bindingId(),
       relativePath: 'Confirmed.md',
       contentMarkdown: '# Confirmed body',
       knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(DOCUMENT_ID),
@@ -361,6 +366,7 @@ describe('LocalVaultRuntime', () => {
 
     await expect(
       runtime.writeConfirmedNote({
+        expectedBindingId: await bindingId(),
         relativePath: 'Missing-id.md',
         contentMarkdown: '# Missing id',
         proposalId: 'proposal-missing-id',
@@ -371,6 +377,7 @@ describe('LocalVaultRuntime', () => {
 
     await expect(
       runtime.writeConfirmedNote({
+        expectedBindingId: await bindingId(),
         relativePath: 'Duplicate.md',
         knowledgeDocumentId: DOCUMENT_ID as never,
         contentMarkdown: '# Duplicate',
@@ -405,6 +412,7 @@ describe('LocalVaultRuntime', () => {
     expect(search.results.map((result) => result.note.relativePath)).toEqual(['zzzz-last.md']);
     await expect(
       runtime.writeConfirmedNote({
+        expectedBindingId: await bindingId(),
         relativePath: 'duplicate.md',
         knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(DOCUMENT_ID),
         contentMarkdown: '# Duplicate',
@@ -486,6 +494,7 @@ describe('LocalVaultRuntime', () => {
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(
       runtime.writeConfirmedNote({
+        expectedBindingId: await bindingId(),
         relativePath: 'Unknown.md',
         knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
         contentMarkdown: '# Must not write with incomplete identity knowledge',
@@ -581,7 +590,9 @@ describe('LocalVaultRuntime', () => {
 
   it('serializes concurrent writes so a stable identity cannot be created at two paths', async () => {
     await selectVault();
+    const expectedBindingId = await bindingId();
     const requests = ['First.md', 'Second.md'].map((relativePath) => ({
+      expectedBindingId,
       relativePath,
       knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(DOCUMENT_ID),
       contentMarkdown: '# Concurrent write',
@@ -603,6 +614,7 @@ describe('LocalVaultRuntime', () => {
   it('writes an explicitly confirmed proposal once and replays the same request idempotently', async () => {
     await selectVault();
     const request = {
+      expectedBindingId: await bindingId(),
       relativePath: 'Agent/Approved note.md',
       contentMarkdown: '# Approved note\n\nUser reviewed this body.',
       knowledgeDocumentId: DOCUMENT_ID as never,
@@ -658,6 +670,7 @@ describe('LocalVaultRuntime', () => {
     await fs.promises.symlink(outsideDirectory, path.join(vault, 'Linked'));
 
     const baseRequest = {
+      expectedBindingId: await bindingId(),
       contentMarkdown: '# New',
       knowledgeDocumentId: SECOND_DOCUMENT_ID as never,
       proposalId: 'proposal-2',
@@ -685,29 +698,39 @@ describe('LocalVaultRuntime', () => {
   it('writes directly, fences stale overwrites, and replays one request idempotently', async () => {
     await selectVault();
     const request = {
+      operation: 'create' as const,
+      expectedBindingId: await bindingId(),
       relativePath: 'Agent/Direct note.md',
       contentMarkdown: '# Direct note\n\nversion one',
-      knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
       requestId: 'direct-1',
     };
 
     const created = await runtime.writeNote(request);
     const replayed = await runtime.writeNote(request);
+    const documentId = created.note.knowledgeDocumentId!;
 
     expect(created.created).toBe(true);
     expect(replayed.created).toBe(false);
-    expect(created.note.knowledgeDocumentId).toBe(SECOND_DOCUMENT_ID);
+    expect(documentId).toMatch(/^kdoc_/);
     expect(created.note.contentMarkdown).toContain('version one');
+    expect(created.note.contentHash).toBe(
+      createHash('sha256')
+        .update(await fs.promises.readFile(path.join(vault, request.relativePath), 'utf8'))
+        .digest('hex'),
+    );
 
     await expect(
       runtime.writeNote({ ...request, requestId: 'direct-2', contentMarkdown: '# v2' }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
     await expect(
       runtime.writeNote({
-        ...request,
-        requestId: 'direct-3',
+        operation: 'update',
+        expectedBindingId: await bindingId(),
+        relativePath: request.relativePath,
         contentMarkdown: '# v2',
+        requestId: 'direct-3',
         expectedContentHash: '0'.repeat(64),
+        expectedDocumentId: documentId,
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
     await expect(
@@ -718,24 +741,30 @@ describe('LocalVaultRuntime', () => {
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
 
-    const current = await runtime.readNote({ relativePath: request.relativePath });
+    // The receipt hash covers the persisted bytes, so it chains directly into
+    // the next update without a re-read.
     const updated = await runtime.writeNote({
+      operation: 'update',
+      expectedBindingId: await bindingId(),
       relativePath: request.relativePath,
       contentMarkdown: '# Direct note\n\nversion two',
       requestId: 'direct-4',
-      expectedContentHash: current.contentHash,
+      expectedContentHash: created.note.contentHash,
+      expectedDocumentId: documentId,
     });
     expect(updated.created).toBe(false);
     expect(updated.note.contentMarkdown).toContain('version two');
-    expect(updated.note.knowledgeDocumentId).toBe(SECOND_DOCUMENT_ID);
+    expect(updated.note.knowledgeDocumentId).toBe(documentId);
+    expect(updated.note.contentHash).not.toBe(created.note.contentHash);
     expect(await fs.promises.readdir(path.join(vault, 'Agent'))).toEqual(['Direct note.md']);
   });
 
   it('refuses direct writes that escape the Vault, cross bindings, or target symlinks', async () => {
     await selectVault();
     const base = {
+      operation: 'create' as const,
+      expectedBindingId: await bindingId(),
       contentMarkdown: '# Escape attempt',
-      knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
     };
     await expect(
       runtime.writeNote({ ...base, relativePath: '../escape.md', requestId: 'escape-1' }),
@@ -764,25 +793,126 @@ describe('LocalVaultRuntime', () => {
         ...base,
         relativePath: 'Linked.md',
         requestId: 'escape-4',
-        expectedContentHash: '0'.repeat(64),
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'FORBIDDEN' });
     expect(await fs.promises.readFile(outsideFile, 'utf8')).toBe('# Outside');
 
-    await runtime.writeNote({
+    const first = await runtime.writeNote({
+      ...base,
       relativePath: 'Agent/First.md',
       contentMarkdown: '# First',
-      knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
       requestId: 'identity-1',
     });
+    // A create body cannot import an identity, even a valid one copied from
+    // another managed note.
     await expect(
       runtime.writeNote({
+        ...base,
         relativePath: 'Agent/Second.md',
-        contentMarkdown: '# Second',
-        knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
+        contentMarkdown: `---\nmemoflow_id: ${first.note.knowledgeDocumentId}\n---\n# Second`,
         requestId: 'identity-2',
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
+    await expect(fs.promises.stat(path.join(vault, 'Agent/Second.md'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
+  it('assigns a whole-Vault-unique identity when an ordinary note is managed on update', async () => {
+    await selectVault();
+    await runtime.writeNote({
+      operation: 'create',
+      expectedBindingId: await bindingId(),
+      relativePath: 'Agent/Managed.md',
+      contentMarkdown: '# Managed',
+      requestId: 'managed-create',
+    });
+    await fs.promises.writeFile(path.join(vault, 'Ordinary.md'), '# Ordinary\n\nUnmanaged body');
+    const ordinary = await runtime.readNote({ relativePath: 'Ordinary.md' });
+    expect(ordinary.knowledgeDocumentId).toBeNull();
+
+    const updated = await runtime.writeNote({
+      operation: 'update',
+      expectedBindingId: await bindingId(),
+      relativePath: 'Ordinary.md',
+      contentMarkdown: '# Ordinary\n\nManaged now',
+      requestId: 'ordinary-update',
+      expectedContentHash: ordinary.contentHash,
+      expectedDocumentId: null,
+    });
+
+    expect(updated.created).toBe(false);
+    expect(updated.note.knowledgeDocumentId).toMatch(/^kdoc_/);
+    const persisted = await fs.promises.readFile(path.join(vault, 'Ordinary.md'), 'utf8');
+    expect(persisted).toContain(`memoflow_id: ${updated.note.knowledgeDocumentId}`);
+    expect(persisted).toContain('Managed now');
+    expect((await runtime.findNoteById(updated.note.knowledgeDocumentId!))?.note.relativePath).toBe(
+      'Ordinary.md',
+    );
+  });
+
+  it('rejects a body-imported duplicate identity and keeps the original reference resolvable', async () => {
+    await selectVault();
+    const managed = await runtime.writeNote({
+      operation: 'create',
+      expectedBindingId: await bindingId(),
+      relativePath: 'Agent/Managed.md',
+      contentMarkdown: '# Managed original',
+      requestId: 'duplicate-source',
+    });
+    await fs.promises.writeFile(path.join(vault, 'Ordinary.md'), '# Ordinary\n');
+    const ordinary = await runtime.readNote({ relativePath: 'Ordinary.md' });
+
+    await expect(
+      runtime.writeNote({
+        operation: 'update',
+        expectedBindingId: await bindingId(),
+        relativePath: 'Ordinary.md',
+        contentMarkdown: `---\nmemoflow_id: ${managed.note.knowledgeDocumentId}\n---\n# Hijack`,
+        requestId: 'duplicate-hijack',
+        expectedContentHash: ordinary.contentHash,
+        expectedDocumentId: null,
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
+
+    expect(await fs.promises.readFile(path.join(vault, 'Ordinary.md'), 'utf8')).toBe(
+      '# Ordinary\n',
+    );
+    expect((await runtime.findNoteById(managed.note.knowledgeDocumentId!))?.note.relativePath).toBe(
+      'Agent/Managed.md',
+    );
+  });
+
+  it('rejects a same-path, same-hash update after the Vault binding changes', async () => {
+    const first = await selectVault();
+    const created = await runtime.writeNote({
+      operation: 'create',
+      expectedBindingId: first.binding.id,
+      relativePath: 'Shared.md',
+      contentMarkdown: '# Shared\n\noriginal',
+      requestId: 'binding-create',
+    });
+    const otherVault = path.join(root, 'Other Vault');
+    await fs.promises.mkdir(otherVault);
+    await fs.promises.writeFile(path.join(otherVault, 'Shared.md'), created.note.contentMarkdown);
+    vi.mocked(platform.selectDirectory).mockResolvedValueOnce(otherVault);
+    await runtime.selectVault();
+
+    await expect(
+      runtime.writeNote({
+        operation: 'update',
+        expectedBindingId: first.binding.id,
+        relativePath: 'Shared.md',
+        contentMarkdown: '# Shared\n\nchanged',
+        requestId: 'binding-update',
+        expectedContentHash: created.note.contentHash,
+        expectedDocumentId: created.note.knowledgeDocumentId!,
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
+
+    expect(await fs.promises.readFile(path.join(otherVault, 'Shared.md'), 'utf8')).toBe(
+      created.note.contentMarkdown,
+    );
   });
 
   it('detaches without deleting user files and no longer exposes the binding as active', async () => {
@@ -1162,10 +1292,12 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
 
     await expect(
       runtime.writeNote({
+        operation: 'update',
+        expectedBindingId: (await runtime.getBinding())!.binding.id,
         relativePath: 'notes/Plain.md',
         contentMarkdown: '# AI rewrite\n',
-        knowledgeDocumentId: SECOND_DOCUMENT_ID as never,
         expectedContentHash: sha256(DOC_WITH_FRONTMATTER),
+        expectedDocumentId: null,
         requestId: 'ai-race-update',
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
