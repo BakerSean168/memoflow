@@ -275,6 +275,21 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     wrapper.unmount();
   });
 
+  it('regroups as the shared clock advances while the preview stays open', async () => {
+    setRows([row({ id: 'soon', title: 'Soon', start: now + 5 * minute, end: now + 10 * minute })]);
+    const wrapper = mountPreview();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="schedule-capsule-group-upcoming"]').exists()).toBe(true);
+
+    // Past the end: the minute tick must drop it without reopening the preview.
+    await vi.advanceTimersByTimeAsync(11 * minute);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-soon"]').exists()).toBe(
+      false,
+    );
+    wrapper.unmount();
+  });
+
   it('keeps equal starts and overlapping events instead of de-duplicating by title', async () => {
     setRows([
       row({

@@ -244,6 +244,31 @@ describe('useCalendarView Planner owner cache', () => {
     runtime.dispose();
   });
 
+  it('refreshes Goal date markers when a Goal change invalidates the owner facts', async () => {
+    const runtime = createTestServerStateRuntime();
+    const goalService = {
+      listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })),
+    };
+    const routineService = {
+      getUpcomingOccurrences: vi.fn().mockResolvedValue(ok({ occurrences: [] })),
+    };
+    const { wrapper, api } = mountCalendar(runtime, goalService, routineService);
+    await api.fetchForRange(Date.UTC(2026, 8, 28), Date.UTC(2026, 8, 29));
+    expect(goalService.listGoals).toHaveBeenCalledTimes(1);
+
+    // Goal moved/deleted locally or via sync while the capsule stays mounted.
+    await runtime.dispatcher.invalidate({
+      target: 'goal-home',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    await vi.waitFor(() => expect(goalService.listGoals).toHaveBeenCalledTimes(2));
+    expect(api.ownerReadError.value).toBeNull();
+
+    wrapper.unmount();
+    runtime.dispose();
+  });
+
   it('ignores a Routine invalidation for another identity', async () => {
     const runtime = createTestServerStateRuntime();
     const goalService = {
