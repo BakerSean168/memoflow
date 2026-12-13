@@ -122,7 +122,8 @@ export interface DurableLocalRoutineRuntime {
   /** Startup/wake recovery entrypoint; identical to advance at the current clock. */
   wake(at?: Instant | number): Promise<void>;
   start(): Promise<void>;
-  stop(): void;
+  /** Stop admitting timer work synchronously and settle already queued sweeps. */
+  stop(): Promise<void>;
 }
 
 interface WallClockScan {
@@ -866,13 +867,14 @@ export function createDurableLocalRoutineRuntime(
       timer.unref?.();
     },
     stop() {
-      if (!started) return;
+      if (!started) return tail;
       started = false;
       disposers.forEach((dispose) => dispose());
       disposers = [];
       arm(null);
       if (timer) clearIntervalFn(timer);
       timer = null;
+      return tail;
     },
   };
   return runtime;

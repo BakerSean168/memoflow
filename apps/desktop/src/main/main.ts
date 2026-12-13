@@ -182,7 +182,9 @@ type StartStopRuntime = { start: () => void; stop: () => void };
 let activeReminderActivityRuntime: StartStopRuntime | null = null;
 let activeReminderElapsedRuntime: StartStopRuntime | null = null;
 let activeReminderUsageRuntime: StartStopRuntime | null = null;
-let activeReminderDurableLocalRuntime: StartStopRuntime | null = null;
+let activeReminderDurableLocalRuntime:
+  | ReturnType<typeof composeRoutine>['durableLocalRuntime']
+  | null = null;
 let activeReminderOccurrenceFlush: (() => Promise<void>) | null = null;
 /**
  * Per-Profile entry point for an immediate profile-sync flush after the cloud
@@ -1161,38 +1163,39 @@ async function initializeShellRuntime(): Promise<void> {
       logger.warn('FocusWindow restore failed; ProtocolSession remains durable', { error });
     });
   });
-  profileRuntimeManager.setBeforeDeactivation(async () => {
-    const deactivatingProfileId = profileRuntimeManager.getActiveProfileId();
-    if (deactivatingProfileId) profileSyncFlushers.delete(deactivatingProfileId);
+  profileRuntimeManager.setBeforeDeactivation((profileId) => {
     const usageRuntime = activeReminderUsageRuntime;
     const elapsedRuntime = activeReminderElapsedRuntime;
     const activityRuntime = activeReminderActivityRuntime;
     const durableLocalRuntime = activeReminderDurableLocalRuntime;
-    usageRuntime?.stop();
-    elapsedRuntime?.stop();
-    activityRuntime?.stop();
-    durableLocalRuntime?.stop();
-    try {
-      await activeReminderOccurrenceFlush?.();
-    } catch (error) {
-      // Deactivation is fail-closed for Routine owner truth. Restore the local
-      // runtime in activation order so the current Profile remains usable and
-      // the re-armed occurrence can retry persistence.
-      activityRuntime?.start();
-      elapsedRuntime?.start();
-      usageRuntime?.start();
-      durableLocalRuntime?.start();
-      throw error;
-    }
-    activeReminderUsageRuntime = null;
-    activeReminderElapsedRuntime = null;
-    activeReminderActivityRuntime = null;
-    activeReminderDurableLocalRuntime = null;
-    activeReminderOccurrenceFlush = null;
-    await cloudConnectionManager.cancel();
-    mainRuntime?.notification?.clearPresentation();
-    activeInterventionWindowController = null;
-    activeFocusWindowController = null;
+    return {
+      async drain() {
+        usageRuntime?.stop();
+        elapsedRuntime?.stop();
+        activityRuntime?.stop();
+        await durableLocalRuntime?.stop();
+        await activeReminderOccurrenceFlush?.();
+      },
+      async resume() {
+        // A failed flush or a sign-out veto leaves every shell binding intact.
+        activityRuntime?.start();
+        elapsedRuntime?.start();
+        usageRuntime?.start();
+        await durableLocalRuntime?.start();
+      },
+      async commit() {
+        await cloudConnectionManager.cancel();
+        profileSyncFlushers.delete(profileId);
+        activeReminderUsageRuntime = null;
+        activeReminderElapsedRuntime = null;
+        activeReminderActivityRuntime = null;
+        activeReminderDurableLocalRuntime = null;
+        activeReminderOccurrenceFlush = null;
+        mainRuntime?.notification?.clearPresentation();
+        activeInterventionWindowController = null;
+        activeFocusWindowController = null;
+      },
+    };
   });
 
   // Cross-module event listeners (task→goal 联动) 现由 composeGoal 把
