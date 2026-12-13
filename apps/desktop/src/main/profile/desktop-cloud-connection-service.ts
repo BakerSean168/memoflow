@@ -89,12 +89,16 @@ export class DesktopCloudConnectionService {
       const passwordRequired = await this.runtime.hasCredential(targetProfileId);
       this.assertOrigin(originProfileId, generation, signal);
       // This atomic save is the commit point. A cancellation after it must not revoke the adopted session.
-      await this.sessions.save(targetProfileId, {
-        token,
-        sessionId: auth.session.id,
-        account: auth.account,
-        expiresAt: auth.session.expiresAt,
-      });
+      await this.sessions.save(
+        targetProfileId,
+        {
+          token,
+          sessionId: auth.session.id,
+          account: auth.account,
+          expiresAt: auth.session.expiresAt,
+        },
+        { persist: true },
+      );
       committed = true;
       if (isNewTarget && request.intent === 'add_account') {
         try {
