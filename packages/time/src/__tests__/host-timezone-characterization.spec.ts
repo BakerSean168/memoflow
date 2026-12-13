@@ -8,9 +8,42 @@ import {
   createTimeContext,
   createTimeFacade,
   requireTimeZoneId,
+  type RecurrenceEnginePort,
+  type RecurrenceSchedule,
 } from '../index';
+import { createRRuleRecurrenceEngine } from '../recurrence/rrule-recurrence-engine';
 
 const originalTz = process.env.TZ;
+
+/**
+ * Mirror durable-local.runtime `latestWallClockDue`: each sweep advances the scan
+ * cursor once a segment yields no new occurrence, and an emitted absolute instant
+ * is deduplicated the way the runtime deduplicates by occurrenceKey.
+ */
+function segmentedWallClockScan(
+  engine: RecurrenceEnginePort,
+  schedule: RecurrenceSchedule,
+  startAt: number,
+  endAt: number,
+  stepMs: number,
+): number[] {
+  let from = startAt;
+  const emitted = new Set<number>();
+  for (let at = startAt; at <= endAt; at += stepMs) {
+    const candidates = engine.between(schedule, {
+      from: asInstant(from),
+      to: asInstant(Math.max(at, from)),
+      inclusive: true,
+    });
+    const latest = candidates[candidates.length - 1];
+    if (latest == null || emitted.has(Number(latest))) {
+      from = Math.max(at, from);
+      continue;
+    }
+    emitted.add(Number(latest));
+  }
+  return [...emitted].sort((left, right) => left - right);
+}
 
 afterEach(() => {
   if (originalTz === undefined) delete process.env.TZ;
@@ -95,5 +128,71 @@ describe('TIME-1206 host-timezone boundary characterization', () => {
         requireTimeZoneId('America/New_York'),
       ),
     ).toBe(Date.parse('2026-11-01T05:30:00.000Z'));
+  });
+
+  it('fires a spring-forward gap reminder once when swept in segments', () => {
+    const engine = createRRuleRecurrenceEngine();
+    const schedule: RecurrenceSchedule = {
+      startDate: asYmd('2026-03-08'),
+      localTime: asHm('02:30'),
+      timeZone: requireTimeZoneId('America/New_York'),
+      frequency: 'daily',
+      interval: 1,
+      byWeekday: [],
+      count: null,
+      until: null,
+    };
+
+    // Desktop keeps running across the 02:00 EST -> 03:00 EDT gap and sweeps in
+    // 30s segments; the nonexistent 02:30 must shift forward to 03:30 EDT once.
+    const segmented = segmentedWallClockScan(
+      engine,
+      schedule,
+      Date.parse('2026-03-08T06:59:00.000Z'),
+      Date.parse('2026-03-08T08:00:00.000Z'),
+      30_000,
+    );
+    const wholeDay = engine
+      .between(schedule, {
+        from: asInstant(Date.parse('2026-03-08T05:00:00.000Z')),
+        to: asInstant(Date.parse('2026-03-09T03:59:59.999Z')),
+        inclusive: true,
+      })
+      .map((value) => Number(value));
+
+    expect(wholeDay).toEqual([Date.parse('2026-03-08T07:30:00.000Z')]);
+    expect(segmented).toEqual(wholeDay);
+  });
+
+  it('fires a fall-back overlap reminder once at the earlier instant when swept in segments', () => {
+    const engine = createRRuleRecurrenceEngine();
+    const schedule: RecurrenceSchedule = {
+      startDate: asYmd('2026-11-01'),
+      localTime: asHm('01:30'),
+      timeZone: requireTimeZoneId('America/New_York'),
+      frequency: 'daily',
+      interval: 1,
+      byWeekday: [],
+      count: null,
+      until: null,
+    };
+
+    const segmented = segmentedWallClockScan(
+      engine,
+      schedule,
+      Date.parse('2026-11-01T05:00:00.000Z'),
+      Date.parse('2026-11-01T08:00:00.000Z'),
+      30_000,
+    );
+    const wholeDay = engine
+      .between(schedule, {
+        from: asInstant(Date.parse('2026-11-01T04:00:00.000Z')),
+        to: asInstant(Date.parse('2026-11-02T04:59:59.999Z')),
+        inclusive: true,
+      })
+      .map((value) => Number(value));
+
+    expect(wholeDay).toEqual([Date.parse('2026-11-01T05:30:00.000Z')]);
+    expect(segmented).toEqual(wholeDay);
   });
 });
