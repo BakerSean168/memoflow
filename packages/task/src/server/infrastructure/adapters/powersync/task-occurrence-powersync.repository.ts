@@ -134,6 +134,24 @@ export class PowerSyncTaskOccurrenceRepository
     );
   }
 
+  async savePlanSchedule(occurrence: TaskOccurrence): Promise<void> {
+    const row = PowerSyncTaskOccurrenceMapper.toPersistence(occurrence);
+    await this.db.execute(
+      `UPDATE task_occurrences SET schedule_date=?, schedule_timing=?, importance_snapshot=?, updated_at=?
+       WHERE id=? AND identity_id=? AND version=? AND status=? AND deleted_at IS NULL`,
+      [
+        row.scheduleDate,
+        row.scheduleTiming,
+        row.importanceSnapshot,
+        row.updatedAt,
+        row.id,
+        row.identityId,
+        row.version,
+        row.status,
+      ],
+    );
+  }
+
   async saveMany(occurrences: TaskOccurrence[]): Promise<void> {
     for (const occurrence of occurrences) {
       if (occurrence.version === 1) {

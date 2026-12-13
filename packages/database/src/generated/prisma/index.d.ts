@@ -137711,8 +137711,8 @@ export namespace Prisma {
     id: string
     identityId: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId: string | null
+    occurrenceKey: string | null
     scheduleRevision: string
     dueAt: bigint
     _count: TaskReminderConsumptionCountAggregateOutputType | null
@@ -137799,8 +137799,11 @@ export namespace Prisma {
       id: string
       identityId: string
       planId: string
-      occurrenceId: string
-      occurrenceKey: string
+      /**
+       * Null pair for a plan-level absolute reminder; populated only for relative reminders.
+       */
+      occurrenceId: string | null
+      occurrenceKey: string | null
       scheduleRevision: string
       dueAt: bigint
     }, ExtArgs["result"]["taskReminderConsumption"]>
@@ -152495,8 +152498,8 @@ export namespace Prisma {
     id?: StringFilter<"TaskReminderConsumption"> | string
     identityId?: StringFilter<"TaskReminderConsumption"> | string
     planId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceKey?: StringFilter<"TaskReminderConsumption"> | string
+    occurrenceId?: StringNullableFilter<"TaskReminderConsumption"> | string | null
+    occurrenceKey?: StringNullableFilter<"TaskReminderConsumption"> | string | null
     scheduleRevision?: StringFilter<"TaskReminderConsumption"> | string
     dueAt?: BigIntFilter<"TaskReminderConsumption"> | bigint | number
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -152506,8 +152509,8 @@ export namespace Prisma {
     id?: SortOrder
     identityId?: SortOrder
     planId?: SortOrder
-    occurrenceId?: SortOrder
-    occurrenceKey?: SortOrder
+    occurrenceId?: SortOrderInput | SortOrder
+    occurrenceKey?: SortOrderInput | SortOrder
     scheduleRevision?: SortOrder
     dueAt?: SortOrder
     account?: AccountOrderByWithRelationInput
@@ -152520,8 +152523,8 @@ export namespace Prisma {
     NOT?: TaskReminderConsumptionWhereInput | TaskReminderConsumptionWhereInput[]
     identityId?: StringFilter<"TaskReminderConsumption"> | string
     planId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceKey?: StringFilter<"TaskReminderConsumption"> | string
+    occurrenceId?: StringNullableFilter<"TaskReminderConsumption"> | string | null
+    occurrenceKey?: StringNullableFilter<"TaskReminderConsumption"> | string | null
     scheduleRevision?: StringFilter<"TaskReminderConsumption"> | string
     dueAt?: BigIntFilter<"TaskReminderConsumption"> | bigint | number
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -152531,8 +152534,8 @@ export namespace Prisma {
     id?: SortOrder
     identityId?: SortOrder
     planId?: SortOrder
-    occurrenceId?: SortOrder
-    occurrenceKey?: SortOrder
+    occurrenceId?: SortOrderInput | SortOrder
+    occurrenceKey?: SortOrderInput | SortOrder
     scheduleRevision?: SortOrder
     dueAt?: SortOrder
     _count?: TaskReminderConsumptionCountOrderByAggregateInput
@@ -152549,8 +152552,8 @@ export namespace Prisma {
     id?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
     identityId?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
     planId?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
-    occurrenceId?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
-    occurrenceKey?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
+    occurrenceId?: StringNullableWithAggregatesFilter<"TaskReminderConsumption"> | string | null
+    occurrenceKey?: StringNullableWithAggregatesFilter<"TaskReminderConsumption"> | string | null
     scheduleRevision?: StringWithAggregatesFilter<"TaskReminderConsumption"> | string
     dueAt?: BigIntWithAggregatesFilter<"TaskReminderConsumption"> | bigint | number
   }
@@ -163341,8 +163344,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionCreateInput = {
     id: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
     account: AccountCreateNestedOneWithoutTaskReminderConsumptionsInput
@@ -163352,8 +163355,8 @@ export namespace Prisma {
     id: string
     identityId: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
   }
@@ -163361,8 +163364,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUpdateInput = {
     id?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
     account?: AccountUpdateOneRequiredWithoutTaskReminderConsumptionsNestedInput
@@ -163372,8 +163375,8 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     identityId?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }
@@ -163382,8 +163385,8 @@ export namespace Prisma {
     id: string
     identityId: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
   }
@@ -163391,8 +163394,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUpdateManyMutationInput = {
     id?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }
@@ -163401,8 +163404,8 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     identityId?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }
@@ -179333,8 +179336,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionCreateWithoutAccountInput = {
     id: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
   }
@@ -179342,8 +179345,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUncheckedCreateWithoutAccountInput = {
     id: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
   }
@@ -181386,8 +181389,8 @@ export namespace Prisma {
     id?: StringFilter<"TaskReminderConsumption"> | string
     identityId?: StringFilter<"TaskReminderConsumption"> | string
     planId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceId?: StringFilter<"TaskReminderConsumption"> | string
-    occurrenceKey?: StringFilter<"TaskReminderConsumption"> | string
+    occurrenceId?: StringNullableFilter<"TaskReminderConsumption"> | string | null
+    occurrenceKey?: StringNullableFilter<"TaskReminderConsumption"> | string | null
     scheduleRevision?: StringFilter<"TaskReminderConsumption"> | string
     dueAt?: BigIntFilter<"TaskReminderConsumption"> | bigint | number
   }
@@ -208397,8 +208400,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionCreateManyAccountInput = {
     id: string
     planId: string
-    occurrenceId: string
-    occurrenceKey: string
+    occurrenceId?: string | null
+    occurrenceKey?: string | null
     scheduleRevision: string
     dueAt: bigint | number
   }
@@ -210423,8 +210426,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUpdateWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }
@@ -210432,8 +210435,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUncheckedUpdateWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }
@@ -210441,8 +210444,8 @@ export namespace Prisma {
   export type TaskReminderConsumptionUncheckedUpdateManyWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     planId?: StringFieldUpdateOperationsInput | string
-    occurrenceId?: StringFieldUpdateOperationsInput | string
-    occurrenceKey?: StringFieldUpdateOperationsInput | string
+    occurrenceId?: NullableStringFieldUpdateOperationsInput | string | null
+    occurrenceKey?: NullableStringFieldUpdateOperationsInput | string | null
     scheduleRevision?: StringFieldUpdateOperationsInput | string
     dueAt?: BigIntFieldUpdateOperationsInput | bigint | number
   }

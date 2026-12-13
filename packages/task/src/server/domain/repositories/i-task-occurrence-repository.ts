@@ -50,6 +50,9 @@ export interface ITaskOccurrenceRepository {
    */
   save(occurrence: TaskOccurrence): Promise<void>;
 
+  /** Conditional schedule-only projection. Does not advance execution version. */
+  savePlanSchedule(occurrence: TaskOccurrence): Promise<void>;
+
   /**
    * 批量保存任务实例
    */

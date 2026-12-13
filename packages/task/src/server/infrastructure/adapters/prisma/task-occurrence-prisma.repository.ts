@@ -70,6 +70,21 @@ export class TaskOccurrencePrismaRepository
     });
   }
 
+  async savePlanSchedule(occurrence: TaskOccurrence): Promise<void> {
+    const { scheduleDate, scheduleTiming, importanceSnapshot, updatedAt } =
+      PrismaTaskOccurrenceMapper.toPersistence(occurrence);
+    await this.db.taskOccurrence.updateMany({
+      where: {
+        id: occurrence.id,
+        identityId: occurrence.identityId,
+        version: occurrence.version,
+        status: occurrence.status,
+        deletedAt: null,
+      },
+      data: { scheduleDate, scheduleTiming, importanceSnapshot, updatedAt },
+    });
+  }
+
   async saveMany(occurrences: TaskOccurrence[]): Promise<void> {
     for (const occurrence of occurrences) {
       const existing = await this.db.taskOccurrence.findFirst({

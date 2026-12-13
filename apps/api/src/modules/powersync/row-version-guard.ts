@@ -450,6 +450,20 @@ async function applySlotProjection(
   const version = trackedRevision(operation, base.version);
   const key = { id: operation.id, identityId, version, status: base.status };
   if (
+    !('status' in patch || 'deletedAt' in patch) &&
+    (base.status === TaskOccurrenceStatus.Pending ||
+      base.status === TaskOccurrenceStatus.InProgress)
+  ) {
+    // Plan-only moves share the execution clock. A concurrent transition
+    // wins even when its upload follows the schedule edit.
+    const data: Record<string, unknown> = {};
+    for (const field of ['scheduleDate', 'scheduleTiming', 'importanceSnapshot', 'updatedAt']) {
+      if (patch[field] !== undefined) data[field] = patch[field];
+    }
+    await delegate.updateMany({ where: { ...key, deletedAt: null }, data });
+    return;
+  }
+  if (
     patch.status === RETIRED_TASK_SLOT &&
     patch.deletedAt != null &&
     (base.status === TaskOccurrenceStatus.Pending ||
@@ -496,7 +510,7 @@ async function applyPatch(
     return;
   }
   if (patchData.version === undefined || patchData.version === null) {
-    if (tableName === 'task_occurrences' && ('status' in patchData || 'deletedAt' in patchData)) {
+    if (tableName === 'task_occurrences') {
       await applySlotProjection(delegate, identityId, operation, patchData);
       return;
     }

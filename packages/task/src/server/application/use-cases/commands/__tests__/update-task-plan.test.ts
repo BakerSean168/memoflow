@@ -15,6 +15,7 @@ import {
 } from '../../../../../testing';
 import type { ITaskPlanRepository } from '../../../../domain/repositories/i-task-plan-repository';
 import type { ITaskOccurrenceRepository } from '../../../../domain/repositories/i-task-occurrence-repository';
+import { TaskOccurrenceGenerationService } from '../../../../domain/services/task-occurrence-generation-service';
 import { UpdateTaskPlanUseCase } from '../update-task-plan.use-case';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
@@ -492,6 +493,30 @@ describe('UpdateTaskPlanUseCase', () => {
     expect(instanceRepo.deleteMany).not.toHaveBeenCalled();
     expect(instanceRepo.saveMany).not.toHaveBeenCalled();
     expect(plan.schedule.timing).toEqual({ kind: TaskTimingKind.At, time: '10:00' });
+  });
+
+  it('respects a OneTime user tombstone even when the plan moves to a different day', async () => {
+    const now = Date.UTC(2030, 0, 10, 8);
+    const plan = aOneTimeTask({ startDate: now });
+    const generator = new TaskOccurrenceGenerationService();
+    const [slot] = generator.generateOccurrences(plan, TASK_TEST_TIME_CONTEXT);
+    slot!.remove(now);
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+    vi.mocked(instanceRepo.findByPlanId).mockResolvedValue([slot!]);
+    const result = await useCase.execute(plan.id, plan.identityId, {
+      schedule: canonicalTaskPlanScheduleForTest(
+        'OneTime',
+        now + 86400000,
+        aTimePointTiming(840),
+        null,
+      ).toDTO(),
+    });
+    expect(result).toBeOk();
+    expect(instanceRepo.saveMany).not.toHaveBeenCalled();
+    expect(instanceRepo.deleteMany).not.toHaveBeenCalled();
+    expect(
+      generator.generateOccurrences(plan, TASK_TEST_TIME_CONTEXT, { existingOccurrences: [slot!] }),
+    ).toEqual([]);
   });
 
   it('materializes the single one-time date after a reschedule beyond the old horizon', async () => {

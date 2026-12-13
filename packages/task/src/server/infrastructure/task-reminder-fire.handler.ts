@@ -33,6 +33,9 @@ import type { ITaskOccurrenceRepository } from '../domain/repositories/i-task-oc
 import type { ITaskPlanRepository } from '../domain/repositories/i-task-plan-repository';
 import {
   TASK_REMINDER_HANDLER_KEY,
+  absoluteTaskReminderIdentity,
+  taskReminderTarget,
+  taskReminderWallClock,
   TASK_REMINDER_PAYLOAD_VERSION,
   type TaskReminderScheduledPayload,
 } from './schedule-projection-source';
@@ -51,18 +54,33 @@ export type TaskReminderSkipReason =
   | 'TASK_OCCURRENCE_STALE'
   | 'TASK_REMINDER_DESKTOP_OWNED';
 
-export const TaskReminderScheduledPayloadSchema = z.object({
-  planId: z.string().min(1),
-  occurrenceId: z.string().min(1),
-  occurrenceKey: z.string().min(1).nullable(),
-  taskTitle: z.string().min(1),
-  reminderType: z.nativeEnum(TaskReminderType),
-  reminderValue: z.number().nullable(),
-  reminderUnit: z.nativeEnum(ReminderTimeUnit).nullable(),
-  reminderAbsoluteTime: z.number().nullable(),
-  anchorTime: z.number(),
-  reminderTime: z.number(),
-});
+export const TaskReminderScheduledPayloadSchema = z.discriminatedUnion('reminderType', [
+  z.strictObject({
+    planId: z.string().min(1),
+    reminderType: z.literal('Absolute'),
+    reminderAbsoluteTime: z.number(),
+  }),
+  z.strictObject({
+    planId: z.string().min(1),
+    reminderType: z.literal('Relative'),
+    occurrenceId: z.string().min(1),
+    occurrenceKey: z.string().min(1).nullable(),
+    taskTitle: z.string().min(1),
+    reminderValue: z.number(),
+    reminderUnit: z.nativeEnum(ReminderTimeUnit),
+    reminderAbsoluteTime: z.null(),
+    wallClock: z.string().min(1),
+    anchorTime: z.number(),
+    reminderTime: z.number(),
+  }),
+]);
+
+interface TaskReminderPresentation {
+  readonly taskTitle: string;
+  readonly reminderType: TaskReminderType;
+  readonly reminderUnit: ReminderTimeUnit | null;
+  readonly reminderValue: number | null;
+}
 
 export type ParsedTaskReminderScheduledPayload = z.infer<typeof TaskReminderScheduledPayloadSchema>;
 
@@ -76,7 +94,10 @@ export function buildTaskReminderOperationId(schedulingKey: string): string {
 }
 
 export interface CreateTaskReminderScheduledHandlerRegistrationDeps {
-  readonly taskOccurrenceRepository: Pick<ITaskOccurrenceRepository, 'findByIdForIdentity'>;
+  readonly taskOccurrenceRepository: Pick<
+    ITaskOccurrenceRepository,
+    'findByIdForIdentity' | 'findByPlanId'
+  >;
   readonly taskPlanRepository: Pick<ITaskPlanRepository, 'findByIdForIdentity'>;
   readonly notificationRequestedWriter: NotificationRequestedWriterPort;
   readonly deliveryChannel?: NotificationChannelType;
@@ -86,10 +107,7 @@ export interface CreateTaskReminderScheduledHandlerRegistrationDeps {
   ) => Promise<T | null>;
 }
 
-function taskReminderContent(
-  taskTitle: string,
-  payload: Pick<TaskReminderScheduledPayload, 'reminderType' | 'reminderValue' | 'reminderUnit'>,
-): string {
+function taskReminderContent(taskTitle: string, payload: TaskReminderPresentation): string {
   if (
     payload.reminderType === 'Relative' &&
     payload.reminderValue !== null &&
@@ -124,10 +142,7 @@ function reminderTriggerIdentity(input: {
 export function taskReminderSkippedReasonFromPlan(
   plan: TaskPlanServerDTO | null,
   planId: string,
-  payload: Pick<
-    ParsedTaskReminderScheduledPayload,
-    'reminderType' | 'reminderValue' | 'reminderUnit' | 'reminderAbsoluteTime'
-  >,
+  payload: ParsedTaskReminderScheduledPayload,
 ): { keep: true } | { keep: false; reason: TaskReminderSkipReason; message: string } {
   if (!plan) {
     return {
@@ -163,8 +178,8 @@ export function taskReminderSkippedReasonFromPlan(
   const scheduledIdentity = reminderTriggerIdentity({
     type: payload.reminderType,
     absoluteTime: payload.reminderAbsoluteTime,
-    relativeValue: payload.reminderValue,
-    relativeUnit: payload.reminderUnit,
+    relativeValue: payload.reminderType === 'Relative' ? payload.reminderValue : null,
+    relativeUnit: payload.reminderType === 'Relative' ? payload.reminderUnit : null,
   });
   const stillConfigured = plan.reminderConfig.triggers.some(
     (trigger) => reminderTriggerIdentity(trigger) === scheduledIdentity,
@@ -185,10 +200,7 @@ export function buildTaskReminderNotificationRequest(
   identityId: string,
   schedulingKey: string,
   canonicalOccurrenceId: string,
-  payload: Pick<
-    TaskReminderScheduledPayload,
-    'taskTitle' | 'reminderType' | 'reminderValue' | 'reminderUnit'
-  >,
+  payload: TaskReminderPresentation,
   deliveryChannel: NotificationChannelType | null = NotificationChannelType.Push,
 ) {
   const taskTitle = payload.taskTitle;
@@ -243,17 +255,20 @@ export function createTaskReminderScheduledHandlerRegistration(
       ): Promise<ScheduledHandlerResult> {
         const { identityId, schedulingKey, payload } = context;
         const fire = async (options?: { txClient: unknown }): Promise<ScheduledHandlerResult> => {
-          const occurrence = await deps.taskOccurrenceRepository.findByIdForIdentity(
-            identityId,
-            payload.occurrenceId,
-          );
+          const occurrence =
+            payload.reminderType === 'Absolute'
+              ? taskReminderTarget(
+                  await deps.taskOccurrenceRepository.findByPlanId(payload.planId, identityId),
+                )
+              : await deps.taskOccurrenceRepository.findByIdForIdentity(
+                  identityId,
+                  payload.occurrenceId,
+                );
           if (!occurrence) {
             return skipped(
               'TASK_OCCURRENCE_NOT_FOUND',
-              `TaskOccurrence '${payload.occurrenceId}' no longer exists; reminder is not fireable.`,
-              {
-                occurrenceId: payload.occurrenceId,
-              },
+              'Task has no eligible occurrence; reminder is not fireable.',
+              { planId: payload.planId },
             );
           }
           if (occurrence.deletedAt !== null) {
@@ -279,13 +294,18 @@ export function createTaskReminderScheduledHandlerRegistration(
               },
             );
           }
-          if (occurrence.occurrenceKey !== payload.occurrenceKey) {
+          if (
+            occurrence.planId !== payload.planId ||
+            (payload.reminderType === 'Relative' &&
+              (occurrence.occurrenceKey !== payload.occurrenceKey ||
+                taskReminderWallClock(occurrence) !== payload.wallClock))
+          ) {
             return skipped(
               'TASK_OCCURRENCE_STALE',
               `TaskOccurrence '${occurrence.id}' moved to a newer occurrence; stale reminder is not fireable.`,
               {
                 occurrenceId: occurrence.id,
-                staleOccurrence: payload.occurrenceKey,
+                staleOccurrence: payload.reminderType === 'Relative' ? payload.occurrenceKey : null,
                 currentOccurrence: occurrence.occurrenceKey,
               },
             );
@@ -293,11 +313,8 @@ export function createTaskReminderScheduledHandlerRegistration(
 
           const planId = String(occurrence.planId);
           const plan = await deps.taskPlanRepository.findByIdForIdentity(identityId, planId);
-          const planDecision = taskReminderSkippedReasonFromPlan(
-            plan?.toServerDTO() ?? null,
-            planId,
-            payload,
-          );
+          const currentPlan = plan?.toServerDTO() ?? null;
+          const planDecision = taskReminderSkippedReasonFromPlan(currentPlan, planId, payload);
           if (!planDecision.keep) {
             return skipped(planDecision.reason, planDecision.message, {
               occurrenceId: occurrence.id,
@@ -307,9 +324,19 @@ export function createTaskReminderScheduledHandlerRegistration(
 
           const request = buildTaskReminderNotificationRequest(
             identityId,
-            schedulingKey,
+            payload.reminderType === 'Absolute'
+              ? absoluteTaskReminderIdentity(identityId, planId, payload.reminderAbsoluteTime)
+                  .schedulingKey
+              : schedulingKey,
             String(occurrence.id),
-            payload,
+            payload.reminderType === 'Absolute'
+              ? {
+                  taskTitle: currentPlan!.name,
+                  reminderType: 'Absolute',
+                  reminderValue: null,
+                  reminderUnit: null,
+                }
+              : payload,
             deps.deliveryChannel,
           );
           const receipt = options
@@ -333,7 +360,7 @@ export function createTaskReminderScheduledHandlerRegistration(
         return (
           result ??
           skipped('TASK_REMINDER_DESKTOP_OWNED', 'The Task reminder now runs on Desktop.', {
-            occurrenceId: payload.occurrenceId,
+            planId: payload.planId,
           })
         );
       },

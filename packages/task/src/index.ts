@@ -72,5 +72,6 @@ export {
   hasFiniteRecurrence,
   parseTaskPauseWindow,
 } from './server/domain/services/task-pause-window';
+export { taskOccurrenceSlotDate } from './server/domain/value-objects/task-occurrence-occurrence-key';
 export { TaskPlanOutcomeEvaluator } from './server/domain/services/task-plan-outcome-evaluator';
 export { TaskPlanSchedule } from './server/domain/value-objects/task-plan-schedule';

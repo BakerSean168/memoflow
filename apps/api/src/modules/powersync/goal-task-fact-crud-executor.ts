@@ -15,6 +15,7 @@ import { GoalRecord, KeyResultProgress, taskContributionMetadata } from '@memofl
 import { GoalRecordSourceType, type GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
 import {
   TASK_PAUSE_ACTION,
+  taskOccurrenceSlotDate,
   parseTaskPauseWindow,
   hasFiniteRecurrence,
   planSettlementFacts,
@@ -398,9 +399,7 @@ async function projectPlan(
   const outcome = outcomeEvaluator.evaluate(
     { outcome: plan.outcome as never, schedule },
     occurrences.map((row) => ({
-      slotDate: String(row.occurrenceKey).slice(
-        String(row.occurrenceKey).lastIndexOf(':') + 1,
-      ) as never,
+      slotDate: taskOccurrenceSlotDate(String(row.occurrenceKey), row.scheduleDate as never),
       status: row.status as never,
       deletedAt: row.deletedAt ? new Date(row.deletedAt as string).getTime() : null,
     })),

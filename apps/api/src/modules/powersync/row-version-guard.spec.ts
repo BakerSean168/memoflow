@@ -361,6 +361,59 @@ describe('row version guard', () => {
       },
     });
 
+    it.each([true, false])(
+      'OneTime schedule-only PATCH never consumes a concurrent completion (move first: %s)',
+      async (moveFirst) => {
+        const { db, taskOccurrence } = createDatabase(
+          [],
+          [],
+          [
+            {
+              id: 'occ-1',
+              identityId: IDENTITY,
+              planId: 'plan-1',
+              occurrenceKey: 'plan-1:once',
+              version: 1,
+              scheduleDate: '2026-12-05',
+              status: 'Pending',
+              deletedAt: null,
+            },
+          ],
+        );
+        const move: CrudOperation = {
+          id: 'occ-1',
+          type: 'task_occurrences',
+          op: 'PATCH',
+          data: { schedule_date: '2026-12-06' },
+          old: { identity_id: IDENTITY, version: 1, status: 'Pending' },
+        };
+        const completion: CrudOperation = {
+          id: 'occ-1',
+          type: 'task_occurrences',
+          op: 'PATCH',
+          data: {
+            status: 'Completed',
+            result: '{"kind":"Completed"}',
+            version: 2,
+          },
+        };
+        await executeCrudBatch(db as never, IDENTITY, [{ ops: [moveFirst ? move : completion] }]);
+        if (moveFirst)
+          expect(taskOccurrence.rows.get('occ-1')).toMatchObject({
+            version: 1,
+            scheduleDate: '2026-12-06',
+            status: 'Pending',
+          });
+        await executeCrudBatch(db as never, IDENTITY, [{ ops: [moveFirst ? completion : move] }]);
+        expect(taskOccurrence.rows.get('occ-1')).toMatchObject({
+          status: 'Completed',
+          result: '{"kind":"Completed"}',
+          version: 2,
+          deletedAt: null,
+        });
+      },
+    );
+
     it('keeps a cloud-completed occurrence when an offline Pending generation PUT arrives with the same id', async () => {
       const { db, taskOccurrence } = createDatabase(
         [],
