@@ -1001,18 +1001,12 @@ export class Goal extends AggregateRoot<GoalId> {
       createdAt: this._props.createdAt,
       updatedAt: this._props.updatedAt,
       deletedAt: this._props.deletedAt,
-      keyResults:
-        includeChildren && this._props.keyResults.length > 0
-          ? this._props.keyResults.map((kr) => kr.toServerDTO())
-          : null,
-      weightSnapshots:
-        includeChildren && this._props.weightSnapshots.length > 0
-          ? this._props.weightSnapshots.map((ws) => ws.toDTO())
-          : null,
-      goalReviews:
-        includeChildren && this._props.goalReviews.length > 0
-          ? this._props.goalReviews.map((r) => r.toServerDTO())
-          : null,
+      // `null` means the child collection was not loaded; a loaded aggregate
+      // always exposes an array (possibly empty) so persistence can distinguish
+      // "not loaded, leave untouched" from "loaded empty, clear persisted rows".
+      keyResults: includeChildren ? this._props.keyResults.map((kr) => kr.toServerDTO()) : null,
+      weightSnapshots: includeChildren ? this._props.weightSnapshots.map((ws) => ws.toDTO()) : null,
+      goalReviews: includeChildren ? this._props.goalReviews.map((r) => r.toServerDTO()) : null,
       version: this._props.version,
     };
   }
