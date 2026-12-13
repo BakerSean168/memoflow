@@ -421,4 +421,70 @@ describe('row version guard', () => {
       expect(taskOccurrence.genericWrites).toEqual({ upsert: 0, update: 0 });
     });
   });
+
+  it('guards stale uploads on every versioned table, not only goals/task_plans (audit 05)', async () => {
+    const schedule = createStore([
+      { id: 'sched-1', identityId: IDENTITY, title: 'new', version: 3 },
+    ]);
+    const tx = { schedule: schedule.delegate };
+    await expect(
+      executeRowVersionGuardedCrudOperation(tx, IDENTITY, {
+        op: 'PATCH',
+        type: 'schedules',
+        id: 'sched-1',
+        data: { title: 'stale', version: 2 },
+      }),
+    ).rejects.toBeInstanceOf(PowerSyncRowVersionConflictError);
+    expect(schedule.rows.get('sched-1')).toMatchObject({ title: 'new', version: 3 });
+    await executeRowVersionGuardedCrudOperation(tx, IDENTITY, {
+      op: 'PATCH',
+      type: 'schedules',
+      id: 'sched-1',
+      data: { title: 'newer', version: 4 },
+    });
+    expect(schedule.rows.get('sched-1')).toMatchObject({ title: 'newer', version: 4 });
+  });
+
+  it('late scheduler initialization PUT never resets an executed invocation (audit 05)', async () => {
+    const invocation = createStore([
+      {
+        id: 'inv-1',
+        identityId: IDENTITY,
+        ownerType: 'task',
+        ownerId: 'plan-1',
+        schedulingKey: 'reminder:1',
+        status: 'succeeded',
+        attemptCount: 1,
+      },
+    ]);
+    const tx = { scheduledInvocation: invocation.delegate };
+    // Same id, initialization payload.
+    await executeRowVersionGuardedCrudOperation(tx, IDENTITY, {
+      op: 'PUT',
+      type: 'scheduled_invocations',
+      id: 'inv-1',
+      data: {
+        ownerType: 'task',
+        ownerId: 'plan-1',
+        schedulingKey: 'reminder:1',
+        status: 'pending',
+        attemptCount: 0,
+      },
+    });
+    // Independently generated id owning the same natural key.
+    await executeRowVersionGuardedCrudOperation(tx, IDENTITY, {
+      op: 'PUT',
+      type: 'scheduled_invocations',
+      id: 'inv-2',
+      data: {
+        ownerType: 'task',
+        ownerId: 'plan-1',
+        schedulingKey: 'reminder:1',
+        status: 'pending',
+        attemptCount: 0,
+      },
+    });
+    expect(invocation.rows.size).toBe(1);
+    expect(invocation.rows.get('inv-1')).toMatchObject({ status: 'succeeded', attemptCount: 1 });
+  });
 });

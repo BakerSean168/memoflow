@@ -17,6 +17,12 @@ interface RowVersionGuardPolicy {
    * natural key) it is left untouched instead of being treated as a conflict.
    */
   readonly generationVersion?: number;
+  /**
+   * PUT is deterministic initialization only (local updates arrive as PATCH);
+   * existence wins so a late initialization upload can never reset a row that
+   * already executed. The table carries no aggregate `version`.
+   */
+  readonly insertOnlyPut?: boolean;
 }
 
 const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>> = {
@@ -29,6 +35,26 @@ const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>
     delegate: 'taskOccurrence',
     naturalKey: ['planId', 'occurrenceKey'],
     generationVersion: 1,
+  },
+  // Every other synced table carrying an aggregate `version` (issue #1361,
+  // finding 05): without the guard a stale offline upload overwrote the
+  // winning write last-write-wins. Natural keys mirror @@unique constraints
+  // so independently generated rows converge instead of colliding.
+  schedules: { delegate: 'schedule' },
+  routine_definitions: { delegate: 'routineDefinition' },
+  routine_preferences: { delegate: 'routinePreference', naturalKey: [] },
+  routine_profiles: { delegate: 'routineProfile' },
+  routine_protocol_definitions: { delegate: 'routineProtocolDefinition' },
+  routine_protocol_sessions: { delegate: 'routineProtocolSession' },
+  notifications: { delegate: 'notification', naturalKey: ['idempotencyKey'] },
+  notification_preferences: { delegate: 'notificationPreference', naturalKey: [] },
+  // ai_conversations keeps its bespoke title/archive guard in crud-executor.
+  // Scheduler initialization PUT must never reset an executed invocation
+  // (issue #1361, finding 05); execution transitions arrive as PATCH.
+  scheduled_invocations: {
+    delegate: 'scheduledInvocation',
+    naturalKey: ['ownerType', 'ownerId', 'schedulingKey'],
+    insertOnlyPut: true,
   },
 };
 
@@ -205,8 +231,16 @@ async function applyCreate(
     id: operation.id,
     identityId,
   };
-  const version = requireVersion(record.version, tableName);
   const policy = ROW_VERSION_GUARD_POLICIES[tableName];
+  if (policy?.insertOnlyPut) {
+    if (policy.naturalKey) {
+      const existing = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
+      if (existing) return;
+    }
+    await delegate.createMany({ data: record, skipDuplicates: true });
+    return;
+  }
+  const version = requireVersion(record.version, tableName);
 
   // Deterministic generation (e.g. an offline TaskOccurrence Pending row):
   // existence wins for both the same id and any row already owning the natural
