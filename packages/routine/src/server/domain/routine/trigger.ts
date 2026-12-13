@@ -1,3 +1,4 @@
+import { routineRecurrenceViolation } from '@memoflow/routine-contracts';
 import {
   asInstant,
   createTimeContext,
@@ -135,7 +136,7 @@ export function createWallClockTrigger(input: CreateWallClockTriggerInput): Wall
   }
 
   const until = normalizeInstant(input.recurrence.until ?? null, 'recurrence.until');
-  return {
+  const trigger: WallClockTrigger = {
     type: 'WallClock',
     timingOwner: 'scheduler',
     localTime,
@@ -149,6 +150,19 @@ export function createWallClockTrigger(input: CreateWallClockTriggerInput): Wall
       until,
     },
   };
+  assertValidRoutineTrigger(trigger);
+  return trigger;
+}
+
+/**
+ * Domain write gate shared by every constructor and updater. Transport schemas
+ * already reject these shapes; this guard keeps the owner model correct even
+ * when a caller supplies an already-typed DTO.
+ */
+export function assertValidRoutineTrigger(trigger: RoutineTrigger | null): void {
+  if (trigger?.type !== 'WallClock') return;
+  const violation = routineRecurrenceViolation(trigger.recurrence);
+  if (violation != null) throw new TypeError(violation);
 }
 
 export function createElapsedTrigger(input: {

@@ -31,6 +31,7 @@ import {
   type DurableLocalOccurrenceDue,
   type DurableLocalOccurrenceSnapshot,
   type DurableLocalRoutineRegistration,
+  type DurableLocalRoutineScanFailure,
   type IdleSensorPort,
   ProtocolBreakCompletionFact,
   UserIdleObserved,
@@ -88,6 +89,96 @@ it.each(['Elapsed', 'WallClock'] as const)(
     expect(writer).toHaveBeenCalledTimes(4);
   },
 );
+
+it('isolates a throwing definition so legal due routines still deliver in the same batch', async () => {
+  const start = Date.parse('2026-09-21T08:59:59Z');
+  const dueAt = start + 1_000;
+  const delivered: DurableLocalOccurrenceDue[] = [];
+  const failures: DurableLocalRoutineScanFailure[] = [];
+  const brokenTrigger = {
+    type: 'WallClock',
+    timingOwner: 'scheduler',
+    localTime: '09:00',
+    timeZone: 'UTC',
+    recurrence: {
+      startDate: '2026-09-21',
+      frequency: 'weekly',
+      interval: 1,
+      byWeekday: [],
+      count: null,
+      until: null,
+    },
+  } as unknown as RoutineTrigger;
+  const runtime = createDurableLocalRoutineRuntime({
+    now: () => start,
+    onOccurrenceDue: (event) => {
+      delivered.push(event);
+    },
+    onScanFailure: (failure) => failures.push(failure),
+  });
+  runtime.replaceRegistrations([
+    {
+      identityId: 'identity-1',
+      routineId: 'routine-broken',
+      routineName: 'Broken weekly',
+      routineDescription: null,
+      trigger: brokenTrigger,
+      scheduleRevision: 'broken',
+      sourceRevision: '1',
+      activatedAt: start,
+      occurrences: [],
+      gates: { routineEnabled: true },
+    },
+    {
+      identityId: 'identity-1',
+      routineId: 'routine-valid',
+      routineName: 'Valid daily',
+      routineDescription: null,
+      trigger: createWallClockTrigger({
+        localTime: '09:00',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+      }),
+      scheduleRevision: 'valid',
+      sourceRevision: '1',
+      activatedAt: start,
+      occurrences: [],
+      gates: { routineEnabled: true },
+    },
+  ]);
+
+  await expect(runtime.advance(dueAt)).resolves.toBeUndefined();
+
+  expect(delivered.map((event) => event.routineId)).toEqual(['routine-valid']);
+  expect(failures).toEqual([
+    expect.objectContaining({
+      phase: 'registration',
+      identityId: 'identity-1',
+      routineId: 'routine-broken',
+    }),
+  ]);
+  expect(failures[0]?.error).toBeInstanceOf(TypeError);
+});
+
+it('reports a failed started sweep instead of swallowing it', async () => {
+  const failures: DurableLocalRoutineScanFailure[] = [];
+  const runtime = createDurableLocalRoutineRuntime({
+    now: () => 1_000,
+    loadRegistrations: async () => {
+      throw new Error('routine store offline');
+    },
+    onOccurrenceDue: vi.fn(),
+    onScanFailure: (failure) => failures.push(failure),
+  });
+
+  await expect(runtime.start()).resolves.toBeUndefined();
+  runtime.stop();
+
+  expect(failures).toEqual([
+    expect.objectContaining({ phase: 'sweep', identityId: null, routineId: null }),
+  ]);
+  expect(failures[0]?.error).toBeInstanceOf(Error);
+});
 
 it.each(['Open', 'Satisfied'] as const)(
   'keeps WallClock cycles independent of an old %s occurrence and snooze',

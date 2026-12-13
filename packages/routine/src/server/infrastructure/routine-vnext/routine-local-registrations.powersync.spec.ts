@@ -14,7 +14,10 @@ import {
   serializeRoutineTemporaryOverride,
   serializeRoutineTrigger,
 } from './trigger-persistence-parity';
-import { loadPowerSyncRoutineLocalRegistrations } from './routine-local-registrations.powersync';
+import {
+  loadPowerSyncDurableLocalRoutineRegistrations,
+  loadPowerSyncRoutineLocalRegistrations,
+} from './routine-local-registrations.powersync';
 
 class FakeDb implements IElectronDatabase {
   constructor(
@@ -429,5 +432,72 @@ describe('PowerSync Routine local registration projection', () => {
         },
       }),
     ]);
+  });
+
+  it('skips only a durable definition with an invalid weekly recurrence', async () => {
+    const invalidWeekly = JSON.stringify({
+      type: 'WallClock',
+      timingOwner: 'scheduler',
+      localTime: '09:00',
+      timeZone: 'UTC',
+      recurrence: {
+        startDate: '2026-08-25',
+        frequency: 'weekly',
+        interval: 1,
+        byWeekday: [],
+        count: null,
+        until: null,
+      },
+    });
+    const now = '2026-09-17T00:00:00.000Z';
+    const db = new FakeDb(
+      [
+        {
+          id: 'broken',
+          identity_id: 'identity-1',
+          name: 'Broken',
+          description: null,
+          enabled: 1,
+          trigger_json: invalidWeekly,
+          activated_at: now,
+          created_at: now,
+          version: 1,
+          updated_at: now,
+        },
+        {
+          id: 'valid',
+          identity_id: 'identity-1',
+          name: 'Valid',
+          description: null,
+          enabled: 1,
+          trigger_json: serializeRoutineTrigger(
+            createWallClockTrigger({
+              localTime: '09:00',
+              timeZone: 'UTC',
+              recurrence: { startDate: '2026-08-25', frequency: 'daily' },
+            }),
+          ),
+          activated_at: now,
+          created_at: now,
+          version: 1,
+          updated_at: now,
+        },
+      ],
+      [],
+    );
+    const failures: { routineId: string; error: unknown }[] = [];
+
+    const registrations = await loadPowerSyncDurableLocalRoutineRegistrations(
+      db,
+      'identity-1',
+      { activeProfileIds: [] },
+      { onDefinitionFailure: (failure) => failures.push(failure) },
+    );
+
+    expect(registrations.map((registration) => registration.routineId)).toEqual(['valid']);
+    expect(failures).toEqual([
+      expect.objectContaining({ identityId: 'identity-1', routineId: 'broken' }),
+    ]);
+    expect(failures[0]?.error).toBeInstanceOf(TypeError);
   });
 });
