@@ -18,7 +18,7 @@ function occurrence(
   return {
     id,
     planId: 'plan-a',
-    dueAt: Date.now() + 3_600_000,
+    dueAt: Date.now(),
     status: 'Pending',
     isOverdue: false,
     ...overrides,
