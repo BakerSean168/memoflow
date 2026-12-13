@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskPlanStatus } from '@memoflow/task-contracts';
 import { createTimeContext, createTimeFacade } from '@memoflow/time';
 import { createTaskOccurrenceMaintenanceRuntime } from '../task-occurrence-maintenance-runtime';
+import { createInlineTaskWriteTransactionRunner } from '../../../application/use-cases/commands/task-write-support';
 
 const TEST_CONTEXT = createTimeContext({ timeZone: 'America/New_York', weekStartsOn: 0 });
 const TEST_TIME = createTimeFacade({ context: TEST_CONTEXT });
@@ -15,12 +16,20 @@ function createDeps() {
   const planRepository = {
     findActiveRecurringPlansForMaterialization: vi.fn().mockResolvedValue(plans),
     save: vi.fn().mockResolvedValue(undefined),
+    publishPendingEvents: vi.fn().mockResolvedValue(undefined),
   };
   const occurrenceRepository = {
     findByPlanId: vi.fn().mockResolvedValue(existingOccurrences),
     saveMany: vi.fn().mockResolvedValue(undefined),
   };
   return { plans, existingOccurrences, planRepository, occurrenceRepository };
+}
+
+function createRunner(planRepository: object, occurrenceRepository: object) {
+  return createInlineTaskWriteTransactionRunner({
+    planRepository: planRepository as never,
+    occurrenceRepository: occurrenceRepository as never,
+  });
 }
 
 describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
@@ -35,6 +44,7 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
     const runtime = createTaskOccurrenceMaintenanceRuntime({
       taskPlanRepository: planRepository as never,
       taskOccurrenceRepository: occurrenceRepository as never,
+      taskWriteTransactionRunner: createRunner(planRepository, occurrenceRepository),
       userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
       generationService: { generateOccurrences } as never,
       now: () => Date.parse('2026-03-08T04:30:00.000Z'),
@@ -53,8 +63,9 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
       existingOccurrences,
     });
     expect(occurrenceRepository.saveMany).toHaveBeenCalledWith([{ id: 'i-1' }]);
-    // Plan save flushes the generated domain event; it is not a generation-cursor write.
-    expect(planRepository.save).toHaveBeenCalledTimes(1);
+    // 计划本身无变更：只发布补事件，绝不重写计划行（issue #1360 发现 06）。
+    expect(planRepository.publishPendingEvents).toHaveBeenCalledTimes(1);
+    expect(planRepository.save).not.toHaveBeenCalled();
 
     await runtime.stop();
   });
@@ -65,6 +76,7 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
     const runtime = createTaskOccurrenceMaintenanceRuntime({
       taskPlanRepository: planRepository as never,
       taskOccurrenceRepository: occurrenceRepository as never,
+      taskWriteTransactionRunner: createRunner(planRepository, occurrenceRepository),
       userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
       generationService: { generateOccurrences } as never,
       now: () => Date.parse('2026-03-08T04:30:00.000Z'),
@@ -74,6 +86,7 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
 
     expect(generateOccurrences).toHaveBeenCalledTimes(1);
     expect(occurrenceRepository.saveMany).not.toHaveBeenCalled();
+    expect(planRepository.publishPendingEvents).not.toHaveBeenCalled();
     expect(planRepository.save).not.toHaveBeenCalled();
 
     await runtime.stop();

@@ -26,6 +26,8 @@ import {
 import { PrismaTaskWriteTransactionRunner } from './prisma-task-write-transaction-runner';
 import { TaskOccurrencePrismaRepository } from './task-occurrence-prisma.repository';
 import { TaskPlanPrismaRepository } from './task-plan-prisma.repository';
+import { TaskOccurrenceGenerationService } from '../../../domain/services';
+import { createTaskOccurrenceMaintenanceRuntime } from '../../runtime/task-occurrence-maintenance-runtime';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -470,4 +472,177 @@ describe('PrismaTaskWriteTransactionRunner integration', () => {
       module.dispose();
     },
   );
+
+  it('refills a new occurrence for an existing plan, publishes the generation event, and keeps the plan version stable (#1360 finding 06)', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const prisma = await getPrisma();
+    const module = createTaskPrismaModule(prisma, {
+      userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+    });
+    const now = Date.now();
+    const fromDate = now - 2 * DAY_MS;
+    const plan = TaskPlan.create({
+      identityId,
+      title: 'Refill existing plan',
+      schedule: canonicalTaskPlanScheduleForTest(
+        TaskPlanScheduleKind.Recurring,
+        fromDate,
+        anAllDayTiming(),
+        aDailyRecurrence(),
+        TASK_TEST_TIME_CONTEXT,
+      ),
+      importance: ImportanceLevel.Moderate,
+    });
+    await module.taskPlanRepository.save(plan);
+    const initial = await prisma.taskPlan.findUniqueOrThrow({ where: { id: String(plan.id) } });
+    expect(initial.version).toBe(1);
+
+    const dispatchSpy = vi.spyOn(eventBus, 'dispatch').mockResolvedValue(undefined);
+
+    const result = await module.api.generateTaskOccurrences(String(plan.id), String(identityId), {
+      fromDate,
+      toDate: now + DAY_MS,
+    });
+
+    expect(result).toBeOk();
+    const persisted = await module.taskOccurrenceRepository.findByPlanId(
+      String(plan.id),
+      String(identityId),
+    );
+    expect(persisted.length).toBeGreaterThan(0);
+    // 计划本身无变更：补齐不得无谓推进版本，也不得重写计划行。
+    const after = await prisma.taskPlan.findUniqueOrThrow({ where: { id: String(plan.id) } });
+    expect(after.version).toBe(1);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'task:occurrence-generated',
+      expect.objectContaining({ planId: String(plan.id) }),
+      expect.anything(),
+    );
+
+    module.dispose();
+  });
+
+  it('binds and unbinds an existing plan with exactly one version advance per command (#1360 finding 11)', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const prisma = await getPrisma();
+    const goalId = `IGoalId_${randomUUID()}`;
+    await prisma.goal.create({
+      data: { id: goalId, identityId, name: 'Bind Goal', status: 'InProgress' },
+    });
+    const module = createTaskPrismaModule(prisma, {
+      userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+    });
+    const plan = TaskPlan.create({
+      identityId,
+      title: 'Bindable plan',
+      schedule: canonicalTaskPlanScheduleForTest(
+        TaskPlanScheduleKind.OneTime,
+        Date.now() + DAY_MS,
+        anAllDayTiming(),
+        null,
+        TASK_TEST_TIME_CONTEXT,
+      ),
+      importance: ImportanceLevel.Moderate,
+    });
+    await module.taskPlanRepository.save(plan);
+
+    const bind = await module.api.bindTaskToGoal(String(plan.id), String(identityId), {
+      goalId,
+      keyResultId: null,
+    });
+    expect(bind).toBeOk();
+    let row = await prisma.taskPlan.findUniqueOrThrow({ where: { id: String(plan.id) } });
+    expect(row.version).toBe(2);
+    expect(row.goalId).toBe(goalId);
+
+    const unbind = await module.api.unbindTaskFromGoal(String(plan.id), String(identityId));
+    expect(unbind).toBeOk();
+    row = await prisma.taskPlan.findUniqueOrThrow({ where: { id: String(plan.id) } });
+    expect(row.version).toBe(3);
+    expect(row.goalId).toBeNull();
+
+    module.dispose();
+  });
+
+  it('continues refilling later plans when one plan fails in the maintenance loop (#1360 finding 06)', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const prisma = await getPrisma();
+    const module = createTaskPrismaModule(prisma, {
+      userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+    });
+    const now = Date.now();
+    const createPlan = (title: string) =>
+      TaskPlan.create({
+        identityId,
+        title,
+        schedule: canonicalTaskPlanScheduleForTest(
+          TaskPlanScheduleKind.Recurring,
+          now - 2 * DAY_MS,
+          anAllDayTiming(),
+          aDailyRecurrence(),
+          TASK_TEST_TIME_CONTEXT,
+        ),
+        importance: ImportanceLevel.Moderate,
+      });
+    await module.taskPlanRepository.save(createPlan('Isolation plan A'));
+    await module.taskPlanRepository.save(createPlan('Isolation plan B'));
+
+    const ordered = await module.taskPlanRepository.findActiveRecurringPlansForMaterialization();
+    expect(ordered.length).toBeGreaterThanOrEqual(2);
+    const failingPlanId = String(ordered[0]!.id);
+    const survivingPlanIds = ordered.slice(1).map((plan) => String(plan.id));
+
+    const realGeneration = new TaskOccurrenceGenerationService();
+    const generationService = {
+      generateOccurrences: (
+        plan: TaskPlan,
+        timeContext: Parameters<TaskOccurrenceGenerationService['generateOccurrences']>[1],
+        options: Parameters<TaskOccurrenceGenerationService['generateOccurrences']>[2],
+      ) => {
+        if (String(plan.id) === failingPlanId) {
+          throw new Error('synthetic single-plan failure');
+        }
+        return realGeneration.generateOccurrences(plan, timeContext, {
+          ...options,
+          targetDate: (options.now ?? now) + 2 * DAY_MS,
+        });
+      },
+    };
+
+    const dispatchSpy = vi.spyOn(eventBus, 'dispatch').mockResolvedValue(undefined);
+    const runtime = createTaskOccurrenceMaintenanceRuntime({
+      taskPlanRepository: module.taskPlanRepository,
+      taskOccurrenceRepository: module.taskOccurrenceRepository,
+      taskWriteTransactionRunner: new PrismaTaskWriteTransactionRunner(prisma),
+      userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+      now: () => now,
+      generationService: generationService as never,
+    });
+
+    await runtime.start();
+    await runtime.stop();
+
+    const failedOccurrences = await module.taskOccurrenceRepository.findByPlanId(
+      failingPlanId,
+      String(identityId),
+    );
+    expect(failedOccurrences).toHaveLength(0);
+    for (const planId of survivingPlanIds) {
+      const occurrences = await module.taskOccurrenceRepository.findByPlanId(
+        planId,
+        String(identityId),
+      );
+      expect(occurrences.length).toBeGreaterThan(0);
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        'task:occurrence-generated',
+        expect.objectContaining({ planId }),
+        expect.anything(),
+      );
+    }
+
+    module.dispose();
+  });
 });

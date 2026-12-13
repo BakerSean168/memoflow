@@ -8,7 +8,12 @@ import { TaskPlan } from '../../../domain/aggregates/task-plan';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
-import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
+import {
+  AggregateRepositoryBase,
+  createEventBusAdapter,
+  publishAggregateEvents,
+  type IEventBus,
+} from '@memoflow/patterns';
 import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { eventBus } from '@memoflow/utils/domain';
 import {
@@ -130,6 +135,19 @@ export class PowerSyncTaskPlanRepository
       `INSERT INTO task_plans (${insertColumns.map(([column]) => column).join(', ')}) VALUES (${insertColumns.map(() => '?').join(', ')})`,
       insertColumns.map(([, value]) => value),
     );
+  }
+
+  /**
+   * 只发布计划聚合累积的领域事件，不写入 task_plans 行。
+   *
+   * 实例补齐路径计划本身无变更，绝不能整行覆盖同步下来的计划（并发编辑会被
+   * 旧快照覆盖，issue #1360 发现 06）；这里只走事件边界。
+   */
+  async publishPendingEvents(plan: TaskPlan): Promise<void> {
+    await publishAggregateEvents(plan, {
+      eventBus: this.eventBus,
+      outboxWriter: this.outboxWriter,
+    });
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskPlan | null> {
