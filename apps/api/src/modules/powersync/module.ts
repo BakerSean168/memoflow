@@ -47,6 +47,7 @@ import {
   type CrudBatchHooks,
 } from './crud-executor.js';
 import { executeConditionalProfileImport, ProfileImportSyncError } from './profile-import-sync.js';
+import { PowerSyncLabelIdentityConflictError } from './label-crud-executor.js';
 import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
@@ -335,6 +336,17 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
                   id: error.operation.id,
                 },
                 ...(error.prismaCode ? { prismaCode: error.prismaCode } : {}),
+              }),
+            );
+          }
+          if (error instanceof PowerSyncLabelIdentityConflictError) {
+            return res.status(409).json(
+              responseBuilder.error(ResultCode.CONFLICT, error.message, undefined, {
+                code: error.code,
+                identityId: authenticatedReq.user?.identityId,
+                rowId: error.rowId,
+                canonicalId: error.canonicalId,
+                normalizedName: error.normalizedName,
               }),
             );
           }

@@ -54,6 +54,22 @@ describe('shared label semantics', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it('uses one creation identity per owner and normalized name without stealing a renamed id', async () => {
+    const repository = repositoryMock();
+    const desktop = new LabelService(repository, { clock: { now: () => 2 } });
+    const web = new LabelService(repositoryMock(), { clock: { now: () => 1 } });
+    const initial = await web.create({ identityId: 'a', name: 'Work' });
+    const same = await desktop.create({ identityId: 'a', name: ' ＷＯＲＫ ' });
+    expect(same.id).toBe(initial.id);
+    expect((await desktop.create({ identityId: 'b', name: 'Work' })).id).not.toBe(initial.id);
+    vi.mocked(repository.findById).mockImplementation(async (_, id) =>
+      id === initial.id ? { ...initial, name: 'Studio', normalizedName: 'studio' } : null,
+    );
+    const recreated = await desktop.create({ identityId: 'a', name: 'Work' });
+    expect(recreated.id).not.toBe(initial.id);
+    expect((await desktop.create({ identityId: 'a', name: 'work' })).id).toBe(recreated.id);
+  });
+
   it('resolves AI-proposed label names onto canonical identity-owned labels', async () => {
     const repository = repositoryMock();
     vi.mocked(repository.findByNormalizedNames).mockResolvedValue([

@@ -25,7 +25,8 @@
     "@memoflow/time": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
-    "@memoflow/shared-primitives": "workspace:*"
+    "@memoflow/shared-primitives": "workspace:*",
+    "@memoflow/utils": "workspace:*"
   },
   "devDependencies": {
     "@powersync/node": "1.1.0",
