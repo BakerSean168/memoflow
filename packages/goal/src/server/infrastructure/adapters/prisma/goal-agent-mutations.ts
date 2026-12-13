@@ -75,7 +75,11 @@ export function createGoalPrismaAgentMutations(
     return {
       create: new CreateGoalUseCase(goalRepository, new GoalPolicy(), runner, goalRecordRepository),
       addKr: new AddGoalKeyResultUseCase(goalRepository, new GoalPolicy()),
-      updateKr: new UpdateGoalKeyResultUseCase(goalRepository, new GoalPolicy()),
+      updateKr: new UpdateGoalKeyResultUseCase(
+        goalRepository,
+        new GoalPolicy(),
+        goalRecordRepository,
+      ),
       update: new UpdateGoalUseCase(goalRepository, new GoalPolicy(), runner),
     };
   }
