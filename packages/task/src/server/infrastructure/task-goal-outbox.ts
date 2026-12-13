@@ -5,10 +5,65 @@ import {
   TaskGoalSettlementSourceType,
   TaskPlanOutcome,
   type TaskGoalProgressOutboxEventV2,
+  type TaskGoalSettlementSource,
+  type TaskOccurrenceDeletedEvent,
   type TaskOccurrenceCompletedEvent,
   type TaskPlanOutcomeChangedEvent,
   type TaskUncompletedEvent,
 } from '@memoflow/task-contracts';
+
+export type TaskGoalRetraction<T> = (
+  tx: T,
+  identityId: string,
+  source: TaskGoalSettlementSource,
+) => Promise<void>;
+
+/** Deletion is final. Its marker (even before a delayed apply), existing
+ * contribution and any withdrawn PlanCompletion must commit with the exception.
+ * Other conversions keep the normal asynchronous outbox. */
+export async function prepareTaskGoalRecords<T>(
+  events: readonly IDomainEvent[],
+  tx: T,
+  retract?: TaskGoalRetraction<T>,
+): Promise<TaskGoalOutboxRecord[]> {
+  const deleted = new Set(
+    events
+      .filter((e) => e.eventType === 'task:occurrence-deleted')
+      .map((e) => (e.payload as TaskOccurrenceDeletedEvent).taskOccurrenceId),
+  );
+  const records: TaskGoalOutboxRecord[] = [];
+  for (const event of events) {
+    if (event.eventType === 'task:occurrence-deleted') {
+      if (!retract) throw new Error('Task deletion requires transactional Goal retraction');
+      const fact = event.payload as TaskOccurrenceDeletedEvent;
+      await retract(tx, String(fact.identityId), {
+        type: TaskGoalSettlementSourceType.TaskOccurrence,
+        id: String(fact.taskOccurrenceId),
+        sourceVersion: fact.occurrenceVersion,
+      });
+      continue;
+    }
+    if (event.eventType === 'task:plan-outcome-changed') {
+      const fact = event.payload as TaskPlanOutcomeChangedEvent;
+      if (
+        deleted.has(fact.triggeringTaskOccurrenceId) &&
+        fact.previousOutcome === TaskPlanOutcome.Succeeded &&
+        fact.nextOutcome !== TaskPlanOutcome.Succeeded
+      ) {
+        if (!retract) throw new Error('Task deletion requires transactional Goal retraction');
+        await retract(tx, String(fact.identityId), {
+          type: TaskGoalSettlementSourceType.TaskPlan,
+          id: String(fact.taskPlanId),
+          sourceVersion: fact.settlementVersion,
+        });
+        continue;
+      }
+    }
+    const record = toTaskGoalOutboxRecord(event);
+    if (record) records.push(record);
+  }
+  return records;
+}
 
 export interface TaskGoalOutboxRecord {
   eventId: string;

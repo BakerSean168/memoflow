@@ -1,3 +1,8 @@
+import {
+  TASK_PAUSE_ACTION,
+  parseTaskPauseWindow,
+  type StoredTaskPauseWindow,
+} from '../../../domain/services/task-pause-window';
 /**
  * TaskPlanPrismaRepository - Prisma Implementation of ITaskPlanRepository
  * 任务模板仓储 - Prisma 实现
@@ -31,6 +36,7 @@ const eventBusAdapter = createEventBusAdapter(eventBus);
 
 interface TaskPlanDb {
   taskPlan: PrismaClient['taskPlan'];
+  taskPlanHistory: PrismaClient['taskPlanHistory'];
   taskLabel: PrismaClient['taskLabel'];
   label: PrismaClient['label'];
 }
@@ -53,6 +59,24 @@ export class TaskPlanPrismaRepository
    */
   private mapToEntity(data: PrismaTaskPlan): TaskPlan {
     return PrismaTaskPlanMapper.toDomain(data);
+  }
+
+  async findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]> {
+    const rows = await this.db.taskPlanHistory.findMany({
+      where: { identityId, planId, action: TASK_PAUSE_ACTION },
+      select: { id: true, changes: true },
+    });
+    return rows.map((row) => ({ id: row.id, ...parseTaskPauseWindow(row.changes) }));
+  }
+  async savePauseWindow(
+    identityId: string,
+    planId: string,
+    { id, from, resume }: StoredTaskPauseWindow,
+  ): Promise<void> {
+    const changes = JSON.stringify({ from, resume });
+    const key = { id, planId, identityId, action: TASK_PAUSE_ACTION };
+    if (resume === null) await this.db.taskPlanHistory.create({ data: { ...key, changes } });
+    else await this.db.taskPlanHistory.update({ where: key, data: { changes } });
   }
 
   private static labelDto(row: {

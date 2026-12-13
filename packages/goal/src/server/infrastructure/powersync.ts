@@ -1,3 +1,5 @@
+import { retractTaskContributionInTransaction } from '../application/event-handlers/task-goal-progress.handler';
+import type { TaskGoalSettlementSource } from '@memoflow/task-contracts';
 /**
  * Convenience factory — PowerSync-backed goal module for Electron.
  * 便捷工厂 — 基于 PowerSync 的 Electron 目标模块。
@@ -18,7 +20,7 @@ import {
   PowerSyncGoalDeletionTransactionRunner,
   type PowerSyncGoalRelationCleanupFactory,
 } from './adapters/powersync/powersync-goal-deletion-transaction-runner';
-import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { createGoalScheduleProjectionSource } from './schedule-projection-source';
 import {
   createGoalReminderFireHandler,
@@ -130,6 +132,19 @@ export function createGoalPowerSyncScheduleProjectionSource(
 }
 
 /** Desktop Task -> Goal integration handler backed by one PowerSync transaction. */
+export async function retractTaskContributionPowerSync(
+  tx: IElectronDatabaseTransaction,
+  identityId: string,
+  source: TaskGoalSettlementSource,
+): Promise<void> {
+  await retractTaskContributionInTransaction(
+    new GoalPowerSyncRepository(tx, undefined, true),
+    new GoalRecordPowerSyncRepository(tx),
+    identityId,
+    source,
+  );
+}
+
 export function createGoalTaskProgressPowerSyncHandler(db: IElectronDatabase) {
   const repositories = createGoalPowerSyncRepositories(db);
   return createGoalTaskProgressHandler(

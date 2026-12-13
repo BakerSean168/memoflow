@@ -14,6 +14,7 @@ export interface TaskPlanOutcomeInput {
   schedule: TaskPlanSchedule;
 }
 import { addYmdDays, createTimeFacade, type TimeContext } from '@memoflow/time';
+import { isPausedSlot, type TaskPauseWindow } from './task-pause-window';
 import { recurrenceDatesBetween } from '../aggregates/task-recurrence-date.adapter';
 
 export interface TaskPlanOccurrenceFact {
@@ -28,22 +29,39 @@ export class TaskPlanOutcomeEvaluator {
     plan: TaskPlanOutcomeInput,
     occurrences: readonly TaskPlanOccurrenceFact[],
     timeContext: TimeContext,
+    pauses: readonly TaskPauseWindow[] = [],
   ): TaskPlanOutcomeValue {
     if (plan.outcome === TaskPlanOutcome.Abandoned) return TaskPlanOutcome.Abandoned;
     if (!this.isFinite(plan)) return TaskPlanOutcome.Open;
 
     const actualDates = new Set<string>();
-    let hasDeletedOccurrence = false;
-    for (const occurrence of occurrences) {
-      if (occurrence.deletedAt !== null) {
-        hasDeletedOccurrence = true;
-      } else if (plan.schedule.isRecurring) {
-        actualDates.add(occurrence.slotDate);
+    // Explicitly removed slots are durable exceptions (unlike arbitrary
+    // materialization holes). The business key is the original slot date.
+    const relevant = occurrences.filter((occurrence) => {
+      if (plan.schedule.isRecurring) actualDates.add(occurrence.slotDate);
+      if (occurrence.deletedAt !== null) return false;
+      return !(
+        (occurrence.status === TaskOccurrenceStatus.Pending ||
+          occurrence.status === TaskOccurrenceStatus.InProgress) &&
+        isPausedSlot(occurrence.slotDate, pauses)
+      );
+    });
+    const recurrence = plan.schedule.recurrence;
+    if (recurrence && pauses.length) {
+      const time = createTimeFacade({ context: timeContext });
+      for (const { from, resume } of pauses) {
+        if (!resume || resume <= from) continue;
+        for (const date of recurrenceDatesBetween(
+          recurrence,
+          plan.schedule.calendarDate,
+          Number(time.codec.startOfYmd(from)),
+          Number(time.codec.startOfYmd(resume)) - 1,
+          timeContext,
+        )) {
+          actualDates.add(time.calendar.toYmd(date));
+        }
       }
     }
-    const relevant = hasDeletedOccurrence
-      ? occurrences.filter((occurrence) => occurrence.deletedAt === null)
-      : occurrences;
     if (relevant.length === 0) return TaskPlanOutcome.Open;
 
     if (!this.isScopeFullyKnown(plan, relevant, actualDates, timeContext)) {

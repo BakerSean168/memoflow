@@ -1,4 +1,9 @@
 import {
+  TASK_PAUSE_ACTION,
+  parseTaskPauseWindow,
+  type StoredTaskPauseWindow,
+} from '../../../domain/services/task-pause-window';
+import {
   TaskLabelOwnershipError,
   type ITaskPlanRepository,
   type TaskFilters,
@@ -33,6 +38,31 @@ export class PowerSyncTaskPlanRepository
     eventBus: IEventBus = eventBusAdapter,
   ) {
     super(eventBus);
+  }
+
+  async findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]> {
+    const rows = await this.db.getAll<{ id: string; changes: string }>(
+      'SELECT id, changes FROM task_plan_history WHERE identity_id=? AND plan_id=? AND action=?',
+      [identityId, planId, TASK_PAUSE_ACTION],
+    );
+    return rows.map((row) => ({ id: row.id, ...parseTaskPauseWindow(row.changes) }));
+  }
+  async savePauseWindow(
+    identityId: string,
+    planId: string,
+    { id, from, resume }: StoredTaskPauseWindow,
+  ): Promise<void> {
+    const changes = JSON.stringify({ from, resume });
+    if (resume === null)
+      await this.db.execute(
+        'INSERT INTO task_plan_history (id,plan_id,identity_id,action,changes,created_at) VALUES (?,?,?,?,?,?)',
+        [id, planId, identityId, TASK_PAUSE_ACTION, changes, new Date().toISOString()],
+      );
+    else
+      await this.db.execute(
+        'UPDATE task_plan_history SET changes=? WHERE id=? AND plan_id=? AND identity_id=? AND action=?',
+        [changes, id, planId, identityId, TASK_PAUSE_ACTION],
+      );
   }
 
   private static labelDto(row: Record<string, unknown>): LabelClientDTO {

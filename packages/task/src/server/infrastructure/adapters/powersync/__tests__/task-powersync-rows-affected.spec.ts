@@ -12,12 +12,21 @@ import { OptimisticConcurrencyError } from '../../../../domain/errors/optimistic
 import { TaskGoalBindingSchema } from '@memoflow/task-contracts';
 import { createTimeContext } from '@memoflow/time';
 import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
+import { DeleteTaskOccurrenceUseCase } from '../../../../application/use-cases/commands/delete-task-occurrence.use-case';
+import { PauseTaskPlanUseCase } from '../../../../application/use-cases/commands/pause-task-plan.use-case';
+import { ActivateTaskPlanUseCase } from '../../../../application/use-cases/commands/activate-task-plan.use-case';
+import { reevaluateTaskPlanOutcome } from '../../../../application/use-cases/commands/task-plan-outcome-reevaluation';
+import { TaskOccurrenceGenerationService } from '../../../../domain/services/task-occurrence-generation-service';
 import { BindTaskToGoalUseCase } from '../../../../application/use-cases/commands/bind-task-to-goal.use-case';
 import { UnbindTaskFromGoalUseCase } from '../../../../application/use-cases/commands/unbind-task-from-goal.use-case';
 import { PowerSyncTaskPlanRepository } from '../task-plan-powersync.repository';
 import { createTaskLocalReminderPowerSync } from '../../../task-local-reminder.powersync';
 import {
   aLoadedTaskPlan,
+  aRecurringTask,
+  aDailyRecurrence,
+  TASK_TEST_TIME_CONTEXT,
+  TASK_TEST_USER_TIME_CONTEXT_PORT,
   aRelativeReminder,
   aTaskOccurrence,
   anIdentityId,
@@ -80,6 +89,122 @@ const store = () => new PowerSyncTaskGoalOutboxDispatchStore(db, { now: () => ne
 const outbox = () => db.get<Record<string, unknown>>('SELECT * FROM task_goal_outbox');
 
 describe('task mutations on real PowerSync views', () => {
+  it('commits deletion and causal retractions together; no physical delete, refill or duplicate after retry', async () => {
+    const plans = new PowerSyncTaskPlanRepository(db);
+    const repo = new PowerSyncTaskOccurrenceRepository(db);
+    const plan = aLoadedTaskPlan();
+    await plans.save(plan);
+    const pending = await aTaskOccurrence({ planId: plan.id, identityId: plan.identityId });
+    await repo.save(pending);
+    const occ = (await repo.findByIdForIdentity(plan.identityId, pending.id))!;
+    occ.complete(3, 'evidence');
+    await repo.save(occ);
+    await db.execute(
+      "UPDATE task_plans SET outcome='Succeeded',status='Closed',closed_at=? WHERE id=?",
+      [now, plan.id],
+    );
+    const retract = vi.fn(async (_tx: unknown, _id: string, _source: unknown) => {});
+    const runner = new PowerSyncTaskWriteTransactionRunner(db, undefined, retract);
+    const command = new DeleteTaskOccurrenceUseCase(runner, TASK_TEST_USER_TIME_CONTEXT_PORT);
+    retract.mockRejectedValueOnce(new Error('Goal write failed'));
+    expect((await command.execute(occ.id, plan.identityId)).ok).toBe(false);
+    expect((await repo.findByIdForIdentity(plan.identityId, occ.id))?.status).toBe('Completed');
+    expect((await plans.findByIdForIdentity(plan.identityId, plan.id))?.outcome).toBe('Succeeded');
+    retract.mockClear();
+    expect((await command.execute(occ.id, plan.identityId)).ok).toBe(true);
+    expect((await command.execute(occ.id, plan.identityId)).ok).toBe(true);
+    expect(retract.mock.calls.map((call) => call[2])).toEqual([
+      { type: 'TaskOccurrence', id: occ.id, sourceVersion: 3 },
+      { type: 'TaskPlan', id: plan.id, sourceVersion: 3 },
+    ]);
+    expect((await plans.findByIdForIdentity(plan.identityId, plan.id))?.outcome).toBe('Open');
+    await repo.saveMany([pending]);
+    expect(await repo.findByIdForIdentity(plan.identityId, occ.id)).toBeNull();
+    expect(await repo.findByPlanId(plan.id, plan.identityId, 'facts')).toMatchObject([
+      { version: 3, deletedAt: expect.any(Number), result: { note: 'evidence' } },
+    ]);
+  });
+
+  it.each([3, 4])(
+    'settles a finite pause on resume day %i without fabricating a completion',
+    async (day) => {
+      const plans = new PowerSyncTaskPlanRepository(db);
+      const repo = new PowerSyncTaskOccurrenceRepository(db);
+      const runner = new PowerSyncTaskWriteTransactionRunner(db);
+      const time = TASK_TEST_USER_TIME_CONTEXT_PORT;
+      const start = Date.parse('2026-10-01T09:00:00Z');
+      const date = (n: number) => start + (n - 1) * 86400000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+      const plan = aRecurringTask({
+        startDate: start,
+        recurrence: { ...aDailyRecurrence(), end: { kind: 'Count', count: 3 } },
+      });
+      await plans.save(plan);
+      const service = new TaskOccurrenceGenerationService();
+      const slots = service.generateOccurrences(plan, TASK_TEST_TIME_CONTEXT, { now: start });
+      expect(slots).toHaveLength(3);
+      await repo.saveMany(slots);
+      const complete = async (index: number) =>
+        runner.run(async (repos) => {
+          const occ = (await repos.occurrenceRepository.findByIdForIdentity(
+            plan.identityId,
+            slots[index]!.id,
+          ))!;
+          occ.complete(12, 'recorded', undefined, {
+            taskTitle: plan.title,
+            goalBinding: TaskGoalBindingSchema.parse({
+              goalId: testBinding.goalId,
+              keyResultId: 'KeyResultId_11111111-1111-4111-8111-111111111111',
+              progressRule: { mode: 'Fixed', trigger: 'PlanCompletion', value: 3 },
+            }),
+          });
+          await repos.occurrenceRepository.save(occ);
+          await reevaluateTaskPlanOutcome(
+            repos,
+            plan.identityId,
+            plan.id,
+            occ.id,
+            TASK_TEST_TIME_CONTEXT,
+          );
+        });
+      await complete(0);
+      clock.mockReturnValue(date(2));
+      expect(
+        (
+          await new PauseTaskPlanUseCase(plans, repo, runner, time).execute(
+            plan.id,
+            plan.identityId,
+          )
+        ).ok,
+      ).toBe(true);
+      clock.mockReturnValue(date(day));
+      const resumed = await new ActivateTaskPlanUseCase(plans, repo, runner, time).execute(
+        plan.id,
+        plan.identityId,
+      );
+      expect(resumed.ok, JSON.stringify(resumed)).toBe(true);
+      const pauses = await plans.findPauseWindows(plan.identityId, plan.id);
+      expect(pauses).toMatchObject([{ from: '2026-10-02', resume: '2026-10-0' + day }]);
+      const facts = await repo.findByPlanId(plan.id, plan.identityId, 'facts');
+      expect(facts).toHaveLength(day === 3 ? 2 : 1);
+      expect(
+        service.generateOccurrences(plan, TASK_TEST_TIME_CONTEXT, {
+          now: start,
+          existingOccurrences: facts,
+          pauses,
+        }),
+      ).toHaveLength(0);
+      if (day === 3) await complete(2);
+      expect((await plans.findByIdForIdentity(plan.identityId, plan.id))?.outcome).toBe(
+        'Succeeded',
+      );
+      const records = await db.getAll<{ payload: string }>('SELECT payload FROM task_goal_outbox');
+      expect(records.map((r) => JSON.parse(r.payload))).toMatchObject([
+        { action: 'apply', source: { type: 'TaskPlan', id: plan.id }, value: 3 },
+      ]);
+    },
+  );
+
   it.each(['pause', 'reschedule'] as const)(
     'tracks %s as a revision-bound retirement and reuses the slot on regeneration',
     async (action) => {

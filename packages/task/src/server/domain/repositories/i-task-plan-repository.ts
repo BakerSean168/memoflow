@@ -8,6 +8,7 @@
  * - 是基础设施层的抽象
  */
 
+import type { StoredTaskPauseWindow } from '../services/task-pause-window';
 import type { TaskPlan } from '../aggregates';
 import type { ListTaskPlanFilters, TaskPlanStatus } from '@memoflow/task-contracts';
 import type { LabelClientDTO } from '@memoflow/label-contracts';
@@ -54,6 +55,9 @@ export interface TaskFilters {
  * TaskPlan 仓储接口
  */
 export interface ITaskPlanRepository {
+  findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]>;
+  savePauseWindow(identityId: string, planId: string, window: StoredTaskPauseWindow): Promise<void>;
+
   /**
    * 保存任务模板（创建或更新）
    */

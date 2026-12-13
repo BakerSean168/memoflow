@@ -300,7 +300,8 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       occurrenceProjection,
     ),
     deleteTaskOccurrence: new DeleteTaskOccurrenceUseCase(
-      taskOccurrenceRepository,
+      taskWriteTransactionRunner,
+      dependencies.userTimeContextPort,
       dependencies.onTaskDeleted,
     ),
     rescheduleTaskOccurrence: new RescheduleTaskOccurrenceUseCase(

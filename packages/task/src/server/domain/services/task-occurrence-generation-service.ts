@@ -5,6 +5,7 @@
  * independently-owned occurrence facts. No generation cursor is stored on TaskPlan.
  */
 
+import type { TaskPauseWindow } from './task-pause-window';
 import { TaskPlan, TaskOccurrence } from '../aggregates';
 import * as occurrenceGeneration from '../aggregates/occurrence-generation.policy';
 import { TASK_OCCURRENCE_GENERATION_CONFIG, TaskPlanScheduleKind } from '@memoflow/task-contracts';
@@ -70,6 +71,7 @@ export class TaskOccurrenceGenerationService {
     timeContext: TimeContext,
     options: {
       targetDate?: number;
+      pauses?: readonly TaskPauseWindow[];
       fromDate?: number;
       /** Existing independently-owned occurrences used for idempotent materialization. */
       existingOccurrences?: readonly TaskOccurrence[];
@@ -95,7 +97,10 @@ export class TaskOccurrenceGenerationService {
     if (fromDate > toDate) return [];
 
     const result = occurrenceGeneration.generateOccurrences(
-      this.buildContext(plan, timeContext, options.existingOccurrences ?? []),
+      {
+        ...this.buildContext(plan, timeContext, options.existingOccurrences ?? []),
+        pauses: options.pauses,
+      },
       fromDate,
       toDate,
     );

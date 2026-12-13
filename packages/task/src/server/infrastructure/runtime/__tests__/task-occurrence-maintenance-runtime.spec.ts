@@ -11,7 +11,14 @@ const TEST_USER_TIME_CONTEXT_PORT = {
 };
 
 function createDeps() {
-  const plans = [{ id: 'tpl-1', identityId: 'identity-1', status: TaskPlanStatus.Active }];
+  const plans = [
+    {
+      id: 'tpl-1',
+      identityId: 'identity-1',
+      status: TaskPlanStatus.Active,
+      schedule: { recurrence: { end: { kind: 'Never' } } },
+    },
+  ];
   const existingOccurrences = [{ id: 'existing-1', scheduleDate: '2026-03-09' }];
   const planRepository = {
     findActiveRecurringPlansForMaterialization: vi.fn().mockResolvedValue(plans),
@@ -53,7 +60,7 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
     await runtime.start();
 
     expect(planRepository.findActiveRecurringPlansForMaterialization).toHaveBeenCalledTimes(1);
-    expect(occurrenceRepository.findByPlanId).toHaveBeenCalledWith('tpl-1', 'identity-1');
+    expect(occurrenceRepository.findByPlanId).toHaveBeenCalledWith('tpl-1', 'identity-1', 'facts');
     expect(TEST_USER_TIME_CONTEXT_PORT.getUserTimeContext).toHaveBeenCalledWith('identity-1');
     const expectedNow = Date.parse('2026-03-08T04:30:00.000Z');
     const expectedTarget = Number(TEST_TIME.calendar.addDays(expectedNow, 100));
@@ -61,6 +68,7 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
       now: expectedNow,
       targetDate: expectedTarget,
       existingOccurrences,
+      pauses: [],
     });
     expect(occurrenceRepository.saveMany).toHaveBeenCalledWith([{ id: 'i-1' }]);
     // 计划本身无变更：只发布补事件，绝不重写计划行（issue #1360 发现 06）。

@@ -77,7 +77,7 @@ import {
   type TaskRuntimeContributionsInput,
 } from '@memoflow/task';
 import { createTaskElectronModule, type TaskElectronModuleDef } from '@memoflow/task/electron';
-import type { TaskGoalProgressHandler } from '@memoflow/goal';
+import { retractTaskContributionPowerSync, type TaskGoalProgressHandler } from '@memoflow/goal';
 import type { UserTimeContextPort } from '@memoflow/time';
 
 import {
@@ -190,7 +190,7 @@ export interface ComposeTaskResult {
  */
 export function composeTask(dependencies: ComposeTaskDependencies): ComposeTaskResult {
   const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } =
-    createTaskPowerSyncRepositories(dependencies.db);
+    createTaskPowerSyncRepositories(dependencies.db, retractTaskContributionPowerSync);
 
   const runtimeContributions = [
     createTaskRuntimeContribution(),

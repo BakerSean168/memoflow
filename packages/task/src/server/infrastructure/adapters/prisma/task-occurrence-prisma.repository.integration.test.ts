@@ -213,7 +213,13 @@ describe('TaskOccurrencePrismaRepository canonical integration', () => {
     const occurrence = createOccurrence({ planId: plan.id, identityId, date: '2026-09-14' });
     await repository.save(occurrence);
 
-    await repository.delete(String(identityId), occurrence.id);
+    const pending = createOccurrence({ planId: plan.id, identityId, date: '2026-09-14' });
+    occurrence.remove();
+    await repository.save(occurrence);
+    await repository.saveMany([pending]);
+    expect(await repository.findByPlanId(plan.id, identityId, 'facts')).toMatchObject([
+      { id: occurrence.id, deletedAt: expect.any(Number), version: 2 },
+    ]);
 
     expect(await repository.findByIdForIdentity(identityId, occurrence.id)).toBeNull();
   });

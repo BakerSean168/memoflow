@@ -7,4 +7,5 @@ export interface TaskOccurrenceDeletedEvent {
   taskOccurrenceId: TaskOccurrenceId;
   taskPlanId: TaskPlanId;
   deletedAt: number;
+  occurrenceVersion: number;
 }

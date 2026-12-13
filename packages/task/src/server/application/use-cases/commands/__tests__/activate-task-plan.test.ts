@@ -108,6 +108,8 @@ describe('ActivateTaskPlanUseCase', () => {
 
     expect(mockGenerateOccurrences).toHaveBeenCalledWith(plan, TASK_TEST_TIME_CONTEXT, {
       fromDate: expect.any(Number),
+      now: expect.any(Number),
+      pauses: [],
       existingOccurrences: [],
     });
   });

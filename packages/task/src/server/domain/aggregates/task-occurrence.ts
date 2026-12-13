@@ -219,6 +219,21 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     });
   }
 
+  /** A removed slot stays addressable by its original business key. */
+  remove(now = Date.now()): void {
+    if (this.deletedAt !== null) return;
+    this._props.deletedAt = now as Instant;
+    this._props.updatedAt = now as Instant;
+    this.advanceVersion();
+    this.addDomainEvent<TaskEventMap['task:occurrence-deleted']>('task:occurrence-deleted', {
+      identityId: this.identityId,
+      taskOccurrenceId: this.id,
+      taskPlanId: this.planId,
+      deletedAt: now,
+      occurrenceVersion: this.version,
+    });
+  }
+
   uncomplete(now = Date.now()): void {
     if (this._props.status !== TaskOccurrenceStatus.Completed) {
       throw new Error('Only a completed task can be uncompleted');
