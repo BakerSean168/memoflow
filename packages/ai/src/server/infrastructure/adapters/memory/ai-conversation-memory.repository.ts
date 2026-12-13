@@ -15,11 +15,12 @@ import { AIConversation } from '../../../domain/aggregates/ai-conversation';
 export class AIConversationMemoryRepository implements IAIConversationRepository {
   private conversations = new Map<string, AIConversation>();
 
-  async saveStatus(conversation: AIConversation): Promise<boolean> {
+  async saveStatus(conversation: AIConversation, expectedVersion: number): Promise<boolean> {
     const current = this.conversations.get(String(conversation.id));
     if (
       !current ||
       current.deletedAt ||
+      current.version !== expectedVersion ||
       String(current.identityId) !== String(conversation.identityId)
     )
       return false;
