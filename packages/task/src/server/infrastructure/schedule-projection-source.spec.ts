@@ -9,6 +9,7 @@ import {
   aLoadedTaskPlan,
   canonicalTaskPlanScheduleForTest,
   aRelativeReminder,
+  anAbsoluteReminder,
   aTaskOccurrence,
   aTimePointTiming,
   aTimeRangeTiming,
@@ -113,6 +114,45 @@ describe('task schedule projection source -> ScheduledIntent', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('emits one plan-level intent for an absolute trigger across many occurrences (audit 10)', async () => {
+    const identityId = anIdentityId();
+    const absoluteTime = Date.parse('2030-01-11T09:00:00.000Z');
+    const timing = aTimePointTiming(9 * 60);
+    const plan = aLoadedTaskPlan({
+      identityId,
+      title: 'Daily standup prep',
+      schedule: canonicalTaskPlanScheduleForTest(
+        TaskPlanScheduleKind.OneTime,
+        new Date('2030-01-10T00:00:00.000Z'),
+        timing,
+        null,
+      ),
+      reminderConfig: anAbsoluteReminder(absoluteTime),
+    });
+    const occurrences = await Promise.all(
+      [10, 11, 12].map((day) =>
+        aTaskOccurrence({
+          identityId,
+          planId: plan.id,
+          occurrenceDate: Date.parse(`2030-01-${day}T00:00:00.000Z`),
+          timing,
+        }),
+      ),
+    );
+    const source = createTaskScheduleProjectionSource(repos({ plan, occurrences }));
+
+    const projection = await source.buildPlanProjection(plan.id, String(identityId));
+
+    expect(projection.desired).toHaveLength(1);
+    expect(projection.desired[0]).toMatchObject({
+      runAt: absoluteTime,
+      payload: { reminderType: 'Absolute', reminderAbsoluteTime: absoluteTime },
+    });
+    expect(projection.desired[0]?.schedulingKey).toBe(
+      buildSchedulingKey('task.reminder', plan.id, `absolute:${absoluteTime}`),
+    );
   });
 
   it('uses canonical wall-clock and calendar-day semantics across spring DST', async () => {
