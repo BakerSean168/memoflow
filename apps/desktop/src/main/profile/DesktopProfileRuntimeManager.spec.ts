@@ -592,6 +592,35 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(nextStop).toHaveBeenCalledOnce();
   });
 
+  it('discards an activation whose owning window closed before activation settled', async () => {
+    const controller = new AbortController();
+    mocks.moduleRegistration.mockImplementationOnce(async () => {
+      // The login window is destroyed while modules initialize.
+      controller.abort();
+    });
+    const late = await seedRegistered('IdentityId_late');
+
+    await expect(
+      runtime.openProfile(late.profileId, undefined, { signal: controller.signal }),
+    ).rejects.toThrow();
+    // A late result must never become a background account.
+    expect(runtime.getActiveProfileId()).toBeNull();
+    expect(mocks.bootstrapDestroy).toHaveBeenCalled();
+  });
+
+  it('refuses an activation whose owning Profile generation already changed', async () => {
+    const first = await seedRegistered('IdentityId_first');
+    await runtime.openProfile(first.profileId);
+    const generation = runtime.getProfileGeneration();
+    await runtime.deactivateProfile();
+    const next = await seedRegistered('IdentityId_next');
+
+    await expect(
+      runtime.openProfile(next.profileId, undefined, { expectedProfileGeneration: generation }),
+    ).rejects.toMatchObject({ code: 'PROFILE_CHANGED' });
+    expect(runtime.getActiveProfileId()).toBeNull();
+  });
+
   it('clears shell-held references before the bootstrapper destroys modules', async () => {
     const beforeDeactivation = vi.fn();
     runtime.setBeforeDeactivation(beforeDeactivation);

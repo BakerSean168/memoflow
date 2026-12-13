@@ -45,6 +45,7 @@ describe('Windows shell lifecycle', () => {
     getProfileAccessWindow: vi.fn(),
     setDesktopFeaturesRuntime: vi.fn(),
     focusActiveWindow: vi.fn(() => true),
+    recoverIdentityEntry: vi.fn(() => window),
   };
   const runtime = {
     profileRuntimeManager: {

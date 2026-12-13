@@ -1106,6 +1106,7 @@ async function initializeShellRuntime(): Promise<void> {
     deviceAuthCoordinator,
     cloudSignInService,
     githubSignInCoordinator,
+    windowManager,
   );
   registerExternalAgentIpc({
     runtime: profileRuntimeManager,

@@ -33,7 +33,7 @@ function fixture() {
 describe('GithubSignInCoordinator', () => {
   it('exchanges a local callback using PKCE and adopts only in the main process', async () => {
     const { coordinator, openExternal, adoptBrowserToken, fetchImpl, callback } = fixture();
-    const begun = await coordinator.begin({ remember: false });
+    const begun = await coordinator.begin({ remember: false }, 7);
     if (!begun.ok) throw new Error('begin failed');
     const response = await fetch(callback());
     expect(await response.text()).toContain('登录成功');
@@ -41,6 +41,7 @@ describe('GithubSignInCoordinator', () => {
       'desktop-session-secret',
       false,
       expect.any(AbortSignal),
+      7,
     );
     const browser = new URL(openExternal.mock.calls[0][0]);
     expect(browser.pathname).toBe('/api/auth/desktop-sign-in/github');

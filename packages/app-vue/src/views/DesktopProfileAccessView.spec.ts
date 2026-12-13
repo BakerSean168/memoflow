@@ -428,7 +428,6 @@ describe('DesktopProfileAccessView', () => {
       password: 'cloud-password',
       remember: true,
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     // The password never survives the request.
     expect((form.querySelectorAll('input')[1] as HTMLInputElement).value).toBe('');
   });
@@ -520,7 +519,6 @@ describe('DesktopProfileAccessView', () => {
     expect(invoke).toHaveBeenCalledWith(CloudAuthChannels.GITHUB_SIGN_IN_STATUS, {
       attemptId: '11111111-1111-4111-8111-111111111111',
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(element('desktop-profile-github-waiting')).toBeNull();
   });
 
@@ -612,7 +610,6 @@ describe('DesktopProfileAccessView', () => {
       name: undefined,
       remember: true,
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
   });
 
   it('asks the host for the taller registration height and restores the base height', async () => {

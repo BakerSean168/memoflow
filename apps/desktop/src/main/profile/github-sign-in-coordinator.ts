@@ -21,6 +21,7 @@ interface Attempt {
   state: string;
   verifier: string;
   remember: boolean;
+  expectedProfileGeneration?: number;
 }
 export interface GithubSignInOptions {
   fetchImpl?: typeof fetch;
@@ -46,7 +47,10 @@ export class GithubSignInCoordinator {
     this.copyText = options.copyText ?? ((text) => clipboard.writeText(text));
   }
 
-  async begin(input: { remember: boolean }): Promise<Result<DesktopGithubSignInAttempt>> {
+  async begin(
+    input: { remember: boolean },
+    expectedProfileGeneration?: number,
+  ): Promise<Result<DesktopGithubSignInAttempt>> {
     if (this.attempt && !terminal.has(this.attempt.snapshot.status))
       return ok(this.snapshot(this.attempt));
     if (this.starting) return fail({ code: 'SIGN_IN_BUSY', message: '正在打开登录页面，请稍候' });
@@ -90,6 +94,7 @@ export class GithubSignInCoordinator {
         state,
         verifier,
         remember: input.remember,
+        expectedProfileGeneration,
         timer: setTimeout(() => this.finish(attempt, 'expired', '登录已超时，请重试'), TTL_MS),
       };
       attempt.timer.unref();
@@ -236,6 +241,7 @@ export class GithubSignInCoordinator {
         payload.token,
         attempt.remember,
         attempt.controller.signal,
+        attempt.expectedProfileGeneration,
       );
       if (attempt.controller.signal.aborted) return;
       if (!adopted.ok) {

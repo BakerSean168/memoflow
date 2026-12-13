@@ -248,19 +248,23 @@ export class WindowManager {
       this.profileAccessWindowStateManager?.unmanage();
       this.profileAccessWindowStateManager = null;
       this.profileAccessWindow = null;
+      if (this.cleaningUp) return;
 
       const returnToSession = this.returnToActiveSessionOnGateClose;
       this.returnToActiveSessionOnGateClose = false;
 
-      // Cancelling "Add account" returns to the session that opened the gate:
-      // that window was hidden, never destroyed, and its scheduler never stopped.
-      if (returnToSession && !this.cleaningUp) {
-        const mainWindow = this.mainWindow;
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          this.desktopFeaturesRuntime?.bindWindow(mainWindow);
+      // Cancelling "Add account" returns to the session that opened the gate,
+      // but only while that renderer still owns the active runtime. A failed
+      // activation (or a late login result) leaves it stale; destroy it instead
+      // of hiding the user behind a window whose data no longer matches.
+      if (returnToSession) {
+        if (this.hasActiveSession()) {
+          this.desktopFeaturesRuntime?.bindWindow(this.mainWindow!);
           this.focusMainWindow();
           return;
         }
+        this.recoverIdentityEntry();
+        return;
       }
 
       // 如果没有主窗口且不是在切换过程中，退出应用
@@ -365,10 +369,10 @@ export class WindowManager {
   /**
    * 本地 Profile 打开后切换到主窗口
    */
-  async transitionToMainWindow(profileId: string, stateFilePath: string): Promise<void> {
+  async transitionToMainWindow(profileId: string, stateFilePath: string): Promise<boolean> {
     if (this.isTransitioning) {
       logger.warn('Already transitioning');
-      return;
+      return false;
     }
 
     this.isTransitioning = true;
@@ -406,6 +410,7 @@ export class WindowManager {
         this.profileAccessWindow.close();
 
       logger.info('Transition complete');
+      return true;
     } finally {
       this.isTransitioning = false;
     }
@@ -488,6 +493,63 @@ export class WindowManager {
     return this.profileAccessWindow || this.mainWindow;
   }
 
+  /** True when the main window already belongs to this active Profile. */
+  isMainWindowForProfile(profileId: string): boolean {
+    return Boolean(
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      this.activeMainProfileId === profileId &&
+      this.runtimeManager?.getActiveProfileId() === profileId,
+    );
+  }
+
+  /** True when the sender is the live identity window that owns login attempts. */
+  isProfileAccessWindow(sender: Electron.WebContents | null | undefined): boolean {
+    return Boolean(
+      sender &&
+      this.profileAccessWindow &&
+      !this.profileAccessWindow.isDestroyed() &&
+      this.profileAccessWindow.webContents === sender,
+    );
+  }
+
+  /**
+   * True only while the sender's main window is the renderer of the Profile
+   * that is still active. A stale workspace from an earlier Profile never owns
+   * account-destructive IPC.
+   */
+  isActiveProfileWindow(sender: Electron.WebContents | null | undefined): boolean {
+    return Boolean(
+      sender &&
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      this.mainWindow.webContents === sender &&
+      this.activeMainProfileId !== null &&
+      this.runtimeManager?.getActiveProfileId() === this.activeMainProfileId,
+    );
+  }
+
+  /**
+   * Recover the identity entry after the gate closes or the app is reactivated.
+   *
+   * A preserved session window is only usable while its renderer still matches
+   * the active runtime. Otherwise it is destroyed and a fresh identity gate is
+   * created, so tray/keyboard/second-instance recovery always finds a window.
+   */
+  recoverIdentityEntry(): BrowserWindow | null {
+    if (this.isTransitioning) return this.profileAccessWindow;
+    if (this.mainWindow && !this.hasActiveSession()) this.destroyMainWindow();
+    const window = this.createProfileAccessWindow();
+    // Reusing an existing but hidden gate must actually reveal it; a fresh gate
+    // is revealed by its own ready-to-show handler.
+    if (!this.startupHidden && !window.isDestroyed()) {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    }
+    return window;
+  }
+
   focusMainWindow(): boolean {
     if (!this.canNavigateToMainWindow() || !this.mainWindow) {
       return false;
@@ -512,6 +574,17 @@ export class WindowManager {
       this.activeMainProfileId !== null &&
       this.runtimeManager?.getActiveProfileId() === this.activeMainProfileId,
     );
+  }
+
+  /** Remove a workspace renderer whose runtime is gone; closing alone would hide it. */
+  private destroyMainWindow(): void {
+    const mainWindow = this.mainWindow;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.destroy();
+    this.mainWindowStateManager?.unmanage();
+    this.mainWindowStateManager = null;
+    this.mainWindow = null;
+    this.activeMainProfileId = null;
   }
 
   /**

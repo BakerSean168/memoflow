@@ -144,17 +144,18 @@ async function handleAppReady(
   // survives: reactivation never re-enters a Profile directly.
   let restoringWindow = false;
   app.on('activate', async () => {
-    if (windowManager.focusActiveWindow() || windowManager.getActiveWindow() || restoringWindow)
-      return;
+    // focusActiveWindow rejects a hidden workspace whose runtime is gone; never
+    // treat that stale window as a recovered surface.
+    if (windowManager.focusActiveWindow() || restoringWindow) return;
     restoringWindow = true;
     try {
       // Drop any in-memory Profile runtime so the gate is a real gate again:
       // selecting the same account must pass the gate before any data opens.
       await runtimeManager.deactivateProfile({ preserveSelection: true });
-      windowManager.createProfileAccessWindow();
+      windowManager.recoverIdentityEntry();
     } catch (error) {
       logger.error('Could not restore Desktop Profile gate', error);
-      windowManager.createProfileAccessWindow();
+      windowManager.recoverIdentityEntry();
     } finally {
       restoringWindow = false;
     }

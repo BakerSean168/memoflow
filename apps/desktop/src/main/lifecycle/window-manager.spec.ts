@@ -159,6 +159,30 @@ describe('Windows main-window close lifecycle', () => {
     expect(main.isVisible()).toBe(true);
   });
 
+  it('rebuilds an actionable identity gate when the preserved session lost its runtime', async () => {
+    let activeProfileId: string | null = 'profile-a';
+    manager.setRuntimeManager({
+      getActiveProfileId: () => activeProfileId,
+    } as DesktopProfileRuntimeManager);
+    const main = await open();
+    const transition = manager.transitionToProfileAccessWindow(undefined, true, 'login');
+    await Promise.resolve();
+    const gate = manager.getProfileAccessWindow()!;
+    gate.emit('ready-to-show');
+    await transition;
+
+    // The new account failed to activate after A was already deactivated.
+    activeProfileId = null;
+    gate.close();
+
+    expect(main.isDestroyed()).toBe(true);
+    expect(manager.getMainWindow()).toBeNull();
+    expect(app.quit).not.toHaveBeenCalled();
+    const replacement = manager.getProfileAccessWindow();
+    expect(replacement).not.toBeNull();
+    expect(replacement!.isDestroyed()).toBe(false);
+  });
+
   it('closing an identity gate without a session still quits the app', () => {
     const gate = manager.createProfileAccessWindow();
     gate.close();

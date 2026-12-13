@@ -268,7 +268,6 @@ describe('useDesktopProfiles sign-in and registration states', () => {
       remember: true,
     });
     expect(invoke).not.toHaveBeenCalledWith(CloudAuthChannels.SIGN_IN, expect.anything());
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.registerPassword.value).toBe('');
     expect(presenter.registerPasswordConfirm.value).toBe('');
   });

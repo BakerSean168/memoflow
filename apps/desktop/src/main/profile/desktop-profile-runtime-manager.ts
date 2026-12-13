@@ -26,7 +26,6 @@ import { ProfileSnapshotService } from './profile-snapshot-service';
 import { DesktopProfileAccessContext } from './profile-access-context';
 import { ElectronBootstrapper } from '../bootstrap';
 import type { IElectronAuthContext } from '@memoflow/desktop-contracts';
-import type { WindowManager } from '../lifecycle/window-manager';
 import { Account } from '@memoflow/account/electron';
 import type { AccountClientDTO } from '@memoflow/account-contracts';
 import { ElectronProfileKeyStore } from './profile-key-store';
@@ -66,15 +65,33 @@ export interface RemoveProfileOptions {
   confirmPendingUploads?: boolean;
 }
 
+/** Sign-out binds to the Profile that owned the initiating window. */
+export interface SignOutActiveProfileOptions extends RemoveProfileOptions {
+  expectedProfileId?: string;
+}
+
 interface PrepareProfileOptions {
   displayName?: string;
   identifier?: string | null;
   snapshotAccessToken?: string | null;
+  /** Aborted when the window that requested this activation is gone. */
+  signal?: AbortSignal;
 }
 
 /** Open intent for a local account; `remember` is the Steam-style "remember me". */
 export interface OpenProfileOptions {
   remember?: boolean;
+  /**
+   * Owner lifetime for the activation. Aborting before the commit discards the
+   * prepared runtime; aborting after activation rolls the activation back so a
+   * closed window can never leave a Profile active in the background.
+   */
+  signal?: AbortSignal;
+  /**
+   * Lifecycle generation observed when the login attempt started. Any earlier
+   * switch invalidates the attempt before it can deactivate the current Profile.
+   */
+  expectedProfileGeneration?: number;
 }
 
 interface ActiveProfileRuntime extends PreparedProfileRuntime {
@@ -302,6 +319,12 @@ export class DesktopProfileRuntimeManager {
     options?: PrepareProfileOptions & OpenProfileOptions,
   ): Promise<PreparedProfileRuntime> {
     LocalProfileIdSchema.parse(profileId);
+    options?.signal?.throwIfAborted();
+    if (
+      options?.expectedProfileGeneration !== undefined &&
+      this.profileGeneration !== options.expectedProfileGeneration
+    )
+      throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
     if (await this.cleanup.isPending(profileId))
       throw new ResultErrorException('PROFILE_CLEANUP_PENDING', 'PROFILE_CLEANUP_PENDING');
     if (this.activeRuntime?.descriptor.profileId === profileId) return this.activeRuntime;
@@ -328,12 +351,20 @@ export class DesktopProfileRuntimeManager {
     // its DB before password verification.
     try {
       await this.deactivateProfileNow();
+      options?.signal?.throwIfAborted();
       await this.disposePreparedRuntime();
       this.preparedUnlockKey = key;
       this.preparedUnlockProfileId = key ? profileId : null;
       key = null;
       const prepared = await this.prepareDescriptor(descriptor, options);
+      options?.signal?.throwIfAborted();
       await this.activatePreparedProfile();
+      if (options?.signal?.aborted) {
+        // Activation itself is asynchronous. If its owner disappeared while it
+        // was settling, discard the result instead of leaving a background account.
+        await this.deactivateProfileNow();
+        options.signal.throwIfAborted();
+      }
       if (needsPassword && options?.remember) await this.rememberProfileKey(profileId);
       return prepared;
     } catch (error) {
@@ -666,11 +697,13 @@ export class DesktopProfileRuntimeManager {
    */
   signOutActiveProfile(
     invalidateCloudSession: (descriptor: ProfileDescriptor) => Promise<void>,
-    options: RemoveProfileOptions = {},
+    options: SignOutActiveProfileOptions = {},
   ): Promise<void> {
     return this.runExclusive(async () => {
       const descriptor = this.activeRuntime?.descriptor;
       if (!descriptor) throw new ResultErrorException('当前没有已登录的账号', 'PROFILE_NOT_ACTIVE');
+      if (options.expectedProfileId && descriptor.profileId !== options.expectedProfileId)
+        throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
       // The live queue is only readable while the Profile database is open;
       // block before the cloud session and runtime teardown.
       if (!options.confirmPendingUploads) {
@@ -801,6 +834,7 @@ export class DesktopProfileRuntimeManager {
     descriptor: ProfileDescriptor,
     options?: PrepareProfileOptions,
   ): Promise<PreparedProfileRuntime> {
+    options?.signal?.throwIfAborted();
     if (this.preparedUnlockProfileId && this.preparedUnlockProfileId !== descriptor.profileId) {
       this.preparedUnlockKey?.fill(0);
       this.preparedUnlockKey = null;
@@ -817,12 +851,14 @@ export class DesktopProfileRuntimeManager {
       descriptor,
       accessToken: options?.snapshotAccessToken,
     });
+    options?.signal?.throwIfAborted();
     if (snapshotResult.metadata) {
       await this.profileRegistry.recordSnapshotHydration(
         descriptor.profileId,
         snapshotResult.metadata,
       );
     }
+    options?.signal?.throwIfAborted();
     const db = await openPowerSyncLocalOnly(profileResolver.dbPath);
     // Publish the prepared handle before owner initialization so failures close the DB.
     this.preparedRuntime = {
