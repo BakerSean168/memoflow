@@ -66,7 +66,11 @@ export interface AssistantRuntimeClient {
     signal?: AbortSignal,
   ): Promise<void>;
   cancelRun(runId: string, runtimeKind?: AssistantRuntimeKind): Promise<boolean>;
-  answerToolSuspension(command: AssistantRuntimeToolAnswerCommand): Promise<boolean>;
+  answerToolSuspension(
+    command: AssistantRuntimeToolAnswerCommand,
+    handlers?: AssistantRuntimeHandlers,
+    signal?: AbortSignal,
+  ): Promise<boolean>;
   listAskUserSuspensions(
     conversationId: string,
     runtimeKind?: AssistantRuntimeKind,
@@ -509,15 +513,46 @@ export class AssistantRuntimeIpcClient implements AssistantRuntimeClient {
     return parsed.data.accepted;
   }
 
-  async answerToolSuspension(command: AssistantRuntimeToolAnswerCommand): Promise<boolean> {
+  async answerToolSuspension(
+    command: AssistantRuntimeToolAnswerCommand,
+    handlers?: AssistantRuntimeHandlers,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     const validated = AssistantRuntimeToolAnswerCommandSchema.parse(command);
-    const result = await this.ipcClient.invoke<unknown>(
-      AIChannels.RUNTIME_ASSISTANT_ANSWER,
-      validated,
-    );
-    const parsed = AssistantRuntimeToolAnswerResultSchema.safeParse(unwrapOrThrowError(result));
-    if (!parsed.success) throw runtimeProtocolError('AI runtime answer failed protocol validation');
-    return parsed.data.accepted;
+    const bridge = this.ipcClient.getBridge?.();
+    const streamId = createStreamId();
+    let activeRunId: string | undefined;
+    const onRuntimeEvent = (...args: unknown[]) => {
+      const envelope = lastArg<{ streamId?: unknown; event?: unknown }>(args);
+      if (!envelope || envelope.streamId !== streamId) return;
+      const parsed = AssistantRuntimeEventSchema.safeParse(envelope.event);
+      if (!parsed.success) return;
+      if (parsed.data.type === 'assistant.run.started') {
+        activeRunId = parsed.data.runId;
+        if (signal?.aborted)
+          void this.cancelRun(activeRunId, validated.runtimeKind).catch(() => undefined);
+      }
+      handlers?.onEvent?.(parsed.data);
+    };
+    const onAbort = () => {
+      if (activeRunId)
+        void this.cancelRun(activeRunId, validated.runtimeKind).catch(() => undefined);
+    };
+    bridge?.on(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      const result = await this.ipcClient.invoke<unknown>(AIChannels.RUNTIME_ASSISTANT_ANSWER, {
+        streamId,
+        command: validated,
+      });
+      const parsed = AssistantRuntimeToolAnswerResultSchema.safeParse(unwrapOrThrowError(result));
+      if (!parsed.success)
+        throw runtimeProtocolError('AI runtime answer failed protocol validation');
+      return parsed.data.accepted;
+    } finally {
+      bridge?.off(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
+      signal?.removeEventListener('abort', onAbort);
+    }
   }
 
   async cancelRun(runId: string, runtimeKind?: AssistantRuntimeKind): Promise<boolean> {

@@ -1686,6 +1686,14 @@ export class LocalAgentRuntime {
           source: input.content,
           question,
           status: 'pending',
+          execution: {
+            modelId,
+            ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+            ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
+            ...(input.selectedEntities?.length
+              ? { selectedEntities: [...input.selectedEntities] }
+              : {}),
+          },
         };
         await this.persist(() =>
           this.options.store.saveMessage(input.identityId, assistant!, true),
@@ -2212,10 +2220,17 @@ export class LocalAgentRuntime {
   }
 
   /** Product-controlled fallback uses the existing ask-user response contract, never native permission approval. */
-  async answerToolSuspension(input: {
+  /**
+   * Answer a parked clarification and stream the continuation as a normal
+   * turn: every event (approvals, ask-user, terminal failure) reaches the
+   * caller instead of being swallowed. The generator return value reports
+   * whether the answer was accepted, separately from the run outcome.
+   */
+  async *answerToolSuspension(input: {
     identityId: string;
     command: AssistantRuntimeToolAnswerCommand;
-  }): Promise<boolean> {
+    signal?: AbortSignal;
+  }): AsyncGenerator<AssistantRuntimeEvent, boolean> {
     this.assertActive();
     const command = input.command;
     const history = await this.listMessages({
@@ -2247,18 +2262,31 @@ export class LocalAgentRuntime {
     );
     if (!claimed) return false;
     if (resolution) {
-      // The trusted stored source and validated answer determine the continuation.
-      // Await its persistence so the existing history refresh observes the result.
-      for await (const _event of this.dispatchMessage({
+      // The trusted stored source, validated answer and the original turn's
+      // execution parameters determine the continuation.
+      yield* this.dispatchMessage({
         identityId: input.identityId,
         conversationId: command.conversationId,
         content:
           pending.question.field === 'exam_year_meaning'
             ? `${pending.source}\n用户已澄清：${resolution}。Goal target 使用初试年份的 year 精度；保留入学年份，不猜测考试日。`
             : `${pending.source.replace(/(?:截止|最晚|不晚于|deadline)\s*20\d{2}[-/]\d{1,2}[-/]\d{1,2}/gi, '')}\n用户已澄清：${resolution}`,
-      })) {
-        /* dispatchMessage persists every accepted result in the same Profile. */
-      }
+        ...(pending.execution
+          ? {
+              modelId: pending.execution.modelId,
+              ...(pending.execution.permissionMode
+                ? { permissionMode: pending.execution.permissionMode }
+                : {}),
+              ...(pending.execution.modelOptions
+                ? { modelOptions: pending.execution.modelOptions }
+                : {}),
+              ...(pending.execution.selectedEntities
+                ? { selectedEntities: pending.execution.selectedEntities }
+                : {}),
+            }
+          : {}),
+        ...(input.signal ? { signal: input.signal } : {}),
+      });
     }
     return true;
   }

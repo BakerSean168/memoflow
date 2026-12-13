@@ -1991,14 +1991,18 @@ describe('useAIChatSession Mastra-native open chat', () => {
     expect(request?.status).toBe('pending');
 
     await composable.answerAskUser(request!, 'July');
-    expect(runtime.answerToolSuspension).toHaveBeenCalledWith({
-      type: 'tool_answer',
-      action: 'answer',
-      conversationId: 'conv-1',
-      runId: 'suspended-run',
-      toolCallId: 'ask-1',
-      answer: 'July',
-    });
+    expect(runtime.answerToolSuspension).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'tool_answer',
+        action: 'answer',
+        conversationId: 'conv-1',
+        runId: 'suspended-run',
+        toolCallId: 'ask-1',
+        answer: 'July',
+      }),
+      expect.objectContaining({ onEvent: expect.any(Function) }),
+      expect.any(AbortSignal),
+    );
     expect(composable.chatTimeline.value.at(-1)).toMatchObject({
       id: 'assistant-1',
       role: 'assistant',

@@ -245,7 +245,9 @@ describe('createAIElectronModule lifecycle', () => {
   });
 
   it('awaits native ask_user reply over Desktop IPC before serializing accepted', async () => {
-    const answerToolSuspension = vi.fn(async () => true);
+    const answerToolSuspension = vi.fn(async function* () {
+      return true;
+    });
     Object.assign(fake.instance, { localAgentRuntime: { answerToolSuspension } });
     await moduleDef.register(createFakeContext());
     const command = {
@@ -261,10 +263,9 @@ describe('createAIElectronModule lifecycle', () => {
       undefined,
       command,
     );
-    expect(answerToolSuspension).toHaveBeenCalledWith({
-      identityId: 'identity-1',
-      command,
-    });
+    expect(answerToolSuspension).toHaveBeenCalledWith(
+      expect.objectContaining({ identityId: 'identity-1', command }),
+    );
     expect(result).toEqual(ok({ accepted: true }));
   });
 
