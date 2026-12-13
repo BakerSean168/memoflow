@@ -77,37 +77,68 @@ export function createPluginNavigation(bridge: Pick<ElectronBridge, 'invoke'>): 
   const entries = ref<PluginNavEntry[]>([]);
   const pluginIdByRoute = new Map<string, string>();
   let revision = 0;
-  let firstLoad: Promise<void> | null = null;
+  let loaded = false;
+  let activeLoad: Promise<boolean> | null = null;
 
-  async function refresh(): Promise<void> {
+  /**
+   * Starts one listing request. Only the newest request may project entries;
+   * an older response resolves `false` so its callers wait for the replacement.
+   */
+  function startLoad(): Promise<boolean> {
     const current = ++revision;
-    try {
-      const raw = await bridge.invoke(PluginChannels.MANAGEMENT_LIST, {});
-      const parsed = PluginManagementListResponseSchema.safeParse(raw);
-      if (!parsed.success) {
-        console.warn('[plugin-navigation] invalid plugin management response');
-        return;
+    const load = (async (): Promise<boolean> => {
+      try {
+        const raw = await bridge.invoke(PluginChannels.MANAGEMENT_LIST, {});
+        const parsed = PluginManagementListResponseSchema.safeParse(raw);
+        if (!parsed.success) {
+          console.warn('[plugin-navigation] invalid plugin management response');
+          return false;
+        }
+        if (!parsed.data.ok) {
+          console.warn('[plugin-navigation] plugin management unavailable', parsed.data.error.code);
+          return false;
+        }
+        if (current !== revision) return false;
+        const targets = buildPluginPageTargets(parsed.data.plugins);
+        entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
+        pluginIdByRoute.clear();
+        for (const target of targets)
+          pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
+        return true;
+      } catch (error) {
+        if (current === revision) {
+          console.warn('[plugin-navigation] failed to load plugin pages', error);
+        }
+        return false;
       }
-      if (!parsed.data.ok) {
-        console.warn('[plugin-navigation] plugin management unavailable', parsed.data.error.code);
-        return;
-      }
-      if (current !== revision) return;
-      const targets = buildPluginPageTargets(parsed.data.plugins);
-      entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
-      pluginIdByRoute.clear();
-      for (const target of targets)
-        pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
-    } catch (error) {
-      if (current === revision) {
-        console.warn('[plugin-navigation] failed to load plugin pages', error);
-      }
-    }
+    })();
+    activeLoad = load;
+    void load.then((ok) => {
+      if (activeLoad === load) activeLoad = null;
+      // A failed first load stays uncached so the next caller retries instead
+      // of pinning an empty mapping for the process lifetime.
+      if (ok) loaded = true;
+    });
+    return load;
   }
 
-  function ensureLoaded(): Promise<void> {
-    firstLoad ??= refresh();
-    return firstLoad;
+  async function refresh(): Promise<void> {
+    await startLoad();
+  }
+
+  /**
+   * Resolve against the newest listing. A refresh already in flight is awaited
+   * (including its replacement if a newer one supersedes it), so callers never
+   * project the previous mapping onto freshly installed pages.
+   */
+  async function ensureLoaded(): Promise<void> {
+    let joined = false;
+    while (activeLoad) {
+      joined = true;
+      await activeLoad;
+    }
+    if (loaded || joined) return;
+    await startLoad();
   }
 
   async function resolvePluginIdForPath(path: string): Promise<string | undefined> {

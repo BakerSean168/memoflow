@@ -103,6 +103,52 @@ function memoryDb() {
   return db;
 }
 
+type FakePackage = {
+  manifest: PluginManifest;
+  repository: string;
+  tag?: string;
+};
+
+/**
+ * Mirrors the split installer contract: stage extracts to a private directory,
+ * commit publishes only after the supervisor's identity/version checks.
+ */
+function fakeInstaller(
+  resolvePackage: (source: string) => FakePackage,
+  onStage?: (source: string) => Promise<void> | void,
+) {
+  return {
+    stage: vi.fn(async (source: string) => {
+      await onStage?.(source);
+      const pkg = resolvePackage(source);
+      return {
+        ...pkg,
+        tag: pkg.tag ?? pkg.manifest.version,
+        stagingDirectory: `/staging/${pkg.manifest.id}/${pkg.manifest.version}`,
+      };
+    }),
+    commit: vi.fn(
+      async (staged: { manifest: PluginManifest; repository: string; tag: string }) => ({
+        manifest: staged.manifest,
+        repository: staged.repository,
+        tag: staged.tag,
+        codeDirectory: `/code/${staged.manifest.id}/${staged.manifest.version}`,
+      }),
+    ),
+    discard: vi.fn(async () => {}),
+  };
+}
+
+type FakeInstaller = ReturnType<typeof fakeInstaller>;
+
+function demoPackage(overrides: Partial<FakePackage> = {}): FakePackage {
+  return {
+    manifest: demoManifest(),
+    repository: 'https://github.com/demo/body',
+    ...overrides,
+  };
+}
+
 describe('plugin five-state lifecycle', () => {
   it('walks not_installed -> installed -> enabling -> enabled -> disabled and re-enables', async () => {
     const db = memoryDb();
@@ -119,13 +165,7 @@ describe('plugin five-state lifecycle', () => {
       deleteData: vi.fn(async () => {}),
       setSourceDisabled: vi.fn(async () => {}),
     };
-    const installer = {
-      install: async () => ({
-        manifest: demoManifest(),
-        codeDirectory: '/code/demo.body/1.0.0',
-        repository: 'https://github.com/demo/body',
-      }),
-    };
+    const installer = fakeInstaller(() => demoPackage());
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       tools,
@@ -288,13 +328,7 @@ describe('plugin five-state lifecycle', () => {
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
-      {
-        install: async () => ({
-          manifest: demoManifest(),
-          codeDirectory: '/code/demo.body/1.0.0',
-          repository: 'https://github.com/demo/body',
-        }),
-      } as never,
+      fakeInstaller(() => demoPackage()) as never,
       host as never,
     );
     await supervisor.install('demo/body@1.0.0');
@@ -328,13 +362,7 @@ async function setupManagement() {
   const supervisor = new PluginRuntimeSupervisor(
     registry,
     new PluginToolRegistry(),
-    {
-      install: async () => ({
-        manifest: demoManifest(),
-        codeDirectory: '/code/demo.body/1.0.0',
-        repository: 'https://github.com/demo/body',
-      }),
-    } as never,
+    fakeInstaller(() => demoPackage()) as never,
     {
       start: async () => ({ tools: [], dispose: async () => {} }),
       removeCode: async () => {},
@@ -527,18 +555,20 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const installer = {
-      install: vi.fn(async (source: string) => {
+    const installer = fakeInstaller(
+      (source) => ({
+        manifest: {
+          ...demoManifest(),
+          id: source.includes('body') ? 'demo.body' : 'demo.other',
+        },
+        repository: 'https://github.com/' + source.split('@')[0],
+      }),
+      async (source) => {
         order.push('start:' + source);
         if (source.includes('body')) await gate;
         order.push('end:' + source);
-        return {
-          manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
-          codeDirectory: '/code/' + source,
-          repository: 'https://github.com/' + source.split('@')[0],
-        };
-      }),
-    };
+      },
+    );
     const h = host();
     const supervisor = new PluginRuntimeSupervisor(
       registry,
@@ -567,13 +597,10 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const orphanSupervisor = new PluginRuntimeSupervisor(
       failing,
       new PluginToolRegistry(),
-      {
-        install: async () => ({
-          manifest: { ...demoManifest(), id: 'demo.orphan' },
-          codeDirectory: '/code/demo.orphan/1.0.0',
-          repository: 'https://github.com/demo/orphan',
-        }),
-      } as never,
+      fakeInstaller(() => ({
+        manifest: { ...demoManifest(), id: 'demo.orphan' },
+        repository: 'https://github.com/demo/orphan',
+      })) as never,
       orphanHost as never,
     );
     await expect(orphanSupervisor.install('demo/orphan@1.0.0')).rejects.toThrow('DB_WRITE_FAILED');
@@ -620,17 +647,14 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const registry = new PluginRegistry(db as never);
     const h = host();
     let version = '1.0.0';
-    const installer = {
-      install: vi.fn(async () => ({
-        manifest: {
-          ...demoManifest(),
-          version,
-          context: { datasets: version === '1.0.0' ? demoManifest().context.datasets : [] },
-        },
-        codeDirectory: `/code/demo.body/${version}`,
-        repository: 'https://github.com/demo/body',
-      })),
-    };
+    const installer = fakeInstaller(() => ({
+      manifest: {
+        ...demoManifest(),
+        version,
+        context: { datasets: version === '1.0.0' ? demoManifest().context.datasets : [] },
+      },
+      repository: 'https://github.com/demo/body',
+    }));
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
@@ -642,9 +666,11 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     await supervisor.enable('demo.body');
     expect(db.datasets).toHaveLength(1);
 
-    // Same version is not an update and leaves the installation untouched.
+    // Same version is not an update: the staged package is neither committed
+    // nor allowed to touch the running code directory.
     await expect(supervisor.update('demo.body')).rejects.toThrow('ALREADY_UP_TO_DATE');
     expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+    expect(installer.commit).toHaveBeenCalledTimes(1);
 
     version = '1.1.0';
     const updated = await supervisor.update('demo.body');

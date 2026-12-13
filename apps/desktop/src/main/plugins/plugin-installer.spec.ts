@@ -136,26 +136,30 @@ describe('explicit development package upgrade', () => {
       const old = manifest();
       const archive = join(root, 'preview.tgz');
       await fs.writeFile(archive, packageArchive('1.0.1-dev.1'));
-      const result = await installer.stageDevelopmentUpdate(
+      const staged = await installer.stageDevelopmentUpdate(
         archive,
         old,
         'https://github.com/demo/body',
       );
-      expect(result?.manifest.version).toBe('1.0.1-dev.1');
-      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+      expect(staged?.manifest.version).toBe('1.0.1-dev.1');
+      expect(await fs.readFile(join(staged!.stagingDirectory, 'ui/index.html'), 'utf8')).toBe(
+        'hello',
+      );
+      const result = await installer.commit(staged!);
       expect(request).not.toHaveBeenCalled();
+      expect(await fs.readFile(join(result.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
       await expect(
-        installer.stageDevelopmentUpdate(archive, result!.manifest, result!.repository),
+        installer.stageDevelopmentUpdate(archive, result.manifest, result.repository),
       ).resolves.toBeUndefined();
       await fs.writeFile(archive, packageArchive('1.0.2-dev.1', true));
       await expect(
-        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+        installer.stageDevelopmentUpdate(archive, old, result.repository),
       ).rejects.toThrow('CHECKSUM_MISMATCH');
       await fs.writeFile(archive, packageArchive('1.0.2-dev.1', false, true));
       await expect(
-        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+        installer.stageDevelopmentUpdate(archive, old, result.repository),
       ).rejects.toThrow('LOCAL_PACKAGE_CONTRACT_CHANGED');
-      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+      expect(await fs.readFile(join(result.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -316,7 +320,7 @@ describe('repeat installation', () => {
       state: 'installed',
       generation: 1,
     });
-    const installer = { install: vi.fn() };
+    const installer = { stage: vi.fn() };
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
@@ -324,7 +328,7 @@ describe('repeat installation', () => {
       {} as never,
     );
     await expect(supervisor.install('demo/body@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
-    expect(installer.install).not.toHaveBeenCalled();
+    expect(installer.stage).not.toHaveBeenCalled();
   });
 });
 

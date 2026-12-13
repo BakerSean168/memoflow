@@ -68,6 +68,8 @@ let closedListener: ((payload: unknown) => void) | undefined;
 let selectionListener: ((payload: unknown) => void) | undefined;
 let cardsSequence = 0;
 let mountSequence = 0;
+/** Increments only when a mount starts, so a late close cannot overwrite it. */
+let mountEpoch = 0;
 let active = false;
 let themeObserver: MutationObserver | undefined;
 
@@ -158,6 +160,7 @@ async function resolvePluginId(): Promise<void> {
 
 async function mount(): Promise<void> {
   const sequence = ++mountSequence;
+  const epoch = ++mountEpoch;
   error.value = '';
   await resolvePluginId();
   if (sequence !== mountSequence) return;
@@ -196,7 +199,7 @@ async function mount(): Promise<void> {
       .catch(() => undefined)
       .then(() => close())
       .then(() => {
-        error.value = 'PLUGIN_FRAME_UNAVAILABLE';
+        if (active && epoch === mountEpoch) error.value = 'PLUGIN_FRAME_UNAVAILABLE';
       });
     return;
   }
@@ -239,9 +242,10 @@ async function mount(): Promise<void> {
   initializationTimer = setTimeout(() => {
     // A frame that never initialized must not keep its bridge session or
     // iframe alive behind the error: tear the session down first, then
-    // present the retryable error state.
+    // present the retryable error state. The close is async; a mount that
+    // started while it was pending owns the view now and keeps its state.
     void close().then(() => {
-      error.value = INITIALIZATION_ERROR;
+      if (active && epoch === mountEpoch) error.value = INITIALIZATION_ERROR;
     });
   }, INITIALIZATION_TIMEOUT_MS);
 
