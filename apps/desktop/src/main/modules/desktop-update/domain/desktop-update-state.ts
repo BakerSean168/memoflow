@@ -170,9 +170,17 @@ function releaseFromState(state: DesktopUpdateStateDTO): DesktopUpdateReleaseDTO
   return 'release' in state ? state.release : undefined;
 }
 
-function failureRecoveryTarget(state: DesktopUpdateStateDTO): StateOf<'failed'>['recoverableTo'] {
+function failureRecoveryTarget(
+  state: DesktopUpdateStateDTO,
+  failure: DesktopUpdateFailureDTO,
+): StateOf<'failed'>['recoverableTo'] {
   if (state.type === 'checking') return 'idle';
   if (state.type === 'ready' || state.type === 'restarting') return 'ready';
+  // Re-downloading the same artifact cannot repair an integrity or metadata
+  // failure. Recover to Idle so the next check can fetch fresh release
+  // metadata (and possibly a replacement artifact) instead of pinning the
+  // coordinator to a permanently failed download.
+  if (!failure.retryable) return 'idle';
   return 'available';
 }
 
@@ -192,7 +200,7 @@ export function failDesktopUpdate(
     type: 'failed',
     operation,
     failure: Object.freeze({ ...failure }),
-    recoverableTo: failureRecoveryTarget(state),
+    recoverableTo: failureRecoveryTarget(state, failure),
     ...(release ? { release } : {}),
   });
 }

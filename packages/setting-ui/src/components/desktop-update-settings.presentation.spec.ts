@@ -229,24 +229,35 @@ describe('presentDesktopUpdateSettings', () => {
 
   it.each([
     {
+      name: 'retryable download',
+      operation: 'download',
       recoverableTo: 'available',
       retryable: true,
       action: 'check',
       actionKey: 'setting.updates.retryDownload',
     },
     {
+      name: 'retryable check',
+      operation: 'check',
       recoverableTo: 'idle',
       retryable: true,
       action: 'check',
       actionKey: 'setting.updates.retryCheck',
     },
-    { recoverableTo: 'available', retryable: false, action: 'none', actionKey: null },
+    {
+      name: 'non-retryable integrity download',
+      operation: 'download',
+      recoverableTo: 'idle',
+      retryable: false,
+      action: 'check',
+      actionKey: 'setting.updates.retryCheck',
+    },
   ] as const)(
-    'maps retry action for $recoverableTo / $retryable',
-    ({ recoverableTo, retryable, action, actionKey }) => {
+    'maps the retry action for $name',
+    ({ operation, recoverableTo, retryable, action, actionKey }) => {
       const failed = snapshot({
         type: 'failed',
-        operation: recoverableTo === 'idle' ? 'check' : 'download',
+        operation,
         failure: { code: 'download-failed', message: 'Failed', retryable },
         recoverableTo,
         ...(recoverableTo === 'available' ? { release } : {}),

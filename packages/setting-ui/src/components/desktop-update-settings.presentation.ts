@@ -158,11 +158,15 @@ export function presentDesktopUpdateSettings(
         state.recoverableTo === 'ready' &&
         state.operation === 'install' &&
         snapshot.capabilities.canSelfInstall;
+      // Idle recovery always permits a fresh metadata check: it is safe even
+      // when retrying the same artifact (e.g. after a checksum or signature
+      // failure) is not expected to succeed.
       const canRetryCheck =
-        state.failure.retryable &&
-        (state.recoverableTo === 'available'
-          ? snapshot.capabilities.canDownload
-          : snapshot.capabilities.canCheck);
+        state.recoverableTo === 'idle'
+          ? snapshot.capabilities.canCheck
+          : state.failure.retryable &&
+            state.recoverableTo === 'available' &&
+            snapshot.capabilities.canDownload;
 
       return {
         kind: 'failed',
