@@ -16,7 +16,7 @@ export interface TaskGoalSettlementSource {
   id: string;
   /**
    * Causal version of the settlement source (ADR-128): occurrence version for
-   * TaskOccurrence sources; sum of occurrence versions + plan version for
+   * TaskOccurrence sources; sum of occurrence versions for
    * TaskPlan sources. A retraction wins over applies with a lower version.
    */
   sourceVersion: number;

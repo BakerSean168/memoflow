@@ -1,5 +1,6 @@
 import { TaskPlanOutcome, TaskPlanStatus } from '@memoflow/task-contracts';
 import type { TaskOccurrenceId } from '@memoflow/task-contracts';
+import { planSettlementFacts } from '../../../domain/services/task-goal-settlement';
 import { TaskPlanOutcomeEvaluator } from '../../../domain/services/task-plan-outcome-evaluator';
 import type { TaskWriteRepositories } from './task-write-support';
 import type { TimeContext } from '@memoflow/time';
@@ -28,14 +29,13 @@ export async function reevaluateTaskPlanOutcome(
     (next !== TaskPlanOutcome.Open && plan.status !== TaskPlanStatus.Closed);
   if (next === plan.outcome && !needsLifecycleRepair) return false;
 
-  const settlementVersion =
-    occurrences.reduce((sum, occurrence) => sum + occurrence.version, 0) + plan.version;
+  const settlement = planSettlementFacts(occurrences);
   plan.applyPlanOutcome(
     next as
       | typeof TaskPlanOutcome.Open
       | typeof TaskPlanOutcome.Succeeded
       | typeof TaskPlanOutcome.Failed,
-    { triggeringTaskOccurrenceId, settlementVersion },
+    { triggeringTaskOccurrenceId, settlement },
   );
   await repositories.planRepository.saveOutcomeProjection(plan);
   return true;

@@ -455,7 +455,11 @@ describe('PowerSyncTaskWriteTransactionRunner', () => {
     await runner.run(async ({ planRepository }) => {
       plan.applyPlanOutcome(TaskPlanOutcome.Succeeded, {
         triggeringTaskOccurrenceId: TaskOccurrenceId.generate(),
-        settlementVersion: 1,
+        settlement: {
+          version: 1,
+          recordedAt: 1000,
+          snapshot: { taskTitle: plan.title, goalBinding: plan.goalBinding!.toDTO() },
+        },
       });
       await planRepository!.saveOutcomeProjection(plan);
     });

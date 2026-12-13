@@ -47,6 +47,7 @@ export class CreateGoalRecordUseCase {
           source: GoalRecordSource;
           authorship: GoalRecordAuthorship;
           sourceVersion: number;
+          recordedAt: number;
           expectedVersion?: never;
         }
     ),
@@ -145,7 +146,7 @@ export class CreateGoalRecordUseCase {
             note: params.note,
             authorship,
             sourceVersion: params.sourceVersion,
-            recordedAt: Date.now(),
+            recordedAt: params.recordedAt,
           });
           await goalRecordRepository.save(existing);
           record = existing;
@@ -162,6 +163,7 @@ export class CreateGoalRecordUseCase {
           source: params.source,
           authorship,
           sourceVersion: params.sourceVersion,
+          recordedAt: params.source ? params.recordedAt : undefined,
         });
         await goalRecordRepository.save(record);
       }

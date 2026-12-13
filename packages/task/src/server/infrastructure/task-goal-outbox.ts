@@ -1,9 +1,7 @@
+import { taskGoalSettlement } from '../domain/services/task-goal-settlement';
 import type { IDomainEvent } from '@memoflow/shared-primitives';
 import {
   TaskGoalBindingTrigger,
-  TaskGoalRecordingMode,
-  TaskGoalMeasurementSchema,
-  TaskGoalProgressConfigurationSchema,
   TaskGoalSettlementSourceType,
   TaskPlanOutcome,
   type TaskGoalProgressOutboxEventV2,
@@ -77,18 +75,8 @@ export function toTaskGoalOutboxRecord(event: IDomainEvent): TaskGoalOutboxRecor
   if (event.eventType !== 'task:occurrence-completed') return null;
 
   const payload = event.payload as TaskOccurrenceCompletedEvent;
-  const binding = payload.goalBinding;
-  const rule = binding ? TaskGoalProgressConfigurationSchema.parse(binding).progressRule : null;
-  const settlement =
-    rule?.mode === 'Prompt' && payload.goalMeasurement
-      ? {
-          recordingMode: TaskGoalRecordingMode.PromptedUserMeasurement,
-          ...TaskGoalMeasurementSchema.parse(payload.goalMeasurement),
-        }
-      : rule?.mode === 'Fixed' && rule.trigger === TaskGoalBindingTrigger.EachCompletion
-        ? { recordingMode: TaskGoalRecordingMode.FixedAutomatic, value: rule.value }
-        : null;
-  if (!binding?.keyResultId || !settlement) return null;
+  const settlement = taskGoalSettlement(payload, TaskGoalBindingTrigger.EachCompletion);
+  if (!settlement) return null;
 
   const source = {
     type: TaskGoalSettlementSourceType.TaskOccurrence,
@@ -104,11 +92,8 @@ export function toTaskGoalOutboxRecord(event: IDomainEvent): TaskGoalOutboxRecor
     identityId: payload.identityId,
     taskOccurrenceId: payload.taskOccurrenceId,
     taskPlanId: payload.taskPlanId,
-    goalId: binding.goalId,
-    keyResultId: binding.keyResultId,
     ...settlement,
     source,
-    taskTitle: payload.taskTitle,
     occurredAt: payload.completedAt,
   };
 
@@ -117,8 +102,8 @@ export function toTaskGoalOutboxRecord(event: IDomainEvent): TaskGoalOutboxRecor
     identityId: String(payload.identityId),
     taskOccurrenceId: String(payload.taskOccurrenceId),
     taskPlanId: String(payload.taskPlanId),
-    goalId: String(binding.goalId),
-    keyResultId: String(binding.keyResultId),
+    goalId: String(settlement.goalId),
+    keyResultId: String(settlement.keyResultId),
     durableEvent,
     occurredAt: event.occurredAt,
   });
@@ -128,20 +113,10 @@ function planOutcomeSettlementRecord(
   payload: TaskPlanOutcomeChangedEvent,
   occurredAt: Date,
 ): TaskGoalOutboxRecord | null {
-  const binding = payload.goalBinding;
-  const rule = binding ? TaskGoalProgressConfigurationSchema.parse(binding).progressRule : null;
-  const contribution = rule?.mode === 'Fixed' ? rule : null;
-  if (
-    !binding ||
-    !contribution ||
-    !binding.keyResultId ||
-    contribution.trigger !== TaskGoalBindingTrigger.PlanCompletion ||
-    payload.previousOutcome === payload.nextOutcome
-  ) {
-    return null;
-  }
-
+  if (payload.previousOutcome === payload.nextOutcome) return null;
   if (payload.nextOutcome === TaskPlanOutcome.Succeeded) {
+    const settlement = taskGoalSettlement(payload, TaskGoalBindingTrigger.PlanCompletion);
+    if (!settlement) return null;
     const eventId = `task-goal-plan-apply:${String(payload.taskPlanId)}:v${payload.settlementVersion}`;
     const durableEvent: TaskGoalProgressOutboxEventV2 = {
       eventId,
@@ -151,16 +126,12 @@ function planOutcomeSettlementRecord(
       identityId: payload.identityId,
       taskOccurrenceId: payload.triggeringTaskOccurrenceId,
       taskPlanId: payload.taskPlanId,
-      goalId: binding.goalId,
-      keyResultId: binding.keyResultId,
-      recordingMode: TaskGoalRecordingMode.FixedAutomatic,
-      value: contribution.value,
+      ...settlement,
       source: {
         type: TaskGoalSettlementSourceType.TaskPlan,
         id: String(payload.taskPlanId),
         sourceVersion: payload.settlementVersion,
       },
-      taskTitle: payload.taskTitle,
       occurredAt: payload.changedAt,
     };
     return outboxRecord({
@@ -168,8 +139,8 @@ function planOutcomeSettlementRecord(
       identityId: String(payload.identityId),
       taskOccurrenceId: String(payload.triggeringTaskOccurrenceId),
       taskPlanId: String(payload.taskPlanId),
-      goalId: String(binding.goalId),
-      keyResultId: String(binding.keyResultId),
+      goalId: String(settlement.goalId),
+      keyResultId: String(settlement.keyResultId),
       durableEvent,
       occurredAt,
     });

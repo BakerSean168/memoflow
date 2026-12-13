@@ -27,6 +27,7 @@ import {
   TaskPlanSchedule,
 } from '../value-objects';
 import { TaskPlanHistory } from '../entities';
+import type { planSettlementFacts } from '../services/task-goal-settlement';
 import type { TaskPlanProps, TaskPlanState } from './task-plan.state';
 import * as instanceGen from './occurrence-generation.policy';
 import * as goalPolicy from './task-plan-goal.policy';
@@ -289,7 +290,10 @@ export class TaskPlan extends AggregateRoot<TaskPlanId> {
       | typeof TaskPlanOutcome.Succeeded
       | typeof TaskPlanOutcome.Failed
       | typeof TaskPlanOutcome.Open,
-    cause: { triggeringTaskOccurrenceId: TaskOccurrenceId; settlementVersion: number },
+    cause: {
+      triggeringTaskOccurrenceId: TaskOccurrenceId;
+      settlement: ReturnType<typeof planSettlementFacts>;
+    },
   ): void {
     const previousOutcome = this._props.outcome;
     lifecyclePolicy.applyEvaluation(this, outcome);
@@ -299,12 +303,17 @@ export class TaskPlan extends AggregateRoot<TaskPlanId> {
         identityId: this._props.identityId,
         taskPlanId: this.id,
         triggeringTaskOccurrenceId: cause.triggeringTaskOccurrenceId,
-        taskTitle: this._props.title,
-        goalBinding: this._props.goalBinding?.toDTO() ?? null,
+        taskTitle: cause.settlement.snapshot?.taskTitle ?? this._props.title,
+        goalBinding: cause.settlement.snapshot
+          ? TaskGoalBinding.fromDTO(cause.settlement.snapshot.goalBinding).toDTO()
+          : null,
         previousOutcome,
         nextOutcome: this._props.outcome,
-        settlementVersion: cause.settlementVersion,
-        changedAt: Number(this._props.updatedAt),
+        settlementVersion: cause.settlement.version,
+        changedAt:
+          outcome === TaskPlanOutcome.Succeeded && cause.settlement.recordedAt != null
+            ? cause.settlement.recordedAt
+            : Number(this._props.updatedAt),
       });
     }
   }

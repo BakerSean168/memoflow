@@ -39,7 +39,14 @@ export class SkipTaskOccurrenceUseCase {
         if (!occurrence) return error('NOT_FOUND', `TaskOccurrence ${id} not found`);
         if (!occurrence.canSkip())
           return error('VALIDATION_ERROR', 'Cannot skip this task occurrence');
-        occurrence.skip(request?.reason);
+        const plan = await repositories.planRepository?.findByIdForIdentity(
+          identityId,
+          String(occurrence.planId),
+        );
+        occurrence.skip(request?.reason, Date.now(), {
+          taskTitle: plan?.title ?? '',
+          goalBinding: plan?.goalBinding?.toDTO() ?? null,
+        });
         await repositories.occurrenceRepository.save(occurrence);
         await reevaluateTaskPlanOutcome(
           repositories,

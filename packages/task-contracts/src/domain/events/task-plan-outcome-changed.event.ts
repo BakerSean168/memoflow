@@ -21,7 +21,7 @@ export interface TaskPlanOutcomeChangedEvent {
   nextOutcome: TaskPlanOutcomeValue;
   /**
    * Causal settlement version for the plan source (ADR-128): sum of all
-   * occurrence versions + plan version at evaluation time. Monotonic across
+   * occurrence versions at evaluation time. Monotonic across
    * outcome flips because every flip is caused by an occurrence version bump.
    */
   settlementVersion: number;

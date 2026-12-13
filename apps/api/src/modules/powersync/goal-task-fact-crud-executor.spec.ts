@@ -1,3 +1,4 @@
+import { GoalRecord } from '@memoflow/goal';
 import { describe, expect, it } from 'vitest';
 import { executeCrudBatch, type CrudOperation } from './crud-executor.js';
 
@@ -113,7 +114,7 @@ function contributionPut(sourceVersion: number, value = 2): CrudOperation {
   return {
     op: 'PUT',
     type: 'goal_records',
-    id: 'record-occ-1',
+    id: GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-1'),
     data: {
       identity_id: IDENTITY_ID,
       goal_id: 'goal-1',
@@ -132,7 +133,169 @@ function contributionPut(sourceVersion: number, value = 2): CrudOperation {
   };
 }
 
+const recordedAt = Date.parse('2026-12-13T00:00:00.000Z');
+function completionFact(
+  trigger: 'EachCompletion' | 'PlanCompletion' | 'Prompt' | null,
+  when = recordedAt,
+  keyResultId = 'kr-1',
+  value = 2,
+) {
+  return JSON.stringify({
+    kind: 'Completed',
+    recordedAt: when,
+    ...(trigger
+      ? {
+          goalSnapshot: {
+            taskTitle: 'Ship',
+            goalBinding: {
+              goalId: 'goal-1',
+              keyResultId,
+              progressRule:
+                trigger === 'Prompt'
+                  ? { mode: 'Prompt', trigger: 'EachCompletion', suggestedValue: 42 }
+                  : { mode: 'Fixed', trigger, value },
+            },
+            ...(trigger === 'Prompt' ? { goalMeasurement: { value, note: 'measured' } } : {}),
+          },
+        }
+      : {}),
+  });
+}
+
+function singlePlan() {
+  const db = createDb();
+  db.tx.keyResult.rows.push({ ...db.tx.keyResult.rows[0], id: 'kr-2' });
+  db.tx.taskPlan.rows.push({
+    id: 'plan-1',
+    identityId: IDENTITY_ID,
+    name: 'Ship',
+    status: 'Active',
+    outcome: 'Open',
+    version: 1,
+    goalId: 'goal-1',
+    keyResultId: 'kr-1',
+    goalProgressMode: 'Fixed',
+    goalProgressTrigger: 'EachCompletion',
+    goalRecordValue: 2,
+    schedule: { kind: 'OneTime', date: '2026-12-13', timing: { kind: 'AllDay' } },
+    deletedAt: null,
+  });
+  db.tx.taskOccurrence.rows.push({
+    id: 'occ-1',
+    planId: 'plan-1',
+    identityId: IDENTITY_ID,
+    occurrenceKey: 'plan-1:2026-12-13',
+    status: 'Pending',
+    version: 1,
+    result: null,
+    deletedAt: null,
+  });
+  return db;
+}
+
+const rebind: CrudOperation = {
+  op: 'PATCH',
+  type: 'task_plans',
+  id: 'plan-1',
+  data: { version: 2, key_result_id: 'kr-2', goal_record_value: 9, name: 'Renamed' },
+};
+function completed(result: string, version = 2): CrudOperation {
+  return {
+    op: 'PATCH',
+    type: 'task_occurrences',
+    id: 'occ-1',
+    data: { status: 'Completed', version, result },
+  };
+}
 describe('goal/task fact sync (ADR-128)', () => {
+  it.each(['rebind-first', 'completion-first', 'outbox-first'] as const)(
+    'reconstructs the original completion and never redirects on retry (%s)',
+    async (order) => {
+      const db = singlePlan();
+      const completion = completed(completionFact('EachCompletion'));
+      if (order === 'outbox-first') await db.upload([contributionPut(2)]);
+      for (const op of order === 'completion-first' ? [completion, rebind] : [rebind, completion]) {
+        await db.upload([op]);
+      }
+      const assertOnce = () => {
+        expect(db.tx.goalRecord.rows).toHaveLength(1);
+        expect(db.tx.goalRecord.rows[0]).toMatchObject({
+          id: GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-1'),
+          goalId: 'goal-1',
+          keyResultId: 'kr-1',
+          value: 2,
+          sourceId: 'occ-1',
+          sourceVersion: 2,
+          note: '任务实例完成: Ship',
+          recordedAt: new Date(recordedAt).toISOString(),
+        });
+        expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([2, 0]);
+      };
+      assertOnce();
+      await db.upload([contributionPut(2), completion]);
+      assertOnce();
+    },
+  );
+  it.each([true, false])(
+    'never invents a contribution for a formerly unbound completion (rebind first = %s)',
+    async (first) => {
+      const db = singlePlan();
+      Object.assign(db.tx.taskPlan.rows[0], {
+        goalId: null,
+        keyResultId: null,
+        goalProgressMode: null,
+        goalProgressTrigger: null,
+        goalRecordValue: null,
+      });
+      const bind = {
+        ...rebind,
+        data: {
+          ...rebind.data,
+          goal_id: 'goal-1',
+          goal_progress_mode: 'Fixed',
+          goal_progress_trigger: 'EachCompletion',
+        },
+      };
+      const completion = completed(completionFact(null));
+      for (const op of first ? [bind, completion] : [completion, bind]) await db.upload([op]);
+      expect(db.tx.goalRecord.rows).toEqual([]);
+      expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 0]);
+    },
+  );
+  it('keeps original Prompt measurements, blocks equal/older completions, and moves only a real re-completion', async () => {
+    const db = singlePlan();
+    await db.upload([completed(completionFact('Prompt', recordedAt, 'kr-1', -2))]);
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      value: -2,
+      note: 'measured',
+      authorship: 'TaskUserMeasurement',
+    });
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { version: 3, status: 'Pending', result: null },
+      },
+    ]);
+    await db.upload([contributionPut(2), contributionPut(3)]);
+    expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 0]);
+    await db.upload([
+      rebind,
+      completed(completionFact('EachCompletion', recordedAt + 100, 'kr-2', 9), 4),
+    ]);
+    await db.upload([contributionPut(3)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      keyResultId: 'kr-2',
+      value: 9,
+      sourceVersion: 4,
+      recordedAt: new Date(recordedAt + 100).toISOString(),
+      retractedAt: null,
+    });
+    expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 9]);
+  });
+
   it('offline completion does not conflict with a Web Goal edit and is not lost', async () => {
     const db = createDb();
     // Web edited the Goal (version 5 -> 6) while Desktop was offline; the
@@ -184,6 +347,28 @@ describe('goal/task fact sync (ADR-128)', () => {
     expect(db.tx.goalRecord.rows).toHaveLength(1);
     expect(db.tx.goalRecord.rows[0].retractedAt).toBeNull();
     expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+  });
+
+  it('keeps the highest marker even while already retracted and rejects a same-version replay', async () => {
+    const db = createDb();
+    const marker = (version: number): CrudOperation => ({
+      op: 'PUT',
+      type: 'goal_contribution_retractions',
+      id: 'marker-occ-1',
+      data: {
+        source_type: 'TASK_INSTANCE',
+        source_id: 'occ-1',
+        source_version: version,
+        retracted_at: new Date(recordedAt + version).toISOString(),
+      },
+    });
+    await db.upload([contributionPut(2), marker(3), marker(5)]);
+    await db.upload([contributionPut(4), contributionPut(5), marker(3)]);
+    expect(db.tx.goalRecord.rows[0].sourceVersion).toBe(5);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    await db.upload([contributionPut(6, 7), marker(5), contributionPut(6, 7)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(7);
   });
 
   it('two devices each completing one occurrence converge on plan success', async () => {
@@ -240,7 +425,11 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-1',
-        data: { status: 'Completed', version: 2 },
+        data: {
+          status: 'Completed',
+          version: 2,
+          result: completionFact('PlanCompletion', recordedAt, 'kr-1', 3),
+        },
       },
     ]);
     expect(db.tx.taskPlan.rows[0].outcome).toBe('Open');
@@ -253,7 +442,11 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-2',
-        data: { status: 'Completed', version: 2 },
+        data: {
+          status: 'Completed',
+          version: 2,
+          result: completionFact('PlanCompletion', recordedAt + 100, 'kr-1', 3),
+        },
       },
     ]);
     expect(db.tx.taskPlan.rows[0]).toMatchObject({
@@ -267,6 +460,7 @@ describe('goal/task fact sync (ADR-128)', () => {
       sourceType: 'TASK_TEMPLATE',
       sourceId: 'plan-1',
       value: 3,
+      recordedAt: new Date(recordedAt + 100).toISOString(),
       retractedAt: null,
     });
     expect(db.tx.keyResult.rows[0].currentValue).toBe(3);
@@ -276,7 +470,7 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-2',
-        data: { status: 'Pending', version: 3 },
+        data: { status: 'Pending', version: 3, result: null },
       },
     ]);
     expect(db.tx.taskPlan.rows[0]).toMatchObject({
@@ -342,7 +536,7 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-1',
-        data: { status: 'Completed', version: 2 },
+        data: { status: 'Completed', version: 2, result: completionFact('EachCompletion') },
       },
       contributionPut(2),
     ]);
@@ -352,7 +546,7 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-1',
-        data: { status: 'Pending', version: 3 },
+        data: { status: 'Pending', version: 3, result: null },
       },
       {
         op: 'PUT',
@@ -378,7 +572,7 @@ describe('goal/task fact sync (ADR-128)', () => {
         op: 'PATCH',
         type: 'task_occurrences',
         id: 'occ-1',
-        data: { status: 'Completed', version: 2 },
+        data: { status: 'Completed', version: 2, result: completionFact('EachCompletion') },
       },
       contributionPut(2),
     ]);

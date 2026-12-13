@@ -235,6 +235,7 @@ describe('CreateGoalRecordUseCase', () => {
         authorship: 'TaskAutomatic' as const,
         source: { type: 'TASK_INSTANCE' as const, id: 'task-occurrence-1' },
         sourceVersion: 2,
+        recordedAt: 1000,
       },
       'identity-1',
     );
@@ -268,6 +269,7 @@ describe('CreateGoalRecordUseCase', () => {
         authorship,
         source: { type: 'TASK_INSTANCE' as const, id: 'task-occurrence-1' },
         sourceVersion: 2,
+        recordedAt: 1000,
       };
       const first = await useCase.execute(goal.id, keyResult.id, params, 'identity-1');
       const duplicate = await useCase.execute(goal.id, keyResult.id, params, 'identity-1');
@@ -341,6 +343,7 @@ describe('CreateGoalRecordUseCase', () => {
           authorship: 'TaskUserMeasurement',
           source: { type: 'TASK_INSTANCE', id: 'occurrence-1' },
           sourceVersion: 2,
+          recordedAt: 1000,
         },
         'identity-1',
       );
@@ -526,6 +529,7 @@ describe('CreateGoalRecordUseCase', () => {
     expect(saved.sourceId).toBe('occurrence-1');
     expect(saved.value).toBe(0);
     expect(saved.note).toBe('replacement');
+    expect(saved.recordedAt).toBe(3000);
     expect(kr.progress.currentValue).toBe(0);
   });
 });

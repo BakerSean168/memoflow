@@ -154,6 +154,16 @@ describe('CompleteTaskOccurrenceUseCase', () => {
 
     await useCase.execute(occurrence.id, occurrence.identityId);
 
+    expect(occurrence.toPersistenceState().result).toMatchObject({
+      goalSnapshot: {
+        taskTitle: 'Ship linked task',
+        goalBinding: {
+          goalId: 'goal-1',
+          keyResultId: 'kr-1',
+          progressRule: { mode: 'Fixed', trigger: 'EachCompletion', value: 2 },
+        },
+      },
+    });
     expect(completeSpy).toHaveBeenCalledWith(undefined, undefined, undefined, {
       taskTitle: 'Ship linked task',
       goalBinding: plan.goalBinding?.toDTO(),
@@ -252,6 +262,9 @@ describe('CompleteTaskOccurrenceUseCase', () => {
       });
       expect(result).toBeOk();
       expect(occurrence.result?.note).toBe('Task note');
+      expect(occurrence.toPersistenceState().result).toMatchObject({
+        goalSnapshot: { goalMeasurement: { value, note: 'Measurement note' } },
+      });
       expect(occurrence.domainEvents).toContainEqual(
         expect.objectContaining({
           eventType: 'task:occurrence-completed',

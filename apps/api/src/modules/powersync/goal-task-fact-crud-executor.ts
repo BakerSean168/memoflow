@@ -11,11 +11,20 @@
  * re-execute task completion commands.
  */
 
-import { GoalRecord, KeyResultProgress } from '@memoflow/goal';
-import { GoalRecordAuthorship, GoalRecordSourceType } from '@memoflow/goal-contracts';
-import { projectEvaluatedStatus, TaskPlanOutcomeEvaluator, TaskPlanSchedule } from '@memoflow/task';
+import { GoalRecord, KeyResultProgress, taskContributionMetadata } from '@memoflow/goal';
+import { GoalRecordSourceType, type GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
+import {
+  planSettlementFacts,
+  taskGoalSettlement,
+  projectEvaluatedStatus,
+  TaskPlanOutcomeEvaluator,
+  TaskPlanSchedule,
+} from '@memoflow/task';
 import {
   TaskGoalBindingTrigger,
+  TaskGoalSettlementSourceType,
+  TaskOccurrenceResultSchema,
+  TaskOccurrenceResultKind,
   TaskOccurrenceStatus,
   TaskPlanOutcome,
   parsePersistedTaskPlanSchedule,
@@ -149,7 +158,11 @@ async function applyMarkerToRecord(
   });
   if (!record) return;
   if (typeof record.keyResultId === 'string') scope.keyResultIds.add(record.keyResultId);
-  if (record.retractedAt != null || versionOf(record) > versionOf(marker)) return;
+  if (
+    versionOf(record) > versionOf(marker) ||
+    (record.retractedAt != null && versionOf(record) === versionOf(marker))
+  )
+    return;
   await delegate(tx, 'goalRecord').update({
     where: { id: record.id },
     data: { retractedAt: marker.retractedAt, sourceVersion: versionOf(marker) },
@@ -225,7 +238,11 @@ async function executeGoalRecordOperation(
   const existingVersion = versionOf(existing);
   const incomingRetracted = data.retractedAt != null;
   if (incomingRetracted) {
-    if (incomingVersion < existingVersion || existing.retractedAt != null) return;
+    if (
+      incomingVersion < existingVersion ||
+      (existing.retractedAt != null && incomingVersion === existingVersion)
+    )
+      return;
     await records.update({
       where: { id: existing.id },
       data: {
@@ -236,10 +253,14 @@ async function executeGoalRecordOperation(
     });
     return;
   }
-  if (existing.retractedAt != null && incomingVersion <= existingVersion) {
-    return; // late apply must not resurrect a retracted contribution
-  }
-  if (incomingVersion < existingVersion) return;
+  if (incomingVersion <= existingVersion) return; // idempotent replay; a tie never overrides a tombstone
+  const marker = await findMarker(
+    tx,
+    identityId,
+    String(existing.sourceType),
+    String(existing.sourceId),
+  );
+  if (marker && versionOf(marker) >= incomingVersion) return;
   const patch: Row = {
     sourceVersion: Math.max(incomingVersion, existingVersion),
     retractedAt: null,
@@ -346,9 +367,15 @@ async function projectPlan(
     })),
     createTimeContext({ timeZone: 'UTC' }),
   );
-  const settlementVersion =
-    occurrences.reduce((sum, row) => sum + (typeof row.version === 'number' ? row.version : 0), 0) +
-    (typeof plan.version === 'number' ? plan.version : 0);
+  const facts = occurrences.map((row) => ({
+    id: String(row.id),
+    version: Number(row.version),
+    status: row.status,
+    deletedAt: row.deletedAt,
+    result:
+      row.result == null ? null : TaskOccurrenceResultSchema.parse(JSON.parse(String(row.result))),
+  }));
+  const planFact = planSettlementFacts(facts);
 
   const status = projectEvaluatedStatus(String(plan.status), outcome);
   const open = outcome === TaskPlanOutcome.Open;
@@ -358,133 +385,111 @@ async function projectPlan(
       data: {
         outcome,
         status,
-        closedAt: open ? null : (plan.closedAt ?? new Date()),
+        closedAt: open ? null : (plan.closedAt ?? new Date(planFact.recordedAt ?? Date.now())),
         ...(outcome === TaskPlanOutcome.Abandoned ? {} : { abandonedReason: null }),
       },
     });
   }
 
-  const goalId = typeof plan.goalId === 'string' ? plan.goalId : null;
-  const keyResultId = typeof plan.keyResultId === 'string' ? plan.keyResultId : null;
-  if (!goalId || !keyResultId) return;
-  scope.keyResultIds.add(keyResultId);
-
+  // A plan edit must never redirect a historical contribution or turn a
+  // formerly unbound completion into a measurement. Read terminal facts only.
+  const planSettlement =
+    outcome === TaskPlanOutcome.Succeeded
+      ? taskGoalSettlement(planFact.snapshot, TaskGoalBindingTrigger.PlanCompletion)
+      : null;
+  const undo = facts.some((f) => f.status === TaskOccurrenceStatus.Pending && f.version > 1);
   if (
-    plan.goalProgressMode === 'Fixed' &&
-    plan.goalProgressTrigger === TaskGoalBindingTrigger.PlanCompletion &&
-    typeof plan.goalRecordValue === 'number'
+    planSettlement ||
+    undo ||
+    (plan.outcome === TaskPlanOutcome.Succeeded && outcome !== plan.outcome)
   ) {
-    await materializeContribution(tx, identityId, {
+    await materializeContribution(tx, identityId, scope, {
       sourceType: GoalRecordSourceType.TaskPlan,
       sourceId: planId,
-      sourceVersion: settlementVersion,
-      active: outcome === TaskPlanOutcome.Succeeded,
-      goalId,
-      keyResultId,
-      value: plan.goalRecordValue,
-      note: `任务计划完成: ${String(plan.name ?? '')}`,
+      sourceVersion: planFact.version,
+      settlement: planSettlement,
+      recordedAt: planFact.recordedAt,
     });
   }
 
-  if (
-    plan.goalProgressMode === 'Fixed' &&
-    plan.goalProgressTrigger === TaskGoalBindingTrigger.EachCompletion &&
-    typeof plan.goalRecordValue === 'number'
-  ) {
-    for (const occurrence of occurrences) {
-      if (occurrence.deletedAt != null) continue;
-      await materializeContribution(tx, identityId, {
-        sourceType: GoalRecordSourceType.TaskOccurrence,
-        sourceId: String(occurrence.id),
-        sourceVersion: typeof occurrence.version === 'number' ? occurrence.version : 0,
-        active: occurrence.status === TaskOccurrenceStatus.Completed,
-        goalId,
-        keyResultId,
-        value: plan.goalRecordValue,
-        note: `任务实例完成: ${String(plan.name ?? '')}`,
-      });
-    }
+  for (const fact of facts) {
+    const completion =
+      fact.deletedAt == null &&
+      fact.status === TaskOccurrenceStatus.Completed &&
+      fact.result?.kind === TaskOccurrenceResultKind.Completed
+        ? fact.result
+        : null;
+    const settlement = taskGoalSettlement(
+      completion?.goalSnapshot,
+      TaskGoalBindingTrigger.EachCompletion,
+    );
+    if (!settlement && !(fact.version > 1 && fact.status === TaskOccurrenceStatus.Pending))
+      continue;
+    await materializeContribution(tx, identityId, scope, {
+      sourceType: GoalRecordSourceType.TaskOccurrence,
+      sourceId: fact.id,
+      sourceVersion: fact.version,
+      settlement,
+      recordedAt: completion?.recordedAt,
+    });
   }
 }
 
-/**
- * Ensures the deterministic contribution fact matches the merged fact set:
- * created/reactivated when the source is effectively complete, tombstoned
- * when it is not. Existing facts with a newer causal version win.
- */
+/** Rebuild through the same causal merge as an uploaded GoalRecord. */
 async function materializeContribution(
   tx: CrudDelegateContainer,
   identityId: string,
+  scope: FactProjectionScope,
   input: {
-    sourceType: string;
+    sourceType: GoalRecordSourceTypeValue;
     sourceId: string;
     sourceVersion: number;
-    active: boolean;
-    goalId: string;
-    keyResultId: string;
-    value: number;
-    note: string;
+    settlement: ReturnType<typeof taskGoalSettlement>;
+    recordedAt: number | undefined;
   },
 ): Promise<void> {
-  const records = delegate(tx, 'goalRecord');
-  const existing = await records.findFirst({
-    where: { identityId, sourceType: input.sourceType, sourceId: input.sourceId },
-  });
-  const marker = await findMarker(tx, identityId, input.sourceType, input.sourceId);
-  const now = new Date().toISOString();
-
-  if (!input.active) {
-    if (existing && existing.retractedAt == null && versionOf(existing) <= input.sourceVersion) {
-      await mergeMarker(tx, identityId, {
-        sourceType: input.sourceType,
-        sourceId: input.sourceId,
-        sourceVersion: input.sourceVersion,
-        retractedAt: now,
-      });
-      await records.update({
-        where: { id: existing.id },
-        data: { retractedAt: now, sourceVersion: input.sourceVersion },
-      });
-    }
+  const { sourceType, sourceId, sourceVersion, settlement, recordedAt } = input;
+  if (!settlement) {
+    await mergeMarker(tx, identityId, {
+      sourceType,
+      sourceId,
+      sourceVersion,
+      retractedAt: new Date().toISOString(),
+    });
+    await applyMarkerToRecord(tx, identityId, sourceType, sourceId, scope);
     return;
   }
-
-  if (marker && versionOf(marker) >= input.sourceVersion) return;
-  if (existing) {
-    if (existing.retractedAt != null && versionOf(existing) < input.sourceVersion) {
-      await records.update({
-        where: { id: existing.id },
-        data: {
-          goalId: input.goalId,
-          keyResultId: input.keyResultId,
-          value: input.value,
-          note: input.note,
-          retractedAt: null,
-          sourceVersion: input.sourceVersion,
-          recordedAt: now,
-        },
-      });
-    }
-    return;
-  }
-  await records.create({
-    data: {
-      id: GoalRecord.contributionId(identityId, input.sourceType as never, input.sourceId),
-      identityId,
-      goalId: input.goalId,
-      keyResultId: input.keyResultId,
-      value: input.value,
-      note: input.note,
-      authorship: GoalRecordAuthorship.TaskAutomatic,
-      sourceType: input.sourceType,
-      sourceId: input.sourceId,
-      sourceVersion: input.sourceVersion,
-      retractedAt: null,
-      recordedAt: now,
-      createdAt: now,
-      updatedAt: now,
+  if (recordedAt == null) throw new Error('Task settlement lacks a terminal fact timestamp');
+  const source =
+    sourceType === GoalRecordSourceType.TaskPlan
+      ? TaskGoalSettlementSourceType.TaskPlan
+      : TaskGoalSettlementSourceType.TaskOccurrence;
+  const { note, authorship } = taskContributionMetadata(settlement, source);
+  const instant = new Date(recordedAt).toISOString();
+  await executeGoalRecordOperation(
+    tx,
+    identityId,
+    {
+      op: 'PUT',
+      type: 'goal_records',
+      id: GoalRecord.contributionId(identityId, sourceType, sourceId),
+      data: {
+        goal_id: settlement.goalId,
+        key_result_id: settlement.keyResultId,
+        value: settlement.value,
+        note: note ?? null,
+        authorship,
+        source_type: sourceType,
+        source_id: sourceId,
+        source_version: sourceVersion,
+        retracted_at: null,
+        recorded_at: instant,
+        created_at: instant,
+        updated_at: instant,
+      },
     },
-  });
+    scope,
+  );
 }
 
 async function projectKeyResult(

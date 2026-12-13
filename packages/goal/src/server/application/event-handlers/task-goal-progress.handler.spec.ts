@@ -69,6 +69,7 @@ describe('GoalTaskProgressHandler', () => {
         authorship: 'TaskAutomatic' as const,
         source: { type: 'TASK_INSTANCE', id: 'instance-1' },
         sourceVersion: 7,
+        recordedAt: 1000,
       },
       'identity-1',
     );
@@ -132,6 +133,7 @@ describe('GoalTaskProgressHandler', () => {
           authorship: 'TaskUserMeasurement',
           source: { type: 'TASK_INSTANCE', id: 'instance-1' },
           sourceVersion: 7,
+          recordedAt: 1000,
         },
         'identity-1',
       );

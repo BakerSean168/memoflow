@@ -196,6 +196,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     const result = TaskOccurrenceResultSchema.parse({
       kind: TaskOccurrenceResultKind.Completed,
       recordedAt: now,
+      ...(goalContext?.goalBinding ? { goalSnapshot: goalContext } : {}),
       actualDurationMinutes: derivedDuration,
       note: note ?? null,
       rating: rating ?? null,
@@ -238,11 +239,16 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     );
   }
 
-  skip(reason?: string, now = Date.now()): void {
+  skip(
+    reason?: string,
+    now = Date.now(),
+    goalContext?: Pick<TaskEventMap['task:occurrence-completed'], 'taskTitle' | 'goalBinding'>,
+  ): void {
     if (!this.canSkip()) throw new Error('Cannot skip task in current state');
     this._props.status = TaskOccurrenceStatus.Skipped;
     this._props.result = TaskOccurrenceResultSchema.parse({
       kind: TaskOccurrenceResultKind.Skipped,
+      ...(goalContext?.goalBinding ? { goalSnapshot: goalContext } : {}),
       recordedAt: now,
       reason: reason ?? null,
     });
