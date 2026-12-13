@@ -62,9 +62,11 @@ const NICKNAME_MIN_LENGTH = 2;
 const NICKNAME_MAX_LENGTH = 20;
 const BIO_MAX_LENGTH = 500;
 
-const isDirty = computed(
-  () => draft.nickname !== baseline.nickname || draft.bio !== baseline.bio || avatarDirty.value,
+const textDirty = computed(
+  () => draft.nickname !== baseline.nickname || draft.bio !== baseline.bio,
 );
+const isDirty = computed(() => textDirty.value || avatarDirty.value);
+const textSavedBeforeAvatarFailure = ref(false);
 const showSaveBar = computed(() => isDirty.value && (confirmed.value || guardAlert.value));
 function confirmChanges(event: KeyboardEvent): void {
   if (event.isComposing || event.shiftKey || fieldsDisabled.value || !isDirty.value) return;
@@ -94,7 +96,12 @@ const saveStatusText = computed(() => {
     case 'success':
       return t('account.toast.profileUpdated');
     case 'error':
-      return t('account.toast.updateProfileFailed');
+      if (textSavedBeforeAvatarFailure.value) return t('account.toast.profileSavedAvatarFailed');
+      return t(
+        avatarDirty.value && !textDirty.value
+          ? 'account.avatar.failed'
+          : 'account.toast.updateProfileFailed',
+      );
     default:
       return '';
   }
@@ -226,25 +233,34 @@ async function handleSave(): Promise<void> {
   if (!canSave.value) return;
   saving.value = true;
   savePhase.value = 'saving';
+  textSavedBeforeAvatarFailure.value = false;
   try {
-    if (avatarUploader.value && !(await avatarUploader.value.save())) {
+    if (textDirty.value) {
+      const saved = await updateMyProfile(
+        {
+          ...(draft.nickname !== baseline.nickname ? { nickname: draft.nickname } : {}),
+          ...(draft.bio !== baseline.bio ? { bio: draft.bio || null } : {}),
+        },
+        { notifySuccess: !avatarDirty.value },
+      );
+      if (!saved) {
+        savePhase.value = 'error';
+        return;
+      }
+      // Commit the text baseline independently. Retrying an avatar failure
+      // must not resend the text or allow Reset to undo a committed change.
+      adoptPersistedProfile();
+      textSavedBeforeAvatarFailure.value = avatarDirty.value;
+      // A guarded close can expose Save even before Enter. Keep Retry visible.
+      confirmed.value = avatarDirty.value;
+    }
+    if (avatarDirty.value && !(await avatarUploader.value?.save())) {
       savePhase.value = 'error';
       return;
     }
-    const saved = await updateMyProfile({
-      nickname: draft.nickname,
-      bio: draft.bio || null,
-    });
-    // A failed save keeps the draft and the bar so the user can retry; the
-    // existing toast from `useAccount` reports the failure.
-    if (saved) {
-      adoptPersistedProfile();
-      avatarDirty.value = false;
-      confirmed.value = false;
-      savePhase.value = 'success';
-    } else {
-      savePhase.value = 'error';
-    }
+    avatarDirty.value = false;
+    confirmed.value = false;
+    savePhase.value = 'success';
   } catch {
     savePhase.value = 'error';
   } finally {

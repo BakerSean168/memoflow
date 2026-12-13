@@ -390,11 +390,11 @@ export function createAccountElectronModule(
         options.instance.start();
 
         if (profileSync) {
-          void profileSync.flush().catch((error) => {
+          void profileSync.flush({ pull: true }).catch((error) => {
             logger.warn('Initial Account profile sync failed', { error });
           });
           retryTimer = setInterval(() => {
-            void profileSync?.flush().catch((error) => {
+            void profileSync.flush({ pull: true }).catch((error) => {
               logger.warn('Deferred Account profile sync failed', { error });
             });
           }, 30_000);

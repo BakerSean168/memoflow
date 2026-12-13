@@ -35,7 +35,7 @@ function ipcContext(identityId: string): ExecutionContext {
 
 /**
  * Real PowerSync local database (no repository or SQL fakes). `accounts` is a
- * synced table; the profile-sync outbox/snapshot are local-only tables, which
+ * local-only table, as are the profile-sync outbox and snapshot, which
  * PowerSync exposes as writable views over `ps_data_local__*` storage.
  */
 async function createHarness() {
@@ -59,6 +59,7 @@ async function createHarness() {
   );
 
   let token: string | null = null;
+  const pullCloudProfile = vi.fn();
   const pushCloudProfile = vi.fn().mockResolvedValue(undefined);
   const composed = composeAccount({
     db,
@@ -67,6 +68,7 @@ async function createHarness() {
     syncOptions: {
       getCloudAccountId: () => CLOUD_ACCOUNT_ID,
       getCloudAccessToken: async () => token,
+      pullCloudProfile,
       pushCloudProfile,
       markAccountClosing: async () => undefined,
       clearAccountClosingMarker: async () => undefined,
@@ -77,6 +79,7 @@ async function createHarness() {
   return {
     db,
     sync: composed.profileSync!,
+    pullCloudProfile,
     pushCloudProfile,
     setToken(next: string | null) {
       token = next;
@@ -97,6 +100,29 @@ describe('DesktopAccountProfileSync on a real PowerSync profile database', () =>
 
   afterEach(async () => {
     await harness.close();
+  });
+
+  it('pulls into the local account and delivers only the unsent nickname', async () => {
+    await harness.sync.update({ nickname: 'Pending name' }, ipcContext(CLOUD_ACCOUNT_ID));
+    await harness.sync.flush();
+    harness.setToken('fixture');
+    harness.pullCloudProfile.mockResolvedValue({
+      id: CLOUD_ACCOUNT_ID,
+      profile: { nickname: 'Other device', bio: 'Updated remotely', avatarUrl: null },
+    });
+    await harness.sync.flush({ pull: true });
+    const row = await harness.db.get<{ profile: string }>(
+      'SELECT profile FROM accounts WHERE id = ?',
+      [CLOUD_ACCOUNT_ID],
+    );
+    expect(JSON.parse(row.profile)).toMatchObject({
+      nickname: 'Pending name',
+      bio: 'Updated remotely',
+    });
+    expect(harness.pushCloudProfile).toHaveBeenCalledExactlyOnceWith('fixture', {
+      nickname: 'Pending name',
+    });
+    expect((await harness.sync.getState()).pending).toBe(false);
   });
 
   it('commits the local profile and sync intent while the cloud is unreachable', async () => {

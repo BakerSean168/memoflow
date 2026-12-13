@@ -21,6 +21,7 @@ import {
   createProfilePathResolver,
   ensureProfileDirs,
 } from '../paths';
+import type { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import { ProfileRegistry, type ProfileDescriptor } from './profile-registry';
 import { ProfileSnapshotService } from './profile-snapshot-service';
 import { DesktopProfileAccessContext } from './profile-access-context';
@@ -138,6 +139,7 @@ export class DesktopProfileRuntimeManager {
     private readonly sharedResolver: SharedPathResolver,
     private readonly profileRegistry: ProfileRegistry,
     private readonly accountClock: Clock,
+    private readonly autoEnterPreference: ProfileAutoEnterPreference,
   ) {
     this.cleanup = new ProfileCleanup(sharedResolver.roots, (partition) =>
       session.fromPartition(partition),
@@ -811,7 +813,12 @@ export class DesktopProfileRuntimeManager {
     await this.runCleanupStep('credential', () => this.passwordStore.remove(profileId));
     await this.runCleanupStep('profile-key', () => this.keyStore.remove(profileId));
     await this.runCleanupStep('remembered-key', () => this.rememberedKeyStore.remove(profileId));
-    await this.runCleanupStep('registry', () => this.profileRegistry.remove(profileId));
+    await this.runCleanupStep('registry', async () => {
+      // Share the same in-memory preference as the access IPC. A failed
+      // preference write leaves the cleanup marker for cold-start recovery.
+      if (this.autoEnterPreference.get() === profileId) this.autoEnterPreference.set(null);
+      await this.profileRegistry.remove(profileId);
+    });
   }
 
   private async runCleanupStep(

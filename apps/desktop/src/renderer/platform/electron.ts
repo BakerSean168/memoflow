@@ -8,6 +8,8 @@
 import type { App } from 'vue';
 import { RendererEventChannels } from '@memoflow/desktop-contracts';
 
+import { createAccountIpcClient } from '@memoflow/account-client';
+import { createResultIpcClient } from '@memoflow/ipc-client';
 import { useAccountStore } from '@memoflow/account-ui';
 import { useGoalStore } from '@memoflow/goal-ui';
 // Residual 941: host bridge via getElectronBridge sole helper.
@@ -67,6 +69,27 @@ const TABLE_TO_MODULE: Record<string, string> = {
   user_preference_records: 'setting',
 };
 
+// A local account change can be a cloud pull with no editor open. Refresh
+// through the existing IPC read; a switch or newer write invalidates the reply.
+let accountRefresh = 0;
+async function refreshAccount(): Promise<void> {
+  const store = useAccountStore();
+  store.setInitialized(false);
+  const previous = store.currentAccount;
+  const revision = ++accountRefresh;
+  if (!api || !previous) return;
+  const account = createAccountIpcClient(createResultIpcClient({ bridge: api }));
+  const result = await account.getMyProfile();
+  if (
+    revision === accountRefresh &&
+    store.currentAccount === previous &&
+    result.ok &&
+    result.data.account.id === previous.id
+  ) {
+    store.setCurrentAccount(result.data.account);
+  }
+}
+
 /**
  * Module name → Pinia store invalidation function (non-pilot modules keep the legacy path).
  *
@@ -75,7 +98,9 @@ const TABLE_TO_MODULE: Record<string, string> = {
  * 非 pilot 模块继续走旧 Pinia invalidator；pilot 表走 dispatcher。
  */
 const MODULE_INVALIDATORS: Record<string, () => void> = {
-  account: () => useAccountStore().setInitialized(false),
+  account: () => {
+    void refreshAccount().catch(() => console.warn('[Electron] Account refresh failed'));
+  },
   goal: () => useGoalStore().setInitialized(false),
 };
 

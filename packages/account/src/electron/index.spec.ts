@@ -342,6 +342,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => null,
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
       },
@@ -380,6 +381,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => null,
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
       },
@@ -420,6 +422,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -464,6 +467,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -498,6 +502,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -546,6 +551,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -595,6 +601,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       {
         getCloudAccountId: () => 'identity-1',
         getCloudAccessToken: async () => null,
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn().mockRejectedValue(new Error('offline')),
         updateLocalProfileMetadata: vi.fn().mockRejectedValue(new Error('metadata unavailable')),
       },

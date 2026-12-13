@@ -92,9 +92,10 @@ function createHarness(options?: {
   };
   const txExecute = vi.fn(applySql);
   const txGetOptional = vi.fn(async (sql: string) => {
-    if (sql.includes('account_profile_sync_snapshot')) return snapshot ? { id: 'current' } : null;
+    if (sql.includes('account_profile_sync_snapshot'))
+      return snapshot ? { id: 'current', ...snapshot } : null;
     if (sql.includes('account_profile_sync_outbox')) {
-      return pending ? { revision: pending.revision } : null;
+      return pending;
     }
     return null;
   });
@@ -112,18 +113,22 @@ function createHarness(options?: {
     execute: dbExecute,
   };
   const updateProfileUseCase = {
-    execute: vi.fn(async (input: { nickname?: string; bio?: string | null }) => {
-      profile = {
-        ...profile,
-        ...(input.nickname === undefined ? {} : { nickname: input.nickname }),
-        ...(input.bio === undefined ? {} : { bio: input.bio || '' }),
-      };
-      return ok({ ...ACCOUNT, profile });
-    }),
+    execute: vi.fn(
+      async (input: { nickname?: string; bio?: string | null; avatar?: string | null }) => {
+        profile = {
+          ...profile,
+          ...(input.nickname === undefined ? {} : { nickname: input.nickname }),
+          ...(input.bio === undefined ? {} : { bio: input.bio || '' }),
+          ...(input.avatar === undefined ? {} : { avatarUrl: input.avatar || '' }),
+        };
+        return ok({ ...ACCOUNT, profile });
+      },
+    ),
   };
   const repository = {
     findById: vi.fn(async () => ({ profile })),
   };
+  const pullCloudProfile = vi.fn().mockResolvedValue(ACCOUNT);
   const pushCloudProfile = vi.fn().mockResolvedValue(undefined);
   const updateLocalProfileMetadata = vi.fn().mockResolvedValue(undefined);
   const sync = new DesktopAccountProfileSync(
@@ -133,8 +138,12 @@ function createHarness(options?: {
     {
       getCloudAccountId: () => options?.cloudAccountId ?? null,
       getCloudAccessToken: async () => token,
+      pullCloudProfile,
       pushCloudProfile,
       updateLocalProfileMetadata,
+      markAccountClosing: vi.fn(),
+      clearAccountClosingMarker: vi.fn(),
+      afterCloudAccountClosed: vi.fn(),
     },
   );
 
@@ -144,6 +153,10 @@ function createHarness(options?: {
     tx,
     updateProfileUseCase,
     repository,
+    get profile() {
+      return profile;
+    },
+    pullCloudProfile,
     pushCloudProfile,
     updateLocalProfileMetadata,
     get snapshot() {
@@ -162,6 +175,71 @@ function createHarness(options?: {
 }
 
 describe('DesktopAccountProfileSync', () => {
+  it('adopts a fresh cloud profile without scheduling an echo and skips an identical pull', async () => {
+    const h = createHarness({ cloudAccountId: 'cloud-1', token: 'fixture' });
+    h.pullCloudProfile.mockResolvedValue({
+      ...ACCOUNT,
+      profile: { nickname: 'Cloud', bio: null, avatarUrl: null },
+    });
+    await expect(h.sync.flush({ pull: true })).resolves.toBe(true);
+    expect(h.profile).toEqual({ nickname: 'Cloud', bio: '', avatarUrl: '' });
+    expect(h.pending).toBeNull();
+    expect(h.updateLocalProfileMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({ nickname: 'Cloud' }),
+    );
+    await expect(h.sync.flush({ pull: true })).resolves.toBe(false);
+    expect(h.updateProfileUseCase.execute).toHaveBeenCalledOnce();
+    expect(h.pushCloudProfile).not.toHaveBeenCalled();
+  });
+
+  it('protects an edit made during GET and adopts untouched fields even if PUT fails', async () => {
+    const h = createHarness({ cloudAccountId: 'cloud-1', token: 'fixture' });
+    let finish!: (account: unknown) => void;
+    h.pullCloudProfile.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    h.pushCloudProfile.mockRejectedValue(new TypeError('offline'));
+    const running = h.sync.flush({ pull: true });
+    await vi.waitFor(() => expect(h.pullCloudProfile).toHaveBeenCalledOnce());
+    await h.sync.update({ bio: null }, ipcContext('cloud-1'));
+    finish({ ...ACCOUNT, profile: { ...ACCOUNT.profile, nickname: 'Remote', bio: 'Remote bio' } });
+    await expect(running).rejects.toThrow('offline');
+    await expect(h.sync.flush()).rejects.toThrow('offline');
+    expect(h.profile).toMatchObject({ nickname: 'Remote', bio: '' });
+    expect(h.snapshot).toMatchObject({ nickname: 'Remote', bio: 'Remote bio' });
+    expect(h.pushCloudProfile).toHaveBeenLastCalledWith('fixture', { bio: null });
+    await expect(h.sync.getState()).resolves.toMatchObject({
+      pending: true,
+      fields: [{ field: 'bio', value: '' }],
+      failureCategory: 'network',
+    });
+  });
+
+  it('rejects a response for a different cloud owner without changing the local account', async () => {
+    const h = createHarness({ cloudAccountId: 'cloud-1', token: 'fixture' });
+    h.pullCloudProfile.mockResolvedValue({ ...ACCOUNT, id: 'other' });
+    await expect(h.sync.flush({ pull: true })).rejects.toThrow('identity mismatch');
+    expect(h.updateProfileUseCase.execute).not.toHaveBeenCalled();
+    expect(h.snapshot).toBeNull();
+    expect(h.pushCloudProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps an offline edit deliverable on a failed pull and never pulls for guests', async () => {
+    const guest = createHarness({ token: 'fixture' });
+    await guest.sync.flush({ pull: true });
+    expect(guest.pullCloudProfile).not.toHaveBeenCalled();
+    const h = createHarness({ cloudAccountId: 'cloud-1' });
+    await h.sync.update({ nickname: 'Offline user' }, ipcContext('cloud-1'));
+    await h.sync.flush();
+    h.setToken('fixture');
+    h.pullCloudProfile.mockRejectedValueOnce(new TypeError('offline'));
+    await h.sync.flush({ pull: true });
+    expect(h.pushCloudProfile).toHaveBeenCalledWith('fixture', { nickname: 'Offline user' });
+  });
+
   it('updates a guest locally without creating cloud sync intent', async () => {
     const harness = createHarness();
 
