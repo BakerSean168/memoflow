@@ -102,41 +102,59 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
     const renamedFromPaths = changeSet.notes.flatMap((note) =>
       note.previousPath ? [note.previousPath] : [],
     );
-    const allDeletedPaths = [...(changeSet.deletedPaths ?? []), ...renamedFromPaths];
+    const declaredDeletedPaths = [...new Set(changeSet.deletedPaths ?? [])];
+    const vacatedPaths = [...new Set([...declaredDeletedPaths, ...renamedFromPaths])];
+    const upsertPaths = new Set(projections.map((projection) => projection.relativePath));
+    // A path that this commit also writes is not a removal: the incoming file
+    // owns it, so only paths left vacant can be soft-deleted or announced as gone.
+    const removedPaths = vacatedPaths.filter((relativePath) => !upsertPaths.has(relativePath));
+    // Renamed-from paths announce their own deletion below, where the identity
+    // guard can suppress it when the document simply moved.
+    const declaredRemovals = declaredDeletedPaths.filter(
+      (relativePath) => !upsertPaths.has(relativePath),
+    );
     const previousAtUpsertPath = await Promise.all(
       changeSet.notes.map((note) =>
         this.options.projectionRepository.findByPath(connection.id, note.relativePath),
       ),
     );
     const deletedProjections = await Promise.all(
-      allDeletedPaths.map((relativePath) =>
+      vacatedPaths.map((relativePath) =>
         this.options.projectionRepository.findByPath(connection.id, relativePath),
       ),
     );
 
-    await this.validateAndRegisterDocumentIdentities(connection, projections, allDeletedPaths);
+    // Identity checks compare the incoming marker with the occupant of the same
+    // path, so every vacated path is exempt: its old occupant is leaving in this
+    // commit and the incoming file there is a new document.
+    await this.validateAndRegisterDocumentIdentities(connection, projections, vacatedPaths);
     await this.options.projectionRepository.applyChanges(
       connection.id,
       commitSha,
       projections,
-      allDeletedPaths,
+      removedPaths,
     );
 
     if (this.options.attachmentRepository) {
       const attachments = (changeSet.attachments ?? []).map((attachment) =>
         this.toAttachmentProjection(connection.id, commitSha, attachment),
       );
-      const deletedAttachmentPaths = [
-        ...(changeSet.deletedAttachmentPaths ?? []),
-        ...(changeSet.attachments ?? []).flatMap((attachment) =>
-          attachment.previousPath ? [attachment.previousPath] : [],
-        ),
-      ];
+      const attachmentUpsertPaths = new Set(
+        attachments.map((attachment) => attachment.relativePath),
+      );
+      const removedAttachmentPaths = [
+        ...new Set([
+          ...(changeSet.deletedAttachmentPaths ?? []),
+          ...(changeSet.attachments ?? []).flatMap((attachment) =>
+            attachment.previousPath ? [attachment.previousPath] : [],
+          ),
+        ]),
+      ].filter((relativePath) => !attachmentUpsertPaths.has(relativePath));
       await this.options.attachmentRepository.applyChanges(
         connection.id,
         commitSha,
         attachments,
-        deletedAttachmentPaths,
+        removedAttachmentPaths,
       );
     }
 
@@ -151,7 +169,7 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
           : RepositoryNoteMutationType.Created);
       this.publishProjectionMutation(connection, projection, mutation);
 
-      if (note.previousPath) {
+      if (note.previousPath && !upsertPaths.has(note.previousPath)) {
         const previousPathProjection = deletedProjections.find(
           (candidate) => candidate?.relativePath === note.previousPath,
         );
@@ -168,7 +186,7 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
       }
     });
 
-    for (const relativePath of changeSet.deletedPaths ?? []) {
+    for (const relativePath of declaredRemovals) {
       const previous = deletedProjections.find(
         (candidate) => candidate?.relativePath === relativePath,
       );
@@ -236,7 +254,7 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
   ): KnowledgeNoteProjectionUpsert {
     let frontmatter: Record<string, unknown> = {};
     try {
-      const parsed = matter(file.markdownContent);
+      const parsed = matter(file.markdownContent, {});
       frontmatter = parsed.data as Record<string, unknown>;
     } catch {
       frontmatter = {};
@@ -333,22 +351,27 @@ export class KnowledgeProjectionEngine implements IKnowledgeProjectionEngine {
     }
 
     for (const projection of projections) {
-      const existingAtPath = await this.options.projectionRepository.findByPath(
-        connection.id,
-        projection.relativePath,
-      );
-      if (existingAtPath?.deletedAt === null && existingAtPath.knowledgeDocumentId) {
-        if (!projection.knowledgeDocumentId) {
-          throw new KnowledgeDocumentIdentityConflictError(
-            'KNOWLEDGE_DOCUMENT_ID_REMOVED',
-            `Managed knowledge document at ${projection.relativePath} lost its memoflow_id marker`,
-          );
-        }
-        if (existingAtPath.knowledgeDocumentId !== projection.knowledgeDocumentId) {
-          throw new KnowledgeDocumentIdentityConflictError(
-            'KNOWLEDGE_DOCUMENT_ID_REPLACED',
-            `Managed knowledge document at ${projection.relativePath} changed its memoflow_id marker`,
-          );
+      // A path that is leaving this commit cannot keep occupying itself: the
+      // incoming file at the same path is a new document, not a mutation of
+      // the managed document renamed away from it.
+      if (!deleted.has(projection.relativePath)) {
+        const existingAtPath = await this.options.projectionRepository.findByPath(
+          connection.id,
+          projection.relativePath,
+        );
+        if (existingAtPath?.deletedAt === null && existingAtPath.knowledgeDocumentId) {
+          if (!projection.knowledgeDocumentId) {
+            throw new KnowledgeDocumentIdentityConflictError(
+              'KNOWLEDGE_DOCUMENT_ID_REMOVED',
+              `Managed knowledge document at ${projection.relativePath} lost its memoflow_id marker`,
+            );
+          }
+          if (existingAtPath.knowledgeDocumentId !== projection.knowledgeDocumentId) {
+            throw new KnowledgeDocumentIdentityConflictError(
+              'KNOWLEDGE_DOCUMENT_ID_REPLACED',
+              `Managed knowledge document at ${projection.relativePath} changed its memoflow_id marker`,
+            );
+          }
         }
       }
       if (!projection.knowledgeDocumentId) continue;

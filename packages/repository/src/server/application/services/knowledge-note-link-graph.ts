@@ -125,7 +125,7 @@ function parseLinks(notes: KnowledgeNoteProjectionClientDTO[], index: NoteIndex)
   for (const note of notes) {
     let markdown = note.markdownContent;
     try {
-      markdown = matter(markdown).content;
+      markdown = matter(markdown, {}).content;
     } catch {
       // A malformed frontmatter block remains readable Markdown.
     }
