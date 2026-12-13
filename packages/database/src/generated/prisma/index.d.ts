@@ -100071,8 +100071,8 @@ export namespace Prisma {
   }
 
   export type RoutineInteractionSumAggregateOutputType = {
-    responseLatencyMs: number | null
-    snoozeDurationMs: number | null
+    responseLatencyMs: bigint | null
+    snoozeDurationMs: bigint | null
   }
 
   export type RoutineInteractionMinAggregateOutputType = {
@@ -100083,8 +100083,8 @@ export namespace Prisma {
     occurrenceKey: string | null
     action: string | null
     actedAt: Date | null
-    responseLatencyMs: number | null
-    snoozeDurationMs: number | null
+    responseLatencyMs: bigint | null
+    snoozeDurationMs: bigint | null
     metadataJson: string | null
     createdAt: Date | null
   }
@@ -100097,8 +100097,8 @@ export namespace Prisma {
     occurrenceKey: string | null
     action: string | null
     actedAt: Date | null
-    responseLatencyMs: number | null
-    snoozeDurationMs: number | null
+    responseLatencyMs: bigint | null
+    snoozeDurationMs: bigint | null
     metadataJson: string | null
     createdAt: Date | null
   }
@@ -100266,8 +100266,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date
-    responseLatencyMs: number | null
-    snoozeDurationMs: number | null
+    responseLatencyMs: bigint | null
+    snoozeDurationMs: bigint | null
     metadataJson: string | null
     createdAt: Date
     _count: RoutineInteractionCountAggregateOutputType | null
@@ -100381,8 +100381,8 @@ export namespace Prisma {
       occurrenceKey: string
       action: string
       actedAt: Date
-      responseLatencyMs: number | null
-      snoozeDurationMs: number | null
+      responseLatencyMs: bigint | null
+      snoozeDurationMs: bigint | null
       metadataJson: string | null
       createdAt: Date
     }, ExtArgs["result"]["routineInteraction"]>
@@ -100817,8 +100817,8 @@ export namespace Prisma {
     readonly occurrenceKey: FieldRef<"RoutineInteraction", 'String'>
     readonly action: FieldRef<"RoutineInteraction", 'String'>
     readonly actedAt: FieldRef<"RoutineInteraction", 'DateTime'>
-    readonly responseLatencyMs: FieldRef<"RoutineInteraction", 'Int'>
-    readonly snoozeDurationMs: FieldRef<"RoutineInteraction", 'Int'>
+    readonly responseLatencyMs: FieldRef<"RoutineInteraction", 'BigInt'>
+    readonly snoozeDurationMs: FieldRef<"RoutineInteraction", 'BigInt'>
     readonly metadataJson: FieldRef<"RoutineInteraction", 'String'>
     readonly createdAt: FieldRef<"RoutineInteraction", 'DateTime'>
   }
@@ -133953,10 +133953,12 @@ export namespace Prisma {
   }
 
   export type TaskGoalOutboxAvgAggregateOutputType = {
+    occurredAtMs: number | null
     attempts: number | null
   }
 
   export type TaskGoalOutboxSumAggregateOutputType = {
+    occurredAtMs: bigint | null
     attempts: number | null
   }
 
@@ -133967,6 +133969,8 @@ export namespace Prisma {
     taskPlanId: string | null
     goalId: string | null
     keyResultId: string | null
+    settlementKey: string | null
+    occurredAtMs: bigint | null
     payload: string | null
     action: string | null
     status: string | null
@@ -133985,6 +133989,8 @@ export namespace Prisma {
     taskPlanId: string | null
     goalId: string | null
     keyResultId: string | null
+    settlementKey: string | null
+    occurredAtMs: bigint | null
     payload: string | null
     action: string | null
     status: string | null
@@ -134003,6 +134009,8 @@ export namespace Prisma {
     taskPlanId: number
     goalId: number
     keyResultId: number
+    settlementKey: number
+    occurredAtMs: number
     payload: number
     action: number
     status: number
@@ -134017,10 +134025,12 @@ export namespace Prisma {
 
 
   export type TaskGoalOutboxAvgAggregateInputType = {
+    occurredAtMs?: true
     attempts?: true
   }
 
   export type TaskGoalOutboxSumAggregateInputType = {
+    occurredAtMs?: true
     attempts?: true
   }
 
@@ -134031,6 +134041,8 @@ export namespace Prisma {
     taskPlanId?: true
     goalId?: true
     keyResultId?: true
+    settlementKey?: true
+    occurredAtMs?: true
     payload?: true
     action?: true
     status?: true
@@ -134049,6 +134061,8 @@ export namespace Prisma {
     taskPlanId?: true
     goalId?: true
     keyResultId?: true
+    settlementKey?: true
+    occurredAtMs?: true
     payload?: true
     action?: true
     status?: true
@@ -134067,6 +134081,8 @@ export namespace Prisma {
     taskPlanId?: true
     goalId?: true
     keyResultId?: true
+    settlementKey?: true
+    occurredAtMs?: true
     payload?: true
     action?: true
     status?: true
@@ -134172,6 +134188,8 @@ export namespace Prisma {
     taskPlanId: string
     goalId: string
     keyResultId: string
+    settlementKey: string
+    occurredAtMs: bigint
     payload: string
     action: string
     status: string
@@ -134209,6 +134227,8 @@ export namespace Prisma {
     taskPlanId?: boolean
     goalId?: boolean
     keyResultId?: boolean
+    settlementKey?: boolean
+    occurredAtMs?: boolean
     payload?: boolean
     action?: boolean
     status?: boolean
@@ -134227,6 +134247,8 @@ export namespace Prisma {
     taskPlanId?: boolean
     goalId?: boolean
     keyResultId?: boolean
+    settlementKey?: boolean
+    occurredAtMs?: boolean
     payload?: boolean
     action?: boolean
     status?: boolean
@@ -134245,6 +134267,8 @@ export namespace Prisma {
     taskPlanId?: boolean
     goalId?: boolean
     keyResultId?: boolean
+    settlementKey?: boolean
+    occurredAtMs?: boolean
     payload?: boolean
     action?: boolean
     status?: boolean
@@ -134263,6 +134287,8 @@ export namespace Prisma {
     taskPlanId?: boolean
     goalId?: boolean
     keyResultId?: boolean
+    settlementKey?: boolean
+    occurredAtMs?: boolean
     payload?: boolean
     action?: boolean
     status?: boolean
@@ -134274,7 +134300,7 @@ export namespace Prisma {
     updatedAt?: boolean
   }
 
-  export type TaskGoalOutboxOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"eventId" | "identityId" | "taskOccurrenceId" | "taskPlanId" | "goalId" | "keyResultId" | "payload" | "action" | "status" | "attempts" | "availableAt" | "lastError" | "dispatchedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["taskGoalOutbox"]>
+  export type TaskGoalOutboxOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"eventId" | "identityId" | "taskOccurrenceId" | "taskPlanId" | "goalId" | "keyResultId" | "settlementKey" | "occurredAtMs" | "payload" | "action" | "status" | "attempts" | "availableAt" | "lastError" | "dispatchedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["taskGoalOutbox"]>
 
   export type $TaskGoalOutboxPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     name: "TaskGoalOutbox"
@@ -134286,6 +134312,8 @@ export namespace Prisma {
       taskPlanId: string
       goalId: string
       keyResultId: string
+      settlementKey: string
+      occurredAtMs: bigint
       payload: string
       action: string
       status: string
@@ -134724,6 +134752,8 @@ export namespace Prisma {
     readonly taskPlanId: FieldRef<"TaskGoalOutbox", 'String'>
     readonly goalId: FieldRef<"TaskGoalOutbox", 'String'>
     readonly keyResultId: FieldRef<"TaskGoalOutbox", 'String'>
+    readonly settlementKey: FieldRef<"TaskGoalOutbox", 'String'>
+    readonly occurredAtMs: FieldRef<"TaskGoalOutbox", 'BigInt'>
     readonly payload: FieldRef<"TaskGoalOutbox", 'String'>
     readonly action: FieldRef<"TaskGoalOutbox", 'String'>
     readonly status: FieldRef<"TaskGoalOutbox", 'String'>
@@ -141397,6 +141427,8 @@ export namespace Prisma {
     taskPlanId: 'taskPlanId',
     goalId: 'goalId',
     keyResultId: 'keyResultId',
+    settlementKey: 'settlementKey',
+    occurredAtMs: 'occurredAtMs',
     payload: 'payload',
     action: 'action',
     status: 'status',
@@ -148227,8 +148259,8 @@ export namespace Prisma {
     occurrenceKey?: StringFilter<"RoutineInteraction"> | string
     action?: StringFilter<"RoutineInteraction"> | string
     actedAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
-    responseLatencyMs?: IntNullableFilter<"RoutineInteraction"> | number | null
-    snoozeDurationMs?: IntNullableFilter<"RoutineInteraction"> | number | null
+    responseLatencyMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
+    snoozeDurationMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
     metadataJson?: StringNullableFilter<"RoutineInteraction"> | string | null
     createdAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -148262,8 +148294,8 @@ export namespace Prisma {
     occurrenceKey?: StringFilter<"RoutineInteraction"> | string
     action?: StringFilter<"RoutineInteraction"> | string
     actedAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
-    responseLatencyMs?: IntNullableFilter<"RoutineInteraction"> | number | null
-    snoozeDurationMs?: IntNullableFilter<"RoutineInteraction"> | number | null
+    responseLatencyMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
+    snoozeDurationMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
     metadataJson?: StringNullableFilter<"RoutineInteraction"> | string | null
     createdAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
@@ -148300,8 +148332,8 @@ export namespace Prisma {
     occurrenceKey?: StringWithAggregatesFilter<"RoutineInteraction"> | string
     action?: StringWithAggregatesFilter<"RoutineInteraction"> | string
     actedAt?: DateTimeWithAggregatesFilter<"RoutineInteraction"> | Date | string
-    responseLatencyMs?: IntNullableWithAggregatesFilter<"RoutineInteraction"> | number | null
-    snoozeDurationMs?: IntNullableWithAggregatesFilter<"RoutineInteraction"> | number | null
+    responseLatencyMs?: BigIntNullableWithAggregatesFilter<"RoutineInteraction"> | bigint | number | null
+    snoozeDurationMs?: BigIntNullableWithAggregatesFilter<"RoutineInteraction"> | bigint | number | null
     metadataJson?: StringNullableWithAggregatesFilter<"RoutineInteraction"> | string | null
     createdAt?: DateTimeWithAggregatesFilter<"RoutineInteraction"> | Date | string
   }
@@ -150869,6 +150901,8 @@ export namespace Prisma {
     taskPlanId?: StringFilter<"TaskGoalOutbox"> | string
     goalId?: StringFilter<"TaskGoalOutbox"> | string
     keyResultId?: StringFilter<"TaskGoalOutbox"> | string
+    settlementKey?: StringFilter<"TaskGoalOutbox"> | string
+    occurredAtMs?: BigIntFilter<"TaskGoalOutbox"> | bigint | number
     payload?: StringFilter<"TaskGoalOutbox"> | string
     action?: StringFilter<"TaskGoalOutbox"> | string
     status?: StringFilter<"TaskGoalOutbox"> | string
@@ -150887,6 +150921,8 @@ export namespace Prisma {
     taskPlanId?: SortOrder
     goalId?: SortOrder
     keyResultId?: SortOrder
+    settlementKey?: SortOrder
+    occurredAtMs?: SortOrder
     payload?: SortOrder
     action?: SortOrder
     status?: SortOrder
@@ -150908,6 +150944,8 @@ export namespace Prisma {
     taskPlanId?: StringFilter<"TaskGoalOutbox"> | string
     goalId?: StringFilter<"TaskGoalOutbox"> | string
     keyResultId?: StringFilter<"TaskGoalOutbox"> | string
+    settlementKey?: StringFilter<"TaskGoalOutbox"> | string
+    occurredAtMs?: BigIntFilter<"TaskGoalOutbox"> | bigint | number
     payload?: StringFilter<"TaskGoalOutbox"> | string
     action?: StringFilter<"TaskGoalOutbox"> | string
     status?: StringFilter<"TaskGoalOutbox"> | string
@@ -150926,6 +150964,8 @@ export namespace Prisma {
     taskPlanId?: SortOrder
     goalId?: SortOrder
     keyResultId?: SortOrder
+    settlementKey?: SortOrder
+    occurredAtMs?: SortOrder
     payload?: SortOrder
     action?: SortOrder
     status?: SortOrder
@@ -150952,6 +150992,8 @@ export namespace Prisma {
     taskPlanId?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
     goalId?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
     keyResultId?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
+    settlementKey?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
+    occurredAtMs?: BigIntWithAggregatesFilter<"TaskGoalOutbox"> | bigint | number
     payload?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
     action?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
     status?: StringWithAggregatesFilter<"TaskGoalOutbox"> | string
@@ -158579,8 +158621,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
     account: AccountCreateNestedOneWithoutRoutineInteractionsInput
@@ -158595,8 +158637,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -158607,8 +158649,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutRoutineInteractionsNestedInput
@@ -158623,8 +158665,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -158637,8 +158679,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -158649,8 +158691,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -158663,8 +158705,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -161581,6 +161623,8 @@ export namespace Prisma {
     taskPlanId: string
     goalId: string
     keyResultId: string
+    settlementKey: string
+    occurredAtMs: bigint | number
     payload: string
     action?: string
     status?: string
@@ -161599,6 +161643,8 @@ export namespace Prisma {
     taskPlanId: string
     goalId: string
     keyResultId: string
+    settlementKey: string
+    occurredAtMs: bigint | number
     payload: string
     action?: string
     status?: string
@@ -161617,6 +161663,8 @@ export namespace Prisma {
     taskPlanId?: StringFieldUpdateOperationsInput | string
     goalId?: StringFieldUpdateOperationsInput | string
     keyResultId?: StringFieldUpdateOperationsInput | string
+    settlementKey?: StringFieldUpdateOperationsInput | string
+    occurredAtMs?: BigIntFieldUpdateOperationsInput | bigint | number
     payload?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     status?: StringFieldUpdateOperationsInput | string
@@ -161635,6 +161683,8 @@ export namespace Prisma {
     taskPlanId?: StringFieldUpdateOperationsInput | string
     goalId?: StringFieldUpdateOperationsInput | string
     keyResultId?: StringFieldUpdateOperationsInput | string
+    settlementKey?: StringFieldUpdateOperationsInput | string
+    occurredAtMs?: BigIntFieldUpdateOperationsInput | bigint | number
     payload?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     status?: StringFieldUpdateOperationsInput | string
@@ -161653,6 +161703,8 @@ export namespace Prisma {
     taskPlanId: string
     goalId: string
     keyResultId: string
+    settlementKey: string
+    occurredAtMs: bigint | number
     payload: string
     action?: string
     status?: string
@@ -161671,6 +161723,8 @@ export namespace Prisma {
     taskPlanId?: StringFieldUpdateOperationsInput | string
     goalId?: StringFieldUpdateOperationsInput | string
     keyResultId?: StringFieldUpdateOperationsInput | string
+    settlementKey?: StringFieldUpdateOperationsInput | string
+    occurredAtMs?: BigIntFieldUpdateOperationsInput | bigint | number
     payload?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     status?: StringFieldUpdateOperationsInput | string
@@ -161689,6 +161743,8 @@ export namespace Prisma {
     taskPlanId?: StringFieldUpdateOperationsInput | string
     goalId?: StringFieldUpdateOperationsInput | string
     keyResultId?: StringFieldUpdateOperationsInput | string
+    settlementKey?: StringFieldUpdateOperationsInput | string
+    occurredAtMs?: BigIntFieldUpdateOperationsInput | bigint | number
     payload?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     status?: StringFieldUpdateOperationsInput | string
@@ -166818,6 +166874,17 @@ export namespace Prisma {
     fencingToken?: SortOrder
   }
 
+  export type BigIntNullableFilter<$PrismaModel = never> = {
+    equals?: bigint | number | BigIntFieldRefInput<$PrismaModel> | null
+    in?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    notIn?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    lt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    lte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    not?: NestedBigIntNullableFilter<$PrismaModel> | bigint | number | null
+  }
+
   export type RoutineInteractionCountOrderByAggregateInput = {
     id?: SortOrder
     idempotencyKey?: SortOrder
@@ -166868,6 +166935,22 @@ export namespace Prisma {
   export type RoutineInteractionSumOrderByAggregateInput = {
     responseLatencyMs?: SortOrder
     snoozeDurationMs?: SortOrder
+  }
+
+  export type BigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: bigint | number | BigIntFieldRefInput<$PrismaModel> | null
+    in?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    notIn?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    lt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    lte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    not?: NestedBigIntNullableWithAggregatesFilter<$PrismaModel> | bigint | number | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _avg?: NestedFloatNullableFilter<$PrismaModel>
+    _sum?: NestedBigIntNullableFilter<$PrismaModel>
+    _min?: NestedBigIntNullableFilter<$PrismaModel>
+    _max?: NestedBigIntNullableFilter<$PrismaModel>
   }
 
   export type RoutineTemporaryOverrideRoutineIdIdentityIdCompoundUniqueInput = {
@@ -168411,6 +168494,8 @@ export namespace Prisma {
     taskPlanId?: SortOrder
     goalId?: SortOrder
     keyResultId?: SortOrder
+    settlementKey?: SortOrder
+    occurredAtMs?: SortOrder
     payload?: SortOrder
     action?: SortOrder
     status?: SortOrder
@@ -168423,6 +168508,7 @@ export namespace Prisma {
   }
 
   export type TaskGoalOutboxAvgOrderByAggregateInput = {
+    occurredAtMs?: SortOrder
     attempts?: SortOrder
   }
 
@@ -168433,6 +168519,8 @@ export namespace Prisma {
     taskPlanId?: SortOrder
     goalId?: SortOrder
     keyResultId?: SortOrder
+    settlementKey?: SortOrder
+    occurredAtMs?: SortOrder
     payload?: SortOrder
     action?: SortOrder
     status?: SortOrder
@@ -168451,6 +168539,8 @@ export namespace Prisma {
     taskPlanId?: SortOrder
     goalId?: SortOrder
     keyResultId?: SortOrder
+    settlementKey?: SortOrder
+    occurredAtMs?: SortOrder
     payload?: SortOrder
     action?: SortOrder
     status?: SortOrder
@@ -168463,6 +168553,7 @@ export namespace Prisma {
   }
 
   export type TaskGoalOutboxSumOrderByAggregateInput = {
+    occurredAtMs?: SortOrder
     attempts?: SortOrder
   }
 
@@ -174287,6 +174378,14 @@ export namespace Prisma {
     connect?: RoutineDefinitionWhereUniqueInput
   }
 
+  export type NullableBigIntFieldUpdateOperationsInput = {
+    set?: bigint | number | null
+    increment?: bigint | number
+    decrement?: bigint | number
+    multiply?: bigint | number
+    divide?: bigint | number
+  }
+
   export type AccountUpdateOneRequiredWithoutRoutineInteractionsNestedInput = {
     create?: XOR<AccountCreateWithoutRoutineInteractionsInput, AccountUncheckedCreateWithoutRoutineInteractionsInput>
     connectOrCreate?: AccountCreateOrConnectWithoutRoutineInteractionsInput
@@ -175681,6 +175780,33 @@ export namespace Prisma {
     _count?: NestedIntNullableFilter<$PrismaModel>
     _min?: NestedBoolNullableFilter<$PrismaModel>
     _max?: NestedBoolNullableFilter<$PrismaModel>
+  }
+
+  export type NestedBigIntNullableFilter<$PrismaModel = never> = {
+    equals?: bigint | number | BigIntFieldRefInput<$PrismaModel> | null
+    in?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    notIn?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    lt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    lte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    not?: NestedBigIntNullableFilter<$PrismaModel> | bigint | number | null
+  }
+
+  export type NestedBigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: bigint | number | BigIntFieldRefInput<$PrismaModel> | null
+    in?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    notIn?: bigint[] | number[] | ListBigIntFieldRefInput<$PrismaModel> | null
+    lt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    lte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gt?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    gte?: bigint | number | BigIntFieldRefInput<$PrismaModel>
+    not?: NestedBigIntNullableWithAggregatesFilter<$PrismaModel> | bigint | number | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _avg?: NestedFloatNullableFilter<$PrismaModel>
+    _sum?: NestedBigIntNullableFilter<$PrismaModel>
+    _min?: NestedBigIntNullableFilter<$PrismaModel>
+    _max?: NestedBigIntNullableFilter<$PrismaModel>
   }
 
   export type NestedDecimalFilter<$PrismaModel = never> = {
@@ -177466,8 +177592,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
     routine: RoutineDefinitionCreateNestedOneWithoutInteractionsInput
@@ -177480,8 +177606,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -179487,8 +179613,8 @@ export namespace Prisma {
     occurrenceKey?: StringFilter<"RoutineInteraction"> | string
     action?: StringFilter<"RoutineInteraction"> | string
     actedAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
-    responseLatencyMs?: IntNullableFilter<"RoutineInteraction"> | number | null
-    snoozeDurationMs?: IntNullableFilter<"RoutineInteraction"> | number | null
+    responseLatencyMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
+    snoozeDurationMs?: BigIntNullableFilter<"RoutineInteraction"> | bigint | number | null
     metadataJson?: StringNullableFilter<"RoutineInteraction"> | string | null
     createdAt?: DateTimeFilter<"RoutineInteraction"> | Date | string
   }
@@ -196187,8 +196313,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
     account: AccountCreateNestedOneWithoutRoutineInteractionsInput
@@ -196200,8 +196326,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -206022,8 +206148,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -207991,8 +208117,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     routine?: RoutineDefinitionUpdateOneRequiredWithoutInteractionsNestedInput
@@ -208005,8 +208131,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -208018,8 +208144,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -210355,8 +210481,8 @@ export namespace Prisma {
     occurrenceKey: string
     action: string
     actedAt: Date | string
-    responseLatencyMs?: number | null
-    snoozeDurationMs?: number | null
+    responseLatencyMs?: bigint | number | null
+    snoozeDurationMs?: bigint | number | null
     metadataJson?: string | null
     createdAt?: Date | string
   }
@@ -210486,8 +210612,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutRoutineInteractionsNestedInput
@@ -210499,8 +210625,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -210511,8 +210637,8 @@ export namespace Prisma {
     occurrenceKey?: StringFieldUpdateOperationsInput | string
     action?: StringFieldUpdateOperationsInput | string
     actedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    responseLatencyMs?: NullableIntFieldUpdateOperationsInput | number | null
-    snoozeDurationMs?: NullableIntFieldUpdateOperationsInput | number | null
+    responseLatencyMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+    snoozeDurationMs?: NullableBigIntFieldUpdateOperationsInput | bigint | number | null
     metadataJson?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }

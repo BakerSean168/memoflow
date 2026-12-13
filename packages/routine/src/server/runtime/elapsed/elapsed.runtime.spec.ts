@@ -86,23 +86,28 @@ describe('ElapsedRuntime', () => {
     );
 
     const satisfiedAt = t0 + 70_000;
-    expect(
-      runtime.markSatisfied({ identityId: 'i-1', routineId: 'r-1', at: satisfiedAt }),
-    ).toMatchObject({
+    const receipt = runtime.markSatisfied({
+      identityId: 'i-1',
+      routineId: 'r-1',
+      at: satisfiedAt,
+    })!;
+    expect(receipt).toMatchObject({
       occurrenceKey: 'routine:r-1:elapsed:definition-1:1',
       completedGeneration: 1,
-      nextAnchorRevision: `satisfied-${satisfiedAt}`,
       nextGeneration: 1,
     });
-    expect(runtime.getSnapshot('i-1', 'r-1')).toMatchObject({
+    expect(receipt.nextAnchorRevision).toMatch(/^satisfied-[0-9a-f-]{36}$/);
+    expect(receipt.nextAnchorRevision).not.toContain(String(satisfiedAt));
+    const snapshot = runtime.getSnapshot('i-1', 'r-1')!;
+    expect(snapshot).toMatchObject({
       anchorAt: satisfiedAt,
-      anchorRevision: `satisfied-${satisfiedAt}`,
+      anchorRevision: receipt.nextAnchorRevision,
       generation: 1,
     });
 
     runtime.advance(asInstant(satisfiedAt + 60_000));
     expect(due.mock.calls[1]?.[0]).toMatchObject({
-      occurrenceKey: `routine:r-1:elapsed:satisfied-${satisfiedAt}:1`,
+      occurrenceKey: `routine:r-1:elapsed:${snapshot.anchorRevision}:1`,
       generation: 1,
     });
   });

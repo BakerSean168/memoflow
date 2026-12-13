@@ -185,7 +185,7 @@ describe('createRoutineWallClockExecutionSource (ROUTINE-3401)', () => {
     expect(
       await deps.source.executeRoutineOccurrence(
         createExecutionInput({
-          occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:satisfied-${resolvedAt}:1`,
+          occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:satisfied-00000000-0000-5000-8000-000000000000:1`,
           triggerKind: 'Elapsed',
           scheduledFor: dueAt,
           dueAt,

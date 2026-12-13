@@ -1687,8 +1687,8 @@ model RoutineInteraction {
   occurrenceKey     String   @map("occurrence_key")
   action            String
   actedAt           DateTime @map("acted_at") @db.Timestamptz(3)
-  responseLatencyMs Int?     @map("response_latency_ms")
-  snoozeDurationMs  Int?     @map("snooze_duration_ms")
+  responseLatencyMs BigInt?  @map("response_latency_ms")
+  snoozeDurationMs  BigInt?  @map("snooze_duration_ms")
   metadataJson      String?  @map("metadata_json")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -2367,6 +2367,8 @@ model TaskGoalOutbox {
   taskPlanId       String    @map("task_plan_id")
   goalId           String    @map("goal_id")
   keyResultId      String    @map("key_result_id")
+  settlementKey    String    @map("settlement_key")
+  occurredAtMs     BigInt    @map("occurred_at_ms")
   payload          String
   action           String    @default("complete")
   status           String    @default("PENDING")
@@ -2380,6 +2382,7 @@ model TaskGoalOutbox {
   @@index([identityId, status, availableAt])
   @@index([status, availableAt])
   @@index([taskOccurrenceId])
+  @@index([settlementKey, occurredAtMs])
   @@map("task_goal_outbox")
 }
 

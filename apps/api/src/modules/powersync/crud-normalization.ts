@@ -81,6 +81,29 @@ function snakeToCamel(key: string): string {
   return key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 }
 
+/**
+ * 64-bit duration columns that Prisma exposes as BigInt. PowerSync/SQLite
+ * transport them as JSON numbers; the PostgreSQL write boundary must widen them
+ * without leaking BigInt into JSON responses.
+ */
+const BIGINT_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
+  routine_interactions: new Set(['response_latency_ms', 'snooze_duration_ms']),
+};
+
+function normalizeBigIntFieldValue(tableName: string, key: string, value: unknown): unknown {
+  if (!BIGINT_FIELDS_BY_TABLE[tableName]?.has(key) || value == null) return value;
+  const numeric =
+    typeof value === 'bigint'
+      ? Number(value)
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : value;
+  if (typeof numeric !== 'number' || !Number.isSafeInteger(numeric) || numeric < 0) {
+    throw new TypeError(`Invalid 64-bit duration for ${tableName}.${key}`);
+  }
+  return BigInt(numeric);
+}
+
 // Residual 1091 keep-boundary: JSON-looking strings only; non-JSON text stays string.
 function parseJsonLikeString(value: string): unknown {
   const trimmed = value.trim();
@@ -182,6 +205,8 @@ function normalizeCrudValue(tableName: string, key: string, value: unknown): unk
   if (BOOLEAN_FIELDS_BY_TABLE[tableName]?.has(key)) {
     return normalizeBooleanLikeValue(normalized);
   }
+
+  normalized = normalizeBigIntFieldValue(tableName, key, normalized);
 
   return normalizeTimeFieldValue(tableName, key, normalized);
 }

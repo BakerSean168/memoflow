@@ -1,5 +1,6 @@
 import { type RoutineOccurrenceResolutionState } from '@memoflow/routine-contracts';
 import { asInstant, type Instant } from '@memoflow/time';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 
 import type { ElapsedTrigger, RoutineTemporaryOverride, RoutineTrigger } from './trigger';
 
@@ -23,6 +24,16 @@ function generationFromKey(occurrenceKey: string): number | null {
   const suffix = occurrenceKey.slice(occurrenceKey.lastIndexOf(':') + 1);
   const generation = Number(suffix);
   return Number.isInteger(generation) && generation > 0 ? generation : null;
+}
+
+/**
+ * The next epoch's identity is derived from the occurrence that was completed,
+ * never from the moment it was completed. Two devices that finish the same
+ * offline occurrence at different times must mint the same next occurrence key.
+ */
+function satisfiedAnchorRevision(satisfied: DurableElapsedOccurrenceSnapshot): string {
+  const stableId = derivePrefixedId('ElapsedSatisfied', [satisfied.occurrenceKey]);
+  return `satisfied-${stableId.slice('ElapsedSatisfied_'.length)}`;
 }
 
 function delayedRunAt(dueAt: Instant, override: RoutineTemporaryOverride | null): Instant {
@@ -89,7 +100,7 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.trigger.anchor === 'last-satisfied' && satisfied?.resolvedAt != null;
   const anchorAt = asInstant(useSatisfiedAnchor ? Number(satisfied!.resolvedAt) : activatedAtMs);
   const anchorRevision = useSatisfiedAnchor
-    ? 'satisfied-' + Number(anchorAt)
+    ? satisfiedAnchorRevision(satisfied!)
     : 'activation-' + Number(anchorAt);
 
   const prefix = namespace + anchorRevision + ':';
