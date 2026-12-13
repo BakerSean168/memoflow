@@ -189,7 +189,11 @@ it('advertises native writes (execution gated by business policy), commits throu
       conversationId: 'test',
       runId: 'revoked',
     });
-    expect(await (await call(afterRevocation, 'tools/list')).text()).not.toContain('goal_create');
+    // Native writes stay advertised and a fresh grant is governed by the
+    // business policy alone; the config change only revoked the old grant.
+    // Replaying the same idempotency key returns the original receipt.
+    expect(await (await call(afterRevocation, 'tools/list')).text()).toContain('goal_create');
+    expect(await (await call(afterRevocation, 'tools/call', params)).text()).toBe(first);
     expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goal_operation_receipts').get()).toMatchObject({
       n: 3,
     });
