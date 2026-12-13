@@ -109,7 +109,8 @@ describe('Cloud auth HTTP and PostgreSQL contracts', () => {
       const protocolId = 'protocol-' + identityId;
       const connectionId = 'connection-' + identityId;
       const conversationId = 'conversation-' + identityId;
-      const instanceId = 'agent';
+      // Use the driver accepted by the prepared Web database without changing its constraints.
+      const instanceId = 'mastra';
       await db.account.create({ data: { id: identityId, profile: {} } });
       await db.goal.create({ data: { id: goalId, identityId, name: 'Goal' } });
       await db.keyResult.create({
@@ -157,7 +158,7 @@ describe('Cloud auth HTTP and PostgreSQL contracts', () => {
         },
       });
       await db.aiAgentInstance.create({
-        data: { identityId, instanceId, name: 'Agent', driver: 'test' },
+        data: { identityId, instanceId, name: 'Agent', driver: 'mastra' },
       });
       await db.aiAgentInstanceBinding.create({
         data: { identityId, instanceId, connectionId, modelId: 'test' },

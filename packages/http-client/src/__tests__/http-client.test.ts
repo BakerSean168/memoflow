@@ -1,3 +1,4 @@
+import type { AxiosAdapter } from 'axios';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createAxiosInstance } from '../axios-instance';
 import { DEFAULT_HTTP_CLIENT_CONFIG } from '../types';
@@ -75,7 +76,7 @@ describe('createAxiosInstance', () => {
 
   it('does not replace a pinned account with the identity selected after queuing', async () => {
     const instance = createAxiosInstance({ expectedIdentityProvider: () => 'identity-b' });
-    instance.defaults.adapter = vi.fn();
+    instance.defaults.adapter = vi.fn<AxiosAdapter>();
     await expect(
       instance.put(
         '/accounts/me/avatar',
