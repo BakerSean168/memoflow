@@ -214,8 +214,10 @@ export class DesktopCloudSignInService {
     if (
       expectedProfileGeneration !== undefined &&
       this.runtime.getProfileGeneration() !== expectedProfileGeneration
-    )
+    ) {
+      await this.revoke(stored.token);
       return this.cancelled();
+    }
     let profileId: string;
     let isNewTarget = false;
     try {
