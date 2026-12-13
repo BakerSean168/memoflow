@@ -28,6 +28,11 @@ import {
   executeRoutineCompoundCrudOperation,
   isRoutineCompoundCrudTable,
 } from './routine-compound-crud-executor.js';
+import { executeLabelLinkCrudOperation, isLabelLinkCrudTable } from './label-link-crud-executor.js';
+import {
+  executeSchedulingReconcileCrudOperation,
+  isSchedulingReconcileCrudTable,
+} from './scheduling-reconcile-crud-executor.js';
 import {
   IDENTITY_ID_TABLES,
   getPrismaDelegate,
@@ -53,7 +58,10 @@ const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
   invocation_attempts: ['invocationId', 'attemptNumber'],
   scheduled_invocations: ['identityId', 'ownerType', 'ownerId', 'schedulingKey'],
   goal_records: ['identityId', 'sourceType', 'sourceId'],
+  labels: ['identityId', 'normalizedName'],
   notifications: ['identityId', 'idempotencyKey'],
+  notification_delivery_decisions: ['identityId', 'notificationId', 'channel'],
+  notification_dispatch_outbox: ['identityId', 'idempotencyKey'],
   notification_interactions: ['identityId', 'idempotencyKey'],
   notification_preferences: ['identityId'],
   routine_preferences: ['identityId'],
@@ -334,6 +342,14 @@ export async function executeCrudBatch(
       await executeRoutineCompoundCrudOperation(tx as never, identityId, op);
       return;
     }
+    if (isLabelLinkCrudTable(tableName)) {
+      await executeLabelLinkCrudOperation(tx as never, identityId, op);
+      return;
+    }
+    if (isSchedulingReconcileCrudTable(tableName)) {
+      await executeSchedulingReconcileCrudOperation(tx as never, identityId, op);
+      return;
+    }
     if (tableName === 'ai_permission_settings' || tableName === 'ai_permission_rules') {
       const ownerKey = createHash('sha256').update(identityId).digest('hex');
       const validId =
@@ -428,8 +444,10 @@ export async function executeCrudBatch(
     const delegate = getPrismaDelegate(tx, tableName);
 
     if (!delegate) {
-      logger.warn(`Unknown table in CRUD operation: ${tableName}`);
-      return;
+      // An unmapped synced table is a contract violation, never a no-op: acking
+      // it would clear the client queue without persisting the user's edit.
+      logger.error(`Unsupported table in CRUD operation: ${tableName}`);
+      throw new Error(`Unsupported PowerSync CRUD table: ${tableName}`);
     }
 
     if (tableName === 'routine_interactions') {

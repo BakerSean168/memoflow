@@ -101,9 +101,9 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .expect(403);
   });
 
-  it('ignores a stale task_goal_outbox upload instead of failing the batch', async () => {
-    // Older desktops queued their local dispatch row. It must not reach the
-    // generic upsert-by-id path (the server model is keyed by event_id).
+  it('fails an unmapped local-only upload instead of acknowledging a silent drop', async () => {
+    // `task_goal_outbox` is local-only; a stale client must not have its queue
+    // cleared by a success response for a row the server cannot store.
     const app = await createTestApp();
     const response = await request(app)
       .put('/api/v1/powersync/crud')
@@ -121,8 +121,8 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
           },
         ],
       })
-      .expect(200);
-    expect(response.body.ok).toBe(true);
+      .expect(500);
+    expect(response.body).toMatchObject({ ok: false, code: 500 });
   });
 
   it.each(['desktop_historic', 'desktopHistoric'])(

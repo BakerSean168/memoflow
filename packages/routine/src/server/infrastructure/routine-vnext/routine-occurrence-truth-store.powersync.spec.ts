@@ -421,8 +421,12 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
           reason: 'retry must not extend snooze',
         }),
       });
-      const persistedOverride = await db.get<{ override_json: string; version: number }>(
-        `SELECT override_json, version FROM routine_temporary_overrides
+      const persistedOverride = await db.get<{
+        id: string;
+        override_json: string;
+        version: number;
+      }>(
+        `SELECT id, override_json, version FROM routine_temporary_overrides
           WHERE identity_id = ? AND routine_id = ?`,
         ['identity-1', 'routine-1'],
       );
@@ -431,6 +435,7 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       expect(snoozed.interaction.snoozeDurationMs).toBe(300_000);
       expect(replayed.replayed).toBe(true);
       expect(replayed.interaction.id).toBe(snoozed.interaction.id);
+      expect(persistedOverride.id).toBe('identity-1:routine-1');
       expect(JSON.parse(persistedOverride.override_json)).toMatchObject({ snoozeUntil: 302_000 });
       expect(persistedOverride.version).toBe(1);
       expect(

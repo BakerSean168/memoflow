@@ -152,6 +152,26 @@ describe('PowerSyncRoutineProfileStore', () => {
           .map((membership) => membership.profileId)
           .sort(),
       ).toEqual(['gaming', 'work']);
+
+      // PowerSync downloads address this composite-key table by an id derived
+      // from the same business key, so local inserts must not allocate a UUID.
+      const rows = await db.getAll<{ id: string; profile_id: string; routine_id: string }>(
+        `SELECT id, profile_id, routine_id FROM routine_profile_memberships
+         WHERE identity_id = ? ORDER BY id`,
+        [routine.identityId],
+      );
+      expect(rows).toEqual([
+        {
+          id: `${routine.identityId}:gaming:${routine.id}`,
+          profile_id: 'gaming',
+          routine_id: routine.id,
+        },
+        {
+          id: `${routine.identityId}:work:${routine.id}`,
+          profile_id: 'work',
+          routine_id: routine.id,
+        },
+      ]);
     } finally {
       db.close();
     }

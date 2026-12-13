@@ -310,6 +310,27 @@ describe('PowerSync task plan goal binding', () => {
     ).rejects.toBeInstanceOf(TaskLabelOwnershipError);
     expect(db.execute).not.toHaveBeenCalled();
   });
+
+  it('writes a deterministic label link id aligned with the download key', async () => {
+    const getOptional = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'task-plan-1' })
+      .mockResolvedValueOnce({ id: 'label-work' });
+    const db = createDatabase({ getOptional });
+    const repository = new PowerSyncTaskPlanRepository(db, eventBus);
+
+    await repository.replaceLabels(identityId, 'task-plan-1', ['label-work']);
+
+    const insert = vi
+      .mocked(db.execute)
+      .mock.calls.find(([sql]) => String(sql).includes('INSERT INTO task_labels'));
+    expect(insert?.[1]).toEqual([
+      `${identityId}:task-plan-1:label-work`,
+      identityId,
+      'task-plan-1',
+      'label-work',
+    ]);
+  });
 });
 
 it('pages real SQLite rows after owner, Goal/KR, status and label AND filtering', async () => {
