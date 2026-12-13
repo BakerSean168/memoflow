@@ -325,6 +325,41 @@ describe('SyncKnowledgeNotesUseCase', () => {
     );
   });
 
+  it('excludes the stale cached index when re-indexing changed content fails', async () => {
+    const resource = (await new StubKnowledgeSourcePort().listIndexableNotes('identity-1', 1))[0]!;
+    const knowledgeIndexRepository = new StubKnowledgeIndexRepository();
+    knowledgeIndexRepository.findByDocumentRefs.mockResolvedValueOnce([
+      {
+        identityId: 'identity-1',
+        repositoryId: 'repo-1',
+        knowledgeSpaceId: SPACE_ID,
+        knowledgeDocumentId: DOC_ID,
+        sourcePath: resource.sourcePath,
+        sourceContentHash: 'hash-old',
+        sourceVersion: 'commit-0',
+        title: 'Python AI',
+        mimeType: 'text/markdown',
+        summary: 'stale',
+        keywords: [],
+        embedding: [],
+        chunks: [],
+        metadata: {},
+      },
+    ]);
+    const ingestionPort = new StubKnowledgeIngestionPort();
+    ingestionPort.indexNote.mockRejectedValueOnce(new Error('embedding provider unavailable'));
+    const service = new SyncKnowledgeNotesUseCase(
+      knowledgeIndexRepository,
+      ingestionPort,
+      new StubExecutionLogPort(),
+    );
+
+    const result = await service.execute([resource], { identityId: 'identity-1' });
+
+    expect(result.indexedNotes).toEqual([]);
+    expect(result).toMatchObject({ indexedCount: 0, reusedCount: 0, failedCount: 1 });
+  });
+
   it('refreshes the indexed source path on content-hash reuse', async () => {
     const resource = (await new StubKnowledgeSourcePort().listIndexableNotes('identity-1', 1))[0]!;
     const knowledgeIndexRepository = new StubKnowledgeIndexRepository();
@@ -892,6 +927,28 @@ describe('AIAnalyticsQueryService', () => {
 });
 
 describe('AI knowledge auto-index runtime', () => {
+  it('reindexes a single note by document id through the assembled module', async () => {
+    const sourcePort = new StubKnowledgeSourcePort();
+    const aiModule = createAIModuleForTests({
+      knowledgeSourcePort: sourcePort,
+      knowledgeIndexRepository: new StubKnowledgeIndexRepository(),
+      knowledgeIngestionPort: new StubKnowledgeIngestionPort(),
+      knowledgeQueryPort: new StubKnowledgeQueryPort(),
+    });
+
+    const result = await aiModule.knowledge.reindexKnowledge(
+      { knowledgeDocumentIds: [DOC_ID] },
+      { identityId: 'identity-1' },
+    );
+
+    expect(sourcePort.getNoteById).toHaveBeenCalledWith('identity-1', DOC_ID);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.data.results).toEqual([
+      expect.objectContaining({ knowledgeDocumentId: DOC_ID, status: 'indexed' }),
+    ]);
+  });
+
   it('exposes knowledge index diagnostics through AI capabilities', async () => {
     const knowledgeIndexRepository = new StubKnowledgeIndexRepository();
     knowledgeIndexRepository.getDiagnostics.mockResolvedValueOnce({

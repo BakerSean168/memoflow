@@ -141,10 +141,6 @@ export class SyncKnowledgeNotesUseCase {
           metadata: resource.metadata ?? {},
           error: message,
         });
-
-        if (cached) {
-          indexedNotes.push(cached);
-        }
       }
     }
 
