@@ -236,6 +236,55 @@ describe('Windows main-window close lifecycle', () => {
     await transition;
   });
 
+  it('folds a tray/shortcut wake during the transition into a post-transition focus', async () => {
+    const emit = vi.spyOn(app, 'emit');
+    const transition = manager.transitionToMainWindow('profile-a', path.join(root, 'window.json'));
+
+    // The gate is still loading. The wake is consumed instead of escalating to
+    // `activate`, which would deactivate the Profile this transition is opening.
+    expect(manager.isWindowTransitionPending()).toBe(true);
+    expect(manager.restoreActiveWindow()).toBe(true);
+
+    const main = manager.getMainWindow()!;
+    main.emit('ready-to-show');
+    await expect(transition).resolves.toBe(true);
+
+    expect(main.isVisible()).toBe(true);
+    expect(emit).not.toHaveBeenCalledWith('activate');
+    expect(manager.isWindowTransitionPending()).toBe(false);
+  });
+
+  it.each(['destroyed', 'did-fail-load', 'render-process-gone'] as const)(
+    'releases the transition when the incoming renderer never becomes ready (%s)',
+    async (mode) => {
+      const transition = manager.transitionToMainWindow('profile-a', path.join(root, 'dead.json'));
+      const dead = manager.getMainWindow()!;
+      if (mode === 'destroyed') dead.destroy();
+      else if (mode === 'did-fail-load')
+        dead.webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///index.html', true);
+      else dead.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+
+      await expect(transition).resolves.toBe(false);
+      // A stuck flag would keep tray/shortcut/second-instance recovery out forever.
+      expect(manager.isWindowTransitionPending()).toBe(false);
+
+      const next = manager.transitionToMainWindow('profile-a', path.join(root, 'window.json'));
+      manager.getMainWindow()!.emit('ready-to-show');
+      await expect(next).resolves.toBe(true);
+    },
+  );
+
+  it('releases the gate transition when the identity window fails to load', async () => {
+    await open();
+    const transition = manager.transitionToProfileAccessWindow();
+    const gate = manager.getProfileAccessWindow()!;
+    gate.webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///gate.html', true);
+
+    await transition;
+
+    expect(manager.isWindowTransitionPending()).toBe(false);
+  });
+
   it('hidden startup binds the main window without showing it', async () => {
     manager.setStartupHidden(true);
     const main = await open();

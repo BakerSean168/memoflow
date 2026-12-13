@@ -61,6 +61,9 @@ export class ElectronInterventionWindowHost implements InterventionWindowHost {
   }
 
   hide(): void {
+    // A hidden surface holds no occurrence: keeping the projection would let a
+    // renderer reload replay a card that is no longer presentable.
+    this.projection = null;
     this.browserWindow?.hide();
   }
 
