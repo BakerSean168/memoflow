@@ -338,6 +338,58 @@ describe('GoalPrismaRepository integration', () => {
     expect(goals.every((goal) => goal.identityId === identityId)).toBe(true);
   });
 
+  it('does not erase a linked plan or its occurrences when removing a key result through the normal goal command', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const db = await getPrisma();
+    const repository = new GoalPrismaRepository(db);
+    const goal = createIntegrationGoal(identityId);
+    await repository.save(goal);
+    const goalId = String(goal.id);
+    const keyResultId = String(goal.keyResults[0]!.id);
+    const planId = 'linked-plan';
+    const owner = String(identityId);
+    await db.taskPlan.create({
+      data: {
+        id: planId,
+        identityId: owner,
+        goalId,
+        keyResultId,
+        name: 'Retain this plan',
+        status: 'Active',
+        schedule: {},
+      },
+    });
+    await db.taskOccurrence.create({
+      data: {
+        id: 'linked-occurrence',
+        identityId: owner,
+        planId,
+        occurrenceKey: '2026-12-01',
+        scheduleDate: '2026-12-01',
+        scheduleTiming: '{}',
+        status: 'Pending',
+      },
+    });
+
+    const remove = new DeleteGoalKeyResultUseCase(repository, new GoalPolicy());
+    await expect(remove.execute(goalId, owner, keyResultId, goal.version)).rejects.toThrow();
+    expect(await db.goal.findUnique({ where: { id: goalId } })).toMatchObject({
+      version: goal.version,
+    });
+    expect(
+      await db.keyResult.count({ where: { id: keyResultId, goalId, identityId: owner } }),
+    ).toBe(1);
+    expect(
+      await db.taskPlan.count({ where: { id: planId, identityId: owner, goalId, keyResultId } }),
+    ).toBe(1);
+    expect(
+      await db.taskOccurrence.count({
+        where: { id: 'linked-occurrence', identityId: owner, planId },
+      }),
+    ).toBe(1);
+  });
+
   it('clears the last key result from persistence when the aggregate deletes it', async () => {
     const identityId = IdentityId.generate();
     await seedAccount({ id: identityId });

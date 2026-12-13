@@ -67,6 +67,13 @@ export async function deleteCloudAccount(
     await tx.walletTransaction.deleteMany({ where });
     await tx.taskOccurrence.deleteMany({ where });
     await tx.taskPlanHistory.deleteMany({ where });
+    // These references cross aggregate boundaries. Only whole-account removal
+    // owns both sides: an ordinary KR edit must never cascade to linked plans,
+    // nor should editing a protocol, provider or agent erase its dependents.
+    await tx.taskPlan.deleteMany({ where });
+    await tx.routineProtocolSession.deleteMany({ where });
+    await tx.aiAgentConversationBinding.deleteMany({ where });
+    await tx.aiAgentInstanceBinding.deleteMany({ where });
     await tx.notificationDispatchOutbox.deleteMany({ where });
     await tx.routineOccurrence.deleteMany({ where });
     // Durable queues/preferences without an Account FK must also be erased.

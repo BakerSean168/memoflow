@@ -340,7 +340,7 @@ model AiAgentInstanceBinding {
   modelId      String           @map("model_id")
   account      Account          @relation(fields: [identityId], references: [id], onDelete: Cascade)
   instance     AiAgentInstance  @relation(fields: [identityId, instanceId], references: [identityId, instanceId], onDelete: Cascade)
-  modelService AiProviderConfig @relation(fields: [identityId, connectionId], references: [identityId, id], onDelete: Cascade)
+  modelService AiProviderConfig @relation(fields: [identityId, connectionId], references: [identityId, id], onDelete: Restrict)
 
   @@unique([identityId, instanceId, connectionId])
   @@index([identityId, connectionId])
@@ -359,7 +359,7 @@ model AiAgentConversationBinding {
   providerId     String?         @map("provider_id")
   modelId        String?         @map("model_id")
   conversation   AiConversation  @relation(fields: [identityId, conversationId], references: [identityId, id], onDelete: Cascade)
-  instance       AiAgentInstance @relation(fields: [identityId, instanceId], references: [identityId, instanceId], onDelete: Cascade)
+  instance       AiAgentInstance @relation(fields: [identityId, instanceId], references: [identityId, instanceId], onDelete: Restrict)
 
   @@unique([identityId, conversationId])
   @@index([identityId, instanceId])
@@ -1621,7 +1621,7 @@ model RoutineProtocolSession {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account  Account                   @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  protocol RoutineProtocolDefinition @relation(fields: [protocolId, identityId], references: [id, identityId], onDelete: Cascade)
+  protocol RoutineProtocolDefinition @relation(fields: [protocolId, identityId], references: [id, identityId], onDelete: Restrict)
 
   @@index([identityId, status])
   @@index([identityId, protocolId, createdAt])
@@ -2311,7 +2311,7 @@ model TaskPlan {
 
   // ============ 关系映射 ============
   account   Account    @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  keyResult KeyResult? @relation("KeyResultTaskPlans", fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Cascade)
+  keyResult KeyResult? @relation("KeyResultTaskPlans", fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Restrict)
 
   // 实例
   occurrences TaskOccurrence[]
