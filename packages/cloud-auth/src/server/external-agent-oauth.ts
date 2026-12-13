@@ -9,6 +9,7 @@ import {
 } from 'better-auth/api';
 import { getOAuthProviderApi, getOAuthProviderState } from '@better-auth/oauth-provider';
 import {
+  createExternalAgentScopePolicy,
   DEFAULT_EXTERNAL_AGENT_RATE_LIMITS,
   type GatewayAuditEvent,
 } from '@memoflow/agent-gateway';
@@ -17,8 +18,6 @@ import {
   CONNECTION_CLAIM,
   CONNECTION_LIFETIME_MS,
   createExternalAgentProvider,
-  externalAgentOAuthScopes,
-  externalAgentScopes,
   type CimdFetchTransport,
   type ExternalAgentOAuthOptions,
 } from './external-agent-provider';
@@ -64,9 +63,9 @@ export function createExternalAgentOAuth(
       credentialId?: string;
     };
   }>();
-  const allowWrite = options.writeEnabled === true;
-  const allowedOAuthScopes = externalAgentOAuthScopes(allowWrite);
-  const allowedScopes = externalAgentScopes(allowWrite);
+  const scopePolicy = options.scopePolicy ?? createExternalAgentScopePolicy();
+  const allowedOAuthScopes: readonly string[] = scopePolicy.oauthGrantScopes;
+  const allowedScopes = scopePolicy.oauthScopes;
   const invalidGrant = () => new APIError('BAD_REQUEST', { error: 'invalid_grant' });
   function audit(
     event: Omit<GatewayAuditEvent, 'version' | 'durationMs' | 'requestId' | 'traceId'>,
@@ -133,6 +132,8 @@ export function createExternalAgentOAuth(
             !(await activeUser(user.id))
           )
             throw new APIError('FORBIDDEN', { error: 'access_denied' });
+          if (!scopes.every((scope) => allowedOAuthScopes.includes(scope)))
+            throw new APIError('BAD_REQUEST', { error: 'invalid_scope' });
           const store = requests.getStore();
           const rememberGrant = (credentialId: string) => {
             if (store?.acceptingConsent)
@@ -248,17 +249,15 @@ export function createExternalAgentOAuth(
             if (!token || token.clientId !== input.data.client_id || !token.referenceId)
               throw invalidGrant();
             const grant = await currentGrant(token.referenceId, token.userId, token.clientId);
-            // Explicit refresh scopes must still be grantable; an unspecified
-            // scope keeps the stored set, and the call path filters write scopes
-            // out while the OAuth write switch is off.
-            const explicitScopes: string[] | undefined =
-              typeof ctx.body.scope === 'string' ? ctx.body.scope.split(' ') : undefined;
-            const requestedScopes: string[] = explicitScopes ?? token.scopes;
+            // A refresh issues a new grant even when the caller omits scope.
+            const requestedScopes: string[] =
+              typeof ctx.body.scope === 'string' ? ctx.body.scope.split(' ') : token.scopes;
             if (
               !grant ||
-              !requestedScopes.every((scope) => grant.consent.scopes.includes(scope)) ||
-              (explicitScopes !== undefined &&
-                !explicitScopes.every((scope) => allowedOAuthScopes.includes(scope)))
+              !requestedScopes.every(
+                (scope) =>
+                  grant.consent.scopes.includes(scope) && allowedOAuthScopes.includes(scope),
+              )
             )
               throw invalidGrant();
             if (!request) throw invalidGrant();
@@ -310,7 +309,7 @@ export function createExternalAgentOAuth(
             existingScopes: prior?.scopes ?? [],
             resource: options.resource,
             lifetimeDays: 90,
-            writeEnabled: allowWrite,
+            writeEnabled: scopePolicy.oauthWriteScopes.length > 0,
           });
         },
       ),
@@ -546,7 +545,7 @@ export async function readExternalAgentOAuthAuthority(
   },
   requiredScope: string,
 ): Promise<{ consentScopes: readonly string[] } | null> {
-  if (!options.writeEnabled) return null;
+  if (!options.writeEnabled || !principal.scopes.includes(requiredScope)) return null;
   // SHARE blocks revocation/scope updates until the receipt commits.
   await tx.$queryRaw`
     SELECT id FROM external_agent_connections WHERE id = ${principal.credentialId} FOR SHARE

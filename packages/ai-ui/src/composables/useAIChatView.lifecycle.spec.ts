@@ -47,6 +47,7 @@ const fixture = await vi.hoisted(async () => {
     chatConversationId: ref<string | null>(null),
     conversationTitle: ref(''),
     conversationList: ref([]),
+    syncConversationSummary: vi.fn(),
     conversationListLoading: ref(false),
     lastActiveConversationId: ref(''),
     messagesViewport: ref(null),
@@ -877,7 +878,18 @@ describe('AI conversation restoration and business navigation', () => {
         bindings: [],
       })),
     };
+    const switched = {
+      id: 'same-conversation',
+      runtimeKind: 'local_agent',
+      connectionId: 'work',
+      modelId: 'updated',
+      driver: 'codex',
+      name: 'Chat',
+      updatedAt: 2,
+      createdAt: 1,
+    };
     const local = {
+      switchConversation: vi.fn(async () => switched).mockRejectedValueOnce(new Error('busy')),
       listConnections: vi.fn(async () => connections),
       getDefaultChoice: vi.fn(async () => ({ runtimeKind: 'builtin' })),
       cachedCatalogConnection: vi.fn(async () => ({
@@ -900,6 +912,14 @@ describe('AI conversation restoration and business navigation', () => {
     expect(fixture.session.chatConversationId.value).toBe('same-conversation');
     expect(fixture.session.chatMessage.value).toBe('Keep draft');
     expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'personal', modelId: 'model' });
+    expect(fixture.session.syncConversationSummary).not.toHaveBeenCalled();
+    await wrapper.vm.localAssistant.select({
+      runtimeKind: 'local_agent',
+      connectionId: 'work',
+      modelId: 'updated',
+    });
+    expect(fixture.session.syncConversationSummary).toHaveBeenCalledWith(switched);
+    expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'work', modelId: 'updated' });
     fixture.session.chatConversationId.value = null;
     await wrapper.vm.selectComposerModel('model', 'local:work');
     expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'work', modelId: 'model' });

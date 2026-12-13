@@ -31,6 +31,7 @@ describe('LocalVaultRuntime', () => {
   let platform: LocalVaultPlatform;
   let runtime: LocalVaultRuntime;
   let bindingFilePath: string;
+  const release = vi.fn(async (_bindingId: string) => {});
 
   beforeEach(async () => {
     root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'memoflow-local-vault-'));
@@ -41,7 +42,9 @@ describe('LocalVaultRuntime', () => {
       selectDirectory: vi.fn(async () => vault),
       openExternal: vi.fn(async () => undefined),
     };
+    release.mockClear();
     runtime = new LocalVaultRuntime({
+      beforeReleaseBinding: release,
       bindingFilePath,
       writeLedgerFilePath: path.join(root, 'profile', 'local-vault-write-ledger.json'),
       localProfileId: PROFILE_ID,
@@ -61,6 +64,59 @@ describe('LocalVaultRuntime', () => {
     expect(snapshot?.binding.detachedAt).toBeNull();
     return snapshot!;
   }
+
+  it('releases the old binding only on Vault replacement or detach, not re-selection', async () => {
+    const first = await selectVault();
+    await selectVault();
+    expect(release).not.toHaveBeenCalled();
+    const other = path.join(root, 'Other');
+    await fs.promises.mkdir(other);
+    vi.mocked(platform.selectDirectory).mockResolvedValueOnce(other);
+    const second = await selectVault();
+    await runtime.detachVault();
+    await runtime.detachVault();
+    expect(release.mock.calls).toEqual([[first.binding.id], [second.binding.id]]);
+  });
+
+  it('serializes derived writes with cleanup, rejects late writes and keeps replacement state intact', async () => {
+    const first = await selectVault();
+    const entered = deferred();
+    const resume = deferred();
+    const rows = new Set<string>();
+    release.mockImplementationOnce(async (id) => {
+      rows.delete(id);
+    });
+    const write = runtime.commitBoundIndexWrite(first.binding.id, async () => {
+      entered.resolve();
+      await resume.promise;
+      rows.add(first.binding.id);
+    });
+    await entered.promise;
+    const detach = runtime.detachVault();
+    expect(release).not.toHaveBeenCalled();
+    resume.resolve();
+    await Promise.all([write, detach]);
+    expect(rows.size).toBe(0);
+    const late = vi.fn(async () => {
+      rows.add(first.binding.id);
+    });
+    await expect(runtime.commitBoundIndexWrite(first.binding.id, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    const replacement = await selectVault();
+    expect(replacement.binding.knowledgeSpaceId).toBe(first.binding.knowledgeSpaceId);
+    await runtime.commitBoundIndexWrite(replacement.binding.id, async () => {
+      rows.add(replacement.binding.id);
+    });
+    await expect(runtime.commitBoundIndexWrite(first.binding.id, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await expect(runtime.commitBoundIndexWrite(null, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(late).not.toHaveBeenCalled();
+    expect([...rows]).toEqual([replacement.binding.id]);
+  });
 
   async function bindingId() {
     return (await runtime.getBinding())!.binding.id;
@@ -102,6 +158,11 @@ describe('LocalVaultRuntime', () => {
 
     const loaded = await runtime.getBinding();
 
+    const commit = vi.fn(async () => {});
+    await expect(runtime.commitBoundIndexWrite(loaded!.binding.id, commit)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(commit).not.toHaveBeenCalled();
     expect(loaded?.health).toMatchObject({
       state: 'Missing',
       detail: 'Selected Vault root is missing',

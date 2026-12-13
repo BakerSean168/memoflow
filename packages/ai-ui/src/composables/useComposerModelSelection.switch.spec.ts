@@ -64,6 +64,7 @@ function mounted(options: { switchResult?: Record<string, unknown>; draft?: bool
     connectionId: 'connection-codex',
     modelId: 'gpt-5',
   });
+  const syncConversationSummary = vi.fn();
   const chatConversationId = ref(options.draft ? '' : 'conversation-1');
   const chatTimeline = ref(options.draft ? [] : [{ id: 'm1' }]);
   const registrySnapshot = ref(snapshot());
@@ -169,6 +170,7 @@ function mounted(options: { switchResult?: Record<string, unknown>; draft?: bool
         localAgent: localAgent as never,
         agentRegistryClient: agentRegistryClient as never,
         chatSession: {
+          syncConversationSummary,
           runtimeChoice,
           chatLoading: ref(false),
           chatConversationId,
@@ -196,7 +198,15 @@ function mounted(options: { switchResult?: Record<string, unknown>; draft?: bool
       ],
     },
   });
-  return { wrapper, composer: composer!, runtimeChoice, localAgent, agentRegistryClient };
+  return {
+    wrapper,
+    composer: composer!,
+    runtimeChoice,
+    localAgent,
+    agentRegistryClient,
+    chatConversationId,
+    syncConversationSummary,
+  };
 }
 
 beforeEach(() => {
@@ -215,7 +225,7 @@ describe('in-thread Agent and model switch', () => {
   });
 
   it('switches the open conversation in place instead of starting a new one', async () => {
-    const view = mounted();
+    const view = mounted({ switchResult: { version: 3, name: 'From host' } });
     await view.composer.selectComposerModel('sonnet', 'local:connection-claude');
     // The host was told to switch the existing conversation, not to create one.
     expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
@@ -228,6 +238,37 @@ describe('in-thread Agent and model switch', () => {
       connectionId: 'connection-claude',
       modelId: 'sonnet',
     });
+    expect(view.syncConversationSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'conversation-1',
+        name: 'From host',
+        version: 3,
+        connectionId: 'connection-claude',
+        modelId: 'sonnet',
+      }),
+    );
+  });
+
+  it('projects a confirmed switch into its original sidebar row after navigating away', async () => {
+    const view = mounted();
+    const switchOnHost = view.localAgent.switchConversation.getMockImplementation()!;
+    view.localAgent.switchConversation.mockImplementationOnce(async (...args) => {
+      const summary = await switchOnHost(...args);
+      view.chatConversationId.value = 'conversation-2';
+      return summary;
+    });
+    await view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    expect(view.syncConversationSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'conversation-1',
+        connectionId: 'connection-claude',
+        modelId: 'sonnet',
+      }),
+    );
+    expect(view.runtimeChoice.value).toMatchObject({
+      connectionId: 'connection-codex',
+      modelId: 'gpt-5',
+    });
   });
 
   it('keeps the previous selection when the host refuses the switch', async () => {
@@ -239,6 +280,7 @@ describe('in-thread Agent and model switch', () => {
       connectionId: 'connection-codex',
       modelId: 'gpt-5',
     });
+    expect(view.syncConversationSummary).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalled();
   });
 
@@ -248,6 +290,7 @@ describe('in-thread Agent and model switch', () => {
     const draft = mounted({ draft: true });
     await draft.composer.selectComposerModel('sonnet', 'local:connection-claude');
     expect(draft.localAgent.switchConversation).not.toHaveBeenCalled();
+    expect(draft.syncConversationSummary).not.toHaveBeenCalled();
     expect(draft.runtimeChoice.value).toEqual({
       runtimeKind: 'local_agent',
       connectionId: 'connection-claude',

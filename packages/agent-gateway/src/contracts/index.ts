@@ -51,6 +51,67 @@ export const GoalSearchOutputSchema = z.strictObject({
   truncated: z.literal('response-budget').optional(),
 });
 
+// Hosted credentials have no relation write owner. Desktop-local MCP tools
+// have a separate contract and do not extend this grant vocabulary.
+export const EXTERNAL_AGENT_READ_SCOPES = [
+  'goals:read',
+  'tasks:read',
+  'routines:read',
+  'notifications:read',
+  'schedules:read',
+  'labels:read',
+  'relations:read',
+  'ai:read',
+] as const;
+export const EXTERNAL_AGENT_WRITE_SCOPES = [
+  'goals:write',
+  'tasks:write',
+  'routines:write',
+  'notifications:write',
+  'schedules:write',
+] as const;
+export const EXTERNAL_AGENT_SCOPES = [
+  ...EXTERNAL_AGENT_READ_SCOPES,
+  ...EXTERNAL_AGENT_WRITE_SCOPES,
+] as const;
+export const EXTERNAL_AGENT_OAUTH_SCOPES = [...EXTERNAL_AGENT_SCOPES, 'offline_access'] as const;
+
+export const ExternalAgentScopeSchema = z.enum(EXTERNAL_AGENT_OAUTH_SCOPES);
+export const ScopedPatScopesSchema = z
+  .array(z.enum(EXTERNAL_AGENT_SCOPES))
+  .min(1)
+  .max(EXTERNAL_AGENT_SCOPES.length)
+  .refine((scopes) => new Set(scopes).size === scopes.length, 'Duplicate scopes');
+
+/** The global write gate bounds both credential types. OAuth can only narrow it. */
+export function createExternalAgentScopePolicy(
+  flags: {
+    writeEnabled?: boolean;
+    routineWriteEnabled?: boolean;
+    oauthWriteEnabled?: boolean;
+  } = {},
+) {
+  const patWriteScopes = Object.freeze(
+    EXTERNAL_AGENT_WRITE_SCOPES.filter(
+      (scope) =>
+        flags.writeEnabled === true &&
+        (scope !== 'routines:write' || flags.routineWriteEnabled === true),
+    ),
+  );
+  const oauthWriteScopes = flags.oauthWriteEnabled === true ? patWriteScopes : Object.freeze([]);
+  const patScopes = Object.freeze([...EXTERNAL_AGENT_READ_SCOPES, ...patWriteScopes]);
+  const oauthScopes = Object.freeze([...EXTERNAL_AGENT_READ_SCOPES, ...oauthWriteScopes]);
+  return Object.freeze({
+    patWriteScopes,
+    oauthWriteScopes,
+    patScopes,
+    oauthScopes,
+    // Continuation is a grant option, never a resource permission.
+    oauthGrantScopes: Object.freeze([...oauthScopes, 'offline_access'] as const),
+  });
+}
+export type ExternalAgentScopePolicy = ReturnType<typeof createExternalAgentScopePolicy>;
+
 /** First-party credential management contract; not an MCP authorization grant. */
 export const CreateScopedPatSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
@@ -61,29 +122,7 @@ export const CreateScopedPatSchema = z.strictObject({
    * the legacy create-once-per-request behavior for non-retrying callers.
    */
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
-  scopes: z
-    .array(
-      z.enum([
-        'goals:read',
-        'tasks:read',
-        'goals:write',
-        'tasks:write',
-        'routines:write',
-        'ai:read',
-        'routines:read',
-        'notifications:read',
-        'schedules:read',
-        'notifications:write',
-        'schedules:write',
-        'labels:read',
-        'relations:read',
-        'relations:write',
-      ]),
-    )
-    .min(1)
-    .max(13)
-    .refine((scopes) => new Set(scopes).size === scopes.length, 'Duplicate scopes')
-    .default(['goals:read']),
+  scopes: ScopedPatScopesSchema.default(['goals:read']),
 });
 export type CreateScopedPatInput = z.input<typeof CreateScopedPatSchema>;
 
@@ -97,24 +136,7 @@ export const ScopedPatSummarySchema = z.object({
   name: z.string(),
   prefix: z.string(),
   audience: z.url(),
-  scopes: z.array(
-    z.enum([
-      'goals:read',
-      'tasks:read',
-      'routines:read',
-      'ai:read',
-      'goals:write',
-      'tasks:write',
-      'routines:write',
-      'notifications:read',
-      'schedules:read',
-      'notifications:write',
-      'schedules:write',
-      'labels:read',
-      'relations:read',
-      'relations:write',
-    ]),
-  ),
+  scopes: ScopedPatScopesSchema,
   /** Last successful use, throttled on the write side; null until the token is first used. */
   lastUsedAt: z.iso.datetime().nullable(),
   ...credentialDates,
@@ -128,23 +150,6 @@ export const OAuthConnectionSchema = z.object({
   lastUsedAt: z.iso.datetime().nullable(),
   ...credentialDates,
 });
-export const ExternalAgentScopeSchema = z.enum([
-  'goals:read',
-  'tasks:read',
-  'routines:read',
-  'notifications:read',
-  'schedules:read',
-  'labels:read',
-  'relations:read',
-  'relations:write',
-  'ai:read',
-  'goals:write',
-  'tasks:write',
-  'routines:write',
-  'notifications:write',
-  'schedules:write',
-  'offline_access',
-]);
 export const ExternalAgentConsentSchema = z.object({
   clientId: z.url(),
   /** Exact host from client_id; the display name is client-declared, never identity. */
@@ -177,7 +182,7 @@ export const ScopedPatCreateReceiptSchema = z.strictObject({
     name: z.string(),
     prefix: z.string(),
     audience: z.url(),
-    scopes: z.array(z.string()),
+    scopes: ScopedPatScopesSchema,
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
     revokedAt: z.iso.datetime().nullable(),

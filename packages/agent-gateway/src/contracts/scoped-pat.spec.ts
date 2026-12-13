@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CreateScopedPatSchema, ScopedPatSummarySchema } from './index';
+import {
+  createExternalAgentScopePolicy,
+  CreateScopedPatSchema,
+  ExternalAgentScopeSchema,
+  ScopedPatSummarySchema,
+} from './index';
 
 describe('scoped PAT lifetime contract (#970)', () => {
   it('defaults issuance to 90 days when the caller omits expiresInDays', () => {
@@ -127,7 +132,7 @@ describe('scoped PAT lifetime contract (#970)', () => {
     ).toBe(false);
   });
 
-  it('accepts labels:read within the ten-scope ceiling (#993)', () => {
+  it('accepts labels:read and rejects unsupported label writes (#993)', () => {
     const scopes = [
       'goals:read',
       'goals:write',
@@ -149,7 +154,7 @@ describe('scoped PAT lifetime contract (#970)', () => {
     ).toBe(false);
   });
 
-  it('accepts relations:read within the eleven-scope ceiling (#994)', () => {
+  it('allows relation reads but not desktop-only relation writes in cloud grants', () => {
     const scopes = [
       'goals:read',
       'goals:write',
@@ -169,6 +174,55 @@ describe('scoped PAT lifetime contract (#970)', () => {
     ).toBe(false);
     expect(
       CreateScopedPatSchema.safeParse({ name: 'agent', scopes: ['relations:write'] }).success,
-    ).toBe(true);
+    ).toBe(false);
+    expect(ScopedPatSummarySchema.shape.scopes.safeParse(['relations:write']).success).toBe(false);
+    expect(ExternalAgentScopeSchema.safeParse('relations:write').success).toBe(false);
   });
+});
+
+describe('deployment scope policy (#1431)', () => {
+  const reads = [
+    'goals:read',
+    'tasks:read',
+    'routines:read',
+    'notifications:read',
+    'schedules:read',
+    'labels:read',
+    'relations:read',
+    'ai:read',
+  ];
+  for (const writeEnabled of [false, true]) {
+    for (const routineWriteEnabled of [false, true]) {
+      for (const oauthWriteEnabled of [false, true]) {
+        it(`gates global=${writeEnabled} routine=${routineWriteEnabled} oauth=${oauthWriteEnabled}`, () => {
+          const policy = createExternalAgentScopePolicy({
+            writeEnabled,
+            routineWriteEnabled,
+            oauthWriteEnabled,
+          });
+          const writes = writeEnabled
+            ? [
+                'goals:write',
+                'tasks:write',
+                ...(routineWriteEnabled ? ['routines:write'] : []),
+                'notifications:write',
+                'schedules:write',
+              ]
+            : [];
+          const oauthWrites = oauthWriteEnabled ? writes : [];
+          expect(policy.patWriteScopes).toEqual(writes);
+          expect(policy.oauthWriteScopes).toEqual(oauthWrites);
+          expect(policy.patScopes).toEqual([...reads, ...writes]);
+          expect(policy.oauthScopes).toEqual([...reads, ...oauthWrites]);
+          expect(policy.oauthGrantScopes).toEqual([...reads, ...oauthWrites, 'offline_access']);
+          expect(
+            CreateScopedPatSchema.parse({ name: 'agent', scopes: policy.patScopes }).scopes,
+          ).toEqual(policy.patScopes);
+          expect(
+            ScopedPatSummarySchema.shape.scopes.safeParse(policy.oauthGrantScopes).success,
+          ).toBe(false);
+        });
+      }
+    }
+  }
 });

@@ -30,7 +30,7 @@ export interface RowVersionConflict {
   readonly table: string;
   readonly rowId: string;
   readonly identityId: string;
-  readonly operation: 'PUT' | 'PATCH';
+  readonly operation: SerializedCrudOperation['op'];
   readonly incomingVersion: number | null;
   readonly currentVersion: number | null;
   readonly reason: 'stale_version' | 'row_missing';
@@ -53,7 +53,7 @@ function readConflict(body: unknown): RowVersionConflict | null {
   if (typeof table !== 'string' || !GUARDED_TABLES.has(table)) return null;
   if (typeof rowId !== 'string' || !rowId) return null;
   if (typeof identityId !== 'string' || !identityId) return null;
-  if (operation !== 'PUT' && operation !== 'PATCH') return null;
+  if (operation !== 'PUT' && operation !== 'PATCH' && operation !== 'DELETE') return null;
   if (reason !== 'stale_version' && reason !== 'row_missing') return null;
   const incoming = incomingVersion === null ? null : versionOf(incomingVersion);
   const current = currentVersion === null ? null : versionOf(currentVersion);
@@ -87,7 +87,8 @@ function queuedData(row: QueueRow): Record<string, unknown> | null {
 }
 
 function queuedVersion(entry: Record<string, unknown>): number | null {
-  return record(entry.data) ? versionOf(entry.data.version) : null;
+  const payload = entry.op === 'DELETE' ? entry.old : entry.data;
+  return record(payload) ? versionOf(payload.version) : null;
 }
 
 /**
@@ -97,8 +98,8 @@ function queuedVersion(entry: Record<string, unknown>): number | null {
  * Versioned conflicts converge every queued revision up to the server's stored
  * revision: those writes were either committed before a lost 2xx or are the
  * conflicting write itself. Revisions above it are later intent and stay
- * queued. Unversioned conflicts (tombstone deletes) converge exactly the
- * rejected transaction.
+ * queued. Deletes, reusable business keys and auxiliary changes converge
+ * exactly the rejected transaction, not a later incarnation of the row.
  */
 async function convergeConflict(
   tx: Transaction,
@@ -151,7 +152,13 @@ async function convergeConflict(
      ORDER BY id`,
     [conflict.table, conflict.rowId],
   );
-  if (queued.length === 0 || queued[0]!.id !== head.id) return null;
+  const exactTransaction =
+    conflict.operation === 'DELETE' ||
+    conflict.table === 'routine_profile_memberships' ||
+    conflict.table === 'routine_temporary_overrides';
+  // A DELETE can follow a tombstone PATCH or precede a fresh PUT reusing
+  // the same business key. Those incarnations are not one version chain.
+  if (queued.length === 0 || (!exactTransaction && queued[0]!.id !== head.id)) return null;
 
   const parsed: { row: QueueRow; entry: Record<string, unknown> }[] = [];
   for (const row of queued) {
@@ -173,7 +180,18 @@ async function convergeConflict(
   };
 
   const headEntry = parsed[0]!.entry;
-  if (conflict.incomingVersion === null) {
+  if (exactTransaction) {
+    const rejected = parsed.find(({ row }) => row.id === head.id)?.entry;
+    if (
+      !rejected ||
+      conflict.incomingVersion === null ||
+      queuedVersion(rejected) !== conflict.incomingVersion
+    )
+      return null;
+    const owner = rejected.op === 'PUT' ? rejected.data : rejected.old;
+    if (!record(owner) || owner.identity_id !== conflict.identityId) return null;
+    selectRow(head);
+  } else if (conflict.incomingVersion === null) {
     // A tombstone / auxiliary write has no revision to order. The transaction
     // the server rejected is the unit that can never be retried successfully.
     selectRow(head);
@@ -242,9 +260,8 @@ export async function resolveRowVersionConflict(
     (op) =>
       op.type === conflict.table &&
       op.id === conflict.rowId &&
-      (op.op === 'PUT' || op.op === 'PATCH') &&
-      (conflict.incomingVersion === null ||
-        versionOf(record(op.data) ? op.data.version : undefined) === conflict.incomingVersion),
+      op.op === conflict.operation &&
+      queuedVersion(op) === conflict.incomingVersion,
   );
   if (!headOp || !Number.isSafeInteger(headOp.op_id)) return null;
 
@@ -266,6 +283,8 @@ export async function resolveRowVersionConflict(
       !original ||
       original.id !== conflict.rowId ||
       original.type !== conflict.table ||
+      original.op !== conflict.operation ||
+      !isDeepStrictEqual(original.old, headOp.old) ||
       !isDeepStrictEqual(original.data, headOp.data)
     ) {
       return false;

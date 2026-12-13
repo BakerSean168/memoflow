@@ -10,6 +10,7 @@ import { toast } from 'vue-sonner';
 import type {
   AIChatPermissionMode,
   AIProviderConfigClientDTO,
+  AssistantRuntimeChoice,
   LocalAgentModelOptions,
 } from '@memoflow/ai-contracts';
 import type { AgentRegistryClient, LocalAgentClient } from '@memoflow/ai-client';
@@ -46,7 +47,11 @@ export interface UseComposerModelSelectionOptions {
   configurationRevision?: Ref<number>;
   chatSession: Pick<
     ReturnType<typeof useAIChatSession>,
-    'runtimeChoice' | 'chatLoading' | 'chatConversationId' | 'chatTimeline'
+    | 'runtimeChoice'
+    | 'chatLoading'
+    | 'chatConversationId'
+    | 'chatTimeline'
+    | 'syncConversationSummary'
   >;
   localChoices: ReturnType<typeof useLocalAssistantChoices>;
   /** Late-bound reader; the caller computes the lock after the workflow composables exist. */
@@ -397,6 +402,54 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       return 'incompatible';
     return undefined;
   }
+  async function switchNativeConversation(
+    conversationId: string,
+    connectionId: string,
+    modelId: string,
+  ) {
+    if (!localAgent) return false;
+    const identity = resolveIdentity();
+    const request = explicitRuntimeSelection;
+    const switched = await localAgent.switchConversation(conversationId, connectionId, modelId);
+    if (disposed || identity !== resolveIdentity() || request !== explicitRuntimeSelection)
+      return false;
+    // Reopening a conversation reads the sidebar summary. Commit the host's
+    // result to its row even if the user navigated away while the IPC was in flight.
+    chatSession.syncConversationSummary(switched);
+    if (conversationId !== chatSession.chatConversationId.value) return false;
+    chatSession.runtimeChoice.value = {
+      runtimeKind: 'local_agent',
+      connectionId: switched.connectionId,
+      modelId: switched.modelId,
+    };
+    return true;
+  }
+
+  async function selectRuntimeChoice(choice: AssistantRuntimeChoice) {
+    const key =
+      choice.runtimeKind === 'local_agent'
+        ? `local:${choice.connectionId}`
+        : 'agent:' + modelSelection.selectedAgentId.value;
+    if (composerSwitchBlockedReason(key)) return;
+    const conversationId = chatSession.chatConversationId.value;
+    const request = ++explicitRuntimeSelection;
+    if (choice.runtimeKind !== 'local_agent' || !conversationId || !localAgent) {
+      chatSession.runtimeChoice.value = choice;
+      rememberSelection();
+      return;
+    }
+    nativeSelectionPending.value = true;
+    try {
+      if (await switchNativeConversation(conversationId, choice.connectionId, choice.modelId))
+        rememberSelection();
+    } catch (error) {
+      if (!disposed && request === explicitRuntimeSelection)
+        toast.error(getAIErrorMessage(error, t, 'aiAssistant.local.actionFailed'));
+    } finally {
+      if (request === explicitRuntimeSelection) nativeSelectionPending.value = false;
+    }
+  }
+
   async function selectComposerModel(
     key: string,
     agentKey: string,
@@ -522,19 +575,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       // An open conversation moves to the new Agent in place (T3 provider.switch):
       // same conversation id and history, new Agent session with a handoff.
       if (conversationId) {
-        const switched = await localAgent.switchConversation(conversationId, id, model.modelId);
-        if (
-          disposed ||
-          identity !== resolveIdentity() ||
-          request !== explicitRuntimeSelection ||
-          conversationId !== chatSession.chatConversationId.value
-        )
-          return;
-        chatSession.runtimeChoice.value = {
-          runtimeKind: 'local_agent',
-          connectionId: switched.connectionId,
-          modelId: switched.modelId,
-        };
+        if (!(await switchNativeConversation(conversationId, id, model.modelId))) return;
       } else {
         chatSession.runtimeChoice.value = {
           runtimeKind: 'local_agent',
@@ -556,7 +597,11 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       }
       if (!instance.legacyConnectionId) void loadAgentRegistry();
       await localChoices.refresh();
-      rememberSelection();
+      if (
+        request === explicitRuntimeSelection &&
+        conversationId === chatSession.chatConversationId.value
+      )
+        rememberSelection();
     } catch (error) {
       if (!disposed && identity === resolveIdentity() && request === explicitRuntimeSelection)
         toast.error(getAIErrorMessage(error, t, 'aiAssistant.local.actionFailed'));
@@ -751,8 +796,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     selectComposerModel,
     selectPermission,
     applyNewSessionSelection,
-    rememberRuntimeChoice: rememberSelection,
-    bumpExplicitRuntimeSelection: () => ++explicitRuntimeSelection,
+    selectRuntimeChoice,
     readExplicitRuntimeSelection: () => explicitRuntimeSelection,
     bumpNewThreadSelectionEpoch: () => ++newThreadSelectionEpoch,
     readNewThreadSelectionEpoch: () => newThreadSelectionEpoch,

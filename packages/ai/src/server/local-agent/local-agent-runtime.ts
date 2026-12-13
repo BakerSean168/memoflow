@@ -62,6 +62,7 @@ import type { AgentProviderRegistry } from './provider-core/provider-registry';
 import { buildContextHandoff, handoffAppliesTo, handoffItems } from './native-handoff';
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
+import { AIExecutionError } from '../../shared/ai-execution-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import { antigravityHasCachedAuth } from './antigravity-native';
 import {
@@ -626,19 +627,24 @@ export class LocalAgentRuntime {
     );
   }
 
-  async executeReadOnly(identityId: string, content: string): Promise<string> {
+  async executeReadOnly(
+    identityId: string,
+    content: string,
+    selection?: { connectionId: string; modelId: string },
+  ): Promise<string> {
     this.assertActive();
-    const choice = await this.getDefaultChoice(identityId);
-    if (choice.runtimeKind !== 'local_agent') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-    const connection = await this.persist(() =>
-      this.options.store.getConnection(identityId, choice.connectionId),
-    );
-    // Only Codex currently enforces a native read-only sandbox for this mode.
-    if (connection.driver !== 'codex') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const choice = selection ?? (await this.getDefaultChoice(identityId));
+    if (!('connectionId' in choice)) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const connection = await this.loadCatalogConnection(identityId, choice.connectionId);
+    if (!connection?.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    // Other drivers have no isolated read-only mode. Never silently substitute another Agent.
+    if (connection.driver !== 'codex')
+      throw new AIExecutionError('capability_unsupported', 'Read-only execution unavailable');
+    this.assertActive();
     const driver = this.driver(connection, identityId);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30_000);
-    let title = '';
+    let answer = '';
     try {
       for await (const event of driver.run({
         modelId: choice.modelId,
@@ -646,12 +652,22 @@ export class LocalAgentRuntime {
         content,
         signal: controller.signal,
       })) {
-        if (event.type === 'request' || event.type === 'cancelled')
-          throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+        if (controller.signal.aborted)
+          throw new AIExecutionError('timeout', 'Read-only request timed out');
+        if (event.type === 'request')
+          throw new AIExecutionError('permission_denied', 'Read-only request interrupted');
+        if (event.type === 'cancelled')
+          throw new AIExecutionError('aborted', 'Read-only request cancelled');
         if (event.type === 'item.completed' && event.item.kind === 'assistant_text')
-          title = event.item.text ?? title;
+          answer = event.item.text ?? answer;
       }
-      return title;
+      if (controller.signal.aborted)
+        throw new AIExecutionError('timeout', 'Read-only request timed out');
+      return answer;
+    } catch (cause) {
+      if (controller.signal.aborted)
+        throw new AIExecutionError('timeout', 'Read-only request timed out', { cause });
+      throw cause;
     } finally {
       clearTimeout(timer);
       await driver.close();
@@ -1681,7 +1697,7 @@ export class LocalAgentRuntime {
       createdAt: Date.now(),
     });
     let assistant: AssistantRuntimeMessageView | undefined;
-    let started = false;
+    let executionPending = false;
     let pendingHandoff:
       | { throughItemId: string | null; build: (maxBytes: number) => string }
       | undefined;
@@ -1749,7 +1765,6 @@ export class LocalAgentRuntime {
         },
         createdAt: now,
       };
-      await this.persist(() => this.options.store.saveMessage(input.identityId, assistant!, false));
       this.assertActive();
       const question = inspectGoalIntent(input.content);
       if (question) {
@@ -1810,6 +1825,9 @@ export class LocalAgentRuntime {
       );
       const events = new NativeEventQueue();
       run.businessApprovals = new Map();
+      // The user turn is durable. A rejected bridge must surface as a failed
+      // run, but there is no running assistant to checkpoint until it opens.
+      executionPending = true;
       run.grant = await this.options.bridge?.open({
         identityId: input.identityId,
         connectionId: connection.id,
@@ -1850,7 +1868,8 @@ export class LocalAgentRuntime {
             });
           }),
       });
-      started = true;
+      await this.persist(() => this.options.store.saveMessage(input.identityId, assistant!, false));
+      this.assertActive();
       yield {
         ...envelope(),
         type: 'assistant.run.started',
@@ -2193,7 +2212,7 @@ export class LocalAgentRuntime {
         yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
-      if (!started) throw error;
+      if (!executionPending) throw error;
       if (assistant && !this.stopped && this.options.isActive?.() !== false) {
         assistant.runOutcome = { runId: run.runId, status: 'failed' };
         syncAssistantContent(assistant);

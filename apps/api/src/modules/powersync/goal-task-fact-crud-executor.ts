@@ -428,7 +428,13 @@ async function projectPlan(
       completion?.goalSnapshot,
       TaskGoalBindingTrigger.EachCompletion,
     );
-    if (!settlement && !(fact.version > 1 && fact.status === TaskOccurrenceStatus.Pending))
+    // A retained removal has the same causal effect on its original
+    // measurement as an uncomplete, even if the last state was terminal.
+    if (
+      !settlement &&
+      fact.deletedAt == null &&
+      !(fact.version > 1 && fact.status === TaskOccurrenceStatus.Pending)
+    )
       continue;
     await materializeContribution(tx, identityId, scope, {
       sourceType: GoalRecordSourceType.TaskOccurrence,

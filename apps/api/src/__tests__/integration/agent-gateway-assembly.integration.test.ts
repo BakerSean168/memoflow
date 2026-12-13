@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import express from 'express';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { prisma } from '@memoflow/database';
-import { GatewayGoalPlanResultSchema } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  GatewayGoalPlanResultSchema,
+} from '@memoflow/agent-gateway';
 import { IdentityId } from '@memoflow/utils/domain';
 import { createAccountPrismaActiveQuery } from '@memoflow/account';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
@@ -40,7 +43,12 @@ async function fixture() {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('address');
   const audience = `http://127.0.0.1:${address.port}/mcp`;
+  const scopePolicy = createExternalAgentScopePolicy({
+    writeEnabled: true,
+    routineWriteEnabled: true,
+  });
   const pats = createScopedPatService({
+    scopePolicy,
     database: prisma,
     audience,
     accountIsActive: createAccountPrismaActiveQuery(prisma),
@@ -49,6 +57,7 @@ async function fixture() {
   const readPat = await pats.create(identity, { name: 'Assembly reads', scopes: ['goals:read'] });
   const audit: unknown[] = [];
   const module = composeAgentGatewayModule({
+    scopePolicy,
     admission: {
       start: async () => {},
       destroy: async () => {},

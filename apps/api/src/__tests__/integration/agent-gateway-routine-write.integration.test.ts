@@ -1,4 +1,7 @@
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { prisma, type Prisma } from '@memoflow/database';
 import { createGoalPrismaAgentMutations } from '@memoflow/goal';
@@ -92,6 +95,7 @@ async function fixture() {
   const a = await identity(),
     b = await identity();
   const pats = createScopedPatService({
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true, routineWriteEnabled: true }),
     database: prisma,
     audience,
     accountIsActive: createAccountPrismaActiveQuery(prisma),

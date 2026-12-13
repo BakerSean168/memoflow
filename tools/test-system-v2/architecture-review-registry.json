@@ -26,7 +26,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "b7bddd5c131c8805acd33cd32fb307a3378d3f725697ae4df4b1a59acb073a75"
+      "sourceSha256": "f6f48b70c3372330fc73933b116e9da9105953cd8661b449578b6e4a8089990f"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
@@ -2208,7 +2208,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "6a9b1b7801ab8498e067adcba1f8a40a99a30df0e49be9fca04200469d37e1e1"
+      "sourceSha256": "2e4d12f25a3d9eaef914784dc1ba74451c6341e961516e6a148272644493ebf0"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",

@@ -375,6 +375,78 @@ describe('goal/task fact sync (ADR-128)', () => {
     expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 9]);
   });
 
+  it('keeps an accepted completion and unrelated facts when a pending cleanup arrives late', async () => {
+    const db = singlePlan();
+    await db.upload([completed(completionFact('EachCompletion'))]);
+    const sibling = contributionPut(2, 3);
+    sibling.id = GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'other');
+    sibling.data = { ...sibling.data, source_id: 'other' };
+    await db.upload([
+      sibling,
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        old: { version: 1, status: 'Pending' },
+      },
+    ]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      status: 'Completed',
+      version: 2,
+      deletedAt: null,
+    });
+    expect(db.tx.goalRecord.rows).toHaveLength(2);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(5);
+    expect(db.tx.taskPlan.rows[0].outcome).toBe('Succeeded');
+  });
+
+  it('retracts the original measurement only when the observed completion itself was removed', async () => {
+    const db = singlePlan();
+    await db.upload([completed(completionFact('EachCompletion'))]);
+    await db.upload([
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        old: { version: 2, status: 'Pending' },
+      },
+    ]);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+    await db.upload([
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        old: { version: 2, status: 'Completed' },
+      },
+    ]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ deletedAt: expect.any(Date), version: 3 });
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      sourceVersion: 3,
+      retractedAt: expect.any(String),
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+  });
+
+  it('retains a causal tombstone instead of resurrecting a removed slot on a late completion', async () => {
+    const db = singlePlan();
+    await db.upload([
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        old: { version: 1, status: 'Pending' },
+      },
+    ]);
+    await db.upload([completed(completionFact('EachCompletion')), contributionPut(2)]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      version: 2,
+      status: 'Pending',
+      deletedAt: expect.any(Date),
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+  });
+
   it('offline completion does not conflict with a Web Goal edit and is not lost', async () => {
     const db = createDb();
     // Web edited the Goal (version 5 -> 6) while Desktop was offline; the

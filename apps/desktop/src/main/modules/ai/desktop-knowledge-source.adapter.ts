@@ -6,11 +6,18 @@ import {
   type LocalVaultNoteDTO,
   type LocalVaultNoteSummaryDTO,
 } from '@memoflow/repository-contracts';
-import { LocalVaultRuntimeError, type LocalVaultElectronPort } from '@memoflow/repository/electron';
+import {
+  LocalVaultRuntimeError,
+  type LocalVaultElectronPort,
+  type LocalVaultRuntime,
+} from '@memoflow/repository/electron';
 
 /** Local Vault is the only Desktop knowledge source; disconnected Vaults return no cloud fallback. */
 export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
-  constructor(private readonly localVault: LocalVaultElectronPort) {}
+  constructor(
+    private readonly localVault: LocalVaultElectronPort &
+      Pick<LocalVaultRuntime, 'commitBoundIndexWrite'>,
+  ) {}
 
   async listRelevantNotes(
     identityId: string,
@@ -18,7 +25,9 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     limit: number,
   ): Promise<KnowledgeSourceNote[]> {
     const snapshot = await this.localVault.getBinding();
-    if (!snapshot || snapshot.health.state !== 'Available') return [];
+    if (!snapshot) return [];
+    if (snapshot.health.state !== 'Available')
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
 
     const summaries = query.trim()
       ? (await this.localVault.searchVault({ query, limit })).results.map((result) => result.note)
@@ -31,9 +40,37 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     );
   }
 
+  withIndexWrite(repositoryId: string | null, write: () => Promise<void>) {
+    return this.localVault.commitBoundIndexWrite(repositoryId, write);
+  }
+
+  async readIndexSnapshot(identityId: string, limit: number) {
+    const snapshot = await this.localVault.getBinding();
+    if (!snapshot) return { repositoryId: null, manifest: [], resources: [] };
+    if (snapshot.health.state !== 'Available')
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
+    const scan = await this.localVault.scanVault({ requireComplete: true });
+    if (scan.binding.id !== snapshot.binding.id)
+      throw new LocalVaultRuntimeError('CONFLICT', 'The Vault changed during index reconciliation');
+    const manifest = scan.notes.flatMap(({ knowledgeDocumentId }) =>
+      knowledgeDocumentId
+        ? [{ knowledgeDocumentId, knowledgeSpaceId: scan.binding.knowledgeSpaceId }]
+        : [],
+    );
+    const resources = await this.hydrate(
+      identityId,
+      scan.binding.id,
+      scan.binding.knowledgeSpaceId,
+      scan.notes.filter((note) => note.knowledgeDocumentId !== null).slice(0, limit),
+    );
+    return { repositoryId: scan.binding.id, manifest, resources };
+  }
+
   async listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]> {
     const snapshot = await this.localVault.getBinding();
-    if (!snapshot || snapshot.health.state !== 'Available') return [];
+    if (!snapshot) return [];
+    if (snapshot.health.state !== 'Available')
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
     const scanned = await this.localVault.scanVault();
     return this.hydrate(
       identityId,
@@ -73,6 +110,9 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     knowledgeSpaceId?: string,
   ): Promise<KnowledgeSourceNote | null> {
     const snapshot = await this.localVault.getBinding();
+    // A temporarily offline Vault cannot authoritatively confirm a deletion.
+    if (snapshot && snapshot.health.state !== 'Available' && knowledgeSpaceId)
+      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
     if (!snapshot || snapshot.health.state !== 'Available') return null;
     if (knowledgeSpaceId && snapshot.binding.knowledgeSpaceId !== knowledgeSpaceId) return null;
     const id = KnowledgeDocumentIdSchema.safeParse(knowledgeDocumentId);
@@ -112,7 +152,7 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       }),
     );
     const current = await this.localVault.getBinding();
-    if (current?.binding.id !== repositoryId) {
+    if (current?.binding.id !== repositoryId || current.health.state !== 'Available') {
       throw new LocalVaultRuntimeError(
         'CONFLICT',
         'The selected Vault changed during knowledge hydration',

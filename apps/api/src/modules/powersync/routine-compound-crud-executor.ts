@@ -6,19 +6,6 @@ interface CountResult {
   readonly count: number;
 }
 
-interface CompoundCrudDelegate {
-  upsert(args: {
-    where: Record<string, unknown>;
-    create: Record<string, unknown>;
-    update: Record<string, unknown>;
-  }): Promise<unknown>;
-  updateMany(args: {
-    where: Record<string, unknown>;
-    data: Record<string, unknown>;
-  }): Promise<CountResult>;
-  deleteMany(args: { where: Record<string, unknown> }): Promise<CountResult>;
-}
-
 interface RoutineOccurrenceCrudDelegate {
   findFirst(args: {
     where: { id: string; identityId: string };
@@ -86,43 +73,17 @@ const TERMINAL_RESOLUTION_STATES: ReadonlySet<string> = new Set([
   'Expired',
 ]);
 
-export interface RoutineCompoundCrudDatabase {
-  readonly routineProfileMembership?: CompoundCrudDelegate;
-  readonly routineTemporaryOverride?: CompoundCrudDelegate;
+interface RoutineOccurrenceDatabase {
   readonly routineOccurrence?: RoutineOccurrenceCrudDelegate;
 }
 
-export function isRoutineCompoundCrudTable(tableName: string): boolean {
-  return (
-    tableName === 'routine_profile_memberships' ||
-    tableName === 'routine_temporary_overrides' ||
-    tableName === 'routine_occurrences'
-  );
-}
-
-/**
- * Applies Routine tables whose canonical Prisma identity is composite rather than `id`.
- * PowerSync's row id is a local transport identity and must never be used as product identity.
- */
+// Memberships and overrides belong to the shared row-version guard.
+// Occurrences alone converge on a terminal business fact, not a revision.
 export async function executeRoutineCompoundCrudOperation(
-  db: RoutineCompoundCrudDatabase,
+  db: RoutineOccurrenceDatabase,
   identityId: string,
   operation: CrudOperation,
 ): Promise<void> {
-  if (operation.type === 'routine_profile_memberships') {
-    const delegate = db.routineProfileMembership;
-    if (!delegate) throw new Error('RoutineProfileMembership Prisma delegate is unavailable');
-    await executeMembership(delegate, identityId, operation);
-    return;
-  }
-
-  if (operation.type === 'routine_temporary_overrides') {
-    const delegate = db.routineTemporaryOverride;
-    if (!delegate) throw new Error('RoutineTemporaryOverride Prisma delegate is unavailable');
-    await executeTemporaryOverride(delegate, identityId, operation);
-    return;
-  }
-
   if (operation.type === 'routine_occurrences') {
     const delegate = db.routineOccurrence;
     if (!delegate) throw new Error('RoutineOccurrence Prisma delegate is unavailable');
@@ -440,81 +401,6 @@ function assertOccurrenceKeysMatch(
 ): void {
   assertKeyNotMutated('routineId', existing.routineId, data.routineId);
   assertKeyNotMutated('occurrenceKey', existing.occurrenceKey, data.occurrenceKey);
-}
-
-async function executeMembership(
-  delegate: CompoundCrudDelegate,
-  identityId: string,
-  operation: CrudOperation,
-): Promise<void> {
-  const data = normalizeCrudData(operation.type, operation.data);
-  const old = normalizeCrudData(operation.type, operation.old);
-
-  if (operation.op === 'PUT') {
-    const profileId = requiredString(data.profileId, 'profileId');
-    const routineId = requiredString(data.routineId, 'routineId');
-    const mutable = withoutKeys(data, ['identityId', 'profileId', 'routineId', 'createdAt']);
-    await delegate.upsert({
-      where: {
-        identityId_profileId_routineId: { identityId, profileId, routineId },
-      },
-      create: { ...data, identityId, profileId, routineId },
-      update: mutable,
-    });
-    return;
-  }
-
-  const profileId = requiredString(old.profileId ?? data.profileId, 'profileId');
-  const routineId = requiredString(old.routineId ?? data.routineId, 'routineId');
-  assertKeyNotMutated('profileId', profileId, data.profileId);
-  assertKeyNotMutated('routineId', routineId, data.routineId);
-  const where = { identityId, profileId, routineId };
-
-  if (operation.op === 'DELETE') {
-    await delegate.deleteMany({ where });
-    return;
-  }
-
-  const mutable = withoutKeys(data, ['identityId', 'profileId', 'routineId', 'createdAt']);
-  const result = await delegate.updateMany({ where, data: mutable });
-  if (result.count !== 1) {
-    throw new Error('Routine profile membership is unavailable for this identity');
-  }
-}
-
-async function executeTemporaryOverride(
-  delegate: CompoundCrudDelegate,
-  identityId: string,
-  operation: CrudOperation,
-): Promise<void> {
-  const data = normalizeCrudData(operation.type, operation.data);
-  const old = normalizeCrudData(operation.type, operation.old);
-
-  if (operation.op === 'PUT') {
-    const routineId = requiredString(data.routineId, 'routineId');
-    const mutable = withoutKeys(data, ['identityId', 'routineId', 'createdAt']);
-    await delegate.upsert({
-      where: { identityId_routineId: { identityId, routineId } },
-      create: { ...data, identityId, routineId },
-      update: mutable,
-    });
-    return;
-  }
-
-  const routineId = requiredString(old.routineId ?? data.routineId, 'routineId');
-  assertKeyNotMutated('routineId', routineId, data.routineId);
-  const where = { identityId, routineId };
-
-  if (operation.op === 'DELETE') {
-    await delegate.deleteMany({ where });
-    return;
-  }
-
-  const mutable = withoutKeys(data, ['identityId', 'routineId', 'createdAt']);
-  const result = await delegate.updateMany({ where, data: mutable });
-  if (result.count !== 1) {
-    throw new Error('Routine temporary override is unavailable for this identity');
-  }
 }
 
 function requiredString(value: unknown, field: string): string {

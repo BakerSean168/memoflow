@@ -15,7 +15,6 @@ import type {
   IAIExecutionRecordPort,
   IConversationAttentionPort,
   IAIUsageReadPort,
-  IKnowledgeIndexRepository,
   IAIProviderOnboardingCommitPort,
   IAIProviderOnboardingSessionRepository,
   IAIProviderSecretVault,
@@ -37,7 +36,7 @@ export interface AIPowerSyncRepositorySet {
   readonly agentInstanceRepository: IAgentInstanceRepository;
   readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
-  readonly knowledgeIndexRepository: IKnowledgeIndexRepository;
+  readonly knowledgeIndexRepository: AIKnowledgeIndexPowerSyncRepository;
   readonly executionRecordPort: IAIExecutionRecordPort & IAIUsageReadPort;
   readonly conversationAttentionPort: IConversationAttentionPort;
   readonly providerOnboardingSessionRepository: IAIProviderOnboardingSessionRepository;

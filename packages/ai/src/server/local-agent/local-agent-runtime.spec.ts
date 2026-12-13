@@ -1756,6 +1756,54 @@ it('fails with LOCAL_AGENT_TOOLS_UNAVAILABLE when business tools are missing on 
 });
 
 describe('Native activity terminal replay', () => {
+  it('records a rejected bridge startup as failed without an interrupted placeholder', async () => {
+    const { db, store, conversation } = await setup();
+    let rolesAtOpen: string[] = [];
+    const run = vi.fn();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: {
+        async open() {
+          const history = await store.listMessages('owner', conversation.id);
+          rolesAtOpen = history.messages.map((message) => message.role);
+          throw new LocalAgentError('LOCAL_AGENT_TOOLS_UNAVAILABLE');
+        },
+        dispose: vi.fn(),
+      },
+      createDriver: () => ({
+        run,
+        respond: vi.fn(),
+        cancel: vi.fn(),
+        close: vi.fn(),
+        probe: vi.fn(),
+      }),
+    });
+    try {
+      const events: AssistantRuntimeEvent[] = [];
+      for await (const event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Hello',
+      }))
+        events.push(event);
+      const terminal = events.at(-1)!;
+      expect(terminal).toMatchObject({
+        type: 'assistant.run.failed',
+        data: { code: 'LOCAL_AGENT_TOOLS_UNAVAILABLE' },
+      });
+      expect(rolesAtOpen).toEqual(['user']);
+      expect(run).not.toHaveBeenCalled();
+      const history = await new LocalAgentRepository(db).listMessages('owner', conversation.id);
+      expect(history.messages).toMatchObject([
+        { role: 'user', content: 'Hello' },
+        { role: 'assistant', runOutcome: { runId: terminal.runId, status: 'failed' } },
+      ]);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   it.each(['failed', 'cancelled'] as const)(
     'persists the %s run outcome beside tool history',
     async (outcome) => {

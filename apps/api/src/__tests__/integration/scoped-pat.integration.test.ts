@@ -9,6 +9,7 @@ import { IdentityId } from '@memoflow/utils/domain';
 import { createAccountPrismaActiveQuery } from '@memoflow/account';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
 import {
+  createExternalAgentScopePolicy,
   DEFAULT_EXTERNAL_AGENT_RATE_LIMITS,
   type GatewayToolCheckpoint,
 } from '@memoflow/agent-gateway';
@@ -22,7 +23,13 @@ import { createRequestContextMiddleware } from '../../shared/infrastructure/http
 
 const accountIsActive = createAccountPrismaActiveQuery(prisma);
 const audience = 'https://api.memo.test/mcp';
-const service = () => createScopedPatService({ database: prisma, audience, accountIsActive });
+const service = () =>
+  createScopedPatService({
+    database: prisma,
+    audience,
+    accountIsActive,
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true, routineWriteEnabled: true }),
+  });
 
 /** Mount the real management route over the real PAT service and PostgreSQL. */
 async function mountPatApi(

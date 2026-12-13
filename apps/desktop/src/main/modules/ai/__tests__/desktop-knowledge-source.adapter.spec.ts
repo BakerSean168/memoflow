@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { LocalVaultElectronPort } from '@memoflow/repository/electron';
 import { DesktopKnowledgeSourceAdapter } from '../desktop-knowledge-source.adapter';
 
 const BINDING_ID = 'LocalVaultBindingId_550e8400-e29b-41d4-a716-446655440010' as never;
@@ -19,8 +18,11 @@ const summary = {
   updatedAt: 1_750_000_000_000 as never,
 };
 
-function createLocalVaultPort(active = true): LocalVaultElectronPort {
+function createLocalVaultPort(
+  active = true,
+): ConstructorParameters<typeof DesktopKnowledgeSourceAdapter>[0] {
   return {
+    commitBoundIndexWrite: vi.fn(async (_id, write) => write()),
     listRecentWrites: vi.fn(async () => []),
     getBinding: vi.fn(async () => {
       if (!active) return null;
@@ -77,6 +79,24 @@ function createLocalVaultPort(active = true): LocalVaultElectronPort {
 }
 
 describe('DesktopKnowledgeSourceAdapter', () => {
+  it('requires a complete manifest and never converts scan errors into an empty index', async () => {
+    const vault = createLocalVaultPort();
+    const source = new DesktopKnowledgeSourceAdapter(vault);
+    const snapshot = await source.readIndexSnapshot('identity-1', 1);
+    expect(snapshot.resources).toMatchObject([
+      { repositoryId: BINDING_ID, knowledgeDocumentId: DOCUMENT_ID },
+    ]);
+    expect(snapshot.manifest).toEqual([
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOCUMENT_ID },
+    ]);
+    expect(vault.scanVault).toHaveBeenCalledExactlyOnceWith({ requireComplete: true });
+    const commit = vi.fn(async () => {});
+    await source.withIndexWrite(snapshot.repositoryId, commit);
+    expect(vault.commitBoundIndexWrite).toHaveBeenCalledExactlyOnceWith(BINDING_ID, commit);
+    vi.mocked(vault.scanVault).mockRejectedValueOnce(new Error('scan incomplete'));
+    await expect(source.readIndexSnapshot('identity-1', 1)).rejects.toThrow('scan incomplete');
+    expect(vault.readNote).toHaveBeenCalledTimes(1);
+  });
   it('hydrates relevant resources exclusively from the selected local Vault', async () => {
     const localVault = createLocalVaultPort();
     const adapter = new DesktopKnowledgeSourceAdapter(localVault);

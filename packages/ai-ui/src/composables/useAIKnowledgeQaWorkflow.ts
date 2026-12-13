@@ -68,7 +68,7 @@ export function useAIKnowledgeQaWorkflow(options: UseAIKnowledgeQaWorkflowOption
           agentInstanceId: options.selectedModel.value.agentInstanceId,
           conversationId: options.chatConversationId.value || undefined,
           modelId: options.selectedModel.value.modelId,
-          providerId: options.selectedModel.value.providerId as never,
+          providerId: options.selectedModel.value.providerId,
           maxResources: 8,
         }),
       );

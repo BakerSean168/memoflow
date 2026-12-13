@@ -1,3 +1,4 @@
+import { AIExecutionError } from '../../../../shared/ai-execution-error';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type {
   IAIExecutionRecordPort,
@@ -26,6 +27,7 @@ export class SyncRelevantKnowledgeUseCase {
     executionRecordPort?: IAIExecutionRecordPort,
   ) {
     this.syncNotes = new SyncKnowledgeNotesUseCase(
+      knowledgeSourcePort,
       knowledgeIndexRepository,
       knowledgeIngestionPort,
       executionRecordPort,
@@ -48,23 +50,39 @@ export class SyncRelevantKnowledgeUseCase {
       query,
       candidateLimit,
     );
+    // Batch lookups share the Vault's in-flight catalog scan. A failed read is not evidence of deletion.
+    const hydrated = await Promise.all(
+      indexedCandidates.map(({ knowledgeDocumentId, knowledgeSpaceId }) =>
+        this.knowledgeSourcePort.getNoteById(cx.identityId, knowledgeDocumentId, knowledgeSpaceId),
+      ),
+    );
+    for (const [index, note] of hydrated.entries()) {
+      if (note !== null) continue;
+      const { repositoryId, knowledgeDocumentId, knowledgeSpaceId } = indexedCandidates[index]!;
+      await this.knowledgeSourcePort.withIndexWrite(repositoryId, () =>
+        this.knowledgeIndexRepository.removeByDocumentRef(cx.identityId, {
+          knowledgeDocumentId,
+          knowledgeSpaceId,
+        }),
+      );
+    }
     const hydratedIndexedNotes = mergeUniqueNotes(
-      (
-        await Promise.all(
-          indexedCandidates.map(async (resource) =>
-            this.knowledgeSourcePort.getNoteById(
-              cx.identityId,
-              resource.knowledgeDocumentId,
-              resource.knowledgeSpaceId,
-            ),
-          ),
-        )
-      ).filter((resource): resource is KnowledgeSourceNote => resource !== null),
+      hydrated.filter((note): note is KnowledgeSourceNote => note !== null),
     );
     const relevantNotes =
       hydratedIndexedNotes.length >= Math.min(requestedLimit, 6)
         ? []
         : await this.knowledgeSourcePort.listRelevantNotes(cx.identityId, query, candidateLimit);
+    // Unmanaged hits are evidence, not permission to substitute unrelated managed notes.
+    if (
+      !hydratedIndexedNotes.length &&
+      relevantNotes.length &&
+      !relevantNotes.some((note) => note.knowledgeDocumentId)
+    )
+      throw new AIExecutionError(
+        'knowledge_identity_required',
+        'Matching notes need a stable identity',
+      );
     const fallbackNotes =
       hydratedIndexedNotes.length + relevantNotes.length >= Math.min(requestedLimit, 6)
         ? []
@@ -75,6 +93,8 @@ export class SyncRelevantKnowledgeUseCase {
       ...fallbackNotes,
     ]).slice(0, candidateLimit);
     const sync = await this.syncNotes.execute(resources, cx, options);
+    if (!sync.indexedNotes.length && sync.failedCount)
+      throw new AIExecutionError('knowledge_index_failed', 'All matching notes failed to index');
     return {
       resources,
       sync,
