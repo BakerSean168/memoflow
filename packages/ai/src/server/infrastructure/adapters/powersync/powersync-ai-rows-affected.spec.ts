@@ -229,6 +229,39 @@ describe('#22 provider default on real PowerSync', () => {
       version: 8,
     });
   });
+  it('rejects stale metadata after a default switch without touching unrelated versions', async () => {
+    await currentProvider();
+    await db.execute(`INSERT INTO ai_provider_configs (id, identity_id, name, is_active, is_default, version)
+       VALUES ('old', 'identity', 'Former', 1, 1, 4), ('other', 'identity', 'Other', 1, 0, 5)`);
+    const repo = new PowerSyncAIProviderConfigRepository(db);
+    expect(await repo.setDefaultForIdentity('identity', 'provider')).toBe('SET');
+    expect(
+      await repo.updateEditableFields({
+        identityId: 'identity',
+        id: 'old',
+        expectedVersion: 4,
+        fields: { name: 'Renamed', isActive: true },
+        updatedAt: now,
+      }),
+    ).toBe('CONFLICT');
+    expect(
+      await repo.updateEditableFields({
+        identityId: 'identity',
+        id: 'provider',
+        expectedVersion: 8,
+        fields: { name: 'Renamed', isActive: true },
+        updatedAt: now,
+      }),
+    ).toBe('UPDATED');
+    expect(
+      await db.getAll('SELECT id, version, is_default FROM ai_provider_configs ORDER BY id'),
+    ).toEqual([
+      { id: 'old', version: 5, is_default: 0 },
+      { id: 'other', version: 5, is_default: 0 },
+      { id: 'provider', version: 9, is_default: 1 },
+    ]);
+  });
+
   it.each(['foreign', 'inactive', 'deleted', 'missing'])(
     'preserves rows for %s default target',
     async (kind) => {

@@ -23,7 +23,8 @@ export type UpdateEditableProviderOutcome = 'UPDATED' | 'CONFLICT' | 'NOT_FOUND'
 export interface EditableProviderFields {
   name: string;
   isActive: boolean;
-  isDefault: boolean;
+  /** Absent on ordinary edits: never replay a previous default selection. */
+  isDefault?: boolean;
 }
 
 export interface UpdateEditableProviderInput {

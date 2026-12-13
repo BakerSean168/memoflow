@@ -67,9 +67,10 @@ export class AIProviderConfigPrismaRepository implements IAIProviderConfigReposi
             where: {
               identityId: input.identityId,
               id: { not: input.id },
+              isDefault: true,
               deletedAt: null,
             },
-            data: { isDefault: false },
+            data: { isDefault: false, version: { increment: 1 } },
           });
         }
 
@@ -83,7 +84,7 @@ export class AIProviderConfigPrismaRepository implements IAIProviderConfigReposi
           data: {
             name: input.fields.name,
             isActive: input.fields.isActive,
-            isDefault: input.fields.isDefault,
+            ...(input.fields.isDefault !== undefined ? { isDefault: input.fields.isDefault } : {}),
             version: input.expectedVersion + 1,
             updatedAt: new Date(input.updatedAt),
           },
@@ -132,30 +133,36 @@ export class AIProviderConfigPrismaRepository implements IAIProviderConfigReposi
   }
 
   async setDefaultForIdentity(identityId: string, id: string) {
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.$queryRawUnsafe(
-        'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
-        identityId,
-      );
+    try {
+      return await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        await tx.$queryRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
+          identityId,
+        );
 
-      const provider = await tx.aiProviderConfig.findFirst({
-        where: { id, identityId, isActive: true, deletedAt: null },
-        select: { id: true },
-      });
-      if (!provider) {
-        return 'NOT_FOUND' as const;
-      }
+        const provider = await tx.aiProviderConfig.findFirst({
+          where: { id, identityId, isActive: true, deletedAt: null },
+          select: { id: true },
+        });
+        if (!provider) {
+          return 'NOT_FOUND' as const;
+        }
 
-      await tx.aiProviderConfig.updateMany({
-        where: { identityId, id: { not: id }, deletedAt: null },
-        data: { isDefault: false },
+        await tx.aiProviderConfig.updateMany({
+          where: { identityId, id: { not: id }, isDefault: true, deletedAt: null },
+          data: { isDefault: false, version: { increment: 1 } },
+        });
+        const updated = await tx.aiProviderConfig.updateMany({
+          where: { id, identityId, isActive: true, deletedAt: null },
+          data: { isDefault: true, version: { increment: 1 } },
+        });
+        if (updated.count !== 1) throw new EditableProviderConflict();
+        return 'SET' as const;
       });
-      const updated = await tx.aiProviderConfig.updateMany({
-        where: { id, identityId, isActive: true, deletedAt: null },
-        data: { isDefault: true, version: { increment: 1 } },
-      });
-      return updated.count === 1 ? ('SET' as const) : ('CONFLICT' as const);
-    });
+    } catch (error) {
+      if (error instanceof EditableProviderConflict) return 'CONFLICT';
+      throw error;
+    }
   }
 
   private toServerDTO(row: PrismaAiProviderConfig): AIProviderConfigServerDTO {

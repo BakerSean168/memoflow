@@ -91,8 +91,8 @@ export class PowerSyncAIProviderOnboardingCommitAdapter implements IAIProviderOn
 
         if (row.is_default) {
           await tx.execute(
-            `UPDATE ai_provider_configs SET is_default = 0, updated_at = ?
-             WHERE identity_id = ? AND deleted_at IS NULL`,
+            `UPDATE ai_provider_configs SET is_default = 0, version = COALESCE(version, 1) + 1, updated_at = ?
+             WHERE identity_id = ? AND is_default = 1 AND deleted_at IS NULL`,
             [row.updated_at, input.identityId],
           );
         }

@@ -37,8 +37,10 @@ export class UpdateAIProviderUseCase {
     const fields: EditableProviderFields = {
       name: request.name?.trim() ?? current.name,
       isActive: nextIsActive,
-      isDefault: nextIsActive && (request.isDefault ?? current.isDefault),
     };
+    if (request.isActive === false || request.isDefault !== undefined) {
+      fields.isDefault = nextIsActive && request.isDefault === true;
+    }
     const updatedAt = Date.now();
 
     const outcome = await this.providerConfigRepository.updateEditableFields({
