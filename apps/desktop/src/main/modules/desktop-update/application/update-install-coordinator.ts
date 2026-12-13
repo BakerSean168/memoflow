@@ -95,7 +95,16 @@ export class UpdateInstallCoordinator {
 
   private async performRestartAndInstall(): Promise<DesktopUpdateSnapshotDTO> {
     const ready = this.update.getSnapshot();
-    if (ready.state.type !== 'ready') {
+    // A retryable install failure that recovers to Ready (e.g. the receipt
+    // write failed before destructive shutdown) re-enters here; the recovery
+    // transition itself lives in beginRestartAndInstall().
+    const installable =
+      ready.state.type === 'ready' ||
+      (ready.state.type === 'failed' &&
+        ready.state.recoverableTo === 'ready' &&
+        ready.state.failure.retryable &&
+        ready.state.release !== undefined);
+    if (!installable || ready.state.release === undefined) {
       return ready;
     }
 
