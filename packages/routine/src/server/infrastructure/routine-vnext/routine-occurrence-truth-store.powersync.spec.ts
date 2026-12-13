@@ -450,6 +450,70 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
     }
   });
 
+  it('persists product-max 30-day snooze and response durations', async () => {
+    const db = createDb();
+    try {
+      const store = new PowerSyncRoutineOccurrenceTruthStore(db);
+      const dueAt = asInstant(1_000);
+      const occurrence = await store.ensureOpenOccurrence({
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: 'routine:routine-1:elapsed:long-duration',
+        triggerKind: 'Elapsed',
+        becameDueAt: dueAt,
+      });
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1_000;
+      const snoozedAt = dueAt + 1_000;
+      await store.applyInteraction({
+        idempotencyKey: 'snooze-30-days',
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+        action: 'Snoozed',
+        actedAt: snoozedAt,
+        snoozeDurationMs: thirtyDaysMs,
+        temporaryOverride: createSnoozeOverride({
+          now: snoozedAt,
+          durationMs: thirtyDaysMs,
+          reason: '30 day snooze',
+        }),
+      });
+      const completedAt = snoozedAt + thirtyDaysMs;
+      await store.applyInteraction({
+        idempotencyKey: 'complete-after-30-days',
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+        action: 'Completed',
+        actedAt: completedAt,
+        responseLatencyMs: thirtyDaysMs,
+      });
+
+      const interactions = await store.listInteractions({
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+      });
+      expect(interactions).toHaveLength(2);
+      expect(interactions[0]).toMatchObject({ action: 'Snoozed', snoozeDurationMs: thirtyDaysMs });
+      expect(interactions[1]).toMatchObject({
+        action: 'Completed',
+        responseLatencyMs: thirtyDaysMs,
+      });
+      expect(
+        await db.getAll<{ response_latency_ms: number; snooze_duration_ms: number }>(
+          `SELECT response_latency_ms, snooze_duration_ms FROM routine_interactions
+            ORDER BY acted_at`,
+        ),
+      ).toEqual([
+        { response_latency_ms: null, snooze_duration_ms: thirtyDaysMs },
+        { response_latency_ms: thirtyDaysMs, snooze_duration_ms: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('rolls back the snooze override when the interaction insert fails', async () => {
     const db = createDb();
     try {

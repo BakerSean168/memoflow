@@ -36,14 +36,36 @@ function nonEmpty(value: string, field: string): string {
 
 function nonNegative(value: number | null | undefined, field: string): number | null {
   if (value == null) return null;
-  if (!Number.isFinite(value) || value < 0) throw new TypeError(`${field} must be non-negative`);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new TypeError(`${field} must be a non-negative safe integer`);
+  }
   return value;
 }
 
 function positive(value: number | null | undefined, field: string): number | null {
   if (value == null) return null;
-  if (!Number.isFinite(value) || value <= 0) throw new TypeError(`${field} must be positive`);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new TypeError(`${field} must be a positive safe integer`);
+  }
   return value;
+}
+
+/** JSON/domain durations stay numbers; PostgreSQL/Prisma stores 64-bit integers. */
+function durationToBigInt(value: number | null, field: string): bigint | null {
+  if (value == null) return null;
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new TypeError(`${field} must be a non-negative safe integer`);
+  }
+  return BigInt(value);
+}
+
+function durationFromBigInt(value: bigint | null, field: string): number | null {
+  if (value == null) return null;
+  const duration = Number(value);
+  if (!Number.isSafeInteger(duration) || duration < 0) {
+    throw new TypeError(`Persisted ${field} is outside the supported duration range`);
+  }
+  return duration;
 }
 
 function assertEnum<T extends string>(value: string, allowed: readonly T[], field: string): T {
@@ -95,8 +117,8 @@ function mapInteraction(row: RoutineInteraction): RoutineInteractionFact {
     occurrenceKey: row.occurrenceKey,
     action: assertEnum(row.action, ROUTINE_INTERACTION_ACTIONS, 'interaction action'),
     actedAt: asInstant(row.actedAt.getTime()),
-    responseLatencyMs: row.responseLatencyMs,
-    snoozeDurationMs: row.snoozeDurationMs,
+    responseLatencyMs: durationFromBigInt(row.responseLatencyMs, 'responseLatencyMs'),
+    snoozeDurationMs: durationFromBigInt(row.snoozeDurationMs, 'snoozeDurationMs'),
     metadata: parseMetadata(row.metadataJson),
   };
 }
@@ -113,9 +135,10 @@ function assertInteractionReplayMatches(
     row.action !== input.action ||
     ((input.action === 'Completed' || input.action === 'Skipped') &&
       (row.actedAt.getTime() !== Number(input.actedAt) ||
-        row.responseLatencyMs !== (input.responseLatencyMs ?? null) ||
+        durationFromBigInt(row.responseLatencyMs, 'responseLatencyMs') !==
+          (input.responseLatencyMs ?? null) ||
         !isDeepStrictEqual(parseMetadata(row.metadataJson), input.metadata ?? null))) ||
-    row.snoozeDurationMs !== snoozeDurationMs
+    durationFromBigInt(row.snoozeDurationMs, 'snoozeDurationMs') !== snoozeDurationMs
   ) {
     throw new Error(
       `Routine interaction idempotency key '${input.idempotencyKey}' was reused for a different command`,
@@ -331,8 +354,8 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
               occurrenceKey: input.occurrenceKey,
               action: input.action,
               actedAt: new Date(Number(input.actedAt)),
-              responseLatencyMs,
-              snoozeDurationMs,
+              responseLatencyMs: durationToBigInt(responseLatencyMs, 'responseLatencyMs'),
+              snoozeDurationMs: durationToBigInt(snoozeDurationMs, 'snoozeDurationMs'),
               metadataJson: input.metadata == null ? null : JSON.stringify(input.metadata),
             },
           ],

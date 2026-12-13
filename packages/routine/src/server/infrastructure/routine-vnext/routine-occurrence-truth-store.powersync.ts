@@ -252,8 +252,10 @@ function normalizeOptionalNumber(
   positiveOnly: boolean,
 ): number | null {
   if (value == null) return null;
-  if (!Number.isFinite(value) || (positiveOnly ? value <= 0 : value < 0)) {
-    throw new TypeError(`${field} must be ${positiveOnly ? 'positive' : 'non-negative'}`);
+  if (!Number.isSafeInteger(value) || (positiveOnly ? value <= 0 : value < 0)) {
+    throw new TypeError(
+      `${field} must be a ${positiveOnly ? 'positive' : 'non-negative'} safe integer`,
+    );
   }
   return value;
 }

@@ -26,14 +26,20 @@ interface RoutineOccurrenceCrudDelegate {
   }): Promise<{ idempotencyKey: string } | null>;
   findUnique(args: {
     where: { idempotencyKey: string };
-    select: { id: true; identityId: true; routineId: true; occurrenceKey: true; status: true };
-  }): Promise<{
-    id: string;
-    identityId: string;
-    routineId: string;
-    occurrenceKey: string;
-    status: string;
-  } | null>;
+    select: {
+      id: true;
+      identityId: true;
+      routineId: true;
+      occurrenceKey: true;
+      status: true;
+      triggerKind: true;
+      resolutionState: true;
+      resolvedAt: true;
+      resolutionKind: true;
+      becameDueAt: true;
+      scheduledFor: true;
+    };
+  }): Promise<ExistingRoutineOccurrence | null>;
   upsert(args: {
     where: { idempotencyKey: string };
     create: Record<string, unknown>;
@@ -45,6 +51,40 @@ interface RoutineOccurrenceCrudDelegate {
   }): Promise<CountResult>;
   deleteMany(args: { where: Record<string, unknown> }): Promise<CountResult>;
 }
+
+interface ExistingRoutineOccurrence {
+  id: string;
+  identityId: string;
+  routineId: string;
+  occurrenceKey: string;
+  status: string;
+  triggerKind: string;
+  resolutionState: string;
+  resolvedAt: string | Date | null;
+  resolutionKind: string | null;
+  becameDueAt: string | Date;
+  scheduledFor: string | Date | null;
+}
+
+const OCCURRENCE_SELECT = {
+  id: true,
+  identityId: true,
+  routineId: true,
+  occurrenceKey: true,
+  status: true,
+  triggerKind: true,
+  resolutionState: true,
+  resolvedAt: true,
+  resolutionKind: true,
+  becameDueAt: true,
+  scheduledFor: true,
+} as const;
+
+const TERMINAL_RESOLUTION_STATES: ReadonlySet<string> = new Set([
+  'Satisfied',
+  'Skipped',
+  'Expired',
+]);
 
 export interface RoutineCompoundCrudDatabase {
   readonly routineProfileMembership?: CompoundCrudDelegate;
@@ -109,7 +149,7 @@ async function executeOccurrence(
     assertKeyNotMutated('idempotencyKey', idempotencyKey, data.idempotencyKey);
     const existing = await delegate.findUnique({
       where: { idempotencyKey },
-      select: { id: true, identityId: true, routineId: true, occurrenceKey: true, status: true },
+      select: OCCURRENCE_SELECT,
     });
     if (existing && existing.identityId !== identityId) {
       throw new TypeError('Routine occurrence is unavailable for this identity');
@@ -128,13 +168,39 @@ async function executeOccurrence(
     ]);
     if (!existing) {
       await delegate.upsert({ where: { idempotencyKey }, create, update: {} });
-    } else if (existing.status === 'running' && isTerminalOccurrenceStatus(data.status)) {
+      // A concurrent first writer may have landed a different completion anchor.
+      // Reconcile the terminal fact to the canonical (earliest) instant.
+      const inserted = await delegate.findUnique({
+        where: { idempotencyKey },
+        select: OCCURRENCE_SELECT,
+      });
+      if (inserted && inserted.resolutionState !== 'Open') {
+        await convergeTerminalOccurrence(delegate, identityId, idempotencyKey, inserted, data);
+      }
+      return;
+    }
+    if (existing.resolutionState !== 'Open') {
+      await convergeTerminalOccurrence(delegate, identityId, idempotencyKey, existing, data);
+      return;
+    }
+    if (isTerminalResolutionState(data.resolutionState)) {
+      const result = await delegate.updateMany({
+        where: { identityId, idempotencyKey, resolutionState: 'Open' },
+        data: withoutElapsedSchedule(mutable, existing),
+      });
+      if (result.count !== 1) {
+        await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data);
+      }
+      return;
+    }
+    if (existing.status === 'running' && isTerminalExecutionStatus(data.status)) {
       const result = await delegate.updateMany({
         where: { identityId, idempotencyKey, status: 'running' },
-        data: mutable,
+        data: withoutElapsedSchedule(mutable, existing),
       });
       assertOccurrenceUpdated(result);
     }
+    await convergeOpenElapsedOccurrence(delegate, identityId, idempotencyKey, existing, data);
     return;
   }
 
@@ -179,7 +245,7 @@ async function executeOccurrence(
   const stableWhere = { identityId, idempotencyKey };
   const existing = await delegate.findUnique({
     where: { idempotencyKey },
-    select: { id: true, identityId: true, routineId: true, occurrenceKey: true, status: true },
+    select: OCCURRENCE_SELECT,
   });
   if (existing && existing.identityId !== identityId) {
     throw new TypeError('Routine occurrence is unavailable for this identity');
@@ -207,17 +273,155 @@ async function executeOccurrence(
     return;
   }
   if (existing.id !== operation.id) assertOccurrenceKeysMatch(existing, data);
+  if (existing.resolutionState !== 'Open') {
+    await convergeTerminalOccurrence(delegate, identityId, idempotencyKey, existing, data);
+    return;
+  }
   if (existing.status !== 'running' && data.status === 'running') return;
-  const mutable = withoutKeys(data, [
-    'id',
-    'identityId',
-    'routineId',
-    'occurrenceKey',
-    'idempotencyKey',
-    'createdAt',
-  ]);
+  const mutable = withoutElapsedSchedule(
+    withoutKeys(data, [
+      'id',
+      'identityId',
+      'routineId',
+      'occurrenceKey',
+      'idempotencyKey',
+      'createdAt',
+    ]),
+    existing,
+  );
+  if (isTerminalResolutionState(data.resolutionState)) {
+    const result = await delegate.updateMany({
+      where: { identityId, idempotencyKey, resolutionState: 'Open' },
+      data: mutable,
+    });
+    if (result.count !== 1) {
+      await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data);
+    }
+    return;
+  }
   const result = await delegate.updateMany({ where: stableWhere, data: mutable });
   assertOccurrenceUpdated(result);
+  await convergeOpenElapsedOccurrence(delegate, identityId, idempotencyKey, existing, data);
+}
+
+/**
+ * Elapsed next-generation rows are derived from the completed occurrence's
+ * anchor. Devices that completed offline at different instants insert the same
+ * business key; without this convergence the surviving row could keep the later
+ * instant. Move only the scheduling anchor, and only earlier, so upload order
+ * cannot decide it.
+ */
+async function convergeOpenElapsedOccurrence(
+  delegate: RoutineOccurrenceCrudDelegate,
+  identityId: string,
+  idempotencyKey: string,
+  existing: ExistingRoutineOccurrence,
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (existing.triggerKind !== 'Elapsed' || existing.resolutionState !== 'Open') return;
+  const incomingDue = instantMs(data.becameDueAt);
+  const existingDue = instantMs(existing.becameDueAt);
+  if (incomingDue == null || existingDue == null || incomingDue >= existingDue) return;
+  const update: Record<string, unknown> = { becameDueAt: new Date(incomingDue) };
+  const incomingScheduled = instantMs(data.scheduledFor);
+  const existingScheduled = instantMs(existing.scheduledFor);
+  if (
+    incomingScheduled != null &&
+    (existingScheduled == null || incomingScheduled < existingScheduled)
+  ) {
+    update.scheduledFor = new Date(incomingScheduled);
+  }
+  await delegate.updateMany({
+    where: {
+      identityId,
+      idempotencyKey,
+      resolutionState: 'Open',
+      becameDueAt: { gt: new Date(incomingDue) },
+    },
+    data: update,
+  });
+}
+
+function withoutElapsedSchedule(
+  mutable: Record<string, unknown>,
+  existing: ExistingRoutineOccurrence,
+): Record<string, unknown> {
+  if (existing.triggerKind !== 'Elapsed') return mutable;
+  const result = { ...mutable };
+  delete result.becameDueAt;
+  delete result.scheduledFor;
+  return result;
+}
+
+/**
+ * Applies the canonical scheduling anchor to an already-terminal occurrence.
+ *
+ * Business terminal state (`resolutionState`/`resolutionKind`) is immutable:
+ * duplicate, conflicting, or late uploads can never reopen or re-decide it.
+ * Only the completion instant may move earlier, which makes two offline
+ * completions converge to the same anchor regardless of upload order.
+ */
+async function convergeTerminalOccurrence(
+  delegate: RoutineOccurrenceCrudDelegate,
+  identityId: string,
+  idempotencyKey: string,
+  existing: ExistingRoutineOccurrence,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const incomingState = data.resolutionState;
+  if (incomingState !== undefined && incomingState !== existing.resolutionState) return;
+  const incomingKind = data.resolutionKind;
+  if (
+    incomingKind !== undefined &&
+    incomingKind !== null &&
+    incomingKind !== existing.resolutionKind
+  ) {
+    return;
+  }
+  const incomingMs = instantMs(data.resolvedAt);
+  const existingMs = instantMs(existing.resolvedAt);
+  if (incomingMs == null || existingMs == null || incomingMs >= existingMs) return;
+  await delegate.updateMany({
+    where: {
+      identityId,
+      idempotencyKey,
+      resolutionState: existing.resolutionState,
+      ...(existing.resolutionKind == null ? {} : { resolutionKind: existing.resolutionKind }),
+      resolvedAt: { gt: new Date(incomingMs) },
+    },
+    data: { resolvedAt: new Date(incomingMs) },
+  });
+}
+
+async function convergeRacedOccurrence(
+  delegate: RoutineOccurrenceCrudDelegate,
+  identityId: string,
+  idempotencyKey: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const raced = await delegate.findUnique({
+    where: { idempotencyKey },
+    select: OCCURRENCE_SELECT,
+  });
+  if (raced && raced.resolutionState !== 'Open') {
+    await convergeTerminalOccurrence(delegate, identityId, idempotencyKey, raced, data);
+    return;
+  }
+  throw new Error('Routine occurrence is unavailable for this identity');
+}
+
+function instantMs(value: unknown): number | null {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function isTerminalResolutionState(value: unknown): boolean {
+  return typeof value === 'string' && TERMINAL_RESOLUTION_STATES.has(value);
 }
 
 function assertOccurrenceUpdated(result: CountResult): void {
@@ -226,7 +430,7 @@ function assertOccurrenceUpdated(result: CountResult): void {
   }
 }
 
-function isTerminalOccurrenceStatus(value: unknown): boolean {
+function isTerminalExecutionStatus(value: unknown): boolean {
   return value === 'succeeded' || value === 'skipped';
 }
 

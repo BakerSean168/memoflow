@@ -1554,6 +1554,8 @@ exports.Prisma.TaskGoalOutboxScalarFieldEnum = {
   taskPlanId: 'taskPlanId',
   goalId: 'goalId',
   keyResultId: 'keyResultId',
+  settlementKey: 'settlementKey',
+  occurredAtMs: 'occurredAtMs',
   payload: 'payload',
   action: 'action',
   status: 'status',

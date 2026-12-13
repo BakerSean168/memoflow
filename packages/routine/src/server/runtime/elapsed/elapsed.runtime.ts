@@ -1,4 +1,5 @@
 import { asInstant, type Instant } from '@memoflow/time';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import { evaluateRoutineEligibility, temporaryOverrideAllowsExecution } from '../../domain/routine';
 import type { ElapsedTrigger, RoutineTemporaryOverride } from '../../domain/routine';
 
@@ -319,7 +320,12 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
 
       if (lane.trigger.anchor === 'last-satisfied') {
         lane.anchorAt = satisfiedAt;
-        lane.anchorRevision = `satisfied-${Number(satisfiedAt)}`;
+        // Derive the next epoch key from the completed occurrence identity.
+        // Two devices that finish offline at different instants must agree.
+        const stableId = derivePrefixedId('ElapsedSatisfied', [
+          previousOccurrenceKey ?? `cold:${Number(satisfiedAt)}`,
+        ]);
+        lane.anchorRevision = `satisfied-${stableId.slice('ElapsedSatisfied_'.length)}`;
         lane.generation = 1;
       } else if (lane.anchorAt != null) {
         // Preserve the activation anchor. A late completion skips already-past

@@ -42,6 +42,11 @@ import {
 
 const logger = createLogger('PowerSyncCrudExecutor');
 
+/** JSON.stringify cannot represent BigInt; keep replay comparisons structural. */
+function comparableCrudValue(value: unknown): unknown {
+  return typeof value === 'bigint' ? value.toString() : value;
+}
+
 /**
  * Natural (business) unique keys that exist on tables flowing through the
  * generic PUT upsert. `id` is only the PowerSync row identity: when the server
@@ -467,7 +472,10 @@ export async function executeCrudBatch(
         });
         for (const [key, value] of Object.entries(record)) {
           if (key === 'id') continue;
-          if (JSON.stringify(canonical[key]) !== JSON.stringify(value)) {
+          if (
+            JSON.stringify(comparableCrudValue(canonical[key])) !==
+            JSON.stringify(comparableCrudValue(value))
+          ) {
             throw new Error('Local-v2 routine interaction replay conflicts with immutable fact');
           }
         }
