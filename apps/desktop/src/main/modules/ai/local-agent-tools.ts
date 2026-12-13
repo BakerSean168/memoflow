@@ -885,7 +885,7 @@ export function createDesktopLocalAgentTools(
                 startedAt: Date.now(),
                 source: 'http',
               },
-              mutationAuthority('goals:write'),
+              goalCreationAuthority(),
             ),
           ),
       );
@@ -953,7 +953,7 @@ export function createDesktopLocalAgentTools(
                 startedAt: Date.now(),
                 source: 'http',
               },
-              mutationAuthority('goals:write'),
+              goalCreationAuthority(),
             ),
           ),
       );
@@ -973,6 +973,16 @@ export function createDesktopLocalAgentTools(
         connectionId: context.connectionId,
         goalWriteAllowed: context.writeScopes.includes('goals:write'),
         authorize: (tx) => context.authorize(scope, tx),
+      });
+      // The same native-run policy covers direct writes, draft creation and
+      // application. Apply evaluates the stored Goal in its owner transaction.
+      const goalCreationAuthority = () => ({
+        ...mutationAuthority('goals:write'),
+        assertCreateAllowed(goal: unknown) {
+          if (context.origin !== 'run') return;
+          assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(goal));
+          if (panels) assertGoalDirectWriteAllowed(context.goalIntent);
+        },
       });
       const writes: GatewayWritePort = {
         ...(domains?.relations
@@ -1004,14 +1014,11 @@ export function createDesktopLocalAgentTools(
             }
           : {}),
         goalCreate(input, cx) {
-          const parsed = GatewayGoalCreateSchema.parse(input);
-          // The run's user message cannot change mid-run, so one check before the owner write is enough.
-          if (context.origin === 'run') {
-            assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(parsed.goal));
-          }
-          // With the visible form available, a hidden write would leave the user nothing to review operations.
-          if (context.origin === 'run' && panels) assertGoalDirectWriteAllowed(context.goalIntent);
-          return goalWrites.create(parsed, cx, mutationAuthority('goals:write'));
+          return goalWrites.create(
+            GatewayGoalCreateSchema.parse(input),
+            cx,
+            goalCreationAuthority(),
+          );
         },
         goalUpdate(input, cx) {
           return goalWrites.update(

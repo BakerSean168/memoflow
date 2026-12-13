@@ -1194,15 +1194,25 @@ const ai_knowledge_index_entries_local = new Table(
   { localOnly: true },
 );
 
-const task_agent_drafts = new Table(
-  { identity_id: column.text, connection_id: column.text, input_json: column.text },
-  { localOnly: true },
-);
+function agentDraftTable() {
+  return new Table(
+    {
+      identity_id: column.text,
+      connection_id: column.text,
+      idempotency_key: column.text,
+      revision: column.integer,
+      status: column.text,
+      input_json: column.text,
+    },
+    {
+      localOnly: true,
+      indexes: { owner_key: ['identity_id', 'connection_id', 'idempotency_key'] },
+    },
+  );
+}
 
-const goal_agent_drafts = new Table(
-  { identity_id: column.text, connection_id: column.text, input_json: column.text },
-  { localOnly: true },
-);
+const task_agent_drafts = agentDraftTable();
+const goal_agent_drafts = agentDraftTable();
 
 const task_agent_mutation_receipts = new Table(
   {
