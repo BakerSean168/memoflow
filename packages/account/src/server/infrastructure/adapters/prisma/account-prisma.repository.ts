@@ -91,6 +91,13 @@ export class PrismaAccountRepository
     await publishAggregateEvents(account, { eventBus: this.eventBus });
   }
 
+  async updateAvatarTimestamp(id: string, updatedAt: number, tx?: AccountDb): Promise<void> {
+    await this.client(tx).account.update({
+      where: { id },
+      data: { avatarUpdatedAt: new Date(updatedAt), updatedAt: new Date(updatedAt) },
+    });
+  }
+
   async findById(id: string, tx?: AccountDb): Promise<Account | null> {
     const row = await this.client(tx).account.findUnique({ where: { id } });
     if (!row) return null;
