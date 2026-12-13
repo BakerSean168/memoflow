@@ -5,7 +5,7 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import type { ScheduledIntent, SchedulingOwner } from '@memoflow/schedule-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGoalScheduleProjectionSource } from '../../../../../../../goal/src/server/infrastructure/schedule-projection-source';
+import { createGoalScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
 import { GoalStatus, ReminderTriggerType } from '@memoflow/goal-contracts';
 import { createTimeContext } from '@memoflow/time';
 import { buildSchedulingKey } from '../../../../../scheduling';
