@@ -129,10 +129,18 @@ class StubKnowledgeSourcePort implements IKnowledgeSourcePort {
     },
   ]);
 
-  public readonly listIndexableDocumentRefs = vi.fn(async () => [
-    { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOC_ID },
-    { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: 'live-beyond-limit' },
-  ]);
+  public readonly getNoteBySource = vi.fn(async () => null);
+  public readonly withIndexWrite = vi.fn(async (_id: string | null, write: () => Promise<void>) =>
+    write(),
+  );
+  public readonly readIndexSnapshot = vi.fn(async (identityId: string, limit: number) => ({
+    repositoryId: 'repo-1',
+    manifest: [
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOC_ID },
+      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: 'live-beyond-limit' },
+    ],
+    resources: await this.listIndexableNotes(identityId, limit),
+  }));
   public readonly listIndexableNotes = vi.fn<
     (identityId: string, limit: number) => Promise<KnowledgeSourceNote[]>
   >(async (identityId, limit) => this.listRelevantNotes(identityId, '', limit));
@@ -301,6 +309,7 @@ describe('SyncKnowledgeNotesUseCase', () => {
     const ingestionPort = new StubKnowledgeIngestionPort();
     ingestionPort.indexNote.mockRejectedValueOnce(new Error('embedding provider unavailable'));
     const service = new SyncKnowledgeNotesUseCase(
+      new StubKnowledgeSourcePort(),
       knowledgeIndexRepository,
       ingestionPort,
       new StubExecutionLogPort(),
@@ -359,6 +368,7 @@ describe('SyncKnowledgeNotesUseCase', () => {
     const ingestionPort = new StubKnowledgeIngestionPort();
     ingestionPort.indexNote.mockRejectedValueOnce(new Error('embedding provider unavailable'));
     const service = new SyncKnowledgeNotesUseCase(
+      new StubKnowledgeSourcePort(),
       knowledgeIndexRepository,
       ingestionPort,
       new StubExecutionLogPort(),
@@ -392,6 +402,7 @@ describe('SyncKnowledgeNotesUseCase', () => {
       },
     ]);
     const service = new SyncKnowledgeNotesUseCase(
+      new StubKnowledgeSourcePort(),
       knowledgeIndexRepository,
       new StubKnowledgeIngestionPort(),
       new StubExecutionLogPort(),
@@ -742,10 +753,47 @@ describe('AIKnowledgeQueryService', () => {
       'identity-1',
       removed,
     );
-    expect(sourcePort.listIndexableDocumentRefs).toHaveBeenCalledWith('identity-1');
+    expect(sourcePort.readIndexSnapshot).toHaveBeenCalledExactlyOnceWith('identity-1', 1);
     expect(sourcePort.getNoteById).not.toHaveBeenCalled();
     expect(ingestionPort.indexNote.mock.calls[0]?.[0]).not.toHaveProperty('providerConfig');
   });
+
+  it.each(['detach', 'switch'])(
+    'does not repopulate the previous binding after %s during ingestion',
+    async (change) => {
+      const source = new StubKnowledgeSourcePort();
+      let active: string | null = 'repo-1';
+      source.withIndexWrite.mockImplementation(async (repositoryId, write) => {
+        if (repositoryId !== active) throw new Error('Binding changed');
+        return write();
+      });
+      const index = new StubKnowledgeIndexRepository();
+      const ingestion = new StubKnowledgeIngestionPort();
+      let started!: () => void;
+      let resume!: () => void;
+      const entered = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const pause = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      ingestion.indexNote.mockImplementationOnce(async (input) => {
+        started();
+        await pause;
+        return new StubKnowledgeIngestionPort().indexNote(input);
+      });
+      const rebuild = new ReindexAllKnowledgeUseCase(source, index, ingestion).execute({
+        identityId: 'identity-1',
+      } as never);
+      await entered;
+      active = change === 'detach' ? null : 'repo-2';
+      resume();
+      await expect(rebuild).rejects.toThrow('Binding changed');
+      expect(index.upsert).not.toHaveBeenCalled();
+      expect(index.markFailed).not.toHaveBeenCalled();
+      expect(index.markRequested).not.toHaveBeenCalled();
+    },
+  );
 
   it('reindexes only the requested saved note and returns its authoritative index result', async () => {
     const sourcePort = new StubKnowledgeSourcePort();

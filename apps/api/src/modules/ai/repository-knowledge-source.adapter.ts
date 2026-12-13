@@ -66,20 +66,37 @@ export class RepositoryKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       .map(({ resource }) => resource);
   }
 
-  async listIndexableDocumentRefs(identityId: string) {
-    const entries = await this.db.knowledgeNoteProjection.findMany({
-      where: {
-        deletedAt: null,
-        knowledgeDocumentId: { not: null },
-        binding: { identityId, disconnectedAt: null },
-      },
-      select: { knowledgeDocumentId: true, binding: { select: { knowledgeSpaceId: true } } },
-    });
-    return entries.flatMap(({ knowledgeDocumentId, binding }) =>
+  // Server projections can span multiple connected repositories. There is no
+  // process-local Vault binding to lock for an identity-scoped database write.
+  withIndexWrite(_repositoryId: string | null, write: () => Promise<void>) {
+    return write();
+  }
+
+  async readIndexSnapshot(identityId: string, limit: number) {
+    const [entries, rows] = await this.db.$transaction(
+      [
+        this.db.knowledgeNoteProjection.findMany({
+          where: {
+            deletedAt: null,
+            knowledgeDocumentId: { not: null },
+            binding: { identityId, disconnectedAt: null },
+          },
+          select: { knowledgeDocumentId: true, binding: { select: { knowledgeSpaceId: true } } },
+        }),
+        this.loadRows(identityId, limit, true),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const manifest = entries.flatMap(({ knowledgeDocumentId, binding }) =>
       knowledgeDocumentId
         ? [{ knowledgeDocumentId, knowledgeSpaceId: binding.knowledgeSpaceId }]
         : [],
     );
+    return {
+      repositoryId: null,
+      manifest,
+      resources: rows.map((row) => this.toKnowledgeNote(identityId, row)),
+    };
   }
 
   async listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]> {
@@ -129,7 +146,14 @@ export class RepositoryKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     limit: number,
     stableOnly = true,
   ): Promise<KnowledgeSourceNote[]> {
-    const rows = await this.db.knowledgeNoteProjection.findMany({
+    const rows = await this.loadRows(identityId, limit, stableOnly);
+    return rows
+      .filter((row) => !stableOnly || row.knowledgeDocumentId !== null)
+      .map((row) => this.toKnowledgeNote(identityId, row));
+  }
+
+  private loadRows(identityId: string, limit: number, stableOnly: boolean) {
+    return this.db.knowledgeNoteProjection.findMany({
       where: {
         deletedAt: null,
         ...(stableOnly ? { knowledgeDocumentId: { not: null } } : {}),
@@ -139,9 +163,6 @@ export class RepositoryKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       orderBy: { updatedAt: 'desc' },
       take: limit,
     });
-    return rows
-      .filter((row) => !stableOnly || row.knowledgeDocumentId !== null)
-      .map((row) => this.toKnowledgeNote(identityId, row));
   }
 
   private toKnowledgeNote(

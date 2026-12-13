@@ -8,8 +8,17 @@ export interface IKnowledgeSourcePort {
     query: string,
     limit: number,
   ): Promise<KnowledgeSourceNote[]>;
-  /** Complete membership, independent of the content batch limit. Reject incomplete scans. */
-  listIndexableDocumentRefs(identityId: string): Promise<KnowledgeDocumentIndexRef[]>;
+  /** Bounded content and complete membership must describe the same snapshot. */
+  readIndexSnapshot(
+    identityId: string,
+    limit: number,
+  ): Promise<{
+    repositoryId: string | null;
+    manifest: KnowledgeDocumentIndexRef[];
+    resources: KnowledgeSourceNote[];
+  }>;
+  /** Fence derived writes with the source owner, never holding its lock over ingestion. */
+  withIndexWrite(repositoryId: string | null, write: () => Promise<void>): Promise<void>;
   listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]>;
   getNoteBySource(
     identityId: string,

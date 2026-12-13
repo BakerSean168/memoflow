@@ -1804,6 +1804,27 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   private runMutation<T>(operation: () => Promise<T>): Promise<T> {
     this.catalogFlight = null;
+    return this.runExclusive(operation);
+  }
+
+  /** Commit derived state in the binding owner's queue. The callback must only write
+   * the external index; reading the Vault here would wait on this same queue. */
+  async commitBoundIndexWrite(bindingId: string | null, write: () => Promise<void>): Promise<void> {
+    return this.runExclusive(async () => {
+      const stored = await this.loadBinding();
+      const active = stored?.binding.detachedAt === null ? stored.binding : null;
+      if (
+        (active?.id ?? null) !== bindingId ||
+        (active && (await this.observeHealth(active)).state !== 'Available')
+      ) {
+        throw new LocalVaultRuntimeError('CONFLICT', 'Vault binding changed or is unavailable');
+      }
+      this.assertGeneration(this.generation);
+      await write();
+    });
+  }
+
+  private runExclusive<T>(operation: () => Promise<T>): Promise<T> {
     const task = this.mutationTail.then(() => {
       this.assertGeneration(this.generation);
       return operation();

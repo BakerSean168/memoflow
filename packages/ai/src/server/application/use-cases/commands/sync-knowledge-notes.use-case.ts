@@ -3,6 +3,7 @@ import type {
   IAIExecutionRecordPort,
   IKnowledgeIndexRepository,
   IKnowledgeIngestionPort,
+  IKnowledgeSourcePort,
   KnowledgeSourceNote,
   KnowledgeIndexedNote,
 } from '../../ports';
@@ -21,6 +22,7 @@ const logger = createLogger('SyncKnowledgeNotesUseCase');
  */
 export class SyncKnowledgeNotesUseCase {
   constructor(
+    private readonly knowledgeSourcePort: Pick<IKnowledgeSourcePort, 'withIndexWrite'>,
     private readonly knowledgeIndexRepository: IKnowledgeIndexRepository,
     private readonly knowledgeIngestionPort: IKnowledgeIngestionPort,
     private readonly executionRecordPort?: IAIExecutionRecordPort,
@@ -88,7 +90,9 @@ export class SyncKnowledgeNotesUseCase {
           mimeType: resource.mimeType,
           metadata: { ...cached.metadata, ...(resource.metadata ?? {}) },
         } satisfies KnowledgeIndexedNote;
-        await this.knowledgeIndexRepository.upsert(refreshed);
+        await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
+          this.knowledgeIndexRepository.upsert(refreshed),
+        );
         indexedNotes.push(refreshed);
         results.push({
           knowledgeDocumentId: resource.knowledgeDocumentId,
@@ -99,18 +103,11 @@ export class SyncKnowledgeNotesUseCase {
         continue;
       }
 
+      let indexed: KnowledgeIndexedNote;
       try {
-        const indexed = await this.knowledgeIngestionPort.indexNote({
+        indexed = await this.knowledgeIngestionPort.indexNote({
           note: resource,
         });
-        await this.knowledgeIndexRepository.upsert(indexed);
-        indexedNotes.push(indexed);
-        results.push({
-          knowledgeDocumentId: resource.knowledgeDocumentId,
-          sourcePath: resource.sourcePath,
-          status: 'indexed',
-        });
-        indexedCount += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to index knowledge note';
         failedCount += 1;
@@ -127,23 +124,39 @@ export class SyncKnowledgeNotesUseCase {
           sourcePath: resource.sourcePath,
         });
 
-        await this.knowledgeIndexRepository.markFailed({
-          identityId: cx.identityId,
-          repositoryId: resource.repositoryId,
-          knowledgeSpaceId: resource.knowledgeSpaceId,
-          knowledgeDocumentId: resource.knowledgeDocumentId,
-          sourcePath: resource.sourcePath,
-          sourceContentHash,
-          sourceVersion: resource.sourceVersion,
-          title: resource.title,
-          mimeType: resource.mimeType,
-          metadata: resource.metadata ?? {},
-          error: message,
-        });
+        await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
+          this.knowledgeIndexRepository.markFailed({
+            identityId: cx.identityId,
+            repositoryId: resource.repositoryId,
+            knowledgeSpaceId: resource.knowledgeSpaceId,
+            knowledgeDocumentId: resource.knowledgeDocumentId,
+            sourcePath: resource.sourcePath,
+            sourceContentHash,
+            sourceVersion: resource.sourceVersion,
+            title: resource.title,
+            mimeType: resource.mimeType,
+            metadata: resource.metadata ?? {},
+            error: message,
+          }),
+        );
+        continue;
       }
+      await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
+        this.knowledgeIndexRepository.upsert(indexed),
+      );
+      indexedNotes.push(indexed);
+      results.push({
+        knowledgeDocumentId: resource.knowledgeDocumentId,
+        sourcePath: resource.sourcePath,
+        status: 'indexed',
+      });
+      indexedCount += 1;
     }
 
-    await this.knowledgeIndexRepository.markRequested(cx.identityId, documentRefs, requestedAt);
+    // A Desktop batch belongs to one binding; server batches are owner-scoped.
+    await this.knowledgeSourcePort.withIndexWrite(stableResources[0]!.repositoryId, () =>
+      this.knowledgeIndexRepository.markRequested(cx.identityId, documentRefs, requestedAt),
+    );
 
     await recordExecution(this.executionRecordPort, {
       identityId: cx.identityId,

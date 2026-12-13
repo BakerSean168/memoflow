@@ -371,9 +371,11 @@ describe('Desktop composeAI BYOA-only ownership', () => {
         composeAI({
           ...dependencies,
           knowledgeSourcePort: {
+            withIndexWrite: (_id: string, write: () => Promise<void>) => write(),
             listRelevantNotes: async () => [
               {
                 identityId: 'owner',
+                repositoryId: 'fixture-binding',
                 knowledgeSpaceId: 'KnowledgeSpaceId_00000000-0000-4000-8000-000000000001',
                 knowledgeDocumentId: 'kdoc_00000000-0000-4000-8000-000000000002',
                 sourceContentHash: '',

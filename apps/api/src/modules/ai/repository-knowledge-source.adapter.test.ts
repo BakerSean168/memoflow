@@ -19,13 +19,20 @@ function projectionRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('RepositoryKnowledgeSourceAdapter', () => {
-  it('lists the complete owner-scoped identity manifest without retrieving Markdown', async () => {
+  it('reads complete membership and bounded Markdown in a single owner-scoped snapshot', async () => {
     const row = projectionRow();
     const findMany = vi.fn().mockResolvedValue([row]);
+    const $transaction = vi.fn(async (reads: Promise<unknown>[]) => Promise.all(reads));
     const source = new RepositoryKnowledgeSourceAdapter({
       knowledgeNoteProjection: { findMany },
+      $transaction,
     } as never);
-    expect(await source.listIndexableDocumentRefs('owner')).toEqual([
+    const snapshot = await source.readIndexSnapshot('owner', 1);
+    expect($transaction).toHaveBeenCalledWith(expect.any(Array), {
+      isolationLevel: 'RepeatableRead',
+    });
+    expect(snapshot.resources).toMatchObject([{ repositoryId: row.bindingId }]);
+    expect(snapshot.manifest).toEqual([
       {
         knowledgeSpaceId: row.binding.knowledgeSpaceId,
         knowledgeDocumentId: row.knowledgeDocumentId,

@@ -567,6 +567,7 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
 
   const syncKnowledgeNotes = hasKnowledgeIndexStack
     ? new SyncKnowledgeNotesUseCase(
+        dependencies.knowledgeSourcePort!,
         dependencies.knowledgeIndexRepository!,
         knowledgeIngestionPort,
         dependencies.executionRecordPort,

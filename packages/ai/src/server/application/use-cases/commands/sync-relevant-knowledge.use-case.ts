@@ -27,6 +27,7 @@ export class SyncRelevantKnowledgeUseCase {
     executionRecordPort?: IAIExecutionRecordPort,
   ) {
     this.syncNotes = new SyncKnowledgeNotesUseCase(
+      knowledgeSourcePort,
       knowledgeIndexRepository,
       knowledgeIngestionPort,
       executionRecordPort,
@@ -57,11 +58,13 @@ export class SyncRelevantKnowledgeUseCase {
     );
     for (const [index, note] of hydrated.entries()) {
       if (note !== null) continue;
-      const { knowledgeDocumentId, knowledgeSpaceId } = indexedCandidates[index]!;
-      await this.knowledgeIndexRepository.removeByDocumentRef(cx.identityId, {
-        knowledgeDocumentId,
-        knowledgeSpaceId,
-      });
+      const { repositoryId, knowledgeDocumentId, knowledgeSpaceId } = indexedCandidates[index]!;
+      await this.knowledgeSourcePort.withIndexWrite(repositoryId, () =>
+        this.knowledgeIndexRepository.removeByDocumentRef(cx.identityId, {
+          knowledgeDocumentId,
+          knowledgeSpaceId,
+        }),
+      );
     }
     const hydratedIndexedNotes = mergeUniqueNotes(
       hydrated.filter((note): note is KnowledgeSourceNote => note !== null),

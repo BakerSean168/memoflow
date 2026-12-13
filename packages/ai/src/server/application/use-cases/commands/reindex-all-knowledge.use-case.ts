@@ -25,6 +25,7 @@ export class ReindexAllKnowledgeUseCase {
     executionRecordPort?: IAIExecutionRecordPort,
   ) {
     this.syncNotes = new SyncKnowledgeNotesUseCase(
+      knowledgeSourcePort,
       knowledgeIndexRepository,
       knowledgeIngestionPort,
       executionRecordPort,
@@ -39,16 +40,20 @@ export class ReindexAllKnowledgeUseCase {
     // Compare all identities, not just the bounded content window. Reading the index
     // first avoids treating a row added during this rebuild as a stale entry.
     const prior = await this.knowledgeIndexRepository.listDocumentRefs(cx.identityId);
-    const [resources, manifest] = await Promise.all([
-      this.knowledgeSourcePort.listIndexableNotes(cx.identityId, limit),
-      this.knowledgeSourcePort.listIndexableDocumentRefs(cx.identityId),
-    ]);
+    const { resources, manifest, repositoryId } = await this.knowledgeSourcePort.readIndexSnapshot(
+      cx.identityId,
+      limit,
+    );
     const key = (ref: KnowledgeDocumentIndexRef) =>
       JSON.stringify([ref.knowledgeSpaceId, ref.knowledgeDocumentId]);
     const live = new Set(manifest.map(key));
-    for (const ref of prior) {
-      if (!live.has(key(ref)))
-        await this.knowledgeIndexRepository.removeByDocumentRef(cx.identityId, ref);
+    const removed = prior.filter((ref) => !live.has(key(ref)));
+    if (removed.length) {
+      await this.knowledgeSourcePort.withIndexWrite(repositoryId, async () => {
+        for (const ref of removed) {
+          await this.knowledgeIndexRepository.removeByDocumentRef(cx.identityId, ref);
+        }
+      });
     }
     return this.syncNotes.execute(resources, cx, {
       ...options,

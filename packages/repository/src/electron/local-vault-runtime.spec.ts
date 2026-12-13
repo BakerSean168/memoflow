@@ -78,6 +78,46 @@ describe('LocalVaultRuntime', () => {
     expect(release.mock.calls).toEqual([[first.binding.id], [second.binding.id]]);
   });
 
+  it('serializes derived writes with cleanup, rejects late writes and keeps replacement state intact', async () => {
+    const first = await selectVault();
+    const entered = deferred();
+    const resume = deferred();
+    const rows = new Set<string>();
+    release.mockImplementationOnce(async (id) => {
+      rows.delete(id);
+    });
+    const write = runtime.commitBoundIndexWrite(first.binding.id, async () => {
+      entered.resolve();
+      await resume.promise;
+      rows.add(first.binding.id);
+    });
+    await entered.promise;
+    const detach = runtime.detachVault();
+    expect(release).not.toHaveBeenCalled();
+    resume.resolve();
+    await Promise.all([write, detach]);
+    expect(rows.size).toBe(0);
+    const late = vi.fn(async () => {
+      rows.add(first.binding.id);
+    });
+    await expect(runtime.commitBoundIndexWrite(first.binding.id, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    const replacement = await selectVault();
+    expect(replacement.binding.knowledgeSpaceId).toBe(first.binding.knowledgeSpaceId);
+    await runtime.commitBoundIndexWrite(replacement.binding.id, async () => {
+      rows.add(replacement.binding.id);
+    });
+    await expect(runtime.commitBoundIndexWrite(first.binding.id, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await expect(runtime.commitBoundIndexWrite(null, late)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(late).not.toHaveBeenCalled();
+    expect([...rows]).toEqual([replacement.binding.id]);
+  });
+
   async function bindingId() {
     return (await runtime.getBinding())!.binding.id;
   }
@@ -118,6 +158,11 @@ describe('LocalVaultRuntime', () => {
 
     const loaded = await runtime.getBinding();
 
+    const commit = vi.fn(async () => {});
+    await expect(runtime.commitBoundIndexWrite(loaded!.binding.id, commit)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(commit).not.toHaveBeenCalled();
     expect(loaded?.health).toMatchObject({
       state: 'Missing',
       detail: 'Selected Vault root is missing',
