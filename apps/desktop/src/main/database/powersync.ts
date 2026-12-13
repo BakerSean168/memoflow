@@ -69,11 +69,6 @@ import {
   type ProfileImportCheckpointObservation,
   type ProfileImportCheckpointScope,
 } from './profile-import-checkpoint';
-import {
-  readLegacyLocalAccounts,
-  restoreLegacyLocalAccounts,
-  type LegacyLocalAccountRow,
-} from './legacy-local-account-migration';
 
 const syncLogger = createLogger('DesktopPowerSync');
 
@@ -90,8 +85,6 @@ interface ProfileDatabaseInstance {
   path: string;
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
-  /** Legacy synced Account rows captured before the local-only schema migration. */
-  legacyLocalAccounts: LegacyLocalAccountRow[] | null;
   syncConnected: boolean;
   importConnector?: DesktopPowerSyncConnector;
   importCheckpoint?: ReturnType<typeof createProfileImportCheckpointTracker>;
@@ -395,7 +388,10 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            transactions: batch.transactions.map((entry) => ({ ops: entry.ops })),
+            transactions: batch.transactions.map(({ transactionId, ops }) => ({
+              transactionId,
+              ops,
+            })),
           }),
         });
 
@@ -469,15 +465,29 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           });
         }
 
+        // complete() also drops all preceding transactions. A lost response
+        // followed by new edits may yield a receipt for the old prefix only.
+        // Validate order and identity before advancing even a single SDK row.
+        const receipt = (await response.json()) as {
+          ok?: boolean;
+          data?: { transactionIds?: unknown };
+        };
+        const accepted = receipt?.data?.transactionIds;
+        if (
+          receipt?.ok !== true ||
+          !Array.isArray(accepted) ||
+          !accepted.length ||
+          accepted.some((id, index) => id !== batch.transactions[index]?.transactionId)
+        )
+          throw new Error('[PowerSync] Invalid CRUD transaction receipt; queued edits retained');
+
+        const prefix = batch.transactions.slice(0, accepted.length);
         syncLogger.info('CRUD batch uploaded successfully', {
-          opCount: ops.length,
-          txCount: batch.transactions.length,
+          opCount: prefix.reduce((n, tx) => n + tx.ops.length, 0),
+          txCount: prefix.length,
           includesGoals,
         });
-
-        // One acknowledgement for the whole batch: complete() also clears every
-        // earlier transaction emitted with it, and a 409 never reaches here.
-        await batch.last.complete();
+        await prefix[prefix.length - 1]!.transaction.complete();
         recordUploadSuccess();
         refreshSyncHealthInBackground();
       } catch (error) {
@@ -517,9 +527,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
     );
   }
   if (!instance) {
-    // Capture synced Account rows before PowerSync opens and migrates the table
-    // to local-only (that migration does not copy rows across).
-    const legacyLocalAccounts = readLegacyLocalAccounts(resolvedDbPath);
     const db = createPowerSyncDatabase(ensureDbDirectory(resolvedDbPath));
     resetUploadTelemetry();
     instance = {
@@ -527,7 +534,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       path: resolvedDbPath,
       phase: 'opening',
       ready: Promise.resolve().then(() => db.waitForReady()),
-      legacyLocalAccounts,
       syncConnected: false,
       syncTail: Promise.resolve(),
       syncGeneration: 0,
@@ -545,10 +551,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       (instance.phase !== 'opening' && instance.phase !== 'open')
     ) {
       throw new Error('PowerSync database opening was cancelled by Profile shutdown');
-    }
-    if (instance.legacyLocalAccounts) {
-      await restoreLegacyLocalAccounts(instance.db, instance.legacyLocalAccounts);
-      instance.legacyLocalAccounts = null;
     }
     if (instance.phase === 'opening') {
       startChangeBroadcast(instance.db);

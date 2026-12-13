@@ -274,8 +274,22 @@ export type TemporaryOverrideSource = 'user' | 'ai' | 'runtime';
  * Temporary state is separate from long-lived trigger configuration.
  * Snooze/suppress therefore never rewrite WallClock.localTime or interval.
  */
+/**
+ * A snooze bound to one explicit occurrence. The bound occurrence is delayed
+ * to `snoozeUntil` and re-presented then — even when it has not been
+ * materialized yet (snoozed before its due time) — while every other
+ * occurrence of the routine keeps its own schedule. An unbound snooze is a
+ * routine-wide pause and re-presents nothing.
+ */
+export interface RoutineSnoozeOccurrenceBinding {
+  occurrenceKey: string;
+  /** Original scheduled due instant of the bound occurrence. */
+  dueAt: Instant;
+}
+
 export interface RoutineTemporaryOverride {
   snoozeUntil: Instant | null;
+  snoozeOccurrence: RoutineSnoozeOccurrenceBinding | null;
   suppressUntil: Instant | null;
   overrideIntervalMs: number | null;
   expiresAt: Instant;
@@ -285,6 +299,10 @@ export interface RoutineTemporaryOverride {
 
 export function createTemporaryOverride(input: {
   snoozeUntil?: Instant | number | null;
+  snoozeOccurrence?: {
+    occurrenceKey: string;
+    dueAt: Instant | number;
+  } | null;
   suppressUntil?: Instant | number | null;
   overrideIntervalMs?: number | null;
   expiresAt: Instant | number;
@@ -309,8 +327,23 @@ export function createTemporaryOverride(input: {
   if (snoozeUntil == null && suppressUntil == null && input.overrideIntervalMs == null) {
     throw new TypeError('TemporaryOverride must define at least one temporary effect');
   }
+  let snoozeOccurrence: RoutineSnoozeOccurrenceBinding | null = null;
+  if (input.snoozeOccurrence != null) {
+    if (snoozeUntil == null) {
+      throw new TypeError('snoozeOccurrence requires snoozeUntil');
+    }
+    const occurrenceKey = input.snoozeOccurrence.occurrenceKey.trim();
+    if (!occurrenceKey) throw new TypeError('snoozeOccurrence.occurrenceKey must not be empty');
+    const dueAt = normalizeInstant(input.snoozeOccurrence.dueAt, 'snoozeOccurrence.dueAt');
+    if (dueAt == null) throw new TypeError('snoozeOccurrence.dueAt is required');
+    if (Number(dueAt) >= Number(snoozeUntil)) {
+      throw new TypeError('snoozeOccurrence.dueAt must precede snoozeUntil');
+    }
+    snoozeOccurrence = { occurrenceKey, dueAt };
+  }
   return {
     snoozeUntil,
+    snoozeOccurrence,
     suppressUntil,
     overrideIntervalMs: input.overrideIntervalMs ?? null,
     expiresAt,
@@ -324,6 +357,10 @@ export function createSnoozeOverride(input: {
   durationMs: number;
   reason: string;
   source?: TemporaryOverrideSource;
+  snoozeOccurrence?: {
+    occurrenceKey: string;
+    dueAt: Instant | number;
+  } | null;
 }): RoutineTemporaryOverride {
   assertPositiveFinite(input.durationMs, 'durationMs');
   const now = normalizeInstant(input.now, 'now');
@@ -331,6 +368,7 @@ export function createSnoozeOverride(input: {
   const snoozeUntil = asInstant(Number(now) + input.durationMs);
   return createTemporaryOverride({
     snoozeUntil,
+    snoozeOccurrence: input.snoozeOccurrence ?? null,
     expiresAt: snoozeUntil,
     reason: input.reason,
     source: input.source ?? 'user',

@@ -92,6 +92,37 @@ describe('AIProviderConfigMemoryRepository ownership', () => {
     expect(providers.find(({ id }) => id === 'provider-2')?.isDefault).toBe(true);
   });
 
+  it('invalidates a stale rename only for the displaced default', async () => {
+    const repo = new AIProviderConfigMemoryRepository();
+    const previous = provider();
+    repo.seed([
+      previous,
+      provider({ id: 'provider-2' as AIProviderConfigServerDTO['id'], isDefault: false }),
+      provider({ id: 'provider-3' as AIProviderConfigServerDTO['id'], isDefault: false }),
+    ]);
+
+    await repo.setDefaultForIdentity('identity-1', 'provider-2');
+    expect(previous).toMatchObject({ isDefault: true, version: 1 });
+    await expect(
+      repo.updateEditableFields({
+        identityId: 'identity-1',
+        id: 'provider-1',
+        expectedVersion: previous.version,
+        fields: { name: 'Late rename', isActive: true },
+        updatedAt: Date.now(),
+      }),
+    ).resolves.toBe('CONFLICT');
+    expect(await repo.findByIdForIdentity('identity-1', 'provider-1')).toMatchObject({
+      version: 2,
+      isDefault: false,
+    });
+    expect(await repo.findByIdForIdentity('identity-1', 'provider-3')).toMatchObject({
+      version: 1,
+      isDefault: false,
+    });
+    expect(await repo.findDefaultByIdentityId('identity-1')).toMatchObject({ id: 'provider-2' });
+  });
+
   it('does not silently promote another provider when the default is deleted', async () => {
     const repo = new AIProviderConfigMemoryRepository();
     repo.seed([

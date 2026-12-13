@@ -26,6 +26,11 @@ export function useTaskToday() {
     detailsLoading.value = false;
     detailsError.value = false;
   });
+  onScopeDispose(
+    runtime.dispatcher.subscribe(({ target, identityScope }) => {
+      if (target === 'task-occurrence' && identityScope === resolveIdentityScope()) void load();
+    }),
+  );
   onScopeDispose(() => {
     ++requestGeneration;
   });

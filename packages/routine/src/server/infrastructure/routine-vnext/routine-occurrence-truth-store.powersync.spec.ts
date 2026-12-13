@@ -337,25 +337,34 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       });
       expect(replay.replayed).toBe(true);
       expect(replay.interaction.id).toBe(completed.interaction.id);
-      for (const changed of [
-        { actedAt: asInstant(Number(dueAt) + 16_000) },
-        { responseLatencyMs: 16_000 },
-        { metadata: { surface: 'Changed' } },
-      ]) {
-        await expect(
-          store.applyInteraction({
-            idempotencyKey: `${first.occurrenceKey}:v1:complete`,
-            identityId: 'identity-1',
-            routineId: 'routine-1',
-            occurrenceKey: first.occurrenceKey,
-            action: 'Completed',
-            actedAt: asInstant(Number(dueAt) + 15_000),
-            responseLatencyMs: 15_000,
-            metadata: { surface: 'InterventionWindow' },
-            ...changed,
-          }),
-        ).rejects.toThrow('was reused for a different command');
-      }
+      // Retry after a post-commit failure recomputes actedAt/latency/metadata;
+      // replay identity is the stable business input, and the original fact
+      // (with its first stamps) is returned instead of a permanent conflict.
+      const retried = await store.applyInteraction({
+        idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: first.occurrenceKey,
+        action: 'Completed',
+        actedAt: asInstant(Number(dueAt) + 90_000),
+        responseLatencyMs: 90_000,
+        metadata: { surface: 'Notification', actionKey: 'complete' },
+      });
+      expect(retried.replayed).toBe(true);
+      expect(retried.interaction.id).toBe(completed.interaction.id);
+      expect(Number(retried.interaction.actedAt)).toBe(Number(dueAt) + 15_000);
+      expect(retried.interaction.responseLatencyMs).toBe(15_000);
+      // A genuinely different command under the same key still conflicts.
+      await expect(
+        store.applyInteraction({
+          idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+          identityId: 'identity-1',
+          routineId: 'routine-1',
+          occurrenceKey: first.occurrenceKey,
+          action: 'Skipped',
+          actedAt: asInstant(Number(dueAt) + 15_000),
+        }),
+      ).rejects.toThrow('was reused for a different command');
 
       expect(
         await store.listInteractions({

@@ -18,8 +18,8 @@ export type {
   CloudAuthWebClientPort,
 } from '@memoflow/cloud-auth-contracts';
 import { fail, ok, type Result } from '@memoflow/transport-contracts/result';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import { CloudAuthChannels } from '@memoflow/desktop-contracts';
-import type { IResultHttpClient } from '@memoflow/http-client';
 import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { mapBetterAuthFailure } from './adapters/better-auth-error-mapper.js';
 
@@ -46,19 +46,34 @@ function normalizeBaseUrl(value: string): string {
   return value.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '');
 }
 
+export interface CloudAuthHttpClientOptions {
+  readonly baseUrl?: string;
+  /** The identity the page believes it is acting as. */
+  readonly expectedIdentityProvider?: () => string | null | undefined;
+  /** Called when a guarded auth call is rejected because the tab is stale. */
+  readonly onUnauthorized?: () => void;
+}
+
 function account(user: BetterAuthUser) {
   return { id: user.id, email: user.email, name: user.name, emailVerified: user.emailVerified };
 }
 
 class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurityPort {
-  constructor(private readonly baseUrl: string) {}
+  constructor(
+    private readonly baseUrl: string,
+    private readonly options: CloudAuthHttpClientOptions,
+  ) {}
 
   private async request<T>(path: string, body?: unknown): Promise<Result<T>> {
     try {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers['content-type'] = 'application/json';
+      const expectedIdentity = this.options.expectedIdentityProvider?.();
+      if (expectedIdentity) headers[EXPECTED_IDENTITY_HEADER] = expectedIdentity;
       const response = await fetch(`${this.baseUrl}/api/auth${path}`, {
         method: body === undefined ? 'GET' : 'POST',
         credentials: 'include',
-        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+        headers: Object.keys(headers).length > 0 ? headers : undefined,
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const payload = (await response.json().catch(() => null)) as
@@ -71,6 +86,9 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
           }
         | null;
       if (!response.ok) {
+        if (this.requiresActingIdentity(path) && [401, 409].includes(response.status)) {
+          this.options.onUnauthorized?.();
+        }
         return fail(mapBetterAuthFailure(payload, response.status));
       }
       return ok(payload as T);
@@ -196,6 +214,10 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
   private webCallbackUrl(path: string): string {
     return typeof window === 'undefined' ? path : new URL(path, window.location.origin).toString();
   }
+
+  private requiresActingIdentity(path: string): boolean {
+    return path === '/sign-out' || path.startsWith('/account-security/');
+  }
 }
 
 class CloudAuthIpcClient implements CloudAuthDesktopClientPort, CloudAccountSecurityPort {
@@ -286,12 +308,11 @@ class CloudAuthIpcClient implements CloudAuthDesktopClientPort, CloudAccountSecu
 }
 
 export function createCloudAuthHttpClient(
-  _httpClient?: IResultHttpClient,
-  options?: { baseUrl?: string },
+  options: CloudAuthHttpClientOptions = {},
 ): CloudAuthWebClientPort & CloudAccountSecurityPort {
   const configured =
-    options?.baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : '');
-  return new CloudAuthHttpClient(normalizeBaseUrl(configured));
+    options.baseUrl ?? (typeof window !== 'undefined' ? window.location.origin : '');
+  return new CloudAuthHttpClient(normalizeBaseUrl(configured), options);
 }
 
 export function createCloudAuthIpcClient(

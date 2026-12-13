@@ -304,6 +304,72 @@ describe('account security', () => {
     return { ...fixture, headers, securedPost: post };
   }
 
+  async function signedInWithCookie(email = 'old@example.com') {
+    const fixture = createAuthFlowFixture();
+    await fixture.post('/sign-up/email', { email, password: PASSWORD, name: 'Person' });
+    const link = fixture.sentEmails[0]!.url!;
+    expect((await fixture.auth.handler(new Request(link))).status).toBe(302);
+    const signIn = await fixture.post('/sign-in/email', { email, password: PASSWORD });
+    expect(signIn.status).toBe(200);
+    const signedInUser = (await signIn.json()) as { user: { id: string } };
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((value) => value.split(';')[0])
+      .join('; ');
+    expect(cookie).toContain('session_token=');
+    const request = (
+      path: string,
+      init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) =>
+      fixture.request(path, {
+        method: init.method ?? 'GET',
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        headers: {
+          cookie,
+          'content-type': 'application/json',
+          ...(init.headers ?? {}),
+        },
+      });
+    return { ...fixture, cookie, identityId: signedInUser.user.id, request };
+  }
+
+  it('rejects browser account security without the acting identity and accepts a matching one', async () => {
+    const fixture = await signedInWithCookie();
+
+    const missing = await fixture.request('/account-security/sessions');
+    expect(missing.status).toBe(409);
+
+    const mismatched = await fixture.request('/account-security/sessions', {
+      headers: { 'x-memoflow-expected-identity': 'other-account' },
+    });
+    expect(mismatched.status).toBe(409);
+
+    const accepted = await fixture.request('/account-security/sessions', {
+      headers: { 'x-memoflow-expected-identity': fixture.identityId },
+    });
+    expect(accepted.status).toBe(200);
+  });
+
+  it('keeps a stale tab from signing out the switched browser session', async () => {
+    const fixture = await signedInWithCookie();
+
+    const blocked = await fixture.request('/sign-out', {
+      method: 'POST',
+      body: {},
+      headers: { 'x-memoflow-expected-identity': 'stale-account' },
+    });
+    expect(blocked.status).toBe(409);
+    expect(fixture.memory.cloudAuthSession).toHaveLength(1);
+
+    const signedOut = await fixture.request('/sign-out', {
+      method: 'POST',
+      body: {},
+      headers: { 'x-memoflow-expected-identity': fixture.identityId },
+    });
+    expect(signedOut.status).toBe(200);
+    expect(fixture.memory.cloudAuthSession).toHaveLength(0);
+  });
+
   const NEXT_PASSWORD = 'Next-password-456';
   type Challenge = { challengeId: string; retryAfterSeconds: number; expiresInSeconds: number };
   type Proof = { verificationToken: string };

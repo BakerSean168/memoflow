@@ -16,6 +16,7 @@ import type { RequestHandler } from 'express';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { CloudAuthEmailDelivery } from './email-delivery.js';
 import { verifyCloudPassword } from './password-compatibility.js';
+import { hasBrowserSessionCookie, readExpectedIdentityHeader } from './expected-identity.js';
 
 const DESKTOP_DEVICE_CLIENT_ID = 'memoflow-desktop';
 
@@ -90,6 +91,7 @@ export function createCloudAuth(
   dependencies: CloudAuthDependencies = {},
 ): CloudAuth {
   const oauthStore = createOAuthStore(options.database);
+  const authBasePath = new URL(options.baseUrl).pathname.replace(/\/+$/, '');
   async function isClosureBlocked(identityId: string): Promise<boolean> {
     if (options.closureChecker && (await options.closureChecker(identityId))) {
       return true;
@@ -288,6 +290,38 @@ export function createCloudAuth(
     };
   };
 
+  const requiresBrowserExpectedIdentity = (pathname: string): boolean =>
+    pathname === `${authBasePath}/sign-out` ||
+    pathname.startsWith(`${authBasePath}/account-security/`);
+
+  /**
+   * A browser tab that stayed on the previous account must never drive the
+   * cookie session now owned by another account. Bearer clients (desktop) have
+   * no cookie session and keep their existing single-identity lane.
+   */
+  const checkBrowserExpectedIdentity = async (request: Request): Promise<Response | null> => {
+    if (!hasBrowserSessionCookie(request.headers.get('cookie'))) return null;
+    if (!requiresBrowserExpectedIdentity(new URL(request.url).pathname)) return null;
+    const session = await auth.api
+      .getSession({
+        headers: request.headers,
+        query: { disableCookieCache: true },
+      })
+      .catch(() => null);
+    if (!session) return null;
+    if (readExpectedIdentityHeader(request.headers) === session.user.id) return null;
+    return new Response(
+      JSON.stringify({
+        code: 'CONFLICT',
+        message: '账号已在其他页面切换，请刷新后重试',
+      }),
+      {
+        status: 409,
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      },
+    );
+  };
+
   const checkRequestAccess = async (headers: Headers, body?: unknown): Promise<Response | null> => {
     // 1. Check existing session in request headers (e.g. get-session, refresh, or session-authenticated calls)
     const resolved = await auth.api.getSession({ headers }).catch(() => null);
@@ -354,6 +388,10 @@ export function createCloudAuth(
     const accessResponse = await checkRequestAccess(request.headers, body);
     if (accessResponse) {
       return accessResponse;
+    }
+    const identityResponse = await checkBrowserExpectedIdentity(request);
+    if (identityResponse) {
+      return identityResponse;
     }
     if (externalAgents) {
       await auth.$context;

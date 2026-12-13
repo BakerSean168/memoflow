@@ -48,7 +48,7 @@ export class AIProviderConfigMemoryRepository implements IAIProviderConfigReposi
       ...current,
       name: input.fields.name,
       isActive: input.fields.isActive,
-      isDefault: input.fields.isDefault,
+      isDefault: input.fields.isDefault ?? current.isDefault,
       version: current.version + 1,
       updatedAt: input.updatedAt,
     });
@@ -97,8 +97,18 @@ export class AIProviderConfigMemoryRepository implements IAIProviderConfigReposi
 
   private clearIdentityDefault(identityId: string, exceptId?: string): void {
     this.configs.forEach((c) => {
-      if (String(c.identityId) === identityId && String(c.id) !== exceptId) {
-        c.isDefault = false;
+      if (
+        String(c.identityId) === identityId &&
+        String(c.id) !== exceptId &&
+        c.isDefault &&
+        c.deletedAt == null
+      ) {
+        this.configs.set(c.id, {
+          ...c,
+          isDefault: false,
+          version: c.version + 1,
+          updatedAt: Date.now(),
+        });
       }
     });
   }

@@ -65,9 +65,11 @@ function fixture() {
   }));
   const writes = { goalCreate, keyResultCreate, taskCreate } as unknown as GatewayWritePort;
   const calls: string[] = [];
+  const scopes: string[] = [];
   let denied: string | undefined;
-  const call: ReadToolCall = async (name, _scope, work) => {
+  const call: ReadToolCall = async (name, scope, work) => {
     calls.push(name);
+    scopes.push(scope);
     if (name === denied)
       return { isError: true, content: [{ type: 'text', text: 'PERMISSION_DENIED: denied' }] };
     try {
@@ -104,6 +106,7 @@ function fixture() {
     keyResultCreate,
     taskCreate,
     calls,
+    scopes,
     deny: (tool: string) => {
       denied = tool;
     },
@@ -411,6 +414,8 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
   const result = await applyGoalPlan(request, f.options);
   expect(result.status).toBe('success');
   expect(order).toEqual(['identity', 'edge']);
+  expect(f.calls.slice(-2)).toEqual(['knowledge_note_bind', 'relation_create']);
+  expect(f.scopes.slice(-2)).toEqual(['knowledge:write', 'relations:write']);
   expect(create).toHaveBeenCalledTimes(1);
   expect(create.mock.calls[0][0]).toMatchObject({
     subject: { type: fromRef === 'goal' ? 'goal' : 'task', id: result.referenceMap[fromRef] },
@@ -424,7 +429,7 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
   expect(failed.status).toBe('partial');
   expect(failed.receipts).toHaveLength(3);
   expect(failed.failures).toEqual([
-    expect.objectContaining({ ref: 'relation:0', code: 'CONFLICT' }),
+    expect.objectContaining({ ref: 'relation:0', tool: 'knowledge_note_bind', code: 'CONFLICT' }),
   ]);
   expect(create).not.toHaveBeenCalled();
 });

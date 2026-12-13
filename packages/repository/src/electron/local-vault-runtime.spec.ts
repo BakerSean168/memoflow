@@ -1387,4 +1387,183 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
       }),
     ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'CONFLICT' });
   });
+
+  it('prepends a complete block instead of extending a leading horizontal rule', async () => {
+    const raw = '---\n\n# Rule\n\nBody after the rule.\n';
+    await writeNote('notes/Rule.md', raw);
+
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId: (await runtime.getBinding())!.binding.id,
+      relativePath: 'notes/Rule.md',
+      expectedContentHash: sha256(raw),
+    });
+
+    const after = await fs.promises.readFile(path.join(vault, 'notes/Rule.md'), 'utf8');
+    expect(after).toBe(`---\nmemoflow_id: ${identity.documentId}\n---\n\n${raw}`);
+    const parsed = matter(after);
+    expect(parsed.data['memoflow_id']).toBe(identity.documentId);
+    expect(parsed.content).toContain('# Rule');
+    expect(parsed.content).toContain('Body after the rule.');
+    expect(await runtime.readNote({ relativePath: 'notes/Rule.md' })).toMatchObject({
+      knowledgeDocumentId: identity.documentId,
+      title: 'Rule',
+    });
+  });
+
+  it('prepends instead of extending a closed block that is not a YAML mapping', async () => {
+    const raw = '---\n\nSome text\n\n---\n\nBody after the rule.\n';
+    await writeNote('notes/Scalar.md', raw);
+
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId: (await runtime.getBinding())!.binding.id,
+      relativePath: 'notes/Scalar.md',
+      expectedContentHash: sha256(raw),
+    });
+
+    const after = await fs.promises.readFile(path.join(vault, 'notes/Scalar.md'), 'utf8');
+    expect(after).toBe(`---\nmemoflow_id: ${identity.documentId}\n---\n\n${raw}`);
+    expect(matter(after).data).toMatchObject({ memoflow_id: identity.documentId });
+  });
+
+  it('lands an identity only on bytes that parse back when the note block is invalid YAML', async () => {
+    const raw = '---\ntitle: [unclosed\n---\n\n# Broken\n\nBody kept.\n';
+    await writeNote('notes/InvalidYaml.md', raw);
+
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId: (await runtime.getBinding())!.binding.id,
+      relativePath: 'notes/InvalidYaml.md',
+      expectedContentHash: sha256(raw),
+    });
+
+    const after = await fs.promises.readFile(path.join(vault, 'notes/InvalidYaml.md'), 'utf8');
+    const parsed = matter(after);
+    expect(parsed.data['memoflow_id']).toBe(identity.documentId);
+    expect(parsed.content).toContain('# Broken');
+    expect(parsed.content).toContain('Body kept.');
+    await expect(
+      runtime.findNoteById(KnowledgeDocumentIdSchema.parse(identity.documentId)),
+    ).resolves.toMatchObject({ note: { relativePath: 'notes/InvalidYaml.md' } });
+  });
+
+  it('keeps scan, search, listing and lookup readable when one note has malformed YAML', async () => {
+    const broken = '---\ntitle: [unclosed\n---\n\n# Broken\n\nbrokensentinel\n';
+    const managed = `---\nmemoflow_id: ${SECOND_DOCUMENT_ID}\n---\n\n# Managed\n\nmanagedsentinel\n`;
+    await writeNote('Broken.md', broken);
+    await writeNote('Managed.md', managed);
+
+    const scan = await runtime.scanVault();
+    expect(scan.notes.map((note) => note.relativePath)).toEqual(['Broken.md', 'Managed.md']);
+    const note = await runtime.readNote({ relativePath: 'Broken.md' });
+    expect(note.frontmatter).toEqual({});
+    expect(note.knowledgeDocumentId).toBeNull();
+    expect(note.contentMarkdown).toBe(broken);
+    expect(note.title).toBe('Broken');
+    expect((await runtime.searchVault({ query: 'brokensentinel' })).results).toMatchObject([
+      { note: { relativePath: 'Broken.md' } },
+    ]);
+    expect(
+      (await runtime.listKnowledgeNotes()).items.map((item) => item.relativePath).sort(),
+    ).toEqual(['Broken.md', 'Managed.md']);
+    await expect(
+      runtime.findNoteById(KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID)),
+    ).resolves.toMatchObject({ note: { relativePath: 'Managed.md' } });
+  });
+
+  it('rejects malformed frontmatter at the write boundary as a validation error', async () => {
+    const bindingId = (await runtime.getBinding())!.binding.id;
+    const malformed = '---\ntitle: [unclosed\n---\n\n# Body\n';
+
+    await expect(
+      runtime.writeNote({
+        operation: 'create',
+        expectedBindingId: bindingId,
+        relativePath: 'notes/Invalid.md',
+        contentMarkdown: malformed,
+        requestId: 'invalid-yaml',
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+    await expect(fs.promises.stat(path.join(vault, 'notes/Invalid.md'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+
+    await expect(
+      runtime.writeConfirmedNote({
+        expectedBindingId: bindingId,
+        relativePath: 'notes/Invalid confirmed.md',
+        knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
+        contentMarkdown: malformed,
+        proposalId: 'proposal-invalid',
+        proposalRevision: 1,
+        requestId: 'request-invalid',
+      }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+    await expect(
+      fs.promises.stat(path.join(vault, 'notes/Invalid confirmed.md')),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('keeps a body that opens with a horizontal rule when a write creates the note', async () => {
+    const body = '---\n\n# Report\n\nAlways keep this body.\n';
+    const written = await runtime.writeNote({
+      operation: 'create',
+      expectedBindingId: (await runtime.getBinding())!.binding.id,
+      relativePath: 'notes/Rule body.md',
+      contentMarkdown: body,
+      requestId: 'rule-body',
+    });
+
+    expect(written.note.contentMarkdown).toContain('Always keep this body.');
+    const after = await fs.promises.readFile(path.join(vault, 'notes/Rule body.md'), 'utf8');
+    const parsed = matter(after);
+    expect(parsed.data).toMatchObject({ memoflow_id: written.note.knowledgeDocumentId });
+    expect(parsed.content).toContain('# Report');
+    expect(parsed.content).toContain('Always keep this body.');
+  });
+
+  it('drops the open collection page when a write, a confirmed write or an identity lands', async () => {
+    await writeNote('Alpha.md', '# Alpha');
+    await writeNote('Beta.md', '# Beta');
+    const bindingId = (await runtime.getBinding())!.binding.id;
+
+    const direct = await runtime.listKnowledgeNotes({ limit: 1 });
+    expect(direct.cursor).toBeTruthy();
+    await runtime.writeNote({
+      operation: 'create',
+      expectedBindingId: bindingId,
+      relativePath: 'Gamma.md',
+      contentMarkdown: '# Gamma',
+      requestId: 'gamma',
+    });
+    await expect(
+      runtime.listKnowledgeNotes({ limit: 1, cursor: direct.cursor }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+
+    const confirmedPage = await runtime.listKnowledgeNotes({ limit: 1 });
+    expect(confirmedPage.cursor).toBeTruthy();
+    await runtime.writeConfirmedNote({
+      expectedBindingId: bindingId,
+      relativePath: 'Confirmed.md',
+      knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(SECOND_DOCUMENT_ID),
+      contentMarkdown: '# Confirmed',
+      proposalId: 'proposal-confirmed',
+      proposalRevision: 1,
+      requestId: 'request-confirmed',
+    });
+    await expect(
+      runtime.listKnowledgeNotes({ limit: 1, cursor: confirmedPage.cursor }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+
+    await writeNote('notes/Raw.md', '# Raw');
+    const identityPage = await runtime.listKnowledgeNotes({ limit: 1 });
+    expect(identityPage.cursor).toBeTruthy();
+    const identity = await runtime.ensureStableDocumentIdentity({
+      bindingId,
+      relativePath: 'notes/Raw.md',
+      expectedContentHash: sha256('# Raw'),
+    });
+    expect(identity.created).toBe(true);
+    await expect(
+      runtime.listKnowledgeNotes({ limit: 1, cursor: identityPage.cursor }),
+    ).rejects.toMatchObject<Partial<LocalVaultRuntimeError>>({ code: 'VALIDATION_ERROR' });
+  });
 });

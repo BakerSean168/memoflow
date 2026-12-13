@@ -6,7 +6,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { PowerSyncDatabase } from '@powersync/node';
 import { describe, expect, it, vi } from 'vitest';
-import { POWERSYNC_UPLOAD_TABLES, executeCrudBatch, type CrudOperation } from './crud-executor.js';
+import {
+  POWERSYNC_UPLOAD_TABLES,
+  executeCrudBatch,
+  executeCrudUpload,
+  type CrudOperation,
+} from './crud-executor.js';
 
 const IDENTITY_ID = 'identity-1';
 const repoRoot = resolve(__dirname, '../../../../..');
@@ -56,6 +61,74 @@ async function upload(tx: ReturnType<typeof createTx>, ops: CrudOperation[]): Pr
 }
 
 describe('PowerSync CRUD upload coverage for every locally writable synced table', () => {
+  it('retires only the owner’s committed prefix before applying any new work', async () => {
+    const receipts = new Set<string>();
+    const tx = {
+      inboxReceipt: {
+        async createMany({ data }: { data: { id: string }[] }) {
+          const before = receipts.size;
+          data.forEach((row) => receipts.add(row.id));
+          return { count: receipts.size - before };
+        },
+        async findMany({ where }: { where: { id: { in: string[] } } }) {
+          return where.id.in.filter((id) => receipts.has(id)).map((id) => ({ id }));
+        },
+      },
+      schedule: simpleDelegate(),
+      userPreferenceRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'p',
+          identityId: IDENTITY_ID,
+          namespace: 'presentation',
+          revision: 1,
+        }),
+        createMany: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const db = { $transaction: async <T>(work: (delegate: typeof tx) => Promise<T>) => work(tx) };
+    const calendar = {
+      transactionId: 'a'.repeat(64),
+      ops: [
+        {
+          op: 'PUT' as const,
+          type: 'schedules',
+          id: 's',
+          data: { title: 'Calendar', version: 1 },
+        },
+      ],
+    };
+    const preference = {
+      transactionId: 'b'.repeat(64),
+      ops: [
+        {
+          op: 'PATCH' as const,
+          type: 'user_preference_records',
+          id: 'p',
+          data: { revision: 2, payload: JSON.stringify({ theme: 'dark', language: 'zh-CN' }) },
+        },
+      ],
+    };
+    const later = { ...calendar, transactionId: 'c'.repeat(64) };
+    const committed = await executeCrudUpload(db, IDENTITY_ID, [calendar, preference]);
+    tx.userPreferenceRecord.findUnique.mockResolvedValue({
+      id: 'p',
+      identityId: IDENTITY_ID,
+      namespace: 'presentation',
+      revision: 3,
+      payload: { theme: 'light', language: 'zh-CN' },
+    });
+    expect(await executeCrudUpload(db, IDENTITY_ID, [calendar, preference, later])).toEqual(
+      committed,
+    );
+    expect(tx.schedule.createMany).toHaveBeenCalledOnce();
+    expect(tx.userPreferenceRecord.findUnique).toHaveBeenCalledOnce();
+    expect(tx.userPreferenceRecord.updateMany).toHaveBeenCalledOnce();
+    await executeCrudUpload(db, IDENTITY_ID, [later]);
+    await executeCrudUpload(db, 'other-owner', [calendar]);
+    expect(tx.schedule.createMany).toHaveBeenCalledTimes(3);
+  });
+
   it('persists labels through the Prisma label delegate with the authenticated identity', async () => {
     const tx = createTx();
 

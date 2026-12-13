@@ -120,9 +120,15 @@ export const RoutineMembershipSchema = z.object({
   version: z.number().int().positive(),
 });
 
+export const RoutineSnoozeOccurrenceBindingSchema = z.object({
+  occurrenceKey: z.string().trim().min(1),
+  dueAt: z.number().finite().nonnegative(),
+});
+
 export const RoutineTemporaryOverrideSchema = z.object({
   routineId: z.string().trim().min(1),
   snoozeUntil: z.number().finite().nonnegative().nullable(),
+  snoozeOccurrence: RoutineSnoozeOccurrenceBindingSchema.nullable(),
   suppressUntil: z.number().finite().nonnegative().nullable(),
   overrideIntervalMs: PositiveMsSchema.nullable(),
   expiresAt: z.number().finite().nonnegative(),
@@ -256,6 +262,7 @@ export const SetRoutineProfileActiveRequestSchema = z.object({
 export const SetRoutineTemporaryOverrideRequestSchema = z
   .object({
     snoozeUntil: z.number().finite().nonnegative().nullable().optional(),
+    snoozeOccurrence: RoutineSnoozeOccurrenceBindingSchema.nullable().optional(),
     suppressUntil: z.number().finite().nonnegative().nullable().optional(),
     overrideIntervalMs: PositiveMsSchema.nullable().optional(),
     expiresAt: z.number().finite().nonnegative(),

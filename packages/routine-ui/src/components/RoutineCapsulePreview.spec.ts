@@ -9,6 +9,7 @@ import {
   SERVER_STATE_RUNTIME_KEY,
 } from '@routine-ui-test-host/platform/server-state';
 import { ROUTINE_UPCOMING_STALE_TIME_MS } from '@routine-ui-test-host/platform/server-state/query-policy';
+import { isRoutinePending } from '../composables/routinePending';
 import RoutineCapsulePreview from './RoutineCapsulePreview.vue';
 
 const getUpcomingOccurrences = vi.fn();
@@ -236,6 +237,18 @@ describe('RoutineCapsulePreview quick workspace', () => {
     wrapper.unmount();
   });
 
+  it('shares one pending projection between badge count and panel grouping', () => {
+    // useRoutinePendingCount and this panel both filter through
+    // isRoutinePending; pin the status set so they cannot drift apart.
+    for (const timingStatus of ['awaiting-completion', 'overdue', 'due'] as const) {
+      expect(isRoutinePending({ timingStatus })).toBe(true);
+    }
+    for (const timingStatus of ['scheduled', 'local-runtime'] as const) {
+      expect(isRoutinePending({ timingStatus })).toBe(false);
+    }
+    expect(isRoutinePending({ timingStatus: undefined })).toBe(false);
+  });
+
   it('counts due interval reminders as pending and keeps local runtime rows upcoming', async () => {
     vi.useFakeTimers();
     const now = Date.parse('2026-09-28T09:00:00Z');
@@ -300,11 +313,17 @@ describe('RoutineCapsulePreview quick workspace', () => {
     menu.vm.$emit('snooze', 30 * 60_000);
     await flushPromises();
 
-    const expectedUntil = Date.parse('2026-09-28T09:30:00Z');
+    // Bound to the 10:00 occurrence and delayed 30 minutes past its due time,
+    // even though it was snoozed before materializing.
+    const expectedUntil = Date.parse('2026-09-28T10:30:00Z');
     expect(setTemporaryOverride).toHaveBeenCalledWith(
       'routine-1',
       expect.objectContaining({
         snoozeUntil: expectedUntil,
+        snoozeOccurrence: {
+          occurrenceKey: 'routine-1:2026-09-28T10:00',
+          dueAt: Date.parse('2026-09-28T10:00:00Z'),
+        },
         expiresAt: expectedUntil,
         source: 'user',
       }),

@@ -43,8 +43,8 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
 
       if (input.fields.isDefault) {
         await tx.execute(
-          `UPDATE ai_provider_configs SET is_default = 0, updated_at = ?
-           WHERE identity_id = ? AND id <> ? AND deleted_at IS NULL`,
+          `UPDATE ai_provider_configs SET is_default = 0, version = COALESCE(version, 1) + 1, updated_at = ?
+           WHERE identity_id = ? AND id <> ? AND is_default = 1 AND deleted_at IS NULL`,
           [updatedAt, input.identityId, input.id],
         );
       }
@@ -53,14 +53,14 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
         `UPDATE ai_provider_configs
          SET name = ?,
              is_active = ?,
-             is_default = ?,
+             is_default = COALESCE(?, is_default),
              version = COALESCE(version, 1) + 1,
              updated_at = ?
          WHERE id = ? AND identity_id = ? AND COALESCE(version, 1) = ? AND deleted_at IS NULL`,
         [
           input.fields.name,
           input.fields.isActive ? 1 : 0,
-          input.fields.isDefault ? 1 : 0,
+          input.fields.isDefault === undefined ? null : Number(input.fields.isDefault),
           updatedAt,
           input.id,
           input.identityId,
@@ -117,13 +117,13 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
 
       const now = encodeIsoInstant(Date.now());
       await tx.execute(
-        `UPDATE ai_provider_configs SET is_default = 0, updated_at = ?
-         WHERE identity_id = ? AND id <> ? AND deleted_at IS NULL`,
+        `UPDATE ai_provider_configs SET is_default = 0, version = COALESCE(version, 1) + 1, updated_at = ?
+         WHERE identity_id = ? AND id <> ? AND is_default = 1 AND deleted_at IS NULL`,
         [now, identityId, id],
       );
       await tx.execute(
         `UPDATE ai_provider_configs
-         SET is_default = 1, version = version + 1, updated_at = ?
+         SET is_default = 1, version = COALESCE(version, 1) + 1, updated_at = ?
          WHERE id = ? AND identity_id = ? AND is_active = 1 AND deleted_at IS NULL`,
         [now, id, identityId],
       );

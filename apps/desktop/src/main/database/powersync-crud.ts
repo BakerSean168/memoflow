@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AbstractPowerSyncDatabase, CrudTransaction } from '@powersync/common';
 import { isRecord } from '@memoflow/utils/shared';
 
@@ -139,6 +140,7 @@ export const UPLOAD_BATCH_MAX_BYTES = 512 * 1024;
 export interface CrudUploadTransaction {
   /** The SDK transaction, used as the acknowledgement boundary. */
   readonly transaction: CrudTransaction;
+  readonly transactionId: string;
   readonly ops: SerializedCrudOperation[];
 }
 
@@ -147,12 +149,6 @@ export interface CrudUploadBatch {
   readonly transactions: CrudUploadTransaction[];
   /** Every op of the batch flattened in upload order, for conflict resolution. */
   readonly ops: SerializedCrudOperation[];
-  /**
-   * The newest transaction of the batch. `complete()` acknowledges it and every
-   * earlier transaction emitted with it, so it is the only acknowledgement the
-   * upload needs after a successful request.
-   */
-  readonly last: CrudTransaction;
 }
 
 /**
@@ -169,24 +165,40 @@ export interface CrudUploadBatch {
  * row keeps its existing behaviour instead of becoming unuploadable.
  */
 export async function collectCrudUploadBatch(
-  database: Pick<AbstractPowerSyncDatabase, 'getCrudTransactions'>,
+  database: Pick<AbstractPowerSyncDatabase, 'getCrudTransactions' | 'getClientId'>,
   maxOps: number = UPLOAD_BATCH_MAX_OPS,
   maxBytes: number = UPLOAD_BATCH_MAX_BYTES,
 ): Promise<CrudUploadBatch | null> {
   const transactions: CrudUploadTransaction[] = [];
   const ops: SerializedCrudOperation[] = [];
   let bytes = 0;
+  const databaseId = await database.getClientId();
   for await (const transaction of database.getCrudTransactions()) {
     const transactionOps = serializeCrudTransaction(transaction);
     if (transactionOps.length === 0) continue;
-    const transactionBytes = Buffer.byteLength(JSON.stringify(transactionOps), 'utf8');
+    // The SDK persists the database ID and monotonically increasing CRUD row
+    // IDs across restarts. Neither the request boundary nor the current session
+    // participates. Include the original operations to bind the receipt to the
+    // exact queued edit, not just to a reusable business row ID.
+    const transactionId = createHash('sha256')
+      .update(
+        JSON.stringify([
+          databaseId,
+          transaction.transactionId,
+          transaction.crud[0]!.clientId,
+          transactionOps,
+        ]),
+      )
+      .digest('hex');
+    const transactionBytes = Buffer.byteLength(
+      JSON.stringify({ transactionId, ops: transactionOps }),
+      'utf8',
+    );
     if (transactions.length > 0 && bytes + transactionBytes > maxBytes) break;
-    transactions.push({ transaction, ops: transactionOps });
+    transactions.push({ transaction, transactionId, ops: transactionOps });
     ops.push(...transactionOps);
     bytes += transactionBytes;
     if (ops.length >= maxOps) break;
   }
-  const last = transactions[transactions.length - 1];
-  if (!last) return null;
-  return { transactions, ops, last: last.transaction };
+  return transactions.length ? { transactions, ops } : null;
 }

@@ -405,6 +405,23 @@ describe('useTaskOccurrences template projection refresh', () => {
     expect(store.error).toBeTruthy();
   });
 
+  it('drops a removed occurrence even if an inactive invalidated window once referenced it', async () => {
+    const { composable, service, runtime } = mountComposable();
+    const start = Date.UTC(2026, 8, 13);
+    const end = start + 86400000;
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    await composable.fetchInstancesByDateRange(start, end + 86400000);
+    expect(useTaskStore().instances).toHaveLength(1);
+    await runtime.dispatcher.invalidate({
+      target: 'task-occurrence',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([]));
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    expect(useTaskStore().instances).toEqual([]);
+  });
+
   it('drops occurrences absent from a refreshed window, keeps other windows (audit 12)', async () => {
     const { composable, service } = mountComposable();
     const store = useTaskStore();

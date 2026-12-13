@@ -1,4 +1,4 @@
-import type { CloudSessionCapability } from '@memoflow/cloud-auth/server';
+import { hasBrowserSessionCookie, type CloudSessionCapability } from '@memoflow/cloud-auth/server';
 import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import type { PrismaClient } from '@memoflow/database';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
@@ -86,6 +86,35 @@ export function createAuthMiddleware(
       });
       return sendInternalError(authenticatedReq, res, 'Internal server error');
     }
+  };
+}
+
+/**
+ * Browser-cookie lanes that mutate account credentials or agent credentials
+ * must state which identity the page believes it is acting as. A tab left on
+ * account A after another tab switched to B carries B's cookie; without this
+ * gate it would operate on B. Bearer clients are single-identity by
+ * construction and never send a session cookie.
+ *
+ * Run after `createAuthMiddleware`, which has already resolved `req.user` and
+ * rejected a mismatching header. This guard adds the missing-header rejection
+ * for the browser lane.
+ */
+export function createExpectedIdentityMiddleware(): RequestHandler {
+  return (req, res, next) => {
+    if (!hasBrowserSessionCookie(req.headers.cookie)) return next();
+    const expectedIdentity = req.headers[EXPECTED_IDENTITY_HEADER];
+    const identityId = (req as AuthenticatedRequest).user?.identityId;
+    if (
+      typeof expectedIdentity === 'string' &&
+      expectedIdentity &&
+      expectedIdentity === identityId
+    ) {
+      return next();
+    }
+    return res
+      .status(409)
+      .json(createApiResponseBuilder(req).conflict('账号已在其他页面切换，请刷新后重试'));
   };
 }
 

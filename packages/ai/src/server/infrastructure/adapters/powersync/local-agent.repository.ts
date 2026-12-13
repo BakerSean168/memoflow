@@ -34,9 +34,26 @@ function decode<T>(row: unknown, schema: z.ZodType<T>): T {
   return schema.parse(JSON.parse(rowSchema.parse(row).record_json));
 }
 function connectionFingerprint(connection: LocalAgentConnection) {
+  // Launch arguments and the credential binding are part of the connection
+  // identity: changing either must not resume a native session spawned under
+  // the old environment.
+  const launch = connection.acpLaunch;
   return createHash('sha256')
     .update(
-      JSON.stringify([connection.driver, connection.executablePath, connection.homePath ?? null]),
+      JSON.stringify([
+        connection.driver,
+        connection.executablePath,
+        connection.homePath ?? null,
+        launch
+          ? [
+              launch.args,
+              launch.credentialEnvName ?? null,
+              launch.credential
+                ? [launch.credential.envName, launch.credential.credentialRef]
+                : null,
+            ]
+          : null,
+      ]),
     )
     .digest('hex');
 }

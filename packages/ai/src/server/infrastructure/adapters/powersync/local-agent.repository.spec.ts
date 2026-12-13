@@ -73,6 +73,59 @@ describe('local Agent persistence with real SQLite', () => {
     },
   );
 
+  it('refuses to resume a custom ACP session after launch args or credential change', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const connection = await store.createConnection('owner', {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_1' },
+      },
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'Chat',
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).resolves.toBeDefined();
+    const relaunched = await store.updateConnection('owner', connection.id, connection.revision, {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp', '--verbose'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_1' },
+      },
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).rejects.toMatchObject({
+      code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+    });
+    await store.updateConnection('owner', connection.id, relaunched.revision, {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_2' },
+      },
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).rejects.toMatchObject({
+      code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+    });
+  });
+
   it('persists reversible archive across repository restart without touching messages or native binding', async () => {
     const db = database();
     const store = new LocalAgentRepository(db);

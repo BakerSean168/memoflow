@@ -79,6 +79,32 @@ describe('Task capsule badge count', () => {
     expect(api.count.value).toBe(1);
   });
 
+  it('re-reads after a plan mutation without a clock tick and ignores another identity', async () => {
+    const listOccurrencesByDateRange = vi
+      .fn()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([occurrence('new')]));
+    const { api, runtime } = mountTaskComposable(useTaskCapsuleCount, {
+      service: { listOccurrencesByDateRange },
+    });
+    await flushPromises();
+    expect(api.count.value).toBe(0);
+    await runtime.dispatcher.invalidate({
+      target: 'task-plan',
+      identityScope: 'identity-2',
+      source: 'powersync',
+    });
+    expect(listOccurrencesByDateRange).toHaveBeenCalledTimes(1);
+    await runtime.dispatcher.invalidate({
+      target: 'task-plan',
+      identityScope: 'identity-1',
+      source: 'mutation',
+    });
+    await flushPromises();
+    expect(listOccurrencesByDateRange).toHaveBeenCalledTimes(2);
+    expect(api.count.value).toBe(1);
+  });
+
   it('moves immediately when the Today range cache is patched by a completion (audit 12)', async () => {
     const today = occurrence('today');
     const { api, runtime } = mountTaskComposable(useTaskCapsuleCount, {

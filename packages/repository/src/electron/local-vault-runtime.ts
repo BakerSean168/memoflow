@@ -306,21 +306,152 @@ function assertContained(root: string, candidate: string): void {
   }
 }
 
-const FRONTMATTER_BLOCK = /^(\uFEFF?)---(\r?\n)([\s\S]*?)(\r?\n)---(?=\r?\n|$)/;
+/**
+ * A leading `---` block that closes on its own line, empty blocks included. The
+ * newline before the closing fence is captured so the block never keeps it.
+ */
+const FRONTMATTER_BLOCK = /^(\uFEFF?)---(\r?\n)(?:([\s\S]*?)(\r?\n))?^---(?=\r?\n|$)/m;
+
+interface ParsedMarkdown {
+  /** `gray-matter`'s raw data value; a frontmatter block is only a mapping when this is one. */
+  data: unknown;
+  body: string;
+}
+
+interface VaultMarkdown {
+  frontmatter: Record<string, unknown>;
+  body: string;
+}
+
+function isPlainFrontmatter(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value) as unknown;
+  return prototype === Object.prototype || prototype === null;
+}
 
 /**
- * Add `memoflow_id` to frontmatter without re-serializing anything else.
- * Only one line is inserted; body, existing keys, line endings and BOM survive.
+ * Explicit options bypass gray-matter's unbounded process-global text cache.
+ * Returns null when the block is not YAML at all.
  */
-export function insertIdentityMarker(raw: string, documentId: string): string {
+function parseMarkdown(markdown: string): ParsedMarkdown | null {
+  try {
+    const parsed = matter(markdown, {});
+    return { data: parsed.data, body: parsed.content };
+  } catch {
+    return null;
+  }
+}
+
+function matchLeadingFrontmatter(raw: string): RegExpExecArray | null {
+  const match = FRONTMATTER_BLOCK.exec(raw);
+  return match?.index === 0 ? match : null;
+}
+
+/**
+ * The leading block an owner may extend: a `---` fence that really closes and
+ * whose own bytes parse as a YAML mapping. A horizontal rule, a scalar block or
+ * invalid YAML is not frontmatter, so a key must never be added to it.
+ */
+function readLeadingFrontmatter(raw: string): ParsedMarkdown | null {
+  if (!matchLeadingFrontmatter(raw)) return null;
+  const parsed = parseMarkdown(raw);
+  return parsed && isPlainFrontmatter(parsed.data) ? parsed : null;
+}
+
+/**
+ * Read-side parse. A malformed YAML block must not hide a note or break a Vault
+ * scan, so it degrades to an empty frontmatter with the raw bytes as body — the
+ * same projection the cloud engine materializes for the same file.
+ */
+function parseVaultMarkdown(raw: string): VaultMarkdown {
+  const parsed = parseMarkdown(raw);
+  if (!parsed) return { frontmatter: {}, body: raw };
+  return {
+    frontmatter: isPlainFrontmatter(parsed.data) ? parsed.data : {},
+    body: parsed.body,
+  };
+}
+
+/**
+ * Write-side parse. Only a closed leading YAML mapping is frontmatter: a
+ * leading `---` that is really a horizontal rule stays body text, so a write can
+ * never swallow the document into a block that was never closed. Invalid YAML is
+ * the caller's input error, not a best-effort parse.
+ */
+function parseWritableMarkdown(markdown: string): VaultMarkdown {
+  const parsed = parseMarkdown(markdown);
+  if (!parsed) {
+    throw new LocalVaultRuntimeError(
+      'VALIDATION_ERROR',
+      'Vault note frontmatter is not valid YAML',
+    );
+  }
+  if (!matchLeadingFrontmatter(markdown)) {
+    // The opening fence is a horizontal rule: the whole document is body.
+    return {
+      frontmatter: {},
+      body: markdown.startsWith('\uFEFF') ? markdown.slice(1) : markdown,
+    };
+  }
+  if (!isPlainFrontmatter(parsed.data)) {
+    throw new LocalVaultRuntimeError(
+      'VALIDATION_ERROR',
+      'Vault note frontmatter must be a YAML mapping',
+    );
+  }
+  return { frontmatter: parsed.data, body: parsed.body };
+}
+
+interface IdentityPatch {
+  patched: string;
+  /** The body the patched document must parse back to. */
+  body: string;
+}
+
+function buildIdentityPatch(raw: string, documentId: string): IdentityPatch {
   const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : '';
   const content = bom ? raw.slice(1) : raw;
   const newline = content.startsWith('---\r\n') ? '\r\n' : '\n';
-  if (content.startsWith(`---${newline}`)) {
+  const leading = readLeadingFrontmatter(raw);
+  if (leading) {
     const at = (bom ? 1 : 0) + 3 + newline.length;
-    return `${raw.slice(0, at)}memoflow_id: ${documentId}${newline}${raw.slice(at)}`;
+    return {
+      patched: `${raw.slice(0, at)}memoflow_id: ${documentId}${newline}${raw.slice(at)}`,
+      body: leading.body,
+    };
   }
-  return `${bom}---${newline}memoflow_id: ${documentId}${newline}---${newline}${newline}${content}`;
+  return {
+    patched: `${bom}---${newline}memoflow_id: ${documentId}${newline}---${newline}${newline}${content}`,
+    // The new block ends with one blank line, which the parser consumes.
+    body: `\n${content}`,
+  };
+}
+
+/**
+ * Add `memoflow_id` to frontmatter without re-serializing anything else.
+ *
+ * An existing block is extended only when it is a legal, closed YAML mapping;
+ * otherwise a complete block is prepended. Either way only one line is inserted:
+ * body, existing keys, line endings and BOM survive, and the marker can never
+ * open a frontmatter block that the body would be swallowed into.
+ */
+export function insertIdentityMarker(raw: string, documentId: string): string {
+  return buildIdentityPatch(raw, documentId).patched;
+}
+
+/**
+ * Reject a generated patch that would corrupt the note. Parsing the exact bytes
+ * before the replace keeps a failed verification from ever reaching disk.
+ */
+function assertIdentityPatch(patch: IdentityPatch, documentId: string): void {
+  const parsed = parseMarkdown(patch.patched);
+  const marker = parsed && isPlainFrontmatter(parsed.data) ? parsed.data['memoflow_id'] : undefined;
+  if (!parsed || marker !== documentId || parsed.body !== patch.body) {
+    throw new LocalVaultRuntimeError(
+      'VALIDATION_ERROR',
+      'Vault note frontmatter cannot carry the identity marker',
+    );
+  }
 }
 
 /**
@@ -329,10 +460,10 @@ export function insertIdentityMarker(raw: string, documentId: string): string {
  * note does not carry the shape this runtime writes.
  */
 export function removeIdentityMarker(raw: string): string | null {
-  const match = FRONTMATTER_BLOCK.exec(raw);
+  const match = matchLeadingFrontmatter(raw);
   if (!match) return null;
   const [whole, bom, newline, block] = match;
-  const lines = block.split(newline);
+  const lines = (block ?? '').split(newline);
   const markerIndex = lines.findIndex((line) => /^memoflow_id:/.test(line));
   if (markerIndex < 0) return null;
   const rest = [...lines.slice(0, markerIndex), ...lines.slice(markerIndex + 1)];
@@ -346,7 +477,7 @@ export function removeIdentityMarker(raw: string): string | null {
 }
 
 function readNoteIdentityMarker(raw: string): LocalVaultNoteDTO['knowledgeDocumentId'] {
-  return readStableKnowledgeDocumentId(matter(raw, {}).data as Record<string, unknown>);
+  return readStableKnowledgeDocumentId(parseVaultMarkdown(raw).frontmatter);
 }
 
 function isPermissionError(error: unknown): boolean {
@@ -1130,7 +1261,11 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         }
 
         assertUnique(documentId);
-        const patched = insertIdentityMarker(raw, documentId);
+        const patch = buildIdentityPatch(raw, documentId);
+        // The exact bytes must parse back to one frontmatter mapping carrying
+        // this identity before they replace the note: a verification that only
+        // ran after the replace would leave corrupt text on disk.
+        assertIdentityPatch(patch, documentId);
 
         // Verify immediately before the replace. If an editor saved after this
         // read, the next attempt rebuilds the patch from the newer body.
@@ -1139,19 +1274,19 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         if (hashContent(currentRaw) !== contentHash) continue;
 
         try {
-          await this.atomicReplace(canonicalPath, patched);
+          await this.atomicReplace(canonicalPath, patch.patched);
         } catch (error) {
           if (isPermissionError(error)) {
             throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note is not writable');
           }
           throw error;
         }
-        this.invalidateCatalogProjection();
+        this.invalidateNoteProjection(relativePath);
         return {
           bindingId: scope.binding.id,
           relativePath,
           documentId,
-          contentHash: hashContent(patched),
+          contentHash: hashContent(patch.patched),
           created: true,
         };
       }
@@ -1206,8 +1341,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     const candidate = path.resolve(root, relativePath);
     assertContained(root, candidate);
 
-    const requested = matter(request.contentMarkdown, {});
-    const requestedFrontmatter = requested.data as Record<string, unknown>;
+    const requested = parseWritableMarkdown(request.contentMarkdown);
+    const requestedFrontmatter = requested.frontmatter;
     // Parsing here also rejects malformed markers before any file mutation.
     const embeddedDocumentId = readStableKnowledgeDocumentId(requestedFrontmatter);
     const requestContentHash = hashContent(request.contentMarkdown);
@@ -1253,7 +1388,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
       const knowledgeDocumentId = await this.mintUniqueDocumentId(scope);
       const contentMarkdown = matter.stringify(
-        requested.content,
+        { content: requested.body },
         { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
         {},
       );
@@ -1274,7 +1409,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         throw error;
       }
 
-      this.forgetNote(relativePath);
+      this.invalidateNoteProjection(relativePath);
       const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
       await this.appendWriteLedgerEntry(ledger, {
         bindingId: scope.binding.id,
@@ -1312,9 +1447,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       existing = {
         canonicalPath,
         contentHash: hashContent(contentMarkdown),
-        knowledgeDocumentId: readStableKnowledgeDocumentId(
-          matter(contentMarkdown, {}).data as Record<string, unknown>,
-        ),
+        knowledgeDocumentId: readNoteIdentityMarker(contentMarkdown),
       };
     } catch (error) {
       if (isMissing(error)) {
@@ -1349,7 +1482,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     const knowledgeDocumentId =
       existing.knowledgeDocumentId ?? (await this.mintUniqueDocumentId(scope));
     const contentMarkdown = matter.stringify(
-      requested.content,
+      { content: requested.body },
       { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
       {},
     );
@@ -1381,7 +1514,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       throw error;
     }
 
-    this.forgetNote(relativePath);
+    this.invalidateNoteProjection(relativePath);
     const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
     await this.appendWriteLedgerEntry(ledger, {
       bindingId: scope.binding.id,
@@ -1490,8 +1623,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       );
     }
     const knowledgeDocumentId = parsedDocumentId.data;
-    const parsedRequestedMarkdown = matter(request.contentMarkdown, {});
-    const requestedFrontmatter = parsedRequestedMarkdown.data as Record<string, unknown>;
+    const requested = parseWritableMarkdown(request.contentMarkdown);
+    const requestedFrontmatter = requested.frontmatter;
     const embeddedDocumentId = readStableKnowledgeDocumentId(requestedFrontmatter);
     if (embeddedDocumentId !== null && embeddedDocumentId !== knowledgeDocumentId) {
       throw new LocalVaultRuntimeError(
@@ -1500,7 +1633,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       );
     }
     const contentMarkdown = matter.stringify(
-      parsedRequestedMarkdown.content,
+      { content: requested.body },
       { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
       {},
     );
@@ -1572,6 +1705,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       await handle?.close();
     }
 
+    this.invalidateNoteProjection(relativePath);
     const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
     await this.appendWriteLedgerEntry(ledger, {
       bindingId: scope.binding.id,
@@ -1705,6 +1839,18 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   }
 
   /**
+   * One Vault note's bytes changed on disk. Every projection derived from the
+   * previous bytes is stale: a catalog built during the write, the cached note
+   * at this path and any open collection page. Writers and identity injection
+   * call this immediately after the bytes land.
+   */
+  private invalidateNoteProjection(relativePath: string): void {
+    this.catalogFlight = null;
+    this.forgetNote(relativePath);
+    this.collectionSnapshot = null;
+  }
+
+  /**
    * Drop derived scan data without invalidating the binding generation:
    * settings edits and identity writes change the projection but not the Vault.
    */
@@ -1762,14 +1908,12 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     this.forgetNote(relativePath);
     const contentMarkdown = await fs.promises.readFile(absolutePath, 'utf8');
     this.assertScope(scope);
-    // Explicit options bypass gray-matter's unbounded process-global text cache.
-    const parsed = matter(contentMarkdown, {});
-    const frontmatter = parsed.data as Record<string, unknown>;
+    const { frontmatter, body } = parseVaultMarkdown(contentMarkdown);
     const note: LocalVaultNoteDTO = {
       relativePath,
       knowledgeDocumentId: readStableKnowledgeDocumentId(frontmatter),
-      title: extractTitle(relativePath, parsed.content, frontmatter),
-      excerpt: buildExcerpt(parsed.content),
+      title: extractTitle(relativePath, body, frontmatter),
+      excerpt: buildExcerpt(body),
       contentHash: createHash('sha256').update(contentMarkdown).digest('hex'),
       aliases:
         typeof frontmatter.aliases === 'string'
@@ -1778,7 +1922,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
             ? frontmatter.aliases.filter((alias): alias is string => typeof alias === 'string')
             : [],
       tags: extractTags(frontmatter),
-      outgoingLinks: extractOutgoingLinks(parsed.content),
+      outgoingLinks: extractOutgoingLinks(body),
       size: stat.size,
       updatedAt: stat.mtimeMs as LocalVaultNoteDTO['updatedAt'],
       contentMarkdown,

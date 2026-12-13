@@ -7,6 +7,10 @@ import { createRoutineOverrideChangedPublishingStore } from '../infrastructure-s
 function override(): RoutineTemporaryOverride {
   return {
     snoozeUntil: Date.parse('2026-08-25T16:00:00.000Z'),
+    snoozeOccurrence: {
+      occurrenceKey: 'occurrence-1',
+      dueAt: Date.parse('2026-08-25T15:00:00.000Z'),
+    },
     suppressUntil: null,
     overrideIntervalMs: null,
     expiresAt: Date.parse('2026-08-25T16:00:00.000Z'),

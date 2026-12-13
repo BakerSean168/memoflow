@@ -42,7 +42,7 @@ export async function bootstrapMainApp() {
 
   const authStore = useAuthenticationStore();
   authStore.setIsInitializing(true);
-  const cloudSession = await createCloudAuthHttpClient(undefined, {
+  const cloudSession = await createCloudAuthHttpClient({
     baseUrl: window.location.origin,
   }).getSession();
   if (cloudSession.ok) {

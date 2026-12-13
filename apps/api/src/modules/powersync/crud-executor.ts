@@ -208,8 +208,7 @@ export class PowerSyncNotificationEventWriteForbidden extends Error {
 }
 
 export interface CrudTransaction {
-  ops?: CrudOperation[];
-  crud?: CrudOperation[];
+  ops: CrudOperation[];
 }
 
 export interface CrudOperation {
@@ -267,6 +266,8 @@ interface CrudTransactionDatabase {
 }
 
 export interface CrudBatchHooks {
+  /** Gate business mutations inside the same Prisma transaction. */
+  readonly claimUpload?: (tx: CrudDelegateContainer) => Promise<number>;
   readonly onTaskReminderConsumption?: (
     tx: CrudDelegateContainer,
     identityId: string,
@@ -277,6 +278,97 @@ export interface CrudBatchHooks {
     readonly identityId: string;
     readonly routineId: string;
   }) => void | Promise<void>;
+}
+
+export interface CrudUploadTransaction extends CrudTransaction {
+  transactionId: string;
+}
+
+export function isCrudUpload(value: unknown): value is CrudUploadTransaction[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (
+      typeof item?.transactionId !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(item.transactionId) ||
+      ids.has(item.transactionId) ||
+      !Array.isArray(item.ops) ||
+      !item.ops.length ||
+      !item.ops.every(
+        (op: CrudOperation) =>
+          ['PUT', 'PATCH', 'DELETE'].includes(op?.op) &&
+          typeof op.type === 'string' &&
+          typeof op.id === 'string',
+      )
+    )
+      return false;
+    ids.add(item.transactionId);
+  }
+  return true;
+}
+
+interface UploadInbox {
+  createMany(args: {
+    data: { id: string; consumer: string; outcome: string }[];
+    skipDuplicates: true;
+  }): Promise<{ count: number }>;
+  findMany(args: {
+    where: { consumer: string; id: { in: string[] }; outcome: string };
+    select: { id: true };
+  }): Promise<{ id: string }[]>;
+}
+
+/**
+ * PowerSync's queue is ordered. Claim the head first: a concurrent uploader
+ * waits for the unique InboxReceipt key and either takes over after rollback
+ * or reads the committed prefix. Never mix that prefix with a later conflict:
+ * Desktop must retire it before calculating intent from a remaining edit.
+ */
+export async function executeCrudUpload(
+  db: CrudTransactionDatabase,
+  identityId: string,
+  transactions: CrudUploadTransaction[],
+  hooks: Omit<CrudBatchHooks, 'claimUpload'> = {},
+) {
+  const consumer = 'powersync-crud';
+  const ids = transactions.map(({ transactionId }) =>
+    createHash('sha256')
+      .update(JSON.stringify([identityId, transactionId]))
+      .digest('hex'),
+  );
+  const result = await executeCrudBatch(db, identityId, transactions, {
+    ...hooks,
+    async claimUpload(tx) {
+      const inbox = tx.inboxReceipt as UploadInbox;
+      const claim = (keys: string[]) =>
+        inbox.createMany({
+          data: keys.map((id) => ({ id, consumer, outcome: 'ok' })),
+          skipDuplicates: true,
+        });
+      // Insert before executing any operation. A rejection or a transient failure
+      // rolls every receipt back with the business writes.
+      if ((await claim([ids[0]!])).count === 1) {
+        if (ids.length > 1 && (await claim(ids.slice(1))).count !== ids.length - 1)
+          throw new Error('PowerSync upload has a non-contiguous receipt history');
+        return 0;
+      }
+      const seen = new Set(
+        (
+          await inbox.findMany({
+            where: { consumer, id: { in: ids }, outcome: 'ok' },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+      );
+      if (!seen.size || ids.slice(0, seen.size).some((id) => !seen.has(id)))
+        throw new Error('PowerSync upload has a non-contiguous receipt history');
+      return seen.size;
+    },
+  });
+  return {
+    ...result,
+    transactionIds: transactions.slice(0, result.transactionCount).map((tx) => tx.transactionId),
+  };
 }
 
 /**
@@ -293,17 +385,14 @@ export async function executeCrudBatch(
   hooks: CrudBatchHooks = {},
 ): Promise<CrudBatchResult> {
   const txCount = transactions.length;
-  const opCount = transactions.reduce(
-    (count, tx) => count + (tx.ops?.length ?? tx.crud?.length ?? 0),
-    0,
-  );
+  const opCount = transactions.reduce((count, tx) => count + tx.ops.length, 0);
 
   const dirtyRoutineIds = new Set<string>();
   const dirtyProfileIds = new Set<string>();
   let dirtyAllRoutines = false;
 
   for (const transaction of transactions) {
-    for (const operation of transaction.ops || transaction.crud || []) {
+    for (const operation of transaction.ops) {
       // This slice enables an owner-scoped download, not arbitrary client authorship.
       // Reject before opening a transaction so an unsupported batch cannot partly apply.
       if (operation.type === 'profile_import_sync_receipts') {
@@ -646,7 +735,7 @@ export async function executeCrudBatch(
     }
   };
 
-  await executeBatchAtomically(
+  const replayed = await executeBatchAtomically(
     db,
     identityId,
     transactions,
@@ -654,12 +743,19 @@ export async function executeCrudBatch(
       await executeCrudOperation(tx, operation);
       await collectFactProjectionScope(tx, identityId, operation, factScope);
     },
+    hooks.claimUpload,
     async (tx) => {
       // ADR-128: derived caches are recomputed from the merged fact set in
       // the same transaction; uploaded absolute values were stripped.
       await projectFactDerivedState(tx, identityId, factScope);
     },
   );
+  if (replayed) {
+    return {
+      transactionCount: replayed,
+      operationCount: transactions.slice(0, replayed).reduce((n, tx) => n + tx.ops.length, 0),
+    };
+  }
 
   if (dirtyAllRoutines && db.routineDefinition) {
     const rows = await db.routineDefinition.findMany({
@@ -702,31 +798,32 @@ async function executeBatchAtomically(
   identityId: string,
   transactions: CrudTransaction[],
   execute: OperationExecutor,
-  afterOperations?: (tx: CrudDelegateContainer) => Promise<void>,
-): Promise<void> {
-  const transactionOperations = transactions.map(
-    (transaction) => transaction.ops || transaction.crud || [],
-  );
+  claimUpload: CrudBatchHooks['claimUpload'],
+  afterOperations: (tx: CrudDelegateContainer) => Promise<void>,
+): Promise<number> {
+  const transactionOperations = transactions.map((transaction) => transaction.ops);
   const operationCount = transactionOperations.reduce(
     (count, operations) => count + operations.length,
     0,
   );
-  if (operationCount === 0) return;
+  if (operationCount === 0) return 0;
 
   let naturalKeyRetryAvailable = true;
   while (true) {
     let failedPosition: OperationPosition | undefined;
     try {
-      await db.$transaction(async (tx) => {
+      return await db.$transaction(async (tx) => {
+        const replayed = await claimUpload?.(tx);
+        if (replayed) return replayed;
         for (const [transactionIndex, operations] of transactionOperations.entries()) {
           for (const [operationIndex, operation] of operations.entries()) {
             failedPosition = { transactionIndex, operationIndex, operation };
             await execute(tx, operation);
           }
         }
-        if (afterOperations) await afterOperations(tx);
+        await afterOperations(tx);
+        return 0;
       });
-      return;
     } catch (error) {
       if (
         naturalKeyRetryAvailable &&

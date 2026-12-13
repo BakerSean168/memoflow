@@ -97,7 +97,11 @@ import {
 } from '@memoflow/agent-gateway/server';
 import type { KnowledgeDocumentRefResolver, RelationService } from '@memoflow/relation';
 import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
-import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
+import { LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import {
+  BindGoalKnowledgeNoteError,
+  type BindGoalKnowledgeNoteService,
+} from '../relation/bind-goal-knowledge-note';
 import type { SubjectRef } from '@memoflow/relation-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -271,6 +275,55 @@ function ownerResult<T>(result: Result<T>): T {
   if (result.ok) return result.data;
   const parsed = GatewayFailureCodeSchema.safeParse(result.error.code);
   throw new GatewayReadError(parsed.success ? parsed.data : 'INTERNAL_ERROR');
+}
+
+function localWriteFailureCode(error: unknown): string {
+  if (
+    error instanceof GoalAgentMutationError ||
+    error instanceof TaskAgentMutationError ||
+    error instanceof RoutineAgentMutationError ||
+    error instanceof BindGoalKnowledgeNoteError ||
+    error instanceof LocalVaultRuntimeError ||
+    error instanceof GatewayReadError ||
+    error instanceof GoalIntentCommitBlockedError
+  )
+    return error.code;
+  if (error instanceof z.ZodError) return 'VALIDATION_ERROR';
+  const failure = z
+    .object({ code: z.enum(['LOCAL_AGENT_PERMISSION_DENIED', 'PERMISSION_DENIED']) })
+    .safeParse(error);
+  if (!failure.success) return 'INTERNAL_ERROR';
+  return failure.data.code === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : 'FORBIDDEN';
+}
+
+export function createLocalWriteCall(
+  context: Pick<LocalToolContext, 'authorize' | 'executeAuthorized' | 'track'>,
+): ReadToolCall {
+  return async <T extends object>(
+    toolName: Parameters<ReadToolCall>[0],
+    scope: Parameters<ReadToolCall>[1],
+    work: () => Promise<T>,
+  ) => {
+    try {
+      const operationId = permissionOperationForTool(toolName)?.id ?? toolName;
+      const receipt = await context.executeAuthorized(operationId, toolName, async () => {
+        // Revalidate the caller's current grant at the execution boundary;
+        // the business policy check alone does not prove token scope.
+        await context.authorize(scope);
+        return context.track(work);
+      });
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(receipt) }],
+        structuredContent: receipt as Record<string, unknown>,
+      };
+    } catch (error) {
+      const code = localWriteFailureCode(error);
+      return {
+        isError: true,
+        content: [{ type: 'text' as const, text: code }],
+      };
+    }
+  };
 }
 
 /** Native-session authentication stays local; owner tool contracts match hosted MCP. */
@@ -526,6 +579,7 @@ export function createDesktopLocalAgentTools(
             }),
         );
       }
+      const writeCall = createLocalWriteCall(context);
       if (
         domains?.bindKnowledgeNote &&
         context.writeScopes.includes('knowledge:write') &&
@@ -539,31 +593,11 @@ export function createDesktopLocalAgentTools(
               'Reference an existing whole Vault note and bind it to a Goal. Writes only a stable frontmatter identity marker; preserves the body. Retry the same requestId and candidate idempotently; partial results require retry.',
             inputSchema: BindGoalKnowledgeNoteReqSchema.shape,
           },
-          async (input) => {
-            try {
-              const value = await context.executeAuthorized(
-                'knowledge.note.update',
-                'knowledge_note_bind',
-                async () => {
-                  await context.authorize('knowledge:write');
-                  await context.authorize('goals:write');
-                  return context.track(() =>
-                    binder.bind(context.identityId, BindGoalKnowledgeNoteReqSchema.parse(input)),
-                  );
-                },
-              );
-              return {
-                content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-                structuredContent: value,
-              };
-            } catch (error) {
-              const code =
-                error instanceof Error && 'code' in error && typeof error.code === 'string'
-                  ? error.code
-                  : 'INTERNAL_ERROR';
-              return { isError: true, content: [{ type: 'text' as const, text: code }] };
-            }
-          },
+          (input) =>
+            writeCall('knowledge_note_bind', 'knowledge:write', async () => {
+              await context.authorize('goals:write');
+              return binder.bind(context.identityId, BindGoalKnowledgeNoteReqSchema.parse(input));
+            }),
         );
       }
       // Direct Vault writes for every authorized caller, external MCP
@@ -718,51 +752,6 @@ export function createDesktopLocalAgentTools(
       // Local AI sessions are read through the bounded projection only; the
       // provider credential and permission tables have no tool surface.
       registerLocalConversationReadTools(server, assistantConversations, context);
-      const writeCall: ReadToolCall = async <T extends object>(
-        toolName: Parameters<ReadToolCall>[0],
-        scope: Parameters<ReadToolCall>[1],
-        work: () => Promise<T>,
-      ) => {
-        try {
-          const operationId = permissionOperationForTool(toolName)?.id ?? toolName;
-          const receipt = await context.executeAuthorized(operationId, toolName, async () => {
-            // Revalidate the caller's current grant at the execution boundary;
-            // the business policy check alone does not prove token scope.
-            await context.authorize(scope);
-            return context.track(work);
-          });
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(receipt) }],
-            structuredContent: receipt as Record<string, unknown>,
-          };
-        } catch (error) {
-          const failure = z
-            .object({
-              code: z.enum(['LOCAL_AGENT_PERMISSION_DENIED', 'PERMISSION_DENIED']),
-            })
-            .safeParse(error);
-          const code =
-            error instanceof GoalAgentMutationError ||
-            error instanceof TaskAgentMutationError ||
-            error instanceof RoutineAgentMutationError
-              ? error.code
-              : failure.success
-                ? failure.data.code === 'PERMISSION_DENIED'
-                  ? 'PERMISSION_DENIED'
-                  : 'FORBIDDEN'
-                : error instanceof GatewayReadError
-                  ? error.code
-                  : error instanceof z.ZodError
-                    ? 'VALIDATION_ERROR'
-                    : error instanceof GoalIntentCommitBlockedError
-                      ? error.code
-                      : 'INTERNAL_ERROR';
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: code }],
-          };
-        }
-      };
       type OwnerMutationAuthority = {
         connectionId: string;
         goalWriteAllowed: boolean;

@@ -116,6 +116,58 @@ describe('computeRoutineNextEligibleOccurrence (Fixture F durable wall-clock)', 
     expect(exhausted).toBeNull();
   });
 
+  it('delays a bound snooze occurrence to snoozeUntil instead of dropping it', () => {
+    const trigger = dailyAt('10:00', 'UTC', '2026-08-25');
+    const dueAt = Date.parse('2026-08-25T10:00:00.000Z');
+    // Snoozed at 09:55, before the occurrence was materialized.
+    const snooze = createSnoozeOverride({
+      now: Date.parse('2026-08-25T09:55:00.000Z'),
+      durationMs: 30 * 60_000,
+      reason: 'early snooze',
+      snoozeOccurrence: {
+        occurrenceKey: `routine:RoutineId_fixture-f:oc:${dueAt}`,
+        dueAt,
+      },
+    });
+
+    const occurrence = computeRoutineNextEligibleOccurrence({
+      routineId: 'RoutineId_fixture-f',
+      engine,
+      trigger,
+      after: asInstant(Date.parse('2026-08-25T09:55:00.000Z')),
+      temporaryOverride: snooze,
+    });
+
+    expect(occurrence).not.toBeNull();
+    expect(Number(occurrence!.occurrenceAt)).toBe(Date.parse('2026-08-25T10:25:00.000Z'));
+    expect(occurrence!.occurrenceKey).toBe(`routine:RoutineId_fixture-f:oc:${dueAt}`);
+  });
+
+  it('does not let a bound snooze block the next occurrence', () => {
+    const trigger = dailyAt('10:00', 'UTC', '2026-08-25');
+    const yesterday = Date.parse('2026-08-25T10:00:00.000Z');
+    const snooze = createSnoozeOverride({
+      now: Date.parse('2026-08-26T09:00:00.000Z'),
+      durationMs: 2 * 60 * 60_000,
+      reason: 'snooze yesterday',
+      snoozeOccurrence: {
+        occurrenceKey: `routine:RoutineId_fixture-f:oc:${yesterday}`,
+        dueAt: yesterday,
+      },
+    });
+
+    const occurrence = computeRoutineNextEligibleOccurrence({
+      routineId: 'RoutineId_fixture-f',
+      engine,
+      trigger,
+      after: asInstant(Date.parse('2026-08-26T09:00:00.000Z')),
+      temporaryOverride: snooze,
+    });
+
+    expect(occurrence).not.toBeNull();
+    expect(Number(occurrence!.occurrenceAt)).toBe(Date.parse('2026-08-26T10:00:00.000Z'));
+  });
+
   it('uses a stable canonical occurrence key per scheduled instant', () => {
     const trigger = dailyAt('23:30', 'Asia/Shanghai', '2026-08-25');
     const occurrence = computeRoutineNextEligibleOccurrence({

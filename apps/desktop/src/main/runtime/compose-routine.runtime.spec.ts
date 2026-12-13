@@ -40,6 +40,35 @@ import {
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
 
+it('stops admitting sweeps immediately but waits for pending owner persistence', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const persisted = vi.fn();
+  const runtime = createDurableLocalRoutineRuntime({
+    onOccurrenceDue: vi.fn(),
+    sweepParticipants: [
+      {
+        async sweep() {
+          await pending;
+          persisted();
+          return null;
+        },
+      },
+    ],
+  });
+  const starting = runtime.start();
+  const stopped = vi.fn();
+  const closing = runtime.stop().then(stopped);
+  expect(runtime.isStarted).toBe(false);
+  await Promise.resolve();
+  expect(stopped).not.toHaveBeenCalled();
+  finish();
+  await Promise.all([starting, closing]);
+  expect(persisted).toHaveBeenCalledBefore(stopped);
+});
+
 it.each(['Elapsed', 'WallClock'] as const)(
   'retries a failed %s presentation while committing the rest of the batch',
   async (kind) => {
@@ -220,6 +249,10 @@ it.each(['Open', 'Satisfied'] as const)(
         routineEnabled: true,
         temporaryOverride: {
           snoozeUntil: asInstant(monday + 600_000),
+          snoozeOccurrence: {
+            occurrenceKey: `routine:routine-1:oc:${monday}`,
+            dueAt: asInstant(monday),
+          },
           expiresAt: asInstant(monday + 600_000),
           suppressUntil: null,
           overrideIntervalMs: null,
@@ -258,6 +291,124 @@ it.each(['Open', 'Satisfied'] as const)(
     ).toHaveLength(resolutionState === 'Open' ? 1 : 0);
   },
 );
+
+it('re-presents only the bound occurrence when yesterday and today are both open', async () => {
+  const monday = Date.parse('2026-09-21T09:00:00Z');
+  const tuesday = monday + 86_400_000;
+  const snoozeUntil = tuesday + 600_000;
+  const due: DurableLocalOccurrenceDue[] = [];
+  const registration: DurableLocalRoutineRegistration = {
+    identityId: 'identity-1',
+    routineId: 'routine-1',
+    routineName: 'Daily',
+    routineDescription: null,
+    trigger: createWallClockTrigger({
+      localTime: '09:00',
+      timeZone: 'UTC',
+      recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+    }),
+    scheduleRevision: 'daily',
+    sourceRevision: '1',
+    activatedAt: monday - 1,
+    occurrences: [
+      {
+        occurrenceKey: `routine:routine-1:oc:${monday}`,
+        triggerKind: 'WallClock',
+        sourceRevision: '1',
+        resolutionState: 'Open',
+        resolvedAt: null,
+        becameDueAt: monday,
+      },
+      {
+        occurrenceKey: `routine:routine-1:oc:${tuesday}`,
+        triggerKind: 'WallClock',
+        sourceRevision: '1',
+        resolutionState: 'Open',
+        resolvedAt: null,
+        becameDueAt: tuesday,
+      },
+    ],
+    gates: {
+      routineEnabled: true,
+      temporaryOverride: {
+        snoozeUntil: asInstant(snoozeUntil),
+        snoozeOccurrence: {
+          occurrenceKey: `routine:routine-1:oc:${monday}`,
+          dueAt: asInstant(monday),
+        },
+        expiresAt: asInstant(snoozeUntil),
+        suppressUntil: null,
+        overrideIntervalMs: null,
+        reason: 'snooze yesterday',
+        source: 'user',
+      },
+    },
+  };
+  const runtime = createDurableLocalRoutineRuntime({
+    now: () => snoozeUntil,
+    loadRegistrations: async () => [registration],
+    onOccurrenceDue: (event) => due.push(event),
+  });
+  await runtime.advance(snoozeUntil);
+  expect(due).toEqual([
+    expect.objectContaining({
+      occurrenceKey: `routine:routine-1:oc:${monday}`,
+      notificationOccurrenceKey: `routine:routine-1:oc:${monday}:snooze:${snoozeUntil}`,
+    }),
+  ]);
+});
+
+it('presents an occurrence snoozed before its due time at snooze expiry', async () => {
+  const dueAt = Date.parse('2026-09-21T10:00:00Z');
+  const snoozeUntil = dueAt + 30 * 60_000;
+  const due: DurableLocalOccurrenceDue[] = [];
+  const registration: DurableLocalRoutineRegistration = {
+    identityId: 'identity-1',
+    routineId: 'routine-1',
+    routineName: 'Daily',
+    routineDescription: null,
+    trigger: createWallClockTrigger({
+      localTime: '10:00',
+      timeZone: 'UTC',
+      recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+    }),
+    scheduleRevision: 'daily',
+    sourceRevision: '1',
+    activatedAt: dueAt - 3_600_000,
+    occurrences: [],
+    gates: {
+      routineEnabled: true,
+      temporaryOverride: {
+        snoozeUntil: asInstant(snoozeUntil),
+        snoozeOccurrence: {
+          occurrenceKey: `routine:routine-1:oc:${dueAt}`,
+          dueAt: asInstant(dueAt),
+        },
+        expiresAt: asInstant(snoozeUntil),
+        suppressUntil: null,
+        overrideIntervalMs: null,
+        reason: 'early snooze',
+        source: 'user',
+      },
+    },
+  };
+  const runtime = createDurableLocalRoutineRuntime({
+    now: () => dueAt,
+    loadRegistrations: async () => [registration],
+    onOccurrenceDue: (event) => due.push(event),
+  });
+  // Original instant passes silently; the bound occurrence appears at expiry.
+  await runtime.advance(dueAt);
+  expect(due).toEqual([]);
+  await runtime.advance(snoozeUntil);
+  expect(due).toEqual([
+    expect.objectContaining({
+      occurrenceKey: `routine:routine-1:oc:${dueAt}`,
+      dueAt: snoozeUntil,
+      notificationOccurrenceKey: `routine:routine-1:oc:${dueAt}:snooze:${snoozeUntil}`,
+    }),
+  ]);
+});
 
 it('does not let an Open occurrence from a previous Elapsed plan block the current plan', async () => {
   const due = vi.fn();

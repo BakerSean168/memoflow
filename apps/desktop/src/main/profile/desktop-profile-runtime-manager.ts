@@ -105,7 +105,12 @@ type ProfileModuleRegistration = (
 ) => Promise<void>;
 
 type ProfileActivationHook = (profile: ProfileDescriptor) => Promise<void>;
-type ProfileDeactivationHook = () => void | Promise<void>;
+/** Draining is reversible until both the local persistence and sign-out gates pass. */
+type ProfileDeactivationHook = (profileId: string) => {
+  drain(): Promise<void>;
+  resume(): Promise<void>;
+  commit(): Promise<void>;
+};
 
 /** Owns local Profile lifecycle. Cloud authentication is deliberately absent. */
 export class DesktopProfileRuntimeManager {
@@ -116,6 +121,7 @@ export class DesktopProfileRuntimeManager {
   private lifecycleTail: Promise<void> = Promise.resolve();
   private registerModules: ProfileModuleRegistration | null = null;
   private afterActivation: ProfileActivationHook | null = null;
+  private signingOut = false;
   private beforeDeactivation: ProfileDeactivationHook | null = null;
   private scheduleRuntimeController: ScheduleRuntimeController | null = null;
   private readonly keyStore: ElectronProfileKeyStore;
@@ -198,6 +204,7 @@ export class DesktopProfileRuntimeManager {
   }
 
   getCurrentIdentityId(): string | null {
+    if (this.signingOut) return null;
     return (
       this.activeRuntime?.descriptor.localOwnerId ??
       this.preparedRuntime?.descriptor.localOwnerId ??
@@ -551,7 +558,12 @@ export class DesktopProfileRuntimeManager {
       // published their repositories to the shell bridge); clear those
       // references here so the failed attempt never leaves stale repos.
       try {
-        await this.beforeDeactivation?.();
+        const cleanup = this.beforeDeactivation?.(preparedProfileId);
+        try {
+          await cleanup?.drain();
+        } finally {
+          await cleanup?.commit();
+        }
       } catch (cleanupError) {
         logger.warn('Failed to run profile activation cleanup hook', {
           error: cleanupError,
@@ -582,7 +594,10 @@ export class DesktopProfileRuntimeManager {
     return this.runExclusive(() => this.deactivateProfileNow(options));
   }
 
-  private async deactivateProfileNow(options: { preserveSelection?: boolean } = {}): Promise<void> {
+  private async deactivateProfileNow(
+    options: { preserveSelection?: boolean } = {},
+    signOutGate?: () => Promise<void>,
+  ): Promise<void> {
     if (!this.activeRuntime) {
       if (this.databaseCleanupRequired) {
         await shutdownPowerSync();
@@ -592,18 +607,35 @@ export class DesktopProfileRuntimeManager {
     }
     const active = this.activeRuntime;
     const profileId = active.descriptor.profileId;
-    // Flush profile-local owner truth before any other runtime is torn down.
-    // This hook is allowed to veto deactivation: losing a due Routine occurrence
-    // is worse than keeping the current Profile active for a retry.
-    //
-    // The activation-failure cleanup path remains best-effort above because that
-    // path never exposes a successfully active Profile.
-    await this.beforeDeactivation?.();
+    // Keep the Profile and cloud session live while the last queued facts settle.
+    // New business requests cannot acquire the owner during a destructive sign-out.
+    const teardown = this.beforeDeactivation?.(profileId);
+    this.signingOut = !!signOutGate;
+    try {
+      if (signOutGate) await this.scheduleRuntimeController?.stop();
+      await teardown?.drain();
+      await signOutGate?.();
+      await teardown?.commit();
+    } catch (error) {
+      this.signingOut = false;
+      // Attempt both restarts and preserve the actionable veto (including its count).
+      const restarts = await Promise.allSettled([
+        signOutGate ? this.scheduleRuntimeController?.start() : undefined,
+        teardown?.resume(),
+      ]);
+      for (const restart of restarts) {
+        if (restart.status === 'rejected')
+          logger.error('Failed to resume profile runtime', { error: restart.reason });
+      }
+      throw error;
+    }
     this.profileGeneration += 1;
     // No IPC may resolve the runtime while its modules are being destroyed.
     this.activeRuntime = null;
+    this.signingOut = false;
 
-    await this.stopScheduleRuntime();
+    if (signOutGate) this.scheduleRuntimeController = null;
+    else await this.stopScheduleRuntime();
     // Shell-held references were cleared by beforeDeactivation before module
     // teardown, so concurrent IPC cannot resolve a half-destroyed repository.
     await active.bootstrapper
@@ -729,15 +761,20 @@ export class DesktopProfileRuntimeManager {
       if (!descriptor) throw new ResultErrorException('当前没有已登录的账号', 'PROFILE_NOT_ACTIVE');
       if (options.expectedProfileId && descriptor.profileId !== options.expectedProfileId)
         throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
-      // The live queue is only readable while the Profile database is open;
-      // block before the cloud session and runtime teardown.
-      if (!options.confirmPendingUploads) {
+      await this.deactivateProfileNow({}, async () => {
+        // Retrying a failed occurrence write can create the first upload debt.
+        // A confirmation allows discarding known debt, never an unreadable queue.
         const pending = await this.pendingUploadCountFor(descriptor.profileId);
-        if (pending > 0) throw this.pendingUploadBlock(pending);
-      }
-      await invalidateCloudSession(descriptor);
-      await this.deactivateProfileNow();
+        if (pending > 0 && !options.confirmPendingUploads) throw this.pendingUploadBlock(pending);
+        await invalidateCloudSession(descriptor);
+      });
       try {
+        // A command admitted before the barrier may have committed during module
+        // disposal. Once the DB is closed no writer can race this final snapshot.
+        if (!options.confirmPendingUploads) {
+          const pending = await this.pendingUploadCountFor(descriptor.profileId);
+          if (pending > 0) throw this.pendingUploadBlock(pending);
+        }
         await this.removeProfileNow(descriptor.profileId);
       } catch (error) {
         throw new ResultErrorException(
@@ -890,16 +927,12 @@ export class DesktopProfileRuntimeManager {
       descriptor,
       profileResolver,
       db,
-      profileAccessContext: new DesktopProfileAccessContext(() => descriptor.localOwnerId),
+      profileAccessContext: new DesktopProfileAccessContext(() => {
+        const current = this.activeRuntime ?? this.preparedRuntime;
+        return current?.db === db ? this.getCurrentIdentityId() : null;
+      }),
     };
     await this.ensureLocalAccount(db, descriptor);
-    const profileAccessContext = new DesktopProfileAccessContext(() => descriptor.localOwnerId);
-    this.preparedRuntime = {
-      descriptor: descriptor,
-      profileResolver,
-      db,
-      profileAccessContext,
-    };
     await this.profileRegistry.markReady(descriptor.profileId);
     logger.info('Profile prepared', {
       profileId: descriptor.profileId,

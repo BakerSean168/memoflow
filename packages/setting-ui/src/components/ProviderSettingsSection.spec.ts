@@ -55,6 +55,7 @@ const facade = vi.hoisted(() => ({
   ]),
   probeProviderConnection: vi.fn(async () => probeResult),
   probeProviderReplacement: vi.fn(async () => probeResult),
+  testProviderOnboardingModel: vi.fn(async () => ({ ok: true, modelId: 'manual', latencyMs: 1 })),
   commitProviderOnboarding: vi.fn(async () => {}),
   commitProviderReplacement: vi.fn(async () => {}),
   updateProvider: vi.fn(async () => {}),
@@ -74,6 +75,7 @@ import ProviderSettingsSection from './ProviderSettingsSection.vue';
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
+  facade.providers = ref([provider]);
   vi.clearAllMocks();
 });
 
@@ -93,7 +95,15 @@ async function setInput(id: string, value: string): Promise<void> {
   await settle();
 }
 
-async function openEdit(): Promise<void> {
+function pending<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function openDialog(action: string): Promise<void> {
   const wrapper = mount(ProviderSettingsSection, {
     attachTo: document.body,
     global: {
@@ -102,9 +112,177 @@ async function openEdit(): Promise<void> {
   });
   cleanups.push(() => wrapper.unmount());
   await settle();
-  element(`ai-provider-config-edit-${provider.id}`)!.click();
+  element(`ai-provider-config-${action}`)!.click();
   await settle();
 }
+
+async function openEdit() {
+  await openDialog(`edit-${provider.id}`);
+}
+
+async function verifyConnection() {
+  await setInput('ai-provider-config-base-url', probeResult.baseUrl);
+  await setInput('ai-provider-config-api-key', 'sk-test');
+  element('ai-provider-config-verify')!.click();
+  await settle();
+}
+
+function saveDisabled() {
+  return (element('ai-provider-config-save') as HTMLButtonElement).disabled;
+}
+
+describe('ProviderSettingsSection onboarding', () => {
+  it('does not turn a rename into a default change when the provider list refreshes', async () => {
+    const providers = ref([{ ...provider, isDefault: true }]);
+    facade.providers = providers;
+    await openEdit();
+    providers.value = [{ ...provider, isDefault: false }];
+    await setInput('ai-provider-config-name', 'Renamed');
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.updateProvider).toHaveBeenCalledWith(provider.id, { name: 'Renamed' });
+  });
+
+  it('does not apply delayed creation defaults to a later edit', async () => {
+    const catalog = await facade.loadProviderCatalog();
+    const flight = pending<typeof catalog>();
+    facade.loadProviderCatalog.mockReturnValueOnce(flight.promise);
+    await openDialog('add');
+    element('ai-provider-config-cancel')!.click();
+    await settle();
+    element(`ai-provider-config-edit-${provider.id}`)!.click();
+    await settle();
+    flight.resolve(catalog);
+    await settle();
+    expect((element('ai-provider-config-base-url') as HTMLInputElement).value).toBe(
+      provider.baseUrl,
+    );
+  });
+
+  it('discards an obsolete probe even when its key was changed back', async () => {
+    const flight = pending<ProbeAIProviderConnectionRes>();
+    facade.probeProviderReplacement.mockReturnValueOnce(flight.promise);
+    await openEdit();
+    await verifyConnection();
+    await setInput('ai-provider-config-api-key', 'new-key');
+    await setInput('ai-provider-config-api-key', 'sk-test');
+    flight.resolve(probeResult);
+    await settle();
+    expect(element('ai-provider-config-verified')).toBeNull();
+    expect(saveDisabled()).toBe(true);
+    await verifyConnection();
+    expect(saveDisabled()).toBe(false);
+    await setInput('ai-provider-config-api-key', 'different-key');
+    expect(element('ai-provider-config-verified')).toBeNull();
+    expect(saveDisabled()).toBe(true);
+  });
+
+  it.each([{ catalogId: 'openai' as const }, { baseUrl: provider.baseUrl }])(
+    'does not bind a mismatched response %o',
+    async (override) => {
+      facade.probeProviderReplacement.mockResolvedValueOnce({ ...probeResult, ...override });
+      await openEdit();
+      await verifyConnection();
+      expect(element('ai-provider-config-verified')).toBeNull();
+      expect(saveDisabled()).toBe(true);
+    },
+  );
+
+  it('does not patch metadata before replacement or replay its consumed session on retry', async () => {
+    await openEdit();
+    await setInput('ai-provider-config-name', 'Renamed');
+    await verifyConnection();
+    facade.commitProviderReplacement.mockRejectedValueOnce(new Error('retry replacement'));
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.updateProvider).not.toHaveBeenCalled();
+
+    facade.updateProvider.mockRejectedValueOnce(new Error('retry metadata'));
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(saveDisabled()).toBe(false);
+    expect((element('ai-provider-config-api-key') as HTMLInputElement).value).toBe('');
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.commitProviderReplacement).toHaveBeenCalledTimes(2);
+    expect(facade.updateProvider).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires a successful test of the current manual model before any edit is saved', async () => {
+    facade.probeProviderReplacement.mockResolvedValueOnce({
+      ...probeResult,
+      models: [],
+      credential: { status: 'requires_model_test' },
+      discovery: { status: 'unsupported', source: 'manual' },
+    });
+    await openEdit();
+    await setInput('ai-provider-config-name', 'Renamed');
+    await verifyConnection();
+    await setInput('ai-provider-config-manual-model', 'manual');
+    expect(saveDisabled()).toBe(true);
+    expect(element('ai-provider-config-verified')).toBeNull();
+    facade.testProviderOnboardingModel.mockRejectedValueOnce(new Error('test failed'));
+    element('ai-provider-config-test-model')!.click();
+    await settle();
+    expect(element('ai-provider-config-form-error')).not.toBeNull();
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.updateProvider).not.toHaveBeenCalled();
+    expect(facade.commitProviderReplacement).not.toHaveBeenCalled();
+
+    const flight = pending<Awaited<ReturnType<typeof facade.testProviderOnboardingModel>>>();
+    facade.testProviderOnboardingModel.mockReturnValueOnce(flight.promise);
+    element('ai-provider-config-test-model')!.click();
+    await setInput('ai-provider-config-manual-model', 'other');
+    await setInput('ai-provider-config-manual-model', 'manual');
+    flight.resolve({ ok: true, modelId: 'manual', latencyMs: 1 });
+    await settle();
+    expect(saveDisabled()).toBe(true);
+    element('ai-provider-config-test-model')!.click();
+    await settle();
+    expect(facade.testProviderOnboardingModel).toHaveBeenCalledWith({
+      onboardingId: probeResult.onboardingId,
+      modelId: 'manual',
+    });
+    expect(saveDisabled()).toBe(false);
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.commitProviderReplacement).toHaveBeenCalledWith(provider.id, {
+      onboardingId: probeResult.onboardingId,
+      defaultModelId: 'manual',
+    });
+    expect(facade.updateProvider).toHaveBeenCalledWith(provider.id, { name: 'Renamed' });
+  });
+
+  it('tests manually entered models even for valid credentials with empty discovery', async () => {
+    facade.probeProviderConnection.mockResolvedValueOnce({
+      ...probeResult,
+      models: [],
+      discovery: { status: 'empty', source: 'provider_api' },
+    });
+    await openDialog('add');
+    await setInput('ai-provider-config-name', 'Gateway');
+    await verifyConnection();
+    await setInput('ai-provider-config-manual-model', ' manual ');
+    expect(saveDisabled()).toBe(true);
+    element('ai-provider-config-test-model')!.click();
+    await settle();
+    expect(saveDisabled()).toBe(false);
+    await setInput('ai-provider-config-manual-model', 'another');
+    expect(saveDisabled()).toBe(true);
+    await setInput('ai-provider-config-manual-model', 'manual');
+    element('ai-provider-config-test-model')!.click();
+    await settle();
+    element('ai-provider-config-save')!.click();
+    await settle();
+    expect(facade.commitProviderOnboarding).toHaveBeenCalledWith({
+      onboardingId: probeResult.onboardingId,
+      name: 'Gateway',
+      isDefault: false,
+      defaultModelId: 'manual',
+    });
+  });
+});
 
 describe('ProviderSettingsSection edit', () => {
   it('blocks saving a changed Base URL until the connection is probed (audit 07)', async () => {

@@ -823,12 +823,19 @@ export function useCalendarView() {
 
   // Mounted Planner/capsule consumers re-read the current range through the same authority
   // that invalidated it; identity-scoped events for other accounts are ignored.
-  const stopRoutineInvalidation = runtime.dispatcher.subscribe((event) => {
+  const stopOwnerInvalidation = runtime.dispatcher.subscribe((event) => {
     if (event.identityScope !== resolveIdentityScope()) return;
-    if (event.target === 'routine-upcoming') void refreshPlannerRoutineMarkers();
+    const start = windowStart.value;
+    const end = windowEnd.value;
+    if (end <= start) return;
+    // A clock tick is not an invalidation: keep the displayed day/week and
+    // re-read only the stale owner. Plan lists already have an active observer.
+    if (event.target === 'schedule-calendar') void schedule.fetchCalendarEntries(start, end);
+    else if (event.target === 'task-occurrence') void task.fetchInstancesByDateRange(start, end);
+    else if (event.target === 'routine-upcoming') void refreshPlannerRoutineMarkers();
     else if (event.target === 'goal-home') void refreshPlannerGoalMarkers();
   });
-  onScopeDispose(stopRoutineInvalidation);
+  onScopeDispose(stopOwnerInvalidation);
 
   // Identity switch: drop copied owner facts immediately; a late response from the
   // previous identity cannot pass the scope guard in `fetchForRange`.

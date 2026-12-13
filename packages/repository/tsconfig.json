@@ -6,6 +6,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@memoflow/database": ["../database/src/index.ts"],
+      "@memoflow/database/transaction": ["../database/src/transaction.ts"],
       "@memoflow/repository-contracts": ["../repository-contracts/src/index.ts"],
       "@memoflow/repository-contracts/*": ["../repository-contracts/src/*.ts"],
       "@memoflow/operations-contracts": ["../operations-contracts/src/index.ts"],

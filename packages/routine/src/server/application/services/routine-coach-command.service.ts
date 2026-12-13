@@ -167,6 +167,10 @@ export interface RoutineCoachCommandPort {
     readonly identityId: string;
     readonly routineId: string;
     readonly snoozeUntil?: number | null;
+    readonly snoozeOccurrence?: {
+      readonly occurrenceKey: string;
+      readonly dueAt: number;
+    } | null;
     readonly suppressUntil?: number | null;
     readonly overrideIntervalMs?: number | null;
     readonly expiresAt: number;

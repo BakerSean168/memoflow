@@ -37,8 +37,8 @@ export class AIProviderOnboardingCommitPrismaAdapter implements IAIProviderOnboa
             input.identityId,
           );
           await tx.aiProviderConfig.updateMany({
-            where: { identityId: input.identityId, deletedAt: null },
-            data: { isDefault: false },
+            where: { identityId: input.identityId, isDefault: true, deletedAt: null },
+            data: { isDefault: false, version: { increment: 1 } },
           });
         }
 

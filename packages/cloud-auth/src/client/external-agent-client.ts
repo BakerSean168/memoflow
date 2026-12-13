@@ -16,6 +16,7 @@ import {
   type ExternalAgentResult,
 } from '@memoflow/agent-gateway';
 import { fail, ok } from '@memoflow/transport-contracts/result';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 
 const CONNECTIONS_ROOT = '/api/v1/agent-connections';
 
@@ -124,9 +125,24 @@ function createExternalAgentClient(context: ExternalAgentRequestContext): Extern
   };
 }
 
+export interface ExternalAgentHttpClientOptions {
+  /** The identity the page believes it is acting as. */
+  readonly expectedIdentityProvider?: () => string | null | undefined;
+}
+
 /** Cookie-authenticated account controls with validated wire responses (Web). */
-export function createExternalAgentHttpClient(baseUrl: string): ExternalAgentClientPort {
-  return createExternalAgentClient({ origin: baseUrl, credentials: 'include' });
+export function createExternalAgentHttpClient(
+  baseUrl: string,
+  options: ExternalAgentHttpClientOptions = {},
+): ExternalAgentClientPort {
+  return createExternalAgentClient({
+    origin: baseUrl,
+    credentials: 'include',
+    headers: (): Record<string, string> => {
+      const expectedIdentity = options.expectedIdentityProvider?.();
+      return expectedIdentity ? { [EXPECTED_IDENTITY_HEADER]: expectedIdentity } : {};
+    },
+  });
 }
 
 /**
