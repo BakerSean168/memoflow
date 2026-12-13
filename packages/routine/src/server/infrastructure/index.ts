@@ -67,7 +67,9 @@ export { PowerSyncRoutineOccurrenceTruthStore } from './routine-vnext/routine-oc
 export {
   loadPowerSyncRoutineLocalRegistrations,
   loadPowerSyncDurableLocalRoutineRegistrations,
+  type RoutineDefinitionLoadFailure,
   type RoutineLocalRegistrationsSnapshot,
+  type RoutineRegistrationLoadOptions,
 } from './routine-vnext/routine-local-registrations.powersync';
 export { RoutineAccountClosedConsumer } from './consumers/routine-account-closed.consumer';
 

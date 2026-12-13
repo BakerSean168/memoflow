@@ -85,11 +85,25 @@ export interface DurableLocalSweepParticipant {
   subscribe?(wake: () => void): () => void;
 }
 
+/**
+ * Observable record for a scan that could not evaluate one definition or the
+ * sweep itself. A registration-scoped failure skips only that lane; the rest
+ * of the batch keeps running.
+ */
+export interface DurableLocalRoutineScanFailure {
+  readonly phase: 'registration' | 'sweep';
+  readonly identityId: string | null;
+  readonly routineId: string | null;
+  readonly error: unknown;
+}
+
 export interface CreateDurableLocalRoutineRuntimeOptions {
   /** Reload persisted truth before startup, wake and compensation sweeps. */
   readonly loadRegistrations?: () => Promise<readonly DurableLocalRoutineRegistration[]>;
   /** Serial materializer: ensure the business occurrence and its requested intent atomically. */
   readonly onOccurrenceDue: (event: DurableLocalOccurrenceDue) => void | Promise<void>;
+  /** Host sink for per-definition and whole-sweep failures. Defaults to console.error. */
+  readonly onScanFailure?: (failure: DurableLocalRoutineScanFailure) => void;
   readonly recurrenceEngine?: RecurrenceEnginePort;
   readonly sweepParticipants?: readonly DurableLocalSweepParticipant[];
   readonly now?: () => number;
@@ -197,6 +211,13 @@ export function createDurableLocalRoutineRuntime(
   }
   const setIntervalFn = options.setInterval ?? globalThis.setInterval;
   const clearIntervalFn = options.clearInterval ?? globalThis.clearInterval;
+  const reportScanFailure = (failure: DurableLocalRoutineScanFailure): void => {
+    if (options.onScanFailure) {
+      options.onScanFailure(failure);
+      return;
+    }
+    console.error('[Routine] durable local scan failure', failure);
+  };
 
   const registrations = new Map<string, DurableLocalRoutineRegistration>();
   const wallClockScans = new Map<string, WallClockScan>();
@@ -223,7 +244,15 @@ export function createDurableLocalRoutineRuntime(
       // The same serial sweep handles the earliest Owner deadline and the
       // existing compensation interval. Cap the timeout to the host timer range.
       deadline = setTimeout(
-        () => void run(now()).catch(() => {}),
+        () =>
+          void run(now()).catch((error: unknown) =>
+            reportScanFailure({
+              phase: 'sweep',
+              identityId: null,
+              routineId: null,
+              error,
+            }),
+          ),
         Math.max(1, Math.min(2_147_483_647, dueAt - now())),
       );
       deadline.unref?.();
@@ -402,53 +431,75 @@ export function createDurableLocalRoutineRuntime(
     return earliest;
   };
 
+  /**
+   * Candidate calculation for one registration. A malformed persisted trigger
+   * or an engine rejection is contained here so the rest of the batch is
+   * unaffected.
+   */
+  const registrationDue = (
+    registration: DurableLocalRoutineRegistration,
+    at: number,
+  ): DurableLocalOccurrenceDue[] => {
+    const due: DurableLocalOccurrenceDue[] = [];
+    if (!eligible(registration.gates, asInstant(at))) return due;
+    const pending = [...pendingPresentations.values()].filter(
+      (event) =>
+        laneKey(event.identityId, event.routineId) ===
+        laneKey(registration.identityId, registration.routineId),
+    );
+    if (pending.length > 0) {
+      due.push(...pending);
+      return due;
+    }
+    const deferred = earliestDeferredDue(registration, at);
+    if (deferred) {
+      due.push({
+        identityId: registration.identityId,
+        routineId: registration.routineId,
+        routineName: registration.routineName,
+        routineDescription: registration.routineDescription,
+        occurrenceKey: deferred.occurrenceKey,
+        triggerKind: deferred.triggerKind,
+        scheduledFor: deferred.dueAt,
+        dueAt: deferred.dueAt,
+        sourceRevision: deferred.sourceRevision,
+      });
+      return due;
+    }
+    const open = openOccurrence(registration);
+    const candidates =
+      registration.trigger.type === 'WallClock'
+        ? [
+            latestWallClockDue(registration, at),
+            ...registration.occurrences
+              .filter(
+                (occurrence) =>
+                  occurrence.triggerKind === 'WallClock' && occurrence.resolutionState === 'Open',
+              )
+              .map((occurrence) => snoozeDue(registration, occurrence, at)),
+          ]
+        : [open ? openDue(registration, open, at) : elapsedDue(registration, at)];
+    for (const candidate of candidates) {
+      if (candidate == null) continue;
+      const key = presentationKey(candidate);
+      if (emittedPresentationKeys.has(key)) continue;
+      due.push(candidate);
+    }
+    return due;
+  };
+
   const collectDue = (at: number): DurableLocalOccurrenceDue[] => {
     const due: DurableLocalOccurrenceDue[] = [];
     for (const registration of registrations.values()) {
-      const atInstant = asInstant(at);
-      if (!eligible(registration.gates, atInstant)) continue;
-      const pending = [...pendingPresentations.values()].filter(
-        (event) =>
-          laneKey(event.identityId, event.routineId) ===
-          laneKey(registration.identityId, registration.routineId),
-      );
-      if (pending.length > 0) {
-        due.push(...pending);
-        continue;
-      }
-      const deferred = earliestDeferredDue(registration, at);
-      if (deferred) {
-        due.push({
+      try {
+        due.push(...registrationDue(registration, at));
+      } catch (error) {
+        reportScanFailure({
+          phase: 'registration',
           identityId: registration.identityId,
           routineId: registration.routineId,
-          routineName: registration.routineName,
-          routineDescription: registration.routineDescription,
-          occurrenceKey: deferred.occurrenceKey,
-          triggerKind: deferred.triggerKind,
-          scheduledFor: deferred.dueAt,
-          dueAt: deferred.dueAt,
-          sourceRevision: deferred.sourceRevision,
+          error,
         });
-        continue;
-      }
-      const open = openOccurrence(registration);
-      const candidates =
-        registration.trigger.type === 'WallClock'
-          ? [
-              latestWallClockDue(registration, at),
-              ...registration.occurrences
-                .filter(
-                  (occurrence) =>
-                    occurrence.triggerKind === 'WallClock' && occurrence.resolutionState === 'Open',
-                )
-                .map((occurrence) => snoozeDue(registration, occurrence, at)),
-            ]
-          : [open ? openDue(registration, open, at) : elapsedDue(registration, at)];
-      for (const candidate of candidates) {
-        if (candidate == null) continue;
-        const key = presentationKey(candidate);
-        if (emittedPresentationKeys.has(key)) continue;
-        due.push(candidate);
       }
     }
     return due;
@@ -467,40 +518,49 @@ export function createDurableLocalRoutineRuntime(
       if (next === null || candidate < next) next = candidate;
     };
     for (const registration of registrations.values()) {
-      if (!eligible(registration.gates, asInstant(at))) continue;
-      const lane = laneKey(registration.identityId, registration.routineId);
-      for (const entry of deferredOpenOccurrences.values()) {
-        if (entry.laneKey === lane && !emittedPresentationKeys.has(entry.occurrenceKey)) {
-          consider(entry.dueAt);
+      try {
+        if (!eligible(registration.gates, asInstant(at))) continue;
+        const lane = laneKey(registration.identityId, registration.routineId);
+        for (const entry of deferredOpenOccurrences.values()) {
+          if (entry.laneKey === lane && !emittedPresentationKeys.has(entry.occurrenceKey)) {
+            consider(entry.dueAt);
+          }
         }
-      }
-      const open = openOccurrence(registration);
-      if (open) {
-        if (registration.trigger.type === 'Elapsed' && open.triggerKind === 'Elapsed') {
-          consider(
-            computeElapsedPresentationSlot({
-              becameDueAt: open.becameDueAt,
-              durationMs: registration.trigger.durationMs,
-              at,
-              temporaryOverride: registration.gates.temporaryOverride,
-            }).nextAt,
-          );
-        } else {
-          const snoozeUntil = registration.gates.temporaryOverride?.snoozeUntil;
-          if (snoozeUntil != null) consider(Number(snoozeUntil));
+        const open = openOccurrence(registration);
+        if (open) {
+          if (registration.trigger.type === 'Elapsed' && open.triggerKind === 'Elapsed') {
+            consider(
+              computeElapsedPresentationSlot({
+                becameDueAt: open.becameDueAt,
+                durationMs: registration.trigger.durationMs,
+                at,
+                temporaryOverride: registration.gates.temporaryOverride,
+              }).nextAt,
+            );
+          } else {
+            const snoozeUntil = registration.gates.temporaryOverride?.snoozeUntil;
+            if (snoozeUntil != null) consider(Number(snoozeUntil));
+          }
+          continue;
         }
-        continue;
+        if (registration.trigger.type !== 'Elapsed') continue;
+        const plan = computeDurableElapsedNextOccurrence({
+          scheduleRevision: registration.scheduleRevision,
+          routineId: registration.routineId,
+          trigger: registration.trigger,
+          activatedAt: registration.activatedAt,
+          occurrences: elapsedSnapshot(registration),
+          temporaryOverride: registration.gates.temporaryOverride ?? null,
+        });
+        consider(plan ? Number(plan.runAt) : null);
+      } catch (error) {
+        reportScanFailure({
+          phase: 'registration',
+          identityId: registration.identityId,
+          routineId: registration.routineId,
+          error,
+        });
       }
-      if (registration.trigger.type !== 'Elapsed') continue;
-      const plan = computeDurableElapsedNextOccurrence({
-        scheduleRevision: registration.scheduleRevision,
-        routineId: registration.routineId,
-        trigger: registration.trigger,
-        activatedAt: registration.activatedAt,
-        occurrences: elapsedSnapshot(registration),
-        temporaryOverride: registration.gates.temporaryOverride ?? null,
-      });
-      consider(plan ? Number(plan.runAt) : null);
     }
     return next;
   };
@@ -553,7 +613,10 @@ export function createDurableLocalRoutineRuntime(
     const next = tail.then(work);
     // Keep the serial queue alive after a failed sweep; the caller still sees
     // the failure through the promise returned by advance().
-    tail = next.catch(() => {});
+    tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
     return next;
   };
 
@@ -624,14 +687,36 @@ export function createDurableLocalRoutineRuntime(
       started = true;
       disposers = participants.flatMap((participant) => {
         const dispose = participant.subscribe?.(() => {
-          if (started) void run(now()).catch(() => {});
+          if (started)
+            void run(now()).catch((error: unknown) =>
+              reportScanFailure({
+                phase: 'sweep',
+                identityId: null,
+                routineId: null,
+                error,
+              }),
+            );
         });
         return dispose ? [dispose] : [];
       });
-      await run(now()).catch(() => {});
+      await run(now()).catch((error: unknown) =>
+        reportScanFailure({
+          phase: 'sweep',
+          identityId: null,
+          routineId: null,
+          error,
+        }),
+      );
       if (!started) return;
       timer = setIntervalFn(() => {
-        void run(now()).catch(() => {});
+        void run(now()).catch((error: unknown) =>
+          reportScanFailure({
+            phase: 'sweep',
+            identityId: null,
+            routineId: null,
+            error,
+          }),
+        );
       }, compensationIntervalMs);
       timer.unref?.();
     },

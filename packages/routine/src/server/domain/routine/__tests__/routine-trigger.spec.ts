@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { asInstant, type RecurrenceEnginePort } from '@memoflow/time';
 import {
+  CreateRoutineRequestSchema,
+  RoutineAgentCreateSchema,
+  UpdateRoutineRequestSchema,
+} from '@memoflow/routine-contracts';
+import {
   createActiveUsageTrigger,
   createElapsedTrigger,
   createSnoozeOverride,
@@ -13,6 +18,7 @@ import {
   temporaryOverrideAllowsExecution,
   timingOwnerOf,
   wallClockOccurrencesBetween,
+  type RoutineTrigger,
 } from '..';
 
 describe('Routine canonical trigger model', () => {
@@ -60,6 +66,88 @@ describe('Routine canonical trigger model', () => {
         recurrence: { startDate: '2026-08-25', frequency: 'daily' },
       }),
     ).toThrow('Invalid IANA time zone');
+  });
+
+  it('rejects an empty weekly recurrence at every write contract and domain constructor', () => {
+    const emptyWeeklyTrigger = {
+      type: 'WallClock',
+      timingOwner: 'scheduler',
+      localTime: '09:00',
+      timeZone: 'UTC',
+      recurrence: {
+        startDate: '2026-08-25',
+        frequency: 'weekly',
+        interval: 1,
+        byWeekday: [] as number[],
+        count: null,
+        until: null,
+      },
+    } as const;
+    const emptyWeeklyMessage = 'Weekly recurrence requires at least one byWeekday value';
+
+    expect(
+      CreateRoutineRequestSchema.safeParse({ name: 'Move', trigger: emptyWeeklyTrigger }).success,
+    ).toBe(false);
+    expect(
+      UpdateRoutineRequestSchema.safeParse({ expectedVersion: 1, trigger: emptyWeeklyTrigger })
+        .success,
+    ).toBe(false);
+    expect(
+      RoutineAgentCreateSchema.safeParse({
+        idempotencyKey: 'weekly-empty',
+        name: 'Move',
+        trigger: {
+          type: 'WallClock',
+          localTime: '09:00',
+          timeZone: 'UTC',
+          recurrence: emptyWeeklyTrigger.recurrence,
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateRoutineRequestSchema.safeParse({
+        name: 'Move',
+        trigger: {
+          ...emptyWeeklyTrigger,
+          recurrence: { ...emptyWeeklyTrigger.recurrence, byWeekday: [1] },
+        },
+      }).success,
+    ).toBe(true);
+    expect(() =>
+      createWallClockTrigger({
+        localTime: '09:00',
+        timeZone: 'UTC',
+        recurrence: {
+          startDate: '2026-08-25',
+          frequency: 'weekly',
+          byWeekday: [],
+        },
+      }),
+    ).toThrow(emptyWeeklyMessage);
+
+    expect(() =>
+      RoutineDefinition.create({
+        id: 'broken',
+        identityId: 'identity-1',
+        name: 'Broken',
+        trigger: emptyWeeklyTrigger as unknown as RoutineTrigger,
+      }),
+    ).toThrow(emptyWeeklyMessage);
+
+    const routine = RoutineDefinition.create({
+      id: 'move',
+      identityId: 'identity-1',
+      name: 'Move',
+      trigger: createWallClockTrigger({
+        localTime: '09:00',
+        timeZone: 'UTC',
+        recurrence: { startDate: '2026-08-25', frequency: 'daily' },
+      }),
+    });
+    expect(() =>
+      routine.update({ trigger: emptyWeeklyTrigger as unknown as RoutineTrigger }),
+    ).toThrow(emptyWeeklyMessage);
+    expect(routine.trigger).toMatchObject({ recurrence: { frequency: 'daily' } });
   });
 
   it('delegates WallClock occurrence calculation to RecurrenceEnginePort without owning recurrence math', () => {

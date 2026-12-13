@@ -3,7 +3,7 @@ import {
   ROUTINE_DESCRIPTION_MAX_LENGTH,
   ROUTINE_NAME_MAX_LENGTH,
 } from '@memoflow/routine-contracts';
-import type { RoutineTrigger } from './trigger';
+import { assertValidRoutineTrigger, type RoutineTrigger } from './trigger';
 
 /** Canonical Routine Coach definition (ADR-059). */
 export interface RoutineDefinitionState {
@@ -38,13 +38,15 @@ export class RoutineDefinition {
     assertNonEmpty(id, 'id');
     const now = input.now ?? new Date();
     const enabled = input.enabled ?? true;
+    const trigger = input.trigger ?? null;
+    assertValidRoutineTrigger(trigger);
     return new RoutineDefinition({
       id,
       identityId: input.identityId,
       name: normalizeName(input.name),
       description: normalizeDescription(input.description),
       enabled,
-      trigger: input.trigger ?? null,
+      trigger,
       activatedAt: enabled ? (input.activatedAt ?? now) : null,
       version: 1,
       createdAt: now,
@@ -120,6 +122,7 @@ export class RoutineDefinition {
         : normalizeDescription(input.description);
     const nextEnabled = input.enabled === undefined ? this.state.enabled : input.enabled;
     const nextTrigger = input.trigger === undefined ? this.state.trigger : input.trigger;
+    assertValidRoutineTrigger(nextTrigger);
     if (
       nextName === this.state.name &&
       nextDescription === this.state.description &&
