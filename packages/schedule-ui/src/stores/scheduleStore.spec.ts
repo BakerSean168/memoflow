@@ -15,18 +15,17 @@ describe('useScheduleStore', () => {
     store.setCalendarEntries([entry]);
     store.setLoading(true);
     store.setError('failed');
-    store.setInitialized(true);
 
     expect(store.calendarEntries).toEqual([entry]);
     expect(store.isLoading).toBe(true);
     expect(store.error).toBe('failed');
-    expect(store.isInitialized).toBe(true);
+    expect('isInitialized' in store).toBe(false);
     expect('tasks' in store).toBe(false);
     expect('currentTask' in store).toBe(false);
     expect('executions' in store).toBe(false);
 
     store.reset();
     expect(store.calendarEntries).toEqual([]);
-    expect(store.isInitialized).toBe(false);
+    expect('setInitialized' in store).toBe(false);
   });
 });

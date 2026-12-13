@@ -1,6 +1,7 @@
 /**
  * Residual 975: taskUiHost.createComposableHandleError toast report path.
  */
+import { isCancelledError } from '@tanstack/vue-query';
 import { inject } from 'vue';
 import { toast } from 'vue-sonner';
 import { useI18n } from 'vue-i18n';
@@ -132,10 +133,17 @@ export function useTaskOccurrences() {
         },
       });
       if (identityScope !== resolveIdentityScope()) return [];
-      store.replaceInstanceWindow(JSON.stringify(queryKey), instances);
+      const invalidatedWindows = runtime.queryClient
+        .getQueryCache()
+        .findAll({
+          queryKey: taskUiHost.taskOccurrenceQueryKeys.ranges(identityScope),
+          predicate: (query) => query.state.isInvalidated,
+        })
+        .map((query) => JSON.stringify(query.queryKey));
+      store.replaceInstanceWindow(JSON.stringify(queryKey), instances, invalidatedWindows);
       return instances;
     } catch (error) {
-      if (identityScope === resolveIdentityScope())
+      if (!isCancelledError(error) && identityScope === resolveIdentityScope())
         handleError(error, 'task.error.loadInstancesFailed');
       return identityScope === resolveIdentityScope() ? (cachedInstances ?? []) : [];
     } finally {

@@ -127,6 +127,58 @@ describe('useCalendarView Planner owner cache', () => {
     second.wrapper.unmount();
     runtime.dispose();
   });
+  it('re-reads only changed owners in the active window even when today is already covered', async () => {
+    const runtime = createTestServerStateRuntime();
+    const goals = {
+      listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })),
+    };
+    const routines = { getUpcomingOccurrences: vi.fn().mockResolvedValue(ok({ occurrences: [] })) };
+    const { api, wrapper } = mountCalendar(runtime, goals, routines);
+    const now = Date.UTC(2026, 8, 28, 10, 0);
+    await api.ensureTodayLoaded(now);
+    await api.ensureTodayLoaded(now);
+    const start = api.windowStart.value;
+    const end = api.windowEnd.value;
+    await runtime.dispatcher.invalidate({
+      target: 'schedule-calendar',
+      identityScope: 'identity-2',
+      source: 'powersync',
+    });
+    expect(fetchCalendarEntries).toHaveBeenCalledTimes(1);
+    await runtime.dispatcher.invalidate({
+      target: 'schedule-calendar',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    expect(fetchCalendarEntries).toHaveBeenCalledTimes(2);
+    expect(fetchCalendarEntries).toHaveBeenLastCalledWith(start, end);
+    expect(fetchInstancesByDateRange).toHaveBeenCalledTimes(1);
+    await runtime.dispatcher.invalidate({
+      target: 'task-plan',
+      identityScope: 'identity-1',
+      source: 'mutation',
+    });
+    expect(fetchInstancesByDateRange).toHaveBeenCalledTimes(2);
+    expect(fetchInstancesByDateRange).toHaveBeenLastCalledWith(start, end);
+    expect(goals.listGoals).toHaveBeenCalledTimes(1);
+    expect(routines.getUpcomingOccurrences).toHaveBeenCalledTimes(1);
+    await api.fetchForRange(start, end + 6 * 86400000);
+    await runtime.dispatcher.invalidate({
+      target: 'task-occurrence',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    expect(fetchInstancesByDateRange).toHaveBeenLastCalledWith(start, end + 6 * 86400000);
+    wrapper.unmount();
+    await runtime.dispatcher.invalidate({
+      target: 'schedule-calendar',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    expect(fetchCalendarEntries).toHaveBeenCalledTimes(3);
+    runtime.dispose();
+  });
+
   it('forces canonical Schedule/Task/Goal/Routine reads after a stale owner outcome', async () => {
     const runtime = createTestServerStateRuntime();
     const goalService = {

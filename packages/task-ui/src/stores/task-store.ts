@@ -18,7 +18,6 @@ export interface TaskState {
   isLoading: boolean;
   error: string | null;
   pagination: { page: number; pageSize: number };
-  isInitialized: boolean;
 }
 
 export const useTaskStore = defineStore('task', {
@@ -29,7 +28,6 @@ export const useTaskStore = defineStore('task', {
     isLoading: false,
     error: null,
     pagination: { page: 1, pageSize: 20 },
-    isInitialized: false,
   }),
 
   getters: {
@@ -47,7 +45,14 @@ export const useTaskStore = defineStore('task', {
      * window still references them, so a completed-elsewhere occurrence
      * cannot linger as a stale Pending row (audit 12).
      */
-    replaceInstanceWindow(windowKey: string, incoming: TaskOccurrenceClientDTO[]) {
+    replaceInstanceWindow(
+      windowKey: string,
+      incoming: TaskOccurrenceClientDTO[],
+      invalidatedWindows: readonly string[] = [],
+    ) {
+      // A closed Planner window cannot keep a deleted occurrence alive after
+      // another mounted owner has received the authoritative synced facts.
+      for (const key of invalidatedWindows) delete this.instanceWindows[key];
       const byId = new Map(this.instances.map((item) => [String(item.id), item]));
       for (const item of incoming) byId.set(String(item.id), item);
       this.instanceWindows = {
@@ -82,9 +87,6 @@ export const useTaskStore = defineStore('task', {
     },
     setPage(p: number) {
       this.pagination.page = p;
-    },
-    setInitialized(v: boolean) {
-      this.isInitialized = v;
     },
 
     reset() {
