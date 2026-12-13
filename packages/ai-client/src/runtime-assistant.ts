@@ -520,27 +520,82 @@ export class AssistantRuntimeIpcClient implements AssistantRuntimeClient {
   ): Promise<boolean> {
     const validated = AssistantRuntimeToolAnswerCommandSchema.parse(command);
     const bridge = this.ipcClient.getBridge?.();
+    if (!bridge) {
+      throw createResultClientError(
+        'AI runtime requires Desktop IPC stream bridge',
+        'NOT_SUPPORTED',
+      );
+    }
     const streamId = createStreamId();
+    let settled = false;
+    let abortRequested = signal?.aborted ?? false;
     let activeRunId: string | undefined;
+    let resolveStream!: () => void;
+    let rejectStream!: (error: unknown) => void;
+    const completion = new Promise<void>((resolve, reject) => {
+      resolveStream = resolve;
+      rejectStream = reject;
+    });
+    const cleanup = () => {
+      bridge.off(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
+      bridge.off(AIStreamChannels.RUNTIME_ASSISTANT_ERROR, onTransportError);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const settleOk = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolveStream();
+    };
+    const settleError = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectStream(error);
+    };
+    const requestRuntimeCancel = () => {
+      if (!activeRunId) return;
+      void this.cancelRun(activeRunId, validated.runtimeKind).catch(() => undefined);
+    };
+    const onAbort = () => {
+      abortRequested = true;
+      requestRuntimeCancel();
+    };
     const onRuntimeEvent = (...args: unknown[]) => {
       const envelope = lastArg<{ streamId?: unknown; event?: unknown }>(args);
       if (!envelope || envelope.streamId !== streamId) return;
       const parsed = AssistantRuntimeEventSchema.safeParse(envelope.event);
-      if (!parsed.success) return;
+      if (!parsed.success) {
+        settleError(runtimeProtocolError('AI runtime IPC event failed protocol validation'));
+        return;
+      }
       if (parsed.data.type === 'assistant.run.started') {
         activeRunId = parsed.data.runId;
-        if (signal?.aborted)
-          void this.cancelRun(activeRunId, validated.runtimeKind).catch(() => undefined);
+        if (abortRequested) requestRuntimeCancel();
       }
       handlers?.onEvent?.(parsed.data);
+      if (TERMINAL_TYPES.has(parsed.data.type)) {
+        if (abortRequested) settleError(createResultClientError('请求已取消', 'ABORTED'));
+        else settleOk();
+      }
     };
-    const onAbort = () => {
-      if (activeRunId)
-        void this.cancelRun(activeRunId, validated.runtimeKind).catch(() => undefined);
+    const onTransportError = (...args: unknown[]) => {
+      const envelope = lastArg<{
+        streamId?: unknown;
+        code?: unknown;
+        message?: unknown;
+      }>(args);
+      if (!envelope || envelope.streamId !== streamId) return;
+      settleError(parseTransportError(envelope));
     };
-    bridge?.on(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
+
+    bridge.on(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
+    bridge.on(AIStreamChannels.RUNTIME_ASSISTANT_ERROR, onTransportError);
     signal?.addEventListener('abort', onAbort, { once: true });
+
     try {
+      // The invoke only claims the answer and returns the background stream id;
+      // the continuation itself arrives as push events and settles on terminal.
       const result = await this.ipcClient.invoke<unknown>(AIChannels.RUNTIME_ASSISTANT_ANSWER, {
         streamId,
         command: validated,
@@ -548,10 +603,24 @@ export class AssistantRuntimeIpcClient implements AssistantRuntimeClient {
       const parsed = AssistantRuntimeToolAnswerResultSchema.safeParse(unwrapOrThrowError(result));
       if (!parsed.success)
         throw runtimeProtocolError('AI runtime answer failed protocol validation');
-      return parsed.data.accepted;
-    } finally {
-      bridge?.off(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, onRuntimeEvent);
-      signal?.removeEventListener('abort', onAbort);
+      if (!parsed.data.accepted) {
+        cleanup();
+        return false;
+      }
+      if (!parsed.data.streamId) {
+        // Cancellation or an unsure answer has no resumed turn to follow.
+        cleanup();
+        return true;
+      }
+      if (parsed.data.streamId !== streamId) {
+        cleanup();
+        throw runtimeProtocolError('AI runtime answer returned a foreign stream');
+      }
+      await completion;
+      return true;
+    } catch (error) {
+      cleanup();
+      throw error;
     }
   }
 

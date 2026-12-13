@@ -1,10 +1,11 @@
-import { ipcMain } from 'electron';
+import { ipcMain, type WebContents } from 'electron';
 import {
   AIChannels,
   AIStreamChannels,
   type IElectronModuleContext,
 } from '@memoflow/desktop-contracts';
 import {
+  type AssistantRuntimeEvent,
   AssistantRuntimeApprovalCommandSchema,
   AssistantAttentionListRequestSchema,
   AssistantAttentionListResponseSchema,
@@ -27,7 +28,82 @@ import { formatZodErrors } from '@memoflow/utils/result';
 import { toAITransportFailure } from '../../server/transport';
 import { ConversationAttentionObserver } from '../../server/application/services/conversation-attention-observer';
 import { workspaceEventStream } from '../../server/transport/workspace-event-stream';
-import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
+import { withAuthenticatedValue, type AIElectronHandlerDeps, type StreamSession } from './context';
+
+interface AssistantStreamRun {
+  readonly activeStreamSessions: Map<string, StreamSession>;
+  readonly attentionObserver: ConversationAttentionObserver | null;
+  readonly sender: WebContents;
+  readonly streamId: string;
+  readonly identityId: string;
+  readonly runtimeKind: 'local_agent' | 'builtin';
+  readonly conversationId: string;
+  readonly abortController: AbortController;
+  readonly events: AsyncIterable<AssistantRuntimeEvent>;
+}
+
+/**
+ * One background owner for a native assistant turn.
+ *
+ * START and ANSWER both hand their turn here: the stream owns the session
+ * registration, heartbeat, sender-destroyed abort, error frame and terminal
+ * cleanup. No IPC call waits for the turn, so the renderer's short timeout can
+ * never orphan a continuation.
+ */
+function runAssistantStream(params: AssistantStreamRun): void {
+  const { abortController, sender, streamId, activeStreamSessions } = params;
+  const close = () => abortController.abort();
+  if (sender.isDestroyed()) abortController.abort();
+  else sender.once('destroyed', close);
+  const pulse = params.attentionObserver
+    ? setInterval(() => {
+        void params.attentionObserver
+          ?.heartbeat(params.identityId, params.runtimeKind, params.conversationId)
+          .catch(() => undefined);
+      }, 30_000)
+    : null;
+  void (async () => {
+    try {
+      for await (const runtimeEvent of params.events) {
+        if (abortController.signal.aborted || sender.isDestroyed()) break;
+        const validated = AssistantRuntimeEventSchema.parse(runtimeEvent);
+        await params.attentionObserver
+          ?.observe(params.identityId, params.runtimeKind, validated)
+          .catch(() => undefined);
+        if (sender.isDestroyed()) break;
+        try {
+          sender.send(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
+            streamId,
+            event: validated,
+          });
+        } catch {
+          close();
+          break;
+        }
+      }
+    } catch (error) {
+      if (!abortController.signal.aborted && !sender.isDestroyed()) {
+        const failure = toAITransportFailure(error, {
+          fallbackCode: 'AI_RUNTIME_TRANSPORT_ERROR',
+          fallbackMessage: 'AI runtime request failed',
+        });
+        try {
+          sender.send(AIStreamChannels.RUNTIME_ASSISTANT_ERROR, {
+            streamId,
+            code: failure.code,
+            message: failure.message,
+          });
+        } catch {
+          /* The renderer may disappear between the check and the send. */
+        }
+      }
+    } finally {
+      if (pulse) clearInterval(pulse);
+      sender.removeListener('destroyed', close);
+      activeStreamSessions.delete(streamId);
+    }
+  })();
+}
 
 /**
  * Workspace event stream channels.
@@ -227,58 +303,29 @@ export function registerAssistantRuntimeHandlers(
         abortController,
         webContentsId: event.sender.id,
       });
-
-      void (async () => {
-        const kind = messageCommand.runtimeKind === 'local_agent' ? 'local_agent' : 'builtin';
-        const pulse = attentionObserver
-          ? setInterval(() => {
-              void attentionObserver
-                .heartbeat(requestContext.identityId, kind, messageCommand.conversationId)
-                .catch(() => undefined);
-            }, 30_000)
-          : null;
-        try {
-          for await (const runtimeEvent of runtime.dispatchMessage({
-            identityId: requestContext.identityId,
-            conversationId: messageCommand.conversationId,
-            content: messageCommand.content,
-            modelId: messageCommand.modelId,
-            permissionMode: messageCommand.permissionMode,
-            ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
-              ? { modelOptions: messageCommand.nativeModelOptions }
-              : {}),
-            attachments: messageCommand.attachments,
-            selectedEntities: messageCommand.selectedEntities,
-            signal: abortController.signal,
-          })) {
-            const validated = AssistantRuntimeEventSchema.parse(runtimeEvent);
-            await attentionObserver
-              ?.observe(requestContext.identityId, kind, validated)
-              .catch(() => undefined);
-            if (!event.sender.isDestroyed()) {
-              event.sender.send(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-                streamId,
-                event: validated,
-              });
-            }
-          }
-        } catch (error) {
-          if (!abortController.signal.aborted && !event.sender.isDestroyed()) {
-            const failure = toAITransportFailure(error, {
-              fallbackCode: 'AI_RUNTIME_TRANSPORT_ERROR',
-              fallbackMessage: 'AI runtime request failed',
-            });
-            event.sender.send(AIStreamChannels.RUNTIME_ASSISTANT_ERROR, {
-              streamId,
-              code: failure.code,
-              message: failure.message,
-            });
-          }
-        } finally {
-          if (pulse) clearInterval(pulse);
-          activeStreamSessions.delete(streamId);
-        }
-      })();
+      runAssistantStream({
+        activeStreamSessions,
+        attentionObserver,
+        sender: event.sender,
+        streamId,
+        identityId: requestContext.identityId,
+        runtimeKind: messageCommand.runtimeKind === 'local_agent' ? 'local_agent' : 'builtin',
+        conversationId: messageCommand.conversationId,
+        abortController,
+        events: runtime.dispatchMessage({
+          identityId: requestContext.identityId,
+          conversationId: messageCommand.conversationId,
+          content: messageCommand.content,
+          modelId: messageCommand.modelId,
+          permissionMode: messageCommand.permissionMode,
+          ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
+            ? { modelOptions: messageCommand.nativeModelOptions }
+            : {}),
+          attachments: messageCommand.attachments,
+          selectedEntities: messageCommand.selectedEntities,
+          signal: abortController.signal,
+        }),
+      });
 
       return ok(null);
     }),
@@ -286,47 +333,64 @@ export function registerAssistantRuntimeHandlers(
   installed.push(AIChannels.RUNTIME_ASSISTANT_START);
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_ANSWER, async (event, payload) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
-      const envelope = payload as { streamId?: unknown; command?: unknown };
-      const streamId = String(envelope.streamId ?? '');
-      const parsed = AssistantRuntimeToolAnswerCommandSchema.safeParse(envelope.command ?? payload);
+      const envelope = payload as { streamId?: unknown; command?: unknown } | null;
+      const streamId = String(envelope?.streamId ?? '');
+      if (!streamId) return fail({ code: 'VALIDATION_ERROR', message: 'Missing streamId' });
+      const parsed = AssistantRuntimeToolAnswerCommandSchema.safeParse(envelope?.command);
       if (!parsed.success)
         return fail({ code: 'VALIDATION_ERROR', message: 'Invalid ask-user response' });
-      if (parsed.data.runtimeKind !== 'local_agent' || !aiModule.localAgentRuntime)
-        return ok(AssistantRuntimeToolAnswerResultSchema.parse({ accepted: false }));
-      if (streamId && activeStreamSessions.has(streamId))
+      const runtime = aiModule.localAgentRuntime;
+      if (parsed.data.runtimeKind !== 'local_agent' || !runtime)
+        return ok(
+          AssistantRuntimeToolAnswerResultSchema.parse({ accepted: false, streamId: null }),
+        );
+      if (activeStreamSessions.has(streamId))
         return fail({ code: 'CONFLICT', message: 'Stream already active' });
       const abortController = new AbortController();
-      if (streamId)
-        activeStreamSessions.set(streamId, {
-          abortController,
-          webContentsId: event.sender.id,
-        });
+      // Reserve the stream before the claim so a concurrent START/ANSWER cannot
+      // take the same id while the clarification is being settled.
+      activeStreamSessions.set(streamId, {
+        abortController,
+        webContentsId: event.sender.id,
+      });
+      let answer: Awaited<ReturnType<typeof runtime.answerToolSuspension>>;
       try {
-        // The continuation is a normal streamed turn: approvals and the
-        // terminal outcome reach the renderer live; `accepted` only reports
-        // whether the answer claimed the parked clarification.
-        const continuation = aiModule.localAgentRuntime.answerToolSuspension({
+        answer = await runtime.answerToolSuspension({
           identityId: requestContext.identityId,
           command: parsed.data,
           signal: abortController.signal,
         });
-        let step = await continuation.next();
-        while (!step.done) {
-          const validated = AssistantRuntimeEventSchema.parse(step.value);
-          await attentionObserver
-            ?.observe(requestContext.identityId, 'local_agent', validated)
-            .catch(() => undefined);
-          if (streamId && !event.sender.isDestroyed())
-            event.sender.send(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-              streamId,
-              event: validated,
-            });
-          step = await continuation.next();
-        }
-        return ok(AssistantRuntimeToolAnswerResultSchema.parse({ accepted: step.value }));
-      } finally {
-        if (streamId) activeStreamSessions.delete(streamId);
+      } catch (error) {
+        activeStreamSessions.delete(streamId);
+        const failure = toAITransportFailure(error, {
+          fallbackCode: 'AI_RUNTIME_TRANSPORT_ERROR',
+          fallbackMessage: 'AI runtime request failed',
+        });
+        return fail({ code: failure.code, message: failure.message });
       }
+      if (!answer.accepted || !answer.continuation) {
+        activeStreamSessions.delete(streamId);
+        return ok(
+          AssistantRuntimeToolAnswerResultSchema.parse({
+            accepted: answer.accepted,
+            streamId: null,
+          }),
+        );
+      }
+      // The claim is durable and the continuation is admitted; hand it to the
+      // same background stream owner START uses and answer the invoke now.
+      runAssistantStream({
+        activeStreamSessions,
+        attentionObserver,
+        sender: event.sender,
+        streamId,
+        identityId: requestContext.identityId,
+        runtimeKind: 'local_agent',
+        conversationId: parsed.data.conversationId,
+        abortController,
+        events: answer.continuation,
+      });
+      return ok(AssistantRuntimeToolAnswerResultSchema.parse({ accepted: true, streamId }));
     }),
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_ANSWER);

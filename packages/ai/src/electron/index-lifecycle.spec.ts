@@ -244,10 +244,37 @@ describe('createAIElectronModule lifecycle', () => {
     expect(mocks.handlers.has('ai:chat:message:stream:start')).toBe(false);
   });
 
-  it('awaits native ask_user reply over Desktop IPC before serializing accepted', async () => {
-    const answerToolSuspension = vi.fn(async function* () {
-      return true;
+  it('returns the claimed answer immediately and streams the continuation to its terminal event', async () => {
+    const startedEvent = {
+      eventId: 'answer-run:1',
+      runId: 'answer-run',
+      conversationId: 'conversation-1',
+      sequence: 1,
+      createdAt: 1,
+      type: 'assistant.run.started' as const,
+      data: {},
+    };
+    const completedEvent = {
+      eventId: 'answer-run:2',
+      runId: 'answer-run',
+      conversationId: 'conversation-1',
+      sequence: 2,
+      createdAt: 2,
+      type: 'assistant.run.completed' as const,
+      data: { content: 'done' },
+    };
+    let releaseContinuation!: () => void;
+    const continuationGate = new Promise<void>((resolve) => {
+      releaseContinuation = resolve;
     });
+    const answerToolSuspension = vi.fn(async () => ({
+      accepted: true,
+      continuation: (async function* () {
+        yield startedEvent;
+        await continuationGate;
+        yield completedEvent;
+      })(),
+    }));
     Object.assign(fake.instance, { localAgentRuntime: { answerToolSuspension } });
     await moduleDef.register(createFakeContext());
     const command = {
@@ -259,14 +286,129 @@ describe('createAIElectronModule lifecycle', () => {
       toolCallId: 'tool-1',
       answer: 'A',
     };
+    const sender = Object.assign(new EventEmitter(), {
+      id: 7,
+      send: vi.fn(),
+      isDestroyed: () => false,
+    });
     const result = await mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_ANSWER)!(
-      undefined,
+      { sender },
+      { streamId: 'answer-stream-1', command },
+    );
+    // The continuation is still parked inside the generator, yet the invoke
+    // already has the claim and the background stream identity.
+    expect(result).toEqual(ok({ accepted: true, streamId: 'answer-stream-1' }));
+    expect(answerToolSuspension).toHaveBeenCalledWith({
+      identityId: 'identity-1',
       command,
-    );
-    expect(answerToolSuspension).toHaveBeenCalledWith(
-      expect.objectContaining({ identityId: 'identity-1', command }),
-    );
-    expect(result).toEqual(ok({ accepted: true }));
+      signal: expect.any(AbortSignal),
+    });
+    releaseContinuation();
+    await vi.waitFor(() => expect(sender.send).toHaveBeenCalledTimes(2));
+    expect(
+      sender.send.mock.calls.map((call) => {
+        const payload = call[1] as { streamId: string; event: { type: string } };
+        expect(payload.streamId).toBe('answer-stream-1');
+        return payload.event.type;
+      }),
+    ).toEqual(['assistant.run.started', 'assistant.run.completed']);
+    await vi.waitFor(() => expect(sender.listenerCount('destroyed')).toBe(0));
+  });
+
+  it('aborts a native assistant stream when its sender window is destroyed', async () => {
+    const startedEvent = {
+      eventId: 'native-run:1',
+      runId: 'native-run',
+      conversationId: 'conversation-1',
+      sequence: 1,
+      createdAt: 1,
+      type: 'assistant.run.started' as const,
+      data: {},
+    };
+    let signal: AbortSignal | undefined;
+    const dispatchMessage = vi.fn(async function* (input: { signal?: AbortSignal }) {
+      signal = input.signal;
+      yield startedEvent;
+      await new Promise<void>((resolve) => {
+        input.signal?.addEventListener('abort', resolve, { once: true });
+      });
+    });
+    Object.assign(fake.instance, { localAgentRuntime: { dispatchMessage } });
+    await moduleDef.register(createFakeContext());
+    let destroyed = false;
+    const sender = Object.assign(new EventEmitter(), {
+      id: 7,
+      send: vi.fn(),
+      isDestroyed: () => destroyed,
+    });
+    const start = mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_START)!;
+    const command = {
+      type: 'message',
+      runtimeKind: 'local_agent',
+      conversationId: 'conversation-1',
+      content: 'hello',
+      surface: 'desktop',
+    };
+    expect(await start({ sender }, { streamId: 'native-stream-1', command })).toMatchObject({
+      ok: true,
+    });
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    destroyed = true;
+    sender.emit('destroyed');
+    expect(signal!.aborted).toBe(true);
+    await vi.waitFor(() => expect(sender.listenerCount('destroyed')).toBe(0));
+  });
+
+  it('aborts the answered continuation when its sender window is destroyed', async () => {
+    let signal: AbortSignal | undefined;
+    const answerToolSuspension = vi.fn(async (input: { signal?: AbortSignal }) => {
+      signal = input.signal;
+      return {
+        accepted: true,
+        continuation: (async function* () {
+          yield {
+            eventId: 'answer-run:1',
+            runId: 'answer-run',
+            conversationId: 'conversation-1',
+            sequence: 1,
+            createdAt: 1,
+            type: 'assistant.run.started' as const,
+            data: {},
+          };
+          await new Promise<void>((resolve) => {
+            input.signal?.addEventListener('abort', resolve, { once: true });
+          });
+        })(),
+      };
+    });
+    Object.assign(fake.instance, { localAgentRuntime: { answerToolSuspension } });
+    await moduleDef.register(createFakeContext());
+    let destroyed = false;
+    const sender = Object.assign(new EventEmitter(), {
+      id: 7,
+      send: vi.fn(),
+      isDestroyed: () => destroyed,
+    });
+    const command = {
+      type: 'tool_answer',
+      runtimeKind: 'local_agent',
+      action: 'answer',
+      conversationId: 'conversation-1',
+      runId: 'run-1',
+      toolCallId: 'tool-1',
+      answer: 'A',
+    };
+    expect(
+      await mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_ANSWER)!(
+        { sender },
+        { streamId: 'answer-stream-1', command },
+      ),
+    ).toEqual(ok({ accepted: true, streamId: 'answer-stream-1' }));
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    destroyed = true;
+    sender.emit('destroyed');
+    expect(signal!.aborted).toBe(true);
+    await vi.waitFor(() => expect(sender.listenerCount('destroyed')).toBe(0));
   });
 
   it('routes permission settings through authenticated IPC and rejects owner injection', async () => {

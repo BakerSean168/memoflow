@@ -240,7 +240,17 @@ export const AssistantRuntimeAskUserSuspensionsSchema = z
   .array(AssistantRuntimeAskUserSuspensionSchema)
   .max(100);
 
-export const AssistantRuntimeToolAnswerResultSchema = z.object({ accepted: z.boolean() }).strict();
+/**
+ * Answer claim result. `streamId` is the background continuation stream when the
+ * answer was accepted and resumed; null when nothing was resumed (built-in
+ * runtime, stale answer, or cancellation).
+ */
+export const AssistantRuntimeToolAnswerResultSchema = z
+  .object({
+    accepted: z.boolean(),
+    streamId: z.string().min(1).max(512).nullable(),
+  })
+  .strict();
 export type AssistantRuntimeToolAnswerResult = z.infer<
   typeof AssistantRuntimeToolAnswerResultSchema
 >;
