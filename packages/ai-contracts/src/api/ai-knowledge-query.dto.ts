@@ -1,13 +1,11 @@
 import { AgentInstanceSlugSchema } from './local-agent.dto';
 import { z } from 'zod';
-import { brandedId } from '@memoflow/shared-primitives';
-import type { AiProviderConfigId } from '../ids';
 import { KnowledgeDocumentIdSchema } from '../wire-projections';
 import { KnowledgeCitationSchema, QueryKnowledgeResSchema } from './response-schemas';
 
 export const QueryKnowledgeSchema = z.object({
   query: z.string().trim().min(3).max(2000),
-  providerId: brandedId<AiProviderConfigId>().optional(),
+  providerId: QueryKnowledgeResSchema.shape.providerId.optional(),
   agentInstanceId: AgentInstanceSlugSchema.optional(),
   conversationId: z.string().min(1).optional(),
   modelId: z.string().min(1).max(512).optional(),

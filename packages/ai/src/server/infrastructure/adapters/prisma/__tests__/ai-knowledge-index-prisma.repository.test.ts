@@ -64,6 +64,18 @@ function indexedRow(note = createIndexedNote()) {
 }
 
 describe('AIKnowledgeIndexPrismaRepository', () => {
+  it('reads the complete owner index manifest without the ranking window', async () => {
+    const refs = [{ knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOC_A }];
+    const findMany = vi.fn().mockResolvedValue(refs);
+    const index = new AIKnowledgeIndexPrismaRepository({
+      aiKnowledgeIndexEntry: { findMany },
+    } as never);
+    expect(await index.listDocumentRefs('owner')).toEqual(refs);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { identityId: 'owner', deletedAt: null },
+      select: { knowledgeSpaceId: true, knowledgeDocumentId: true },
+    });
+  });
   it('projects stable identity and refreshed source metadata from pgvector rows', async () => {
     const prisma = {
       $queryRaw: vi.fn(async () => [

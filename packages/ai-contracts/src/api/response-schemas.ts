@@ -65,10 +65,14 @@ export const KnowledgeCitationSchema = z.object({
   score: z.number().nonnegative(),
 });
 
+// Knowledge can target a native Agent connection/implicit slug or a BYOK provider ID.
+// The owner checks the selected identity against the registry or provider repository.
+const KnowledgeExecutionIdSchema = z.string().trim().min(1).max(512);
+
 export const QueryKnowledgeResSchema = z.object({
   answer: z.string(),
   citations: z.array(KnowledgeCitationSchema),
-  providerId: brandedId<AiProviderConfigId>(),
+  providerId: KnowledgeExecutionIdSchema,
   tokenUsage: TokenUsageSchema,
   processingTimeMs: z.number(),
   matchedResourceCount: z.number(),
@@ -77,7 +81,7 @@ export const QueryKnowledgeResSchema = z.object({
 export const ExpandKnowledgeResSchema = z.object({
   expandedContent: z.string(),
   citations: z.array(KnowledgeCitationSchema),
-  providerId: brandedId<AiProviderConfigId>(),
+  providerId: KnowledgeExecutionIdSchema,
   tokenUsage: TokenUsageSchema,
   processingTimeMs: z.number(),
   matchedResourceCount: z.number(),

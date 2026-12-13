@@ -94,6 +94,7 @@ export type {
   WriteKnowledgeNoteResult,
 } from './knowledge-note-write.port';
 export type {
+  KnowledgeExecution,
   KnowledgeExpansionInput,
   KnowledgeExpansionResult,
   IKnowledgeQueryPort,

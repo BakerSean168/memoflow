@@ -14,6 +14,8 @@ export type AIExecutionErrorKind =
   | 'upstream_provider_error'
   | 'transport'
   | 'permission_denied'
+  | 'knowledge_identity_required'
+  | 'knowledge_index_failed'
   | 'knowledge_context_stale'
   | 'conflict'
   | 'internal';

@@ -175,6 +175,8 @@ export interface LocalVaultRuntimeOptions {
   /** Stable host-owned Desktop profile identity; never a cloud account id. */
   localProfileId: string;
   platform?: LocalVaultPlatform;
+  /** Drop derived host state only when actually moving off an active binding. */
+  beforeReleaseBinding?: (bindingId: string) => Promise<void>;
   now?: () => number;
 }
 
@@ -192,7 +194,7 @@ export interface LocalVaultElectronPort {
   getBinding(): Promise<LocalVaultBindingSnapshotDTO | null>;
   selectVault(request?: SelectLocalVaultReq): Promise<LocalVaultBindingSnapshotDTO | null>;
   detachVault(): Promise<void>;
-  scanVault(): Promise<ScanLocalVaultRes>;
+  scanVault(options?: { requireComplete?: boolean }): Promise<ScanLocalVaultRes>;
   getGitChanges(): Promise<LocalVaultGitChanges>;
   listRecentWrites(): Promise<LocalVaultWriteReceipt[]>;
   readNote(request: ReadLocalVaultNoteReq): Promise<LocalVaultNoteDTO>;
@@ -687,6 +689,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       boundAt: timestamp,
       detachedAt: null,
     };
+    if (existing?.binding.detachedAt === null)
+      await this.options.beforeReleaseBinding?.(existing.binding.id);
     await this.saveBinding(binding);
     return {
       binding,
@@ -703,6 +707,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     await this.runMutation(async () => {
       const stored = await this.loadBinding();
       if (!stored || stored.binding.detachedAt !== null) return;
+      await this.options.beforeReleaseBinding?.(stored.binding.id);
       await this.saveBinding({
         ...stored.binding,
         detachedAt: this.now(),
@@ -746,10 +751,11 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return { bindingId: scope.binding.id, ...observation, observedAt: this.now() };
   }
 
-  async scanVault(): Promise<ScanLocalVaultRes> {
+  async scanVault(options?: { requireComplete?: boolean }): Promise<ScanLocalVaultRes> {
     const catalog = await this.getCatalog();
     if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
     this.assertScope(catalog.scope);
+    if (options?.requireComplete && catalog.incomplete) throw catalog.incomplete;
     return structuredClone(catalog.scan);
   }
 
@@ -1798,6 +1804,27 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   private runMutation<T>(operation: () => Promise<T>): Promise<T> {
     this.catalogFlight = null;
+    return this.runExclusive(operation);
+  }
+
+  /** Commit derived state in the binding owner's queue. The callback must only write
+   * the external index; reading the Vault here would wait on this same queue. */
+  async commitBoundIndexWrite(bindingId: string | null, write: () => Promise<void>): Promise<void> {
+    return this.runExclusive(async () => {
+      const stored = await this.loadBinding();
+      const active = stored?.binding.detachedAt === null ? stored.binding : null;
+      if (
+        (active?.id ?? null) !== bindingId ||
+        (active && (await this.observeHealth(active)).state !== 'Available')
+      ) {
+        throw new LocalVaultRuntimeError('CONFLICT', 'Vault binding changed or is unavailable');
+      }
+      this.assertGeneration(this.generation);
+      await write();
+    });
+  }
+
+  private runExclusive<T>(operation: () => Promise<T>): Promise<T> {
     const task = this.mutationTail.then(() => {
       this.assertGeneration(this.generation);
       return operation();
