@@ -97,8 +97,10 @@ describe('plugin business capability consumer', () => {
       {
         readNote: async () => note as never,
         getBinding: async () => ({ binding: { knowledgeSpaceId } }) as never,
+        findNoteById: async (id: string) =>
+          id === knowledgeDocumentId ? ({ binding: { knowledgeSpaceId }, note } as never) : null,
       },
-      new Set(['training.md']),
+      new Set([knowledgeDocumentId]),
     );
     const taskFacade = createTaskCapabilityFacade();
     const bindings = {
