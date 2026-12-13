@@ -40,6 +40,35 @@ import {
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
 
+it('stops admitting sweeps immediately but waits for pending owner persistence', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const persisted = vi.fn();
+  const runtime = createDurableLocalRoutineRuntime({
+    onOccurrenceDue: vi.fn(),
+    sweepParticipants: [
+      {
+        async sweep() {
+          await pending;
+          persisted();
+          return null;
+        },
+      },
+    ],
+  });
+  const starting = runtime.start();
+  const stopped = vi.fn();
+  const closing = runtime.stop().then(stopped);
+  expect(runtime.isStarted).toBe(false);
+  await Promise.resolve();
+  expect(stopped).not.toHaveBeenCalled();
+  finish();
+  await Promise.all([starting, closing]);
+  expect(persisted).toHaveBeenCalledBefore(stopped);
+});
+
 it.each(['Elapsed', 'WallClock'] as const)(
   'retries a failed %s presentation while committing the rest of the batch',
   async (kind) => {

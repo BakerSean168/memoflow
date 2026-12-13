@@ -69,11 +69,6 @@ import {
   type ProfileImportCheckpointObservation,
   type ProfileImportCheckpointScope,
 } from './profile-import-checkpoint';
-import {
-  readLegacyLocalAccounts,
-  restoreLegacyLocalAccounts,
-  type LegacyLocalAccountRow,
-} from './legacy-local-account-migration';
 
 const syncLogger = createLogger('DesktopPowerSync');
 
@@ -90,8 +85,6 @@ interface ProfileDatabaseInstance {
   path: string;
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
-  /** Legacy synced Account rows captured before the local-only schema migration. */
-  legacyLocalAccounts: LegacyLocalAccountRow[] | null;
   syncConnected: boolean;
   importConnector?: DesktopPowerSyncConnector;
   importCheckpoint?: ReturnType<typeof createProfileImportCheckpointTracker>;
@@ -517,9 +510,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
     );
   }
   if (!instance) {
-    // Capture synced Account rows before PowerSync opens and migrates the table
-    // to local-only (that migration does not copy rows across).
-    const legacyLocalAccounts = readLegacyLocalAccounts(resolvedDbPath);
     const db = createPowerSyncDatabase(ensureDbDirectory(resolvedDbPath));
     resetUploadTelemetry();
     instance = {
@@ -527,7 +517,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       path: resolvedDbPath,
       phase: 'opening',
       ready: Promise.resolve().then(() => db.waitForReady()),
-      legacyLocalAccounts,
       syncConnected: false,
       syncTail: Promise.resolve(),
       syncGeneration: 0,
@@ -545,10 +534,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       (instance.phase !== 'opening' && instance.phase !== 'open')
     ) {
       throw new Error('PowerSync database opening was cancelled by Profile shutdown');
-    }
-    if (instance.legacyLocalAccounts) {
-      await restoreLegacyLocalAccounts(instance.db, instance.legacyLocalAccounts);
-      instance.legacyLocalAccounts = null;
     }
     if (instance.phase === 'opening') {
       startChangeBroadcast(instance.db);

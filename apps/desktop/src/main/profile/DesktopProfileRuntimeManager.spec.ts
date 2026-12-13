@@ -85,6 +85,12 @@ describe('DesktopProfileRuntimeManager', () => {
   const openSeeded = async (id = 'IdentityId_seed') =>
     runtime.openProfile((await seedRegistered(id)).profileId);
 
+  const teardown = () => ({
+    drain: vi.fn(async () => {}),
+    resume: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+  });
+
   const createLocal = (displayName: string) =>
     runtime.createLocalAccount(displayName, LOCAL_PASSWORD);
 
@@ -304,7 +310,7 @@ describe('DesktopProfileRuntimeManager', () => {
         }),
       );
     });
-    runtime.setBeforeDeactivation(() => cloud.cancel());
+    runtime.setBeforeDeactivation(() => ({ ...teardown(), commit: () => cloud.cancel() }));
     runtime.setAfterActivation(async (profile) => {
       await cloud.restore(profile);
     });
@@ -378,6 +384,33 @@ describe('DesktopProfileRuntimeManager', () => {
         expect.stringContaining(`\"nickname\":\"${prepared.descriptor.displayName}\"`),
       ]),
     );
+  });
+
+  it('seeds a missing local Account only once and keeps edited profile data on reopen', async () => {
+    const { descriptor } = await openSeeded();
+    const [id, status, profile, created_at, updated_at, closed_at] =
+      mocks.execute.mock.calls[0]![1];
+    await runtime.deactivateProfile();
+    mocks.execute.mockClear();
+    mocks.getOptional.mockResolvedValue({
+      id,
+      status,
+      created_at,
+      updated_at,
+      closed_at,
+      profile: JSON.stringify({ ...JSON.parse(profile), nickname: 'Updated', bio: 'Not the seed' }),
+    });
+
+    await runtime.openProfile(descriptor.profileId);
+    expect((await runtime.getCurrentLocalAccount()).profile).toMatchObject({
+      nickname: 'Updated',
+      bio: 'Not the seed',
+    });
+    expect(mocks.getOptional).toHaveBeenLastCalledWith(
+      expect.stringContaining('SELECT * FROM accounts'),
+      [descriptor.localOwnerId],
+    );
+    expect(mocks.execute).not.toHaveBeenCalled();
   });
 
   it('locks the Profile without deleting its directory or registry entry', async () => {
@@ -626,7 +659,7 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   it('clears shell-held references before the bootstrapper destroys modules', async () => {
-    const beforeDeactivation = vi.fn();
+    const beforeDeactivation = vi.fn(teardown);
     runtime.setBeforeDeactivation(beforeDeactivation);
 
     await openSeeded();
@@ -639,10 +672,9 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   it('keeps the active Profile intact when the deactivation durability hook fails', async () => {
-    const beforeDeactivation = vi.fn(async () => {
-      throw new Error('routine occurrence flush failed');
-    });
-    runtime.setBeforeDeactivation(beforeDeactivation);
+    const hooks = teardown();
+    hooks.drain.mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    runtime.setBeforeDeactivation(() => hooks);
 
     const prepared = await openSeeded();
 
@@ -655,7 +687,7 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   it('fires the deactivation hook when activation fails so stale repositories are cleared', async () => {
-    const beforeDeactivation = vi.fn();
+    const beforeDeactivation = vi.fn(teardown);
     runtime.setBeforeDeactivation(beforeDeactivation);
     mocks.bootstrapInit.mockRejectedValueOnce(new Error('init failed'));
     await expect(openSeeded()).rejects.toThrow('init failed');
@@ -911,6 +943,88 @@ describe('DesktopProfileRuntimeManager', () => {
       message: expect.stringContaining('registry'),
     });
     expect(runtime.getActiveProfileId()).toBeNull();
+  });
+
+  it('drains producers before checking debt and restores the same Profile on veto', async () => {
+    const scheduler = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
+    runtime.setScheduleRuntimeController(scheduler);
+    const { descriptor, profileAccessContext } = await openSeeded();
+    const generation = runtime.getProfileGeneration();
+    const hooks = teardown();
+    let pending = 0;
+    hooks.drain.mockImplementation(async () => {
+      expect(scheduler.stop).toHaveBeenCalled();
+      expect(runtime.getCurrentIdentityId()).toBeNull();
+      expect(await profileAccessContext.getRequestContext()).toBeNull();
+      pending = 1;
+    });
+    runtime.setBeforeDeactivation(() => hooks);
+    mocks.getPendingUploadCount.mockImplementation(async () => pending);
+    const invalidate = vi.fn(async () => {});
+
+    await expect(runtime.signOutActiveProfile(invalidate)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(hooks.commit).not.toHaveBeenCalled();
+    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(mocks.shutdownPowerSync).not.toHaveBeenCalled();
+    expect(mocks.bootstrapDestroy).not.toHaveBeenCalled();
+    expect(scheduler.start).toHaveBeenCalledTimes(2);
+    expect(runtime.getProfileGeneration()).toBe(generation);
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+    expect(await profileAccessContext.requireIdentityId()).toBe(descriptor.localOwnerId);
+
+    await runtime.signOutActiveProfile(invalidate, { confirmPendingUploads: true });
+    expect(hooks.drain).toHaveBeenCalledTimes(2);
+    expect(scheduler.stop).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(hooks.commit).toHaveBeenCalledOnce();
+    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(await profileAccessContext.getIdentityId()).toBeNull();
+  });
+
+  it('never disconnects on a failed drain or an unreadable final queue, even with confirmation', async () => {
+    const { descriptor } = await openSeeded();
+    const hooks = teardown();
+    hooks.drain.mockRejectedValueOnce(new Error('flush failed'));
+    runtime.setBeforeDeactivation(() => hooks);
+    const invalidate = vi.fn(async () => {});
+    const signOut = () => runtime.signOutActiveProfile(invalidate, { confirmPendingUploads: true });
+    await expect(signOut()).rejects.toThrow('flush failed');
+    expect(mocks.getPendingUploadCount).not.toHaveBeenCalled();
+    mocks.getPendingUploadCount.mockRejectedValueOnce(new Error('queue failure'));
+    await expect(signOut()).rejects.toMatchObject({ code: 'PROFILE_SYNC_CHECK_FAILED' });
+    expect(hooks.resume).toHaveBeenCalledTimes(2);
+    expect(hooks.commit).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+  });
+
+  it('keeps a recoverable Profile if an admitted write commits during disposal', async () => {
+    const { descriptor, profileResolver } = await openSeeded();
+    mocks.bootstrapDestroy.mockImplementationOnce(async () => {
+      const queue = new Database(profileResolver.dbPath);
+      try {
+        queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)');
+        queue
+          .prepare('INSERT INTO ps_crud (data) VALUES (?)')
+          .run(JSON.stringify({ type: 'goals', op: 'PUT', id: 'goal-late' }));
+      } finally {
+        queue.close();
+      }
+    });
+    await expect(runtime.signOutActiveProfile(async () => {})).rejects.toMatchObject({
+      code: 'SIGN_OUT_PARTIAL',
+    });
+    expect(runtime.getActiveProfileId()).toBeNull();
+    expect((await registry.list()).some((p) => p.profileId === descriptor.profileId)).toBe(true);
+    expect(fs.existsSync(profileResolver.dbPath)).toBe(true);
+    await expect(runtime.removeProfile(descriptor.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
   });
 
   it('blocks sign-out while uploads are pending and proceeds only after explicit confirmation', async () => {
