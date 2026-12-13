@@ -1,6 +1,7 @@
 import {
   LocalMcpClientCreateSchema,
   PermissionCommandSchema,
+  type LocalAgentWriteScope,
   type LocalGatewayAuditRecord,
   type LocalMcpClient,
   type LocalMcpClientCreate,
@@ -89,7 +90,7 @@ function writeScopeForOperation(
  * registration never hides a tool the policy would allow; external MCP
  * clients keep their explicit token scopes.
  */
-export const NATIVE_WRITE_SCOPES: readonly string[] = [
+export const NATIVE_WRITE_SCOPES: readonly LocalAgentWriteScope[] = [
   'goals:write',
   'tasks:write',
   'routines:write',
