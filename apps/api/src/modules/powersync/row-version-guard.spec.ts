@@ -533,4 +533,136 @@ describe('row version guard', () => {
     expect(invocation.rows.size).toBe(1);
     expect(invocation.rows.get('inv-1')).toMatchObject({ status: 'succeeded', attemptCount: 1 });
   });
+  it.each(['succeeded', 'skipped', 'failed', 'dead_letter'])(
+    'preserves an executed %s invocation across delayed reconcile, retirement and deletion',
+    async (status) => {
+      const row = {
+        id: 'work',
+        identityId: IDENTITY,
+        status,
+        attemptCount: 1,
+        fencingToken: 1,
+        claimToken: null,
+        claimExpiresAt: null,
+        runAt: new Date('2026-11-01T00:00:00.000Z'),
+        sourceRevision: 1,
+      };
+      const { delegate, rows } = createStore([row]);
+      const db = {
+        $transaction: async <T>(
+          run: (tx: { scheduledInvocation: typeof delegate }) => Promise<T>,
+        ) => run({ scheduledInvocation: delegate }),
+      };
+      const invocation = { type: 'scheduled_invocations', id: 'work' };
+      const old = {
+        status: 'pending',
+        attempt_count: 0,
+        fencing_token: 0,
+        run_at: row.runAt.toISOString(),
+        source_revision: '1',
+      };
+      await executeCrudBatch(db, IDENTITY, [
+        {
+          ops: [
+            { ...invocation, op: 'PATCH', old, data: { status: 'superseded', fencing_token: 1 } },
+            { ...invocation, op: 'PATCH', old, data: { source_revision: '2' } },
+            {
+              ...invocation,
+              op: 'PATCH',
+              old: { ...old, status, attempt_count: 1, fencing_token: 1 },
+              data: { status: 'pending' },
+            },
+            { ...invocation, op: 'DELETE', old },
+          ],
+        },
+      ]);
+      expect(rows.get(row.id)).toEqual(row);
+    },
+  );
+
+  it('matches the actual revision and lease, permits re-arm, and fences a racing worker', async () => {
+    const row = {
+      id: 'work',
+      identityId: IDENTITY,
+      status: 'pending',
+      attemptCount: 0,
+      fencingToken: 0,
+      claimToken: null,
+      claimExpiresAt: null,
+      runAt: new Date('2026-11-01T00:00:00.000Z'),
+      sourceRevision: 1,
+      tags: [],
+    };
+    const { delegate, rows } = createStore([row]);
+    const original = {
+      status: 'pending',
+      attempt_count: 0,
+      fencing_token: 0,
+      run_at: row.runAt.toISOString(),
+      source_revision: '1',
+    };
+    const patch = (old: Record<string, unknown>, data: Record<string, unknown>) =>
+      executeRowVersionGuardedCrudOperation({ scheduledInvocation: delegate }, IDENTITY, {
+        type: 'scheduled_invocations',
+        id: 'work',
+        op: 'PATCH',
+        old,
+        data,
+      });
+    const retire = { status: 'superseded', fencing_token: 1 };
+    await patch({ ...original, source_revision: '0' }, retire);
+    await patch(original, { ...retire, fencing_token: 2 });
+    await patch(original, { status: 'running', claim_token: 'unowned', fencing_token: 1 });
+    expect(rows.get(row.id)).toEqual(row);
+    await patch(original, retire);
+    await patch({ ...original, ...retire }, { status: 'pending' });
+    await patch(original, retire);
+    expect(rows.get(row.id)).toMatchObject({ status: 'pending', fencingToken: 1, attemptCount: 0 });
+    await patch({ ...original, fencing_token: 1 }, { source_revision: '2' });
+    expect(rows.get(row.id)).toMatchObject({ sourceRevision: '2' });
+    const update = delegate.updateMany;
+    const lease = {
+      status: 'running',
+      claimToken: 'worker',
+      attemptCount: 1,
+      fencingToken: 2,
+      claimExpiresAt: new Date('2026-11-01T00:02:00.000Z'),
+    };
+    delegate.updateMany = async (args) => {
+      Object.assign(rows.get(row.id)!, lease);
+      return update(args);
+    };
+    await patch(
+      { ...original, source_revision: '2', fencing_token: 1 },
+      { status: 'superseded', fencing_token: 2 },
+    );
+    expect(rows.get(row.id)).toMatchObject(lease);
+    delegate.updateMany = update;
+    const running = {
+      ...original,
+      source_revision: '2',
+      status: 'running',
+      attempt_count: 1,
+      fencing_token: 2,
+      claim_token: 'worker',
+      claim_expires_at: lease.claimExpiresAt.toISOString(),
+    };
+    const replace = {
+      status: 'pending',
+      fencing_token: 3,
+      source_revision: '3',
+      claim_token: null,
+      claim_expires_at: null,
+    };
+    await patch({ ...running, claim_token: 'different' }, replace);
+    expect(rows.get(row.id)).toMatchObject(lease);
+    await patch(running, replace);
+    expect(rows.get(row.id)).toMatchObject({
+      status: 'pending',
+      claimToken: null,
+      fencingToken: 3,
+      attemptCount: 1,
+      sourceRevision: '3',
+    });
+  });
 });

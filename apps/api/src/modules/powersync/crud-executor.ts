@@ -66,7 +66,6 @@ function comparableCrudValue(value: unknown): unknown {
  * generation-vs-execution merge rule.
  */
 const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
-  invocation_attempts: ['invocationId', 'attemptNumber'],
   goal_records: ['identityId', 'sourceType', 'sourceId'],
   labels: ['identityId', 'normalizedName'],
   notification_delivery_decisions: ['identityId', 'notificationId', 'channel'],
@@ -441,6 +440,7 @@ export async function executeCrudBatch(
   const executeCrudOperation = async (
     tx: CrudDelegateContainer,
     op: CrudOperation,
+    next: CrudOperation | undefined,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
     if (isGoalTaskFactTable(tableName)) {
@@ -572,16 +572,14 @@ export async function executeCrudBatch(
       });
       return;
     }
-    // All versioned DELETEs, including composite business keys, compare the
-    // actual SQLite base. Invocation initialization has no aggregate version;
-    // conversation title/status changes keep their own policy below.
+    // Attempts are execution facts, not independent edits. The Scheduler writes
+    // them with their preceding claim/finish in this same SQLite transaction.
+    if (tableName === 'invocation_attempts') return;
     if (
       ROW_VERSION_GUARDED_TABLES.has(tableName) &&
-      (opType === 'DELETE'
-        ? tableName !== 'scheduled_invocations'
-        : tableName !== 'ai_conversations')
+      (opType === 'DELETE' || tableName !== 'ai_conversations')
     ) {
-      await executeRowVersionGuardedCrudOperation(tx, identityId, op);
+      await executeRowVersionGuardedCrudOperation(tx, identityId, op, next);
       return;
     }
     const delegate = getPrismaDelegate(tx, tableName);
@@ -741,8 +739,8 @@ export async function executeCrudBatch(
     db,
     identityId,
     transactions,
-    async (tx, operation) => {
-      await executeCrudOperation(tx, operation);
+    async (tx, operation, next) => {
+      await executeCrudOperation(tx, operation, next);
       await collectFactProjectionScope(tx, identityId, operation, factScope);
     },
     hooks.claimUpload,
@@ -776,7 +774,11 @@ export async function executeCrudBatch(
   return { transactionCount: txCount, operationCount: opCount };
 }
 
-type OperationExecutor = (tx: CrudDelegateContainer, operation: CrudOperation) => Promise<void>;
+type OperationExecutor = (
+  tx: CrudDelegateContainer,
+  operation: CrudOperation,
+  next: CrudOperation | undefined,
+) => Promise<void>;
 
 interface OperationPosition {
   readonly transactionIndex: number;
@@ -820,7 +822,7 @@ async function executeBatchAtomically(
         for (const [transactionIndex, operations] of transactionOperations.entries()) {
           for (const [operationIndex, operation] of operations.entries()) {
             failedPosition = { transactionIndex, operationIndex, operation };
-            await execute(tx, operation);
+            await execute(tx, operation, operations[operationIndex + 1]);
           }
         }
         await afterOperations(tx);

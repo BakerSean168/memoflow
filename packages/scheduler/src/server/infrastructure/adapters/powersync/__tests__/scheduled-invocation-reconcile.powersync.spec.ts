@@ -313,3 +313,98 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
     ]);
   });
 });
+
+it('uploads the observed intent and lease with desktop retirement and re-arm', async () => {
+  const port = createScheduledInvocationSchedulingPort(
+    new PowerSyncScheduledInvocationRepository(db),
+  );
+  await port.reconcile(owner, [intent]);
+  await (await db.getNextCrudTransaction())!.complete();
+  await port.removeOwner(owner);
+  const retirement = (await db.getNextCrudTransaction())!;
+  expect(retirement.crud.map((entry) => entry.toJSON())).toContainEqual(
+    expect.objectContaining({
+      op: 'PATCH',
+      type: 'scheduled_invocations',
+      data: expect.objectContaining({ status: 'superseded', fencing_token: 1 }),
+      old: expect.objectContaining({
+        status: 'pending',
+        fencing_token: 0,
+        attempt_count: 0,
+        run_at: new Date(runAt).toISOString(),
+        source_revision: '1',
+      }),
+    }),
+  );
+  await retirement.complete();
+  await port.reconcile(owner, [intent]);
+  expect((await db.getNextCrudTransaction())!.crud.map((entry) => entry.toJSON())).toContainEqual(
+    expect.objectContaining({
+      op: 'PATCH',
+      type: 'scheduled_invocations',
+      data: expect.objectContaining({ status: 'pending' }),
+      old: expect.objectContaining({ status: 'superseded', fencing_token: 1 }),
+    }),
+  );
+});
+
+it('pairs each local execution transition and attempt in the original upload transaction', async () => {
+  const repository = new PowerSyncScheduledInvocationRepository(db);
+  await createScheduledInvocationSchedulingPort(repository).reconcile(owner, [
+    { ...intent, observability: { tags: ['execution-domain:local'] } },
+  ]);
+  const [row] = await repository.findByOwner(owner);
+  await (await db.getNextCrudTransaction())!.complete();
+  const claim = { identityId: owner.identityId, invocationId: row!.id, claimToken: 'worker' };
+  const started = await repository.claimAndStart({
+    ...claim,
+    now: runAt,
+    claimExpiresAt: runAt + 30000,
+  });
+  const start = (await db.getNextCrudTransaction())!;
+  const lease = { claim_token: 'worker', fencing_token: 1 };
+  expect(start.crud.map((entry) => entry.toJSON())).toMatchObject([
+    {
+      type: 'scheduled_invocations',
+      op: 'PATCH',
+      old: { status: 'pending', fencing_token: 0 },
+      data: {
+        ...lease,
+        status: 'running',
+        attempt_count: 1,
+        claim_expires_at: new Date(runAt + 30000).toISOString(),
+      },
+    },
+    {
+      type: 'invocation_attempts',
+      id: started!.attempt.id,
+      op: 'PUT',
+      data: { ...lease, invocation_id: row!.id, attempt_number: 1 },
+    },
+  ]);
+  await start.complete();
+  await repository.completeAttempt({
+    ...claim,
+    attemptNumber: 1,
+    fencingToken: 1,
+    finishedAt: runAt + 1000,
+    outcome: 'succeeded',
+    status: 'succeeded',
+    nextAttemptAt: null,
+  });
+  const finish = (await db.getNextCrudTransaction())!;
+  expect(finish.crud.map((entry) => entry.toJSON())).toMatchObject([
+    {
+      type: 'scheduled_invocations',
+      op: 'PATCH',
+      old: { ...lease, status: 'running', attempt_count: 1 },
+      data: { status: 'succeeded' },
+    },
+    {
+      type: 'invocation_attempts',
+      id: started!.attempt.id,
+      op: 'PATCH',
+      data: { outcome: 'succeeded', finished_at: new Date(runAt + 1000).toISOString() },
+    },
+  ]);
+});

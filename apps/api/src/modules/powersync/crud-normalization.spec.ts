@@ -513,12 +513,11 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     await executeCrudBatch(db, 'identity-1', batch);
     expect(desktop.id).toBe(cloud.id);
     expect(rows.size).toBe(1);
-    expect(invocationAttempt.upsert).toHaveBeenCalledTimes(2);
-    expect(invocationAttempt.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: cloud.id } }),
-    );
+    expect(rows.get(cloud.id)).toEqual(cloud);
+    expect(invocationAttempt.upsert).not.toHaveBeenCalled();
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
   });
-  it('merges an attempt with a different id onto the existing natural-key row', async () => {
+  it('does not replace an execution fact with a different id on the same natural key', async () => {
     const invocationAttempt = attemptDelegate('server-attempt');
     const db = {
       $transaction: async <T>(
@@ -532,20 +531,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
       },
     ]);
 
-    expect(invocationAttempt.findFirst).toHaveBeenCalledWith({
-      where: { identityId: 'identity-1', invocationId: 'invocation-1', attemptNumber: 2 },
-      select: { id: true },
-    });
-    expect(invocationAttempt.update).toHaveBeenCalledWith({
-      where: { id: 'server-attempt' },
-      data: expect.objectContaining({
-        identityId: 'identity-1',
-        invocationId: 'invocation-1',
-        attemptNumber: 2,
-        outcome: 'succeeded',
-      }),
-    });
-    expect(invocationAttempt.update.mock.calls[0]?.[0].data).not.toHaveProperty('id');
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
     expect(invocationAttempt.upsert).not.toHaveBeenCalled();
   });
 
@@ -573,7 +559,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     await executeCrudBatch(db, 'identity-1', batch);
 
     expect(invocationAttempt.upsert).not.toHaveBeenCalled();
-    expect(invocationAttempt.update).toHaveBeenCalledTimes(2);
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
   });
 
   it('rolls back the whole original transaction and rejects it when one operation is permanently invalid', async () => {
