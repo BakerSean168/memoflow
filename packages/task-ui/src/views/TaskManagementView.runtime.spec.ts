@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, reactive, ref, toValue, type ComputedRef, type Ref } from 'vue';
+import {
+  computed,
+  defineComponent,
+  h,
+  reactive,
+  ref,
+  toValue,
+  type ComputedRef,
+  type Ref,
+} from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createTestPinia } from '@memoflow/test-utils';
@@ -46,6 +55,7 @@ vi.mock('vue-router', () => ({
 }));
 vi.mock('../composables/useTaskOccurrences', () => ({
   useTaskOccurrences: () => ({
+    instances: computed(() => useTaskStore().instances),
     fetchInstancesByDateRange: mocks.range,
     completeOccurrence: mocks.complete,
     uncompleteOccurrence: mocks.uncomplete,

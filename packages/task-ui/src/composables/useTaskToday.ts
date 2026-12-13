@@ -7,21 +7,52 @@ import { useTaskStore } from '../stores/task-store';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { taskUiHost } from '../task-ui-host';
 
+/** The badge and all Today lists must select the same product-day key. */
+export function useTaskTodayRange() {
+  const operations = useTaskOccurrences();
+  const instances = computed(() =>
+    operations.instances.value.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence)),
+  );
+  async function read(force = false) {
+    const now = Date.now();
+    await operations.fetchInstancesByDateRange(
+      taskUiHost.startOfDayMs(now),
+      taskUiHost.endOfDayMs(now),
+      { force, includeOverdueOpen: true },
+    );
+  }
+  return { instances, operations, read };
+}
+
 /** Canonical Today owner projection shared by Management, Home and Capsule. */
-export function useTaskToday() {
+export function useTaskToday(isActive: () => boolean = () => true) {
   const store = useTaskStore();
   const { t } = useI18n();
-  const operations = useTaskOccurrences();
+  const { operations, instances, read } = useTaskTodayRange();
   const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
   const runtime = taskUiHost.useServerStateRuntime();
   const taskService = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
   const templates = ref<TaskPlanClientDTO[]>([]);
   const detailsLoading = ref(false);
   const detailsError = ref(false);
+  const now = ref(Date.now());
   let requestGeneration = 0;
+  let requestedPlans = new Set<string>();
+
+  // Every mounted Today list must move to the new day key along with the
+  // badge. Management also uses this clock to regroup rows as they fall due.
+  const tick = setInterval(() => {
+    const previous = now.value;
+    now.value = Date.now();
+    if (isActive() && !taskUiHost.isSameDayMs(previous, now.value)) void load(true);
+  }, 60_000);
+  watch(taskUiHost.productTimeRevision, () => {
+    if (isActive()) void load(true);
+  });
 
   watch(resolveIdentityScope, () => {
     ++requestGeneration;
+    requestedPlans.clear();
     templates.value = [];
     detailsLoading.value = false;
     detailsError.value = false;
@@ -32,6 +63,7 @@ export function useTaskToday() {
     }),
   );
   onScopeDispose(() => {
+    clearInterval(tick);
     ++requestGeneration;
   });
   async function load(force = false) {
@@ -40,19 +72,9 @@ export function useTaskToday() {
     detailsLoading.value = true;
     detailsError.value = false;
     try {
-      const now = Date.now();
-      const occurrences = await operations.fetchInstancesByDateRange(
-        taskUiHost.startOfDayMs(now),
-        taskUiHost.endOfDayMs(now),
-        {
-          force,
-          includeOverdueOpen: true,
-        },
-      );
+      await read(force);
       if (request !== requestGeneration || identityScope !== resolveIdentityScope()) return;
-      const missingPlanIds = [
-        ...new Set(occurrences.map((occurrence) => String(occurrence.planId))),
-      ];
+      const missingPlanIds = [...new Set(instances.value.map((row) => String(row.planId)))];
       // Read each referenced plan through its canonical identity-scoped detail key.
       const details = await Promise.all(
         missingPlanIds.map((planId) =>
@@ -64,6 +86,7 @@ export function useTaskToday() {
         ),
       );
       if (request !== requestGeneration || identityScope !== resolveIdentityScope()) return;
+      requestedPlans = new Set(missingPlanIds);
       templates.value = details;
     } catch {
       if (request === requestGeneration && identityScope === resolveIdentityScope())
@@ -74,13 +97,19 @@ export function useTaskToday() {
     }
   }
 
+  // A Planner drag can add an occurrence without a new Today fetch. Load
+  // newly referenced details through their normal cache keys for mounted lists.
+  watch([instances, detailsLoading], ([rows, loading]) => {
+    if (loading || detailsError.value || !isActive()) return;
+    if (rows.some((row) => !requestedPlans.has(String(row.planId)))) void load();
+  });
+
   return {
+    now,
     operations,
     resolveIdentityScope,
     templates,
-    instances: computed(() =>
-      store.instances.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence)),
-    ),
+    instances,
     detailsLoading,
     detailsError,
     isLoading: computed(() => store.isLoading || detailsLoading.value),

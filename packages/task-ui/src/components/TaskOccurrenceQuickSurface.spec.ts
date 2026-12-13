@@ -14,6 +14,7 @@ import {
   taskOccurrenceQueryKeys,
   taskPlanQueryKeys,
 } from '@task-ui-test-host/platform/server-state/query-keys';
+import { getProductTime } from '@task-ui-test-host/shared/utils/product-time';
 import { productionLocaleMessages } from '@task-ui-test-host/locales/production-messages';
 import { instance, template } from './task-quick-test-fixtures';
 import TaskOccurrenceQuickSurface from './TaskOccurrenceQuickSurface.vue';
@@ -111,8 +112,20 @@ it.each(['occurrence', 'plan'])(
 it('all canonical actions converge detail, ranges, and store without another owner read', async () => {
   const { wrapper, service, runtime, pinia } = host();
   await ready(wrapper);
-  const rangeKey = taskOccurrenceQueryKeys.range('identity-1', 1, 2);
+  const { calendar, codec } = getProductTime();
+  const start = codec.startOfYmd(instance().scheduleSnapshot.date);
+  const rangeKey = taskOccurrenceQueryKeys.range('identity-1', start, calendar.endOfDay(start));
+  const next = calendar.addDays(start, 1);
+  const overdueKey = taskOccurrenceQueryKeys.range(
+    'identity-1',
+    next,
+    calendar.endOfDay(next),
+    true,
+  );
+  // A same-day read keeps all statuses. The next day's overdue read must
+  // remove terminal facts and reinsert the occurrence when it reopens.
   runtime.queryClient.setQueryData(rangeKey, [instance()]);
+  runtime.queryClient.setQueryData(overdueKey, [instance()]);
   useTaskStore(pinia).setInstances([instance()]);
   for (const [event, command, version] of [
     ['complete', service.completeOccurrence, 2],
@@ -141,6 +154,9 @@ it('all canonical actions converge detail, ranges, and store without another own
         version,
       }),
     ]);
+    expect(runtime.queryClient.getQueryData(overdueKey)).toEqual(
+      event === 'uncomplete' ? [instance({ version })] : [],
+    );
   }
   wrapper
     .getComponent(TaskOccurrenceCompactList)
@@ -156,6 +172,8 @@ it('all canonical actions converge detail, ranges, and store without another own
   expect(
     runtime.queryClient.getQueryData(taskOccurrenceQueryKeys.detail('identity-1', 'occurrence-1')),
   ).toEqual(dto);
+  expect(runtime.queryClient.getQueryData(rangeKey)).toEqual([dto]);
+  expect(runtime.queryClient.getQueryData(overdueKey)).toEqual([dto]);
   expect(useTaskStore(pinia).instances).toContainEqual(dto);
   expect(service.getOccurrence).toHaveBeenCalledTimes(1);
 });
