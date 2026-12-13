@@ -148,6 +148,23 @@ describe('usePresentationBootstrap canonical preferences', () => {
     expect(getProductTime().context.timeZone).toBe('Asia/Tokyo');
   });
 
+  it('rehydrates when user_preference_records changes via sync or import', async () => {
+    const { composable, service } = mountComposable();
+    await composable.loadUserPreferences();
+    expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new CustomEvent('db:tables-changed', { detail: { tables: ['goals'] } }));
+    await Promise.resolve();
+    expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(
+      new CustomEvent('db:tables-changed', {
+        detail: { tables: ['user_preference_records'] },
+      }),
+    );
+    await vi.waitFor(() => expect(service.getPreferenceProfile).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps device-local Product Time when canonical bootstrap fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { composable, service } = mountComposable({
