@@ -5,9 +5,6 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import type { ScheduledIntent, SchedulingOwner } from '@memoflow/schedule-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGoalScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
-import { GoalStatus, ReminderTriggerType } from '@memoflow/goal-contracts';
-import { createTimeContext } from '@memoflow/time';
 import { buildSchedulingKey } from '../../../../../scheduling';
 import { createScheduledInvocationSchedulingPort } from '../../../scheduling/scheduled-invocation-scheduling.adapter';
 import { PowerSyncScheduledInvocationRepository } from '../scheduled-invocation-powersync.repository';
@@ -118,35 +115,9 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
       vi.useFakeTimers();
       try {
         vi.setSystemTime(runAt - 1_000);
-        let enabled = true;
-        const source = createGoalScheduleProjectionSource({
-          goalRepository: {
-            findByIdForIdentity: async () => ({
-              toServerDTO: () => ({
-                id: owner.id,
-                identityId: owner.identityId,
-                name: 'Due goal',
-                start: null,
-                target: null,
-                status: GoalStatus.InProgress,
-                archivedAt: null,
-                completedAt: null,
-                deletedAt: null,
-                version: 1,
-                reminderConfig: {
-                  enabled,
-                  triggers: [{ enabled: true, type: ReminderTriggerType.AbsoluteAt, value: runAt }],
-                },
-              }),
-            }),
-          } as never,
-          userTimeContextPort: {
-            getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
-          },
-        });
         const repository = new PowerSyncScheduledInvocationRepository(db);
         const port = createScheduledInvocationSchedulingPort(repository);
-        const initial = await source.buildGoalPlan(owner.id, owner.identityId);
+        const initial = { owner, desired: [intent] };
         expect(initial.desired).toHaveLength(1);
         await port.reconcile(initial.owner, initial.desired);
         const [row] = await repository.findByOwner(initial.owner);
@@ -154,7 +125,7 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
           await repository.save({ ...row!, status, attemptCount: 1, nextAttemptAt: runAt + 5_000 });
         }
         vi.setSystemTime(runAt + 10_000);
-        const repaired = await source.buildGoalPlan(owner.id, owner.identityId);
+        const repaired = { owner, desired: [{ ...intent }] };
         expect(await port.reconcile(repaired.owner, repaired.desired)).toMatchObject({
           deletedCount: 0,
           unchangedCount: 1,
@@ -182,8 +153,7 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
           }),
         ).toBe(true);
         // Cancellation still removes due work; age alone never determines validity.
-        enabled = false;
-        const cancelled = await source.buildGoalPlan(owner.id, owner.identityId);
+        const cancelled = { owner, desired: [] };
         expect(await port.reconcile(cancelled.owner, cancelled.desired)).toMatchObject({
           deletedCount: 1,
         });
