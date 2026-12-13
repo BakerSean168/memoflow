@@ -38,6 +38,57 @@ import {
 } from '@memoflow/routine/routine-runtime';
 import { composeRoutine } from './compose-routine';
 
+it.each(['Elapsed', 'WallClock'] as const)(
+  'retries a failed %s presentation while committing the rest of the batch',
+  async (kind) => {
+    const start = Date.parse('2026-09-21T08:59:59Z');
+    const dueAt = start + 1_000;
+    const delivered: DurableLocalOccurrenceDue[] = [];
+    const failure = new Error('notification store offline');
+    const writer = vi.fn(async (event: DurableLocalOccurrenceDue) => {
+      delivered.push(event);
+      if (delivered.length === 1) throw failure;
+    });
+    const runtime = createDurableLocalRoutineRuntime({
+      now: () => start,
+      onOccurrenceDue: writer,
+    });
+    runtime.replaceRegistrations(
+      ['A', 'B', 'C'].map((routineId) => ({
+        identityId: 'identity-1',
+        routineId,
+        routineName: routineId,
+        routineDescription: null,
+        trigger:
+          kind === 'Elapsed'
+            ? createElapsedTrigger({
+                durationMs: 1_000,
+                timingOwner: 'scheduler',
+                anchor: 'routine-activation',
+              })
+            : createWallClockTrigger({
+                localTime: '09:00',
+                timeZone: 'UTC',
+                recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
+              }),
+        scheduleRevision: '1',
+        sourceRevision: '1',
+        activatedAt: start,
+        occurrences: [],
+        gates: { routineEnabled: true },
+      })),
+    );
+
+    await expect(runtime.advance(dueAt)).rejects.toBe(failure);
+    expect(delivered.map((event) => event.routineId)).toEqual(['A', 'B', 'C']);
+    await runtime.advance(dueAt + 30_000);
+    expect(delivered.map((event) => event.routineId)).toEqual(['A', 'B', 'C', 'A']);
+    expect(delivered[3]).toEqual(delivered[0]);
+    await runtime.advance(dueAt + 30_000);
+    expect(writer).toHaveBeenCalledTimes(4);
+  },
+);
+
 it.each(['Open', 'Satisfied'] as const)(
   'keeps WallClock cycles independent of an old %s occurrence and snooze',
   async (resolutionState) => {
