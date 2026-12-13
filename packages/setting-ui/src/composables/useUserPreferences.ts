@@ -44,7 +44,8 @@ export function useUserPreferences() {
       const regionalResponse = response as RegionalResponse;
       // Revision 0 is a virtual default, not a stored choice: keep the
       // device timezone in session so opening settings never patches UTC
-      // over it. Only an explicit user change writes a timezone.
+      // over it. The first regional write carries that session timezone so a
+      // change of any other regional field cannot persist the UTC default.
       regional.value =
         regionalResponse.revision === 0
           ? {
@@ -95,10 +96,18 @@ export function useUserPreferences() {
       return;
     }
     const merged = Object.assign({}, ...batch.map((waiter) => waiter.patch));
+    // The first regional write materializes the whole effective session
+    // payload. At revision 0 `regional.value.preferences` already holds the
+    // device timezone, so a dateStyle/timeStyle/weekStartsOn edit cannot
+    // persist the UTC default over it.
+    const submitted =
+      namespace === 'regional' && current.revision === 0
+        ? ({ ...current.preferences, ...merged } as typeof merged)
+        : merged;
     error.value = null;
     try {
       const receipt = unwrapOrThrowError<PreferenceMutationReceipt>(
-        await service.patchPreferenceNamespace(namespace, merged as never, current.revision),
+        await service.patchPreferenceNamespace(namespace, submitted as never, current.revision),
       );
       const next = {
         namespace,
@@ -164,31 +173,43 @@ export function useUserPreferences() {
     });
   }
 
-  async function resetAllUserPreferences() {
-    // Queue behind both lanes so revisions are read after pending patches land.
-    await Promise.all([lanes.presentation.chain, lanes.regional.chain]);
-    const currentPresentation = presentation.value;
-    const currentRegional = regional.value;
-    if (!currentPresentation || !currentRegional) return false;
+  function resetAllUserPreferences(): Promise<boolean> {
+    // Occupy both lanes synchronously: capture the work already queued, then
+    // point both chains at this reset before returning. An edit issued while
+    // the reset is in flight therefore queues behind it instead of firing a
+    // patch with the pre-reset revision and colliding into a 409.
+    const queued = [lanes.presentation.chain, lanes.regional.chain];
+    const result = Promise.all(queued).then(async () => {
+      const currentPresentation = presentation.value;
+      const currentRegional = regional.value;
+      if (!currentPresentation || !currentRegional) return false;
 
-    error.value = null;
-    try {
-      unwrapOrThrowError<ResetUserPreferencesResponse>(
-        await service.resetUserPreferences({
-          presentation: currentPresentation.revision,
-          regional: currentRegional.revision,
-        }),
-      );
-      await Promise.all([loadNamespace('presentation'), loadNamespace('regional')]);
-      return true;
-    } catch (cause) {
-      handleError(cause, 'setting.errors.resetFailed');
-      await Promise.all([
-        loadNamespace('presentation').catch(() => undefined),
-        loadNamespace('regional').catch(() => undefined),
-      ]);
-      return false;
-    }
+      error.value = null;
+      try {
+        unwrapOrThrowError<ResetUserPreferencesResponse>(
+          await service.resetUserPreferences({
+            presentation: currentPresentation.revision,
+            regional: currentRegional.revision,
+          }),
+        );
+        await Promise.all([loadNamespace('presentation'), loadNamespace('regional')]);
+        return true;
+      } catch (cause) {
+        handleError(cause, 'setting.errors.resetFailed');
+        await Promise.all([
+          loadNamespace('presentation').catch(() => undefined),
+          loadNamespace('regional').catch(() => undefined),
+        ]);
+        return false;
+      }
+    });
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    lanes.presentation.chain = settled;
+    lanes.regional.chain = settled;
+    return result;
   }
 
   return {

@@ -165,6 +165,28 @@ describe('usePresentationBootstrap canonical preferences', () => {
     await vi.waitFor(() => expect(service.getPreferenceProfile).toHaveBeenCalledTimes(2));
   });
 
+  it('re-reads canonical preferences when a tables-changed event lands mid-load', async () => {
+    const { composable, service } = mountComposable();
+    let releaseProfile!: (value: unknown) => void;
+    service.getPreferenceProfile.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseProfile = resolve)),
+    );
+
+    const firstLoad = composable.loadUserPreferences();
+    // A sync/import write arrives while the first canonical read is in flight;
+    // its rehydration must not be dropped by the single-flight guard.
+    window.dispatchEvent(
+      new CustomEvent('db:tables-changed', {
+        detail: { tables: ['user_preference_records'] },
+      }),
+    );
+    await Promise.resolve();
+
+    releaseProfile(ok(profile));
+    await firstLoad;
+    await vi.waitFor(() => expect(service.getPreferenceProfile).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps device-local Product Time when canonical bootstrap fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { composable, service } = mountComposable({

@@ -172,7 +172,9 @@ async function handleLocaleUpdate(
   const regionalOk = Object.keys(regionalPatch).length ? await patchRegional(regionalPatch) : true;
   if (presentationOk && regionalOk) return;
 
-  await loadPreferences();
+  // Failure: the mutation lane already reloaded canonical state and recorded
+  // the error; re-hydrating from the reloaded state must not call
+  // loadPreferences(), whose first line clears that error before it renders.
   hydrateCanonicalPreferences();
 }
 
