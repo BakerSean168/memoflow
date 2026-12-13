@@ -30,7 +30,7 @@ describe('RefreshAIProviderModelsUseCase', () => {
     const stored = provider();
     const repository = {
       findByIdForIdentity: vi.fn(async () => stored),
-      save: vi.fn(),
+      updateEditableFields: vi.fn(),
     } as unknown as IAIProviderConfigRepository;
     const catalog = {
       listModels: vi.fn(async () => [
@@ -51,7 +51,7 @@ describe('RefreshAIProviderModelsUseCase', () => {
     expect(result.data.providerId).toBe('provider-1');
     expect(result.data.models).toHaveLength(2);
     expect(result.data.fetchedAt).toEqual(expect.any(Number));
-    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.updateEditableFields).not.toHaveBeenCalled();
     expect(stored.defaultModel).toBe('openai/gpt-5');
     expect(stored.version).toBe(7);
   });
@@ -60,7 +60,7 @@ describe('RefreshAIProviderModelsUseCase', () => {
     let stored = provider();
     const repository = {
       findByIdForIdentity: vi.fn(async () => stored),
-      save: vi.fn(),
+      updateEditableFields: vi.fn(),
     } as unknown as IAIProviderConfigRepository;
     const listModels = vi.fn(async () => [{ id: 'openai/gpt-5', name: 'GPT-5' }]);
     const catalog = { listModels } as unknown as IAIProviderModelCatalogPort;
@@ -84,7 +84,7 @@ describe('RefreshAIProviderModelsUseCase', () => {
   it('returns NOT_FOUND without attempting discovery', async () => {
     const repository = {
       findByIdForIdentity: vi.fn(async () => null),
-      save: vi.fn(),
+      updateEditableFields: vi.fn(),
     } as unknown as IAIProviderConfigRepository;
     const catalog = { listModels: vi.fn() } as unknown as IAIProviderModelCatalogPort;
     const useCase = new RefreshAIProviderModelsUseCase(
@@ -98,6 +98,6 @@ describe('RefreshAIProviderModelsUseCase', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('NOT_FOUND');
     expect(catalog.listModels).not.toHaveBeenCalled();
-    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.updateEditableFields).not.toHaveBeenCalled();
   });
 });
