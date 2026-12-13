@@ -172,12 +172,14 @@ export class PowerSyncScheduledInvocationRepository implements IScheduledInvocat
         (keepSchedulingKeys.length
           ? ` AND scheduling_key NOT IN (${keepSchedulingKeys.map(() => '?').join(',')})`
           : '') +
-        ' AND status != ?',
-      [owner.identityId, owner.type, owner.id, ...keepSchedulingKeys, 'superseded'],
+        // Only unfinished deliveries can be cancelled; terminal history is
+        // immutable (audit 09).
+        " AND status IN ('pending', 'running', 'retry_wait')",
+      [owner.identityId, owner.type, owner.id, ...keepSchedulingKeys],
     );
     if (rows.length)
       await this.q.execute(
-        'UPDATE scheduled_invocations SET status = ?, claim_token = NULL, claim_expires_at = NULL, next_attempt_at = NULL WHERE id IN (' +
+        'UPDATE scheduled_invocations SET status = ?, claim_token = NULL, claim_expires_at = NULL, next_attempt_at = NULL, fencing_token = fencing_token + 1 WHERE id IN (' +
           rows.map(() => '?').join(',') +
           ')',
         ['superseded', ...rows.map((r) => r.id)],

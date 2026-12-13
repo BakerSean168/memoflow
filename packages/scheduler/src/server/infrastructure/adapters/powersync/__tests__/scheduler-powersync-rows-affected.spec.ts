@@ -237,6 +237,16 @@ describe('scheduler stored-state guards on real PowerSync (#709)', () => {
     await expect(
       repo.supersedeStale({ identityId: 'identity', type: 'task', id: 'owner' }, ['key']),
     ).resolves.toBe(0);
+    // Terminal history is immutable: a succeeded row leaving the desired set
+    // must not be rewritten to superseded (audit 09).
+    await db.execute(
+      `INSERT INTO scheduled_invocations (id, identity_id, owner_type, owner_id, scheduling_key, status, run_at, created_at, updated_at) VALUES ('done', 'identity', 'task', 'owner', 'done', 'succeeded', ?, ?, ?)`,
+      [iso(now), iso(now), iso(now)],
+    );
+    await expect(
+      repo.supersedeStale({ identityId: 'identity', type: 'task', id: 'owner' }, ['key']),
+    ).resolves.toBe(0);
+    expect(await repo.findById('done')).toMatchObject({ status: 'succeeded' });
   });
   it('locks down attempt append and read success without execute-result checks', async () => {
     await seedRunning();
