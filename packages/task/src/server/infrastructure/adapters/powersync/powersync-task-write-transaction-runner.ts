@@ -33,8 +33,8 @@ export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransaction
         const record = toTaskGoalOutboxRecord(event);
         if (record) {
           await tx.execute(
-            `INSERT OR IGNORE INTO task_goal_outbox (id, identity_id, task_occurrence_id, task_plan_id, goal_id, key_result_id, payload, status, attempts, available_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?)`,
+            `INSERT OR IGNORE INTO task_goal_outbox (id, identity_id, task_occurrence_id, task_plan_id, goal_id, key_result_id, settlement_key, occurred_at_ms, payload, status, attempts, available_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?)`,
             [
               record.eventId,
               record.identityId,
@@ -42,6 +42,8 @@ export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransaction
               record.taskPlanId,
               record.goalId,
               record.keyResultId,
+              record.settlementKey,
+              record.occurredAtMs,
               record.payload,
               record.occurredAt.toISOString(),
               record.occurredAt.toISOString(),

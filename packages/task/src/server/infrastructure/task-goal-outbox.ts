@@ -19,6 +19,10 @@ export interface TaskGoalOutboxRecord {
   taskPlanId: string;
   goalId: string;
   keyResultId: string;
+  /** Settlement source identity; delivery is FIFO within one key. */
+  settlementKey: string;
+  /** Business occurrence time (ms); orders events within one settlement key. */
+  occurredAtMs: number;
   payload: string;
   occurredAt: Date;
 }
@@ -208,7 +212,14 @@ function outboxRecord(input: {
     taskPlanId: input.taskPlanId,
     goalId: input.goalId ?? '',
     keyResultId: input.keyResultId ?? '',
+    settlementKey: settlementKeyOf(input.durableEvent),
+    occurredAtMs: input.durableEvent.occurredAt,
     payload: JSON.stringify(input.durableEvent),
     occurredAt: input.occurredAt,
   };
+}
+
+function settlementKeyOf(event: TaskGoalProgressOutboxEventV2): string {
+  const source = event.action === 'apply' ? event.source : event.sources[0];
+  return `${source.type}:${source.id}`;
 }

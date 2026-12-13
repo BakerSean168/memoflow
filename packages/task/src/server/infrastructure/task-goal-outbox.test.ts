@@ -81,6 +81,8 @@ describe('toTaskGoalOutboxRecord V2', () => {
 
     expect(first?.eventId).toBe('task-goal-apply:TaskOccurrence:occurrence-1:1000');
     expect(retry?.eventId).toBe(first?.eventId);
+    expect(first?.settlementKey).toBe('TaskOccurrence:occurrence-1');
+    expect(first?.occurredAtMs).toBe(1000);
     expect(JSON.parse(first!.payload)).toMatchObject({
       schemaVersion: 2,
       action: 'apply',
@@ -130,6 +132,7 @@ describe('toTaskGoalOutboxRecord V2', () => {
 
     expect(first?.eventId).toBe('task-goal-plan-apply:plan-1:v8');
     expect(retry?.eventId).toBe(first?.eventId);
+    expect(first?.settlementKey).toBe('TaskPlan:plan-1');
     expect(JSON.parse(first!.payload)).toMatchObject({
       action: 'apply',
       recordingMode: 'FixedAutomatic',

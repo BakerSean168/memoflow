@@ -6798,6 +6798,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/database/src/schema/task-goal-outbox-settlement-fifo.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/database/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/database/src/schema/task-plan-canonical-persistence.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14179,7 +14187,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 18
+      "fileCount": 19
     },
     {
       "id": "packages/desktop-contracts/vitest.config.ts",
@@ -15202,7 +15210,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1256,
+    "unit": 1257,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
