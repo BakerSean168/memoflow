@@ -17,7 +17,12 @@ import {
 } from '../../../domain/repositories/i-task-plan-repository';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
-import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
+import {
+  AggregateRepositoryBase,
+  createEventBusAdapter,
+  publishAggregateEvents,
+  type IEventBus,
+} from '@memoflow/patterns';
 import { eventBus } from '@memoflow/utils/domain';
 import { PrismaTaskPlanMapper } from './mappers/prisma-task-plan-mapper';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
@@ -147,6 +152,19 @@ export class TaskPlanPrismaRepository
         },
       });
     }
+  }
+
+  /**
+   * 只发布计划聚合累积的领域事件，不写入计划行。
+   *
+   * 走与 `save()` 相同的事件边界（事务内为 buffered event bus，提交后投递；
+   * 否则直接投递），从而让实例补齐可以「写实例 + 发事件」而不重写未变更的计划行。
+   */
+  async publishPendingEvents(plan: TaskPlan): Promise<void> {
+    await publishAggregateEvents(plan, {
+      eventBus: this.eventBus,
+      outboxWriter: this.outboxWriter,
+    });
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskPlan | null> {

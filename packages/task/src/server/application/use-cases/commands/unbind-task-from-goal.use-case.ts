@@ -24,6 +24,8 @@ export class UnbindTaskFromGoalUseCase {
 
     const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
     plan.unbindFromGoal();
+    // 与普通更新路径一致：成功的业务命令对计划只推进一次版本（issue #1360 发现 11）。
+    plan.advanceVersion();
     await this.planRepository.save(plan);
 
     return ok(plan.toClientDTOAt(timeContext));

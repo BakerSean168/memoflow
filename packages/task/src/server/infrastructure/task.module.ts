@@ -354,13 +354,14 @@ export function createTaskModule(dependencies: TaskModuleDependencies): TaskModu
     );
   }
 
-  const { taskPlanRepository, taskOccurrenceRepository } = dependencies;
+  const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } = dependencies;
 
   const runtimeContributions = [
     // R2-3：实例补充 maintenance worker（列表查询保持纯读）。
     createTaskOccurrenceMaintenanceRuntime({
       taskPlanRepository: dependencies.taskPlanRepository,
       taskOccurrenceRepository: dependencies.taskOccurrenceRepository,
+      taskWriteTransactionRunner,
       userTimeContextPort: dependencies.userTimeContextPort,
     }),
     ...normalizeRuntimeContributions(dependencies.runtimeContributions),
