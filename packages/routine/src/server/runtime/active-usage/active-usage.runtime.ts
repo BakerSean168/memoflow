@@ -32,6 +32,8 @@ export interface ActiveUsageOccurrenceDue {
   readonly identityId: string;
   readonly routineId: string;
   readonly occurrenceKey: string;
+  /** Distinct display identity for a re-presentation after a committed snooze. */
+  readonly notificationOccurrenceKey?: string;
   readonly generation: number;
   readonly requiredActiveMs: number;
   readonly accumulatedActiveMs: number;
@@ -272,10 +274,20 @@ export function createActiveUsageRuntime(
       );
       if (lane.accumulatedActiveMs >= lane.trigger.requiredActiveMs && !lane.thresholdSignaled) {
         lane.thresholdSignaled = true;
+        const businessOccurrenceKey = occurrenceKey(lane);
+        const snoozeUntil = lane.gates.temporaryOverride?.snoozeUntil;
         options.onOccurrenceDue({
           identityId: lane.identityId,
           routineId: lane.routineId,
-          occurrenceKey: occurrenceKey(lane),
+          occurrenceKey: businessOccurrenceKey,
+          // Snooze keeps the same business occurrence but the Notification outbox
+          // dedupes by display identity. Derive one from the committed deadline
+          // so the expiry presentation is a real new delivery, not a replay.
+          ...(snoozeUntil != null
+            ? {
+                notificationOccurrenceKey: `${businessOccurrenceKey}:snooze:${Number(snoozeUntil)}`,
+              }
+            : {}),
           generation: lane.generation,
           requiredActiveMs: lane.trigger.requiredActiveMs,
           accumulatedActiveMs: lane.accumulatedActiveMs,

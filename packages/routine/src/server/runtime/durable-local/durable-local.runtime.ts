@@ -299,6 +299,35 @@ export function createDurableLocalRoutineRuntime(
     };
   };
 
+  /**
+   * One calculator for both first compensation and an already-Open occurrence.
+   * The persisted business due time stays on dueAt; the slot actually presented
+   * now is scheduledFor and owns the distinct Notification identity.
+   */
+  const elapsedPresentation = (
+    occurrenceKey: string,
+    becameDueAt: number,
+    at: number,
+    durationMs: number,
+    temporaryOverride: RoutineTemporaryOverride | null | undefined,
+  ): { currentAt: number; notificationOccurrenceKey: string } | null => {
+    const slot = computeElapsedPresentationSlot({
+      becameDueAt,
+      durationMs,
+      at,
+      temporaryOverride,
+    });
+    if (slot.currentAt > at) return null;
+    return {
+      currentAt: slot.currentAt,
+      notificationOccurrenceKey: slot.snoozed
+        ? `${occurrenceKey}:snooze:${slot.currentAt}`
+        : slot.currentAt > becameDueAt
+          ? `${occurrenceKey}:retry:${slot.currentAt}`
+          : occurrenceKey,
+    };
+  };
+
   const openDue = (
     registration: DurableLocalRoutineRegistration,
     occurrence: DurableLocalOccurrenceSnapshot,
@@ -307,18 +336,14 @@ export function createDurableLocalRoutineRuntime(
     if (registration.trigger.type !== 'Elapsed' || occurrence.triggerKind !== 'Elapsed') {
       return snoozeDue(registration, occurrence, at);
     }
-    const slot = computeElapsedPresentationSlot({
-      becameDueAt: occurrence.becameDueAt,
-      durationMs: registration.trigger.durationMs,
+    const presentation = elapsedPresentation(
+      occurrence.occurrenceKey,
+      occurrence.becameDueAt,
       at,
-      temporaryOverride: registration.gates.temporaryOverride,
-    });
-    if (slot.currentAt > at) return null;
-    const notificationOccurrenceKey = slot.snoozed
-      ? `${occurrence.occurrenceKey}:snooze:${slot.currentAt}`
-      : slot.currentAt > occurrence.becameDueAt
-        ? `${occurrence.occurrenceKey}:retry:${slot.currentAt}`
-        : occurrence.occurrenceKey;
+      registration.trigger.durationMs,
+      registration.gates.temporaryOverride,
+    );
+    if (!presentation) return null;
     return {
       identityId: registration.identityId,
       routineId: registration.routineId,
@@ -326,10 +351,12 @@ export function createDurableLocalRoutineRuntime(
       routineDescription: registration.routineDescription,
       occurrenceKey: occurrence.occurrenceKey,
       triggerKind: occurrence.triggerKind,
-      scheduledFor: slot.currentAt,
-      dueAt: slot.currentAt,
+      scheduledFor: presentation.currentAt,
+      dueAt: occurrence.becameDueAt,
       sourceRevision: occurrence.sourceRevision,
-      notificationOccurrenceKey,
+      ...(presentation.notificationOccurrenceKey !== occurrence.occurrenceKey
+        ? { notificationOccurrenceKey: presentation.notificationOccurrenceKey }
+        : {}),
     };
   };
 
@@ -400,6 +427,14 @@ export function createDurableLocalRoutineRuntime(
       temporaryOverride: registration.gates.temporaryOverride ?? null,
     });
     if (!plan || Number(plan.runAt) > at) return null;
+    const presentation = elapsedPresentation(
+      plan.occurrenceKey,
+      Number(plan.dueAt),
+      at,
+      trigger.durationMs,
+      registration.gates.temporaryOverride ?? null,
+    );
+    if (!presentation) return null;
     return {
       identityId: registration.identityId,
       routineId: registration.routineId,
@@ -407,9 +442,12 @@ export function createDurableLocalRoutineRuntime(
       routineDescription: registration.routineDescription,
       occurrenceKey: plan.occurrenceKey,
       triggerKind: 'Elapsed',
-      scheduledFor: Number(plan.runAt),
+      scheduledFor: presentation.currentAt,
       dueAt: Number(plan.dueAt),
       sourceRevision: registration.sourceRevision,
+      ...(presentation.notificationOccurrenceKey !== plan.occurrenceKey
+        ? { notificationOccurrenceKey: presentation.notificationOccurrenceKey }
+        : {}),
     };
   };
 
@@ -453,6 +491,31 @@ export function createDurableLocalRoutineRuntime(
     }
     const deferred = earliestDeferredDue(registration, at);
     if (deferred) {
+      if (registration.trigger.type === 'Elapsed' && deferred.triggerKind === 'Elapsed') {
+        const presentation = elapsedPresentation(
+          deferred.occurrenceKey,
+          deferred.dueAt,
+          at,
+          registration.trigger.durationMs,
+          registration.gates.temporaryOverride,
+        );
+        if (!presentation) return due;
+        due.push({
+          identityId: registration.identityId,
+          routineId: registration.routineId,
+          routineName: registration.routineName,
+          routineDescription: registration.routineDescription,
+          occurrenceKey: deferred.occurrenceKey,
+          triggerKind: deferred.triggerKind,
+          scheduledFor: presentation.currentAt,
+          dueAt: deferred.dueAt,
+          sourceRevision: deferred.sourceRevision,
+          ...(presentation.notificationOccurrenceKey !== deferred.occurrenceKey
+            ? { notificationOccurrenceKey: presentation.notificationOccurrenceKey }
+            : {}),
+        });
+        return due;
+      }
       due.push({
         identityId: registration.identityId,
         routineId: registration.routineId,

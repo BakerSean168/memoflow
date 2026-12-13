@@ -40,6 +40,7 @@ import {
   type AmbientBreakCreditRegistration,
   type ElapsedRuntime,
   type ActiveUsageRuntime,
+  type ActiveUsageAccumulatorSnapshot,
   type ActiveUsageRoutineRegistration,
   type RoutineActivitySensorRuntime,
   createRoutineCoachCommandService,
@@ -209,6 +210,45 @@ export function composeRoutine(
     ...DEFAULT_DESKTOP_INTERVENTION_POLICY,
     ...(dependencies.interventionPolicy ?? {}),
   };
+  const runtimeNow = (): number =>
+    Number(dependencies.durableLocalExecution?.now?.() ?? Date.now());
+  /**
+   * A fact completed on another host is authoritative. The owner window must
+   * stop presenting that generation even though this device never executed the
+   * completion command itself.
+   */
+  const withdrawIntervention = (occurrenceKey: string): void => {
+    const current = interventionRuntime.getSnapshot(occurrenceKey);
+    if (!current) return;
+    if (
+      current.state === 'Completed' ||
+      current.state === 'Dismissed' ||
+      current.state === 'Escaped'
+    ) {
+      return;
+    }
+    interventionRuntime.execute(occurrenceKey, {
+      action: 'dismiss',
+      at: Math.max(runtimeNow(), Number(current.dueAt), Number(current.snoozeUntil ?? 0)),
+    });
+  };
+  /**
+   * Persisted occurrence facts own generation advancement. A local in-memory
+   * snapshot may only retain accumulated progress while it is on the same
+   * generation; a remote terminal fact advances the lane and withdraws the
+   * stale presentation instead of pinning this desktop to the old generation.
+   */
+  const reconcileActiveUsageSnapshot = (
+    routineId: string,
+    live: ActiveUsageAccumulatorSnapshot | null,
+    persisted: ActiveUsageAccumulatorSnapshot | null | undefined,
+  ): ActiveUsageAccumulatorSnapshot | null | undefined => {
+    if (persisted == null) return live;
+    if (live == null) return persisted;
+    if (persisted.generation <= live.generation) return live;
+    withdrawIntervention(`routine:${routineId}:active-usage:${live.generation}`);
+    return persisted;
+  };
   const completeInterventionNaturally = (occurrenceKey: string, at: number): void => {
     if (!interventionRuntime.getSnapshot(occurrenceKey)) return;
     interventionRuntime.execute(occurrenceKey, { action: 'natural-stop', at });
@@ -232,7 +272,19 @@ export function composeRoutine(
             becameDueAt: event.dueAt,
             sourceRevision: event.generation,
           });
-          if (occurrence.resolutionState !== 'Open') return;
+          if (occurrence.resolutionState !== 'Open') {
+            // Another host already completed this generation. The threshold hit
+            // must advance the local lane instead of only latching the marker,
+            // otherwise this desktop stays pinned to the completed generation.
+            activeUsageRuntime.markSatisfied({
+              identityId: event.identityId,
+              routineId: event.routineId,
+              occurrenceKey: event.occurrenceKey,
+              at: Number(occurrence.resolvedAt ?? event.dueAt),
+            });
+            withdrawIntervention(event.occurrenceKey);
+            return;
+          }
           const routine = await repositories.routineProfileStore.findDefinition({
             identityId: event.identityId,
             routineId: event.routineId,
@@ -247,6 +299,9 @@ export function composeRoutine(
               identityId: event.identityId,
               routineId: event.routineId,
               occurrenceKey: event.occurrenceKey,
+              ...(event.notificationOccurrenceKey
+                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+                : {}),
               scheduledFor: Number(occurrence.becameDueAt),
               sourceRevision: event.generation,
               routineName: routine.name,
@@ -312,6 +367,9 @@ export function composeRoutine(
               identityId: event.identityId,
               routineId: event.routineId,
               occurrenceKey: event.occurrenceKey,
+              ...(event.notificationOccurrenceKey
+                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+                : {}),
               scheduledFor: Number(occurrence.becameDueAt),
               sourceRevision: event.anchorRevision,
               routineName: routine.name,
@@ -498,11 +556,15 @@ export function composeRoutine(
       snapshot.protocolBreakCredits.map((credit) => [credit.routineId, credit] as const),
     );
     for (const activeUsage of snapshot.activeUsage) {
+      const reconciledSnapshot = reconcileActiveUsageSnapshot(
+        activeUsage.routineId,
+        restoredActiveUsageSnapshots.get(activeUsage.routineId) ?? null,
+        activeUsage.restoredSnapshot,
+      );
       registerActiveUsageRoutine({
         activeUsage: {
           ...activeUsage,
-          restoredSnapshot:
-            restoredActiveUsageSnapshots.get(activeUsage.routineId) ?? activeUsage.restoredSnapshot,
+          ...(reconciledSnapshot ? { restoredSnapshot: reconciledSnapshot } : {}),
         },
         credit: credits.get(activeUsage.routineId) ?? null,
       });
