@@ -4,7 +4,7 @@ import type {
   GoalRecordQueryOptions,
 } from '../../../domain';
 import { GoalRecord } from '../../../domain';
-import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
+import { decodeIsoInstant, encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type { GoalPowerSyncDatabase, PowerSyncLockContext } from './shared';
 import { PowerSyncGoalRecordMapper } from './mappers/powersync-goal-record.mapper';
 import type { GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
@@ -329,6 +329,5 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
 }
 
 function decodeRetractedAt(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : Number(value) || 0;
+  return decodeIsoInstant(value);
 }
