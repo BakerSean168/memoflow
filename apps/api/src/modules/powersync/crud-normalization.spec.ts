@@ -87,6 +87,27 @@ describe('normalizeCrudData', () => {
     });
   });
 
+  it('decodes scheduler JSON text columns instead of double-encoding them (audit 06)', () => {
+    expect(
+      normalizeCrudData('scheduled_invocations', {
+        payload: '{"routineId":"routine-1"}',
+        tags: '["routine"]',
+        source_revision: '7',
+      }),
+    ).toEqual({
+      payload: { routineId: 'routine-1' },
+      tags: ['routine'],
+      sourceRevision: '7',
+    });
+    expect(normalizeCrudData('invocation_attempts', { result: '{"ok":true}' })).toEqual({
+      result: { ok: true },
+    });
+    // Already-decoded values (cloud-originated rows) pass through untouched.
+    expect(
+      normalizeCrudData('scheduled_invocations', { payload: { routineId: 'r' }, tags: [] }),
+    ).toEqual({ payload: { routineId: 'r' }, tags: [] });
+  });
+
   it('keeps malformed JSON unchanged instead of corrupting an upload batch', () => {
     expect(normalizeCrudData('goals', { tags: '[invalid]' })).toEqual({
       tags: '[invalid]',
@@ -184,8 +205,8 @@ describe('integer boolean upload normalization (#1142)', () => {
 
     expect(scheduledInvocation.upsert).toHaveBeenCalledWith({
       where: { id: 'invocation-1' },
-      create: expect.objectContaining({ retryEnabled: true }),
-      update: expect.objectContaining({ retryEnabled: true }),
+      create: expect.objectContaining({ retryEnabled: true, payload: {}, tags: [] }),
+      update: expect.objectContaining({ retryEnabled: true, payload: {}, tags: [] }),
     });
     expect(schedule.upsert).toHaveBeenCalledWith({
       where: { id: 'schedule-1' },
