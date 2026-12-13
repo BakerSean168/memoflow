@@ -25,7 +25,10 @@ import {
   type RoutineTemporaryOverride,
 } from '../../domain/routine';
 
-import { computeElapsedPresentationSlot } from '../../domain/routine/durable-elapsed';
+import {
+  computeElapsedPresentationSlot,
+  selectCurrentElapsedOpenOccurrence,
+} from '../../domain/routine/durable-elapsed';
 import { computeRoutineLocalElapsedPlan } from '../../runtime/routine-local-plan';
 
 export interface RoutineConfigurationQueryPort {
@@ -204,14 +207,24 @@ export function createRoutineConfigurationQueryService(
         );
         if (definition.trigger.type === 'Elapsed') {
           const history = facts.filter((fact) => fact.routineId === definition.id);
-          const open = history.find((fact) => fact.resolutionState === 'Open');
+          const scheduleRevision =
+            definition.trigger.timingOwner === 'scheduler'
+              ? computeRoutineScheduleRevision({
+                  trigger: definition.trigger,
+                  activatedAt: definition.activatedAt,
+                })
+              : null;
+          // Same current-plan selector as the local runtime: an Open from a
+          // previous trigger type or schedule revision must not pose as the
+          // current reminder in the capsule/preview projection.
+          const open = selectCurrentElapsedOpenOccurrence(history, {
+            routineId: definition.id,
+            scheduleRevision,
+          });
           const next =
             definition.trigger.timingOwner === 'scheduler'
               ? computeRoutineLocalElapsedPlan({
-                  scheduleRevision: computeRoutineScheduleRevision({
-                    trigger: definition.trigger,
-                    activatedAt: definition.activatedAt,
-                  }),
+                  scheduleRevision: scheduleRevision!,
                   routineId: definition.id,
                   trigger: definition.trigger,
                   activatedAt: definition.activatedAt,

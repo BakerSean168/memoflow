@@ -9,6 +9,7 @@ import {
   SERVER_STATE_RUNTIME_KEY,
 } from '@routine-ui-test-host/platform/server-state';
 import { ROUTINE_UPCOMING_STALE_TIME_MS } from '@routine-ui-test-host/platform/server-state/query-policy';
+import { isRoutinePending } from '../composables/routinePending';
 import RoutineCapsulePreview from './RoutineCapsulePreview.vue';
 
 const getUpcomingOccurrences = vi.fn();
@@ -234,6 +235,18 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Lunch');
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('shares one pending projection between badge count and panel grouping', () => {
+    // useRoutinePendingCount and this panel both filter through
+    // isRoutinePending; pin the status set so they cannot drift apart.
+    for (const timingStatus of ['awaiting-completion', 'overdue', 'due'] as const) {
+      expect(isRoutinePending({ timingStatus })).toBe(true);
+    }
+    for (const timingStatus of ['scheduled', 'local-runtime'] as const) {
+      expect(isRoutinePending({ timingStatus })).toBe(false);
+    }
+    expect(isRoutinePending({ timingStatus: undefined })).toBe(false);
   });
 
   it('counts due interval reminders as pending and keeps local runtime rows upcoming', async () => {

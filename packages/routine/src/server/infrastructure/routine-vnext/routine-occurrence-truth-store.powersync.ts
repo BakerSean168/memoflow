@@ -10,7 +10,6 @@ import {
   ROUTINE_OCCURRENCE_RESOLUTION_STATES,
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
-import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { decodeIsoInstant, encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
@@ -131,18 +130,16 @@ function assertInteractionReplayMatches(
   input: ApplyRoutineInteractionInput,
   snoozeDurationMs: number | null,
 ): void {
+  // Replay identity is the stable business input only. actedAt, response
+  // latency and metadata are stamped by the first commit; a retry of the
+  // same command recomputes them, so requiring equality would permanently
+  // wedge the command after any post-commit failure. The stored fact (with
+  // its original stamps) is what the replay returns.
   if (
     row.identity_id !== input.identityId ||
     row.routine_id !== input.routineId ||
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
-    ((input.action === 'Completed' || input.action === 'Skipped') &&
-      (decodeIsoInstant(row.acted_at) !== Number(input.actedAt) ||
-        row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
-        !isDeepStrictEqual(
-          row.metadata_json == null ? null : JSON.parse(row.metadata_json),
-          input.metadata ?? null,
-        ))) ||
     row.snooze_duration_ms !== snoozeDurationMs
   ) {
     throw new Error(

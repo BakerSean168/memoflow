@@ -124,6 +124,7 @@ import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
 import { fetchRoutineUpcomingCached } from '../composables/routineUpcomingCache';
+import { isRoutinePending } from '../composables/routinePending';
 import { useRoutineUpcomingInvalidation } from '../composables/useRoutineUpcomingInvalidation';
 
 const emit = defineEmits<{
@@ -145,21 +146,19 @@ const GROUP_ICONS: Record<'pending' | 'upcoming', Component> = {
   pending: Bell,
   upcoming: CalendarClock,
 };
-// Due status belongs to a reminder occurrence, not the enabled Routine definition.
-function isPending(row: RoutineUpcomingOccurrence): boolean {
-  return ['awaiting-completion', 'overdue', 'due'].includes(row.timingStatus ?? '');
-}
+// Due status belongs to a reminder occurrence, not the enabled Routine
+// definition. Grouping shares the badge's isRoutinePending projection.
 const groups = computed(() =>
   [
     {
       kind: 'pending' as const,
       ariaKey: 'routine.capsule.pending',
-      rows: occurrences.value.filter(isPending),
+      rows: occurrences.value.filter(isRoutinePending),
     },
     {
       kind: 'upcoming' as const,
       ariaKey: 'routine.capsule.upcoming',
-      rows: occurrences.value.filter((row) => !isPending(row)),
+      rows: occurrences.value.filter((row) => !isRoutinePending(row)),
     },
   ].filter((group) => group.rows.length),
 );
