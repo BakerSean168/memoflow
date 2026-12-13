@@ -1,6 +1,17 @@
 import type { Ymd } from '@memoflow/shared-primitives';
 import { createTimeFacade, type TimeContext } from '@memoflow/time';
 
+/** A one-time execution is identified by its plan, not a movable calendar day. */
+export function oneTimeOccurrenceKey(planId: string): string {
+  return planId + ':once';
+}
+
+export function taskOccurrenceSlotDate(occurrenceKey: string, scheduleDate: Ymd): Ymd {
+  return occurrenceKey.endsWith(':once')
+    ? scheduleDate
+    : (occurrenceKey.slice(occurrenceKey.lastIndexOf(':') + 1) as Ymd);
+}
+
 /** Canonical deterministic occurrence identity: `{planId}:{slotDate}` — the original
  * recurrence slot. Immutable across reschedules; scheduleDate is the movable fact. */
 export function buildTaskOccurrenceOccurrenceKeyFromDate(

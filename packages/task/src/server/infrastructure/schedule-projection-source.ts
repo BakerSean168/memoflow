@@ -24,20 +24,58 @@ import {
 
 const DEFAULT_ALL_DAY_REMINDER_MINUTES = 9 * 60;
 export const TASK_REMINDER_HANDLER_KEY = 'task.reminder.fire';
-export const TASK_REMINDER_PAYLOAD_VERSION = 2;
+export const TASK_REMINDER_PAYLOAD_VERSION = 3;
 export const TASK_SCHEDULING_OWNER_TYPE = 'task.plan';
 
-export interface TaskReminderScheduledPayload {
-  readonly planId: string;
-  readonly occurrenceId: string;
-  readonly occurrenceKey: string | null;
-  readonly taskTitle: string;
-  readonly reminderType: TaskReminderType;
-  readonly reminderValue: number | null;
-  readonly reminderUnit: ReminderTimeUnit | null;
-  readonly reminderAbsoluteTime: number | null;
-  readonly anchorTime: number;
-  readonly reminderTime: number;
+export type TaskReminderScheduledPayload =
+  | {
+      readonly planId: string;
+      readonly reminderType: 'Absolute';
+      readonly reminderAbsoluteTime: number;
+    }
+  | {
+      readonly planId: string;
+      readonly reminderType: 'Relative';
+      readonly reminderAbsoluteTime: null;
+      readonly occurrenceId: string;
+      readonly occurrenceKey: string | null;
+      readonly taskTitle: string;
+      readonly reminderValue: number;
+      readonly reminderUnit: ReminderTimeUnit;
+      readonly wallClock: string;
+      readonly anchorTime: number;
+      readonly reminderTime: number;
+    };
+
+export function taskReminderWallClock(occurrence: TaskOccurrence): string {
+  const timing = occurrence.scheduleSnapshot.timing;
+  const clock =
+    timing.kind === 'At'
+      ? timing.time
+      : timing.kind === 'Window'
+        ? timing.start + ':' + timing.end
+        : '';
+  return [occurrence.scheduleDate, timing.kind, clock].join(':');
+}
+
+export function absoluteTaskReminderIdentity(identityId: string, planId: string, dueAt: number) {
+  const trigger = 'absolute:' + dueAt;
+  const revision = derivePrefixedId('TaskReminderSchedule', [trigger]);
+  return {
+    revision,
+    schedulingKey: buildSchedulingKey('task.reminder', planId, trigger),
+    consumptionId: derivePrefixedId('TaskReminder', [identityId, planId, revision, String(dueAt)]),
+  };
+}
+
+export function taskReminderTarget(occurrences: readonly TaskOccurrence[]) {
+  return occurrences
+    .filter(isSchedulableOccurrence)
+    .sort(
+      (a, b) =>
+        String(a.scheduleDate).localeCompare(String(b.scheduleDate)) ||
+        String(a.id).localeCompare(String(b.id)),
+    )[0];
 }
 
 export interface TaskScheduleProjectionPlan {
@@ -272,31 +310,15 @@ export function createTaskScheduleProjectionSource(deps: {
       // Absolute triggers are plan-level one-shot reminders: they fire once at
       // the configured instant, not once per pending occurrence. Relative
       // triggers expand per occurrence below.
-      const representative = [...schedulable].sort((a, b) =>
-        String(a.scheduleDate).localeCompare(String(b.scheduleDate)),
-      )[0];
-      if (representative) {
+      if (schedulable.length) {
         for (const trigger of planDTO.reminderConfig.triggers) {
           if (trigger.type !== 'Absolute' || trigger.absoluteTime === null) continue;
           const reminderAt = trigger.absoluteTime;
           const cutover = deps.localCutoverAt;
           if (cutover !== undefined && reminderAt < cutover) continue;
-          const revision =
-            cutover === undefined
-              ? `${planDTO.version}`
-              : derivePrefixedId('TaskReminderSchedule', [
-                  String(timeContext.timeZone),
-                  reminderIdentity(trigger),
-                ]);
+          const absolute = absoluteTaskReminderIdentity(identityId, planId, reminderAt);
           const schedulingKey =
-            cutover === undefined
-              ? buildSchedulingKey('task.reminder', planId, reminderIdentity(trigger))
-              : derivePrefixedId('TaskReminder', [
-                  identityId,
-                  planId,
-                  revision,
-                  String(reminderAt),
-                ]);
+            cutover === undefined ? absolute.schedulingKey : absolute.consumptionId;
           if (desiredByKey.has(schedulingKey)) continue;
           desiredByKey.set(schedulingKey, {
             schedulingKey,
@@ -305,21 +327,16 @@ export function createTaskScheduleProjectionSource(deps: {
             payloadVersion: TASK_REMINDER_PAYLOAD_VERSION,
             payload: {
               planId: planDTO.id,
-              occurrenceId: representative.id,
-              occurrenceKey: representative.occurrenceKey,
-              taskTitle: planDTO.name,
-              reminderType: trigger.type,
-              reminderValue: trigger.relativeValue,
-              reminderUnit: trigger.relativeUnit,
-              reminderAbsoluteTime: trigger.absoluteTime,
-              anchorTime: getOccurrenceAnchorTime(representative, timeContext),
-              reminderTime: reminderAt,
+              reminderType: 'Absolute',
+              reminderAbsoluteTime: reminderAt,
             },
-            sourceRevision: revision,
-            priority: neutralPriority(planDTO.importance),
+            // Every field below participates in the neutral Scheduler fingerprint.
+            // Presentation and aggregate revisions must not reissue a terminal key.
+            sourceRevision: absolute.revision,
+            priority: 'normal',
             timeoutMs: null,
             observability: {
-              name: buildIntentName(planDTO, trigger),
+              name: 'Task absolute reminder',
               tags: ['task', 'task-reminder', `plan:${planDTO.id}`],
             },
           });
@@ -328,10 +345,14 @@ export function createTaskScheduleProjectionSource(deps: {
 
       for (const occurrence of schedulable) {
         const occurrenceIdentity = occurrence.occurrenceKey ?? occurrence.id;
-        const anchorTime = getOccurrenceAnchorTime(occurrence, timeContext);
-
         for (const trigger of planDTO.reminderConfig.triggers) {
-          if (trigger.type === 'Absolute') continue;
+          if (
+            trigger.type === 'Absolute' ||
+            trigger.relativeValue === null ||
+            trigger.relativeUnit === null
+          )
+            continue;
+          const anchorTime = getOccurrenceAnchorTime(occurrence, timeContext);
           const reminderAt = calculateReminderAt(occurrence, trigger, timeContext);
           const cutover = deps.localCutoverAt;
           // Due reminders remain desired so restart repair cannot cancel pending retries.
@@ -382,7 +403,8 @@ export function createTaskScheduleProjectionSource(deps: {
               reminderType: trigger.type,
               reminderValue: trigger.relativeValue,
               reminderUnit: trigger.relativeUnit,
-              reminderAbsoluteTime: trigger.absoluteTime,
+              reminderAbsoluteTime: null,
+              wallClock: taskReminderWallClock(occurrence),
               anchorTime,
               reminderTime: reminderAt,
             },

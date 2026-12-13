@@ -14,6 +14,7 @@ import { TaskOccurrenceScheduleSnapshot } from '../value-objects';
 import type { ImportanceLevel } from '@memoflow/shared-primitives';
 import type { IdentityId } from '@memoflow/utils/domain';
 import type { TaskPlanId } from '../../domain/value-objects/task-plan-id';
+import { oneTimeOccurrenceKey } from '../value-objects/task-occurrence-occurrence-key';
 import { TaskOccurrence } from './task-occurrence';
 import {
   nextRecurrenceDate,
@@ -28,7 +29,11 @@ export interface OccurrenceGenerationContext {
   schedule: TaskPlanSchedule;
   importance: ImportanceLevel;
   checklistDefinition: readonly ChecklistItemDefinitionDTO[];
-  existingOccurrences: readonly { slotDate: Ymd; deletedAt: number | null }[];
+  existingOccurrences: readonly {
+    occurrenceKey: string;
+    slotDate: Ymd;
+    deletedAt: number | null;
+  }[];
   timeContext: TimeContext;
   pauses?: readonly TaskPauseWindow[];
 }
@@ -75,6 +80,7 @@ export function createOccurrenceFromPlan(
 
   const time = createTimeFacade({ context: ctx.timeContext });
   return TaskOccurrence.create({
+    oneTime: ctx.schedule.kind === TaskPlanScheduleKind.OneTime,
     planId: ctx.planId,
     identityId: ctx.identityId,
     scheduleSnapshot: TaskOccurrenceScheduleSnapshot.create({
@@ -141,12 +147,18 @@ export function generateOccurrences(
   const rangeEnd = time.calendar.endOfDay(startOfLocalDay(toDate, ctx.timeContext));
   if (ctx.schedule.kind === TaskPlanScheduleKind.OneTime) {
     const targetDay = ymdStart(ctx.schedule.date, ctx.timeContext);
-    if (targetDay < fromDay || targetDay > rangeEnd || hasOccurrenceOnDate(ctx, targetDay)) {
+    if (
+      targetDay < fromDay ||
+      targetDay > rangeEnd ||
+      hasOccurrenceOnDate(ctx, targetDay) ||
+      ctx.existingOccurrences.some((row) => row.occurrenceKey === oneTimeOccurrenceKey(ctx.planId))
+    ) {
       return { occurrences: [] };
     }
     return {
       occurrences: [
         TaskOccurrence.create({
+          oneTime: true,
           planId: ctx.planId,
           identityId: ctx.identityId,
           scheduleSnapshot: TaskOccurrenceScheduleSnapshot.create({

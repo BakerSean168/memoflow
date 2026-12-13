@@ -25,7 +25,10 @@ import { TaskOccurrence } from '../../domain/aggregates/task-occurrence';
 import { TaskPlan } from '../../domain/aggregates/task-plan';
 import { TaskOccurrenceId } from '../../domain/value-objects/task-occurrence-id';
 import { TaskPlanId } from '../../domain/value-objects/task-plan-id';
-import { buildTaskOccurrenceOccurrenceKeyFromDate } from '../../domain/value-objects/task-occurrence-occurrence-key';
+import {
+  buildTaskOccurrenceOccurrenceKeyFromDate,
+  oneTimeOccurrenceKey,
+} from '../../domain/value-objects/task-occurrence-occurrence-key';
 import {
   ChecklistItemDefinition,
   TaskGoalBinding,
@@ -188,6 +191,7 @@ export class TaskCanonicalRestoreService {
 
     const identityId = IdentityId.of(bundle.identityId);
     const planIds = new Set<string>();
+    const singlePlans = new Set<string>();
     const occurrenceIds = new Set<string>();
     const occurrenceKeys = new Set<string>();
     const checklistIdsByPlan = new Map<string, Set<string>>();
@@ -195,6 +199,7 @@ export class TaskCanonicalRestoreService {
     const plans = bundle.plans.map((input) => {
       if (planIds.has(input.id)) throw new Error(`Duplicate Task plan restore id: ${input.id}`);
       planIds.add(input.id);
+      if (input.schedule.kind === 'OneTime') singlePlans.add(input.id);
       assertInstant(input.createdAt, `Task plan ${input.id} createdAt`);
       assertInstant(input.updatedAt, `Task plan ${input.id} updatedAt`);
       assertOptionalInstant(input.closedAt, `Task plan ${input.id} closedAt`);
@@ -267,10 +272,9 @@ export class TaskCanonicalRestoreService {
       assertImportance(input.importanceSnapshot, `Task occurrence ${input.id} importance`);
 
       const scheduleSnapshot = TaskOccurrenceScheduleSnapshot.create(input.scheduleSnapshot);
-      const occurrenceKey = buildTaskOccurrenceOccurrenceKeyFromDate(
-        input.planId,
-        scheduleSnapshot.date,
-      );
+      const occurrenceKey = singlePlans.has(input.planId)
+        ? oneTimeOccurrenceKey(input.planId)
+        : buildTaskOccurrenceOccurrenceKeyFromDate(input.planId, scheduleSnapshot.date);
       if (occurrenceKeys.has(occurrenceKey)) {
         throw new Error(`Duplicate Task occurrence date in restore bundle: ${occurrenceKey}`);
       }

@@ -18,6 +18,7 @@ import {
   createNotificationDurableRuntime,
   createNotificationPrismaRepositories,
 } from '@memoflow/notification';
+import { absoluteTaskReminderIdentity } from '@memoflow/task/schedule-projection';
 import { buildTaskReminderNotificationRequest } from '@memoflow/task/schedule-execution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
@@ -663,9 +664,58 @@ it('retires only cloud Task reminders, converges desktop receipts, and keeps a s
   expect(
     await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
   ).toBe(1);
+  const instant = due + 20;
+  await prisma.taskPlan.update({
+    where: { id: plan.id },
+    data: {
+      reminderConfig: JSON.stringify({
+        enabled: true,
+        triggers: [
+          { type: 'Absolute', absoluteTime: instant, relativeValue: null, relativeUnit: null },
+        ],
+      }),
+    },
+  });
+  await prisma.taskOccurrence.createMany({
+    data: ['A', 'B'].map((id, index) => ({
+      id,
+      identityId,
+      planId: plan.id,
+      occurrenceKey: plan.id + ':' + id,
+      scheduleDate: '2026-11-0' + (index + 3),
+      scheduleTiming: '{"kind":"AllDay"}',
+      status: 'Pending',
+    })),
+  });
+  const absolute = absoluteTaskReminderIdentity(identityId, plan.id, instant);
+  const once = {
+    type: 'task_reminder_consumptions',
+    op: 'PUT',
+    id: absolute.consumptionId,
+    data: {
+      identity_id: identityId,
+      plan_id: plan.id,
+      occurrence_id: null,
+      occurrence_key: null,
+      schedule_revision: absolute.revision,
+      due_at: instant,
+    },
+  };
+  await upload(app, [once]).expect(200);
+  await worker.tick();
+  await worker.tick();
+  await prisma.taskOccurrence.update({ where: { id: 'A' }, data: { status: 'Completed' } });
+  await upload(app, [once]).expect(200);
+  await worker.tick();
+  expect(
+    await prisma.taskReminderConsumption.findUnique({ where: { id: absolute.consumptionId } }),
+  ).toMatchObject({ planId: plan.id, occurrenceId: null, occurrenceKey: null });
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
+  ).toBe(2);
   now = new Date(due + 1000);
   await cutover.rollback(identityId);
-  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(2);
+  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(3);
   expect(await fence.runCloudReminder(identityId, async () => 'legacy restored')).toBe(
     'legacy restored',
   );

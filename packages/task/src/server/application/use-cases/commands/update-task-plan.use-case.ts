@@ -7,6 +7,7 @@ import type { TaskGoalMeasurementReadPort } from '../../ports';
 import { TaskGoalBinding } from '../../../domain/value-objects/task-goal-binding';
 import type { ITaskPlanRepository } from '../../../domain/repositories/i-task-plan-repository';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
+import { TaskOccurrenceScheduleSnapshot } from '../../../domain/value-objects/task-occurrence-schedule-snapshot';
 import { TaskPlanSchedule } from '../../../domain/value-objects/task-plan-schedule';
 import { TaskReminderConfig } from '../../../domain/value-objects/task-reminder-config';
 import { TaskOccurrenceGenerationService } from '../../../domain/services/task-occurrence-generation-service';
@@ -84,6 +85,8 @@ export class UpdateTaskPlanUseCase {
         const scheduleChanged =
           request.schedule !== undefined &&
           JSON.stringify(plan.schedule.toDTO()) !== JSON.stringify(nextSchedule.toDTO());
+        const movingSingle =
+          scheduleChanged && !plan.schedule.isRecurring && !nextSchedule.isRecurring;
         const importanceChanged =
           request.importance !== undefined && request.importance !== plan.importance;
         const nextBinding =
@@ -163,7 +166,22 @@ export class UpdateTaskPlanUseCase {
           }
         }
 
-        if (scheduleChanged) {
+        const single =
+          movingSingle && occurrences.find((row) => row.deletedAt === null && row.canReschedule());
+        if (single) {
+          // The Task plan update already emits a durable owner reconcile.
+          // Neither the original slot nor its checklist/execution clock moves.
+          single.projectOneTimeSchedule(
+            TaskOccurrenceScheduleSnapshot.create({
+              date: nextSchedule.calendarDate,
+              timing: nextSchedule.timing,
+            }),
+            plan.importance,
+            timeContext,
+            effectiveFrom,
+          );
+          await occurrenceRepository.savePlanSchedule(single);
+        } else if (scheduleChanged) {
           const affectedIds = affectedPendingInstances.map((occurrence) => String(occurrence.id));
           if (affectedIds.length > 0) {
             await occurrenceRepository.deleteMany(identityId, affectedIds);

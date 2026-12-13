@@ -21,7 +21,11 @@ import { AggregateRoot } from '@memoflow/utils/domain';
 import { TaskOccurrenceId } from '../../domain/value-objects/task-occurrence-id';
 import { TaskPlanId } from '../../domain/value-objects/task-plan-id';
 import { TaskOccurrenceScheduleSnapshot } from '../value-objects';
-import { buildTaskOccurrenceOccurrenceKeyFromDate } from '../value-objects/task-occurrence-occurrence-key';
+import {
+  buildTaskOccurrenceOccurrenceKeyFromDate,
+  oneTimeOccurrenceKey,
+  taskOccurrenceSlotDate,
+} from '../value-objects/task-occurrence-occurrence-key';
 
 export interface TaskOccurrenceState {
   id: TaskOccurrenceId;
@@ -114,7 +118,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
    * Rescheduling moves scheduleDate only; generation and finite-plan
    * settlement judge coverage by slot, never by the moved date. */
   get slotDate(): Ymd {
-    return this._props.occurrenceKey.slice(this._props.occurrenceKey.lastIndexOf(':') + 1) as Ymd;
+    return taskOccurrenceSlotDate(this.occurrenceKey, this.scheduleDate);
   }
 
   get importanceSnapshot(): ImportanceLevel {
@@ -325,6 +329,22 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     );
   }
 
+  /** Plan edits move only the schedule, never the causal execution revision. */
+  projectOneTimeSchedule(
+    next: TaskOccurrenceScheduleSnapshot,
+    importance: ImportanceLevel,
+    timeContext: TimeContext,
+    now: number,
+  ): void {
+    if (this.deletedAt !== null || !this.canReschedule()) {
+      throw new Error('Cannot move a terminal or removed execution');
+    }
+    next.dueAt(timeContext);
+    this._props.scheduleSnapshot = next;
+    this._props.importanceSnapshot = importance;
+    this._props.updatedAt = now as Instant;
+  }
+
   applyPlanProjection(params: {
     effectiveFrom: Ymd;
     timing?: ReturnType<TaskOccurrenceScheduleSnapshot['toDTO']>['timing'];
@@ -460,6 +480,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     scheduleSnapshot: TaskOccurrenceScheduleSnapshot;
     importanceSnapshot: ImportanceLevel;
     checklistDefinition?: readonly ChecklistItemDefinitionDTO[];
+    oneTime?: boolean;
   }): TaskOccurrence {
     if (!params.planId) throw new Error('Plan ID is required');
     if (!params.identityId) throw new Error('Identity ID is required');
@@ -475,22 +496,16 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
       }),
     );
 
+    const occurrenceKey = params.oneTime
+      ? oneTimeOccurrenceKey(params.planId)
+      : buildTaskOccurrenceOccurrenceKeyFromDate(params.planId, params.scheduleSnapshot.date);
     return new TaskOccurrence({
       id: TaskOccurrenceId.of(
-        derivePrefixedId('ITaskOccurrenceId', [
-          String(params.planId),
-          buildTaskOccurrenceOccurrenceKeyFromDate(
-            String(params.planId),
-            params.scheduleSnapshot.date,
-          ),
-        ]),
+        derivePrefixedId('ITaskOccurrenceId', [String(params.planId), occurrenceKey]),
       ),
       planId: params.planId,
       identityId: params.identityId,
-      occurrenceKey: buildTaskOccurrenceOccurrenceKeyFromDate(
-        String(params.planId),
-        params.scheduleSnapshot.date,
-      ),
+      occurrenceKey,
       scheduleSnapshot: params.scheduleSnapshot,
       importanceSnapshot: params.importanceSnapshot,
       status: TaskOccurrenceStatus.Pending,

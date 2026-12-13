@@ -501,10 +501,13 @@ describe('NotificationRequested durable envelope consumer (NOTIF-3301)', () => {
     const schedulingKey = `${instanceId}|2026-08-10T08:45:00.000Z`;
     const registration = createTaskReminderScheduledHandlerRegistration({
       taskOccurrenceRepository: {
+        findByPlanId: async () => [],
         findByIdForIdentity: async () => ({
           id: instanceId,
           identityId,
-          templateId,
+          planId: templateId,
+          scheduleDate: '2026-08-10',
+          scheduleSnapshot: { timing: { kind: 'At', time: '09:00' } },
           occurrenceKey: null,
           status: TaskOccurrenceStatus.Pending,
           deletedAt: null,
@@ -545,8 +548,9 @@ describe('NotificationRequested durable envelope consumer (NOTIF-3301)', () => {
       runAt: '2026-08-10T08:45:00.000Z',
       payloadVersion: 1,
       payload: {
-        templateId,
-        instanceId,
+        planId: templateId,
+        occurrenceId: instanceId,
+        wallClock: '2026-08-10:At:09:00',
         occurrenceKey: null,
         taskTitle: 'Ship R07',
         reminderType: TaskReminderType.Relative,

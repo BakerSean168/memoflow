@@ -48,17 +48,19 @@ export function createTaskReminderCloudFence(db: PrismaClient) {
       return fence.runRequestedMaterialization(envelope, materialize, async (tx, envelope) => {
         const terminal = await tx.taskReminderConsumption.findUnique({
           where: { id: envelope.occurrenceKey },
-          select: { occurrenceId: true, identityId: true },
+          select: { occurrenceId: true, identityId: true, planId: true },
         });
         if (!terminal || terminal.identityId !== envelope.identityId) return false;
         const eligible = await tx.$queryRaw<{ id: string }[]>`
           SELECT o.id FROM task_occurrences o JOIN task_plans p ON p.id = o.plan_id
-          WHERE o.id = ${terminal.occurrenceId}
+          WHERE p.id = ${terminal.planId}
+            AND (${terminal.occurrenceId}::text IS NULL OR o.id = ${terminal.occurrenceId})
             AND o.identity_id = ${envelope.identityId}
             AND p.identity_id = ${envelope.identityId}
             AND o.status IN ('Pending','InProgress') AND o.deleted_at IS NULL
             AND p.status = 'Active' AND p.outcome = 'Open'
             AND p.deleted_at IS NULL AND p.archived_at IS NULL
+          ORDER BY o.schedule_date, o.id LIMIT 1
           FOR NO KEY UPDATE OF o, p
         `;
         return eligible.length === 1;

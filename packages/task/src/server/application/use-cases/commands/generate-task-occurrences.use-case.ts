@@ -50,7 +50,11 @@ export class GenerateTaskOccurrencesUseCase {
           return error('NOT_FOUND', `TaskPlan ${planId} not found`);
         }
 
-        const existingOccurrences = await occurrenceRepository.findByPlanId(planId, identityId);
+        const existingOccurrences = await occurrenceRepository.findByPlanId(
+          planId,
+          identityId,
+          'facts',
+        );
         const occurrences = this.generationService.generateOccurrences(plan, timeContext, {
           targetDate: request.toDate,
           // R2-2：force 路径不再忽略请求区间——从 fromDate 生成到 toDate。

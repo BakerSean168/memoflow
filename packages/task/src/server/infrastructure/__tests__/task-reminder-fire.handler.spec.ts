@@ -31,6 +31,7 @@ function createPayload(overrides: Record<string, unknown> = {}) {
     occurrenceKey: null,
     taskTitle: 'Write Tests',
     reminderType: 'Relative',
+    wallClock: '2030-01-10:At:14:00',
     reminderValue: 15,
     reminderUnit: 'Minutes',
     reminderAbsoluteTime: null,
@@ -62,6 +63,8 @@ function createInstance(overrides: Record<string, unknown> = {}) {
     planId: PLAN_ID,
     occurrenceKey: null,
     status: 'Pending',
+    scheduleDate: '2030-01-10',
+    scheduleSnapshot: { timing: { kind: 'At', time: '14:00' } },
     deletedAt: null,
     ...overrides,
   };
@@ -103,6 +106,7 @@ function createDeps(
   return {
     taskOccurrenceRepository: {
       findByIdForIdentity: vi.fn().mockResolvedValue(instanceRet),
+      findByPlanId: vi.fn().mockResolvedValue(instanceRet ? [instanceRet] : []),
     },
     taskPlanRepository: {
       findByIdForIdentity: vi.fn().mockResolvedValue(templateRet),
@@ -183,6 +187,18 @@ describe('createTaskReminderScheduledHandlerRegistration', () => {
       type: 'Task',
       id: OCCURRENCE_ID,
     });
+  });
+
+  it('rejects a previously leased relative reminder when the same slot moves to tomorrow', async () => {
+    const writer = createWriter();
+    const registration = createTaskReminderScheduledHandlerRegistration(
+      createDeps(writer, createInstance({ scheduleDate: '2030-01-11' }), createPlan()),
+    );
+    expect(await registration.handler.execute(createContext())).toMatchObject({
+      status: 'skipped',
+      reason: 'TASK_OCCURRENCE_STALE',
+    });
+    expect(writer.enqueueNotificationRequested).not.toHaveBeenCalled();
   });
 
   it('uses the absolute-time wording when the reminder is not relative', async () => {

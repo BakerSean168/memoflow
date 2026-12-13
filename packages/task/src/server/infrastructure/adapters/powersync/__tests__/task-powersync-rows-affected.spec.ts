@@ -13,6 +13,8 @@ import { TaskGoalBindingSchema } from '@memoflow/task-contracts';
 import { createTimeContext } from '@memoflow/time';
 import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
 import { DeleteTaskOccurrenceUseCase } from '../../../../application/use-cases/commands/delete-task-occurrence.use-case';
+import { UpdateTaskPlanUseCase } from '../../../../application/use-cases/commands/update-task-plan.use-case';
+import { absoluteTaskReminderIdentity } from '../../../schedule-projection-source';
 import { PauseTaskPlanUseCase } from '../../../../application/use-cases/commands/pause-task-plan.use-case';
 import { ActivateTaskPlanUseCase } from '../../../../application/use-cases/commands/activate-task-plan.use-case';
 import { reevaluateTaskPlanOutcome } from '../../../../application/use-cases/commands/task-plan-outcome-reevaluation';
@@ -23,6 +25,9 @@ import { PowerSyncTaskPlanRepository } from '../task-plan-powersync.repository';
 import { createTaskLocalReminderPowerSync } from '../../../task-local-reminder.powersync';
 import {
   aLoadedTaskPlan,
+  anAbsoluteReminder,
+  canonicalTaskPlanScheduleForTest,
+  aTimePointTiming,
   aRecurringTask,
   aDailyRecurrence,
   TASK_TEST_TIME_CONTEXT,
@@ -89,6 +94,128 @@ const store = () => new PowerSyncTaskGoalOutboxDispatchStore(db, { now: () => ne
 const outbox = () => db.get<Record<string, unknown>>('SELECT * FROM task_goal_outbox');
 
 describe('task mutations on real PowerSync views', () => {
+  it('moves today’s OneTime execution and replaces only its pending relative reminder, then settles the original id', async () => {
+    const start = Date.parse(now);
+    const owner = anIdentityId();
+    const schedule = (day: number) =>
+      canonicalTaskPlanScheduleForTest(
+        'OneTime',
+        start + day * 86400000,
+        aTimePointTiming(18 * 60),
+        null,
+      );
+    const plan = aLoadedTaskPlan({
+      identityId: owner,
+      schedule: schedule(0),
+      reminderConfig: aRelativeReminder(30),
+    });
+    const plans = new PowerSyncTaskPlanRepository(db);
+    const repo = new PowerSyncTaskOccurrenceRepository(db);
+    const runner = new PowerSyncTaskWriteTransactionRunner(db);
+    const generator = new TaskOccurrenceGenerationService();
+    await plans.save(plan);
+    const [slot] = generator.generateOccurrences(plan, TASK_TEST_TIME_CONTEXT);
+    await repo.saveMany([slot!]);
+    const enqueue = vi.fn<DesktopLocalNotificationPort['enqueueNotificationRequested']>();
+    const driver = createTaskLocalReminderPowerSync(db, {
+      identityId: owner,
+      userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+      notifications: { enqueueNotificationRequested: enqueue, revoke: vi.fn() },
+      isActive: () => true,
+    });
+    await db.execute(
+      "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode, task_reminder_cutover_at, task_reminders_local) VALUES (?, 1, 0, 'desktop-local', ?, 1)",
+      [owner, now],
+    );
+    const oldDue = start + 17.5 * 3600000;
+    expect(await driver.sweep(start)).toBe(oldDue);
+    const edit = new UpdateTaskPlanUseCase(
+      plans,
+      repo,
+      runner,
+      TASK_TEST_USER_TIME_CONTEXT_PORT,
+      () => start + 3600000,
+    );
+    expect((await edit.execute(plan.id, owner, { schedule: schedule(1).toDTO() })).ok).toBe(true);
+    const fresh = (await plans.findByIdForIdentity(owner, plan.id))!;
+    const facts = await repo.findByPlanId(plan.id, owner, 'facts');
+    expect(facts).toMatchObject([
+      {
+        id: slot!.id,
+        occurrenceKey: slot!.occurrenceKey,
+        version: 1,
+        scheduleDate: '2026-10-30',
+        status: 'Pending',
+      },
+    ]);
+    expect(
+      generator.generateOccurrences(fresh, TASK_TEST_TIME_CONTEXT, { existingOccurrences: facts }),
+    ).toEqual([]);
+    expect(generator.generateOccurrences(fresh, TASK_TEST_TIME_CONTEXT)[0]!.id).toBe(slot!.id);
+    expect(await driver.sweep(oldDue)).toBe(oldDue + 86400000);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(await db.getAll('SELECT state FROM task_local_reminder_plans ORDER BY state')).toEqual([
+      { state: 'pending' },
+      { state: 'revoked' },
+    ]);
+    await driver.sweep(oldDue + 86400000);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    await runner.run(async (repos) => {
+      const current = (await repos.occurrenceRepository.findByIdForIdentity(owner, slot!.id))!;
+      current.complete();
+      await repos.occurrenceRepository.save(current);
+      await reevaluateTaskPlanOutcome(repos, owner, plan.id, current.id, TASK_TEST_TIME_CONTEXT);
+    });
+    expect((await plans.findByIdForIdentity(owner, plan.id))!.outcome).toBe('Succeeded');
+  });
+
+  it('consumes a plan-level absolute reminder once across representative changes and restarts', async () => {
+    const owner = anIdentityId();
+    const start = Date.parse(now);
+    const due = start + 9 * 3600000;
+    const plan = aLoadedTaskPlan({
+      identityId: owner,
+      reminderConfig: anAbsoluteReminder(due),
+      schedule: canonicalTaskPlanScheduleForTest('Recurring', start, aTimePointTiming(9 * 60), {
+        ...aDailyRecurrence(),
+        end: { kind: 'Count', count: 3 },
+      }),
+    });
+    await new PowerSyncTaskPlanRepository(db).save(plan);
+    const repo = new PowerSyncTaskOccurrenceRepository(db);
+    const slots = new TaskOccurrenceGenerationService().generateOccurrences(
+      plan,
+      TASK_TEST_TIME_CONTEXT,
+      { now: start },
+    );
+    await repo.saveMany(slots);
+    await db.execute(
+      "INSERT INTO notification_desktop_cutovers (id, protocol_version, watermark, mode, task_reminder_cutover_at, task_reminders_local) VALUES (?, 1, 0, 'desktop-local', ?, 1)",
+      [owner, now],
+    );
+    const enqueue = vi.fn<DesktopLocalNotificationPort['enqueueNotificationRequested']>();
+    const driver = () =>
+      createTaskLocalReminderPowerSync(db, {
+        identityId: owner,
+        userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
+        notifications: { enqueueNotificationRequested: enqueue, revoke: vi.fn() },
+        isActive: () => true,
+      });
+    expect(await driver().sweep(start)).toBe(due);
+    slots[0]!.complete();
+    await repo.save(slots[0]!);
+    await driver().sweep(due);
+    expect(enqueue.mock.calls[0]![0].envelope.relatedEntity?.id).toBe(slots[1]!.id);
+    slots[1]!.complete();
+    await repo.save(slots[1]!);
+    await driver().sweep(due + 1);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const { consumptionId } = absoluteTaskReminderIdentity(owner, plan.id, due);
+    expect(
+      await db.getAll('SELECT id,occurrence_id,occurrence_key FROM task_reminder_consumptions'),
+    ).toEqual([{ id: consumptionId, occurrence_id: null, occurrence_key: null }]);
+  });
+
   it('commits deletion and causal retractions together; no physical delete, refill or duplicate after retry', async () => {
     const plans = new PowerSyncTaskPlanRepository(db);
     const repo = new PowerSyncTaskOccurrenceRepository(db);
