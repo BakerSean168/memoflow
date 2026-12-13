@@ -185,12 +185,23 @@ describe('persisted avatar sync debt on a real PowerSync profile database', () =
       lastAlignedAt: null,
     });
 
-    await expect(readProfileAvatarSyncState(harness.db)).resolves.toEqual({
+    await expect(readProfileAvatarSyncState(harness.db, CLOUD_ACCOUNT_ID)).resolves.toEqual({
       lastSyncedAt: null,
       pending: true,
       pendingRevision: 2,
       lastAlignedAt: null,
     });
+    await expect(readProfileAvatarSyncState(harness.db, 'other-owner')).rejects.toThrow(
+      'AVATAR_OWNER_CHANGED',
+    );
+    await expect(
+      writeProfileAvatarSyncState(harness.db, 'other-owner', {
+        lastSyncedAt: 9_000,
+        pending: false,
+        pendingRevision: 2,
+        lastAlignedAt: null,
+      }),
+    ).rejects.toThrow('AVATAR_OWNER_CHANGED');
     // Old implementation only counted ps_crud, so this row was invisible to the
     // sign-out/delete guard and the avatar was silently dropped.
     await expect(countPendingSyncChanges(harness.db)).resolves.toBe(1);

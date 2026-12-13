@@ -8,6 +8,14 @@
  */
 import { z } from 'zod';
 
+// Bind every cloud avatar operation to the account selected before the first
+// await. On Desktop the same cloud account can have distinct local profiles.
+export const CloudAvatarScopeSchema = z.object({
+  accountKey: z.string().min(1),
+  profileId: z.string().min(1).nullable(),
+});
+export type CloudAvatarScope = z.infer<typeof CloudAvatarScopeSchema>;
+
 export const ACCOUNT_AVATAR_DATA_URL_PREFIX = 'data:image/png;base64,';
 
 /** Upper bound mirrors the desktop Profile avatar limit (#858). */

@@ -10,6 +10,7 @@ import { map as mapResult } from '@memoflow/transport-contracts';
 import { AccountChannels } from '@memoflow/desktop-contracts';
 import type { IAccountApiClient, IResultIpcClient } from '../types';
 import type {
+  CloudAvatarScope,
   AccountAvatarContent,
   AccountAvatarMeta,
   AccountAvatarUploadResult,
@@ -41,18 +42,19 @@ export class AccountIpcAdapter implements IAccountApiClient {
     return this.ipcClient.invoke(AccountChannels.CLOSE, request);
   }
 
-  async getMyAvatarMeta(): Promise<Result<AccountAvatarMeta>> {
-    return this.ipcClient.invoke(AccountChannels.AVATAR_META);
+  async getMyAvatarMeta(scope: CloudAvatarScope): Promise<Result<AccountAvatarMeta>> {
+    return this.ipcClient.invoke(AccountChannels.AVATAR_META, scope);
   }
 
-  async downloadMyAvatar(): Promise<Result<AccountAvatarContent>> {
-    return this.ipcClient.invoke(AccountChannels.AVATAR_DOWNLOAD);
+  async downloadMyAvatar(scope: CloudAvatarScope): Promise<Result<AccountAvatarContent>> {
+    return this.ipcClient.invoke(AccountChannels.AVATAR_DOWNLOAD, scope);
   }
 
   async uploadMyAvatar(
+    scope: CloudAvatarScope,
     request: UploadAccountAvatarReq,
   ): Promise<Result<AccountAvatarUploadResult>> {
-    return this.ipcClient.invoke(AccountChannels.AVATAR_UPLOAD, request);
+    return this.ipcClient.invoke(AccountChannels.AVATAR_UPLOAD, { ...scope, ...request });
   }
 }
 

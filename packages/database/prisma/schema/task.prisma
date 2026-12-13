@@ -46,7 +46,7 @@ model TaskPlan {
 
   // ============ 关系映射 ============
   account   Account     @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  keyResult KeyResult?  @relation("KeyResultTaskPlans", fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Restrict)
+  keyResult KeyResult?  @relation("KeyResultTaskPlans", fields: [keyResultId, goalId, identityId], references: [id, goalId, identityId], onDelete: Cascade)
 
 
 

@@ -19,17 +19,18 @@ export function createDesktopCloudAvatarSyncStore(
   ipc: IResultIpcClient,
 ): CloudAvatarSyncStateStore {
   return {
-    async read() {
+    async read(scope) {
       const result = await ipc.invoke<ProfileAvatarCloudSyncState | null>(
         ProfileAvatarChannels.CLOUD_SYNC_STATE_LOAD,
+        scope,
       );
-      if (!result.ok) return null;
+      if (!result.ok) throw new Error('AVATAR_SYNC_STATE_LOAD_FAILED');
       return result.data;
     },
-    async write(_accountKey, state) {
+    async write(scope, state) {
       const result = await ipc.invoke<ProfileAvatarCloudSyncState>(
         ProfileAvatarChannels.CLOUD_SYNC_STATE_SAVE,
-        state,
+        { ...scope, state },
       );
       if (!result.ok) throw new Error('AVATAR_SYNC_STATE_SAVE_FAILED');
     },

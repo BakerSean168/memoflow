@@ -57,26 +57,32 @@ function memoryStorage() {
 describe('cloud avatar sync state', () => {
   it('round-trips the pending flag and timestamp per account', async () => {
     const store = createBrowserCloudAvatarSyncStore(memoryStorage());
-    await store.write('account-a', {
-      lastSyncedAt: 42,
-      pending: true,
-      pendingRevision: 3,
-      lastAlignedAt: null,
-    });
-    await store.write('account-b', {
-      lastSyncedAt: null,
-      pending: false,
-      pendingRevision: 0,
-      lastAlignedAt: null,
-    });
+    await store.write(
+      { accountKey: 'account-a', profileId: null },
+      {
+        lastSyncedAt: 42,
+        pending: true,
+        pendingRevision: 3,
+        lastAlignedAt: null,
+      },
+    );
+    await store.write(
+      { accountKey: 'account-b', profileId: null },
+      {
+        lastSyncedAt: null,
+        pending: false,
+        pendingRevision: 0,
+        lastAlignedAt: null,
+      },
+    );
 
-    await expect(store.read('account-a')).resolves.toEqual({
+    await expect(store.read({ accountKey: 'account-a', profileId: null })).resolves.toEqual({
       lastSyncedAt: 42,
       pending: true,
       pendingRevision: 3,
       lastAlignedAt: null,
     });
-    await expect(store.read('account-b')).resolves.toEqual({
+    await expect(store.read({ accountKey: 'account-b', profileId: null })).resolves.toEqual({
       lastSyncedAt: null,
       pending: false,
       pendingRevision: 0,
@@ -88,7 +94,7 @@ describe('cloud avatar sync state', () => {
     const storage = memoryStorage();
     storage.setItem('memoflow:account-avatar-sync:account-a', '{not-json');
     const store = createBrowserCloudAvatarSyncStore(storage);
-    await expect(store.read('account-a')).resolves.toBeNull();
+    await expect(store.read({ accountKey: 'account-a', profileId: null })).resolves.toBeNull();
   });
 });
 

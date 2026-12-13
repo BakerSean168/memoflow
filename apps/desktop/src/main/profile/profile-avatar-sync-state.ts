@@ -36,6 +36,7 @@ function finiteNumber(value: unknown): number | null {
 
 export async function readProfileAvatarSyncState(
   db: AvatarSyncStateReader,
+  ownerId: string,
 ): Promise<ProfileAvatarCloudSyncState | null> {
   const [row] = await db.getAll<AvatarSyncStateRow>(
     `SELECT owner_id, pending, pending_revision, last_synced_at, last_aligned_at
@@ -45,6 +46,7 @@ export async function readProfileAvatarSyncState(
     [AVATAR_SYNC_STATE_ID],
   );
   if (!row) return null;
+  if (row.owner_id !== ownerId) throw new Error('AVATAR_OWNER_CHANGED');
   return {
     lastSyncedAt: finiteNumber(row.last_synced_at),
     pending: row.pending === 1,
@@ -66,11 +68,12 @@ export async function writeProfileAvatarSyncState(
     state.lastAlignedAt,
   ];
   await db.writeTransaction(async (tx) => {
-    const current = await tx.getOptional<{ id: string }>(
-      `SELECT id FROM account_profile_avatar_sync WHERE id = ? LIMIT 1`,
+    const current = await tx.getOptional<{ owner_id: string }>(
+      `SELECT owner_id FROM account_profile_avatar_sync WHERE id = ? LIMIT 1`,
       [AVATAR_SYNC_STATE_ID],
     );
     if (current) {
+      if (current.owner_id !== ownerId) throw new Error('AVATAR_OWNER_CHANGED');
       await tx.execute(
         `UPDATE account_profile_avatar_sync
          SET owner_id = ?, pending = ?, pending_revision = ?, last_synced_at = ?, last_aligned_at = ?

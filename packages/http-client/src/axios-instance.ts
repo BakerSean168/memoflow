@@ -72,7 +72,10 @@ export function createAxiosInstance(config: HttpClientConfig = {}): AxiosInstanc
 
       const expectedIdentity = expectedIdentityProvider?.();
       if (expectedIdentity && requestConfig.headers) {
-        requestConfig.headers[EXPECTED_IDENTITY_HEADER] = expectedIdentity;
+        // Never retarget an operation queued before an account switch.
+        const pinned = requestConfig.headers.get(EXPECTED_IDENTITY_HEADER);
+        if (pinned != null && pinned !== expectedIdentity) throw new Error('ACCOUNT_CHANGED');
+        requestConfig.headers.set(EXPECTED_IDENTITY_HEADER, expectedIdentity);
       }
 
       // 开发日志

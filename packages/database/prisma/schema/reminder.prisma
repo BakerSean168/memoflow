@@ -107,7 +107,7 @@ model RoutineProtocolSession {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   account  Account                   @relation(fields: [identityId], references: [id], onDelete: Cascade)
-  protocol RoutineProtocolDefinition @relation(fields: [protocolId, identityId], references: [id, identityId], onDelete: Restrict)
+  protocol RoutineProtocolDefinition @relation(fields: [protocolId, identityId], references: [id, identityId], onDelete: Cascade)
 
   @@index([identityId, status])
   @@index([identityId, protocolId, createdAt])

@@ -2,6 +2,7 @@ import { computed, inject, onScopeDispose, ref, watch, type Ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { accountUiHost } from '../../account-ui-host';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
+import type { CloudAvatarScope } from '@memoflow/account-contracts';
 import type { AccountClientPort } from '@memoflow/account-client';
 import { useAccountStore } from '../stores/account-store';
 import { processAvatarFile } from './avatar-image';
@@ -43,9 +44,8 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     : ref<DesktopAccessSnapshot | null>(null);
   const accountStore = useAccountStore();
 
-  const accountKey = computed(
-    () => snapshot.value?.profile?.profileId ?? accountStore.currentAccount?.id ?? null,
-  );
+  const profileId = computed(() => snapshot.value?.profile?.profileId ?? null);
+  const accountKey = computed(() => profileId.value ?? accountStore.currentAccount?.id ?? null);
 
   /**
    * Cloud identity for the active account. Desktop exposes it on the Profile
@@ -67,175 +67,124 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
   /** Last cloud-newer download that replaced this device's cached avatar. */
   const cloudAlignedAt = ref<number | null>(null);
 
-  async function readState(key: string): Promise<CloudAvatarSyncState> {
-    if (!syncStateStore) return EMPTY_CLOUD_AVATAR_SYNC_STATE;
-    try {
-      return (await syncStateStore.read(key)) ?? EMPTY_CLOUD_AVATAR_SYNC_STATE;
-    } catch {
-      // The desktop guard reads the Profile database directly, so a failed
-      // renderer read only hides the indicator; it cannot unlock deletion.
-      return EMPTY_CLOUD_AVATAR_SYNC_STATE;
-    }
+  // A fresh object per selection also invalidates late A → B → A receipts.
+  // The profile and cloud keys are deliberately distinct on Desktop.
+  const owner = computed(() => ({
+    localKey: accountKey.value,
+    cloud: cloudAccountKey.value
+      ? { accountKey: cloudAccountKey.value, profileId: profileId.value }
+      : null,
+  }));
+  type Owner = typeof owner.value;
+  let disposed = false;
+  const active = (selection: Owner) => !disposed && selection === owner.value;
+
+  async function readState(scope: CloudAvatarScope): Promise<CloudAvatarSyncState> {
+    return (await syncStateStore?.read(scope)) ?? EMPTY_CLOUD_AVATAR_SYNC_STATE;
   }
 
-  async function writeState(key: string, state: CloudAvatarSyncState): Promise<void> {
-    await syncStateStore?.write(key, state);
-  }
-
-  async function readSyncFlags(): Promise<void> {
-    const key = cloudAccountKey.value;
-    if (!key) {
-      cloudSyncPending.value = false;
-      cloudAlignedAt.value = null;
-      return;
-    }
-    const state = await readState(key);
-    // The Profile may have switched while the persisted row was being read.
-    if (key !== cloudAccountKey.value) return;
+  function showState(state: CloudAvatarSyncState): void {
     cloudSyncPending.value = state.pending;
-    cloudAlignedAt.value = state.lastAlignedAt ?? null;
+    cloudAlignedAt.value = state.lastAlignedAt;
   }
 
-  /** Dismiss the "aligned with a newer cloud copy" record after it was seen. */
   async function dismissCloudAlignment(): Promise<void> {
-    const key = cloudAccountKey.value;
-    if (!key) return;
-    const current = await readState(key);
-    await writeState(key, {
-      lastSyncedAt: current.lastSyncedAt,
-      pending: current.pending,
-      pendingRevision: current.pendingRevision,
-      lastAlignedAt: null,
-    });
-    cloudAlignedAt.value = null;
+    const selection = owner.value;
+    const scope = selection.cloud;
+    if (!scope) return;
+    const current = await readState(scope);
+    if (!active(selection)) return;
+    await syncStateStore?.write(scope, { ...current, lastAlignedAt: null });
+    if (active(selection)) cloudAlignedAt.value = null;
   }
 
-  async function loadLocal(): Promise<void> {
+  async function reconcile(selection: Owner): Promise<void> {
     if (!store) return;
-    try {
-      localUrl.value = await store.load(accountKey.value);
-    } catch {
-      localUrl.value = null;
-    }
-  }
+    const revision = avatarRevision.value;
+    const unchanged = () =>
+      active(selection) && revision === avatarRevision.value && !isUploading.value;
+    const local = await store.load(selection.localKey);
+    if (!unchanged()) return;
+    localUrl.value = local;
+    const scope = selection.cloud;
+    if (!scope || !accountService) return;
+    const state = await readState(scope);
+    if (!unchanged()) return;
+    showState(state);
 
-  async function pushCloudAvatar(dataUrl: string): Promise<void> {
-    const key = cloudAccountKey.value;
-    if (!accountService || !key) return;
-    const markPending = async () => {
-      const current = await readState(key);
-      await writeState(key, {
-        lastSyncedAt: current.lastSyncedAt,
-        pending: true,
-        pendingRevision: current.pendingRevision,
-        lastAlignedAt: current.lastAlignedAt ?? null,
-      });
-      cloudSyncPending.value = true;
-      cloudSyncFailed.value += 1;
-    };
-    let dataToPush = dataUrl;
-    for (;;) {
-      // The receipt may only clear the revision it actually pushed: a second
-      // local edit landing mid-upload bumps pendingRevision and must survive
-      // the first receipt, then be pushed in turn (audit zone 7 finding 05).
-      const pushedRevision = (await readState(key)).pendingRevision;
-      let result: Awaited<ReturnType<AccountClientPort['uploadMyAvatar']>>;
-      try {
-        result = await accountService.uploadMyAvatar({ dataUrl: dataToPush });
-      } catch {
-        await markPending();
-        return;
-      }
-      if (!result.ok) {
-        await markPending();
-        return;
-      }
-      const current = await readState(key);
-      const superseded = current.pendingRevision > pushedRevision;
-      await writeState(key, {
+    // An unsent edit is authoritative. A metadata outage must not prevent
+    // delivery. Failed requests leave the durable pending revision untouched.
+    if (state.pending) {
+      if (!local) throw new Error('PENDING_AVATAR_MISSING');
+      const result = await accountService.uploadMyAvatar(scope, { dataUrl: local });
+      if (!active(selection)) return;
+      if (!result.ok) throw new Error('AVATAR_UPLOAD_FAILED');
+      const latest = await readState(scope);
+      if (!unchanged() || latest.pendingRevision !== state.pendingRevision) return;
+      const receipt = {
+        ...latest,
         lastSyncedAt: result.data.updatedAt,
-        pending: superseded,
-        pendingRevision: current.pendingRevision,
-        lastAlignedAt: superseded ? (current.lastAlignedAt ?? null) : null,
-      });
-      cloudSyncPending.value = superseded;
-      if (!superseded) {
-        cloudAlignedAt.value = null;
-        return;
-      }
-      const latest = (store ? await store.load(accountKey.value) : null) ?? localUrl.value;
-      if (!latest) return;
-      dataToPush = latest;
-    }
-  }
-
-  async function pullCloudAvatar(): Promise<void> {
-    const key = cloudAccountKey.value;
-    if (!accountService || !key || !store) return;
-    const meta = await accountService.getMyAvatarMeta();
-    if (!meta.ok) return;
-    const state = await readState(key);
-    const action = planCloudAvatarSync({
-      isCloudAccount: isCloudAccount.value,
-      pending: state.pending,
-      pendingRevision: state.pendingRevision,
-      serverUpdatedAt: meta.data.updatedAt,
-      lastSyncedAt: state.lastSyncedAt,
-      lastAlignedAt: state.lastAlignedAt,
-    });
-    if (action === 'upload') {
-      if (localUrl.value) await pushCloudAvatar(localUrl.value);
+        pending: false,
+        lastAlignedAt: null,
+      };
+      await syncStateStore?.write(scope, receipt);
+      if (unchanged()) showState(receipt);
       return;
     }
-    if (action !== 'download') return;
 
-    // The user may have picked a new avatar while this request was in flight;
-    // never overwrite a newer local edit with the older cloud copy.
-    const revisionAtRead = avatarRevision.value;
-    const content = await accountService.downloadMyAvatar();
-    if (!content.ok || avatarRevision.value !== revisionAtRead) return;
+    const meta = await accountService.getMyAvatarMeta(scope);
+    if (!unchanged()) return;
+    if (!meta.ok) throw new Error('AVATAR_META_FAILED');
+    if (
+      planCloudAvatarSync({
+        ...state,
+        isCloudAccount: true,
+        serverUpdatedAt: meta.data.updatedAt,
+      }) !== 'download'
+    )
+      return;
+    const content = await accountService.downloadMyAvatar(scope);
+    if (!unchanged()) return;
+    if (!content.ok) throw new Error('AVATAR_DOWNLOAD_FAILED');
     const blob = dataUrlToPngBlob(content.data.dataUrl);
-    if (!blob) return;
-    try {
-      // A prior server checkpoint plus an existing local file means this
-      // download replaced something this device already had, not a first sync.
-      const replacedLocalAvatar = state.lastSyncedAt !== null && localUrl.value !== null;
-      const alignedAt = replacedLocalAvatar ? Date.now() : null;
-      const url = await store.save(accountKey.value, blob);
-      if (avatarRevision.value !== revisionAtRead) return;
-      localUrl.value = url;
-      const latestState = await readState(key);
-      const editedDuringDownload = latestState.pendingRevision > state.pendingRevision;
-      await writeState(key, {
-        lastSyncedAt: content.data.updatedAt,
-        pending: editedDuringDownload,
-        pendingRevision: latestState.pendingRevision,
-        lastAlignedAt: alignedAt,
-      });
-      cloudSyncPending.value = editedDuringDownload;
-      cloudAlignedAt.value = alignedAt;
-      if (alignedAt !== null) {
-        toast.info(host?.getI18nGlobal?.().t('account.toast.avatarAlignedWithCloud') ?? '');
-      }
-      // Every mounted surface reads the same local cache; bump so the quick-login
-      // tile, sidebar block and profile card all re-read the pulled avatar.
-      avatarRevision.value += 1;
-    } catch {
-      // Keep the existing local cache; a later entry retries the pull.
+    if (!blob) throw new Error('AVATAR_CONTENT_INVALID');
+    const latest = await readState(scope);
+    if (!unchanged() || latest.pending || latest.pendingRevision !== state.pendingRevision) return;
+    const url = await store.save(selection.localKey, blob);
+    if (!unchanged()) return;
+    const alignedAt = state.lastSyncedAt !== null && local !== null ? Date.now() : null;
+    const receipt = { ...latest, lastSyncedAt: content.data.updatedAt, lastAlignedAt: alignedAt };
+    await syncStateStore?.write(scope, receipt);
+    if (!unchanged()) return;
+    localUrl.value = url;
+    showState(receipt);
+    if (alignedAt !== null) {
+      toast.info(host?.getI18nGlobal?.().t('account.toast.avatarAlignedWithCloud') ?? '');
     }
+    avatarRevision.value += 1;
   }
 
-  let syncInFlight = false;
+  // Coalesce retries within one selection only. A different profile never
+  // waits for an old network call, and an edit during delivery gets a new pass.
+  let inFlight: Owner | null = null;
+  let rerun = false;
   async function refresh(): Promise<void> {
-    await loadLocal();
-    await readSyncFlags();
-    if (!isCloudAccount.value || syncInFlight) return;
-    syncInFlight = true;
+    const selection = owner.value;
+    if (inFlight === selection) {
+      rerun = true;
+      return;
+    }
+    inFlight = selection;
+    rerun = false;
     try {
-      await pullCloudAvatar();
+      await reconcile(selection);
+    } catch {
+      if (active(selection) && selection.cloud) cloudSyncFailed.value += 1;
     } finally {
-      syncInFlight = false;
-      await readSyncFlags();
+      if (active(selection)) {
+        inFlight = null;
+        if (rerun) void refresh();
+      }
     }
   }
 
@@ -243,41 +192,55 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
 
   async function upload(file: Blob): Promise<string | null> {
     if (!store) throw new Error('AVATAR_STORE_UNAVAILABLE');
+    const selection = owner.value;
     isUploading.value = true;
     try {
       const png = await processAvatarFile(file);
-      const url = await store.save(accountKey.value, png);
+      if (!active(selection)) return null;
+      const url = await store.save(selection.localKey, png);
+      if (!active(selection)) return null;
       localUrl.value = url;
-      const key = cloudAccountKey.value;
-      if (key) {
-        // Mark the local edit before the revision bump: the reconcile pass then
-        // pushes it, and a failure leaves it pending for the next retry. A new
-        // local edit supersedes any previously acknowledged cloud alignment.
-        const current = await readState(key);
-        await writeState(key, {
+      const scope = selection.cloud;
+      if (scope) {
+        const current = await readState(scope);
+        if (!active(selection)) return null;
+        const pending = {
           lastSyncedAt: current.lastSyncedAt,
           pending: true,
           pendingRevision: current.pendingRevision + 1,
           lastAlignedAt: null,
-        });
-        cloudSyncPending.value = true;
-        cloudAlignedAt.value = null;
+        };
+        await syncStateStore?.write(scope, pending);
+        if (!active(selection)) return null;
+        showState(pending);
       }
       avatarRevision.value += 1;
       return url;
+    } catch (error) {
+      if (!active(selection)) return null;
+      throw error;
     } finally {
-      isUploading.value = false;
+      if (active(selection)) isUploading.value = false;
     }
   }
 
-  const unregisterRetry = registerCloudAvatarRetry(() => {
-    void refresh();
+  const unregisterRetry = registerCloudAvatarRetry(() => void refresh());
+  onScopeDispose(() => {
+    disposed = true;
+    unregisterRetry();
   });
-  onScopeDispose(unregisterRetry);
 
-  // The shared revision changes after a save on any surface; the account key
-  // changes on Profile switch. Both invalidate this instance's cached read.
-  watch([accountKey, avatarRevision], () => void refresh(), { immediate: true });
+  watch(
+    owner,
+    () => {
+      localUrl.value = null;
+      isUploading.value = false;
+      showState(EMPTY_CLOUD_AVATAR_SYNC_STATE);
+      void refresh();
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  watch(avatarRevision, () => void refresh());
 
   return {
     avatarUrl,
@@ -285,6 +248,7 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     isUploading,
     hasStore: store !== null,
     accountKey,
+    owner,
     isCloudAccount,
     cloudSyncFailed,
     cloudSyncPending,

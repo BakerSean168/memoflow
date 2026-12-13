@@ -46,7 +46,11 @@ import type { ElectronBridge } from '@memoflow/ipc-client';
 import { ok } from '@memoflow/transport-contracts/result';
 import { useAccountStore } from '@memoflow/account-ui';
 import { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
-import type { AccountAvatarStore, CloudAvatarSyncState } from '@memoflow/account-ui';
+import type {
+  AccountAvatarStore,
+  CloudAvatarSyncState,
+  CloudAvatarSyncStateStore,
+} from '@memoflow/account-ui';
 import AppShell from '../AppShell.vue';
 import { useAppShellStore } from '../useAppShellStore';
 import { defaultModuleCapsules } from '../../../di/navigation';
@@ -206,13 +210,13 @@ function memoryAvatarStore(): AccountAvatarStore {
   };
 }
 
-function memoryCloudAvatarSyncStore() {
+function memoryCloudAvatarSyncStore(): CloudAvatarSyncStateStore {
   const states = new Map<string, CloudAvatarSyncState>();
   return {
-    async read(accountKey: string) {
+    async read({ accountKey }) {
       return states.get(accountKey) ?? null;
     },
-    async write(accountKey: string, state: CloudAvatarSyncState) {
+    async write({ accountKey }, state) {
       states.set(accountKey, state);
     },
   };

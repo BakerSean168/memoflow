@@ -73,6 +73,21 @@ describe('createAxiosInstance', () => {
     expect(seen).toBe('identity-a');
   });
 
+  it('does not replace a pinned account with the identity selected after queuing', async () => {
+    const instance = createAxiosInstance({ expectedIdentityProvider: () => 'identity-b' });
+    instance.defaults.adapter = vi.fn();
+    await expect(
+      instance.put(
+        '/accounts/me/avatar',
+        {},
+        {
+          headers: { 'x-memoflow-expected-identity': 'identity-a' },
+        },
+      ),
+    ).rejects.toThrow('ACCOUNT_CHANGED');
+    expect(instance.defaults.adapter).not.toHaveBeenCalled();
+  });
+
   it('merges extra axiosConfig', () => {
     const instance = createAxiosInstance({
       axiosConfig: { timeout: 1234 },
