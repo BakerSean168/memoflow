@@ -203,16 +203,6 @@ export class PluginInstaller {
     return this.stageFiles(files, manifest, parsed.repository, tag);
   }
 
-  /** One-shot install convenience; the supervisor keeps verification and commit separate. */
-  async install(source: string): Promise<InstalledPluginPackage> {
-    const staged = await this.stage(source);
-    try {
-      return await this.commit(staged);
-    } finally {
-      await this.discard(staged);
-    }
-  }
-
   /** Move verified staging to its final directory once the caller approved it. */
   async commit(staged: StagedPluginPackage): Promise<InstalledPluginPackage> {
     const destination = join(resolve(this.codeRoot), staged.manifest.id, staged.manifest.version);

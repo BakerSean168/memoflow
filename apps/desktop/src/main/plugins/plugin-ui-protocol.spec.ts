@@ -181,9 +181,10 @@ async function installedRuntime(
       });
     return new Response(archive, { status: 200 });
   }) as never);
-  const installed = await installer.install(
+  const staged = await installer.stage(
     options.pluginId ? options.pluginId.split('.')[0] + '/fixture@1.0.0' : 'demo/body@1.0.0',
   );
+  const installed = await installer.commit(staged);
   const db = memoryDb();
   const registry = new PluginRegistry(db as never);
   const record: PluginInstallation = {
@@ -746,7 +747,7 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
 
     // Real supervisor path: generation++ + state='disabled' + frame teardown push.
     await runtime.composed.supervisor.disable('demo.body');
-    expect(runtime.record.state).toBe('disabled');
+    expect(runtime.registry.installations.get('demo.body')?.state).toBe('disabled');
     expect(sent).toContainEqual({
       channel: PluginChannels.UI_SESSION_CLOSED,
       payload: { pluginId: 'demo.body', session: descriptor.session },

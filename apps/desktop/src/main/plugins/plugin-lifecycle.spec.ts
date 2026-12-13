@@ -139,8 +139,6 @@ function fakeInstaller(
   };
 }
 
-type FakeInstaller = ReturnType<typeof fakeInstaller>;
-
 function demoPackage(overrides: Partial<FakePackage> = {}): FakePackage {
   return {
     manifest: demoManifest(),
@@ -546,6 +544,159 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
       setSourceDisabled: vi.fn(async () => {}),
     };
   }
+
+  it('discards duplicate identities and mismatched updates without publishing or stopping', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    let pkg = demoPackage();
+    const installer = fakeInstaller(() => pkg);
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    await supervisor.enable('demo.body');
+    const running = registry.installations.get('demo.body');
+    pkg = demoPackage({ repository: 'https://github.com/demo/other' });
+    await expect(supervisor.install('demo/other@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
+    pkg = demoPackage({ manifest: { ...demoManifest(), id: 'demo.other', version: '2.0.0' } });
+    await expect(supervisor.update('demo.body')).rejects.toThrow('UPDATE_ID_MISMATCH');
+    expect(installer.commit).toHaveBeenCalledTimes(1);
+    expect(installer.discard).toHaveBeenCalledTimes(3);
+    expect(h.removeCode).not.toHaveBeenCalled();
+    expect(h.setSourceDisabled).not.toHaveBeenCalledWith('demo.body', true);
+    expect(registry.installations.get('demo.body')).toBe(running);
+  });
+
+  it('stops before publishing and restarts the prior version if publication fails', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    let pkg = demoPackage();
+    const installer = fakeInstaller(() => pkg);
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    const previousDispose = vi.fn(async () => {});
+    h.start.mockResolvedValueOnce({ tools: [], dispose: previousDispose });
+    await supervisor.enable('demo.body');
+    pkg = demoPackage({ manifest: { ...demoManifest(), version: '1.1.0' } });
+    installer.commit.mockImplementationOnce(async () => {
+      expect(previousDispose).toHaveBeenCalledOnce();
+      throw new Error('PUBLISH_FAILED');
+    });
+    await expect(supervisor.update('demo.body')).rejects.toThrow('PUBLISH_FAILED');
+    expect(registry.installations.get('demo.body')).toMatchObject({
+      state: 'enabled',
+      desiredEnabled: true,
+      manifest: { version: '1.0.0' },
+    });
+    expect(h.start).toHaveBeenCalledTimes(2);
+    expect(h.removeCode).not.toHaveBeenCalled();
+    expect(installer.discard).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the previous snapshot after the first enabling write fails and permits retry', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      fakeInstaller(() => demoPackage()) as never,
+      h,
+    );
+    const installed = await supervisor.install('demo/body@1.0.0');
+    vi.spyOn(registry, 'save').mockRejectedValueOnce(new Error('DB_WRITE_FAILED'));
+    await expect(supervisor.enable('demo.body')).rejects.toThrow('DB_WRITE_FAILED');
+    expect(registry.installations.get('demo.body')).toBe(installed);
+    expect(installed).toMatchObject({ state: 'installed', desiredEnabled: false, generation: 1 });
+    expect(h.start).not.toHaveBeenCalled();
+    await supervisor.enable('demo.body');
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+  });
+
+  it('drains an in-flight handshake on destroy and stops every sidecar even if one dispose fails', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    const installer = fakeInstaller((source) =>
+      demoPackage({
+        manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
+        repository: 'https://github.com/' + source,
+      }),
+    );
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body');
+    await supervisor.install('demo/other');
+    const failedDispose = vi.fn(async () => {}).mockRejectedValueOnce(new Error('STOP_FAILED'));
+    const otherDispose = vi.fn(async () => {});
+    let release!: () => void;
+    const handshake = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    h.start.mockResolvedValueOnce({ tools: [], dispose: otherDispose });
+    await supervisor.enable('demo.other');
+    h.start.mockImplementationOnce(async () => {
+      await handshake;
+      return { tools: [], dispose: failedDispose };
+    });
+    const enabling = supervisor.enable('demo.body');
+    await vi.waitFor(() => expect(h.start).toHaveBeenCalledTimes(2));
+    const shutdown = supervisor.destroy();
+    expect(supervisor.destroy()).toBe(shutdown);
+    await expect(supervisor.enable('demo.other')).rejects.toThrow('CONFLICT');
+    release();
+    await enabling;
+    await shutdown;
+    expect(failedDispose).toHaveBeenCalledOnce();
+    expect(otherDispose).toHaveBeenCalledOnce();
+    for (const id of ['demo.body', 'demo.other']) {
+      expect(registry.installations.get(id)).toMatchObject({
+        state: 'disabled',
+        desiredEnabled: true,
+      });
+    }
+  });
+
+  it('waits for staged downloads and rejects queued work during shutdown', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const installer = fakeInstaller(
+      () => demoPackage(),
+      () => gate,
+    );
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      host(),
+    );
+    const pending = expect(supervisor.install('demo/body')).rejects.toThrow('CONFLICT');
+    const queued = expect(supervisor.install('demo/other')).rejects.toThrow('CONFLICT');
+    await vi.waitFor(() => expect(installer.stage).toHaveBeenCalledOnce());
+    const drained = vi.fn();
+    const shutdown = supervisor.destroy().then(drained);
+    await Promise.resolve();
+    expect(drained).not.toHaveBeenCalled();
+    release();
+    await shutdown;
+    expect(installer.discard).toHaveBeenCalledOnce();
+    expect(installer.commit).not.toHaveBeenCalled();
+    expect(installer.stage).toHaveBeenCalledOnce();
+    await Promise.all([pending, queued]);
+  });
 
   it('serializes concurrent installs and rolls back published code when registration fails', async () => {
     const db = memoryDb();

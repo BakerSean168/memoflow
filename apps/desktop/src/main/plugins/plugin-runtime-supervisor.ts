@@ -24,9 +24,7 @@ export interface PluginRuntimeHost {
  */
 export class PluginRuntimeSupervisor {
   private readonly handles = new Map<string, PluginRuntimeHandle>();
-  private readonly busy = new Set<string>();
-  /** Lifecycle work currently owning one plugin; shutdown drains it before stopping. */
-  private readonly inFlight = new Set<Promise<unknown>>();
+  private readonly inFlight = new Map<string, Promise<unknown>>();
   private closing = false;
   private shutdown: Promise<void> | null = null;
   /** Installs and updates publish code directories; they never run concurrently. */
@@ -42,31 +40,27 @@ export class PluginRuntimeSupervisor {
   private async exclusive<T>(id: string, action: () => Promise<T>) {
     // Shutdown owns every plugin; a new lifecycle request must not start a
     // runtime that its drain has already passed.
-    if (this.closing) throw new Error('CONFLICT');
-    if (this.busy.has(id)) throw new Error('CONFLICT');
-    this.busy.add(id);
-    const run = (async () => {
-      try {
-        return await action();
-      } finally {
-        this.busy.delete(id);
-      }
-    })();
-    this.inFlight.add(run);
+    if (this.closing || this.inFlight.has(id)) throw new Error('CONFLICT');
+    // Register ownership before any host code can request teardown.
+    const run = Promise.resolve().then(action);
+    this.inFlight.set(id, run);
     try {
       return await run;
     } finally {
-      this.inFlight.delete(run);
+      this.inFlight.delete(id);
     }
   }
   private serialized<T>(action: () => Promise<T>): Promise<T> {
-    const run = this.installTail.then(action, action);
+    if (this.closing) return Promise.reject(new Error('CONFLICT'));
+    const run = this.installTail.then(() => {
+      if (this.closing) throw new Error('CONFLICT');
+      return action();
+    });
     this.installTail = run.catch(() => {});
     return run;
   }
   async install(source: string) {
     return this.serialized(async () => {
-      if (this.closing) throw new Error('CONFLICT');
       // One repository is one plugin: reject a repeat before downloading a second copy.
       const parsed = parsePluginSource(source);
       if (
@@ -79,9 +73,6 @@ export class PluginRuntimeSupervisor {
       // is replaced until identity and duplicate checks below pass.
       const staged = await this.installer.stage(source);
       try {
-        if (this.closing) throw new Error('CONFLICT');
-        if (this.registry.installations.has(staged.manifest.id))
-          throw new Error('ALREADY_INSTALLED');
         return await this.exclusive(staged.manifest.id, async () => {
           if (this.registry.installations.has(staged.manifest.id))
             throw new Error('ALREADY_INSTALLED');
@@ -117,43 +108,40 @@ export class PluginRuntimeSupervisor {
    */
   async update(id: string) {
     return this.serialized(async () => {
-      if (this.closing) throw new Error('CONFLICT');
       const existing = this.registry.installations.get(id);
       if (!existing) throw new Error('NOT_INSTALLED');
       const staged = await this.installer.stage(existing.repository);
       try {
         if (staged.manifest.id !== id) throw new Error('UPDATE_ID_MISMATCH');
-        if (!gt(staged.manifest.version, existing.manifest.version))
-          throw new Error('ALREADY_UP_TO_DATE');
         return await this.exclusive(id, async () => {
           const current = this.registry.installations.get(id);
           if (!current) throw new Error('NOT_INSTALLED');
+          // A development update may have completed while the download was pending.
+          if (!gt(staged.manifest.version, current.manifest.version))
+            throw new Error('ALREADY_UP_TO_DATE');
           const desiredEnabled = pluginDesiredEnabled(current);
           await this.stop(id, true);
-          const installed = await this.installer.commit(staged);
-          const record: PluginInstallation = {
-            ...installed,
-            state: desiredEnabled ? 'disabled' : 'installed',
-            desiredEnabled,
-            startFailed: false,
-            generation: current.generation + 1,
-          };
+          let record: PluginInstallation | undefined;
           try {
+            const installed = await this.installer.commit(staged);
+            record = {
+              ...installed,
+              state: desiredEnabled ? 'disabled' : 'installed',
+              desiredEnabled,
+              startFailed: false,
+              generation: current.generation + 1,
+            };
             await this.registry.save(record);
           } catch (error) {
-            await this.host.removeCode(record).catch(() => {});
-            await this.registry
-              .save({
-                ...current,
-                state: desiredEnabled ? 'disabled' : current.state,
-                desiredEnabled,
-              })
-              .catch(() => {});
-            if (desiredEnabled) await this.enableLocked(id).catch(() => {});
+            // The previous version is still registered and on disk. Its stop
+            // snapshot already contains the preserved intent and new generation.
+            if (record) await this.host.removeCode(record).catch(() => {});
+            if (current.state === 'enabled' && !this.closing)
+              await this.enableLocked(id).catch(() => {});
             throw error;
           }
           if (current.codeDirectory !== record.codeDirectory) await this.host.removeCode(current);
-          if (desiredEnabled) await this.enableLocked(id);
+          if (desiredEnabled && !this.closing) await this.enableLocked(id);
           return this.registry.installations.get(id) ?? record;
         });
       } finally {
@@ -216,17 +204,16 @@ export class PluginRuntimeSupervisor {
     }
     const stopping: PluginInstallation = {
       ...current,
-      // Legacy enabled rows must capture intent before their runtime is stopped.
       generation: current.generation + 1,
       state: 'disabled',
       desiredEnabled: preserveIntent ? pluginDesiredEnabled(current) : false,
       startFailed: preserveIntent ? current.startFailed : false,
     };
-    this.onInvalidated?.(id);
-    this.tools.unregister(id);
     const handle = this.handles.get(id);
     this.handles.delete(id);
     try {
+      this.tools.unregister(id);
+      this.onInvalidated?.(id);
       await this.registry.save(stopping);
       await this.host.setSourceDisabled(id, true);
     } finally {
@@ -301,7 +288,9 @@ export class PluginRuntimeSupervisor {
   }
   private async shutdownAll(): Promise<void> {
     this.closing = true;
-    while (this.inFlight.size > 0) await Promise.allSettled([...this.inFlight]);
+    // An install/update can still be downloading or discarding outside the
+    // plugin lock. Do not let a previous profile touch the next one's files.
+    await Promise.allSettled([this.installTail, ...this.inFlight.values()]);
     for (const id of [...this.registry.installations.keys()]) {
       try {
         await this.stop(id, true);

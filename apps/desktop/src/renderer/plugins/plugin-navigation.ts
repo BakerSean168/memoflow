@@ -78,67 +78,47 @@ export function createPluginNavigation(bridge: Pick<ElectronBridge, 'invoke'>): 
   const pluginIdByRoute = new Map<string, string>();
   let revision = 0;
   let loaded = false;
-  let activeLoad: Promise<boolean> | null = null;
+  let activeLoad: Promise<void> | null = null;
 
-  /**
-   * Starts one listing request. Only the newest request may project entries;
-   * an older response resolves `false` so its callers wait for the replacement.
-   */
-  function startLoad(): Promise<boolean> {
-    const current = ++revision;
-    const load = (async (): Promise<boolean> => {
-      try {
-        const raw = await bridge.invoke(PluginChannels.MANAGEMENT_LIST, {});
-        const parsed = PluginManagementListResponseSchema.safeParse(raw);
-        if (!parsed.success) {
-          console.warn('[plugin-navigation] invalid plugin management response');
-          return false;
-        }
-        if (!parsed.data.ok) {
-          console.warn('[plugin-navigation] plugin management unavailable', parsed.data.error.code);
-          return false;
-        }
-        if (current !== revision) return false;
-        const targets = buildPluginPageTargets(parsed.data.plugins);
-        entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
-        pluginIdByRoute.clear();
-        for (const target of targets)
-          pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
-        return true;
-      } catch (error) {
-        if (current === revision) {
-          console.warn('[plugin-navigation] failed to load plugin pages', error);
-        }
-        return false;
+  async function load(current: number): Promise<void> {
+    try {
+      const raw = await bridge.invoke(PluginChannels.MANAGEMENT_LIST, {});
+      if (current !== revision) return;
+      const parsed = PluginManagementListResponseSchema.safeParse(raw);
+      if (!parsed.success) {
+        console.warn('[plugin-navigation] invalid plugin management response');
+        return;
       }
-    })();
-    activeLoad = load;
-    void load.then((ok) => {
-      if (activeLoad === load) activeLoad = null;
-      // A failed first load stays uncached so the next caller retries instead
-      // of pinning an empty mapping for the process lifetime.
-      if (ok) loaded = true;
-    });
-    return load;
-  }
-
-  async function refresh(): Promise<void> {
-    await startLoad();
-  }
-
-  /**
-   * Resolve against the newest listing. A refresh already in flight is awaited
-   * (including its replacement if a newer one supersedes it), so callers never
-   * project the previous mapping onto freshly installed pages.
-   */
-  async function ensureLoaded(): Promise<void> {
-    let joined = false;
-    while (activeLoad) {
-      joined = true;
-      await activeLoad;
+      if (!parsed.data.ok) {
+        console.warn('[plugin-navigation] plugin management unavailable', parsed.data.error.code);
+        return;
+      }
+      const targets = buildPluginPageTargets(parsed.data.plugins);
+      pluginIdByRoute.clear();
+      for (const target of targets)
+        pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
+      loaded = true;
+      entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
+    } catch (error) {
+      if (current === revision)
+        console.warn('[plugin-navigation] failed to load plugin pages', error);
     }
-    if (loaded || joined) return;
-    await startLoad();
+  }
+
+  function refresh(): Promise<void> {
+    const current = ++revision;
+    loaded = false;
+    activeLoad = load(current).finally(() => {
+      if (current === revision) activeLoad = null;
+    });
+    return activeLoad;
+  }
+
+  async function ensureLoaded(): Promise<void> {
+    // Join any replacement refresh too, including one started during the
+    // initial lookup. Failed requests preserve entries but are not cached.
+    if (!loaded && !activeLoad) void refresh();
+    while (activeLoad) await activeLoad;
   }
 
   async function resolvePluginIdForPath(path: string): Promise<string | undefined> {

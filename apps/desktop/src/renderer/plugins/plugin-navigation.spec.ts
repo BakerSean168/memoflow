@@ -239,6 +239,51 @@ describe('plugin page navigation', () => {
     ]);
   });
 
+  it('retries an unavailable first listing and joins the current refresh instead of a cached route', async () => {
+    const navigation = createPluginNavigation({ invoke: bridgeInvoke });
+    const path = BODYSENSE_PAGE.path;
+    bridgeInvoke.mockRejectedValueOnce(new Error('listing unavailable'));
+    await expect(navigation.resolvePluginIdForPath(path)).resolves.toBeUndefined();
+    bridgeInvoke.mockResolvedValueOnce(managementList('enabled'));
+    await expect(navigation.resolvePluginIdForPath(path)).resolves.toBe('bodysense.body');
+    let finish!: (value: unknown) => void;
+    bridgeInvoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const refresh = navigation.refresh();
+    const lookup = navigation.resolvePluginIdForPath(path);
+    finish(managementList('disabled'));
+    await refresh;
+    await expect(lookup).resolves.toBeUndefined();
+    expect(bridgeInvoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('joins a refresh that supersedes the first route lookup', async () => {
+    const navigation = createPluginNavigation({ invoke: bridgeInvoke });
+    let first!: (value: unknown) => void;
+    let latest!: (value: unknown) => void;
+    bridgeInvoke
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          first = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          latest = resolve;
+        }),
+      );
+    const lookup = navigation.resolvePluginIdForPath(BODYSENSE_PAGE.path);
+    const refresh = navigation.refresh();
+    first(managementList('disabled'));
+    await flushPromises();
+    latest(managementList('enabled'));
+    await refresh;
+    await expect(lookup).resolves.toBe('bodysense.body');
+  });
+
   it('opens the plugin host frame from the entry and keeps the entry selected', async () => {
     bridgeInvoke.mockImplementation(async (channel: string) => {
       if (channel === PluginChannels.MANAGEMENT_LIST) return managementList('enabled');
