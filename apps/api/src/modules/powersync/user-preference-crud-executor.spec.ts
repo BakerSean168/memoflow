@@ -187,6 +187,52 @@ describe('canonical preference PowerSync upload CAS', () => {
     });
   });
 
+  it('accepts a replayed patch whose commit response was lost (same revision, same payload)', async () => {
+    const tx = createTx();
+    tx.userPreferenceRecord.findUnique.mockResolvedValue(
+      preferenceRow({
+        revision: 2,
+        payload: { theme: 'light', language: 'zh-CN', accent: 'ocean-blue' },
+      }),
+    );
+
+    await expect(
+      executeUserPreferenceCrudOperation(tx, 'identity-1', {
+        op: 'PATCH',
+        id: 'pref-1',
+        data: {
+          payload: JSON.stringify({ theme: 'light', language: 'zh-CN', accent: 'ocean-blue' }),
+          revision: 2,
+          updated_at: '2026-09-09T00:01:00.000Z',
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(tx.userPreferenceRecord.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a replay that lands between read and conditional update', async () => {
+    const tx = createTx();
+    const applied = preferenceRow({
+      revision: 2,
+      payload: { theme: 'light', language: 'zh-CN', accent: 'ocean-blue' },
+    });
+    tx.userPreferenceRecord.findUnique
+      .mockResolvedValueOnce(preferenceRow({ revision: 1 }))
+      .mockResolvedValueOnce(applied);
+    tx.userPreferenceRecord.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      executeUserPreferenceCrudOperation(tx, 'identity-1', {
+        op: 'PATCH',
+        id: 'pref-1',
+        data: {
+          payload: JSON.stringify({ theme: 'light', language: 'zh-CN', accent: 'ocean-blue' }),
+          revision: 2,
+        },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it('rejects a stale incoming patch before any write', async () => {
     const tx = createTx();
     tx.userPreferenceRecord.findUnique.mockResolvedValue(preferenceRow({ revision: 2 }));
