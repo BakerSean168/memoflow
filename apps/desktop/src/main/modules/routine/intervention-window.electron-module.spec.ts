@@ -38,14 +38,38 @@ describe('InterventionWindow Electron module (ROUTINE-4104)', () => {
         ([channel]) => channel === RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND,
       )?.[1] as (_event: unknown, command: InterventionWindowCommand) => Promise<unknown>;
 
-    await commandHandler({}, { action: 'snooze', durationMs: 300_000 });
-    expect(controller.execute).toHaveBeenCalledWith({ action: 'snooze', durationMs: 300_000 });
+    await commandHandler(
+      {},
+      {
+        action: 'snooze',
+        durationMs: 300_000,
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
+      },
+    );
+    expect(controller.execute).toHaveBeenCalledWith({
+      action: 'snooze',
+      durationMs: 300_000,
+      occurrenceKey: 'routine:stand:0',
+      version: 2,
+    });
 
     const invalid = (await commandHandler({}, {
       action: 'snooze',
       durationMs: 0,
+      occurrenceKey: 'routine:stand:0',
+      version: 2,
     } as never)) as { ok: boolean; error?: { code?: string } };
     expect(invalid).toMatchObject({
+      ok: false,
+      error: { code: 'ROUTINE_INTERVENTION_WINDOW_INVALID_COMMAND' },
+    });
+
+    // A command without the occurrence binding the user saw is rejected.
+    const unbound = (await commandHandler({}, {
+      action: 'complete',
+    } as never)) as { ok: boolean; error?: { code?: string } };
+    expect(unbound).toMatchObject({
       ok: false,
       error: { code: 'ROUTINE_INTERVENTION_WINDOW_INVALID_COMMAND' },
     });
@@ -72,7 +96,14 @@ describe('InterventionWindow Electron module (ROUTINE-4104)', () => {
         ([channel]) => channel === RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND,
       )?.[1] as (_event: unknown, command: InterventionWindowCommand) => Promise<unknown>;
 
-    const result = (await commandHandler({}, { action: 'dismiss' })) as {
+    const result = (await commandHandler(
+      {},
+      {
+        action: 'dismiss',
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
+      },
+    )) as {
       ok: boolean;
       error?: { code?: string; message?: string };
     };

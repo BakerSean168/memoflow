@@ -192,6 +192,7 @@ export default {
     emptyTitle: '当前没有进行中的干预',
     emptyDescription: '当例程到达提醒时间时，提醒会显示在这里。',
     closeWindow: '关闭窗口',
+    commandFailed: '保存失败，请重试。',
   },
   trigger: {
     daily: '每天',

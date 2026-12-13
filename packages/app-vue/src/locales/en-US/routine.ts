@@ -193,6 +193,7 @@ export default {
     emptyTitle: 'No active intervention',
     emptyDescription: 'When a routine reaches its reminder time, it will appear here.',
     closeWindow: 'Close window',
+    commandFailed: 'Could not save. Please try again.',
   },
   trigger: {
     daily: 'Daily',

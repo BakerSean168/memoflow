@@ -1402,7 +1402,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "c178b3d25d2fbc93197ae95896f64e58f3474b46cae9242f3f62fad7290be0e6"
+      "sourceSha256": "c6e5fcf8de62b4d2487f6052ba55c850dd079c8b753e9eed5d376b3a845c2961"
     },
     {
       "path": "packages/desktop-contracts/src/ipc-channels.account-surface.spec.ts",
