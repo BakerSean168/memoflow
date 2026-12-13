@@ -13,6 +13,7 @@ import {
 } from '../application/desktop-update-feed';
 import { ElectronUpdaterAdapter } from '../infrastructure/electron-updater.adapter';
 import { resolveLinuxPackageType } from '../infrastructure/linux-package-type.resolver';
+import { hasWindowsNsisUninstaller } from '../infrastructure/windows-nsis-installation.resolver';
 import {
   detectDesktopInstallationOwner,
   type DesktopInstallationDetection,
@@ -25,6 +26,7 @@ export interface DesktopUpdateShellHost {
   readonly isPackaged: boolean;
   readonly platform: NodeJS.Platform | string;
   readonly resourcesPath?: string;
+  readonly execPath?: string;
   readonly isMacAppStore?: boolean;
   readonly isWindowsStore?: boolean;
   readonly env?: Readonly<NodeJS.ProcessEnv>;
@@ -55,6 +57,8 @@ function normalizePlatform(platform: string): DesktopInstallationPlatform {
  * - Snap self-identifies through SNAP and remains package-manager owned.
  * - deb/rpm self-identify through electron-builder's resources/package-type.
  *   Missing or invalid markers remain unsupported.
+ * - Windows direct NSIS requires the installer-written uninstaller beside
+ *   the executable; ZIP/unknown provenance stays check-only portable.
  * - direct macOS remains untrusted until the signed/notarized lane can project
  *   durable build provenance in Phase 5.
  */
@@ -79,6 +83,8 @@ export function collectDesktopInstallationEvidence(
     isMacAppStore: platform === 'darwin' && host.isMacAppStore === true,
     isWindowsStore: platform === 'win32' && host.isWindowsStore === true,
     portableExecutable: platform === 'win32' && Boolean(env.PORTABLE_EXECUTABLE_FILE),
+    windowsNsisInstalled:
+      platform === 'win32' && host.isPackaged && hasWindowsNsisUninstaller(host.execPath),
     appImage,
     linuxPackageManager,
     macosTrust: platform === 'darwin' ? 'unknown' : undefined,
