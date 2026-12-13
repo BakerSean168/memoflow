@@ -1066,10 +1066,6 @@ async function persistDraft(context?: GoalNativeSubmitContext): Promise<GoalClie
     return;
   }
   const labelIds = [...draft.labelIds];
-  // Current is an editable tracking seed only for newly created key results.
-  const keyResults = draft.keyResults.map(({ id, currentValue, ...definition }) =>
-    id ? { ...definition, id } : { ...definition, currentValue },
-  );
   const common = {
     name: draft.name.trim(),
     summary: draft.summary.trim() || undefined,
@@ -1088,7 +1084,10 @@ async function persistDraft(context?: GoalNativeSubmitContext): Promise<GoalClie
       start: common.start ?? null,
       target: common.target ?? null,
       reminderConfig: draft.reminderConfig,
-      keyResults,
+      // Current is an editable tracking seed only for newly created key results.
+      keyResults: draft.keyResults.map(({ id, currentValue, ...definition }) =>
+        id ? { ...definition, id } : { ...definition, currentValue },
+      ),
     };
     const parsed = UpdateGoalSchema.safeParse(req);
     if (!parsed.success) {
@@ -1116,7 +1115,7 @@ async function persistDraft(context?: GoalNativeSubmitContext): Promise<GoalClie
         ? { id: checkpoint.content.value.createId }
         : {}),
     ...(draft.reminderConfig ? { reminderConfig: draft.reminderConfig } : {}),
-    initialKeyResults: keyResults.map(({ id: _id, ...item }, index) => ({
+    initialKeyResults: draft.keyResults.map(({ id: _id, ...item }, index) => ({
       ...item,
       ...(context ? { id: context.keyResultIds[index] } : {}),
     })),
