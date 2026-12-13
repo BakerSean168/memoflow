@@ -70,6 +70,7 @@ export class DesktopCloudSignInService {
   async signIn(
     input: DesktopCloudCredentialSignIn,
     signal?: AbortSignal,
+    expectedProfileGeneration?: number,
   ): Promise<Result<DesktopCloudSignInResult>> {
     if (signal?.aborted) return this.cancelled();
     const signedIn = await this.post<BetterAuthSignInResponse>(
@@ -81,12 +82,18 @@ export class DesktopCloudSignInService {
       signal,
     );
     if (!signedIn.ok) return signedIn;
-    return this.adoptCredentialResponse(signedIn.data, input.remember, signal);
+    return this.adoptCredentialResponse(
+      signedIn.data,
+      input.remember,
+      signal,
+      expectedProfileGeneration,
+    );
   }
 
   async signUp(
     input: DesktopCloudRegistration,
     signal?: AbortSignal,
+    expectedProfileGeneration?: number,
   ): Promise<Result<DesktopCloudSignInResult>> {
     if (signal?.aborted) return this.cancelled();
     const registered = await this.post<BetterAuthSignInResponse>(
@@ -99,7 +106,12 @@ export class DesktopCloudSignInService {
       signal,
     );
     if (!registered.ok) return registered;
-    return this.adoptCredentialResponse(registered.data, input.remember, signal);
+    return this.adoptCredentialResponse(
+      registered.data,
+      input.remember,
+      signal,
+      expectedProfileGeneration,
+    );
   }
 
   /**
@@ -128,8 +140,9 @@ export class DesktopCloudSignInService {
     token: string,
     remember: boolean,
     signal: AbortSignal,
+    expectedProfileGeneration?: number,
   ): Promise<Result<DesktopCloudSignInResult>> {
-    const session = await this.readSession(token);
+    const session = await this.readSession(token, signal);
     if (!session.ok || signal.aborted) {
       await this.revoke(token);
       return session.ok ? fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' }) : session;
@@ -143,6 +156,7 @@ export class DesktopCloudSignInService {
       },
       remember,
       signal,
+      expectedProfileGeneration,
     );
   }
 
@@ -160,6 +174,7 @@ export class DesktopCloudSignInService {
     payload: BetterAuthSignInResponse,
     remember: boolean,
     signal?: AbortSignal,
+    expectedProfileGeneration?: number,
   ): Promise<Result<DesktopCloudSignInResult>> {
     if (!payload.token) {
       // The server requires a verified email before it issues a session.
@@ -182,6 +197,7 @@ export class DesktopCloudSignInService {
       },
       remember,
       signal,
+      expectedProfileGeneration,
     );
   }
 
@@ -189,11 +205,17 @@ export class DesktopCloudSignInService {
     stored: StoredCloudSession,
     remember: boolean,
     signal?: AbortSignal,
+    expectedProfileGeneration?: number,
   ): Promise<Result<DesktopCloudSignInResult>> {
     if (signal?.aborted) {
       await this.revoke(stored.token);
       return this.cancelled();
     }
+    if (
+      expectedProfileGeneration !== undefined &&
+      this.runtime.getProfileGeneration() !== expectedProfileGeneration
+    )
+      return this.cancelled();
     let profileId: string;
     let isNewTarget = false;
     try {
@@ -268,7 +290,11 @@ export class DesktopCloudSignInService {
     }
 
     try {
-      if (signal) await this.runtime.openProfile(profileId, undefined, { signal });
+      if (signal || expectedProfileGeneration !== undefined)
+        await this.runtime.openProfile(profileId, undefined, {
+          signal,
+          expectedProfileGeneration,
+        });
       else await this.runtime.openProfile(profileId);
     } catch (cause) {
       await this.sessions.remove(profileId);

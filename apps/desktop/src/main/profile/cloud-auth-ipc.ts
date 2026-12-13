@@ -305,7 +305,11 @@ export function registerCloudAuthIpc(
     if (!signIn) return fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
     const lifetime = bindSenderLifetime(event.sender);
     try {
-      const result = await signIn.signIn(parsed.data, lifetime.signal);
+      const result = await signIn.signIn(
+        parsed.data,
+        lifetime.signal,
+        runtime.getProfileGeneration(),
+      );
       if (!result.ok) return result;
       if (lifetime.signal.aborted || event.sender.isDestroyed()) {
         await discardOpenedProfile(runtime, result.data.profileId);
@@ -331,7 +335,11 @@ export function registerCloudAuthIpc(
     if (!signIn) return fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
     const lifetime = bindSenderLifetime(event.sender);
     try {
-      const result = await signIn.signUp(parsed.data, lifetime.signal);
+      const result = await signIn.signUp(
+        parsed.data,
+        lifetime.signal,
+        runtime.getProfileGeneration(),
+      );
       if (!result.ok) return result;
       if (lifetime.signal.aborted || event.sender.isDestroyed()) {
         await discardOpenedProfile(runtime, result.data.profileId);
@@ -364,7 +372,7 @@ export function registerCloudAuthIpc(
         code: 'CLOUD_CONNECTION_UNAVAILABLE',
         message: '云端登录尚未初始化',
       });
-    const started = await githubSignIn.begin(parsed.data);
+    const started = await githubSignIn.begin(parsed.data, runtime.getProfileGeneration());
     if (started.ok && event.sender) {
       detachGithubOwner?.();
       // The attempt is owned by its identity window. Losing that window aborts

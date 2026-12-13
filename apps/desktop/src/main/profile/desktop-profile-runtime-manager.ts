@@ -87,6 +87,11 @@ export interface OpenProfileOptions {
    * closed window can never leave a Profile active in the background.
    */
   signal?: AbortSignal;
+  /**
+   * Lifecycle generation observed when the login attempt started. Any earlier
+   * switch invalidates the attempt before it can deactivate the current Profile.
+   */
+  expectedProfileGeneration?: number;
 }
 
 interface ActiveProfileRuntime extends PreparedProfileRuntime {
@@ -315,6 +320,11 @@ export class DesktopProfileRuntimeManager {
   ): Promise<PreparedProfileRuntime> {
     LocalProfileIdSchema.parse(profileId);
     options?.signal?.throwIfAborted();
+    if (
+      options?.expectedProfileGeneration !== undefined &&
+      this.profileGeneration !== options.expectedProfileGeneration
+    )
+      throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
     if (await this.cleanup.isPending(profileId))
       throw new ResultErrorException('PROFILE_CLEANUP_PENDING', 'PROFILE_CLEANUP_PENDING');
     if (this.activeRuntime?.descriptor.profileId === profileId) return this.activeRuntime;

@@ -29,6 +29,7 @@ function registerFixture() {
       cloudBinding: { cloudAccountId: 'account-1' },
     })),
     getActiveProfileId: vi.fn(() => 'profile-cloud'),
+    getProfileGeneration: vi.fn(() => 7),
     getActiveProfileResolver: vi.fn(() => ({ mainWindowStatePath: '/main-window.json' })),
     deactivateProfile: vi.fn().mockResolvedValue(undefined),
     signOutActiveProfile: vi.fn(
@@ -336,6 +337,7 @@ describe('registerCloudAuthIpc', () => {
         remember: true,
       },
       expect.any(AbortSignal),
+      7,
     );
 
     expect(
@@ -360,7 +362,7 @@ describe('registerCloudAuthIpc', () => {
       } as never),
     ).toEqual({ ok: true, data: { profileId: 'profile-cloud' } });
 
-    expect(signIn.signIn).toHaveBeenCalledWith(expect.anything(), expect.any(AbortSignal));
+    expect(signIn.signIn).toHaveBeenCalledWith(expect.anything(), expect.any(AbortSignal), 7);
     expect(windowManager.transitionToMainWindow).toHaveBeenCalledWith(
       'profile-cloud',
       '/main-window.json',
@@ -409,7 +411,7 @@ describe('registerCloudAuthIpc', () => {
     await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_BEGIN)?.({}, {
       remember: false,
     } as never);
-    expect(githubSignIn.begin).toHaveBeenCalledWith({ remember: false });
+    expect(githubSignIn.begin).toHaveBeenCalledWith({ remember: false }, 7);
 
     await handlers.get(CloudAuthChannels.FORGOT_PASSWORD)?.({});
     expect(signIn.openPasswordRecovery).toHaveBeenCalled();
