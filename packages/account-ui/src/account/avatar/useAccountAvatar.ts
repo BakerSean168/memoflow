@@ -86,6 +86,7 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     writeCloudAvatarSyncState(key, {
       lastSyncedAt: current.lastSyncedAt,
       pending: current.pending,
+      pendingRevision: current.pendingRevision,
     });
     cloudAlignedAt.value = null;
   }
@@ -104,27 +105,47 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     if (!accountService || !key) return;
     const markPending = () => {
       const current = readCloudAvatarSyncState(key);
-      writeCloudAvatarSyncState(key, { lastSyncedAt: current.lastSyncedAt, pending: true });
+      writeCloudAvatarSyncState(key, {
+        lastSyncedAt: current.lastSyncedAt,
+        pending: true,
+        pendingRevision: current.pendingRevision,
+      });
       cloudSyncPending.value = true;
       cloudSyncFailed.value += 1;
     };
-    let result: Awaited<ReturnType<AccountClientPort['uploadMyAvatar']>>;
-    try {
-      result = await accountService.uploadMyAvatar({ dataUrl });
-    } catch {
-      markPending();
-      return;
+    let dataToPush = dataUrl;
+    for (;;) {
+      // The receipt may only clear the revision it actually pushed: a second
+      // local edit landing mid-upload bumps pendingRevision and must survive
+      // the first receipt, then be pushed in turn (audit zone 7 finding 05).
+      const pushedRevision = readCloudAvatarSyncState(key).pendingRevision;
+      let result: Awaited<ReturnType<AccountClientPort['uploadMyAvatar']>>;
+      try {
+        result = await accountService.uploadMyAvatar({ dataUrl: dataToPush });
+      } catch {
+        markPending();
+        return;
+      }
+      if (!result.ok) {
+        markPending();
+        return;
+      }
+      const current = readCloudAvatarSyncState(key);
+      const superseded = current.pendingRevision > pushedRevision;
+      writeCloudAvatarSyncState(key, {
+        lastSyncedAt: result.data.updatedAt,
+        pending: superseded,
+        pendingRevision: current.pendingRevision,
+      });
+      cloudSyncPending.value = superseded;
+      if (!superseded) {
+        cloudAlignedAt.value = null;
+        return;
+      }
+      const latest = (store ? await store.load(accountKey.value) : null) ?? localUrl.value;
+      if (!latest) return;
+      dataToPush = latest;
     }
-    if (!result.ok) {
-      markPending();
-      return;
-    }
-    writeCloudAvatarSyncState(key, {
-      lastSyncedAt: result.data.updatedAt,
-      pending: false,
-    });
-    cloudSyncPending.value = false;
-    cloudAlignedAt.value = null;
   }
 
   async function pullCloudAvatar(): Promise<void> {
@@ -136,6 +157,7 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     const action = planCloudAvatarSync({
       isCloudAccount: isCloudAccount.value,
       pending: state.pending,
+      pendingRevision: state.pendingRevision,
       serverUpdatedAt: meta.data.updatedAt,
       lastSyncedAt: state.lastSyncedAt,
     });
@@ -160,12 +182,15 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
       const url = await store.save(accountKey.value, blob);
       if (avatarRevision.value !== revisionAtRead) return;
       localUrl.value = url;
+      const latestState = readCloudAvatarSyncState(key);
+      const editedDuringDownload = latestState.pendingRevision > state.pendingRevision;
       writeCloudAvatarSyncState(key, {
         lastSyncedAt: content.data.updatedAt,
-        pending: false,
+        pending: editedDuringDownload,
+        pendingRevision: latestState.pendingRevision,
         ...(alignedAt === null ? {} : { lastAlignedAt: alignedAt }),
       });
-      cloudSyncPending.value = false;
+      cloudSyncPending.value = editedDuringDownload;
       cloudAlignedAt.value = alignedAt;
       if (alignedAt !== null) {
         toast.info(host?.getI18nGlobal?.().t('account.toast.avatarAlignedWithCloud') ?? '');
@@ -210,6 +235,7 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
         writeCloudAvatarSyncState(key, {
           lastSyncedAt: current.lastSyncedAt,
           pending: true,
+          pendingRevision: current.pendingRevision + 1,
         });
         cloudSyncPending.value = true;
         cloudAlignedAt.value = null;

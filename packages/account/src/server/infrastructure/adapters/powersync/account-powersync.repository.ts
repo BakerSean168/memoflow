@@ -71,6 +71,11 @@ export class PowerSyncAccountRepository
     await publishAggregateEvents(account, { eventBus: this.eventBus });
   }
 
+  async updateAvatarTimestamp(id: string, updatedAt: number, tx?: unknown): Promise<void> {
+    const executor = this.asQueryable(tx) ?? this.db;
+    await executor.execute(`UPDATE accounts SET updated_at = ? WHERE id = ?`, [updatedAt, id]);
+  }
+
   async findById(id: string, tx?: unknown): Promise<Account | null> {
     const executor = this.asQueryable(tx) ?? this.db;
     const row = await executor.getOptional<PowerSyncAccountRow>(
