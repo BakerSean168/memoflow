@@ -174,7 +174,7 @@ export const LocalAgentConnectionInputBaseSchema = z
     homePath: nativePath.optional(),
     enabled: z.boolean(),
     nativePermissionMode: z.enum(['supervised', 'auto-approve']).optional(),
-    writeScopes: z.array(LocalAgentWriteScopeSchema).max(6).default([]),
+    writeScopes: z.array(LocalAgentWriteScopeSchema).max(7).default([]),
     /** Present only for a user-added ACP Agent; built-in drivers reject it. */
     acpLaunch: LocalAgentAcpLaunchSchema.optional(),
   })
