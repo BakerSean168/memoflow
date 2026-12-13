@@ -121,13 +121,19 @@ describe('InterventionWindowApp (ROUTINE-4104)', () => {
     await vi.waitFor(() => {
       expect(invoke).toHaveBeenCalledWith(RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND, {
         action: 'complete',
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
       });
       expect(invoke).toHaveBeenCalledWith(RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND, {
         action: 'snooze',
         durationMs: 300_000,
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
       });
       expect(invoke).toHaveBeenCalledWith(RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND, {
         action: 'dismiss',
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
       });
     });
     wrapper.unmount();
@@ -151,13 +157,15 @@ describe('InterventionWindowApp (ROUTINE-4104)', () => {
       RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND,
       {
         action: 'dismiss',
+        occurrenceKey: 'routine:stand:0',
+        version: 2,
       },
     );
     invoke.mockClear();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(invoke).toHaveBeenCalledExactlyOnceWith(
       RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND,
-      { action: 'dismiss' },
+      { action: 'dismiss', occurrenceKey: 'routine:stand:0', version: 2 },
     );
     wrapper.unmount();
     invoke.mockClear();
@@ -185,6 +193,52 @@ describe('InterventionWindowApp (ROUTINE-4104)', () => {
     expect(closeButton.text()).toBe('Close window');
     await closeButton.trigger('click');
     expect(invoke).toHaveBeenCalledWith(WindowChannels.CLOSE);
+    wrapper.unmount();
+  });
+
+  it('keeps the current card on a failed command and retries in place before applying an empty projection', async () => {
+    const wrapper = mountApp();
+    await vi.waitFor(() => expect(wrapper.text()).toContain('A pause is coming'));
+
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND) {
+        return {
+          ok: false,
+          error: {
+            code: 'ROUTINE_INTERVENTION_WINDOW_COMMAND_FAILED',
+            message: 'InterventionWindow command failed',
+          },
+        };
+      }
+      throw new Error(`unexpected channel ${channel}`);
+    });
+
+    await wrapper.findAll('button')[0]!.trigger('click');
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="intervention-command-error"]').exists()).toBe(true),
+    );
+
+    // The original card and its buttons must survive a write failure.
+    expect(wrapper.text()).toContain('A pause is coming');
+    expect(wrapper.find('[data-testid="intervention-empty"]').exists()).toBe(false);
+    expect(wrapper.findAll('button').length).toBeGreaterThan(0);
+    expect(invoke).toHaveBeenCalledWith(RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND, {
+      action: 'complete',
+      occurrenceKey: 'routine:stand:0',
+      version: 2,
+    });
+
+    // Retrying in place re-sends the same observed binding and, on success with
+    // an empty projection, finally shows the empty state.
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND) return ok(null);
+      throw new Error(`unexpected channel ${channel}`);
+    });
+    await wrapper.findAll('button')[0]!.trigger('click');
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="intervention-empty"]').exists()).toBe(true),
+    );
+    expect(wrapper.find('[data-testid="intervention-command-error"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
