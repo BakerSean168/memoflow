@@ -219,7 +219,7 @@ export class PowerSyncAIProviderOnboardingCommitAdapter implements IAIProviderOn
             input.replacement.credentialRef,
             input.replacement.defaultModel,
             input.replacement.version,
-            input.replacement.updatedAt,
+            encodeIsoInstant(input.replacement.updatedAt),
             input.targetProviderId,
             input.identityId,
             input.expectedVersion,
