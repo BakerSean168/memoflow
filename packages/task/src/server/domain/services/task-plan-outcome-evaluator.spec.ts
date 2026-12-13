@@ -76,7 +76,7 @@ function countPlan(count = 3, interval = 1) {
 
 function completedFact(date: string, deletedAt: number | null = null) {
   return {
-    scheduleDate: asYmd(date),
+    slotDate: asYmd(date),
     status: TaskOccurrenceStatus.Completed,
     deletedAt,
   };
@@ -93,6 +93,24 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
     plan.applyPlanOutcome(outcome, { triggeringTaskOccurrenceId: occurrences[14].id });
     expect(plan.status).toBe(TaskPlanStatus.Closed);
     expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
+  });
+
+  it('settles Succeeded when a finite occurrence was rescheduled across days (audit 07)', () => {
+    const { plan, occurrences } = fifteenDayPlan();
+    const last = occurrences[14];
+    last.reschedule(
+      TaskOccurrenceScheduleSnapshot.create({
+        date: asYmd('2026-03-20'),
+        timing: { kind: TaskTimingKind.AllDay },
+      }),
+      TASK_TEST_TIME_CONTEXT,
+    );
+    expect(last.scheduleDate).toBe('2026-03-20');
+    expect(last.slotDate).toBe('2026-03-15');
+    occurrences.forEach((occurrence) => occurrence.complete());
+    expect(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT)).toBe(
+      TaskPlanOutcome.Succeeded,
+    );
   });
 
   it('unresolved finite scope remains Open rather than guessing Failed', () => {

@@ -11,7 +11,7 @@ import { addYmdDays, createTimeFacade, type TimeContext } from '@memoflow/time';
 import { recurrenceDatesBetween } from '../aggregates/task-recurrence-date.adapter';
 
 export interface TaskPlanOccurrenceFact {
-  scheduleDate: Ymd;
+  slotDate: Ymd;
   status: (typeof TaskOccurrenceStatus)[keyof typeof TaskOccurrenceStatus];
   deletedAt: number | null;
 }
@@ -32,7 +32,7 @@ export class TaskPlanOutcomeEvaluator {
       if (occurrence.deletedAt !== null) {
         hasDeletedOccurrence = true;
       } else if (plan.schedule.isRecurring) {
-        actualDates.add(occurrence.scheduleDate);
+        actualDates.add(occurrence.slotDate);
       }
     }
     const relevant = hasDeletedOccurrence
