@@ -3,9 +3,38 @@ import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 import type { CrudDelegateContainer } from './table-mapping.js';
 
+interface RowVersionGuardPolicy {
+  readonly delegate: string;
+  /**
+   * Natural business key. When two surfaces independently generate the same
+   * logical row they get different `id`s; an upload must converge on the row
+   * that already owns the natural key instead of duplicating or overwriting it.
+   */
+  readonly naturalKey?: readonly string[];
+  /**
+   * A PUT carrying this revision is deterministic generation from the parent
+   * plan, not a user edit. Existence wins: if a row already exists (same id or
+   * natural key) it is left untouched instead of being treated as a conflict.
+   */
+  readonly generationVersion?: number;
+}
+
+const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>> = {
+  goals: { delegate: 'goal' },
+  task_plans: { delegate: 'taskPlan' },
+  // TaskOccurrence: the Pending row of a given date is generated independently
+  // on the cloud and on each Desktop. An offline generation upload must never
+  // roll a cloud Completed occurrence back to Pending (issue #1360, finding 01).
+  task_occurrences: {
+    delegate: 'taskOccurrence',
+    naturalKey: ['planId', 'occurrenceKey'],
+    generationVersion: 1,
+  },
+};
+
 /**
  * Uplink row-version guard for rows that carry an authoritative `version`
- * aggregate revision (`goals`, `task_plans`).
+ * aggregate revision.
  *
  * PowerSync uploads only changed columns, and every local domain write already
  * advances `version` by exactly one, so an upload that carries `version` states
@@ -15,7 +44,9 @@ import type { CrudDelegateContainer } from './table-mapping.js';
  *
  * See ADR-125 (PowerSync uplink row version guard).
  */
-export const ROW_VERSION_GUARDED_TABLES: ReadonlySet<string> = new Set(['goals', 'task_plans']);
+export const ROW_VERSION_GUARDED_TABLES: ReadonlySet<string> = new Set(
+  Object.keys(ROW_VERSION_GUARD_POLICIES),
+);
 
 export type RowVersionConflictReason = 'stale_version' | 'row_missing';
 
@@ -51,13 +82,8 @@ interface VersionedRowDelegate {
   findFirst(args: { where: Record<string, unknown> }): Promise<Record<string, unknown> | null>;
 }
 
-const TABLE_TO_DELEGATE: Readonly<Record<string, string>> = {
-  goals: 'goal',
-  task_plans: 'taskPlan',
-};
-
 function getVersionedDelegate(tx: CrudDelegateContainer, tableName: string): VersionedRowDelegate {
-  const modelName = TABLE_TO_DELEGATE[tableName];
+  const modelName = ROW_VERSION_GUARD_POLICIES[tableName]?.delegate;
   const value = modelName ? tx[modelName] : undefined;
   if (
     !value ||
@@ -119,6 +145,55 @@ async function readCurrent(
   return { version: typeof row.version === 'number' ? row.version : null, row };
 }
 
+/**
+ * Finds the stored row that owns an upload's natural key within the uploading
+ * identity, if any. Returns null when a key component is missing (a nullable
+ * component cannot participate in uniqueness).
+ */
+async function findByNaturalKey(
+  delegate: VersionedRowDelegate,
+  identityId: string,
+  naturalKey: readonly string[],
+  record: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const where: Record<string, unknown> = { identityId };
+  for (const field of naturalKey) {
+    const value = record[field];
+    if (value === undefined || value === null) return null;
+    where[field] = value;
+  }
+  return delegate.findFirst({ where });
+}
+
+/**
+ * Applies a versioned write when the stored revision is still behind the
+ * upload; a byte-identical replay is accepted; anything else is a conflict.
+ */
+async function applyVersionCas(
+  delegate: VersionedRowDelegate,
+  identityId: string,
+  tableName: string,
+  rowId: string,
+  record: Record<string, unknown>,
+  version: number,
+): Promise<void> {
+  const applied = await delegate.updateMany({
+    where: { id: rowId, identityId, version: { lt: version } },
+    data: record,
+  });
+  if (applied.count === 1) return;
+  const after = await readCurrent(delegate, identityId, rowId);
+  if (after && isAppliedReplay(record, after.row)) return;
+  throw new PowerSyncRowVersionConflictError(
+    tableName,
+    rowId,
+    'PUT',
+    version,
+    after?.version ?? null,
+    after ? 'stale_version' : 'row_missing',
+  );
+}
+
 async function applyCreate(
   delegate: VersionedRowDelegate,
   identityId: string,
@@ -131,42 +206,51 @@ async function applyCreate(
     identityId,
   };
   const version = requireVersion(record.version, tableName);
-  // PostgreSQL ON CONFLICT DO NOTHING keeps the enclosing batch transaction
-  // healthy; a concurrent create must surface as a conflict, not as P2002.
+  const policy = ROW_VERSION_GUARD_POLICIES[tableName];
+
+  // Deterministic generation (e.g. an offline TaskOccurrence Pending row):
+  // existence wins for both the same id and any row already owning the natural
+  // key. Never rewrite an execution fact with initialization data.
+  if (policy?.generationVersion !== undefined && version === policy.generationVersion) {
+    if (policy.naturalKey) {
+      const existing = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
+      if (existing) return;
+    }
+    // PostgreSQL ON CONFLICT DO NOTHING keeps the enclosing batch transaction
+    // healthy; if a concurrent insert won, keep its row.
+    await delegate.createMany({ data: record, skipDuplicates: true });
+    return;
+  }
+
+  // User execution-state change: apply as a versioned write.
   const inserted = await delegate.createMany({ data: record, skipDuplicates: true });
   if (inserted.count === 1) return;
 
   const current = await readCurrent(delegate, identityId, operation.id);
-  if (!current) {
-    throw new Error(
-      `Versioned row ${tableName}/${operation.id} insert was skipped but no stored row exists`,
-    );
+  if (current) {
+    await applyVersionCas(delegate, identityId, tableName, operation.id, record, version);
+    return;
   }
-  if (current.version !== null && current.version < version) {
-    const applied = await delegate.updateMany({
-      where: { id: operation.id, identityId, version: { lt: version } },
-      data: record,
-    });
-    if (applied.count === 1) return;
-    const after = await readCurrent(delegate, identityId, operation.id);
-    if (after && isAppliedReplay(record, after.row)) return;
-    throw new PowerSyncRowVersionConflictError(
-      tableName,
-      operation.id,
-      'PUT',
-      version,
-      after?.version ?? null,
-      'stale_version',
-    );
+
+  // createMany also skips on a natural-key unique violation when the server
+  // generated the same logical row under a different id. Converge on that row.
+  if (policy?.naturalKey) {
+    const canonical = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
+    if (canonical && typeof canonical.id === 'string' && canonical.id !== operation.id) {
+      await applyVersionCas(
+        delegate,
+        identityId,
+        tableName,
+        canonical.id,
+        { ...record, id: canonical.id },
+        version,
+      );
+      return;
+    }
   }
-  if (isAppliedReplay(record, current.row)) return;
-  throw new PowerSyncRowVersionConflictError(
-    tableName,
-    operation.id,
-    'PUT',
-    version,
-    current.version,
-    'stale_version',
+
+  throw new Error(
+    `Versioned row ${tableName}/${operation.id} insert was skipped but no stored row exists`,
   );
 }
 

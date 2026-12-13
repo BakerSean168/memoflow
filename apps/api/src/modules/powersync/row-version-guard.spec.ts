@@ -23,13 +23,22 @@ function matches(row: Row, where: Record<string, unknown>): boolean {
   });
 }
 
+interface StoreOptions {
+  /**
+   * Model Prisma's generic last-write-wins write entry points so a test can
+   * observe an unguarded overwrite. Off by default: generic writes then throw,
+   * proving the last-write-wins path is never reached for guarded tables.
+   */
+  functionalGenericWrites?: boolean;
+}
+
 /**
  * Minimal in-memory Prisma stand-in with the compare-and-swap semantics the
- * guard depends on. Generic write entry points throw so the test proves the
- * last-write-wins path is never reached for guarded tables.
+ * guard depends on.
  */
-function createStore(initial: Row[]) {
+function createStore(initial: Row[], options: StoreOptions = {}) {
   const rows = new Map<string, Row>(initial.map((row) => [row.id, { ...row }]));
+  const genericWrites = { upsert: 0, update: 0 };
   const delegate = {
     async createMany(args: { data: Record<string, unknown>; skipDuplicates: true }) {
       const id = String(args.data.id);
@@ -50,27 +59,50 @@ function createStore(initial: Row[]) {
       for (const row of rows.values()) if (matches(row, args.where)) return { ...row };
       return null;
     },
-    async upsert(): Promise<never> {
-      throw new Error('generic upsert must not run for version-guarded tables');
+    async upsert(args: {
+      where: { id: string };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) {
+      genericWrites.upsert += 1;
+      if (!options.functionalGenericWrites) {
+        throw new Error('generic upsert must not run for version-guarded tables');
+      }
+      const id = String(args.where.id);
+      const existing = rows.get(id);
+      if (existing) Object.assign(existing, args.update);
+      else rows.set(id, { ...(args.create as Row) });
     },
-    async update(): Promise<never> {
-      throw new Error('generic update must not run for version-guarded tables');
+    async update(args: { where: { id: string }; data: Record<string, unknown> }) {
+      genericWrites.update += 1;
+      if (!options.functionalGenericWrites) {
+        throw new Error('generic update must not run for version-guarded tables');
+      }
+      const existing = rows.get(String(args.where.id));
+      if (existing) Object.assign(existing, args.data);
     },
     async deleteMany(): Promise<never> {
       throw new Error('generic deleteMany must not run for version-guarded tables');
     },
   };
-  return { rows, delegate };
+  return { rows, delegate, genericWrites };
 }
 
-function createDatabase(goals: Row[], taskPlans: Row[] = []) {
+function createDatabase(goals: Row[], taskPlans: Row[] = [], taskOccurrences: Row[] = []) {
   const goal = createStore(goals);
   const taskPlan = createStore(taskPlans);
-  const tx = { goal: goal.delegate, taskPlan: taskPlan.delegate };
+  // Occurrences model generic writes so an unguarded upload visibly overwrites
+  // the stored execution fact; the guarded path must leave genericWrites at 0.
+  const taskOccurrence = createStore(taskOccurrences, { functionalGenericWrites: true });
+  const tx = {
+    goal: goal.delegate,
+    taskPlan: taskPlan.delegate,
+    taskOccurrence: taskOccurrence.delegate,
+  };
   const db = {
     $transaction: async <T>(callback: (client: typeof tx) => Promise<T>) => callback(tx),
   };
-  return { db, goal, taskPlan };
+  return { db, goal, taskPlan, taskOccurrence };
 }
 
 const patch = (data: Record<string, unknown>, id = 'goal-1'): CrudOperation => ({
@@ -259,5 +291,134 @@ describe('row version guard', () => {
       ]),
     ).rejects.toMatchObject({ reason: 'row_missing' });
     expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Foreign', version: 1 });
+  });
+
+  describe('TaskOccurrence generation merge', () => {
+    const occurrenceUpload = (
+      id: string,
+      overrides: Record<string, unknown> = {},
+    ): CrudOperation => ({
+      op: 'PUT',
+      type: 'task_occurrences',
+      id,
+      data: {
+        plan_id: 'plan-1',
+        occurrence_key: 'plan-1:2026-12-05',
+        schedule_date: '2026-12-05',
+        schedule_timing: '{"kind":"AllDay"}',
+        importance_snapshot: 'Moderate',
+        status: 'Pending',
+        result: null,
+        checklist_state: '[]',
+        version: 1,
+        ...overrides,
+      },
+    });
+
+    it('keeps a cloud-completed occurrence when an offline Pending generation PUT arrives with the same id', async () => {
+      const { db, taskOccurrence } = createDatabase(
+        [],
+        [],
+        [
+          {
+            id: 'occ-1',
+            identityId: IDENTITY,
+            planId: 'plan-1',
+            occurrenceKey: 'plan-1:2026-12-05',
+            scheduleDate: '2026-12-05',
+            scheduleTiming: '{"kind":"AllDay"}',
+            importanceSnapshot: 'Moderate',
+            status: 'Completed',
+            result: '{"kind":"Completed"}',
+            checklistState: '[]',
+            version: 2,
+          },
+        ],
+      );
+
+      await executeCrudBatch(db as never, IDENTITY, [{ ops: [occurrenceUpload('occ-1')] }]);
+
+      expect(taskOccurrence.rows.get('occ-1')).toMatchObject({
+        status: 'Completed',
+        result: '{"kind":"Completed"}',
+        version: 2,
+      });
+      expect(taskOccurrence.genericWrites).toEqual({ upsert: 0, update: 0 });
+    });
+
+    it('does not let an offline Pending generation PUT overwrite an existing occurrence through the natural-key path', async () => {
+      const { db, taskOccurrence } = createDatabase(
+        [],
+        [],
+        [
+          {
+            id: 'server-occ',
+            identityId: IDENTITY,
+            planId: 'plan-1',
+            occurrenceKey: 'plan-1:2026-12-05',
+            scheduleDate: '2026-12-05',
+            scheduleTiming: '{"kind":"AllDay"}',
+            importanceSnapshot: 'Moderate',
+            status: 'Completed',
+            result: '{"kind":"Completed"}',
+            checklistState: '[]',
+            version: 2,
+          },
+        ],
+      );
+
+      // A different local id for the same natural key must converge onto the
+      // existing instance without inserting a duplicate or overwriting it.
+      await executeCrudBatch(db as never, IDENTITY, [{ ops: [occurrenceUpload('local-occ')] }]);
+
+      expect(taskOccurrence.rows.get('server-occ')).toMatchObject({
+        status: 'Completed',
+        result: '{"kind":"Completed"}',
+        version: 2,
+      });
+      expect(taskOccurrence.rows.has('local-occ')).toBe(false);
+      expect(taskOccurrence.genericWrites).toEqual({ upsert: 0, update: 0 });
+    });
+
+    it('uploads a real user execution state change as a versioned write', async () => {
+      const { db, taskOccurrence } = createDatabase(
+        [],
+        [],
+        [
+          {
+            id: 'occ-1',
+            identityId: IDENTITY,
+            planId: 'plan-1',
+            occurrenceKey: 'plan-1:2026-12-05',
+            scheduleDate: '2026-12-05',
+            scheduleTiming: '{"kind":"AllDay"}',
+            importanceSnapshot: 'Moderate',
+            status: 'Pending',
+            result: null,
+            checklistState: '[]',
+            version: 1,
+          },
+        ],
+      );
+
+      await executeCrudBatch(db as never, IDENTITY, [
+        {
+          ops: [
+            occurrenceUpload('occ-1', {
+              status: 'Completed',
+              result: '{"kind":"Completed"}',
+              version: 2,
+            }),
+          ],
+        },
+      ]);
+
+      expect(taskOccurrence.rows.get('occ-1')).toMatchObject({
+        status: 'Completed',
+        result: '{"kind":"Completed"}',
+        version: 2,
+      });
+      expect(taskOccurrence.genericWrites).toEqual({ upsert: 0, update: 0 });
+    });
   });
 });

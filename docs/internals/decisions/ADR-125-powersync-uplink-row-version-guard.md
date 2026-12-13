@@ -6,9 +6,9 @@ tags:
   - task
   - sync
   - concurrency
-description: PowerSync 上行 goals/task_plans 的版本乐观锁、冲突拒绝语义与云/本地双写规则
+description: PowerSync 上行 goals/task_plans/task_occurrences 的版本乐观锁、冲突拒绝语义与云/本地双写规则
 created: 2026-11-19T00:00:00Z
-updated: 2026-11-19T00:00:00Z
+updated: 2026-12-13T00:00:00Z
 ---
 
 # ADR-125: PowerSync Uplink Row Version Guard
@@ -77,6 +77,16 @@ updated: 2026-11-19T00:00:00Z
 - ADR-124 第 6 节登记的「现行规则」是上行整行后写覆盖、不承诺跨端冲突检测；本决策落地后该表述按 ADR-124 自身的约定被本节接管，ADR-124 只保留引用。
 - 本地 MCP 写走本地 owner 命令 + PowerSync 上行，云端 MCP 写走云端 owner 命令；两端都不得静默覆盖，冲突一律显式返回。
 - 不新增第二个治理运行时、不引入 CRDT 逐列合并，也不把上行改造成 owner 命令通道（方案 B 会重复实现幂等回执与命令编解码，收益不抵成本）。
+
+### 5. TaskOccurrence 的生成行与执行事实（#1360 发现 01）
+
+`task_occurrences` 也纳入本守卫，但它的 `PUT` 有两种语义，必须分开处理：
+
+- **初始生成行**：`version = 1` 的 `Pending` 实例由云端与各 Desktop 各自按日确定性生成（同 `planId` + `occurrenceKey`）。上行遇到已存在行（同 `id` 或同自然键）时「存在即保留」，既不插入重复行，也不把云端已完成的执行事实覆盖回 `Pending`。
+- **用户执行状态变化**：`version > 1` 的上行按同一套版本 CAS 应用；命中 `version < incoming` 才写入，重放按内容比对接受，其余显式返回 `row_version_conflict`，绝不静默整行覆盖更新的执行事实。
+- 自然键冲突（服务端以不同 `id` 生成了同一逻辑行）按同一版本 CAS 收敛到既有行，不新增重复实例。
+
+这条规则复用 `row-version-guard.ts` 的既有策略表与 `crud-executor` 的单一守卫分支，不引入第二套合并机制或临时兼容层。
 
 ## Consequences
 

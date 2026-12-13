@@ -44,12 +44,14 @@ const logger = createLogger('PowerSyncCrudExecutor');
  * ids, and a raw upsert-by-id collides on the natural key (P2002). See #1125.
  *
  * Keep this list in sync with `@@unique` constraints (excluding those that
- * include `id`) in packages/database/prisma/schema.
+ * include `id`) in packages/database/prisma/schema. Version-guarded tables own
+ * their natural-key convergence in `row-version-guard.ts`; `task_occurrences`
+ * is intentionally absent here because it is handled there with its
+ * generation-vs-execution merge rule.
  */
 const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
   invocation_attempts: ['invocationId', 'attemptNumber'],
   scheduled_invocations: ['identityId', 'ownerType', 'ownerId', 'schedulingKey'],
-  task_occurrences: ['planId', 'occurrenceKey'],
   goal_records: ['identityId', 'sourceType', 'sourceId'],
   notifications: ['identityId', 'idempotencyKey'],
   notification_interactions: ['identityId', 'idempotencyKey'],
