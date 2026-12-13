@@ -1,3 +1,4 @@
+import { createExternalAgentScopePolicy } from '@memoflow/agent-gateway';
 import { describe, expect, it, vi } from 'vitest';
 import { memoryAdapter, type MemoryDB } from 'better-auth/adapters/memory';
 import { createCloudAuth } from './cloud-auth';
@@ -102,62 +103,69 @@ describe('production external-agent OAuth composition', () => {
     });
   });
 
-  it('publishes all thirteen shared scopes when the OAuth write switch is on', async () => {
-    const memory: MemoryDB = Object.fromEntries(
-      [
-        'cloudAuthUser',
-        'cloudAuthSession',
-        'cloudAuthProviderAccount',
-        'cloudAuthVerification',
-        'cloudAuthDeviceCode',
-        'jwks',
-        'oauthClient',
-        'oauthResource',
-        'oauthClientResource',
-        'oauthAccessToken',
-        'oauthRefreshToken',
-        'oauthConsent',
-        'oauthClientAssertion',
-      ].map((name) => [name, []]),
-    );
-    const auth = createCloudAuth(
-      {
-        database: {} as never,
-        baseUrl: issuer,
-        secret: 'oauth-fixture-only-secret-at-least-thirty-two-characters',
-        deviceVerificationUrl: 'https://app.memo.test/auth/device',
-        trustedOrigins: ['https://app.memo.test'],
-        userProvisioner: { provision: vi.fn() },
-        emailDelivery: { send: vi.fn() },
-        externalAgents: {
-          resource,
-          webOrigin: 'https://app.memo.test',
-          allowedClientIds: ['https://chatgpt.com/oauth/codex/client.json'],
-          accountIsActive: async () => true,
-          writeEnabled: true,
+  it.each([false, true])(
+    'advertises only enabled writes with routineWriteEnabled=%s',
+    async (routineWriteEnabled) => {
+      const memory: MemoryDB = Object.fromEntries(
+        [
+          'cloudAuthUser',
+          'cloudAuthSession',
+          'cloudAuthProviderAccount',
+          'cloudAuthVerification',
+          'cloudAuthDeviceCode',
+          'jwks',
+          'oauthClient',
+          'oauthResource',
+          'oauthClientResource',
+          'oauthAccessToken',
+          'oauthRefreshToken',
+          'oauthConsent',
+          'oauthClientAssertion',
+        ].map((name) => [name, []]),
+      );
+      const auth = createCloudAuth(
+        {
+          database: {} as never,
+          baseUrl: issuer,
+          secret: 'oauth-fixture-only-secret-at-least-thirty-two-characters',
+          deviceVerificationUrl: 'https://app.memo.test/auth/device',
+          trustedOrigins: ['https://app.memo.test'],
+          userProvisioner: { provision: vi.fn() },
+          emailDelivery: { send: vi.fn() },
+          externalAgents: {
+            resource,
+            webOrigin: 'https://app.memo.test',
+            allowedClientIds: ['https://chatgpt.com/oauth/codex/client.json'],
+            accountIsActive: async () => true,
+            scopePolicy: createExternalAgentScopePolicy({
+              writeEnabled: true,
+              oauthWriteEnabled: true,
+              routineWriteEnabled,
+            }),
+          },
         },
-      },
-      { database: memoryAdapter(memory) },
-    );
-    const protectedResource = await auth.handler(
-      new Request('https://api.memo.test/.well-known/oauth-protected-resource/mcp'),
-    );
-    expect(await protectedResource.json()).toMatchObject({
-      scopes_supported: [
-        'goals:read',
-        'tasks:read',
-        'routines:read',
-        'notifications:read',
-        'schedules:read',
-        'labels:read',
-        'relations:read',
-        'ai:read',
-        'goals:write',
-        'tasks:write',
-        'routines:write',
-        'notifications:write',
-        'schedules:write',
-      ],
-    });
-  });
+        { database: memoryAdapter(memory) },
+      );
+      const protectedResource = await auth.handler(
+        new Request('https://api.memo.test/.well-known/oauth-protected-resource/mcp'),
+      );
+      expect(await protectedResource.json()).toMatchObject({
+        scopes_supported: [
+          'goals:read',
+          'tasks:read',
+          'routines:read',
+          'notifications:read',
+          'schedules:read',
+          'labels:read',
+          'relations:read',
+          'ai:read',
+          'goals:write',
+          'tasks:write',
+          ...(routineWriteEnabled ? ['routines:write'] : []),
+          'notifications:write',
+          'schedules:write',
+        ],
+      });
+    },
+  );
 });

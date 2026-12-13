@@ -1,3 +1,4 @@
+import { createExternalAgentScopePolicy } from '@memoflow/agent-gateway';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -38,7 +39,10 @@ function runtime(baseUrl = issuer, resourceUri = resource, writeEnabled = false)
       webOrigin: origin,
       allowedClientIds: [clientId],
       accountIsActive: createAccountPrismaActiveQuery(prisma),
-      writeEnabled,
+      scopePolicy: createExternalAgentScopePolicy({
+        writeEnabled: true,
+        oauthWriteEnabled: writeEnabled,
+      }),
     },
   });
 }

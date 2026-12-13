@@ -1,4 +1,7 @@
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 import { afterAll, beforeEach, expect, it } from 'vitest';
 import { prisma } from '@memoflow/database';
 import { IdentityId } from '@memoflow/utils/domain';
@@ -357,6 +360,7 @@ async function gatewayFixture() {
   await seedAccount({ id: a });
   await seedAccount({ id: b });
   const pats = createScopedPatService({
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true }),
     database: prisma,
     audience,
     accountIsActive: createAccountPrismaActiveQuery(prisma),

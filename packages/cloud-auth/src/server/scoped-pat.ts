@@ -1,5 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
+  createExternalAgentScopePolicy,
+  type ExternalAgentScopePolicy,
+  ScopedPatScopesSchema,
   CreateScopedPatSchema,
   DEFAULT_EXTERNAL_AGENT_RATE_LIMITS,
   ScopedPatCreateReceiptSchema,
@@ -20,6 +23,7 @@ export interface VerifiedPatPrincipal {
 }
 
 interface Options {
+  readonly scopePolicy?: ExternalAgentScopePolicy;
   readonly database: PrismaClient;
   readonly audience: string;
   readonly accountIsActive: (identityId: string, context?: RequestContext) => Promise<boolean>;
@@ -58,6 +62,7 @@ const publicFields = {
 /** Cloud Auth's private PAT pilot; every authentication checks durable authority. */
 export function createScopedPatService(options: Options) {
   const db = options.database;
+  const policy = options.scopePolicy ?? createExternalAgentScopePolicy();
   async function read<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return db.$transaction(
       async (tx) => {
@@ -104,6 +109,8 @@ export function createScopedPatService(options: Options) {
   return {
     async create(identityId: string, input: CreateScopedPatInput, context?: RequestContext) {
       const parsed = CreateScopedPatSchema.parse(input);
+      if (!parsed.scopes.every((scope) => policy.patScopes.includes(scope)))
+        throw new ExternalMutationError('FORBIDDEN');
       const days = parsed.expiresInDays;
       const secret = `mfp_${randomBytes(32).toString('base64url')}`;
       const data = {
@@ -145,6 +152,7 @@ export function createScopedPatService(options: Options) {
           return {
             result: {
               ...pat,
+              scopes: ScopedPatScopesSchema.parse(pat.scopes),
               createdAt: pat.createdAt.toISOString(),
               expiresAt: pat.expiresAt.toISOString(),
               revokedAt: pat.revokedAt?.toISOString() ?? null,
@@ -202,37 +210,17 @@ export function createScopedPatService(options: Options) {
         pat.revokedAt !== null
       )
         return null;
-      if (
-        pat.scopes.length < 1 ||
-        pat.scopes.length > 13 ||
-        new Set(pat.scopes).size !== pat.scopes.length ||
-        pat.scopes.some(
-          (scope) =>
-            ![
-              'goals:read',
-              'tasks:read',
-              'goals:write',
-              'tasks:write',
-              'routines:write',
-              'ai:read',
-              'routines:read',
-              'notifications:read',
-              'schedules:read',
-              'notifications:write',
-              'schedules:write',
-              'labels:read',
-              'relations:read',
-            ].includes(scope),
-        ) ||
-        !(await isActive(pat.userId, context))
-      )
-        return null;
+      const grant = ScopedPatScopesSchema.safeParse(pat.scopes);
+      if (!grant.success) return null;
+      // As with OAuth, disabling writes preserves independently granted reads.
+      const scopes = grant.data.filter((scope) => policy.patScopes.includes(scope));
+      if (!scopes.length || !(await isActive(pat.userId, context))) return null;
       await touchLastUsed(pat.id, pat.lastUsedAt);
       return {
         identityId: pat.userId,
         credentialId: pat.id,
         credentialType: 'pat',
-        scopes: pat.scopes,
+        scopes,
       };
     },
     /** PostgreSQL CAS keeps the fixed-window per-credential quota effective across API instances. */
@@ -274,10 +262,11 @@ export async function isScopedPatAuthorityCurrent(
   const pat = await tx.externalAgentPat.findUnique({ where: { id: principal.credentialId } });
   if (
     !pat ||
-    !CreateScopedPatSchema.shape.scopes.safeParse(pat.scopes).success ||
+    !ScopedPatScopesSchema.safeParse(pat.scopes).success ||
     pat.userId !== principal.identityId ||
     pat.revokedAt !== null ||
     pat.expiresAt.getTime() <= Date.now() ||
+    !principal.scopes.includes(requiredScope) ||
     !pat.scopes.includes(requiredScope) ||
     principal.scopes.some((scope) => !pat.scopes.includes(scope))
   )

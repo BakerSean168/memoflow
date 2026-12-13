@@ -12,11 +12,11 @@
  */
 import { hostname, userInfo } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { EXTERNAL_AGENT_OAUTH_SCOPES } from '@memoflow/cloud-auth/server';
+import { EXTERNAL_AGENT_OAUTH_SCOPES } from '@memoflow/agent-gateway';
 import type { PrismaClient } from '@memoflow/database';
 import { isUniqueConstraintError } from '@memoflow/utils/errors';
 
-/** Scopes an operator may pre-provision; write scopes are gated by EAG_OAUTH_WRITE_ENABLED at runtime. */
+/** Scopes an operator may pre-provision; deployment policy gates actual grants at runtime. */
 export const CLIENT_ADMIN_SCOPES = EXTERNAL_AGENT_OAUTH_SCOPES;
 /** Seeding stays least-privilege unless the operator passes --scopes explicitly. */
 const DEFAULT_CLIENT_ADMIN_SCOPES = ['goals:read', 'tasks:read', 'offline_access'];

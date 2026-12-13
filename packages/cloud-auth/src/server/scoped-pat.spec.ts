@@ -1,7 +1,25 @@
+import { createExternalAgentScopePolicy } from '@memoflow/agent-gateway';
 import { describe, expect, it, vi } from 'vitest';
 import { PAT_LAST_USED_WRITE_INTERVAL_MS, createScopedPatService } from './scoped-pat';
 
 describe('External scoped PAT boundary', () => {
+  it.each([
+    { flags: {}, scope: 'tasks:write' },
+    { flags: { writeEnabled: true }, scope: 'routines:write' },
+  ] as const)('refuses disabled $scope before any storage action', async ({ flags, scope }) => {
+    const transaction = vi.fn();
+    const service = createScopedPatService({
+      scopePolicy: createExternalAgentScopePolicy(flags),
+      database: { $transaction: transaction } as never,
+      audience: 'https://api.memo.test/mcp',
+      accountIsActive: async () => true,
+    });
+    await expect(
+      service.create('identity-a', { name: 'policy fixture', scopes: ['goals:read', scope] }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it('lists only live PATs without a page cap so old valid tokens stay revocable (audit 11)', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const service = createScopedPatService({
@@ -87,7 +105,7 @@ describe('External scoped PAT boundary', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
-  it('authenticates a PAT containing notification and schedule read scopes (#995)', async () => {
+  it('preserves independently granted reads when writes are disabled', async () => {
     const findUnique = vi.fn().mockResolvedValue({
       id: 'pat-domain',
       userId: 'identity-a',
@@ -95,7 +113,7 @@ describe('External scoped PAT boundary', () => {
       accountIsActive: async () => true,
       expiresAt: new Date(Date.now() + 60000),
       revokedAt: null,
-      scopes: ['notifications:read', 'schedules:read'],
+      scopes: ['notifications:read', 'schedules:read', 'schedules:write'],
     });
     const service = createScopedPatService({
       database: {
