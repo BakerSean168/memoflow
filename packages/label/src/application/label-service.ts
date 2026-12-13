@@ -1,3 +1,4 @@
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
   LabelColorSchema,
   type CreateLabelCommand,
@@ -15,16 +16,33 @@ export interface LabelServiceOptions {
   readonly idFactory?: () => string;
 }
 
+/**
+ * A name gets the same initial identity on independent hosts. Renaming keeps
+ * the original id and its links, so recreating the vacated name must advance
+ * to the first free slot instead of reusing the renamed row.
+ */
+export async function labelCreationId(
+  identityId: string,
+  normalizedName: string,
+  lookup: (id: string) => Promise<{ normalizedName: string } | null>,
+): Promise<string> {
+  for (let slot = 0; ; slot++) {
+    const id = derivePrefixedId('Label', [identityId, normalizedName, String(slot)]);
+    const occupant = await lookup(id);
+    if (!occupant || occupant.normalizedName === normalizedName) return id;
+  }
+}
+
 export class LabelService {
   private readonly clock: Pick<Clock, 'now'>;
-  private readonly idFactory: () => string;
+  private readonly idFactory: LabelServiceOptions['idFactory'];
 
   constructor(
     private readonly repository: LabelRepository,
     options: LabelServiceOptions,
   ) {
     this.clock = options.clock;
-    this.idFactory = options.idFactory ?? (() => globalThis.crypto.randomUUID());
+    this.idFactory = options.idFactory;
   }
 
   async create(command: CreateLabelCommand): Promise<LabelDto> {
@@ -32,7 +50,11 @@ export class LabelService {
     const color = command.color == null ? null : LabelColorSchema.parse(command.color);
     const now = this.clock.now();
     return this.repository.create({
-      id: this.idFactory(),
+      id:
+        this.idFactory?.() ??
+        (await labelCreationId(command.identityId, name.normalizedName, (id) =>
+          this.repository.findById(command.identityId, id),
+        )),
       identityId: command.identityId,
       name: name.name,
       normalizedName: name.normalizedName,

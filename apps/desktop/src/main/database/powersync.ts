@@ -45,10 +45,10 @@ import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
   collectCrudUploadBatch,
-  countPendingSyncableCrud,
   countPendingSyncChanges,
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
 } from './powersync-crud';
+import { recoverLabelCanonicalId } from './powersync-label-recovery';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
 import { resolvePreferenceRevisionConflict } from './powersync-preference-revision-conflict';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
@@ -397,6 +397,7 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
 
         if (response.status === 409) {
           const conflict: unknown = await response.json().catch(() => null);
+          if (await recoverLabelCanonicalId(database, ops, conflict)) continue;
           if (await recoverPreferenceCanonicalId(database, ops, conflict)) {
             // Migration retains every queued operation. Reacquire the SDK
             // transaction and upload its canonical IDs; never complete a 409.
@@ -891,7 +892,7 @@ async function projectSyncHealth(
   db: PowerSyncDatabase,
   status: PowerSyncStatusLike = db.currentStatus,
 ): Promise<SafeSyncHealth> {
-  const pendingCount = await countPendingSyncableCrud(db);
+  const pendingCount = await countPendingSyncChanges(db);
   return describePowerSyncStatus(status, uploadHealthProjection(pendingCount));
 }
 

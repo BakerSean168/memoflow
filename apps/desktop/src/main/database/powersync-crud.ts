@@ -47,12 +47,13 @@ const PENDING_SYNC_DEBT_TABLES = [
   'ps_crud',
   'account_profile_sync_outbox',
   'account_profile_avatar_sync',
+  'desktop_sync_row_conflicts',
 ] as const;
 
 /**
  * Every local change that must reach the cloud before a Profile may be removed
  * or signed out: syncable CRUD rows, the coalesced profile-sync outbox and a
- * pending avatar.
+ * pending avatar, plus the original transactions rejected by the server.
  *
  * One implementation for the live database and for a closed Profile's SQLite
  * file, so both guards count the same debt. A table that does not exist holds
@@ -79,6 +80,14 @@ export async function countPendingSyncChanges(read: CrudQueueCountReader): Promi
   if (tables.has('account_profile_avatar_sync')) {
     const row = await read.get<{ count: number }>(
       'SELECT COUNT(*) as count FROM account_profile_avatar_sync WHERE pending = 1',
+    );
+    total += normalizeCount(row?.count);
+  }
+  if (tables.has('desktop_sync_row_conflicts')) {
+    // Unlike a stale revision resolved in favor of a downloaded winner, a
+    // rejected transaction survives only here. Queue completion is not sync.
+    const row = await read.get<{ count: number }>(
+      "SELECT COUNT(*) as count FROM desktop_sync_row_conflicts WHERE reason = 'permanent_rejection'",
     );
     total += normalizeCount(row?.count);
   }

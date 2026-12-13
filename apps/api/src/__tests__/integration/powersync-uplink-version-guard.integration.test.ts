@@ -1,3 +1,4 @@
+import { LabelService, PrismaLabelRepository } from '@memoflow/label';
 import { createSchedulerPrismaRepositories, deriveInvocationAttemptId } from '@memoflow/scheduler';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -1373,4 +1374,74 @@ it('keeps an executed cloud occurrence and its attempt while accepting a reissue
     fencingToken: 1,
     attempts: [{ outcome: 'succeeded', claimToken: 'desktop' }],
   });
+});
+
+it('rolls back both label links and the inbox receipt until the offline owner adopts the winning id', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const labels = new LabelService(new PrismaLabelRepository(prisma), {
+    clock: { now: () => Date.now() },
+  });
+  const existing = await labels.create({ identityId, name: 'Office', color: '#aabbcc' });
+  await labels.update({ identityId, labelId: existing.id, name: 'Work' });
+  await prisma.goal.create({ data: { id: 'g', identityId, name: 'Goal', status: 'InProgress' } });
+  await prisma.taskPlan.create({
+    data: { id: 't', identityId, name: 'Task', status: 'Active', schedule: {} },
+  });
+  const pending = (labelId: string) => [
+    {
+      op: 'PUT',
+      type: 'schedules',
+      id: 'calendar',
+      data: { title: 'Sibling', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+    {
+      op: 'PUT',
+      type: 'labels',
+      id: labelId,
+      data: { identity_id: identityId, name: 'WORK', normalized_name: 'work' },
+    },
+    {
+      op: 'PUT',
+      type: 'goal_labels',
+      id: identityId + ':g:' + labelId,
+      data: { identity_id: identityId, goal_id: 'g', label_id: labelId },
+    },
+    {
+      op: 'PUT',
+      type: 'task_labels',
+      id: identityId + ':t:' + labelId,
+      data: { identity_id: identityId, task_plan_id: 't', label_id: labelId },
+    },
+  ];
+  const transactionId = randomBytes(32).toString('hex');
+  const conflict = await upload(app, pending('offline'), transactionId).expect(409);
+  expect(conflict.body.error.context).toMatchObject({
+    code: 'label_identity_conflict',
+    identityId,
+    rowId: 'offline',
+    canonicalId: existing.id,
+    normalizedName: 'work',
+  });
+  expect(await prisma.schedule.count({ where: { identityId } })).toBe(0);
+  expect(await prisma.inboxReceipt.count({ where: { consumer: 'powersync-crud' } })).toBe(0);
+  const retryId = randomBytes(32).toString('hex');
+  await upload(app, pending(existing.id), retryId).expect(200);
+  await upload(app, pending(existing.id), retryId).expect(200);
+  expect(
+    await prisma.label.findMany({
+      where: { identityId },
+      include: { goalLinks: true, taskLinks: true },
+    }),
+  ).toMatchObject([
+    {
+      id: existing.id,
+      name: 'Work',
+      color: '#aabbcc',
+      goalLinks: [{ goalId: 'g' }],
+      taskLinks: [{ taskPlanId: 't' }],
+    },
+  ]);
+  expect(await prisma.schedule.count({ where: { identityId } })).toBe(1);
+  expect(await prisma.inboxReceipt.count({ where: { consumer: 'powersync-crud' } })).toBe(1);
 });

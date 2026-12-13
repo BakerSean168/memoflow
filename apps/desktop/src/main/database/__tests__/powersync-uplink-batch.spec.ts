@@ -1,3 +1,5 @@
+import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { recoverLabelCanonicalId } from '../powersync-label-recovery';
 import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,13 +8,17 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { Schema, Table, column } from '@powersync/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopPowerSyncConnector } from '../powersync';
-import { collectCrudUploadBatch, UPLOAD_BATCH_MAX_OPS } from '../powersync-crud';
+import {
+  collectCrudUploadBatch,
+  countPendingSyncChanges,
+  UPLOAD_BATCH_MAX_OPS,
+} from '../powersync-crud';
 
 const sdk = vi.hoisted(() => ({ logs: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../utils/api-config', () => ({ getApiBaseUrl: () => 'http://test.invalid' }));
 vi.mock('@memoflow/utils/logger', () => ({ createLogger: () => sdk.logs }));
 
-const schema = new Schema({
+const fixture = new Schema({
   goals: new Table({
     identity_id: column.text,
     name: column.text,
@@ -23,6 +29,13 @@ const schema = new Schema({
   task_plans: new Table({ identity_id: column.text, title: column.text }),
   routine_definitions: new Table({ identity_id: column.text, name: column.text }),
 });
+
+const schema = new Schema([
+  ...fixture.tables,
+  ...PowerSyncAppSchema.tables.filter(({ name }) =>
+    ['labels', 'goal_labels', 'task_labels'].includes(name),
+  ),
+]);
 
 type UploadBody = { transactions: { transactionId: string; ops: Record<string, unknown>[] }[] };
 type UploadRequest = { ops: Record<string, unknown>[]; transactionCount: number };
@@ -94,6 +107,113 @@ describe('batched PowerSync CRUD uplink', () => {
     (await db.get<{ rows: number; transactions: number }>(
       'SELECT COUNT(*) AS rows, COUNT(DISTINCT tx_id) AS transactions FROM ps_crud',
     ))!;
+
+  it('atomically rebinds a winning label, later edits and both link keys before retrying the original transactions', async () => {
+    const identityId = 'owner';
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        "INSERT INTO labels(id,identity_id,name,normalized_name) VALUES ('local','owner','Work','work')",
+      );
+      await tx.execute(
+        "INSERT INTO goal_labels(id,identity_id,goal_id,label_id) VALUES ('owner:g:local','owner','g','local')",
+      );
+      await tx.execute(
+        "INSERT INTO task_plans(id,identity_id,title) VALUES ('plan','owner','sibling')",
+      );
+    });
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        "INSERT INTO task_labels(id,identity_id,task_plan_id,label_id) VALUES ('owner:t:local','owner','t','local')",
+      );
+      await tx.execute(
+        "INSERT INTO task_labels(id,identity_id,task_plan_id,label_id) VALUES ('owner:old:local','owner','old','local')",
+      );
+    });
+    await db.execute("DELETE FROM task_labels WHERE task_plan_id='old'");
+    await db.execute("UPDATE labels SET color='#aabbcc' WHERE id='local'");
+    const before = await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id');
+    const conflict = {
+      ok: false,
+      code: 409,
+      error: {
+        code: 'CONFLICT',
+        context: {
+          code: 'label_identity_conflict',
+          identityId,
+          rowId: 'local',
+          canonicalId: 'web',
+          normalizedName: 'work',
+        },
+      },
+    };
+    const head = (await collectCrudUploadBatch(db, 3))!;
+    expect(head.transactions).toHaveLength(1);
+    expect(
+      await recoverLabelCanonicalId(db, head.ops, {
+        ...conflict,
+        error: { ...conflict.error, context: { ...conflict.error.context, identityId: 'other' } },
+      }),
+    ).toBe(false);
+    expect(await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id')).toEqual(before);
+    const requests: UploadBody[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(bodyOf(init));
+        if (requests.length === 1) {
+          // The canonical label also arrived on the download stream.
+          await db.execute("INSERT INTO ps_data__labels(id,data) VALUES ('web',?)", [
+            JSON.stringify({
+              identity_id: 'owner',
+              name: 'WORK',
+              normalized_name: 'work',
+              color: '#cccccc',
+            }),
+          ]);
+          // A new association entered the queue after the request left.
+          await db.execute(
+            "INSERT INTO goal_labels(id,identity_id,goal_id,label_id) VALUES ('owner:late:local','owner','late','local')",
+          );
+          return Response.json(conflict, { status: 409 });
+        }
+        if (requests.length === 2) return Response.json({ ok: false }, { status: 503 });
+        return acceptedUpload(init);
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 503/);
+    expect(
+      (await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id')).slice(0, before.length),
+    ).toEqual(before);
+    expect(requests[1]!.transactions.map((tx) => tx.ops.length)).toEqual([3, 2, 1, 1, 1]);
+    expect(requests[1]!.transactions[0]!.transactionId).not.toBe(
+      head.transactions[0]!.transactionId,
+    );
+    expect(requests[1]!.transactions.flatMap((tx) => tx.ops)).toMatchObject([
+      { id: 'web', type: 'labels', op: 'PUT' },
+      { id: 'owner:g:web', type: 'goal_labels', data: { label_id: 'web' } },
+      { id: 'plan', type: 'task_plans', data: { title: 'sibling' } },
+      { id: 'owner:t:web', type: 'task_labels', data: { label_id: 'web' } },
+      { id: 'owner:old:web', type: 'task_labels', data: { label_id: 'web' } },
+      { id: 'owner:old:web', op: 'DELETE', old: { task_plan_id: 'old', label_id: 'web' } },
+      { id: 'web', op: 'PATCH', data: { color: '#aabbcc' } },
+      { id: 'owner:late:web', data: { label_id: 'web' } },
+    ]);
+    await db.close();
+    await open();
+    expect(await db.getAll('SELECT id,name,color FROM labels')).toEqual([
+      { id: 'web', name: 'WORK', color: '#aabbcc' },
+    ]);
+    expect(await db.getAll('SELECT id,label_id FROM goal_labels ORDER BY id')).toEqual([
+      { id: 'owner:g:web', label_id: 'web' },
+      { id: 'owner:late:web', label_id: 'web' },
+    ]);
+    expect(await db.getAll('SELECT id,label_id FROM task_labels')).toEqual([
+      { id: 'owner:t:web', label_id: 'web' },
+    ]);
+    await connector().uploadData(db);
+    expect(requests[2]).toEqual(requests[1]);
+    expect(await countPendingSyncChanges(db)).toBe(0);
+  });
 
   it('uploads several whole local transactions in one request and clears them all', async () => {
     await db.writeTransaction(async (tx) => {
@@ -323,6 +443,7 @@ describe('batched PowerSync CRUD uplink', () => {
       payload: string;
     }>('SELECT table_name, row_id, reason, payload FROM desktop_sync_row_conflicts');
     expect(journal).toHaveLength(1);
+    expect(await countPendingSyncChanges(db)).toBe(1);
     expect(journal[0]).toMatchObject({
       table_name: '*',
       row_id: expect.stringMatching(/^tx:\d+$/),

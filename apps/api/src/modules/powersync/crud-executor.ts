@@ -25,6 +25,10 @@ import {
 } from './user-preference-crud-executor.js';
 import { executeRelationCrudOperation } from './relation-crud-executor.js';
 import { executeRoutineCompoundCrudOperation } from './routine-compound-crud-executor.js';
+import {
+  executeLabelCrudOperation,
+  PowerSyncLabelIdentityConflictError,
+} from './label-crud-executor.js';
 import { executeLabelLinkCrudOperation, isLabelLinkCrudTable } from './label-link-crud-executor.js';
 import {
   executeSchedulingReconcileCrudOperation,
@@ -67,7 +71,6 @@ function comparableCrudValue(value: unknown): unknown {
  */
 const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
   goal_records: ['identityId', 'sourceType', 'sourceId'],
-  labels: ['identityId', 'normalizedName'],
   notification_delivery_decisions: ['identityId', 'notificationId', 'channel'],
   notification_dispatch_outbox: ['identityId', 'idempotencyKey'],
   notification_interactions: ['identityId', 'idempotencyKey'],
@@ -189,6 +192,7 @@ function isPermanentBatchFailure(error: unknown): boolean {
   // must reach the client as 409; they are never reported as permanent data.
   if (error instanceof PowerSyncRowVersionConflictError) return false;
   if (error instanceof PowerSyncPreferenceConflictError) return false;
+  if (error instanceof PowerSyncLabelIdentityConflictError) return false;
   // A row the API can never apply (unmapped table, incomplete business key)
   // fails on every retry: quarantine it instead of wedging the whole queue.
   if (error instanceof PowerSyncPermanentUploadError) return true;
@@ -471,6 +475,10 @@ export async function executeCrudBatch(
     }
     if (tableName === 'routine_occurrences') {
       await executeRoutineCompoundCrudOperation(tx as never, identityId, op);
+      return;
+    }
+    if (tableName === 'labels') {
+      await executeLabelCrudOperation(tx as never, identityId, op);
       return;
     }
     if (isLabelLinkCrudTable(tableName)) {

@@ -154,25 +154,56 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
       },
     ]);
 
-    expect(tx.label.upsert).toHaveBeenCalledTimes(2);
-    expect(tx.label.upsert).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        where: { id: 'label-1' },
-        create: expect.objectContaining({
-          id: 'label-1',
-          identityId: IDENTITY_ID,
-          name: 'Work',
-          normalizedName: 'work',
-        }),
+    expect(tx.label.createMany).toHaveBeenCalledTimes(2);
+    expect(tx.label.createMany).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        id: 'label-1',
+        identityId: IDENTITY_ID,
+        name: 'Work',
+        normalizedName: 'work',
       }),
-    );
-    // The second label has a natural key that no stored row owns yet.
-    expect(tx.label.upsert).toHaveBeenNthCalledWith(
-      2,
+      skipDuplicates: true,
+    });
+    expect(tx.label.createMany).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        id: 'label-2',
+        identityId: IDENTITY_ID,
+        name: 'Home',
+        normalizedName: 'home',
+      }),
+      skipDuplicates: true,
+    });
+    expect(tx.label.upsert).not.toHaveBeenCalled();
+  });
+
+  it('returns the owning label id as a recoverable conflict before any link is acknowledged', async () => {
+    const tx = createTx();
+    tx.label.createMany.mockResolvedValueOnce({ count: 0 });
+    tx.label.findFirst.mockResolvedValueOnce({ id: 'canonical' });
+    const batch: CrudOperation[] = [
+      { type: 'labels', op: 'PUT', id: 'desktop', data: { name: 'Work', normalized_name: 'work' } },
+      { type: 'goal_labels', op: 'PUT', id: 'link', data: { label_id: 'desktop', goal_id: 'g' } },
+    ];
+    await expect(upload(tx, batch)).rejects.toMatchObject({
+      code: 'label_identity_conflict',
+      rowId: 'desktop',
+      canonicalId: 'canonical',
+      normalizedName: 'work',
+    });
+    expect(tx.label.findFirst).toHaveBeenCalledWith({
+      where: { identityId: IDENTITY_ID, normalizedName: 'work' },
+      select: { id: true },
+    });
+    expect(tx.goalLabel.upsert).not.toHaveBeenCalled();
+    tx.label.createMany.mockResolvedValueOnce({ count: 0 });
+    tx.label.findFirst.mockResolvedValueOnce({ id: 'canonical' });
+    await upload(tx, [
+      { ...batch[0]!, id: 'canonical' },
+      { ...batch[1]!, data: { label_id: 'canonical', goal_id: 'g' } },
+    ]);
+    expect(tx.goalLabel.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'label-2' },
-        create: expect.objectContaining({ id: 'label-2', identityId: IDENTITY_ID }),
+        create: { identityId: IDENTITY_ID, goalId: 'g', labelId: 'canonical' },
       }),
     );
   });

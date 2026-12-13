@@ -10,7 +10,11 @@ export { LabelColorSchema } from '@memoflow/label-contracts';
 export { normalizeLabelName, validateLabelName, normalizeLabelColor } from './domain/label';
 export type { LabelRecord, NewLabelRecord } from './domain/label';
 export type { LabelListOptions, LabelRepository } from './domain/label-repository';
-export { LabelService, type LabelServiceOptions } from './application/label-service';
+export {
+  LabelService,
+  labelCreationId,
+  type LabelServiceOptions,
+} from './application/label-service';
 export {
   LabelPortableCapability,
   createLabelPortableCapability,
