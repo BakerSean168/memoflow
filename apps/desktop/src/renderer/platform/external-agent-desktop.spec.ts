@@ -50,7 +50,10 @@ function startCloudStub() {
       requests.push({ url, init });
       const method = init.method ?? 'GET';
       if (url.endsWith('/agent-connections/capabilities'))
-        return new Response(JSON.stringify({ oauth: false }), { status: 200 });
+        return new Response(
+          JSON.stringify({ oauth: false, patWriteScopes: [], oauthWriteScopes: [] }),
+          { status: 200 },
+        );
       if (url.endsWith('/agent-connections/pats') && method === 'GET')
         return new Response(JSON.stringify({ data: pats }), { status: 200 });
       if (url.endsWith('/agent-connections/pats') && method === 'POST') {
@@ -123,7 +126,10 @@ describe('desktop external agent connections (#1030)', () => {
     const cloud = startCloudStub();
     const client = registerDesktopRuntime();
 
-    expect(await client.capabilities()).toEqual({ ok: true, data: { oauth: false } });
+    expect(await client.capabilities()).toEqual({
+      ok: true,
+      data: { oauth: false, patWriteScopes: [], oauthWriteScopes: [] },
+    });
     expect(await client.listPats()).toEqual({ ok: true, data: [existing] });
 
     const created = await client.createPat({
