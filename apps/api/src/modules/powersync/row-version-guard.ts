@@ -86,6 +86,10 @@ export const ROW_VERSION_GUARDED_TABLES: ReadonlySet<string> = new Set(
   POWERSYNC_VERSION_GUARDED_TABLES,
 );
 
+function isVersionGuardedTable(tableName: string): tableName is PowerSyncVersionGuardedTable {
+  return ROW_VERSION_GUARDED_TABLES.has(tableName);
+}
+
 export type RowVersionConflictReason = 'stale_version' | 'row_missing';
 
 export class PowerSyncRowVersionConflictError extends Error {
@@ -120,8 +124,11 @@ interface VersionedRowDelegate {
   findFirst(args: { where: Record<string, unknown> }): Promise<Record<string, unknown> | null>;
 }
 
-function getVersionedDelegate(tx: CrudDelegateContainer, tableName: string): VersionedRowDelegate {
-  const modelName = ROW_VERSION_GUARD_POLICIES[tableName]?.delegate;
+function getVersionedDelegate(
+  tx: CrudDelegateContainer,
+  tableName: PowerSyncVersionGuardedTable,
+): VersionedRowDelegate {
+  const modelName = ROW_VERSION_GUARD_POLICIES[tableName].delegate;
   const value = modelName ? tx[modelName] : undefined;
   if (
     !value ||
@@ -236,7 +243,7 @@ async function applyCreate(
   delegate: VersionedRowDelegate,
   identityId: string,
   operation: CrudOperation,
-  tableName: string,
+  tableName: PowerSyncVersionGuardedTable,
 ): Promise<void> {
   const record: Record<string, unknown> = {
     ...normalizeCrudData(tableName, operation.data),
@@ -244,7 +251,7 @@ async function applyCreate(
     identityId,
   };
   const policy = ROW_VERSION_GUARD_POLICIES[tableName];
-  if (policy?.insertOnlyPut) {
+  if (policy.insertOnlyPut) {
     if (policy.naturalKey) {
       const existing = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
       if (existing) return;
@@ -257,7 +264,7 @@ async function applyCreate(
   // Deterministic generation (e.g. an offline TaskOccurrence Pending row):
   // existence wins for both the same id and any row already owning the natural
   // key. Never rewrite an execution fact with initialization data.
-  if (policy?.generationVersion !== undefined && version === policy.generationVersion) {
+  if (policy.generationVersion !== undefined && version === policy.generationVersion) {
     if (policy.naturalKey) {
       const existing = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
       if (existing) return;
@@ -280,7 +287,7 @@ async function applyCreate(
 
   // createMany also skips on a natural-key unique violation when the server
   // generated the same logical row under a different id. Converge on that row.
-  if (policy?.naturalKey) {
+  if (policy.naturalKey) {
     const canonical = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
     if (canonical && typeof canonical.id === 'string' && canonical.id !== operation.id) {
       await applyVersionCas(
@@ -304,7 +311,7 @@ async function applyPatch(
   delegate: VersionedRowDelegate,
   identityId: string,
   operation: CrudOperation,
-  tableName: string,
+  tableName: PowerSyncVersionGuardedTable,
 ): Promise<void> {
   const patchData = normalizeCrudData(tableName, operation.data);
   if (patchData.version === undefined || patchData.version === null) {
@@ -369,10 +376,14 @@ export async function executeRowVersionGuardedCrudOperation(
       `Unsupported ${operation.op} on version-guarded table ${operation.type} through PowerSync`,
     );
   }
-  const delegate = getVersionedDelegate(tx, operation.type);
+  if (!isVersionGuardedTable(operation.type)) {
+    throw new TypeError(`Table ${operation.type} is not version-guarded`);
+  }
+  const tableName = operation.type;
+  const delegate = getVersionedDelegate(tx, tableName);
   if (operation.op === 'PUT') {
-    await applyCreate(delegate, identityId, operation, operation.type);
+    await applyCreate(delegate, identityId, operation, tableName);
     return;
   }
-  await applyPatch(delegate, identityId, operation, operation.type);
+  await applyPatch(delegate, identityId, operation, tableName);
 }
