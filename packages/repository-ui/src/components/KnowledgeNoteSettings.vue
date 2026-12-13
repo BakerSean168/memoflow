@@ -101,7 +101,6 @@ import {
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import {
   KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
-  isKnowledgeBuiltinExcludedDirectoryName,
   type KnowledgeNoteCollectionSettings,
 } from '@memoflow/repository-contracts';
 import { repositoryUiHost } from '../repository-ui-host';
@@ -129,20 +128,6 @@ function folderLabel(folder: string) {
 }
 function canRemove(folder: string) {
   return folder !== ROOT_FOLDER || included.value.length > 1;
-}
-function collectFolders(notes: Array<{ relativePath: string }>): string[] {
-  const folders = new Set<string>([ROOT_FOLDER]);
-  for (const note of notes) {
-    const segments = note.relativePath.replace(/\\/g, '/').split('/').filter(Boolean);
-    for (let depth = 1; depth < segments.length; depth += 1) {
-      const ancestors = segments.slice(0, depth);
-      if (ancestors.some(isKnowledgeBuiltinExcludedDirectoryName)) continue;
-      folders.add(ancestors.join('/'));
-    }
-  }
-  return [...folders].sort((left, right) =>
-    left === ROOT_FOLDER ? -1 : right === ROOT_FOLDER ? 1 : left.localeCompare(right),
-  );
 }
 function mergeOptions(folders: string[]) {
   availableFolders.value = [...new Set([...folders, ...included.value])].sort((left, right) =>
@@ -210,8 +195,7 @@ onMounted(() =>
     show(unwrapOrThrowError(await service.getNoteCollectionSettings()));
     loaded.value = true;
     try {
-      const scan = unwrapOrThrowError(await service.scanLocalVault());
-      mergeOptions(collectFolders(scan.notes));
+      mergeOptions(unwrapOrThrowError(await service.listLocalVaultFolders()));
     } catch {
       // Folder discovery is best effort: the current inclusions remain editable.
     }

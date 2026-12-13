@@ -40,8 +40,8 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     );
   }
 
-  withIndexWrite(repositoryId: string | null, write: () => Promise<void>) {
-    return this.localVault.commitBoundIndexWrite(repositoryId, write);
+  withIndexWrite(repositoryId: string | null, write: () => Promise<void>, sourcePath?: string) {
+    return this.localVault.commitBoundIndexWrite(repositoryId, write, sourcePath);
   }
 
   async readIndexSnapshot(identityId: string, limit: number) {

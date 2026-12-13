@@ -22,6 +22,7 @@ function createLocalVaultPort(): LocalVaultElectronPort {
     })),
     selectVault: vi.fn(),
     detachVault: vi.fn(),
+    listVaultFolders: vi.fn(async () => []),
     scanVault: vi.fn(),
     getGitChanges: vi.fn(),
     listRecentWrites: vi.fn(),

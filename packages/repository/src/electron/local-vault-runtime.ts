@@ -194,6 +194,8 @@ export interface LocalVaultElectronPort {
   getBinding(): Promise<LocalVaultBindingSnapshotDTO | null>;
   selectVault(request?: SelectLocalVaultReq): Promise<LocalVaultBindingSnapshotDTO | null>;
   detachVault(): Promise<void>;
+  /** Settings-only directory discovery. Does not read or return note contents. */
+  listVaultFolders(): Promise<string[]>;
   scanVault(options?: { requireComplete?: boolean }): Promise<ScanLocalVaultRes>;
   getGitChanges(): Promise<LocalVaultGitChanges>;
   listRecentWrites(): Promise<LocalVaultWriteReceipt[]>;
@@ -751,6 +753,13 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return { bindingId: scope.binding.id, ...observation, observedAt: this.now() };
   }
 
+  async listVaultFolders(): Promise<string[]> {
+    const scope = await this.captureScope();
+    const folders = new Set<string>([ROOT_INCLUDED_FOLDER]);
+    await this.walkNotes(scope, () => {}, { folders, pruneCache: false });
+    return [...folders].sort();
+  }
+
   async scanVault(options?: { requireComplete?: boolean }): Promise<ScanLocalVaultRes> {
     const catalog = await this.getCatalog();
     if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
@@ -784,19 +793,15 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       const catalog = await this.getCatalog();
       if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
       this.assertScope(catalog.scope);
-      const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
       const query = normalizeSearchValue(request.query?.trim() ?? '');
       const items = catalog.scan.notes
-        .filter(
-          (note) =>
-            isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
-            !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
-        )
+        .filter((note) => !request.stableOnly || note.knowledgeDocumentId !== null)
         .filter(
           (note) =>
             !query ||
-            normalizeSearchValue(note.title).includes(query) ||
-            normalizeSearchValue(note.relativePath).includes(query),
+            [note.title, note.relativePath, ...note.aliases].some((value) =>
+              normalizeSearchValue(value).includes(query),
+            ),
         )
         .map<KnowledgeNoteCollectionItem>((note) => ({
           sourceKind: 'LocalVault',
@@ -819,7 +824,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         complete: catalog.incomplete === null,
         skippedCount: catalog.skippedCount,
       };
-      this.collectionSnapshot = snapshot;
+      if (!request.preview) this.collectionSnapshot = snapshot;
     }
     const page = snapshot.items.slice(offset, offset + limit);
     const next = offset + limit;
@@ -827,7 +832,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       items: page,
       complete: snapshot.complete,
       ...(snapshot.skippedCount ? { skippedCount: snapshot.skippedCount } : {}),
-      ...(next < snapshot.items.length
+      ...(!request.preview && next < snapshot.items.length
         ? { cursor: encodeCollectionCursor(snapshot.id, next) }
         : {}),
     };
@@ -847,8 +852,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.update(scope.binding.id, request.settings);
       // The collection projection and every open scan depend on these rules.
-      this.collectionSnapshot = null;
-      this.invalidateCatalogProjection();
+      this.invalidateProjection();
       return settings;
     });
   }
@@ -858,8 +862,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return this.runMutation(async () => {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.reset(scope.binding.id);
-      this.collectionSnapshot = null;
-      this.invalidateCatalogProjection();
+      this.invalidateProjection();
       return settings;
     });
   }
@@ -916,12 +919,20 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     options: {
       requireComplete?: boolean;
       pruneCache?: boolean;
+      /** Internal write validation checks uniqueness across the whole physical Vault. */
+      validateIdentity?: boolean;
+      /** Only the settings picker may enumerate all folder names without reading notes. */
+      folders?: Set<string>;
     } = {},
   ): Promise<{ incomplete: LocalVaultRuntimeError | null; skippedCount: number }> {
     const requireComplete = options.requireComplete ?? false;
     // Built-in directories are skipped while walking, before any entry is read.
     const excludedDirectoryNames = DEFAULT_EXCLUDED_DIRECTORY_NAMES;
-    const includedFolders = [ROOT_INCLUDED_FOLDER];
+    const includedFolders =
+      options.validateIdentity || options.folders
+        ? [ROOT_INCLUDED_FOLDER]
+        : (await this.noteCollectionSettings.read(scope.binding.id)).includedFolders;
+    this.assertScope(scope);
     let entryCount = 0;
     const seenPaths = new Set<string>();
     let incomplete: LocalVaultRuntimeError | null = null;
@@ -970,11 +981,12 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
           if (isExcludedDirectoryName(entry.name, excludedDirectoryNames)) continue;
           const relativeFolder = toPortablePath(path.relative(scope.root, absolutePath));
           if (!shouldDescendIntoFolder(relativeFolder, includedFolders)) continue;
+          options.folders?.add(relativeFolder);
           await flush();
           await walk(absolutePath);
           continue;
         }
-        if (!entry.isFile() || !isKnowledgeNoteFileName(entry.name)) continue;
+        if (options.folders || !entry.isFile() || !isKnowledgeNoteFileName(entry.name)) continue;
 
         const relativePath = toPortablePath(path.relative(scope.root, absolutePath));
         if (!isRelativePathIncluded(relativePath, includedFolders)) continue;
@@ -995,8 +1007,23 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return { incomplete, skippedCount };
   }
 
+  private async isCollected(bindingId: string, relativePath: string): Promise<boolean> {
+    const settings = await this.noteCollectionSettings.read(bindingId);
+    return (
+      isRelativePathIncluded(relativePath, settings.includedFolders) &&
+      !isRelativePathExcluded(relativePath, settings.excludedDirectoryNames)
+    );
+  }
+
   async readNote(request: ReadLocalVaultNoteReq): Promise<LocalVaultNoteDTO> {
-    return structuredClone(await this.readNoteInScope(await this.captureScope(), request));
+    const scope = await this.captureScope();
+    const relativePath = normalizeReadableMarkdownPath(request.relativePath);
+    const included = await this.isCollected(scope.binding.id, relativePath);
+    this.assertScope(scope);
+    if (!included) {
+      throw new LocalVaultRuntimeError('NOT_FOUND', 'Note not in the current collection');
+    }
+    return structuredClone(await this.readNoteInScope(scope, { relativePath }));
   }
 
   async findNoteById(
@@ -1315,7 +1342,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         if (paths) paths.push(note.relativePath);
         else documentIdAtPath.set(note.knowledgeDocumentId, [note.relativePath]);
       },
-      { requireComplete: true, pruneCache: false },
+      { requireComplete: true, pruneCache: false, validateIdentity: true },
     );
     return documentIdAtPath;
   }
@@ -1683,7 +1710,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
           );
         }
       },
-      { requireComplete: true, pruneCache: false },
+      { requireComplete: true, pruneCache: false, validateIdentity: true },
     );
 
     const root = scope.root;
@@ -1809,7 +1836,11 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   /** Commit derived state in the binding owner's queue. The callback must only write
    * the external index; reading the Vault here would wait on this same queue. */
-  async commitBoundIndexWrite(bindingId: string | null, write: () => Promise<void>): Promise<void> {
+  async commitBoundIndexWrite(
+    bindingId: string | null,
+    write: () => Promise<void>,
+    sourcePath?: string,
+  ): Promise<void> {
     return this.runExclusive(async () => {
       const stored = await this.loadBinding();
       const active = stored?.binding.detachedAt === null ? stored.binding : null;
@@ -1818,6 +1849,14 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         (active && (await this.observeHealth(active)).state !== 'Available')
       ) {
         throw new LocalVaultRuntimeError('CONFLICT', 'Vault binding changed or is unavailable');
+      }
+      // Settings can be narrowed while an earlier note is being ingested.
+      // Cleanup is still allowed; content and failure rows must be in scope.
+      if (
+        sourcePath !== undefined &&
+        (!active || !(await this.isCollected(active.id, sourcePath)))
+      ) {
+        throw new LocalVaultRuntimeError('CONFLICT', 'Note left the current collection');
       }
       this.assertGeneration(this.generation);
       await write();

@@ -36,6 +36,7 @@ export const SUPPORTED_REPOSITORY_CHANNELS = [
   RepositoryChannels.LOCAL_VAULT_GET,
   RepositoryChannels.LOCAL_VAULT_SELECT,
   RepositoryChannels.LOCAL_VAULT_DETACH,
+  RepositoryChannels.LOCAL_VAULT_FOLDERS,
   RepositoryChannels.LOCAL_VAULT_SCAN,
   RepositoryChannels.LOCAL_VAULT_GIT_CHANGES,
   RepositoryChannels.LOCAL_VAULT_WRITES,
