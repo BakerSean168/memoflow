@@ -3,7 +3,7 @@
  * User Preferences owner section: presentation + regional only.
  * It owns canonical load/mutate/reset state so the Settings root never shadows this owner.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   DEFAULT_USER_PREFERENCE_PROFILE,
   type Accent,
@@ -18,6 +18,7 @@ import { settingUiHost } from '../setting-ui-host';
 const { SettingsStatusBlock } = settingUiHost.components;
 
 import { useUserPreferences } from '../composables/useUserPreferences';
+import { isPreferenceTablesChanged } from '../composables/preference-change-event';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import { applyAccent, applyThemeMode } from '../composables';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
@@ -146,13 +147,10 @@ async function handleAppearanceUpdate(value: {
 
   if (await patchPresentation(patch)) return;
 
-  // Failure rollback: only roll back changed state
-  appearance.value = previous;
-  presentationStore.setTheme(previous.theme);
-  presentationStore.setLightAccent(previous.lightAccent);
-  presentationStore.setDarkAccent(previous.darkAccent);
-  applyThemeMode(previous.theme);
-  applyAccent(presentationStore.resolveActiveAccent());
+  // Failure: the mutation lane already reloaded canonical state; hydrate
+  // from it instead of restoring a stale snapshot, which would clobber any
+  // newer edit that landed meanwhile.
+  hydrateCanonicalPreferences();
 }
 
 async function handleLocaleUpdate(
@@ -187,10 +185,18 @@ watch([presentation, regional], hydrateCanonicalPreferences);
 // The settings shell restores the active section through the same action.
 useSettingsSectionReset('appearance', handleReset);
 
+const onTablesChanged = (event: Event) => {
+  if (!isPreferenceTablesChanged(event)) return;
+  void loadPreferences().then(hydrateCanonicalPreferences);
+};
+
 onMounted(async () => {
+  window.addEventListener('db:tables-changed', onTablesChanged);
   await loadPreferences();
   hydrateCanonicalPreferences();
 });
+
+onUnmounted(() => window.removeEventListener('db:tables-changed', onTablesChanged));
 </script>
 
 <template>

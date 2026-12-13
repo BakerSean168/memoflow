@@ -78,6 +78,8 @@ const TABLE_TO_MODULE: Record<string, string> = {
   notifications: 'notification',
   notification_interactions: 'notification',
   notification_preferences: 'notification',
+  // Setting
+  user_preference_records: 'setting',
 };
 
 /**

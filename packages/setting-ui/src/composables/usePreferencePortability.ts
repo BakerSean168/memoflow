@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type { ExportSettingsRes, ImportSettingsRes } from '@memoflow/setting-contracts';
 import { settingUiHost } from '../setting-ui-host';
+import { dispatchPreferenceTablesChanged } from './preference-change-event';
 
 export function usePreferencePortability() {
   const { t } = useI18n();
@@ -36,7 +37,9 @@ export function usePreferencePortability() {
       if (typeof content !== 'string') {
         throw new TypeError('Preference import payload is not serializable JSON');
       }
-      return unwrapOrThrowError<ImportSettingsRes>(await service.importSettings(content));
+      const receipt = unwrapOrThrowError<ImportSettingsRes>(await service.importSettings(content));
+      dispatchPreferenceTablesChanged();
+      return receipt;
     } catch (cause) {
       handleError(cause, 'setting.errors.importFailed');
       return null;

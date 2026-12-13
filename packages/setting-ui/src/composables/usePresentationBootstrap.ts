@@ -6,6 +6,7 @@ import type {
 import { createSystemTimeZoneSource } from '@memoflow/time';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
 import { settingUiHost } from '../setting-ui-host';
+import { isPreferenceTablesChanged } from './preference-change-event';
 
 /**
  * Root presentation bootstrap from the canonical UserPreferenceProfile.
@@ -75,6 +76,16 @@ export function usePresentationBootstrap() {
     })();
 
     return loadingPromise;
+  }
+
+  // Sync/import writes to user_preference_records rehydrate the canonical
+  // profile in place; without this the running app keeps stale preferences
+  // until restart.
+  const onTablesChanged = (event: Event) => {
+    if (isPreferenceTablesChanged(event)) void loadUserPreferences();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('db:tables-changed', onTablesChanged);
   }
 
   scheduleLoadUserPreferences();
