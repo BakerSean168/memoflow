@@ -7,7 +7,9 @@ import { LocalAgentRepository, LocalAgentRuntime } from '@memoflow/ai';
 import type { AssistantRuntimeEvent } from '@memoflow/ai-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import { createTimeContext } from '@memoflow/time';
-import { createDesktopLocalAgentTools } from './local-agent-tools';
+import { LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import { BindGoalKnowledgeNoteError } from '../relation/bind-goal-knowledge-note';
+import { createDesktopLocalAgentTools, createLocalWriteCall } from './local-agent-tools';
 
 const owner = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const goalId = 'IGoalId_00000000-0000-4000-8000-000000000001';
@@ -70,6 +72,34 @@ function fixture() {
   });
   return { db, store, bridge, goalReads: () => goalReads, close: () => sql.close() };
 }
+
+it.each([
+  ['NOT_FOUND', new BindGoalKnowledgeNoteError('NOT_FOUND', 'No Vault selected')],
+  ['CONFLICT', new BindGoalKnowledgeNoteError('CONFLICT', 'Binding changed')],
+  ['FORBIDDEN', new LocalVaultRuntimeError('FORBIDDEN', 'Read-only note')],
+  ['VALIDATION_ERROR', new LocalVaultRuntimeError('VALIDATION_ERROR', 'Invalid metadata')],
+  ['INTERNAL_ERROR', new Error('Unexpected owner failure')],
+] as const)(
+  'routes Knowledge binding through the note update policy and only exposes the public code %s',
+  async (code, error) => {
+    const decisions: string[] = [];
+    const call = createLocalWriteCall({
+      async executeAuthorized(operation, tool, work) {
+        decisions.push(operation, tool);
+        return work();
+      },
+      async authorize(scope) {
+        decisions.push(scope);
+      },
+      track: (work) => work(),
+    });
+    const result = await call('knowledge_note_bind', 'knowledge:write', async () => {
+      throw error;
+    });
+    expect(decisions).toEqual(['knowledge.note.update', 'knowledge_note_bind', 'knowledge:write']);
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: code }] });
+  },
+);
 
 it('serves the real Goal owner through the authenticated native MCP bridge', async () => {
   const f = fixture();

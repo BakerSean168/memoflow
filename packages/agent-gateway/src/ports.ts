@@ -154,6 +154,7 @@ export interface GatewayAuditEvent {
     | 'label_list'
     | 'label_resolve_names'
     | 'relation_neighbors'
+    | 'knowledge_note_bind'
     | 'goal_plan_validate'
     | 'goal_plan_apply'
     | 'workflow_guide_get'
