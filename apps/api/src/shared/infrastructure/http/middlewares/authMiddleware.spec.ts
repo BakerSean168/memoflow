@@ -2,7 +2,11 @@ import type { CloudSessionCapability } from '@memoflow/cloud-auth/server';
 import type { NextFunction, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { ILogger } from '@memoflow/utils/logger';
-import { createAuthMiddleware, type AuthenticatedRequest } from './auth-middleware';
+import {
+  createAuthMiddleware,
+  createExpectedIdentityMiddleware,
+  type AuthenticatedRequest,
+} from './auth-middleware';
 import type { RequestContext } from '@memoflow/transport-contracts';
 
 function responseStub(): Response {
@@ -147,6 +151,65 @@ describe('cloud auth middleware', () => {
 
     await createAuthMiddleware(cloudAuth, database as never)(req, res, next);
 
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a browser session that omits the acting identity', async () => {
+    const req = requestStub({
+      headers: { cookie: 'better-auth.session_token=signed-session' },
+      user: { identityId: 'user-id' },
+    });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createExpectedIdentityMiddleware()(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('rejects a browser session whose acting identity differs from the session', async () => {
+    const req = requestStub({
+      headers: {
+        cookie: 'better-auth.session_token=signed-session',
+        'x-memoflow-expected-identity': 'user-a',
+      },
+      user: { identityId: 'user-b' },
+    });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createExpectedIdentityMiddleware()(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('accepts a browser session that states the acting identity', async () => {
+    const req = requestStub({
+      headers: {
+        cookie: 'better-auth.session_token=signed-session',
+        'x-memoflow-expected-identity': 'user-id',
+      },
+      user: { identityId: 'user-id' },
+    });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createExpectedIdentityMiddleware()(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the bearer-only desktop lane without a browser cookie unchanged', async () => {
+    const req = requestStub({ user: { identityId: 'user-id' } });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createExpectedIdentityMiddleware()(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledOnce();
   });
 

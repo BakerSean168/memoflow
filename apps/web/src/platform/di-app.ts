@@ -52,12 +52,14 @@ import {
   createWebAccountAvatarStore,
   createWebCloudAvatarSyncStore,
 } from '@memoflow/app-vue/web-core';
-import { resultHttpClient } from './http';
+import { handleWebSessionInvalid, resultHttpClient, webExpectedIdentity } from './http';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
 
-const authService = createCloudAuthHttpClient(resultHttpClient, {
+const authService = createCloudAuthHttpClient({
   baseUrl: window.location.origin,
+  expectedIdentityProvider: webExpectedIdentity,
+  onUnauthorized: handleWebSessionInvalid,
 });
 
 const accountService = createLazyService(async () => {
@@ -157,7 +159,12 @@ export function installAppServices(app: App): void {
   app.provide(CLOUD_ACCOUNT_SECURITY_KEY, authService);
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createWebAccountAvatarStore());
   app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createWebCloudAvatarSyncStore());
-  app.provide(EXTERNAL_AGENT_SERVICE_KEY, createExternalAgentHttpClient(window.location.origin));
+  app.provide(
+    EXTERNAL_AGENT_SERVICE_KEY,
+    createExternalAgentHttpClient(window.location.origin, {
+      expectedIdentityProvider: webExpectedIdentity,
+    }),
+  );
   app.provide(GOAL_SERVICE_KEY, goalService);
   app.provide(
     GOAL_DRAFT_CHECKPOINT_KEY,
@@ -190,7 +197,7 @@ export function installAppServices(app: App): void {
     const authStore = useAuthenticationStore();
     // Stop realtime sources first, then clear the identity cache (plan §3.1).
     const result = await authService.signOut();
-    if (!result.ok && result.error.code !== 'UNAUTHORIZED') {
+    if (!result.ok && result.error.code !== 'UNAUTHORIZED' && result.error.code !== 'CONFLICT') {
       // 撤销失败（非会话已失效）：保留界面与身份，抛错供调用方提示重试，
       // 不再清界面报成功而服务端会话仍有效。
       throw result.error;

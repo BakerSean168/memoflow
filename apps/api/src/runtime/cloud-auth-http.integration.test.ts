@@ -85,7 +85,12 @@ describe('Cloud auth HTTP and PostgreSQL contracts', () => {
     expect(session.body).toMatchObject({ user: { id: user.id, emailVerified: true } });
     expect(session.body.session.id).toBe(sessions[0]!.id);
 
-    const logout = await post('/sign-out', {}).set('cookie', cookie);
+    const blocked = await post('/sign-out', {}).set('cookie', cookie);
+    expect(blocked.status).toBe(409);
+    expect(await db.cloudAuthSession.count({ where: { userId: user.id } })).toBe(1);
+    const logout = await post('/sign-out', {})
+      .set('cookie', cookie)
+      .set('x-memoflow-expected-identity', user.id);
     expect(logout.status).toBe(200);
     expect(await db.cloudAuthSession.count({ where: { userId: user.id } })).toBe(0);
     const expired = await request(app).get('/api/auth/get-session').set('cookie', cookie);
