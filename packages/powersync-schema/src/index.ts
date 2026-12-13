@@ -282,22 +282,25 @@ const task_plans = new Table({
   deleted_at: column.text,
 });
 
-const task_occurrences = new Table({
-  plan_id: column.text, // FK to TaskPlan
-  identity_id: column.text,
-  occurrence_key: column.text,
-  schedule_date: column.text, // Ymd
-  schedule_timing: column.text, // JSON: TaskTiming
-  importance_snapshot: column.text,
-  status: column.text,
-  actual_start_at: column.text,
-  result: column.text, // JSON: TaskOccurrenceResult
-  checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
-  version: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-  deleted_at: column.text,
-});
+const task_occurrences = new Table(
+  {
+    plan_id: column.text, // FK to TaskPlan
+    identity_id: column.text,
+    occurrence_key: column.text,
+    schedule_date: column.text, // Ymd
+    schedule_timing: column.text, // JSON: TaskTiming
+    importance_snapshot: column.text,
+    status: column.text,
+    actual_start_at: column.text,
+    result: column.text, // JSON: TaskOccurrenceResult
+    checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
+    version: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+    deleted_at: column.text,
+  },
+  { trackPrevious: { columns: ['identity_id', 'version', 'status'] } },
+);
 
 const task_plan_history = new Table({
   identity_id: column.text,

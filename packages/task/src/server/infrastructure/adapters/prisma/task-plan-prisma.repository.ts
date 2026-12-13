@@ -121,13 +121,20 @@ export class TaskPlanPrismaRepository
    * Protected persistence method - called by base class before event publishing
    *
    * R2-5a：乐观锁——已存在模板必须匹配 `version: plan.version - 1`，
-   * 否则并发修改抛 OptimisticConcurrencyError；不存在则 create。
+   * 否则并发修改抛 OptimisticConcurrencyError；仅初始版本可创建。
    */
   protected async persist(plan: TaskPlan): Promise<void> {
     const data = this.toWriteData(plan);
 
     const updated = await this.db.taskPlan.updateMany({
-      where: { id: plan.id, version: plan.version - 1 },
+      where: {
+        id: plan.id,
+        identityId: data.identityId,
+        version: plan.version - 1,
+        deletedAt: null,
+        // A concurrent completion changes the outcome without editing the definition.
+        outcome: data.outcome === 'Abandoned' ? { in: ['Open', 'Abandoned'] } : data.outcome,
+      },
       data,
     });
 
@@ -136,12 +143,12 @@ export class TaskPlanPrismaRepository
         where: { id: plan.id },
         select: { id: true, version: true },
       });
-      if (existing) {
+      if (existing || plan.version !== 1) {
         throw new OptimisticConcurrencyError(
           'TaskPlan',
           String(plan.id),
           plan.version - 1,
-          existing.version,
+          existing?.version ?? 0,
         );
       }
       await this.db.taskPlan.create({

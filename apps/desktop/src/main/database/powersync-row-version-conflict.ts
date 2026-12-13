@@ -10,9 +10,10 @@ import { appendSyncRejection } from './powersync-rejection-journal';
  *
  * The server rejected every queued op for the row because the stored revision
  * is already ahead of the local base. Retrying the rejected transaction can
- * never succeed, so this drops that whole local transaction (never a partial
- * one, which would upload orphaned sibling deletes), journals the rejected
- * payloads durably, and lets the pending download bring the winning server
+ * never succeed. Aggregate commands converge as a unit to avoid orphaning
+ * sibling deletes. ADR-128 occurrence transitions are independent facts:
+ * reject only the conflicted transition. Journal the rejected
+ * payloads durably, and let the pending download bring the winning server
  * revision into the local view.
  *
  * Only revisions the server has already committed are converged. A revision
@@ -115,6 +116,33 @@ async function convergeConflict(
     const localData: unknown = JSON.parse(local.data);
     if (!record(localData) || localData.identity_id !== conflict.identityId) return null;
     localVersion = versionOf(localData.version);
+  }
+
+  // A merged occurrence is independent of other slots and definition edits
+  // in the same local transaction. Retrying the surviving operations builds a
+  // fresh receipt key, and the SDK's next checkpoint restores the winning row.
+  if (
+    conflict.table === 'task_occurrences' &&
+    (conflict.operation === 'PUT' || conflict.operation === 'PATCH')
+  ) {
+    const entry = queuedData(head);
+    if (
+      !entry ||
+      entry.op !== conflict.operation ||
+      queuedVersion(entry) !== conflict.incomingVersion
+    )
+      return null;
+    const owner = entry.op === 'PUT' ? entry.data : entry.old;
+    if (!local && !(record(owner) && owner.identity_id === conflict.identityId)) return null;
+    if (
+      conflict.reason === 'row_missing'
+        ? conflict.currentVersion !== null
+        : conflict.currentVersion === null ||
+          conflict.incomingVersion === null ||
+          conflict.currentVersion < conflict.incomingVersion
+    )
+      return null;
+    return batchOpIds.has(head.id) ? [head] : null;
   }
 
   const queued = await tx.getAll<QueueRow>(

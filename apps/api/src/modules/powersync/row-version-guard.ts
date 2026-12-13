@@ -1,8 +1,10 @@
+import { RETIRED_TASK_SLOT, TaskOccurrenceStatus } from '@memoflow/task-contracts';
 import { isDeepStrictEqual } from 'node:util';
 import {
   POWERSYNC_VERSION_GUARDED_TABLES,
   type PowerSyncVersionGuardedTable,
 } from '@memoflow/powersync-schema';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 import type { CrudDelegateContainer } from './table-mapping.js';
@@ -261,34 +263,53 @@ async function applySimpleMerge(
   data: Record<string, unknown>,
   incomingVersion: number,
 ): Promise<void> {
-  const current = await readCurrent(delegate, identityId, rowId);
-  if (!current) {
-    throw new PowerSyncRowVersionConflictError(
-      tableName,
-      rowId,
-      'PATCH',
-      incomingVersion,
-      null,
-      'row_missing',
-    );
-  }
-  // Delete wins: a tombstoned row is never resurrected by a late edit.
-  if (current.row.deletedAt != null && data.deletedAt == null) return;
-  const currentVersion = current.version ?? 0;
-  if (tableName === 'task_occurrences') {
-    if (incomingVersion < currentVersion) return; // superseded transition
-    if (
-      incomingVersion === currentVersion &&
-      current.row.status === 'Pending' &&
-      data.status === 'Completed'
-    ) {
-      return; // concurrent uncomplete wins over complete
+  for (;;) {
+    const current = await readCurrent(delegate, identityId, rowId);
+    if (!current)
+      throw new PowerSyncRowVersionConflictError(
+        tableName,
+        rowId,
+        'PATCH',
+        incomingVersion,
+        null,
+        'row_missing',
+      );
+    const currentVersion = current.version ?? 0;
+    const occurrence = tableName === 'task_occurrences';
+    const retired = occurrence && current.row.status === RETIRED_TASK_SLOT;
+    if (retired) {
+      // Withdrawal is not deletion: a concurrent execution of that slot wins
+      // in either upload order. Only a real transition can reopen the slot.
+      if (incomingVersion <= currentVersion || !data.status) return;
+    } else if (current.row.deletedAt != null && data.deletedAt == null) {
+      return; // Permanent user tombstones always win.
     }
+    if (occurrence) {
+      if (incomingVersion < currentVersion) return;
+      if (
+        incomingVersion === currentVersion &&
+        current.row.status === TaskOccurrenceStatus.Pending &&
+        data.status === TaskOccurrenceStatus.Completed
+      )
+        return; // concurrent undo wins
+    }
+    const applied = await delegate.updateMany({
+      where: {
+        id: rowId,
+        identityId,
+        ...(occurrence ? { version: currentVersion, status: current.row.status } : {}),
+      },
+      data: {
+        ...data,
+        identityId,
+        version: Math.max(currentVersion, incomingVersion),
+        ...(retired ? { deletedAt: null } : {}),
+      },
+    });
+    if (!occurrence || applied.count === 1) return;
+    // A concurrent command changed this slot between read and conditional
+    // write. Re-evaluate the exact winning state, not the user's command.
   }
-  await delegate.updateMany({
-    where: { id: rowId, identityId },
-    data: { ...data, identityId, version: Math.max(currentVersion, incomingVersion) },
-  });
 }
 
 async function applyCreate(
@@ -374,6 +395,63 @@ async function applyCreate(
   );
 }
 
+/**
+ * Schedule-only changes do not advance the execution clock. The observed
+ * revision comes from the PowerSync trigger, never from the upload clock.
+ * An already executed, removed or newer slot is a successful no-op, so an
+ * offline cleanup cannot reject the plan edit or other facts in the batch.
+ */
+async function applySlotProjection(
+  delegate: VersionedRowDelegate,
+  identityId: string,
+  operation: CrudOperation,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const base = operation.old;
+  const version = base?.version;
+  if (
+    base?.identity_id !== identityId ||
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new PowerSyncPermanentUploadError('Missing observed Task slot revision');
+  const key = { id: operation.id, identityId, version, status: base.status };
+  if (
+    patch.status === RETIRED_TASK_SLOT &&
+    patch.deletedAt != null &&
+    (base.status === TaskOccurrenceStatus.Pending ||
+      base.status === TaskOccurrenceStatus.InProgress)
+  ) {
+    await delegate.updateMany({
+      where: { ...key, deletedAt: null },
+      data: { status: RETIRED_TASK_SLOT, deletedAt: patch.deletedAt },
+    });
+    return;
+  }
+  if (
+    base.status !== RETIRED_TASK_SLOT ||
+    patch.status !== TaskOccurrenceStatus.Pending ||
+    patch.deletedAt !== null
+  )
+    throw new PowerSyncPermanentUploadError('Invalid Task slot projection');
+  const data: Record<string, unknown> = {
+    status: TaskOccurrenceStatus.Pending,
+    deletedAt: null,
+    actualStartAt: null,
+  };
+  for (const field of [
+    'scheduleDate',
+    'scheduleTiming',
+    'importanceSnapshot',
+    'checklistState',
+    'updatedAt',
+  ]) {
+    if (patch[field] !== undefined) data[field] = patch[field];
+  }
+  await delegate.updateMany({ where: key, data });
+}
+
 async function applyPatch(
   delegate: VersionedRowDelegate,
   identityId: string,
@@ -386,6 +464,10 @@ async function applyPatch(
     return;
   }
   if (patchData.version === undefined || patchData.version === null) {
+    if (tableName === 'task_occurrences' && ('status' in patchData || 'deletedAt' in patchData)) {
+      await applySlotProjection(delegate, identityId, operation, patchData);
+      return;
+    }
     // Auxiliary column writes (goal status projection, task-plan tombstones)
     // do not advance the aggregate revision; they keep single-column
     // last-write-wins semantics and never touch `version`.

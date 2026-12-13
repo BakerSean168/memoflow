@@ -234,7 +234,7 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       dependencies.userTimeContextPort,
     ),
     archiveTaskPlan: new ArchiveTaskPlanUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
     ),
     abandonTaskPlan: new AbandonTaskPlanUseCase(
@@ -256,12 +256,12 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       dependencies.userTimeContextPort,
     ),
     bindTaskToGoal: new BindTaskToGoalUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
       dependencies.goalReadPort,
     ),
     unbindTaskFromGoal: new UnbindTaskFromGoalUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
     ),
 

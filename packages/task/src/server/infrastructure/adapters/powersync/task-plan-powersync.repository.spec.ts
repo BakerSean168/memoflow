@@ -238,11 +238,13 @@ describe('PowerSync task plan goal binding', () => {
 
   it('writes relational binding values in the matching UPDATE assignments', async () => {
     const db = createDatabase({
-      getOptional: vi.fn().mockResolvedValue({ id: 'task-plan-1' }),
+      getOptional: vi.fn().mockResolvedValue(createBoundRow()),
     });
     const repository = new PowerSyncTaskPlanRepository(db, eventBus);
 
-    await repository.save(PowerSyncTaskPlanMapper.toDomain(createBoundRow()));
+    const plan = PowerSyncTaskPlanMapper.toDomain(createBoundRow());
+    plan.advanceVersion();
+    await repository.save(plan);
 
     const [sql, parameters] = vi.mocked(db.execute).mock.calls[0];
     const assignments = sql

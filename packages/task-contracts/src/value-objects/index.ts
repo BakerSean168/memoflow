@@ -79,7 +79,7 @@ export { TaskPlanOutcome } from './task-plan-outcome';
 export type { TaskPlanOutcome as TaskPlanOutcomeValue } from './task-plan-outcome';
 export { TaskPlanCompletionPolicy } from './task-plan-completion-policy';
 export type { TaskPlanCompletionPolicy as TaskPlanCompletionPolicyValue } from './task-plan-completion-policy';
-export { TaskOccurrenceStatus } from './task-occurrence-status';
+export { TaskOccurrenceStatus, RETIRED_TASK_SLOT } from './task-occurrence-status';
 export { TaskTimeType } from './task-time-type';
 export type {
   ChecklistItemDefinition,
