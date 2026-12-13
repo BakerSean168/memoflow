@@ -263,6 +263,7 @@ export default {
       decisionUnknown: '尚未确认决定是否送达。请刷新会话核对状态，再决定下一步。',
       runFailed: '本次运行失败；已接受的审批决定仍然有效。',
       runCancelled: '本次运行已取消。',
+      runInterrupted: '本次运行在完成前被中断。',
       execution: { completed: '已完成', failed: '失败', denied: '已拒绝' },
       transportError: '无法发送决定，请重试。',
       capabilities: {
