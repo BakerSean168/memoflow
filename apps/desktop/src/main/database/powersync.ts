@@ -388,7 +388,10 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            transactions: batch.transactions.map((entry) => ({ ops: entry.ops })),
+            transactions: batch.transactions.map(({ transactionId, ops }) => ({
+              transactionId,
+              ops,
+            })),
           }),
         });
 
@@ -462,15 +465,29 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           });
         }
 
+        // complete() also drops all preceding transactions. A lost response
+        // followed by new edits may yield a receipt for the old prefix only.
+        // Validate order and identity before advancing even a single SDK row.
+        const receipt = (await response.json()) as {
+          ok?: boolean;
+          data?: { transactionIds?: unknown };
+        };
+        const accepted = receipt?.data?.transactionIds;
+        if (
+          receipt?.ok !== true ||
+          !Array.isArray(accepted) ||
+          !accepted.length ||
+          accepted.some((id, index) => id !== batch.transactions[index]?.transactionId)
+        )
+          throw new Error('[PowerSync] Invalid CRUD transaction receipt; queued edits retained');
+
+        const prefix = batch.transactions.slice(0, accepted.length);
         syncLogger.info('CRUD batch uploaded successfully', {
-          opCount: ops.length,
-          txCount: batch.transactions.length,
+          opCount: prefix.reduce((n, tx) => n + tx.ops.length, 0),
+          txCount: prefix.length,
           includesGoals,
         });
-
-        // One acknowledgement for the whole batch: complete() also clears every
-        // earlier transaction emitted with it, and a 409 never reaches here.
-        await batch.last.complete();
+        await prefix[prefix.length - 1]!.transaction.complete();
         recordUploadSuccess();
         refreshSyncHealthInBackground();
       } catch (error) {

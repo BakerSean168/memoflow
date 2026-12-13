@@ -1,3 +1,4 @@
+import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -23,7 +24,7 @@ const schema = new Schema({
   routine_definitions: new Table({ identity_id: column.text, name: column.text }),
 });
 
-type UploadBody = { transactions: { ops: Record<string, unknown>[] }[] };
+type UploadBody = { transactions: { transactionId: string; ops: Record<string, unknown>[] }[] };
 type UploadRequest = { ops: Record<string, unknown>[]; transactionCount: number };
 
 const staleGoalConflict = () => ({
@@ -66,11 +67,7 @@ function record(init: RequestInit): UploadRequest {
 describe('batched PowerSync CRUD uplink', () => {
   let root: string;
   let db: PowerSyncDatabase;
-  beforeEach(async () => {
-    sdk.logs.info.mockReset();
-    sdk.logs.warn.mockReset();
-    sdk.logs.error.mockReset();
-    root = await mkdtemp(`${tmpdir()}/uplink-batch-`);
+  const open = async () => {
     db = new PowerSyncDatabase({
       schema,
       database: {
@@ -79,6 +76,13 @@ describe('batched PowerSync CRUD uplink', () => {
       },
     });
     await db.waitForReady();
+  };
+  beforeEach(async () => {
+    sdk.logs.info.mockReset();
+    sdk.logs.warn.mockReset();
+    sdk.logs.error.mockReset();
+    root = await mkdtemp(`${tmpdir()}/uplink-batch-`);
+    await open();
   });
   afterEach(async () => {
     vi.unstubAllGlobals();
@@ -116,7 +120,7 @@ describe('batched PowerSync CRUD uplink', () => {
       vi.fn(async (_url: unknown, init: RequestInit) => {
         requests.push(record(init));
         expect(await queueSize()).toEqual({ rows: 4, transactions: 3 });
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -152,7 +156,7 @@ describe('batched PowerSync CRUD uplink', () => {
     );
     const fetchSpy = vi.fn(async (_url: unknown, init: RequestInit) => {
       expect(record(init).transactionCount).toBe(1);
-      return Response.json({ ok: true });
+      return acceptedUpload(init);
     });
     vi.stubGlobal('fetch', fetchSpy);
 
@@ -183,7 +187,7 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         requests.push(record(init));
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -234,7 +238,7 @@ describe('batched PowerSync CRUD uplink', () => {
           expect(await queueSize()).toEqual({ rows: 3, transactions: 3 });
           return Response.json(staleGoalConflict(), { status: 409 });
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -303,7 +307,7 @@ describe('batched PowerSync CRUD uplink', () => {
             { status: 422 },
           );
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -376,6 +380,55 @@ describe('batched PowerSync CRUD uplink', () => {
     ).toEqual([]);
   });
 
+  it('retains original transaction identities across response loss, restart and a longer batch', async () => {
+    const add = (id: string) =>
+      db.execute("INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'plan')", [
+        id,
+      ]);
+    await add('before');
+    let committed = '';
+    const requests: string[][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const ids = bodyOf(init).transactions.map((tx) => tx.transactionId);
+        requests.push(ids);
+        if (requests.length === 1) {
+          committed = ids[0]!;
+          throw new Error('response lost');
+        }
+        if (requests.length === 2) {
+          expect(ids[0]).toBe(committed);
+          expect(ids[1]).not.toBe(committed);
+          return acceptedUpload(init, 1);
+        }
+        expect(await queueSize()).toEqual({ rows: 1, transactions: 1 });
+        return acceptedUpload(init);
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow('response lost');
+    await db.close();
+    await open();
+    await add('after');
+    await connector().uploadData(db);
+    expect(requests).toEqual([[committed], [committed, requests[1]![1]], [requests[1]![1]]]);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('never clears the queue on an absent or mismatched transaction receipt', async () => {
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('unconfirmed', 'owner', 'plan')",
+    );
+    for (const data of [{}, { transactionIds: [] }, { transactionIds: ['wrong'] }]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ ok: true, data })),
+      );
+      await expect(connector().uploadData(db)).rejects.toThrow('Invalid CRUD transaction receipt');
+      expect(await queueSize()).toEqual({ rows: 1, transactions: 1 });
+    }
+  });
+
   it('keeps every queued transaction after a failed batch so the retry can resend them', async () => {
     await db.execute(`INSERT INTO ps_data__goals(id, data) VALUES ('goal-1', ?)`, [
       JSON.stringify({
@@ -403,7 +456,7 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         expect(record(init).transactionCount).toBe(2);
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
     await connector().uploadData(db);
@@ -427,7 +480,7 @@ describe('batched PowerSync CRUD uplink', () => {
     expect(first?.transactions).toHaveLength(1);
     expect(first?.ops).toHaveLength(4);
     expect(first?.transactions[0]!.ops).toHaveLength(4);
-    expect(first?.last).toBe(first?.transactions[0]!.transaction);
+    expect(first?.transactions[0]?.transactionId).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('stops collecting at the byte budget so a wide batch cannot exceed the body limit', async () => {
@@ -463,7 +516,7 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         expect(record(init).transactionCount).toBe(1);
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
     await connector().uploadData(db);

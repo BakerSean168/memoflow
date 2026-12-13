@@ -11,6 +11,8 @@ import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { computeProfileSnapshotKey } from './snapshot-storage.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
+const transactionId = 'a'.repeat(64);
+const inboxReceipt = { createMany: async () => ({ count: 1 }) };
 const TEST_IDENTITY_ID = '7e92ca52-b331-4cbb-9ecc-2b1f1471c370';
 
 function binaryParser(
@@ -42,8 +44,8 @@ async function createTestApp(database?: DatabaseClient): Promise<ReturnType<type
   const db =
     database ??
     ({
-      $transaction: async (callback: (tx: Record<string, never>) => Promise<void>) =>
-        await callback({}),
+      $transaction: async (callback: (tx: Record<string, unknown>) => Promise<void>) =>
+        await callback({ inboxReceipt }),
     } as unknown as DatabaseClient);
 
   const context: IApiModuleContext = {
@@ -96,9 +98,27 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     await request(app)
       .put('/api/v1/powersync/crud')
       .send({
-        transactions: [{ ops: [{ op, type, id: 'forged-event' }] }],
+        transactions: [{ transactionId, ops: [{ op, type, id: 'forged-event' }] }],
       })
       .expect(403);
+  });
+
+  it('requires a unique durable ID per ordinary local transaction', async () => {
+    const app = await createTestApp();
+    const ops = [{ op: 'PUT', type: 'schedules', id: 'schedule-1' }];
+    await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({ transactions: [{ ops }] })
+      .expect(400);
+    await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [
+          { transactionId, ops },
+          { transactionId, ops },
+        ],
+      })
+      .expect(400);
   });
 
   it('quarantines an unmapped local-only upload instead of acknowledging a silent drop', async () => {
@@ -112,6 +132,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PUT',
@@ -149,7 +170,10 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
         .put('/api/v1/powersync/crud')
         .send({
           transactions: [
-            { ops: [{ op: 'PATCH', type: 'notifications', id: 'fact-1', data: { [key]: true } }] },
+            {
+              transactionId,
+              ops: [{ op: 'PATCH', type: 'notifications', id: 'fact-1', data: { [key]: true } }],
+            },
           ],
         })
         .expect(403);
@@ -178,6 +202,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PUT',
@@ -230,6 +255,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PATCH',
@@ -264,6 +290,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     const db = {
       $transaction: async (work: (tx: Record<string, unknown>) => Promise<void>) =>
         work({
+          inboxReceipt,
           keyResult: {
             upsert: async () => undefined,
             update: async () => undefined,
@@ -283,6 +310,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [{ op: 'DELETE', type: 'key_results', id: 'kr-1' }],
           },
         ],

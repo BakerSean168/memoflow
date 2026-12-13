@@ -1,3 +1,4 @@
+import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -157,7 +158,7 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
           }
         }
       }
-      return Response.json({ ok: true });
+      return acceptedUpload(init);
     });
     vi.stubGlobal('fetch', fetcher);
     await new DesktopPowerSyncConnector(
@@ -230,7 +231,7 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
         const data = op.data as { revision?: number; payload?: unknown };
         uploaded.push({ id: op.id, op: op.op, revision: data.revision, payload: data.payload });
       }
-      return Response.json({ ok: true });
+      return acceptedUpload(init);
     });
     vi.stubGlobal('fetch', fetcher);
 
@@ -321,7 +322,7 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
         const data = op.data as { revision?: number; payload?: unknown };
         uploaded.push({ id: op.id, op: op.op, revision: data.revision, payload: data.payload });
       }
-      return Response.json({ ok: true });
+      return acceptedUpload(init);
     });
     vi.stubGlobal('fetch', fetcher);
 
@@ -414,7 +415,7 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
     // another migration or the old 409 response to survive in memory.
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ ok: true })),
+      vi.fn(async (_url: unknown, init: RequestInit) => acceptedUpload(init)),
     );
     await new DesktopPowerSyncConnector(
       { getAccessToken: async () => 'test' },

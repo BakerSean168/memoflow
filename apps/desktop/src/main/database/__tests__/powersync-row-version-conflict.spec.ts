@@ -1,3 +1,4 @@
+import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -155,7 +156,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
         expect(await db.getAll('SELECT row_id FROM desktop_sync_row_conflicts')).toEqual([
           { row_id: 'goal-1' },
         ]);
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -221,7 +222,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
             { status: 409 },
           );
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -275,7 +276,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
             { status: 409 },
           );
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -313,7 +314,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
             status: 409,
           });
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -368,7 +369,7 @@ describe('stale row version resolution with the real Node SDK queue', () => {
             { status: 409 },
           );
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 

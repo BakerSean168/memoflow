@@ -40,7 +40,8 @@ import { createApiResponseBuilder } from '../../shared/infrastructure/http/respo
 import { readStoredProfileSnapshotManifest } from './snapshot-storage.js';
 import { issuePowerSyncToken } from './token-issuer.js';
 import {
-  executeCrudBatch,
+  executeCrudUpload,
+  isCrudUpload,
   PowerSyncNotificationEventWriteForbidden,
   PowerSyncTransactionRejectedError,
   type CrudBatchHooks,
@@ -281,13 +282,13 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
 
           const { transactions } = payload ?? {};
 
-          if (!transactions || !Array.isArray(transactions)) {
+          if (!isCrudUpload(transactions)) {
             return res
               .status(400)
               .json(responseBuilder.badRequest('Missing or invalid transactions array'));
           }
 
-          const result = await executeCrudBatch(db, identityId, transactions, {
+          const result = await executeCrudUpload(db, identityId, transactions, {
             onRoutineScheduleChanged: options.onRoutineScheduleChanged,
             onTaskReminderConsumption: options.onTaskReminderConsumption,
             onGoalReminderConsumption: options.onGoalReminderConsumption,
