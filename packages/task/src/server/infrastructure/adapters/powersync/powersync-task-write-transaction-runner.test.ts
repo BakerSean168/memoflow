@@ -130,7 +130,11 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
         throw new Error('PowerSync outbox write failure simulation');
       }
       const id = String(parameters?.[0]);
-      state.outbox.set(id, { id, payload: String(parameters?.[6]) });
+      const columns = sql
+        .slice(sql.indexOf('(') + 1, sql.indexOf(')'))
+        .split(',')
+        .map((column) => column.trim());
+      state.outbox.set(id, { id, payload: String(parameters?.[columns.indexOf('payload')]) });
       return { rowsAffected: 1 };
     }
 
