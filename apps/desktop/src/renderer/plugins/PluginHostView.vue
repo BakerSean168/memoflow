@@ -1,6 +1,11 @@
 <template>
   <section class="plugin-host" data-testid="plugin-host-view">
-    <p v-if="error" class="plugin-host__error" role="alert">{{ error }}</p>
+    <p v-if="error" class="plugin-host__error" role="alert">
+      {{ error }}
+      <Button type="button" variant="outline" size="sm" class="plugin-host__retry" @click="retry"
+        >Retry</Button
+      >
+    </p>
     <p v-else-if="initializing" class="plugin-host__status" role="status">Loading plugin…</p>
     <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
     <iframe
@@ -34,6 +39,7 @@ import {
   PluginUiSessionClosedEventSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
+import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
 import { pluginNavigation } from './plugin-navigation';
@@ -185,11 +191,13 @@ async function mount(): Promise<void> {
   }
   const frameWindow = frame.value?.contentWindow;
   if (!frameWindow) {
-    stopInitializing();
-    error.value = 'PLUGIN_FRAME_UNAVAILABLE';
-    void bridge.invoke(PluginChannels.UI_CLOSE_SESSION, {
-      session: opened.session,
-    });
+    void bridge
+      .invoke(PluginChannels.UI_CLOSE_SESSION, { session: opened.session })
+      .catch(() => undefined)
+      .then(() => close())
+      .then(() => {
+        error.value = 'PLUGIN_FRAME_UNAVAILABLE';
+      });
     return;
   }
   session = new PluginUiFrameSession({
@@ -202,7 +210,6 @@ async function mount(): Promise<void> {
     },
     onInitialize: () => {
       stopInitializing();
-      if (error.value === INITIALIZATION_ERROR) error.value = '';
     },
     onResize: (next) => {
       height.value = next;
@@ -230,8 +237,12 @@ async function mount(): Promise<void> {
   });
 
   initializationTimer = setTimeout(() => {
-    stopInitializing();
-    error.value = INITIALIZATION_ERROR;
+    // A frame that never initialized must not keep its bridge session or
+    // iframe alive behind the error: tear the session down first, then
+    // present the retryable error state.
+    void close().then(() => {
+      error.value = INITIALIZATION_ERROR;
+    });
   }, INITIALIZATION_TIMEOUT_MS);
 
   // Disable/update/uninstall invalidates the nonce in Main; drop the frame here.
@@ -254,6 +265,10 @@ async function mount(): Promise<void> {
   bridge.on(PluginChannels.SELECTION_CHANGED, selectionListener);
 }
 
+function retry(): void {
+  if (!active) return;
+  void mount();
+}
 function activate(): void {
   if (active) return;
   active = true;

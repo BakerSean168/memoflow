@@ -2364,6 +2364,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/renderer/plugins/PluginHostView.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/renderer/plugins/plugin-navigation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14069,7 +14077,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 122
     },
     {
       "id": "apps/migrator/vitest.config.ts",
