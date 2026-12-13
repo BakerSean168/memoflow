@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Client } from 'pg';
 import { getTestDatabaseUrl } from '@memoflow/test-utils/setup/database';
@@ -160,14 +161,74 @@ function createUplinkApp(
   return app;
 }
 
-function upload(app: Express, ops: unknown[]) {
+function upload(app: Express, ops: unknown[], transactionId = randomBytes(32).toString('hex')) {
   return request(app)
     .put('/api/v1/powersync/crud')
-    .send({ transactions: [{ ops }] });
+    .send({ transactions: [{ transactionId, ops }] });
 }
 
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
+
+it('replays a committed calendar create after response loss without reviving a later deletion', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const transactionId = randomBytes(32).toString('hex');
+  const id = 'deleted-calendar';
+  const ops = [
+    {
+      op: 'PUT',
+      type: 'schedules',
+      id,
+      data: { title: 'Monday', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+  ];
+  const first = await upload(app, ops, transactionId).expect(200);
+  expect(first.body.data.transactionIds).toEqual([transactionId]);
+  await prisma.schedule.delete({ where: { id, identityId } });
+  const retry = await upload(createUplinkApp(identityId), ops, transactionId).expect(200);
+  expect(retry.body.data).toEqual(first.body.data);
+  expect(await prisma.schedule.findUnique({ where: { id } })).toBeNull();
+});
+
+it('acknowledges the original preference revision before processing new edits after reconnect', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const id = 'presentation-reconnect';
+  const payload = (theme: string) => ({ theme, language: 'zh-CN', accent: 'brand-gold' });
+  const patch = (theme: string) => [
+    {
+      op: 'PATCH',
+      type: 'user_preference_records',
+      id,
+      data: { payload: JSON.stringify(payload(theme)), revision: 2 },
+    },
+  ];
+  await prisma.userPreferenceRecord.create({
+    data: { id, identityId, namespace: 'presentation', payload: payload('auto'), revision: 1 },
+  });
+  const original = { transactionId: randomBytes(32).toString('hex'), ops: patch('dark') };
+  const first = await upload(app, original.ops, original.transactionId).expect(200);
+  await prisma.userPreferenceRecord.update({
+    where: { id, identityId },
+    data: { payload: payload('light'), revision: 3 },
+  });
+  const newEdit = { transactionId: randomBytes(32).toString('hex'), ops: patch('auto') };
+  const reconnect = await request(createUplinkApp(identityId))
+    .put('/api/v1/powersync/crud')
+    .send({ transactions: [original, newEdit] })
+    .expect(200);
+  expect(reconnect.body.data).toEqual(first.body.data);
+  expect(reconnect.body.data.transactionIds).toEqual([original.transactionId]);
+  // An uncommitted revision conflict rolls the receipt back with the batch.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await upload(app, newEdit.ops, newEdit.transactionId).expect(409);
+  }
+  expect(await prisma.userPreferenceRecord.findUnique({ where: { id } })).toMatchObject({
+    revision: 3,
+    payload: payload('light'),
+  });
+});
 
 it('rejects the stale local goal upload and keeps the winning cloud MCP write', async () => {
   const { identityId, call } = await createFixture();
