@@ -5,10 +5,9 @@ import type {
   PreferenceMutationReceipt,
   PreferenceNamespacePatch,
   PreferenceNamespaceResponse,
-  PresentationPreferences,
-  RegionalPreferences,
   ResetUserPreferencesResponse,
 } from '@memoflow/setting-contracts';
+import { createSystemTimeZoneSource } from '@memoflow/time';
 import { settingUiHost } from '../setting-ui-host';
 
 type PresentationResponse = Extract<PreferenceNamespaceResponse, { namespace: 'presentation' }>;
@@ -41,7 +40,22 @@ export function useUserPreferences() {
       );
     }
     if (namespace === 'presentation') presentation.value = response as PresentationResponse;
-    else regional.value = response as RegionalResponse;
+    else {
+      const regionalResponse = response as RegionalResponse;
+      // Revision 0 is a virtual default, not a stored choice: keep the
+      // device timezone in session so opening settings never patches UTC
+      // over it. Only an explicit user change writes a timezone.
+      regional.value =
+        regionalResponse.revision === 0
+          ? {
+              ...regionalResponse,
+              preferences: {
+                ...regionalResponse.preferences,
+                timeZone: createSystemTimeZoneSource().currentTimeZoneId(),
+              },
+            }
+          : regionalResponse;
+    }
   }
 
   async function loadPreferences() {
@@ -58,64 +72,101 @@ export function useUserPreferences() {
     }
   }
 
-  async function patchPresentation(patch: PreferenceNamespacePatch<'presentation'>) {
-    const current = presentation.value;
-    if (!current) return false;
+  // Per-namespace single-flight lane: rapid edits merge into one request
+  // issued against the latest known revision, so consecutive changes can
+  // never race each other into a 409. Resets queue behind pending patches.
+  type PatchWaiter<P> = { patch: P; resolve: (ok: boolean) => void };
+  type Lane<P> = { pending: PatchWaiter<P>[]; scheduled: boolean; chain: Promise<void> };
+  const lanes: {
+    presentation: Lane<PreferenceNamespacePatch<'presentation'>>;
+    regional: Lane<PreferenceNamespacePatch<'regional'>>;
+  } = {
+    presentation: { pending: [], scheduled: false, chain: Promise.resolve() },
+    regional: { pending: [], scheduled: false, chain: Promise.resolve() },
+  };
+
+  async function drainLane(namespace: 'presentation' | 'regional'): Promise<void> {
+    const lane = lanes[namespace] as Lane<Record<string, unknown>>;
+    const batch = lane.pending.splice(0);
+    if (batch.length === 0) return;
+    const current = namespace === 'presentation' ? presentation.value : regional.value;
+    if (!current) {
+      for (const waiter of batch) waiter.resolve(false);
+      return;
+    }
+    const merged = Object.assign({}, ...batch.map((waiter) => waiter.patch));
     error.value = null;
     try {
       const receipt = unwrapOrThrowError<PreferenceMutationReceipt>(
-        await service.patchPreferenceNamespace('presentation', patch, current.revision),
+        await service.patchPreferenceNamespace(namespace, merged as never, current.revision),
       );
-      presentation.value = {
-        namespace: 'presentation',
-        preferences: { ...current.preferences, ...patch } as PresentationPreferences,
+      const next = {
+        namespace,
+        preferences: { ...current.preferences, ...merged },
         revision: receipt.revision,
       };
-      return true;
+      if (namespace === 'presentation') presentation.value = next as PresentationResponse;
+      else regional.value = next as RegionalResponse;
+      for (const waiter of batch) waiter.resolve(true);
     } catch (cause) {
       handleError(cause, 'setting.errors.updateFailed');
-      await loadNamespace('presentation').catch(() => undefined);
-      return false;
+      await loadNamespace(namespace).catch(() => undefined);
+      for (const waiter of batch) waiter.resolve(false);
     }
   }
 
-  async function patchRegional(patch: PreferenceNamespacePatch<'regional'>) {
-    const current = regional.value;
-    if (!current) return false;
-    error.value = null;
-    try {
-      const receipt = unwrapOrThrowError<PreferenceMutationReceipt>(
-        await service.patchPreferenceNamespace('regional', patch, current.revision),
-      );
-      regional.value = {
-        namespace: 'regional',
-        preferences: { ...current.preferences, ...patch } as RegionalPreferences,
-        revision: receipt.revision,
-      };
-      return true;
-    } catch (cause) {
-      handleError(cause, 'setting.errors.updateFailed');
-      await loadNamespace('regional').catch(() => undefined);
-      return false;
-    }
+  function enqueuePatch<P>(namespace: 'presentation' | 'regional', patch: P): Promise<boolean> {
+    const lane = lanes[namespace] as Lane<P>;
+    return new Promise<boolean>((resolve) => {
+      lane.pending.push({ patch, resolve });
+      if (!lane.scheduled) {
+        lane.scheduled = true;
+        lane.chain = lane.chain.then(async () => {
+          lane.scheduled = false;
+          await drainLane(namespace);
+        });
+      }
+    });
+  }
+
+  function patchPresentation(patch: PreferenceNamespacePatch<'presentation'>) {
+    return enqueuePatch('presentation', patch);
+  }
+
+  function patchRegional(patch: PreferenceNamespacePatch<'regional'>) {
+    return enqueuePatch('regional', patch);
+  }
+
+  function enqueueReset<T>(namespace: 'presentation' | 'regional', task: () => Promise<T>) {
+    const lane = lanes[namespace];
+    const result = lane.chain.then(task);
+    lane.chain = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
   }
 
   async function resetPreferenceNamespace(namespace: 'presentation' | 'regional') {
-    const current = namespace === 'presentation' ? presentation.value : regional.value;
-    if (!current) return false;
-    error.value = null;
-    try {
-      unwrapOrThrowError(await service.resetPreferenceNamespace(namespace, current.revision));
-      await loadNamespace(namespace);
-      return true;
-    } catch (cause) {
-      handleError(cause, 'setting.errors.resetFailed');
-      await loadNamespace(namespace).catch(() => undefined);
-      return false;
-    }
+    return enqueueReset(namespace, async () => {
+      const current = namespace === 'presentation' ? presentation.value : regional.value;
+      if (!current) return false;
+      error.value = null;
+      try {
+        unwrapOrThrowError(await service.resetPreferenceNamespace(namespace, current.revision));
+        await loadNamespace(namespace);
+        return true;
+      } catch (cause) {
+        handleError(cause, 'setting.errors.resetFailed');
+        await loadNamespace(namespace).catch(() => undefined);
+        return false;
+      }
+    });
   }
 
   async function resetAllUserPreferences() {
+    // Queue behind both lanes so revisions are read after pending patches land.
+    await Promise.all([lanes.presentation.chain, lanes.regional.chain]);
     const currentPresentation = presentation.value;
     const currentRegional = regional.value;
     if (!currentPresentation || !currentRegional) return false;

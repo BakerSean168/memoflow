@@ -130,6 +130,6 @@ export class SettingController {
       return fail({ code: 'VALIDATION_ERROR', message: 'Invalid JSON in data field' });
     }
 
-    return ok(await this.api.importSettings(ctx.identityId, importData));
+    return this.api.importSettings(ctx.identityId, importData);
   }
 }

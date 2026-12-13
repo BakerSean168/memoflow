@@ -19,6 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
+import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { SettingModuleInstance } from '../server/infrastructure';
 
 const mocks = vi.hoisted(() => {
@@ -199,7 +200,7 @@ describe('createSettingElectronModule lifecycle', () => {
       },
     };
     const receipt = { schemaVersion: 3, imported: 2, skipped: 0, warnings: [] };
-    fake.api.importSettings.mockResolvedValue(receipt as never);
+    fake.api.importSettings.mockResolvedValue(ok(receipt) as never);
     moduleDef.register(context);
 
     const result = await registered(SettingChannels.IMPORT)(undefined, {
@@ -223,6 +224,17 @@ describe('createSettingElectronModule lifecycle', () => {
       error: { code: 'VALIDATION_ERROR' },
     });
     expect(fake.api.importSettings).not.toHaveBeenCalled();
+  });
+
+  it('propagates typed import validation failures instead of INTERNAL_ERROR', async () => {
+    fake.api.importSettings.mockResolvedValue(
+      fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference V3 import' }) as never,
+    );
+    moduleDef.register(context);
+
+    await expect(
+      registered(SettingChannels.IMPORT)(undefined, { data: '{"schemaVersion":2}' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
   });
 
   it('returns the V3 export artifact without a second JSON encoding layer', async () => {
