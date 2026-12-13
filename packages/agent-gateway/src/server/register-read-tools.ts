@@ -66,7 +66,8 @@ export interface ReadToolCall {
       | 'notifications:write'
       | 'schedules:write'
       | 'relations:read'
-      | 'relations:write',
+      | 'relations:write'
+      | 'knowledge:write',
     work: () => Promise<T>,
   ): Promise<{
     content: { type: 'text'; text: string }[];
