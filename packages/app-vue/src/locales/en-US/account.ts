@@ -96,6 +96,10 @@ export default {
       offlineAccess: 'Stay connected',
     },
     writeWarning: 'Any program holding this token can write directly within the granted scopes.',
+    writeScopesUnavailable:
+      'Write permissions are disabled on this deployment, so they cannot be granted.',
+    writeScopesInactive:
+      'Write permissions on this credential are currently disabled on this deployment.',
     createReplayed:
       'This token was already created by an earlier submission, so its secret cannot be shown again. Revoke it and create a new one if you did not save it.',
   },

@@ -2,6 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import { PAT_LAST_USED_WRITE_INTERVAL_MS, createScopedPatService } from './scoped-pat';
 
 describe('External scoped PAT boundary', () => {
+  it('lists only live PATs without a page cap so old valid tokens stay revocable (audit 11)', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const service = createScopedPatService({
+      database: {
+        $transaction: async (run: (tx: unknown) => unknown) =>
+          run({
+            $executeRaw: vi.fn(),
+            cloudAuthUser: { findUnique: vi.fn().mockResolvedValue({ disabledAt: null }) },
+          }),
+        externalAgentPat: { findMany },
+      } as never,
+      audience: 'https://api.memo.test/mcp',
+      accountIsActive: async () => true,
+    });
+    await service.list('identity-a');
+    const query = findMany.mock.calls[0][0];
+    expect(query.where).toMatchObject({ userId: 'identity-a', revokedAt: null });
+    expect(query.where.expiresAt.gt).toBeInstanceOf(Date);
+    expect(query).not.toHaveProperty('take');
+  });
   it('uses the injected Account owner authority without touching its table', async () => {
     const accountIsActive = vi.fn().mockResolvedValue(false);
     const service = createScopedPatService({
