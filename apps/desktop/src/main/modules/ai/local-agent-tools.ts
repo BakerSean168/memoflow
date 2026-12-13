@@ -700,14 +700,17 @@ export function createDesktopLocalAgentTools(
       registerLocalConversationReadTools(server, assistantConversations, context);
       const writeCall: ReadToolCall = async <T extends object>(
         toolName: Parameters<ReadToolCall>[0],
-        _scope: Parameters<ReadToolCall>[1],
+        scope: Parameters<ReadToolCall>[1],
         work: () => Promise<T>,
       ) => {
         try {
           const operationId = permissionOperationForTool(toolName)?.id ?? toolName;
-          const receipt = await context.executeAuthorized(operationId, toolName, () =>
-            context.track(work),
-          );
+          const receipt = await context.executeAuthorized(operationId, toolName, async () => {
+            // Revalidate the caller's current grant at the execution boundary;
+            // the business policy check alone does not prove token scope.
+            await context.authorize(scope);
+            return context.track(work);
+          });
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(receipt) }],
             structuredContent: receipt as Record<string, unknown>,
@@ -968,6 +971,7 @@ export function createDesktopLocalAgentTools(
               ...(domains.bindKnowledgeNote
                 ? {
                     knowledgeEnsureIdentity: async (raw: unknown) => {
+                      await context.authorize('knowledge:write');
                       const { candidate } = BindGoalKnowledgeNoteReqSchema.pick({
                         candidate: true,
                       }).parse(raw);

@@ -90,7 +90,11 @@ export async function applyGoalPlan(
     return GatewayGoalPlanResultSchema.parse(result);
   }
 
-  async function step<T extends object>(tool: StepTool, work: () => Promise<T>): Promise<T> {
+  async function step<T extends object>(
+    tool: StepTool,
+    work: () => Promise<T>,
+    scopeOverride?: 'knowledge:write',
+  ): Promise<T> {
     if (
       options.signal?.aborted ||
       (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
@@ -99,11 +103,12 @@ export async function applyGoalPlan(
     let nestedFailure: GoalPlanStepError | undefined;
     const response = await call(
       tool,
-      tool === 'relation_create'
-        ? 'relations:write'
-        : tool === 'task_plan_create'
-          ? 'tasks:write'
-          : 'goals:write',
+      scopeOverride ??
+        (tool === 'relation_create'
+          ? 'relations:write'
+          : tool === 'task_plan_create'
+            ? 'tasks:write'
+            : 'goals:write'),
       async () => {
         try {
           return await work();
@@ -128,7 +133,11 @@ export async function applyGoalPlan(
     !authority.scopes.includes('goals:write') ||
     (tasks.length && !authority.scopes.includes('tasks:write')) ||
     (plan.relations.length &&
-      (!authority.scopes.includes('relations:write') || !writes.relationCreate))
+      (!authority.scopes.includes('relations:write') || !writes.relationCreate)) ||
+    // A note candidate writes a stable identity marker into real Markdown:
+    // that is a Knowledge mutation, not part of the relation grant.
+    (plan.relations.some((relation) => 'candidate' in relation.to) &&
+      (!authority.scopes.includes('knowledge:write') || !writes.knowledgeEnsureIdentity))
   )
     return fail('goal', plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create', {
       code: 'INSUFFICIENT_SCOPE',
@@ -239,10 +248,14 @@ export async function applyGoalPlan(
           : { type: 'task', id: result.referenceMap[relation.fromRef] };
       const object =
         'candidate' in relation.to
-          ? await step('relation_create', async () => {
-              if (!writes.knowledgeEnsureIdentity) throw new GoalPlanStepError('UNAVAILABLE');
-              return writes.knowledgeEnsureIdentity(relation.to, context, authority);
-            })
+          ? await step(
+              'relation_create',
+              async () => {
+                if (!writes.knowledgeEnsureIdentity) throw new GoalPlanStepError('UNAVAILABLE');
+                return writes.knowledgeEnsureIdentity(relation.to, context, authority);
+              },
+              'knowledge:write',
+            )
           : relation.to;
       const receipt = await step('relation_create', async () =>
         RelationDTOSchema.parse(

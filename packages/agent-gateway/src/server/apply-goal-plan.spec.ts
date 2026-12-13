@@ -397,7 +397,7 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
     return { ...request, id: 'edge', createdAt: 1 };
   });
   f.options.writes.relationCreate = create;
-  f.options.authority.scopes.push('relations:write');
+  f.options.authority.scopes.push('relations:write', 'knowledge:write');
   const request = input();
   request.plan.relations = [
     {
@@ -427,4 +427,34 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
     expect.objectContaining({ ref: 'relation:0', code: 'CONFLICT' }),
   ]);
   expect(create).not.toHaveBeenCalled();
+});
+
+it('refuses a note candidate without knowledge:write before any owner write', async () => {
+  const f = fixture();
+  const ensureIdentity = vi.fn(async () => ({
+    type: 'note' as const,
+    id: 'kdoc_00000000-0000-4000-8000-000000000001',
+  }));
+  f.options.writes.knowledgeEnsureIdentity = ensureIdentity;
+  f.options.writes.relationCreate = vi.fn(async (request) => ({
+    ...request,
+    id: 'edge',
+    createdAt: 1,
+  }));
+  f.options.authority.scopes.push('relations:write');
+  const request = input();
+  request.plan.relations = [
+    {
+      fromRef: 'goal',
+      type: 'related',
+      to: {
+        candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+      },
+    },
+  ];
+  const result = await applyGoalPlan(request, f.options);
+  expect(result.status).toBe('failed');
+  expect(result.failures).toEqual([expect.objectContaining({ code: 'INSUFFICIENT_SCOPE' })]);
+  expect(ensureIdentity).not.toHaveBeenCalled();
+  expect(f.options.writes.relationCreate).not.toHaveBeenCalled();
 });
