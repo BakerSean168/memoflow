@@ -2,7 +2,9 @@
   <section class="plugin-host" data-testid="plugin-host-view">
     <p v-if="error" class="plugin-host__error" role="alert">
       {{ error }}
-      <Button variant="outline" size="sm" class="plugin-host__retry" @click="retry"> Retry </Button>
+      <Button type="button" variant="outline" size="sm" class="plugin-host__retry" @click="retry"
+        >Retry</Button
+      >
     </p>
     <p v-else-if="initializing" class="plugin-host__status" role="status">Loading plugin…</p>
     <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
