@@ -965,6 +965,8 @@ export default {
     providerModelsRefreshed: 'Provider models refreshed',
     providerModelsRefreshFailed: 'Failed to refresh provider models',
     providerActionFailed: 'Provider action failed',
+    providerBaseUrlNeedsProbe:
+      'The Base URL or API key changed. Validate the connection before saving, otherwise the change would be discarded.',
     providerTestPassed: 'Connection test passed',
     providerTestFailed: 'Connection test failed',
     newSessionDefault: {
