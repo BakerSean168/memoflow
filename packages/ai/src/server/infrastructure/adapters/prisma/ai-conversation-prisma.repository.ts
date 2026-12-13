@@ -16,7 +16,7 @@ export class AIConversationPrismaRepository implements IAIConversationRepository
     readonly events?: ConversationEventSource,
   ) {}
 
-  async saveStatus(conversation: AIConversation): Promise<boolean> {
+  async saveStatus(conversation: AIConversation, expectedVersion: number): Promise<boolean> {
     await this.events?.init();
     const current = await this.findByIdForIdentity(
       String(conversation.identityId),
@@ -28,7 +28,7 @@ export class AIConversationPrismaRepository implements IAIConversationRepository
         id: String(current.id),
         identityId: String(current.identityId),
         deletedAt: null,
-        version: current.version,
+        version: expectedVersion,
         updatedAt: current.updatedAt,
       },
       data: { status: conversation.status, updatedAt: current.updatedAt },

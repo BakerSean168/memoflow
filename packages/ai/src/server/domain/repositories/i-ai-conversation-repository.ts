@@ -4,7 +4,9 @@ import type { AIConversation } from '../aggregates/ai-conversation';
 /** Persistence of the product-owned conversation shell only. */
 export interface IAIConversationRepository {
   readonly events?: ConversationEventSource;
-  saveStatus(conversation: AIConversation): Promise<boolean>;
+  /** Applies the status only while the shell still carries the expected version. */
+  saveStatus(conversation: AIConversation, expectedVersion: number): Promise<boolean>;
+  /** Applies the title only while the shell still carries the expected version. */
   saveTitle(conversation: AIConversation, expectedVersion: number): Promise<boolean>;
   save(conversation: AIConversation): Promise<void>;
   findByIdForIdentity(

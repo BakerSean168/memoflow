@@ -84,7 +84,7 @@ export class UpdateConversationUseCase {
         }
       } else {
         if (request.status !== undefined) conversation.updateStatus(request.status);
-        if (!(await this.conversationRepository.saveStatus(conversation)))
+        if (!(await this.conversationRepository.saveStatus(conversation, expectedVersion)))
           return error('CONFLICT', 'Conversation changed. Refresh before retrying.');
       }
       const snapshots = await this.conversationRepository.events?.snapshot(identityId, [

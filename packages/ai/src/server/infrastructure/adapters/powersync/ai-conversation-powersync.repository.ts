@@ -15,14 +15,26 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
     readonly events?: ConversationEventsPowerSync,
   ) {}
 
-  async saveStatus(conversation: AIConversation): Promise<boolean> {
+  async saveStatus(conversation: AIConversation, expectedVersion: number): Promise<boolean> {
     await this.events?.init();
     const saved = await this.db.writeTransaction(async (tx) => {
-      const result = await tx.execute(
-        'UPDATE ai_conversations SET status = ? WHERE id = ? AND identity_id = ? AND deleted_at IS NULL',
-        [conversation.status, String(conversation.id), String(conversation.identityId)],
+      // PowerSync view writes report zero rowsAffected even when they land, so the
+      // outcome comes from the row read inside this write transaction: identity,
+      // deletion and the expected version.
+      const current = await tx.getOptional<{ version: number; deleted_at: string | null }>(
+        'SELECT COALESCE(version, 1) AS version, deleted_at FROM ai_conversations WHERE id = ? AND identity_id = ? LIMIT 1',
+        [String(conversation.id), String(conversation.identityId)],
       );
-      if (result.rowsAffected !== 1) return false;
+      if (!current || current.deleted_at || current.version !== expectedVersion) return false;
+      await tx.execute(
+        'UPDATE ai_conversations SET status = ? WHERE id = ? AND identity_id = ? AND COALESCE(version, 1) = ? AND deleted_at IS NULL',
+        [
+          conversation.status,
+          String(conversation.id),
+          String(conversation.identityId),
+          expectedVersion,
+        ],
+      );
       await this.events?.capture(tx, String(conversation.identityId), String(conversation.id));
       return true;
     });
@@ -33,11 +45,18 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
     await this.events?.init();
     const row = PowerSyncAIConversationMapper.toPersistence(conversation);
     const saved = await this.db.writeTransaction(async (tx) => {
-      const result = await tx.execute(
-        'UPDATE ai_conversations SET name = ?, version = ?, updated_at = ? WHERE id = ? AND identity_id = ? AND version = ? AND deleted_at IS NULL',
+      // PowerSync view writes report zero rowsAffected even when they land, so the
+      // outcome comes from the row read inside this write transaction: identity,
+      // deletion and the expected version.
+      const current = await tx.getOptional<{ version: number; deleted_at: string | null }>(
+        'SELECT COALESCE(version, 1) AS version, deleted_at FROM ai_conversations WHERE id = ? AND identity_id = ? LIMIT 1',
+        [row.id, row.identity_id],
+      );
+      if (!current || current.deleted_at || current.version !== expectedVersion) return false;
+      await tx.execute(
+        'UPDATE ai_conversations SET name = ?, version = ?, updated_at = ? WHERE id = ? AND identity_id = ? AND COALESCE(version, 1) = ? AND deleted_at IS NULL',
         [row.name, row.version, row.updated_at, row.id, row.identity_id, expectedVersion],
       );
-      if (result.rowsAffected !== 1) return false;
       await this.events?.capture(tx, row.identity_id, row.id);
       return true;
     });

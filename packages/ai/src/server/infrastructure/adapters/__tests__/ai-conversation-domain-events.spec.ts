@@ -28,8 +28,9 @@ describe('conversation activity with real SQLite', () => {
       automatic.rename('迟到的自动标题', true);
       expect(await repo.saveTitle(manual, 1)).toBe(true);
       expect(await repo.saveTitle(automatic, 1)).toBe(false);
-      automatic.updateStatus(ConversationStatus.Archived);
-      expect(await repo.saveStatus(automatic)).toBe(true);
+      const archived = (await repo.findByIdForIdentity('owner', id))!;
+      archived.updateStatus(ConversationStatus.Archived);
+      expect(await repo.saveStatus(archived, archived.version)).toBe(true);
       const restarted = new PowerSyncAIConversationRepository(db);
       expect((await restarted.findByIdForIdentity('owner', id))?.toClientDTO()).toMatchObject({
         name: '人工标题',
