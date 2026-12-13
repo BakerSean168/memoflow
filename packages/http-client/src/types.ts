@@ -94,6 +94,8 @@ export interface HttpClientConfig {
   onTokenRefresh?: TokenRefreshHandler;
   /** 401 未授权回调（例如跳转登录页） */
   onUnauthorized?: () => void;
+  /** 当前页面认定的身份；请求带预期身份头，服务端与会话身份不一致时拒绝。 */
+  expectedIdentityProvider?: () => string | null | undefined;
   /** 额外的 Axios 配置 */
   axiosConfig?: AxiosRequestConfig;
   /** 是否开启请求/响应日志（开发环境默认开启） */

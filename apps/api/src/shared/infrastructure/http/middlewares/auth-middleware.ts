@@ -1,4 +1,5 @@
 import type { CloudSessionCapability } from '@memoflow/cloud-auth/server';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import type { PrismaClient } from '@memoflow/database';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { createLogger, type ILogger } from '@memoflow/utils/logger';
@@ -49,6 +50,17 @@ export function createAuthMiddleware(
       const principal = await cloudAuth.resolveNodePrincipal(req.headers);
       if (!principal) {
         return sendUnauthorized(authenticatedReq, res, '云端认证已失效，请重新认证');
+      }
+      const expectedIdentity = req.headers[EXPECTED_IDENTITY_HEADER];
+      if (
+        typeof expectedIdentity === 'string' &&
+        expectedIdentity &&
+        expectedIdentity !== principal.identityId
+      ) {
+        // 多标签页切号后旧页面仍带旧身份：拒绝，绝不把旧上下文写进新账号。
+        return res
+          .status(409)
+          .json(createApiResponseBuilder(req).conflict('账号已在其他页面切换，请刷新后重试'));
       }
       if (database) {
         const account = await database.account.findUnique({
