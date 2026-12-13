@@ -103,6 +103,50 @@ function memoryDb() {
   return db;
 }
 
+type FakePackage = {
+  manifest: PluginManifest;
+  repository: string;
+  tag?: string;
+};
+
+/**
+ * Mirrors the split installer contract: stage extracts to a private directory,
+ * commit publishes only after the supervisor's identity/version checks.
+ */
+function fakeInstaller(
+  resolvePackage: (source: string) => FakePackage,
+  onStage?: (source: string) => Promise<void> | void,
+) {
+  return {
+    stage: vi.fn(async (source: string) => {
+      await onStage?.(source);
+      const pkg = resolvePackage(source);
+      return {
+        ...pkg,
+        tag: pkg.tag ?? pkg.manifest.version,
+        stagingDirectory: `/staging/${pkg.manifest.id}/${pkg.manifest.version}`,
+      };
+    }),
+    commit: vi.fn(
+      async (staged: { manifest: PluginManifest; repository: string; tag: string }) => ({
+        manifest: staged.manifest,
+        repository: staged.repository,
+        tag: staged.tag,
+        codeDirectory: `/code/${staged.manifest.id}/${staged.manifest.version}`,
+      }),
+    ),
+    discard: vi.fn(async () => {}),
+  };
+}
+
+function demoPackage(overrides: Partial<FakePackage> = {}): FakePackage {
+  return {
+    manifest: demoManifest(),
+    repository: 'https://github.com/demo/body',
+    ...overrides,
+  };
+}
+
 describe('plugin five-state lifecycle', () => {
   it('walks not_installed -> installed -> enabling -> enabled -> disabled and re-enables', async () => {
     const db = memoryDb();
@@ -119,13 +163,7 @@ describe('plugin five-state lifecycle', () => {
       deleteData: vi.fn(async () => {}),
       setSourceDisabled: vi.fn(async () => {}),
     };
-    const installer = {
-      install: async () => ({
-        manifest: demoManifest(),
-        codeDirectory: '/code/demo.body/1.0.0',
-        repository: 'https://github.com/demo/body',
-      }),
-    };
+    const installer = fakeInstaller(() => demoPackage());
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       tools,
@@ -288,13 +326,7 @@ describe('plugin five-state lifecycle', () => {
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
-      {
-        install: async () => ({
-          manifest: demoManifest(),
-          codeDirectory: '/code/demo.body/1.0.0',
-          repository: 'https://github.com/demo/body',
-        }),
-      } as never,
+      fakeInstaller(() => demoPackage()) as never,
       host as never,
     );
     await supervisor.install('demo/body@1.0.0');
@@ -328,13 +360,7 @@ async function setupManagement() {
   const supervisor = new PluginRuntimeSupervisor(
     registry,
     new PluginToolRegistry(),
-    {
-      install: async () => ({
-        manifest: demoManifest(),
-        codeDirectory: '/code/demo.body/1.0.0',
-        repository: 'https://github.com/demo/body',
-      }),
-    } as never,
+    fakeInstaller(() => demoPackage()) as never,
     {
       start: async () => ({ tools: [], dispose: async () => {} }),
       removeCode: async () => {},
@@ -519,6 +545,159 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     };
   }
 
+  it('discards duplicate identities and mismatched updates without publishing or stopping', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    let pkg = demoPackage();
+    const installer = fakeInstaller(() => pkg);
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    await supervisor.enable('demo.body');
+    const running = registry.installations.get('demo.body');
+    pkg = demoPackage({ repository: 'https://github.com/demo/other' });
+    await expect(supervisor.install('demo/other@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
+    pkg = demoPackage({ manifest: { ...demoManifest(), id: 'demo.other', version: '2.0.0' } });
+    await expect(supervisor.update('demo.body')).rejects.toThrow('UPDATE_ID_MISMATCH');
+    expect(installer.commit).toHaveBeenCalledTimes(1);
+    expect(installer.discard).toHaveBeenCalledTimes(3);
+    expect(h.removeCode).not.toHaveBeenCalled();
+    expect(h.setSourceDisabled).not.toHaveBeenCalledWith('demo.body', true);
+    expect(registry.installations.get('demo.body')).toBe(running);
+  });
+
+  it('stops before publishing and restarts the prior version if publication fails', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    let pkg = demoPackage();
+    const installer = fakeInstaller(() => pkg);
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    const previousDispose = vi.fn(async () => {});
+    h.start.mockResolvedValueOnce({ tools: [], dispose: previousDispose });
+    await supervisor.enable('demo.body');
+    pkg = demoPackage({ manifest: { ...demoManifest(), version: '1.1.0' } });
+    installer.commit.mockImplementationOnce(async () => {
+      expect(previousDispose).toHaveBeenCalledOnce();
+      throw new Error('PUBLISH_FAILED');
+    });
+    await expect(supervisor.update('demo.body')).rejects.toThrow('PUBLISH_FAILED');
+    expect(registry.installations.get('demo.body')).toMatchObject({
+      state: 'enabled',
+      desiredEnabled: true,
+      manifest: { version: '1.0.0' },
+    });
+    expect(h.start).toHaveBeenCalledTimes(2);
+    expect(h.removeCode).not.toHaveBeenCalled();
+    expect(installer.discard).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the previous snapshot after the first enabling write fails and permits retry', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      fakeInstaller(() => demoPackage()) as never,
+      h,
+    );
+    const installed = await supervisor.install('demo/body@1.0.0');
+    vi.spyOn(registry, 'save').mockRejectedValueOnce(new Error('DB_WRITE_FAILED'));
+    await expect(supervisor.enable('demo.body')).rejects.toThrow('DB_WRITE_FAILED');
+    expect(registry.installations.get('demo.body')).toBe(installed);
+    expect(installed).toMatchObject({ state: 'installed', desiredEnabled: false, generation: 1 });
+    expect(h.start).not.toHaveBeenCalled();
+    await supervisor.enable('demo.body');
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+  });
+
+  it('drains an in-flight handshake on destroy and stops every sidecar even if one dispose fails', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const h = host();
+    const installer = fakeInstaller((source) =>
+      demoPackage({
+        manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
+        repository: 'https://github.com/' + source,
+      }),
+    );
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      h,
+    );
+    await supervisor.install('demo/body');
+    await supervisor.install('demo/other');
+    const failedDispose = vi.fn(async () => {}).mockRejectedValueOnce(new Error('STOP_FAILED'));
+    const otherDispose = vi.fn(async () => {});
+    let release!: () => void;
+    const handshake = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    h.start.mockResolvedValueOnce({ tools: [], dispose: otherDispose });
+    await supervisor.enable('demo.other');
+    h.start.mockImplementationOnce(async () => {
+      await handshake;
+      return { tools: [], dispose: failedDispose };
+    });
+    const enabling = supervisor.enable('demo.body');
+    await vi.waitFor(() => expect(h.start).toHaveBeenCalledTimes(2));
+    const shutdown = supervisor.destroy();
+    expect(supervisor.destroy()).toBe(shutdown);
+    await expect(supervisor.enable('demo.other')).rejects.toThrow('CONFLICT');
+    release();
+    await enabling;
+    await shutdown;
+    expect(failedDispose).toHaveBeenCalledOnce();
+    expect(otherDispose).toHaveBeenCalledOnce();
+    for (const id of ['demo.body', 'demo.other']) {
+      expect(registry.installations.get(id)).toMatchObject({
+        state: 'disabled',
+        desiredEnabled: true,
+      });
+    }
+  });
+
+  it('waits for staged downloads and rejects queued work during shutdown', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const installer = fakeInstaller(
+      () => demoPackage(),
+      () => gate,
+    );
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      new PluginToolRegistry(),
+      installer as never,
+      host(),
+    );
+    const pending = expect(supervisor.install('demo/body')).rejects.toThrow('CONFLICT');
+    const queued = expect(supervisor.install('demo/other')).rejects.toThrow('CONFLICT');
+    await vi.waitFor(() => expect(installer.stage).toHaveBeenCalledOnce());
+    const drained = vi.fn();
+    const shutdown = supervisor.destroy().then(drained);
+    await Promise.resolve();
+    expect(drained).not.toHaveBeenCalled();
+    release();
+    await shutdown;
+    expect(installer.discard).toHaveBeenCalledOnce();
+    expect(installer.commit).not.toHaveBeenCalled();
+    expect(installer.stage).toHaveBeenCalledOnce();
+    await Promise.all([pending, queued]);
+  });
+
   it('serializes concurrent installs and rolls back published code when registration fails', async () => {
     const db = memoryDb();
     const registry = new PluginRegistry(db as never);
@@ -527,18 +706,20 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const installer = {
-      install: vi.fn(async (source: string) => {
+    const installer = fakeInstaller(
+      (source) => ({
+        manifest: {
+          ...demoManifest(),
+          id: source.includes('body') ? 'demo.body' : 'demo.other',
+        },
+        repository: 'https://github.com/' + source.split('@')[0],
+      }),
+      async (source) => {
         order.push('start:' + source);
         if (source.includes('body')) await gate;
         order.push('end:' + source);
-        return {
-          manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
-          codeDirectory: '/code/' + source,
-          repository: 'https://github.com/' + source.split('@')[0],
-        };
-      }),
-    };
+      },
+    );
     const h = host();
     const supervisor = new PluginRuntimeSupervisor(
       registry,
@@ -567,13 +748,10 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const orphanSupervisor = new PluginRuntimeSupervisor(
       failing,
       new PluginToolRegistry(),
-      {
-        install: async () => ({
-          manifest: { ...demoManifest(), id: 'demo.orphan' },
-          codeDirectory: '/code/demo.orphan/1.0.0',
-          repository: 'https://github.com/demo/orphan',
-        }),
-      } as never,
+      fakeInstaller(() => ({
+        manifest: { ...demoManifest(), id: 'demo.orphan' },
+        repository: 'https://github.com/demo/orphan',
+      })) as never,
       orphanHost as never,
     );
     await expect(orphanSupervisor.install('demo/orphan@1.0.0')).rejects.toThrow('DB_WRITE_FAILED');
@@ -620,17 +798,14 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const registry = new PluginRegistry(db as never);
     const h = host();
     let version = '1.0.0';
-    const installer = {
-      install: vi.fn(async () => ({
-        manifest: {
-          ...demoManifest(),
-          version,
-          context: { datasets: version === '1.0.0' ? demoManifest().context.datasets : [] },
-        },
-        codeDirectory: `/code/demo.body/${version}`,
-        repository: 'https://github.com/demo/body',
-      })),
-    };
+    const installer = fakeInstaller(() => ({
+      manifest: {
+        ...demoManifest(),
+        version,
+        context: { datasets: version === '1.0.0' ? demoManifest().context.datasets : [] },
+      },
+      repository: 'https://github.com/demo/body',
+    }));
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
@@ -642,9 +817,11 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     await supervisor.enable('demo.body');
     expect(db.datasets).toHaveLength(1);
 
-    // Same version is not an update and leaves the installation untouched.
+    // Same version is not an update: the staged package is neither committed
+    // nor allowed to touch the running code directory.
     await expect(supervisor.update('demo.body')).rejects.toThrow('ALREADY_UP_TO_DATE');
     expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+    expect(installer.commit).toHaveBeenCalledTimes(1);
 
     version = '1.1.0';
     const updated = await supervisor.update('demo.body');

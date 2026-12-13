@@ -77,12 +77,13 @@ export function createPluginNavigation(bridge: Pick<ElectronBridge, 'invoke'>): 
   const entries = ref<PluginNavEntry[]>([]);
   const pluginIdByRoute = new Map<string, string>();
   let revision = 0;
-  let firstLoad: Promise<void> | null = null;
+  let loaded = false;
+  let activeLoad: Promise<void> | null = null;
 
-  async function refresh(): Promise<void> {
-    const current = ++revision;
+  async function load(current: number): Promise<void> {
     try {
       const raw = await bridge.invoke(PluginChannels.MANAGEMENT_LIST, {});
+      if (current !== revision) return;
       const parsed = PluginManagementListResponseSchema.safeParse(raw);
       if (!parsed.success) {
         console.warn('[plugin-navigation] invalid plugin management response');
@@ -92,22 +93,32 @@ export function createPluginNavigation(bridge: Pick<ElectronBridge, 'invoke'>): 
         console.warn('[plugin-navigation] plugin management unavailable', parsed.data.error.code);
         return;
       }
-      if (current !== revision) return;
       const targets = buildPluginPageTargets(parsed.data.plugins);
-      entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
       pluginIdByRoute.clear();
       for (const target of targets)
         pluginIdByRoute.set(normalizePath(target.route), target.pluginId);
+      loaded = true;
+      entries.value = targets.map(({ id, label, route }) => ({ id, label, route }));
     } catch (error) {
-      if (current === revision) {
+      if (current === revision)
         console.warn('[plugin-navigation] failed to load plugin pages', error);
-      }
     }
   }
 
-  function ensureLoaded(): Promise<void> {
-    firstLoad ??= refresh();
-    return firstLoad;
+  function refresh(): Promise<void> {
+    const current = ++revision;
+    loaded = false;
+    activeLoad = load(current).finally(() => {
+      if (current === revision) activeLoad = null;
+    });
+    return activeLoad;
+  }
+
+  async function ensureLoaded(): Promise<void> {
+    // Join any replacement refresh too, including one started during the
+    // initial lookup. Failed requests preserve entries but are not cached.
+    if (!loaded && !activeLoad) void refresh();
+    while (activeLoad) await activeLoad;
   }
 
   async function resolvePluginIdForPath(path: string): Promise<string | undefined> {

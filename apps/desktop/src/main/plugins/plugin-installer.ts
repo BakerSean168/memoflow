@@ -127,7 +127,28 @@ export function validatePluginPackage(
   return manifest;
 }
 
-/** Downloads into staging and publishes verified code only. Installation executes no plugin code. */
+/** Verified package extracted to a private staging directory; no install path is touched. */
+export interface StagedPluginPackage {
+  manifest: PluginManifest;
+  repository: string;
+  tag: string;
+  stagingDirectory: string;
+}
+
+/** Verified package moved to its final code directory. */
+export interface InstalledPluginPackage {
+  manifest: PluginManifest;
+  repository: string;
+  tag: string;
+  codeDirectory: string;
+}
+
+/**
+ * Downloads into staging and publishes verified code only. Installation executes
+ * no plugin code. The caller verifies identity/version against its registry
+ * between `stage` and `commit`; a rejected package never touches a live
+ * installation's code directory.
+ */
 export class PluginInstaller {
   constructor(
     private readonly codeRoot: string,
@@ -154,7 +175,8 @@ export class PluginInstaller {
     }
     return Buffer.concat(chunks);
   }
-  async install(source: string) {
+  /** Download, verify and extract to staging; the caller owns commit or discard. */
+  async stage(source: string): Promise<StagedPluginPackage> {
     const parsed = parsePluginSource(source);
     const api = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/${parsed.tag ? 'tags/' + encodeURIComponent(parsed.tag) : 'latest'}`;
     let release: {
@@ -178,7 +200,28 @@ export class PluginInstaller {
       throw new Error('INVALID_SOURCE');
     const files = unpackPluginArchive(await this.download(url));
     const manifest = validatePluginPackage(files, tag);
-    return this.publish(files, manifest, parsed.repository, tag);
+    return this.stageFiles(files, manifest, parsed.repository, tag);
+  }
+
+  /** Move verified staging to its final directory once the caller approved it. */
+  async commit(staged: StagedPluginPackage): Promise<InstalledPluginPackage> {
+    const destination = join(resolve(this.codeRoot), staged.manifest.id, staged.manifest.version);
+    await fs.mkdir(dirname(destination), { recursive: true });
+    // Clear an orphan left by a crashed or failed earlier publish; renaming
+    // onto a non-empty directory would fail ENOTEMPTY forever.
+    await fs.rm(destination, { recursive: true, force: true });
+    await fs.rename(staged.stagingDirectory, destination);
+    return {
+      manifest: staged.manifest,
+      repository: staged.repository,
+      tag: staged.tag,
+      codeDirectory: destination,
+    };
+  }
+
+  /** Drop a staged package that was rejected or is no longer needed. */
+  async discard(staged: StagedPluginPackage): Promise<void> {
+    await fs.rm(staged.stagingDirectory, { recursive: true, force: true });
   }
 
   /** Explicit development-only package upgrade; never expands the installed contract. */
@@ -210,33 +253,28 @@ export class PluginInstaller {
     if (manifest.version === current.version) return undefined;
     if (!/-dev\./.test(manifest.version) || !gt(manifest.version, current.version))
       throw new Error('INVALID_LOCAL_PACKAGE_VERSION');
-    return this.publish(files, manifest, repository, manifest.version);
+    return this.stageFiles(files, manifest, repository, manifest.version);
   }
 
-  private async publish(
+  private async stageFiles(
     files: ReadonlyMap<string, Buffer>,
     manifest: PluginManifest,
     repository: string,
     tag: string,
-  ) {
-    const destination = join(resolve(this.codeRoot), manifest.id, manifest.version);
-    const staging = join(resolve(this.codeRoot), '.staging-' + randomUUID());
-    await fs.mkdir(staging, { recursive: true });
+  ): Promise<StagedPluginPackage> {
+    const stagingDirectory = join(resolve(this.codeRoot), '.staging-' + randomUUID());
+    await fs.mkdir(stagingDirectory, { recursive: true });
     try {
       const binaries = new Set(Object.values(manifest.sidecar?.binaries ?? {}));
       for (const [path, bytes] of files) {
-        const target = join(staging, path);
+        const target = join(stagingDirectory, path);
         await fs.mkdir(dirname(target), { recursive: true });
         await fs.writeFile(target, bytes, { flag: 'wx', mode: binaries.has(path) ? 0o755 : 0o644 });
       }
-      await fs.mkdir(dirname(destination), { recursive: true });
-      // Clear an orphan left by a crashed or failed earlier publish; renaming
-      // onto a non-empty directory would fail ENOTEMPTY forever.
-      await fs.rm(destination, { recursive: true, force: true });
-      await fs.rename(staging, destination);
-    } finally {
-      await fs.rm(staging, { recursive: true, force: true });
+    } catch (error) {
+      await fs.rm(stagingDirectory, { recursive: true, force: true });
+      throw error;
     }
-    return { manifest, codeDirectory: destination, repository, tag };
+    return { manifest, repository, tag, stagingDirectory };
   }
 }
