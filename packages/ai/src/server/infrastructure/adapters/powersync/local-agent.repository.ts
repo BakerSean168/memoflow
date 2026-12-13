@@ -272,6 +272,7 @@ export class LocalAgentRepository {
     nativeSessionId: string,
     accountFingerprint?: string,
     modelId?: string,
+    expectedConnectionId?: string,
   ): Promise<void> {
     await this.db.writeTransaction(async (tx) => {
       const conversation = await this.read(
@@ -281,12 +282,28 @@ export class LocalAgentRepository {
         StoredConversationSchema,
         tx,
       );
-      if (conversation.nativeSessionId && conversation.nativeSessionId !== nativeSessionId)
+      // A turn admitted before a switch must never bind its native session
+      // onto the Agent the conversation has since moved to.
+      if (expectedConnectionId && conversation.connectionId !== expectedConnectionId)
+        throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
+      const handoff = conversation.pendingHandoff;
+      const handoffSession =
+        handoff && handoff.toConnectionId === conversation.connectionId
+          ? handoff.nativeSessionId
+          : undefined;
+      if (
+        conversation.nativeSessionId &&
+        conversation.nativeSessionId !== nativeSessionId &&
+        // The bound session belongs to an unconsumed handoff attempt that
+        // failed; a retry that creates a fresh target session rebinds both.
+        handoffSession !== conversation.nativeSessionId
+      )
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       if (
         conversation.accountFingerprint &&
         accountFingerprint &&
-        conversation.accountFingerprint !== accountFingerprint
+        conversation.accountFingerprint !== accountFingerprint &&
+        handoffSession !== conversation.nativeSessionId
       )
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       const next = StoredConversationSchema.parse({
@@ -294,6 +311,11 @@ export class LocalAgentRepository {
         nativeSessionId,
         accountFingerprint: accountFingerprint ?? conversation.accountFingerprint,
         modelId: modelId ?? conversation.modelId,
+        // Bind the handoff to the target session it was delivered into, so a
+        // failed first turn can resume that session instead of starting over.
+        ...(handoff && handoff.toConnectionId === conversation.connectionId
+          ? { pendingHandoff: { ...handoff, nativeSessionId } }
+          : {}),
         updatedAt: Date.now(),
       });
       await tx.execute(
@@ -315,7 +337,7 @@ export class LocalAgentRepository {
   async switchConversation(
     owner: string,
     id: string,
-    input: { connectionId: string; modelId: string; handoff: LocalAgentContextHandoff },
+    input: { connectionId: string; modelId: string; handoff?: LocalAgentContextHandoff },
   ): Promise<StoredLocalConversation> {
     return this.db.writeTransaction(async (tx) => {
       const conversation = await this.read(
@@ -333,15 +355,19 @@ export class LocalAgentRepository {
         tx,
       );
       if (!connection.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      // Same Agent, new model: the native session belongs to this connection
+      // and survives the model change (T3 keeps the provider session); only
+      // a move to another Agent clears it and records a handoff.
+      const sameConnection = conversation.connectionId === connection.id;
       const next = StoredConversationSchema.parse({
         ...conversation,
         connectionId: connection.id,
         driver: connection.driver,
         modelId: input.modelId,
         connectionFingerprint: connectionFingerprint(connection),
-        nativeSessionId: null,
-        accountFingerprint: null,
-        pendingHandoff: input.handoff,
+        nativeSessionId: sameConnection ? conversation.nativeSessionId : null,
+        accountFingerprint: sameConnection ? conversation.accountFingerprint : null,
+        pendingHandoff: input.handoff ?? (sameConnection ? conversation.pendingHandoff : undefined),
         updatedAt: Date.now(),
       });
       await tx.execute(
