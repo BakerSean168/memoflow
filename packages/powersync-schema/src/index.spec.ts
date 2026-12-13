@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { POWERSYNC_TIME_FIELDS_BY_TABLE, PowerSyncAppSchema } from './index';
+import {
+  POWERSYNC_TIME_FIELDS_BY_TABLE,
+  POWERSYNC_VERSION_GUARDED_TABLES,
+  PowerSyncAppSchema,
+} from './index';
 
 function getColumnType(tableName: keyof typeof PowerSyncAppSchema.props, columnName: string) {
   const table = PowerSyncAppSchema.props[tableName];
@@ -37,6 +41,36 @@ describe('PowerSyncAppSchema', () => {
     const table = PowerSyncAppSchema.tables.find((candidate) => candidate.name === 'accounts');
     expect(table).toBeDefined();
     expect(table?.localOnly).toBe(true);
+  });
+
+  it('keeps the local Attention projection out of the upload queue', () => {
+    // Assistant runs write this row on every attention transition. It has no
+    // API mapping and no download rule: declaring it synced queued an upload
+    // the API could never apply and wedged every unrelated business edit.
+    const table = PowerSyncAppSchema.props.ai_conversation_attention;
+    expect(table.localOnly).toBe(true);
+  });
+
+  it('tracks the composite business key needed to upload label-link DELETEs', () => {
+    // A real PowerSync DELETE carries only the row id and the tracked previous
+    // values. Without these columns the API cannot resolve (identity, subject,
+    // label) and the DELETE fails on every retry.
+    expect(PowerSyncAppSchema.props.goal_labels.trackPrevious).toEqual({
+      columns: ['goal_id', 'label_id'],
+    });
+    expect(PowerSyncAppSchema.props.task_labels.trackPrevious).toEqual({
+      columns: ['task_plan_id', 'label_id'],
+    });
+  });
+
+  it('declares version-guarded tables that exist in the synced schema without duplicates', () => {
+    const synced = new Set(
+      PowerSyncAppSchema.tables.filter((table) => !table.localOnly).map((table) => table.name),
+    );
+    expect(POWERSYNC_VERSION_GUARDED_TABLES.filter((table) => !synced.has(table))).toEqual([]);
+    expect(new Set(POWERSYNC_VERSION_GUARDED_TABLES).size).toBe(
+      POWERSYNC_VERSION_GUARDED_TABLES.length,
+    );
   });
 
   it('syncs Notification events without exposing desktop materialization or delivery receipts', () => {

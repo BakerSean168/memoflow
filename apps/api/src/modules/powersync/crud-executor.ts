@@ -35,10 +35,12 @@ import {
 } from './scheduling-reconcile-crud-executor.js';
 import {
   IDENTITY_ID_TABLES,
+  TABLE_TO_MODEL,
   getPrismaDelegate,
   type CrudDelegate,
   type CrudDelegateContainer,
 } from './table-mapping.js';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 
 const logger = createLogger('PowerSyncCrudExecutor');
 
@@ -148,6 +150,31 @@ async function mergeIntoNaturalKeyRow(
 }
 
 /**
+ * Tables the upload path handles outside the generic Prisma delegate route:
+ * composite-key link rows, compound Routine rows, scheduling receipts, reminder
+ * consumptions and the read-only import/event surfaces.
+ *
+ * Every synced table of the shared PowerSync schema must be handled here; a
+ * table the API cannot accept must be declared local-only by the client
+ * instead of entering the upload queue.
+ */
+export const POWERSYNC_UPLOAD_TABLES: ReadonlySet<string> = new Set([
+  ...Object.keys(TABLE_TO_MODEL),
+  'goal_labels',
+  'task_labels',
+  'routine_profile_memberships',
+  'routine_temporary_overrides',
+  'scheduling_reconcile_operations',
+  'goal_reminder_consumptions',
+  'task_reminder_consumptions',
+  'profile_import_sync_receipts',
+  'profile_import_account_revisions',
+  'profile_import_owner_presence',
+  'notification_sync_events',
+  'notification_desktop_cutovers',
+]);
+
+/**
  * A permanently invalid row (constraint or validation failure) rejects its
  * whole original local transaction. Connection/pool/transaction failures stay
  * fatal too, but keep their existing retry semantics: the client retries the
@@ -159,6 +186,9 @@ function isPermanentBatchFailure(error: unknown): boolean {
   // must reach the client as 409; they are never reported as permanent data.
   if (error instanceof PowerSyncRowVersionConflictError) return false;
   if (error instanceof PowerSyncPreferenceConflictError) return false;
+  // A row the API can never apply (unmapped table, incomplete business key)
+  // fails on every retry: quarantine it instead of wedging the whole queue.
+  if (error instanceof PowerSyncPermanentUploadError) return true;
   return isPermanentDataError(error);
 }
 
@@ -447,8 +477,11 @@ export async function executeCrudBatch(
     if (!delegate) {
       // An unmapped synced table is a contract violation, never a no-op: acking
       // it would clear the client queue without persisting the user's edit.
+      // The row can never be applied, so it is quarantined as a permanent
+      // upload error instead of retrying forever and blocking every later
+      // transaction behind it.
       logger.error(`Unsupported table in CRUD operation: ${tableName}`);
-      throw new Error(`Unsupported PowerSync CRUD table: ${tableName}`);
+      throw new PowerSyncPermanentUploadError(`Unsupported PowerSync CRUD table: ${tableName}`);
     }
 
     if (tableName === 'routine_interactions') {

@@ -1,4 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
+import {
+  POWERSYNC_VERSION_GUARDED_TABLES,
+  type PowerSyncVersionGuardedTable,
+} from '@memoflow/powersync-schema';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 import type { CrudDelegateContainer } from './table-mapping.js';
@@ -25,7 +29,15 @@ interface RowVersionGuardPolicy {
   readonly insertOnlyPut?: boolean;
 }
 
-const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>> = {
+/**
+ * Guard policy per version-guarded table.
+ *
+ * The key set is the shared `POWERSYNC_VERSION_GUARDED_TABLES` declaration, so
+ * the server guard and the Desktop conflict recovery can never drift apart:
+ * adding a table to the shared list without a policy here is a type error, and
+ * a policy for a table outside the list does not compile.
+ */
+const ROW_VERSION_GUARD_POLICIES: Record<PowerSyncVersionGuardedTable, RowVersionGuardPolicy> = {
   goals: { delegate: 'goal' },
   task_plans: { delegate: 'taskPlan' },
   // TaskOccurrence: the Pending row of a given date is generated independently
@@ -71,7 +83,7 @@ const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>
  * See ADR-125 (PowerSync uplink row version guard).
  */
 export const ROW_VERSION_GUARDED_TABLES: ReadonlySet<string> = new Set(
-  Object.keys(ROW_VERSION_GUARD_POLICIES),
+  POWERSYNC_VERSION_GUARDED_TABLES,
 );
 
 export type RowVersionConflictReason = 'stale_version' | 'row_missing';

@@ -1,11 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
+import { POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
 import { PowerSyncDatabase } from '@powersync/node';
 import { Schema, Table, column } from '@powersync/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopPowerSyncConnector } from '../powersync';
-import { resolveRowVersionConflict } from '../powersync-row-version-conflict';
+import { GUARDED_TABLES, resolveRowVersionConflict } from '../powersync-row-version-conflict';
 import { serializeCrudTransaction } from '../powersync-crud';
 
 vi.mock('../../utils/api-config', () => ({ getApiBaseUrl: () => 'http://test.invalid' }));
@@ -56,10 +57,22 @@ const schema = new Schema({
     plan_id: column.text,
     state: column.text,
   }),
+  schedules: new Table({
+    identity_id: column.text,
+    title: column.text,
+    version: column.integer,
+    updated_at: column.text,
+  }),
   routine_definitions: new Table({ identity_id: column.text, name: column.text }),
 });
 
 describe('stale row version resolution with the real Node SDK queue', () => {
+  it('accepts exactly the version-guarded tables the API guard enforces', () => {
+    // Both surfaces derive their set from the shared schema declaration. A
+    // hand-copied pair drifts as soon as a new table gains a version guard.
+    expect([...GUARDED_TABLES].sort()).toEqual([...POWERSYNC_VERSION_GUARDED_TABLES].sort());
+  });
+
   let root: string;
   let db: PowerSyncDatabase;
   const open = () =>
@@ -171,6 +184,59 @@ describe('stale row version resolution with the real Node SDK queue', () => {
     const payload = JSON.parse(reported.payload) as { ops: { id: string; data: unknown }[] };
     expect(payload.ops).toHaveLength(1);
     expect(payload.ops[0]!.data).toMatchObject({ name: 'Local edit', version: 2 });
+  });
+
+  it('recovers a conflict on a schedule guarded after the old goals/task_plans list', async () => {
+    await db.execute(`INSERT INTO ps_data__schedules(id, data) VALUES ('schedule-1', ?)`, [
+      JSON.stringify({
+        identity_id: 'owner',
+        title: 'Base',
+        version: 1,
+        updated_at: '2026-11-19T00:00:00.000Z',
+      }),
+    ]);
+    await db.execute(
+      `UPDATE schedules SET title = ?, version = 2, updated_at = ? WHERE id = 'schedule-1'`,
+      ['Local title', '2026-11-19T01:00:00.000Z'],
+    );
+    await db.execute(
+      `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'routine')`,
+    );
+
+    const requests: ReturnType<typeof serializeCrudTransaction>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const ops = uploadedOps(init);
+        requests.push(ops);
+        if (ops.some((op) => op.type === 'schedules')) {
+          expect(ops.map((op) => op.type).sort()).toEqual(['routine_definitions', 'schedules']);
+          return Response.json(
+            conflict({
+              table: 'schedules',
+              rowId: 'schedule-1',
+              incomingVersion: 2,
+              currentVersion: 2,
+            }),
+            { status: 409 },
+          );
+        }
+        return Response.json({ ok: true });
+      }),
+    );
+
+    await new DesktopPowerSyncConnector(
+      { getAccessToken: async () => 'test' },
+      new AbortController().signal,
+    ).uploadData(db);
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.map((op) => op.type)).toEqual(['routine_definitions']);
+    expect(await db.getNextCrudTransaction()).toBeNull();
+    const reported = await db.get<{ table_name: string; reason: string }>(
+      'SELECT table_name, reason FROM desktop_sync_row_conflicts',
+    );
+    expect(reported).toMatchObject({ table_name: 'schedules', reason: 'stale_version' });
   });
 
   it('converges the whole conflicted transaction so its instance deletes never upload', async () => {

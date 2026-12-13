@@ -1,11 +1,12 @@
 import type { AbstractPowerSyncDatabase, Transaction } from '@powersync/common';
 import { isDeepStrictEqual } from 'node:util';
+import { POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
 import type { SerializedCrudOperation } from './powersync-crud';
 import { appendSyncRejection } from './powersync-rejection-journal';
 
 /**
  * Resolution for the server's ADR-125 row-version conflict (409
- * `row_version_conflict`) on `goals` / `task_plans` uplink.
+ * `row_version_conflict`) on the uplink of a version-guarded table.
  *
  * The server rejected every queued op for the row because the stored revision
  * is already ahead of the local base. Retrying the rejected transaction can
@@ -17,8 +18,12 @@ import { appendSyncRejection } from './powersync-rejection-journal';
  * Only revisions the server has already committed are converged. A revision
  * queued after the server's stored revision is a newer local intent (for
  * example v4 after a lost 2xx for v2/v3) and stays in the queue.
+ *
+ * The guarded set is the shared PowerSync declaration the API guard also
+ * derives from: a conflict for a table outside it is not resolvable here and
+ * must stay queued instead of being silently accepted.
  */
-const GUARDED_TABLES: ReadonlySet<string> = new Set(['goals', 'task_plans']);
+export const GUARDED_TABLES: ReadonlySet<string> = new Set(POWERSYNC_VERSION_GUARDED_TABLES);
 
 export interface RowVersionConflict {
   readonly table: string;

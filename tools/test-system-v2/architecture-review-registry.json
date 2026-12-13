@@ -2208,7 +2208,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "74a24d77b6e49d41e00da56ffd29b09c6e7ae2bdc4d381e812bfc25c6e91ee14"
+      "sourceSha256": "6a9b1b7801ab8498e067adcba1f8a40a99a30df0e49be9fca04200469d37e1e1"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",
