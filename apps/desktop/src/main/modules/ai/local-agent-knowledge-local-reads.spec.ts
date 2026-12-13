@@ -24,7 +24,7 @@ import { bindLocalAgentArchiveReadPort } from './agent-archive-read.adapter';
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const NOW = 1_760_000_000_000;
 
-describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () => {
+describe('Local MCP direct knowledge writes and Local owner reads', () => {
   let fixture: ReturnType<typeof createPowerSyncSqliteFixture>;
   let root: string;
   let vault: string;
@@ -100,7 +100,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
     await fs.promises.rm(root, { recursive: true, force: true });
   });
 
-  it('creates, reads, updates and delivers a draft through the real Vault owner', async () => {
+  it('creates a note directly in the Vault and reads it back', async () => {
     fixture = createPowerSyncSqliteFixture();
     root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'local-agent-knowledge-'));
     vault = path.join(root, 'Vault');
@@ -142,7 +142,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
           service: relationService,
           knowledge: new LocalVaultKnowledgeDocumentRefResolver(vaultRuntime),
         },
-        knowledgeNotes: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
+        knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
       },
     );
     await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
@@ -150,122 +150,38 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
       agentPresets: {},
       revision: 2,
     });
-    const grant = await openGrant(['knowledge:write', 'tasks:write'], 'knowledge-draft');
-
-    expect(await tools(grant)).toEqual(
-      expect.arrayContaining([
-        'knowledge_draft_create',
-        'knowledge_draft_get',
-        'knowledge_draft_update',
-        'knowledge_draft_deliver',
-      ]),
+    const grant = await openGrant(['knowledge:write', 'tasks:write'], 'knowledge-direct');
+    const toolNames = await tools(grant);
+    expect(toolNames).toEqual(
+      expect.arrayContaining(['knowledge_note_create', 'knowledge_note_update']),
     );
+    expect(toolNames).not.toContain('knowledge_draft_create');
 
     const created = payload(
       await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_create',
+        name: 'knowledge_note_create',
         arguments: {
-          title: 'Team Retro',
-          topic: 'Weekly team retrospective',
-          markdown: '# Team Retro\n\nFirst draft.',
-          tags: ['retro'],
+          relativePath: 'notes/team-retro.md',
+          contentMarkdown: '# Team Retro\n\nReviewed draft.',
         },
       }),
-    ).draft;
-    expect(created).toMatchObject({
-      title: 'Team Retro',
-      revision: 1,
-      tags: ['retro'],
-      source: { kind: 'local_vault' },
-    });
-    expect(created.targetSubpath).toBe(`notes/${created.id}.md`);
-
-    const read = payload(
-      await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_get',
-        arguments: { id: created.knowledgeDocumentId },
-      }),
     );
-    // Drafts are addressed by their own id, not the document id.
-    expect(read.draft).toBeNull();
-    const readById = payload(
-      await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_get',
-        arguments: { id: created.id },
-      }),
-    );
-    expect(readById.draft).toMatchObject({
-      title: 'Team Retro',
-      revision: 1,
-      markdown: '# Team Retro\n\nFirst draft.',
-    });
-
-    const updated = payload(
-      await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_update',
-        arguments: {
-          id: created.id,
-          expectedRevision: 1,
-          changes: { markdown: '# Team Retro\n\nReviewed draft.' },
-        },
-      }),
-    ).draft;
-    expect(updated).toMatchObject({ revision: 2, markdown: '# Team Retro\n\nReviewed draft.' });
-
-    const stale = await callMcp(grant, 'tools/call', {
-      name: 'knowledge_draft_update',
-      arguments: { id: created.id, expectedRevision: 1, changes: { title: 'Stale' } },
-    });
-    expect(stale.result?.isError).toBe(true);
-    expect(errorCode(stale)).toBe('CONFLICT');
-
-    const delivered = payload(
-      await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_deliver',
-        arguments: { id: created.id, expectedRevision: 2 },
-      }),
-    );
-    expect(delivered).toMatchObject({
-      draftId: created.id,
-      revision: 2,
-      noteId: created.knowledgeDocumentId,
-    });
-    const noteFile = path.join(vault, delivered.notePath);
-    const written = await fs.promises.readFile(noteFile, 'utf8');
+    expect(created.created).toBe(true);
+    expect(created.note.relativePath).toBe('notes/team-retro.md');
+    const written = await fs.promises.readFile(path.join(vault, 'notes/team-retro.md'), 'utf8');
     expect(written).toContain('Reviewed draft.');
-    expect(written).toContain(`memoflow_id: ${created.knowledgeDocumentId}`);
+    expect(written).toContain(`memoflow_id: ${created.note.documentId}`);
 
-    // The delivered note is readable through the existing knowledge read tool.
     const readBack = payload(
       await callMcp(grant, 'tools/call', {
         name: 'knowledge_get',
-        arguments: { documentId: created.knowledgeDocumentId },
+        arguments: { documentId: created.note.documentId },
       }),
     );
     expect(readBack.note.content).toContain('Reviewed draft.');
-
-    // The same revision replays the durable write instead of creating a copy.
-    const replayed = payload(
-      await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_deliver',
-        arguments: { id: created.id, expectedRevision: 2 },
-      }),
-    );
-    expect(replayed).toEqual(delivered);
-    const notes = (await fs.promises.readdir(path.join(vault, 'notes'))).filter((file) =>
-      file.endsWith('.md'),
-    );
-    expect(notes).toHaveLength(1);
-
-    const deliveredEdit = await callMcp(grant, 'tools/call', {
-      name: 'knowledge_draft_update',
-      arguments: { id: created.id, expectedRevision: 2, changes: { title: 'After delivery' } },
-    });
-    expect(deliveredEdit.result?.isError).toBe(true);
-    expect(errorCode(deliveredEdit)).toBe('CONFLICT');
   });
 
-  it('lets an external client with knowledge:write create and deliver, then reads the note back', async () => {
+  it('lets an external client with knowledge:write create a note directly, then reads it back', async () => {
     fixture = createPowerSyncSqliteFixture();
     root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'local-agent-knowledge-ext-'));
     vault = path.join(root, 'Vault');
@@ -293,7 +209,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
       undefined,
       { clients: new LocalMcpClientRepository(fixture.db) },
       {
-        knowledgeNotes: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
+        knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
       },
     );
     await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
@@ -308,7 +224,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
     });
     const externalGrant = { url: external.endpoint.url, token: external.token };
     expect(await tools(externalGrant)).toEqual(
-      expect.arrayContaining(['knowledge_draft_create', 'knowledge_draft_deliver']),
+      expect.arrayContaining(['knowledge_note_create', 'knowledge_note_update']),
     );
 
     for (const [route, grant] of [
@@ -317,31 +233,21 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
     ] as const) {
       const created = payload(
         await callMcp(grant, 'tools/call', {
-          name: 'knowledge_draft_create',
+          name: 'knowledge_note_create',
           arguments: {
-            title: `${route} Note`,
-            markdown: `# ${route} Note\n\nAuthorized agent write.`,
+            relativePath: `notes/${route}-note.md`,
+            contentMarkdown: `# ${route} Note\n\nAuthorized agent write.`,
           },
         }),
-      ).draft;
-      const review = { id: created.id, expectedRevision: 1 };
-      const deliver = () =>
-        callMcp(grant, 'tools/call', {
-          name: 'knowledge_draft_deliver',
-          arguments: review,
-        });
-      const deliveredResponse = await deliver();
-      expect(deliveredResponse.result.isError).not.toBe(true);
-      const delivered = payload(deliveredResponse);
-      expect(delivered.noteId).toBe(created.knowledgeDocumentId);
-      expect(payload(await deliver())).toEqual(delivered);
-      expect(await fs.promises.readFile(path.join(vault, delivered.notePath), 'utf8')).toContain(
-        'Authorized agent write.',
       );
+      expect(created.created).toBe(true);
+      expect(
+        await fs.promises.readFile(path.join(vault, created.note.relativePath), 'utf8'),
+      ).toContain('Authorized agent write.');
       const readBack = payload(
         await callMcp(native, 'tools/call', {
           name: 'knowledge_get',
-          arguments: { documentId: created.knowledgeDocumentId },
+          arguments: { documentId: created.note.documentId },
         }),
       );
       expect(readBack.note.content).toContain('Authorized agent write.');
@@ -352,10 +258,10 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
       writeScopes: [],
     });
     const readerGrant = { url: reader.endpoint.url, token: reader.token };
-    expect(await tools(readerGrant)).not.toContain('knowledge_draft_create');
+    expect(await tools(readerGrant)).not.toContain('knowledge_note_create');
     const refused = await callMcp(readerGrant, 'tools/call', {
-      name: 'knowledge_draft_create',
-      arguments: { title: 'Refused', markdown: '# Refused' },
+      name: 'knowledge_note_create',
+      arguments: { relativePath: 'notes/refused.md', contentMarkdown: '# Refused' },
     });
     expect(refused.error ?? refused.result?.isError).toBeTruthy();
   });
@@ -509,7 +415,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
           service: relationService,
           knowledge: new LocalVaultKnowledgeDocumentRefResolver(vaultRuntime),
         },
-        knowledgeNotes: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
+        knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
       },
     );
     await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
@@ -543,23 +449,18 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
 
     const draft = payload(
       await callMcp(grant, 'tools/call', {
-        name: 'knowledge_draft_create',
+        name: 'knowledge_note_create',
         arguments: {
-          title: 'Relation Note',
-          topic: 'Relation note',
-          markdown: '# Relation Note',
+          relativePath: 'notes/relation-note.md',
+          contentMarkdown: '# Relation Note',
         },
       }),
-    ).draft;
-    await callMcp(grant, 'tools/call', {
-      name: 'knowledge_draft_deliver',
-      arguments: { id: draft.id, expectedRevision: 1 },
-    });
+    ).note;
 
     await relationService.add(identityId, {
       subject: { type: 'task', id: taskRow.id as never },
       relationType: 'related',
-      object: { type: 'note', id: draft.knowledgeDocumentId },
+      object: { type: 'note', id: draft.documentId },
     });
     await relationService.add(identityId, {
       subject: { type: 'task', id: taskRow.id as never },
@@ -581,7 +482,7 @@ describe('Local MCP knowledge drafts and Local owner reads (#1076 step 4)', () =
     expect(neighbors.items[0]).toMatchObject({
       relationType: 'related',
       direction: 'outgoing',
-      targetNode: { type: 'knowledge', id: draft.knowledgeDocumentId },
+      targetNode: { type: 'knowledge', id: draft.documentId },
     });
   });
 });

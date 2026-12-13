@@ -120,17 +120,11 @@ updated: 2026-11-24T00:00:00Z
 
 ### 3.6 Knowledge / Notes
 
-| Action (tool)                         | Owner port / command                                                  | Input → output                                            | Permission                                  | Audit     | Local native                    | Local client      | Hosted                                  |
-| ------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------- | --------- | ------------------------------- | ----------------- | --------------------------------------- |
-| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`                              | 本地 zod → 引用列表（≤20，≤120 KB）                       | `knowledge.search`                          | call+perm | supported（Knowledge 源已绑定） | supported         | blocked（ADR-126：Web 无本地 Vault）    |
-| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById`                           | 本地 zod → 单篇（正文 ≤100 KB）                           | `knowledge.get`                             | call+perm | supported（同前提）             | supported         | blocked（同上）                         |
-| `knowledge_draft_create`              | `LocalKnowledgeDraftService.create`                                   | `KnowledgeDraftCreateInput → KnowledgeDraftView`          | `knowledge.note.create` + `knowledge:write` | call+perm | supported                       | supported (scope) | blocked（ADR-126：Hosted 无本地 Vault） |
-| `knowledge_draft_get`                 | 同上 `.get`                                                           | `{ id } → KnowledgeDraftView \| null`                     | `knowledge.get`                             | call+perm | supported                       | supported         | blocked（同上）                         |
-| `knowledge_draft_update`              | 同上 `.update`（expectedRevision）                                    | `KnowledgeDraftUpdateInput → KnowledgeDraftView`          | `knowledge.note.update` + `knowledge:write` | call+perm | supported                       | supported (scope) | blocked（同上）                         |
-| `knowledge_draft_deliver`             | 同上 `.deliver` → `IKnowledgeNotePersistencePort.createKnowledgeNote` | `{ id, expectedRevision } → KnowledgeDraftDeliverReceipt` | `knowledge.note.create` + `knowledge:write` | call+perm | supported                       | supported (scope) | blocked（同上）                         |
-| 任意 Markdown/路径写入、自动 Git 推送 | —                                                                     | —                                                         | —                                           | —         | blocked                         | blocked           | blocked                                 |
-
-草稿只写入 Profile 本地 `local_knowledge_drafts`，不触碰 Vault；`knowledge_draft_deliver` 才通过 `IKnowledgeNotePersistencePort.createKnowledgeNote`（Desktop 绑定为 `LocalVaultRuntime.writeConfirmedNote`）写入已审阅内容。`expectedRevision` 使并发编辑 fail closed，同一 revision 的 `proposalId`/`requestId` 固定，重试重放同一次持久化而不产生副本。`knowledge:write` 是新的 Local scope，只对新签发连接/客户端生效；`knowledge_draft_get` 只需 `knowledge.get`，不要求写 scope。
+| Action (tool)                         | Owner port / command                        | Input → output                      | Permission         | Audit     | Local native                    | Local client | Hosted                               |
+| ------------------------------------- | ------------------------------------------- | ----------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
+| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB） | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
+| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 单篇（正文 ≤100 KB）     | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
+| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                   | —                  | —         | blocked                         | blocked      | blocked                              |
 
 证据：`apps/desktop/src/main/modules/ai/local-agent-knowledge-local-reads.spec.ts`（真实 `LocalVaultRuntime` + `IKnowledgeNotePersistencePort` + 外部持久客户端；create/get/update/deliver、过期 revision、重复交付与 `knowledge_get` 回读）。
 
@@ -230,7 +224,6 @@ dev 槽已补齐 vitest/vite/tsx 等缺失 `dist` 后，以下定向测试均真
 - `packages/setting-ui` `ExternalMcpClients.spec.ts`：6 passed（`knowledge:write` 选项仍按既有 UI 路径渲染）。
 - `packages/agent-gateway` `tsc --noEmit`：0 errors；改动文件的定向 `tsc`：0 errors。
 - `node ./tools/quality/fmt.mjs --check --changed`：0 different。
-- 基线对照：`origin/main` 的 `local-agent-tools.ts` 中 `knowledge_draft`、Local `labels`/`relations`/`agents` 绑定的计数均为 0；本分支 `knowledge_draft` 为 13 处，且对应工具只在传入 owner port 时注册。
 
 未验证：真实 Windows Desktop 安装、ChatGPT Web 经 WSL tunnel 的真实审批体验、Vault 写入后的 Obsidian 侧索引刷新。本页只声明代码路径与定向测试事实。
 
