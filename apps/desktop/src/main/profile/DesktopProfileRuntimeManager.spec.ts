@@ -268,17 +268,21 @@ describe('DesktopProfileRuntimeManager', () => {
     ];
     const sessions = new CloudSessionStore(path.join(rootDir, 'data'));
     for (const profile of profiles.filter((item) => item.cloudBinding)) {
-      await sessions.save(profile.profileId, {
-        token: 'token-' + profile.profileId,
-        sessionId: 'session-' + profile.profileId,
-        account: {
-          id: profile.localOwnerId,
-          email: profile.identifier!,
-          name: profile.displayName,
-          emailVerified: true,
+      await sessions.save(
+        profile.profileId,
+        {
+          token: 'token-' + profile.profileId,
+          sessionId: 'session-' + profile.profileId,
+          account: {
+            id: profile.localOwnerId,
+            email: profile.identifier!,
+            name: profile.displayName,
+            emailVerified: true,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
         },
-        expiresAt: '2099-01-01T00:00:00.000Z',
-      });
+        { persist: true },
+      );
     }
     const cloud = new DesktopCloudConnectionManager(sessions, runtime, async (_url, init) => {
       const active = runtime.getActiveProfileDescriptorSync()!;

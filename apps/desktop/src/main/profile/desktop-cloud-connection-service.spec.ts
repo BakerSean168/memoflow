@@ -127,6 +127,7 @@ describe('independent cloud Profile commit', () => {
     expect(sessions.save).toHaveBeenCalledWith(
       'cloud-1',
       expect.objectContaining({ token: 'token', account: auth.account }),
+      { persist: true },
     );
     expect(runtime.enableCloudSync).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();

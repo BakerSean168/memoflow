@@ -211,7 +211,7 @@ export class DesktopCloudConnectionManager {
           state = remote;
         } else {
           stage = 'session_persist';
-          await this.sessions.save(check.profileId, remote);
+          await this.sessions.refresh(check.profileId, remote);
           if (!this.isCurrent(check)) return 'OFFLINE';
           stage = 'power_sync_activation';
           await this.runtime.enableCloudSync({
