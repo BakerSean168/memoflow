@@ -2242,7 +2242,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7f724c233f94a88063ce3e26a16f779d83583682e373d9c10c92988f060bd658"
+      "sourceSha256": "0224eea7e62d7c878a8c8a1db41f2260edee2e38aec7b4a7e93548e7f1e4bab4"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-preference-recovery.spec.ts",

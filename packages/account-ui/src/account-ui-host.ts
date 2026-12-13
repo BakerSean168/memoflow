@@ -6,6 +6,7 @@ import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
 import type { AccountClientPort } from '@memoflow/account-client';
 import type { PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { AccountAvatarStore } from './account/avatar/account-avatar-store';
+import type { CloudAvatarSyncStateStore } from './account/avatar/cloud-avatar-sync';
 
 /**
  * Shell → host intent for the profile editor (Issue #856).
@@ -49,6 +50,12 @@ export interface AccountUiHost extends PlatformRendererHost {
   DESKTOP_BRIDGE_KEY: InjectionKey<ElectronBridge>;
   /** Platform avatar persistence (desktop Profile directory / web storage). */
   ACCOUNT_AVATAR_STORE_KEY: InjectionKey<AccountAvatarStore>;
+  /**
+   * Platform cloud-avatar delivery state (desktop Profile database / web
+   * storage). The Profile database is the offline-change guard's proof that an
+   * avatar edit has not reached the cloud yet.
+   */
+  CLOUD_AVATAR_SYNC_STORE_KEY: InjectionKey<CloudAvatarSyncStateStore>;
   /**
    * Profile editor intent (Issue #856). The shell account card requests it and
    * Issue #857's dialog consumes it; the shell composition root provides it.

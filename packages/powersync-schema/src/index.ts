@@ -71,6 +71,24 @@ const account_profile_sync_snapshot = new Table(
 );
 
 /**
+ * Persisted cloud-avatar delivery intent. A local avatar edit bumps
+ * `pending_revision` and must reach `PUT /accounts/me/avatar`; a receipt may
+ * only clear `pending` for the revision it actually pushed. The row lives in
+ * the Profile database so the offline-change guard can prove, after a restart
+ * or after the Profile is closed, that an avatar is still unsynced.
+ */
+const account_profile_avatar_sync = new Table(
+  {
+    owner_id: column.text,
+    pending: column.integer,
+    pending_revision: column.integer,
+    last_synced_at: column.integer,
+    last_aligned_at: column.integer,
+  },
+  { localOnly: true },
+);
+
+/**
  * Local-only marker set BEFORE a cloud account-close request starts (the
  * requested/revoking window where the remote Account row is still Active).
  * Local new-work entrypoints (AI / scheduler / use-cases) fail-closed against
@@ -1320,6 +1338,7 @@ export const PowerSyncAppSchema = new Schema({
   accounts,
   account_profile_sync_outbox,
   account_profile_sync_snapshot,
+  account_profile_avatar_sync,
   account_closure_requested,
   user_preference_records,
   // Goal

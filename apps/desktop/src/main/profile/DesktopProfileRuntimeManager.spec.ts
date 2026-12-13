@@ -980,6 +980,76 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
 
+  it('blocks deleting an inactive Profile whose only debt is the profile-sync outbox', async () => {
+    const doomed = await createLocal('Offline profile edit');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec(`
+      CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT);
+      CREATE TABLE account_profile_sync_outbox (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT,
+        revision INTEGER,
+        requested_at INTEGER
+      );
+    `);
+    queue
+      .prepare(
+        `INSERT INTO account_profile_sync_outbox (id, owner_id, revision, requested_at)
+         VALUES ('current', 'cloud-1', 1, 1)`,
+      )
+      .run();
+    queue.close();
+
+    // A nickname/bio edit only lives in the outbox; the CRUD queue is empty.
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    await runtime.removeProfile(doomed.profileId, { confirmPendingUploads: true });
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('blocks deleting an inactive Profile whose only debt is an unsynced avatar', async () => {
+    const doomed = await createLocal('Offline avatar edit');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec(`
+      CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT);
+      CREATE TABLE account_profile_avatar_sync (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT,
+        pending INTEGER,
+        pending_revision INTEGER,
+        last_synced_at INTEGER,
+        last_aligned_at INTEGER
+      );
+    `);
+    queue
+      .prepare(
+        `INSERT INTO account_profile_avatar_sync
+           (id, owner_id, pending, pending_revision, last_synced_at, last_aligned_at)
+         VALUES ('current', 'cloud-1', 1, 1, NULL, NULL)`,
+      )
+      .run();
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    await runtime.removeProfile(doomed.profileId, { confirmPendingUploads: true });
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
   it('aborts sign-out when the upload queue cannot be read and keeps the Profile', async () => {
     const descriptor = await seedRegistered('cloud-queue-unreadable');
     await runtime.openProfile(descriptor.profileId);

@@ -32,7 +32,59 @@ export async function countPendingSyncableCrud(read: CrudQueueCountReader): Prom
      WHERE json_extract(data, '$.type') NOT IN (${placeholders})`,
     [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
   );
-  return typeof row?.count === 'number' && Number.isFinite(row.count) ? row.count : 0;
+  return normalizeCount(row?.count);
+}
+
+/**
+ * Tables that hold offline work outside the CRUD upload queue. The profile
+ * outbox coalesces nickname/bio delivery and the avatar row records a local
+ * image edit that has not reached the cloud yet. Both are real unsynced data:
+ * deleting the Profile would drop them exactly like a queued CRUD row.
+ */
+const PENDING_SYNC_DEBT_TABLES = [
+  'ps_crud',
+  'account_profile_sync_outbox',
+  'account_profile_avatar_sync',
+] as const;
+
+/**
+ * Every local change that must reach the cloud before a Profile may be removed
+ * or signed out: syncable CRUD rows, the coalesced profile-sync outbox and a
+ * pending avatar.
+ *
+ * One implementation for the live database and for a closed Profile's SQLite
+ * file, so both guards count the same debt. A table that does not exist holds
+ * no rows — an unopened pre-upgrade Profile database is empty for that table,
+ * never a source of truth to migrate.
+ */
+export async function countPendingSyncChanges(read: CrudQueueCountReader): Promise<number> {
+  const placeholders = PENDING_SYNC_DEBT_TABLES.map(() => '?').join(', ');
+  const present = await read.get<{ names: string | null }>(
+    `SELECT group_concat(name) as names
+     FROM sqlite_master
+     WHERE name IN (${placeholders})`,
+    [...PENDING_SYNC_DEBT_TABLES],
+  );
+  const tables = new Set((present?.names ?? '').split(','));
+  let total = 0;
+  if (tables.has('ps_crud')) total += await countPendingSyncableCrud(read);
+  if (tables.has('account_profile_sync_outbox')) {
+    const row = await read.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM account_profile_sync_outbox',
+    );
+    total += normalizeCount(row?.count);
+  }
+  if (tables.has('account_profile_avatar_sync')) {
+    const row = await read.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM account_profile_avatar_sync WHERE pending = 1',
+    );
+    total += normalizeCount(row?.count);
+  }
+  return total;
+}
+
+function normalizeCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
 export interface SerializedCrudOperation extends Record<string, unknown> {
