@@ -41,7 +41,7 @@ const props = defineProps<{
   error: boolean;
 }>();
 const emit = defineEmits<{
-  save: [input: LocalAgentConnectionInput];
+  save: [input: LocalAgentConnectionInput, credential?: string];
   check: [];
   remove: [];
   reset: [];
@@ -85,10 +85,19 @@ const form = reactive<LocalAgentConnectionInput>({
   writeScopes: [],
   nativePermissionMode: 'supervised',
 });
+const isCustomAcp = computed(() => props.driver === 'custom-acp');
+const acpArgs = ref('');
+const acpCredentialEnv = ref('');
+const acpCredential = ref('');
 watch(
   () => [props.connection?.id, props.connection?.revision, props.driver, props.enabled],
   () => {
     const current = props.connection;
+    // Carry the saved launch into the form: saving any other field must not
+    // erase the entry arguments or the credential binding.
+    acpArgs.value = current?.acpLaunch?.args.join(' ') ?? '';
+    acpCredentialEnv.value = current?.acpLaunch?.credentialEnvName ?? '';
+    acpCredential.value = '';
     Object.assign(form, {
       driver: props.driver,
       name: current?.name ?? props.identity?.name ?? names[props.driver],
@@ -160,10 +169,28 @@ const validated = computed(() =>
   LocalAgentConnectionInputSchema.safeParse({
     ...form,
     homePath: form.homePath?.trim() || undefined,
+    ...(isCustomAcp.value
+      ? {
+          acpLaunch: {
+            args: acpArgs.value
+              .split(/\s+/u)
+              .map((value) => value.trim())
+              .filter(Boolean),
+            ...(acpCredentialEnv.value.trim()
+              ? { credentialEnvName: acpCredentialEnv.value.trim() }
+              : {}),
+          },
+        }
+      : {}),
   }),
 );
 function save() {
-  if (validated.value.success) emit('save', validated.value.data);
+  if (validated.value.success)
+    emit(
+      'save',
+      validated.value.data,
+      isCustomAcp.value && acpCredential.value ? acpCredential.value : undefined,
+    );
 }
 
 // Explicit Google sign-in is a dedicated main-process flow. It never runs as a
@@ -696,6 +723,45 @@ onBeforeUnmount(stopPolling);
             class="h-8 rounded-lg text-xs"
         /></SettingsPropertyRow>
         <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
+        <template v-if="isCustomAcp">
+          <SettingsPropertyRow
+            :label="t('setting.agentInstances.acpArgs')"
+            :description="t('setting.agentInstances.acpArgsHint')"
+            :html-for="`${uid}-acp-args`"
+            ><Input
+              :id="`${uid}-acp-args`"
+              v-model="acpArgs"
+              data-testid="ai-native-acp-args"
+              :placeholder="t('setting.agentInstances.acpArgsPlaceholder')"
+              :disabled="busy"
+              class="h-8 rounded-lg text-xs"
+          /></SettingsPropertyRow>
+          <SettingsPropertyRow
+            :label="t('setting.agentInstances.acpCredentialEnv')"
+            :description="t('setting.agentInstances.acpCredentialEnvHint')"
+            :html-for="`${uid}-acp-env`"
+            ><Input
+              :id="`${uid}-acp-env`"
+              v-model="acpCredentialEnv"
+              data-testid="ai-native-acp-credential-env"
+              placeholder="MY_AGENT_API_KEY"
+              :disabled="busy"
+              class="h-8 rounded-lg text-xs"
+          /></SettingsPropertyRow>
+          <SettingsPropertyRow
+            :label="t('setting.agentInstances.acpCredential')"
+            :description="t('setting.agentInstances.acpCredentialHint')"
+            :html-for="`${uid}-acp-secret`"
+            ><Input
+              :id="`${uid}-acp-secret`"
+              v-model="acpCredential"
+              data-testid="ai-native-acp-credential"
+              type="password"
+              autocomplete="off"
+              :disabled="busy || !acpCredentialEnv.trim()"
+              class="h-8 rounded-lg text-xs"
+          /></SettingsPropertyRow>
+        </template>
         <SettingsPropertyRow
           :label="t('aiAssistant.local.home')"
           :description="
