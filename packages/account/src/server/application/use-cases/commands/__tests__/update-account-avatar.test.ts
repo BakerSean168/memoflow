@@ -28,6 +28,9 @@ function accountFor(id: string = ID_A.toString(), now = 1_000): Account {
 function repositoryWith(account: Account): IAccountRepository {
   return {
     save: vi.fn(async () => undefined),
+    updateAvatarTimestamp: vi.fn(async (_id: string, updatedAt: number) => {
+      account.markAvatarUpdated(updatedAt as never);
+    }),
     findById: vi.fn(async (id: string) => (id === account.id.toString() ? account : null)),
     delete: vi.fn(),
     findAll: vi.fn(),
@@ -63,6 +66,22 @@ describe('UpdateAccountAvatarUseCase', () => {
     expect(avatars.stored?.updatedAt).toBe(2_000);
     expect(Buffer.from(avatars.stored!.bytes).toString('base64')).toBe(PNG);
     expect(account.avatarUpdatedAt).toBe(2_000);
+  });
+
+  it('writes only the avatar timestamp, never the whole row (audit 04)', async () => {
+    const account = accountFor();
+    const repository = repositoryWith(account);
+    const useCase = new UpdateAccountAvatarUseCase(repository, avatarRepository(), {
+      now: () => 2_000,
+    } as never);
+
+    const result = await useCase.execute({ dataUrl: DATA_URL }, context());
+
+    expect(result.ok).toBe(true);
+    // A whole-aggregate save would rewrite the profile snapshot read at the
+    // start and roll back a concurrent nickname/bio edit.
+    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.updateAvatarTimestamp).toHaveBeenCalledWith(ID_A.toString(), 2_000);
   });
 
   it('rejects an upload that targets another account id (ownership guard)', async () => {

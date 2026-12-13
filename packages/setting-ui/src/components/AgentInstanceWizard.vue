@@ -86,7 +86,15 @@ const nativeInput = computed(() =>
     executablePath: executablePath.value.trim() || LOCAL_AGENT_DEFAULT_EXECUTABLES[driver.value],
     homePath: homePath.value.trim() || undefined,
     enabled: true,
-    writeScopes: ['goals:write', 'tasks:write'],
+    writeScopes: [
+      'goals:write',
+      'tasks:write',
+      'routines:write',
+      'notifications:write',
+      'schedules:write',
+      'relations:write',
+      'knowledge:write',
+    ],
     ...(isCustomAcp.value
       ? {
           acpLaunch: {

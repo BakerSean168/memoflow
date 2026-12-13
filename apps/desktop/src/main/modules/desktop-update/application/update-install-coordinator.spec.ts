@@ -10,6 +10,11 @@ import type {
   DesktopUpdateInstallReceiptStore,
 } from './desktop-update-install-receipt';
 import {
+  failDesktopUpdate,
+  recoverDesktopUpdateFailure,
+  requestDesktopUpdateRestart,
+} from '../domain/desktop-update-state';
+import {
   type DesktopUpdateInstallUpdatePort,
   UpdateInstallCoordinator,
 } from './update-install-coordinator';
@@ -44,26 +49,28 @@ class FakeUpdatePort implements DesktopUpdateInstallUpdatePort {
     capabilities,
   };
 
+  // Drive the canonical state machine so retry tests exercise the real
+  // failed -> ready recovery instead of a hand-reset snapshot.
   readonly beginRestartAndInstall = vi.fn(() => {
-    this.snapshot = {
-      ...this.snapshot,
-      state: { type: 'restarting', release },
-    };
+    let state = this.snapshot.state;
+    if (state.type === 'failed' && state.recoverableTo === 'ready') {
+      state = recoverDesktopUpdateFailure(state, {
+        currentVersion: this.snapshot.currentVersion,
+        recoveredAt: '2026-09-30T08:30:00.000Z',
+        intent: 'explicit',
+      });
+    }
+    this.snapshot = { ...this.snapshot, state: requestDesktopUpdateRestart(state) };
     return this.snapshot;
   });
 
   readonly handoffInstall = vi.fn();
 
   readonly failInstall = vi.fn((failure: DesktopUpdateFailureDTO) => {
+    if (this.snapshot.state.type !== 'restarting') return this.snapshot;
     this.snapshot = {
       ...this.snapshot,
-      state: {
-        type: 'failed',
-        operation: 'install',
-        failure,
-        recoverableTo: 'ready',
-        release,
-      },
+      state: failDesktopUpdate(this.snapshot.state, 'install', failure),
     };
     return this.snapshot;
   });
@@ -234,16 +241,12 @@ describe('UpdateInstallCoordinator', () => {
     expect(forceExit).not.toHaveBeenCalled();
 
     receiptStore.failWrites = false;
-    update.snapshot = {
-      ...update.snapshot,
-      state: {
-        type: 'ready',
-        intent: 'explicit',
-        release,
-      },
-    };
-    await coordinator.requestRestartAndInstall();
+    // Second click from the real failed state: no manual reset to ready.
+    const retried = await coordinator.requestRestartAndInstall();
     expect(update.beginRestartAndInstall).toHaveBeenCalledTimes(2);
+    expect(retried.state.type).toBe('restarting');
+    expect(update.handoffInstall).toHaveBeenCalledOnce();
+    expect(receiptStore.writes.length).toBeGreaterThan(0);
   });
 
   it('never hands off an update when durable shutdown cleanup fails, and keeps the process runnable', async () => {
@@ -295,13 +298,8 @@ describe('UpdateInstallCoordinator', () => {
     });
     expect(update.handoffInstall).not.toHaveBeenCalled();
 
-    // The user kept the app alive, the write succeeded on retry, and the
-    // updater returned to Ready.
+    // The user kept the app alive and retries from the real failed state.
     flushFails = false;
-    update.snapshot = {
-      ...update.snapshot,
-      state: { type: 'ready', intent: 'explicit', release },
-    };
 
     await coordinator.requestRestartAndInstall();
 

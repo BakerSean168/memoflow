@@ -695,6 +695,12 @@ describe('local Agent conversation execution', () => {
     const history = await store.listMessages('owner', conversation.id);
     expect(history.incomplete).toBe(true);
     expect(history.messages.at(-1)?.content).toBe('Accepted partial answer');
+    // The cancel path persists its terminal outcome, so a reload shows the
+    // reply as cancelled rather than success or interrupted.
+    expect(history.messages.at(-1)?.runOutcome).toEqual({
+      runId: started.value.runId,
+      status: 'cancelled',
+    });
     await runtime.dispose();
   });
   it('waits for an in-flight Profile database read and rejects its stale result during teardown', async () => {
@@ -1812,7 +1818,7 @@ describe('Native activity terminal replay', () => {
   );
 });
 
-it('deduplicates identical native permission prompts and does not re-ask a declined capability in the same run', async () => {
+it('shows every native permission request separately and answers only the chosen one (audit 05+09)', async () => {
   const { store, conversation } = await setup();
   const respond = vi.fn((requestId: string) => {
     if (requestId === 'permission-1') releaseFirst();
@@ -1838,7 +1844,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
           },
         });
         yield permission('permission-1', 'Run npm test');
-        // Provider repeats the same capability before the user answered.
+        // Same display text, different native request: still its own card.
         yield permission('permission-2', 'Run npm test');
         await firstAnswered;
         yield {
@@ -1851,7 +1857,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
           requestId: 'permission-2',
           resolution: 'answered',
         };
-        // And asks for it again after the decline: no new card, a readable denial instead.
+        // Asked again after a decline: asked again, one request one approval.
         yield permission('permission-3', 'Run npm test');
         // A different capability is still asked normally.
         yield permission('permission-4', 'Write README.md');
@@ -1875,6 +1881,16 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
     content: 'Run the tests',
   })) {
     events.push(event);
+    if (event.type === 'assistant.request.required' && event.data.requestId === 'permission-2') {
+      expect(
+        runtime.respond('owner', {
+          conversationId: conversation.id,
+          runId: event.runId,
+          requestId: 'permission-2',
+          response: { type: 'permission', decision: 'approve_once' },
+        }),
+      ).toBe(true);
+    }
     if (event.type === 'assistant.request.required' && event.data.requestId === 'permission-1') {
       expect(event.data).toMatchObject({
         reason: 'The Agent wants to run tests',
@@ -1893,27 +1909,16 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
   const prompted = events
     .filter((event) => event.type === 'assistant.request.required')
     .map((event) => event.data.requestId);
-  expect(prompted).toEqual(['permission-1', 'permission-4']);
+  expect(prompted).toEqual(['permission-1', 'permission-2', 'permission-3', 'permission-4']);
   expect(respond.mock.calls).toEqual([
     ['permission-1', { type: 'permission', decision: 'decline' }],
-    ['permission-2', { type: 'permission', decision: 'decline' }],
-    ['permission-3', { type: 'permission', decision: 'decline' }],
+    ['permission-2', { type: 'permission', decision: 'approve_once' }],
   ]);
   expect(
     events
       .filter((event) => event.type === 'assistant.request.resolved')
       .map((event) => event.data.requestId),
-  ).toEqual(['permission-1']);
-  expect(events).toContainEqual(
-    expect.objectContaining({
-      type: 'assistant.activity',
-      data: expect.objectContaining({
-        toolCallId: 'permission:permission-3',
-        label: 'Run npm test',
-        state: 'denied',
-      }),
-    }),
-  );
+  ).toEqual(['permission-1', 'permission-2']);
   await runtime.dispose();
 });
 

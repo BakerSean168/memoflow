@@ -28,7 +28,8 @@ export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransaction
         occurrenceRepository: new PowerSyncTaskOccurrenceRepository(tx, bufferedEventBus),
       });
       const events = bufferedEventBus.drain();
-      const eventsToPublish = [];
+      // Goal settlement and post-commit domain events are independent paths
+      // (audit 08): every event is published after commit.
       for (const event of events) {
         const record = toTaskGoalOutboxRecord(event);
         if (record) {
@@ -48,11 +49,9 @@ export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransaction
               record.occurredAt.toISOString(),
             ],
           );
-        } else {
-          eventsToPublish.push(event);
         }
       }
-      postCommitEvents = eventsToPublish;
+      postCommitEvents = events;
       return result;
     });
 

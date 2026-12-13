@@ -26,7 +26,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "745dece2bd760052cffb69d6ba6e2f3b48180b899eb6441871ff4d7fdc3f4599"
+      "sourceSha256": "11805276c83adc03f33b7704f0c6d6bad27104aa6eb83f88ed047bedd5bc577f"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
@@ -529,7 +529,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d092760a59d1ea193143d542a6a923de4ab502d580e58dde0ed461868655f962"
+      "sourceSha256": "203da4436459204f54a8fb0fe31486e842d427b1d1f567e06fd4d4d33927be6d"
     },
     {
       "path": "packages/cloud-auth/src/index.spec.ts",

@@ -1040,6 +1040,7 @@ async function initializeShellRuntime(): Promise<void> {
       isPackaged: app.isPackaged,
       platform: process.platform,
       resourcesPath: process.resourcesPath,
+      execPath: process.execPath,
       isMacAppStore: electronProcess.mas === true,
       isWindowsStore: electronProcess.windowsStore === true,
       env: process.env,

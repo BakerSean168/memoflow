@@ -67,7 +67,7 @@ describe('DesktopCloudConnectionManager', () => {
   });
 
   it('records only safe stage/type when activation fails with a secret-bearing error', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     runtime.enableCloudSync.mockRejectedValueOnce(new Error('Bearer hidden-session-jwt'));
     const manager = new DesktopCloudConnectionManager(
@@ -83,7 +83,7 @@ describe('DesktopCloudConnectionManager', () => {
     expect(JSON.stringify(cloudLogs.warn.mock.calls)).not.toContain('hidden-session-jwt');
   });
   it('records the sanitized transport code and attempted path when the session request fails', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const fetchImpl = vi.fn().mockRejectedValue(
       Object.assign(new TypeError('fetch failed'), {
@@ -113,7 +113,7 @@ describe('DesktopCloudConnectionManager', () => {
   it('keeps a local session write failure out of the remote request stage', async () => {
     const sessions = {
       load: vi.fn().mockResolvedValue(stored),
-      save: vi.fn().mockRejectedValue(new Error('本机安全存储不可用')),
+      refresh: vi.fn().mockRejectedValue(new Error('本机安全存储不可用')),
     };
     const runtime = runtimeFixture();
     const manager = new DesktopCloudConnectionManager(
@@ -143,7 +143,7 @@ describe('DesktopCloudConnectionManager', () => {
       finishConnect?.();
     });
     const manager = new DesktopCloudConnectionManager(
-      { load: vi.fn().mockResolvedValue(stored), save: vi.fn() } as never,
+      { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() } as never,
       runtime as never,
       vi.fn().mockImplementation(async () => remoteSession()),
     );
@@ -159,7 +159,7 @@ describe('DesktopCloudConnectionManager', () => {
   });
 
   it('retires old validation before a new authenticated session can replace it', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const response = deferredResponse();
     const manager = new DesktopCloudConnectionManager(
@@ -174,14 +174,14 @@ describe('DesktopCloudConnectionManager', () => {
     });
     response.resolve(remoteSession());
     await checking;
-    expect(sessions.save).not.toHaveBeenCalled();
+    expect(sessions.refresh).not.toHaveBeenCalled();
     expect((await sessions.load('profile-1')).token).toBe('token-2');
   });
   it('blocks concurrent refreshes until sign-out has removed the saved session', async () => {
     let finishRemove!: () => void;
     const sessions = {
       load: vi.fn().mockResolvedValue(stored),
-      save: vi.fn(),
+      refresh: vi.fn(),
       remove: vi.fn(
         () =>
           new Promise<void>((resolve) => {
@@ -205,7 +205,7 @@ describe('DesktopCloudConnectionManager', () => {
     response.resolve(remoteSession());
     await pendingCheck;
     expect(fetchImpl).toHaveBeenCalledOnce();
-    expect(sessions.save).not.toHaveBeenCalled();
+    expect(sessions.refresh).not.toHaveBeenCalled();
     sessions.load.mockResolvedValue(null);
     finishRemove();
     await expect(signOut).resolves.toEqual(stored);
@@ -230,7 +230,7 @@ describe('DesktopCloudConnectionManager', () => {
   it('keeps unbound guest Profiles local-only without touching the network', async () => {
     const fetchImpl = vi.fn();
     const manager = new DesktopCloudConnectionManager(
-      { load: vi.fn(), save: vi.fn() } as never,
+      { load: vi.fn(), refresh: vi.fn() } as never,
       { enableCloudSync: vi.fn() } as never,
       fetchImpl,
     );
@@ -239,7 +239,7 @@ describe('DesktopCloudConnectionManager', () => {
   });
 
   it('distinguishes offline, reauthentication and account mismatch', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const offline = new DesktopCloudConnectionManager(
       sessions as never,
@@ -274,7 +274,7 @@ describe('DesktopCloudConnectionManager', () => {
   it('refreshes the real session metadata and enables sync only when online', async () => {
     const sessions = {
       load: vi.fn().mockResolvedValue(stored),
-      save: vi.fn(),
+      refresh: vi.fn(),
       getValidToken: vi.fn(),
     };
     const runtime = runtimeFixture();
@@ -293,7 +293,7 @@ describe('DesktopCloudConnectionManager', () => {
     );
 
     await expect(manager.restore(profile('account-1'))).resolves.toBe('ONLINE');
-    expect(sessions.save).toHaveBeenCalledWith(
+    expect(sessions.refresh).toHaveBeenCalledWith(
       'profile-1',
       expect.objectContaining({
         sessionId: 'session-2',
@@ -306,7 +306,7 @@ describe('DesktopCloudConnectionManager', () => {
   it('shares an in-flight check and keeps existing sync credentials usable after a refresh', async () => {
     const sessions = {
       load: vi.fn().mockResolvedValue(stored),
-      save: vi.fn(),
+      refresh: vi.fn(),
       getValidToken: vi.fn().mockResolvedValue('token-1'),
     };
     const runtime = runtimeFixture();
@@ -332,7 +332,7 @@ describe('DesktopCloudConnectionManager', () => {
   });
 
   it('cancels a non-cooperative request and ignores its late response after a profile switch', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const response = deferredResponse();
     const fetchImpl = vi.fn().mockReturnValue(response.promise);
@@ -350,12 +350,12 @@ describe('DesktopCloudConnectionManager', () => {
     response.resolve(remoteSession());
     await response.promise;
     await Promise.resolve();
-    expect(sessions.save).not.toHaveBeenCalled();
+    expect(sessions.refresh).not.toHaveBeenCalled();
     expect(runtime.enableCloudSync).not.toHaveBeenCalled();
   });
 
   it('notifies the restored-session hook only after the connection is ONLINE', async () => {
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const onSessionRestored = vi.fn();
     const manager = new DesktopCloudConnectionManager(
@@ -368,7 +368,7 @@ describe('DesktopCloudConnectionManager', () => {
     await expect(manager.restore(profile('account-1'))).resolves.toBe('ONLINE');
     expect(onSessionRestored).toHaveBeenCalledWith('profile-1');
 
-    const offlineSessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const offlineSessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const offline = new DesktopCloudConnectionManager(
       offlineSessions as never,
       runtimeFixture() as never,
@@ -383,7 +383,7 @@ describe('DesktopCloudConnectionManager', () => {
   it('times out a response body that never completes and clears its deadline', async () => {
     vi.useFakeTimers();
     const response = new Response(new ReadableStream());
-    const sessions = { load: vi.fn().mockResolvedValue(stored), save: vi.fn() };
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
     const runtime = runtimeFixture();
     const fetchImpl = vi.fn().mockResolvedValue(response);
     const manager = new DesktopCloudConnectionManager(

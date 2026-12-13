@@ -37,6 +37,7 @@ describe('AccountClosureCoordinator Unit Tests', () => {
         return null;
       }),
       save: vi.fn().mockResolvedValue(undefined),
+      updateAvatarTimestamp: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn(),
       findAll: vi.fn(),
     };

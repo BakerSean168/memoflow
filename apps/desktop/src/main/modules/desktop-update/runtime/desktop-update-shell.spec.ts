@@ -39,6 +39,13 @@ function resourcesWithMarker(marker?: string): string {
   return resourcesPath;
 }
 
+function execPathWithUninstaller(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'memoflow-nsis-'));
+  temporaryDirectories.push(directory);
+  writeFileSync(join(directory, 'Uninstall MemoFlow.exe'), '');
+  return join(directory, 'MemoFlow.exe');
+}
+
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true });
 });
@@ -52,6 +59,7 @@ describe('Desktop Update shell composition', () => {
           currentVersion: '1.2.3-nightly.20261026.17',
           isPackaged: true,
           platform: 'win32',
+          execPath: execPathWithUninstaller(),
           env: {},
         },
         { engine, policy: { mode: 'manual' }, ...(override ? { channel: override } : {}) },
@@ -102,6 +110,7 @@ describe('Desktop Update shell composition', () => {
         currentVersion: '0.14.1',
         isPackaged: true,
         platform: 'win32',
+        execPath: execPathWithUninstaller(),
         env: {},
       },
       { engine, policy: { mode: 'manual' } },
@@ -138,6 +147,7 @@ describe('Desktop Update shell composition', () => {
         currentVersion: '1.2.2',
         isPackaged: true,
         platform: 'win32',
+        execPath: execPathWithUninstaller(),
         env: {},
       },
       {
@@ -191,6 +201,25 @@ describe('Desktop Update shell composition', () => {
     );
 
     expect(portable.installation.owner).toBe('portable');
+  });
+
+  it('treats a Windows ZIP extraction as check-only portable, never NSIS', () => {
+    const archive = composeDesktopUpdateShellRuntime(
+      {
+        currentVersion: '0.14.1',
+        isPackaged: true,
+        platform: 'win32',
+        execPath: join(tmpdir(), 'memoflow-zip', 'MemoFlow.exe'),
+        env: {},
+      },
+      { engine: new FakeEngine(), policy: { mode: 'manual' } },
+    );
+
+    expect(archive.installation).toMatchObject({
+      owner: 'portable',
+      reason: 'windows-archive',
+      capabilities: { canCheck: true, canDownload: false, canSelfInstall: false },
+    });
   });
 
   it('recognizes AppImage as self-managed and Snap as package-manager owned', () => {

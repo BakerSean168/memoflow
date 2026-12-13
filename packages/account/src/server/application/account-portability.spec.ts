@@ -36,6 +36,7 @@ function createFixture() {
     save,
     findById: vi.fn(async (id: string) => (id === identityId ? account : null)),
     delete: vi.fn(async () => undefined),
+    updateAvatarTimestamp: vi.fn(async () => undefined),
     findAll: vi.fn(async () => ({ accounts: [account], total: 1 })),
   };
   return {
@@ -96,6 +97,7 @@ describe('AccountProfilePortableCapability', () => {
       save: vi.fn(async () => undefined),
       findById: vi.fn(async (id: string) => (id === storedIdentityId ? stored : null)),
       delete: vi.fn(async () => undefined),
+      updateAvatarTimestamp: vi.fn(async () => undefined),
       findAll: vi.fn(async () => ({ accounts: [stored], total: 1 })),
     };
     const capability = new AccountProfilePortableCapability(repository, clock, {
@@ -195,6 +197,7 @@ describe('AccountProfilePortableCapability', () => {
       save: vi.fn(async () => undefined),
       findById: vi.fn(async () => null),
       delete: vi.fn(async () => undefined),
+      updateAvatarTimestamp: vi.fn(async () => undefined),
       findAll: vi.fn(async () => ({ accounts: [], total: 0 })),
     };
     const capability = new AccountProfilePortableCapability(repository, clock, {

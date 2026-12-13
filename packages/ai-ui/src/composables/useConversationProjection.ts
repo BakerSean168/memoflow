@@ -359,21 +359,29 @@ export function useConversationProjection(input: {
       ...(runOutcome
         ? {
             errorMessage: t(
-              `aiAssistant.chatPage.tools.run${runOutcome.status === 'failed' ? 'Failed' : 'Cancelled'}`,
+              `aiAssistant.chatPage.tools.run${
+                runOutcome.status === 'failed'
+                  ? 'Failed'
+                  : runOutcome.status === 'cancelled'
+                    ? 'Cancelled'
+                    : 'Interrupted'
+              }`,
             ),
           }
         : {}),
       status:
         runOutcome?.status === 'cancelled'
           ? 'aborted'
-          : runOutcome?.status === 'failed' ||
-              activities.some((call) => call.state === 'failed') ||
-              items?.some((native) => native.status === 'failed')
-            ? 'error'
-            : activities.some((call) => call.state === 'running') ||
-                items?.some((native) => native.status === 'running')
-              ? 'interrupted'
-              : 'success',
+          : runOutcome?.status === 'interrupted'
+            ? 'interrupted'
+            : runOutcome?.status === 'failed' ||
+                activities.some((call) => call.state === 'failed') ||
+                items?.some((native) => native.status === 'failed')
+              ? 'error'
+              : activities.some((call) => call.state === 'running') ||
+                  items?.some((native) => native.status === 'running')
+                ? 'interrupted'
+                : 'success',
     };
     if (normalized.role === 'assistant') {
       const runId = localAgentSource?.runId ?? runOutcome?.runId ?? approvalReceipt?.runId;

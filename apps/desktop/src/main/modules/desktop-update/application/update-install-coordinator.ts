@@ -1,7 +1,9 @@
 import { createLogger } from '@memoflow/utils/logger';
 import type {
   DesktopUpdateFailureDTO,
+  DesktopUpdateReleaseDTO,
   DesktopUpdateSnapshotDTO,
+  DesktopUpdateStateDTO,
 } from '@memoflow/desktop-contracts';
 import type { DesktopShutdownCoordinator } from '../../../lifecycle/desktop-shutdown-coordinator';
 import type {
@@ -33,6 +35,27 @@ function installFailure(
   retryable: boolean,
 ): DesktopUpdateFailureDTO {
   return { code, message, retryable };
+}
+
+/**
+ * The release this install attempt targets, or null when the canonical state
+ * does not permit installing.
+ *
+ * A retryable install failure that recovers to Ready (e.g. the receipt write
+ * failed before destructive shutdown) is installable; the recovery transition
+ * itself lives in beginRestartAndInstall().
+ */
+function installableRelease(state: DesktopUpdateStateDTO): DesktopUpdateReleaseDTO | null {
+  if (state.type === 'ready') return state.release;
+  if (
+    state.type === 'failed' &&
+    state.recoverableTo === 'ready' &&
+    state.failure.retryable &&
+    state.release !== undefined
+  ) {
+    return state.release;
+  }
+  return null;
 }
 
 /**
@@ -94,14 +117,13 @@ export class UpdateInstallCoordinator {
   }
 
   private async performRestartAndInstall(): Promise<DesktopUpdateSnapshotDTO> {
-    const ready = this.update.getSnapshot();
-    if (ready.state.type !== 'ready') {
-      return ready;
-    }
+    const snapshot = this.update.getSnapshot();
+    const release = installableRelease(snapshot.state);
+    if (!release) return snapshot;
 
     const receipt: DesktopUpdateInstallReceipt = {
-      previousVersion: ready.currentVersion,
-      expectedVersion: ready.state.release.version,
+      previousVersion: snapshot.currentVersion,
+      expectedVersion: release.version,
       requestedAt: this.now().toISOString(),
       stage: 'restart-requested',
     };

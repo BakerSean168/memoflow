@@ -672,6 +672,32 @@ export function useCalendarView() {
     }
   }
 
+  /**
+   * Controlled refresh for an already-mounted Planner: a Goal mutation/sync
+   * invalidated the owner facts, so re-read the date markers instead of
+   * keeping the copied list until the window changes.
+   */
+  async function refreshPlannerGoalMarkers(): Promise<void> {
+    if (windowStart.value <= 0 || windowEnd.value <= 0) return;
+    const generation = ++ownerReadGeneration;
+    beginOwnerRead();
+    try {
+      const goals = await fetchPlannerGoals(true, resolveIdentityScope());
+      if (generation !== ownerReadGeneration) return;
+      plannerGoals.value = goals;
+      plannerOwnerReadsError.value = null;
+      sourceReadState.value = { ...sourceReadState.value, goals: 'ok' };
+    } catch (cause) {
+      if (generation !== ownerReadGeneration) return;
+      plannerOwnerReadsError.value =
+        cause instanceof Error ? cause.message : 'Planner canonical marker refresh failed';
+      sourceReadState.value = { ...sourceReadState.value, goals: 'error' };
+      if (isAccessDeniedError(cause)) accessDenied.value = true;
+    } finally {
+      endOwnerRead();
+    }
+  }
+
   function hasCachedRead(scope: string): boolean {
     return (
       runtime.queryClient.getQueryData(scheduleUiHost.scheduleCalendarQueryKeys.entries(scope)) !==
@@ -798,9 +824,9 @@ export function useCalendarView() {
   // Mounted Planner/capsule consumers re-read the current range through the same authority
   // that invalidated it; identity-scoped events for other accounts are ignored.
   const stopRoutineInvalidation = runtime.dispatcher.subscribe((event) => {
-    if (event.target !== 'routine-upcoming') return;
     if (event.identityScope !== resolveIdentityScope()) return;
-    void refreshPlannerRoutineMarkers();
+    if (event.target === 'routine-upcoming') void refreshPlannerRoutineMarkers();
+    else if (event.target === 'goal-home') void refreshPlannerGoalMarkers();
   });
   onScopeDispose(stopRoutineInvalidation);
 

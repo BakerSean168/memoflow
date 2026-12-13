@@ -28,7 +28,7 @@ export function createAIProviderConfigRepositoryStub(
   overrides: Partial<IAIProviderConfigRepository> = {},
 ): IAIProviderConfigRepository {
   return {
-    save: async () => 'SAVED',
+    updateEditableFields: async () => 'UPDATED',
     findByIdForIdentity: async () => null,
     findByIdentityId: async () => [],
     findDefaultByIdentityId: async () => null,

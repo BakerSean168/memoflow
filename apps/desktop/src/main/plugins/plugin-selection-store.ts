@@ -77,6 +77,14 @@ export class PluginSelectionStore {
     return { revision: this.revision, entities };
   }
 
+  selectedKnowledgeDocumentIds(): ReadonlySet<string> {
+    return new Set(
+      this.snapshot()
+        .entities.filter((entity) => entity.kind === 'knowledge_document')
+        .map((entity) => entity.id),
+    );
+  }
+
   selectedGoalIds(): ReadonlySet<string> {
     return new Set(
       this.snapshot()

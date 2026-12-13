@@ -64,6 +64,9 @@ export function createPluginElectronModule(
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_UNINSTALL, (_event, payload) =>
           notify(management.uninstallRequest(payload)),
         );
+        host.ports.ipc.handle(PluginChannels.MANAGEMENT_UPDATE, (_event, payload) =>
+          notify(management.updateRequest(payload)),
+        );
         host.ports.ipc.handle(PluginChannels.MANAGEMENT_GRANTS_WRITE, (_event, payload) =>
           notify(management.writeGrantsRequest(payload)),
         );
@@ -79,6 +82,7 @@ export function createPluginElectronModule(
           PluginChannels.MANAGEMENT_ENABLE,
           PluginChannels.MANAGEMENT_DISABLE,
           PluginChannels.MANAGEMENT_UNINSTALL,
+          PluginChannels.MANAGEMENT_UPDATE,
           PluginChannels.MANAGEMENT_GRANTS_WRITE,
         ])
           ui.ports.ipc.removeHandler(channel);

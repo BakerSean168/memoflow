@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, type Component } from 'vue';
+import { computed, onMounted, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Calendar,
@@ -28,6 +28,7 @@ import {
   CapsulePreviewShell,
   CapsulePreviewState,
 } from '../../../shared/components';
+import { useScheduleCapsuleClock } from '../useScheduleCapsuleClock';
 
 const emit = defineEmits<{
   select: [event: CalendarEventItem];
@@ -45,7 +46,7 @@ const {
   sourceLimitReached,
 } = calendar;
 const requested = ref(false);
-const nowMs = ref(Date.now());
+const nowMs = useScheduleCapsuleClock();
 
 const GROUP_TITLE_KEYS: Record<ScheduleCapsuleGroupKind, string> = {
   'all-day': 'shell.schedule.groupAllDay',
@@ -179,19 +180,23 @@ function rowMeta(row: ScheduleCapsuleGroupRow, groupKind: ScheduleCapsuleGroupKi
 
 async function load(): Promise<void> {
   requested.value = true;
-  nowMs.value = Date.now();
   await calendar.ensureTodayLoaded(nowMs.value);
 }
 
 async function retry(): Promise<void> {
   requested.value = true;
-  nowMs.value = Date.now();
   try {
     await calendar.retryCurrentRange(nowMs.value);
   } catch {
     // The read state already carries the failure; retry stays available.
   }
 }
+
+// Shared clock with the badge: grouping rolls at time boundaries and the
+// today window rolls at midnight while the preview stays open.
+watch(nowMs, () => {
+  void calendar.ensureTodayLoaded(nowMs.value);
+});
 
 onMounted(() => {
   void load();

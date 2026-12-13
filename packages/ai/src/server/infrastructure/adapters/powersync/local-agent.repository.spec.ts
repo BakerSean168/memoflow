@@ -110,6 +110,46 @@ describe('local Agent persistence with real SQLite', () => {
     expect(await restarted.listMessages('owner', conversation.id)).toEqual(history);
   });
 
+  it('marks an outcome-less incomplete reply interrupted instead of reloading it as success', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const connection = await store.createConnection('owner', input);
+    const conversation = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'Interrupted',
+    });
+    // Process exit mid-stream: partial reply persisted, no terminal outcome.
+    await store.saveMessage(
+      'owner',
+      {
+        id: 'partial',
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'half an answer',
+        localAgentSource: { connectionId: connection.id, modelId: 'model', runId: 'run-1' },
+        createdAt: 1,
+      },
+      false,
+    );
+    await store.saveMessage(
+      'owner',
+      {
+        id: 'cancelled',
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'stopped',
+        runOutcome: { runId: 'run-2', status: 'cancelled' },
+        createdAt: 2,
+      },
+      false,
+    );
+    const history = await new LocalAgentRepository(db).listMessages('owner', conversation.id);
+    expect(history.messages[0]?.runOutcome).toEqual({ runId: 'run-1', status: 'interrupted' });
+    // A recorded terminal outcome is never rewritten.
+    expect(history.messages[1]?.runOutcome).toEqual({ runId: 'run-2', status: 'cancelled' });
+  });
+
   it('keeps insertion order and the latest 500 items with a frozen or regressing clock after reopening', async () => {
     const db = database();
     let store = new LocalAgentRepository(db);

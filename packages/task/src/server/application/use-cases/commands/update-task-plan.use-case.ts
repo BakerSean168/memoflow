@@ -178,7 +178,15 @@ export class UpdateTaskPlanUseCase {
               Math.max(latest, Number(occurrence.scheduledStartOfDayAt(timeContext))),
             effectiveFrom,
           );
-          if (plan.status === TaskPlanStatus.Active && generationHorizon > effectiveFrom) {
+          // A OneTime plan owns one canonical date, so a schedule change always
+          // re-materializes that date no matter how far out it is. A Recurring plan
+          // is only rebuilt across the horizon that the replaced future Pending
+          // facts actually covered: without one there is no window to re-enumerate,
+          // and inventing a 100-day window here would duplicate the maintenance pass.
+          const hasRegenerationWindow =
+            plan.schedule.kind === TaskPlanScheduleKind.OneTime ||
+            generationHorizon > effectiveFrom;
+          if (plan.status === TaskPlanStatus.Active && hasRegenerationWindow) {
             const regenerated = this.generationService.generateOccurrences(plan, timeContext, {
               fromDate: effectiveFrom,
               targetDate: generationHorizon,

@@ -26,6 +26,19 @@ describe('PrismaTaskWriteTransactionRunner Prompt transaction', () => {
     }
   });
 
+  it('publishes completion and uncomplete events alongside Goal outbox writes (audit 08)', async () => {
+    const harness = await createHarness();
+    await harness.complete(0);
+    await harness.uncomplete();
+    const published = harness.publisher.publish.mock.calls.map(
+      (call) => (call[0] as { eventType: string }).eventType,
+    );
+    expect(published).toEqual(['task:occurrence-completed', 'task:occurrence-uncompleted']);
+    expect(harness.state().occurrence.status).toBe('Pending');
+    expect(harness.state().outbox).toHaveLength(2);
+    expect(JSON.parse(harness.state().outbox[1].payload)).toMatchObject({ action: 'revert' });
+  });
+
   it('rolls back completion and buffered publication when the outbox write fails', async () => {
     const harness = await createHarness(true);
     await expect(harness.complete(0)).rejects.toThrow('Outbox append failed');
@@ -100,7 +113,7 @@ async function createHarness(failOutbox = false) {
             data: { payload: string }[];
             skipDuplicates: boolean;
           }) => {
-            expect(staged.occurrence.status).toBe('Completed');
+            expect(['Completed', 'Pending']).toContain(staged.occurrence.status);
             expect(skipDuplicates).toBe(true);
             if (failOutbox) throw new Error('Outbox append failed');
             staged.outbox.push(...data);
@@ -130,6 +143,16 @@ async function createHarness(failOutbox = false) {
           goalBinding: binding.toDTO(),
           ...(value === undefined ? {} : { goalMeasurement: { value, note: 'Measured' } }),
         });
+        await occurrenceRepository.save(loaded);
+      }),
+    uncomplete: () =>
+      runner.run(async ({ occurrenceRepository }) => {
+        const loaded = await occurrenceRepository.findByIdForIdentity(
+          String(occurrence.identityId),
+          String(occurrence.id),
+        );
+        if (!loaded) return;
+        loaded.uncomplete();
         await occurrenceRepository.save(loaded);
       }),
   };

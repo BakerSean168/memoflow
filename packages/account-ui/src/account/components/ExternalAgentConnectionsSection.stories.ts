@@ -37,7 +37,8 @@ function renderSection(options: Options = {}) {
       provide(
         accountUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol,
         {
-          capabilities: async () => ok({ oauth: options.oauth ?? false }),
+          capabilities: async () =>
+            ok({ oauth: options.oauth ?? false, patWriteScopes: [], oauthWriteScopes: [] }),
           listPats: async () => ok(options.pats ?? [pat]),
           listConnections: async () => ok(options.connections ?? []),
           createPat: async () =>

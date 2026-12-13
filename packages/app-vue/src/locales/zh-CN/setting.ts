@@ -888,6 +888,7 @@ export default {
     providerModelsRefreshed: '模型列表已刷新',
     providerModelsRefreshFailed: '刷新模型列表失败',
     providerActionFailed: '操作失败，请重试',
+    providerBaseUrlNeedsProbe: 'Base URL 或 API Key 已修改，请先验证连接再保存，否则修改会被丢弃。',
     providerTestPassed: '连接测试通过',
     providerTestFailed: '连接测试失败',
     newSessionDefault: {
