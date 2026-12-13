@@ -113,6 +113,15 @@ describe('integer boolean upload normalization (#1142)', () => {
     });
   });
 
+  it('coerces a client INTEGER scheduling receipt failure_retryable upload to a Prisma boolean', () => {
+    expect(normalizeCrudData('scheduling_reconcile_operations', { failure_retryable: 1 })).toEqual({
+      failureRetryable: true,
+    });
+    expect(
+      normalizeCrudData('scheduling_reconcile_operations', { failure_retryable: '0' }),
+    ).toEqual({ failureRetryable: false });
+  });
+
   it('lands the whole upload batch when a scheduled_invocations row carries INTEGER booleans', async () => {
     const scheduledInvocation = {
       findFirst: vi.fn(async () => null),
@@ -438,9 +447,12 @@ describe('generic PUT natural-key convergence (#1125)', () => {
           rows.set(where.id, { ...rows.get(where.id), ...data });
         },
       ),
-      upsert: vi.fn(async () => {
-        throw new Error('duplicate insert');
-      }),
+      upsert: vi.fn(
+        async ({ where, create }: { where: { id: string }; create: Record<string, unknown> }) => {
+          rows.set(where.id, { ...rows.get(where.id), ...create });
+        },
+      ),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
     };
     const db = {
       $transaction: async <T>(
@@ -463,7 +475,10 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     await executeCrudBatch(db, 'identity-1', batch);
     expect(desktop.id).toBe(cloud.id);
     expect(rows.size).toBe(1);
-    expect(invocationAttempt.upsert).not.toHaveBeenCalled();
+    expect(invocationAttempt.upsert).toHaveBeenCalledTimes(2);
+    expect(invocationAttempt.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: cloud.id } }),
+    );
   });
   it('merges an attempt with a different id onto the existing natural-key row', async () => {
     const invocationAttempt = attemptDelegate('server-attempt');

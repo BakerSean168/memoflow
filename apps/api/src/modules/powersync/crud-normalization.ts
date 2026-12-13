@@ -57,6 +57,7 @@ export const BOOLEAN_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   routine_preferences: new Set(['global_enabled']),
   routine_profiles: new Set(['enabled']),
   routine_profile_memberships: new Set(['enabled']),
+  scheduling_reconcile_operations: new Set(['failure_retryable']),
   notifications: new Set(['is_read']),
   scheduled_invocations: new Set(['retry_enabled']),
   invocation_attempts: new Set(['failure_retryable']),

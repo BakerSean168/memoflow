@@ -10,7 +10,6 @@ import {
   ROUTINE_OCCURRENCE_RESOLUTION_STATES,
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
-import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
@@ -530,7 +529,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
               1,
               timestamp,
               timestamp,
-              `RoutineOverride_${randomUUID()}`,
+              `${input.identityId}:${input.routineId}`,
             ],
           );
           const inserted = await tx.getOptional<{ routine_id: string }>(

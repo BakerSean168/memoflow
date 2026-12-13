@@ -121,11 +121,15 @@ describe('GoalPowerSyncRepository label ownership parity', () => {
       await repository.replaceLabels('identity-1', 'goal-work', ['label-work']);
 
       expect(replaced.map((label) => label.id).sort()).toEqual(['label-ai', 'label-work']);
-      const rows = await db.getAll<{ label_id: string }>(
-        'SELECT label_id FROM goal_labels WHERE identity_id = ? AND goal_id = ? ORDER BY label_id',
+      const rows = await db.getAll<{ id: string; label_id: string }>(
+        'SELECT id, label_id FROM goal_labels WHERE identity_id = ? AND goal_id = ? ORDER BY label_id',
         ['identity-1', 'goal-both'],
       );
       expect(rows.map((row) => row.label_id)).toEqual(['label-ai', 'label-work']);
+      expect(rows.map((row) => row.id)).toEqual([
+        'identity-1:goal-both:label-ai',
+        'identity-1:goal-both:label-work',
+      ]);
 
       const result = await repository.findByIdentityId('identity-1', {
         includeChildren: false,
