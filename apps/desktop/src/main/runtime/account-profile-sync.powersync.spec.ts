@@ -6,6 +6,11 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { composeAccount } from './compose-account';
+import {
+  readProfileAvatarSyncState,
+  writeProfileAvatarSyncState,
+} from '../profile/profile-avatar-sync-state';
+import { countPendingSyncChanges } from '../database/powersync-crud';
 
 const CLOUD_ACCOUNT_ID = 'IdentityId_550e8400-e29b-41d4-a716-446655440000';
 const ACCOUNT_PROFILE = JSON.stringify({
@@ -158,5 +163,44 @@ describe('DesktopAccountProfileSync on a real PowerSync profile database', () =>
     });
     // The outbox is empty, so there is nothing left to deliver.
     await expect(harness.sync.flush()).resolves.toBe(false);
+  });
+});
+
+describe('persisted avatar sync debt on a real PowerSync profile database', () => {
+  let harness: Awaited<ReturnType<typeof createHarness>>;
+
+  beforeEach(async () => {
+    harness = await createHarness();
+  });
+
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  it('keeps an unsynced avatar readable and counted until the upload is acknowledged', async () => {
+    await writeProfileAvatarSyncState(harness.db, CLOUD_ACCOUNT_ID, {
+      lastSyncedAt: null,
+      pending: true,
+      pendingRevision: 2,
+      lastAlignedAt: null,
+    });
+
+    await expect(readProfileAvatarSyncState(harness.db)).resolves.toEqual({
+      lastSyncedAt: null,
+      pending: true,
+      pendingRevision: 2,
+      lastAlignedAt: null,
+    });
+    // Old implementation only counted ps_crud, so this row was invisible to the
+    // sign-out/delete guard and the avatar was silently dropped.
+    await expect(countPendingSyncChanges(harness.db)).resolves.toBe(1);
+
+    await writeProfileAvatarSyncState(harness.db, CLOUD_ACCOUNT_ID, {
+      lastSyncedAt: 9_000,
+      pending: false,
+      pendingRevision: 2,
+      lastAlignedAt: null,
+    });
+    await expect(countPendingSyncChanges(harness.db)).resolves.toBe(0);
   });
 });

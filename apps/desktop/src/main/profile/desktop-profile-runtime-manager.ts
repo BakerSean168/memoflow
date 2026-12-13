@@ -39,7 +39,7 @@ import {
   openPowerSyncLocalOnly,
   shutdownPowerSync,
 } from '../database/powersync';
-import { countPendingSyncableCrud } from '../database/powersync-crud';
+import { countPendingSyncChanges } from '../database/powersync-crud';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 
 const logger = createLogger('DesktopProfileRuntimeManager');
@@ -676,12 +676,7 @@ export class DesktopProfileRuntimeManager {
       throw this.pendingUploadCheckFailed(profileId, error);
     }
     try {
-      return await readProfileSqliteSnapshot(dbPath, async (db) => {
-        const queued = await db.getOptional<{ name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ps_crud'",
-        );
-        return queued ? countPendingSyncableCrud(db) : 0;
-      });
+      return await readProfileSqliteSnapshot(dbPath, (db) => countPendingSyncChanges(db));
     } catch (error) {
       throw this.pendingUploadCheckFailed(profileId, error);
     }

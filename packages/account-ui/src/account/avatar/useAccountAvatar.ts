@@ -7,10 +7,10 @@ import { useAccountStore } from '../stores/account-store';
 import { processAvatarFile } from './avatar-image';
 import {
   dataUrlToPngBlob,
+  EMPTY_CLOUD_AVATAR_SYNC_STATE,
   planCloudAvatarSync,
-  readCloudAvatarSyncState,
   registerCloudAvatarRetry,
-  writeCloudAvatarSyncState,
+  type CloudAvatarSyncState,
 } from './cloud-avatar-sync';
 
 /**
@@ -34,6 +34,7 @@ const avatarRevision = ref(0);
 export function useAccountAvatar(fallbackUrl?: () => string | null) {
   const host = accountUiHost;
   const store = host ? inject(host.ACCOUNT_AVATAR_STORE_KEY, null) : null;
+  const syncStateStore = host ? inject(host.CLOUD_AVATAR_SYNC_STORE_KEY, null) : null;
   const accountService = host
     ? inject<AccountClientPort | null>(host.ACCOUNT_SERVICE_KEY, null)
     : null;
@@ -66,27 +67,45 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
   /** Last cloud-newer download that replaced this device's cached avatar. */
   const cloudAlignedAt = ref<number | null>(null);
 
-  function readSyncFlags(): void {
+  async function readState(key: string): Promise<CloudAvatarSyncState> {
+    if (!syncStateStore) return EMPTY_CLOUD_AVATAR_SYNC_STATE;
+    try {
+      return (await syncStateStore.read(key)) ?? EMPTY_CLOUD_AVATAR_SYNC_STATE;
+    } catch {
+      // The desktop guard reads the Profile database directly, so a failed
+      // renderer read only hides the indicator; it cannot unlock deletion.
+      return EMPTY_CLOUD_AVATAR_SYNC_STATE;
+    }
+  }
+
+  async function writeState(key: string, state: CloudAvatarSyncState): Promise<void> {
+    await syncStateStore?.write(key, state);
+  }
+
+  async function readSyncFlags(): Promise<void> {
     const key = cloudAccountKey.value;
     if (!key) {
       cloudSyncPending.value = false;
       cloudAlignedAt.value = null;
       return;
     }
-    const state = readCloudAvatarSyncState(key);
+    const state = await readState(key);
+    // The Profile may have switched while the persisted row was being read.
+    if (key !== cloudAccountKey.value) return;
     cloudSyncPending.value = state.pending;
     cloudAlignedAt.value = state.lastAlignedAt ?? null;
   }
 
   /** Dismiss the "aligned with a newer cloud copy" record after it was seen. */
-  function dismissCloudAlignment(): void {
+  async function dismissCloudAlignment(): Promise<void> {
     const key = cloudAccountKey.value;
     if (!key) return;
-    const current = readCloudAvatarSyncState(key);
-    writeCloudAvatarSyncState(key, {
+    const current = await readState(key);
+    await writeState(key, {
       lastSyncedAt: current.lastSyncedAt,
       pending: current.pending,
       pendingRevision: current.pendingRevision,
+      lastAlignedAt: null,
     });
     cloudAlignedAt.value = null;
   }
@@ -103,12 +122,13 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
   async function pushCloudAvatar(dataUrl: string): Promise<void> {
     const key = cloudAccountKey.value;
     if (!accountService || !key) return;
-    const markPending = () => {
-      const current = readCloudAvatarSyncState(key);
-      writeCloudAvatarSyncState(key, {
+    const markPending = async () => {
+      const current = await readState(key);
+      await writeState(key, {
         lastSyncedAt: current.lastSyncedAt,
         pending: true,
         pendingRevision: current.pendingRevision,
+        lastAlignedAt: current.lastAlignedAt ?? null,
       });
       cloudSyncPending.value = true;
       cloudSyncFailed.value += 1;
@@ -118,24 +138,25 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
       // The receipt may only clear the revision it actually pushed: a second
       // local edit landing mid-upload bumps pendingRevision and must survive
       // the first receipt, then be pushed in turn (audit zone 7 finding 05).
-      const pushedRevision = readCloudAvatarSyncState(key).pendingRevision;
+      const pushedRevision = (await readState(key)).pendingRevision;
       let result: Awaited<ReturnType<AccountClientPort['uploadMyAvatar']>>;
       try {
         result = await accountService.uploadMyAvatar({ dataUrl: dataToPush });
       } catch {
-        markPending();
+        await markPending();
         return;
       }
       if (!result.ok) {
-        markPending();
+        await markPending();
         return;
       }
-      const current = readCloudAvatarSyncState(key);
+      const current = await readState(key);
       const superseded = current.pendingRevision > pushedRevision;
-      writeCloudAvatarSyncState(key, {
+      await writeState(key, {
         lastSyncedAt: result.data.updatedAt,
         pending: superseded,
         pendingRevision: current.pendingRevision,
+        lastAlignedAt: superseded ? (current.lastAlignedAt ?? null) : null,
       });
       cloudSyncPending.value = superseded;
       if (!superseded) {
@@ -153,13 +174,14 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     if (!accountService || !key || !store) return;
     const meta = await accountService.getMyAvatarMeta();
     if (!meta.ok) return;
-    const state = readCloudAvatarSyncState(key);
+    const state = await readState(key);
     const action = planCloudAvatarSync({
       isCloudAccount: isCloudAccount.value,
       pending: state.pending,
       pendingRevision: state.pendingRevision,
       serverUpdatedAt: meta.data.updatedAt,
       lastSyncedAt: state.lastSyncedAt,
+      lastAlignedAt: state.lastAlignedAt,
     });
     if (action === 'upload') {
       if (localUrl.value) await pushCloudAvatar(localUrl.value);
@@ -182,13 +204,13 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
       const url = await store.save(accountKey.value, blob);
       if (avatarRevision.value !== revisionAtRead) return;
       localUrl.value = url;
-      const latestState = readCloudAvatarSyncState(key);
+      const latestState = await readState(key);
       const editedDuringDownload = latestState.pendingRevision > state.pendingRevision;
-      writeCloudAvatarSyncState(key, {
+      await writeState(key, {
         lastSyncedAt: content.data.updatedAt,
         pending: editedDuringDownload,
         pendingRevision: latestState.pendingRevision,
-        ...(alignedAt === null ? {} : { lastAlignedAt: alignedAt }),
+        lastAlignedAt: alignedAt,
       });
       cloudSyncPending.value = editedDuringDownload;
       cloudAlignedAt.value = alignedAt;
@@ -206,14 +228,14 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
   let syncInFlight = false;
   async function refresh(): Promise<void> {
     await loadLocal();
-    readSyncFlags();
+    await readSyncFlags();
     if (!isCloudAccount.value || syncInFlight) return;
     syncInFlight = true;
     try {
       await pullCloudAvatar();
     } finally {
       syncInFlight = false;
-      readSyncFlags();
+      await readSyncFlags();
     }
   }
 
@@ -231,11 +253,12 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
         // Mark the local edit before the revision bump: the reconcile pass then
         // pushes it, and a failure leaves it pending for the next retry. A new
         // local edit supersedes any previously acknowledged cloud alignment.
-        const current = readCloudAvatarSyncState(key);
-        writeCloudAvatarSyncState(key, {
+        const current = await readState(key);
+        await writeState(key, {
           lastSyncedAt: current.lastSyncedAt,
           pending: true,
           pendingRevision: current.pendingRevision + 1,
+          lastAlignedAt: null,
         });
         cloudSyncPending.value = true;
         cloudAlignedAt.value = null;

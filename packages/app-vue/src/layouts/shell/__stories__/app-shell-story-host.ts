@@ -46,12 +46,13 @@ import type { ElectronBridge } from '@memoflow/ipc-client';
 import { ok } from '@memoflow/transport-contracts/result';
 import { useAccountStore } from '@memoflow/account-ui';
 import { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
-import type { AccountAvatarStore } from '@memoflow/account-ui';
+import type { AccountAvatarStore, CloudAvatarSyncState } from '@memoflow/account-ui';
 import AppShell from '../AppShell.vue';
 import { useAppShellStore } from '../useAppShellStore';
 import { defaultModuleCapsules } from '../../../di/navigation';
 import {
   ACCOUNT_AVATAR_STORE_KEY,
+  CLOUD_AVATAR_SYNC_STORE_KEY,
   ACCOUNT_SERVICE_KEY,
   AI_ASSISTANT_RUNTIME_KEY,
   AI_CLIENT_KEY,
@@ -201,6 +202,18 @@ function memoryAvatarStore(): AccountAvatarStore {
     },
     async save(_accountKey, image) {
       return URL.createObjectURL(image);
+    },
+  };
+}
+
+function memoryCloudAvatarSyncStore() {
+  const states = new Map<string, CloudAvatarSyncState>();
+  return {
+    async read(accountKey: string) {
+      return states.get(accountKey) ?? null;
+    },
+    async write(accountKey: string, state: CloudAvatarSyncState) {
+      states.set(accountKey, state);
     },
   };
 }
@@ -493,6 +506,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
   app.provide(MODULE_CAPSULES_KEY, defaultModuleCapsules);
   app.provide(DESKTOP_ACCESS_SNAPSHOT_KEY, accessSnapshot);
   app.provide(ACCOUNT_AVATAR_STORE_KEY, memoryAvatarStore());
+  app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, memoryCloudAvatarSyncStore());
   app.provide(LOGOUT_HANDLER_KEY, async () => {});
   app.provide(
     GOAL_DRAFT_CHECKPOINT_KEY,

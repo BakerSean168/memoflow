@@ -46,6 +46,7 @@ import { getApiBaseUrl } from '../utils/api-config';
 import {
   collectCrudUploadBatch,
   countPendingSyncableCrud,
+  countPendingSyncChanges,
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
 } from './powersync-crud';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
@@ -893,7 +894,8 @@ async function projectSyncHealth(
 }
 
 /**
- * Syncable CRUD rows still queued for upload on the active Profile.
+ * Every local change still waiting for the cloud on the active Profile:
+ * syncable CRUD rows plus the profile-sync outbox and a pending avatar.
  *
  * A failed queue read is an unknown, never a count of zero: the removal and
  * sign-out guards turn this rejection into a retryable failure instead of
@@ -904,7 +906,7 @@ export async function getPendingUploadCount(): Promise<number> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open')
     throw new Error('Pending upload count requires an open Profile database');
-  return countPendingSyncableCrud(instance.db);
+  return countPendingSyncChanges(instance.db);
 }
 
 /** Sanitized snapshot of the active Profile's business sync state. */

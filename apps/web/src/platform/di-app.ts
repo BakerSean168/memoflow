@@ -48,7 +48,9 @@ import {
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
+  CLOUD_AVATAR_SYNC_STORE_KEY,
   createWebAccountAvatarStore,
+  createWebCloudAvatarSyncStore,
 } from '@memoflow/app-vue/web-core';
 import { resultHttpClient } from './http';
 import { createLazyService } from './lazy-service';
@@ -154,6 +156,7 @@ export function installAppServices(app: App): void {
   app.provide(AUTH_SERVICE_KEY, authService);
   app.provide(CLOUD_ACCOUNT_SECURITY_KEY, authService);
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createWebAccountAvatarStore());
+  app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createWebCloudAvatarSyncStore());
   app.provide(EXTERNAL_AGENT_SERVICE_KEY, createExternalAgentHttpClient(window.location.origin));
   app.provide(GOAL_SERVICE_KEY, goalService);
   app.provide(
