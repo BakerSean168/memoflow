@@ -557,7 +557,9 @@ export type AssistantApprovalReceipt = z.infer<typeof AssistantApprovalReceiptSc
 export const AssistantRunOutcomeSchema = z
   .object({
     runId: z.string().min(1).max(512),
-    status: z.enum(['failed', 'cancelled']),
+    // `interrupted`: the run left no terminal record (process exit, teardown),
+    // so history restore cannot honestly call it failed, cancelled or done.
+    status: z.enum(['failed', 'cancelled', 'interrupted']),
   })
   .strict();
 export type AssistantRunOutcome = z.infer<typeof AssistantRunOutcomeSchema>;

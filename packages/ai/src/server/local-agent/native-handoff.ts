@@ -15,12 +15,10 @@ import type { AssistantRuntimeMessageView, LocalAgentContextHandoff } from '@mem
  * The budget mirrors T3's rule: the digest may never crowd out the user's turn,
  * so it is capped in bytes and the most recent items win. The earliest user
  * message is kept when it fits, because it usually carries the task statement.
+ * There is no handoff-only cap: the caller passes what remains of the one
+ * shared context budget after host policy and this turn's explicit selections
+ * are reserved (see `native-context.ts`).
  */
-
-/** T3 `DEFAULT_HANDOFF_TOKEN_CAP` (16k tokens) at four bytes per token. */
-export const CONTEXT_HANDOFF_MAX_BYTES = 64_000;
-/** Below this a digest carries no useful context; the switch still proceeds. */
-const MIN_HANDOFF_BYTES = 2_000;
 
 export interface HandoffItem {
   readonly id: string;
@@ -81,12 +79,15 @@ export function buildContextHandoff(input: {
   toDriver: string;
   toModelId: string;
   items: readonly HandoffItem[];
-  maxBytes?: number;
+  /** Remaining shared context budget; the digest never exceeds it. */
+  maxBytes: number;
 }): BuiltContextHandoff {
-  const maxBytes = Math.max(MIN_HANDOFF_BYTES, input.maxBytes ?? CONTEXT_HANDOFF_MAX_BYTES);
+  const maxBytes = input.maxBytes;
   const items = input.items.filter((item) => item.content.trim().length > 0);
   if (items.length === 0) return { text: '', throughItemId: null, included: 0, omitted: 0 };
 
+  // Budget against the widest coverage counts so the rendered header, whose
+  // digits shrink as items are omitted, can never push the digest over.
   const header = coverage({
     conversationId: input.conversationId,
     fromDriver: input.fromDriver,
@@ -94,7 +95,7 @@ export function buildContextHandoff(input: {
     toDriver: input.toDriver,
     toModelId: input.toModelId,
     included: items.length,
-    omitted: 0,
+    omitted: items.length,
   });
   const marker = '\n\n';
   let used = byteLength(header);
@@ -118,6 +119,11 @@ export function buildContextHandoff(input: {
   }
 
   const ordered = [...selected].sort((left, right) => left - right);
+  // Nothing fits the remaining budget: deliver no digest at all rather than a
+  // header that claims coverage it does not carry. The caller keeps the
+  // handoff pending for a later turn with room.
+  if (ordered.length === 0)
+    return { text: '', throughItemId: null, included: 0, omitted: items.length };
   const omitted = items.length - ordered.length;
   const text = [
     coverage({

@@ -279,6 +279,7 @@ export default {
         'Decision delivery is unconfirmed. Refresh the conversation to check its status before continuing.',
       runFailed: 'The run failed. Previously accepted approval decisions remain valid.',
       runCancelled: 'The run was cancelled.',
+      runInterrupted: 'The run was interrupted before it finished.',
       execution: { completed: 'Completed', failed: 'Failed', denied: 'Denied' },
       transportError: 'Could not send the decision. Try again.',
       capabilities: {
