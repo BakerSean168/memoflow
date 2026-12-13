@@ -286,7 +286,8 @@ export function registerCloudAuthIpc(
       const code = error instanceof ResultErrorException ? error.code : 'SIGN_OUT_FAILED';
       // A blocked sign-out leaves the Profile active and the user in place;
       // suppressing auto-enter for that cancel would be a false side effect.
-      if (code !== 'PROFILE_SYNC_PENDING') suppressProfileAutoEnterForLaunch();
+      if (code !== 'PROFILE_SYNC_PENDING' && code !== 'PROFILE_SYNC_CHECK_FAILED')
+        suppressProfileAutoEnterForLaunch();
       return fail({
         code,
         message: error instanceof Error ? error.message : '退出账号失败',

@@ -958,4 +958,57 @@ describe('DesktopProfileRuntimeManager', () => {
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
+
+  it('deletes an inactive Profile whose upload queue holds no syncable row', async () => {
+    const doomed = await createLocal('Empty queue');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)');
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).resolves.toEqual({
+      partitionRemoved: true,
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('aborts sign-out when the upload queue cannot be read and keeps the Profile', async () => {
+    const descriptor = await seedRegistered('cloud-queue-unreadable');
+    await runtime.openProfile(descriptor.profileId);
+    const profileDir = path.join(rootDir, 'data', 'profiles', descriptor.profileId);
+    const invalidate = vi.fn(async () => undefined);
+    mocks.getPendingUploadCount.mockRejectedValueOnce(new Error('upload queue read failed'));
+
+    await expect(runtime.signOutActiveProfile(invalidate)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_CHECK_FAILED',
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+    expect((await registry.list()).some((p) => p.profileId === descriptor.profileId)).toBe(true);
+    expect(fs.existsSync(profileDir)).toBe(true);
+  }, 15_000);
+
+  it('aborts deleting an inactive Profile when its upload queue cannot be read', async () => {
+    const doomed = await createLocal('Unreadable queue');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    // The queue table exists but its payload column does not, so reading the
+    // upload debt fails: the pending count is unknown, never zero.
+    const queue = new Database(dbPath);
+    queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY)');
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_CHECK_FAILED',
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    expect(fs.existsSync(dbPath)).toBe(true);
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
 });

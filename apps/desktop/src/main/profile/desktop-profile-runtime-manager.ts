@@ -651,11 +651,30 @@ export class DesktopProfileRuntimeManager {
   /**
    * Unsynced local rows for one Profile. The active Profile answers from the
    * live PowerSync queue; an inactive Profile is read from its SQLite file
-   * without starting a runtime (a missing/unreadable database has no queue).
+   * without starting a runtime.
+   *
+   * A queue that cannot be read has an unknown pending count, never zero: the
+   * removal and sign-out flows abort instead of deleting offline edits that
+   * were never uploaded. Only a Profile that never opened a local database has
+   * no queue at all.
    */
   private async pendingUploadCountFor(profileId: string): Promise<number> {
-    if (this.activeRuntime?.descriptor.profileId === profileId) return getPendingUploadCount();
+    if (this.activeRuntime?.descriptor.profileId === profileId) {
+      try {
+        return await getPendingUploadCount();
+      } catch (error) {
+        throw this.pendingUploadCheckFailed(profileId, error);
+      }
+    }
     const { dbPath } = createProfilePathResolver(this.sharedResolver.roots, profileId);
+    try {
+      await fs.promises.access(dbPath);
+    } catch (error) {
+      // A Profile that never opened a local database has no upload queue.
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === 'ENOENT') return 0;
+      throw this.pendingUploadCheckFailed(profileId, error);
+    }
     try {
       return await readProfileSqliteSnapshot(dbPath, async (db) => {
         const queued = await db.getOptional<{ name: string }>(
@@ -664,14 +683,25 @@ export class DesktopProfileRuntimeManager {
         return queued ? countPendingSyncableCrud(db) : 0;
       });
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException | null)?.code;
-      if (code === 'ENOENT') return 0;
-      logger.warn('Pending upload check failed; removal proceeds without a queue warning', {
-        profileId,
-        errorName: error instanceof Error ? error.name : typeof error,
-      });
-      return 0;
+      throw this.pendingUploadCheckFailed(profileId, error);
     }
+  }
+
+  /**
+   * The upload queue could not be read, so the pending-edit count is unknown.
+   * Removal and sign-out stop here with a retryable failure: treating an
+   * unreadable queue as "nothing to sync" would delete offline edits.
+   */
+  private pendingUploadCheckFailed(profileId: string, cause: unknown): ResultErrorException {
+    logger.error('Pending upload check failed; removal aborted', { profileId, error: cause });
+    return new ResultErrorException(
+      '无法读取待同步改动，已中止操作，请重试',
+      'PROFILE_SYNC_CHECK_FAILED',
+      undefined,
+      { retryable: true },
+      undefined,
+      cause,
+    );
   }
 
   private pendingUploadBlock(pendingCount: number): ResultErrorException {
