@@ -757,7 +757,11 @@ async function registerBusinessModules(
     },
     business: {
       getHealth: getCurrentSyncHealth,
-      refresh: refreshSyncHealth,
+      // An unreadable upload queue rejects the refresh; the status read fails
+      // explicitly instead of reporting an empty queue.
+      refresh: async () => {
+        await refreshSyncHealth();
+      },
       subscribe: subscribeSyncHealth,
     },
   });

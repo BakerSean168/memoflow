@@ -361,7 +361,7 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     if (!accessToken) {
       const error = new Error('[PowerSync] No cloud-eligible access token — cannot upload data');
       recordUploadFailure(error);
-      void refreshSyncHealth();
+      refreshSyncHealthInBackground();
       throw error;
     }
 
@@ -478,11 +478,11 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
         // earlier transaction emitted with it, and a 409 never reaches here.
         await batch.last.complete();
         recordUploadSuccess();
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
       } catch (error) {
         console.error('[PowerSync] CRUD upload error:', error);
         recordUploadFailure(error);
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
         throw error;
       }
     }
@@ -614,7 +614,6 @@ function closeProfileDatabase(instance: ProfileDatabaseInstance): Promise<void> 
       notifySyncHealth({
         phase: 'idle',
         hasSynced: false,
-        upload: { pendingCount: 0 },
       });
       console.log('[PowerSync] Profile database closed (data preserved)');
     } catch (error) {
@@ -695,9 +694,19 @@ export async function ensurePowerSyncSyncMode(
     // records that the connector was attached, NOT that the cloud is hydrated.
     instance.notificationSyncScope = options?.notificationScope;
     instance.syncConnected = true;
-    const health = await projectSyncHealth(instance.db);
-    syncLogger.info('Sync connector attached; first-download status', health);
-    notifySyncHealth(health);
+    // The connector is attached; an unreadable upload queue only leaves the
+    // status projection unknown, so it is reported instead of failing the
+    // promotion with a fabricated pending count.
+    const health = await projectSyncHealth(instance.db).catch((error) => {
+      syncLogger.warn('Sync health projection failed after connecting', {
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+      return null;
+    });
+    if (health) {
+      syncLogger.info('Sync connector attached; first-download status', health);
+      notifySyncHealth(health);
+    }
     console.log('[PowerSync] Promoted to sync mode');
     return instance.db;
   });
@@ -708,7 +717,15 @@ export async function disablePowerSyncSyncMode(): Promise<void> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') return;
   await stopSync(instance);
-  notifySyncHealth(await getCurrentSyncHealth());
+  // The cloud session is already gone; an unreadable upload queue only leaves
+  // the status projection unknown.
+  const health = await getCurrentSyncHealth().catch((error) => {
+    syncLogger.warn('Sync health projection failed after disconnecting', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+    return null;
+  });
+  if (health) notifySyncHealth(health);
   console.log('[PowerSync] Cloud sync disconnected; local Profile remains open');
 }
 
@@ -846,48 +863,57 @@ function notifySyncHealth(health: SafeSyncHealth): void {
 }
 
 /**
+ * Re-read the health projection in the background. An unreadable upload queue
+ * rejects the projection; the caller keeps its own work and the failure is
+ * reported instead of a status that claims an empty queue.
+ */
+function refreshSyncHealthInBackground(): void {
+  void refreshSyncHealth().catch((error) => {
+    syncLogger.warn('Sync health refresh failed', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+  });
+}
+
+/**
  * Project the SDK download status plus the upload queue and the last upload
  * observations into one sanitized health record. Callers that observe a status
  * event pass it through so each transition reports the status it carried, not
  * whatever `currentStatus` happens to be once the queue read resolves.
+ *
+ * An unreadable upload queue has an unknown pending count, not a count of
+ * zero: the projection rejects instead of reporting a Profile as fully synced.
  */
 async function projectSyncHealth(
   db: PowerSyncDatabase,
   status: PowerSyncStatusLike = db.currentStatus,
 ): Promise<SafeSyncHealth> {
-  let pendingCount = 0;
-  try {
-    pendingCount = await countPendingSyncableCrud(db);
-  } catch (error) {
-    syncLogger.warn('Upload queue count unavailable', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-  }
+  const pendingCount = await countPendingSyncableCrud(db);
   return describePowerSyncStatus(status, uploadHealthProjection(pendingCount));
 }
 
 /**
- * Syncable CRUD rows still queued for upload on the active Profile. Returns 0
- * when no Profile database is open; used by deletion guards before teardown.
+ * Syncable CRUD rows still queued for upload on the active Profile.
+ *
+ * A failed queue read is an unknown, never a count of zero: the removal and
+ * sign-out guards turn this rejection into a retryable failure instead of
+ * deleting a Profile whose offline edits are still queued. The same applies to
+ * a Profile whose database is not open — there is no queue to observe.
  */
 export async function getPendingUploadCount(): Promise<number> {
   const instance = powerSyncInstance;
-  if (!instance || instance.phase !== 'open') return 0;
-  try {
-    return await countPendingSyncableCrud(instance.db);
-  } catch (error) {
-    syncLogger.warn('Pending upload count unavailable', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-    return 0;
-  }
+  if (!instance || instance.phase !== 'open')
+    throw new Error('Pending upload count requires an open Profile database');
+  return countPendingSyncableCrud(instance.db);
 }
 
 /** Sanitized snapshot of the active Profile's business sync state. */
 export async function getCurrentSyncHealth(): Promise<SafeSyncHealth> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') {
-    return { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
+    // Without an open database the upload side is not observable at all, so
+    // the record omits it instead of claiming an empty queue.
+    return { phase: 'idle', hasSynced: false };
   }
   return projectSyncHealth(instance.db);
 }
@@ -915,17 +941,12 @@ export function subscribeSyncHealth(listener: (health: SafeSyncHealth) => void):
  * Re-read and broadcast the current health. The SDK owns retry timing; this
  * only gives "sync now" an immediate status projection without inventing a
  * second sync engine.
+ *
+ * An unreadable upload queue rejects: the caller must not broadcast a status
+ * that claims the Profile has nothing left to upload.
  */
 export async function refreshSyncHealth(): Promise<SafeSyncHealth> {
-  let health: SafeSyncHealth;
-  try {
-    health = await getCurrentSyncHealth();
-  } catch (error) {
-    syncLogger.warn('Sync health refresh failed', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-    health = { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
-  }
+  const health = await getCurrentSyncHealth();
   notifySyncHealth(health);
   return health;
 }
@@ -1006,7 +1027,7 @@ function startChangeBroadcast(db: PowerSyncDatabase): void {
 
         // Local writes change the upload queue depth; keep the indicator honest
         // without waiting for the next SDK status event.
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
       },
     },
     { tables: [...POWER_SYNC_CHANGE_TABLES] },

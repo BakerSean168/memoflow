@@ -292,6 +292,17 @@ export function registerProfileAccessIpc(
           pendingCount: typeof pendingCount === 'number' ? pendingCount : 0,
         });
       }
+      // An unreadable upload queue leaves the pending count unknown, so the
+      // deletion never started. Nothing was removed and the user can retry.
+      if (error instanceof ResultErrorException && error.code === 'PROFILE_SYNC_CHECK_FAILED') {
+        logger.warn('Profile removal aborted; the upload queue could not be read', {
+          profileId,
+        });
+        return fail({
+          code: 'PROFILE_SYNC_CHECK_FAILED',
+          message: '无法读取待同步改动，已中止删除，请重试',
+        });
+      }
       const failure = describeProfileCleanupFailure(error);
       logger.error('Profile removal failed', {
         profileId,

@@ -367,4 +367,17 @@ describe('PowerSync Profile database lifecycle', () => {
     expect(api.getPowerSyncDatabase()).toBe(opened);
     expect(db.close).not.toHaveBeenCalled();
   });
+
+  it('reports an unreadable upload queue instead of counting it as zero', async () => {
+    await api.openPowerSyncLocalOnly(path.join(root, 'a.db'));
+    db.get.mockRejectedValue(new Error('upload queue read failed'));
+
+    // The pending count is unknown when the queue cannot be read: the removal
+    // guards must abort instead of deleting unsynced offline edits.
+    await expect(api.getPendingUploadCount()).rejects.toThrow('upload queue read failed');
+
+    await api.shutdownPowerSync();
+    // Without an open Profile database there is no queue to observe either.
+    await expect(api.getPendingUploadCount()).rejects.toThrow();
+  });
 });

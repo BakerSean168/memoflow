@@ -20,7 +20,8 @@ export interface DesktopSyncStatusProfilePort {
 
 export interface DesktopSyncStatusBusinessPort {
   getHealth(): SafeSyncHealth | Promise<SafeSyncHealth>;
-  refresh(): void;
+  /** Re-reads the health projection; a rejected promise is a failed status read. */
+  refresh(): Promise<void> | void;
   subscribe(listener: (health: SafeSyncHealth) => void): () => void;
 }
 
@@ -105,7 +106,9 @@ export class DesktopSyncStatusService implements DesktopSyncStatusSnapshotPort {
 
   async syncNow(): Promise<DesktopSyncSnapshotDTO> {
     await this.profile.flush().catch(() => false);
-    this.business.refresh();
+    // A refused refresh means the status could not be read; the caller reports
+    // the failure instead of publishing a snapshot with a made-up queue count.
+    await this.business.refresh();
     const snapshot = await this.getSnapshot();
     this.publish(snapshot);
     return snapshot;
