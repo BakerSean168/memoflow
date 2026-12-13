@@ -24,8 +24,7 @@ function provider(id: string, isDefault = false): AIProviderConfigServerDTO {
 describe('SetDefaultAIProviderUseCase', () => {
   it('uses one repository operation so concurrent requests leave one identity default', async () => {
     const repository = new AIProviderConfigMemoryRepository();
-    await repository.save(provider('provider-1', true));
-    await repository.save(provider('provider-2'));
+    repository.seed([provider('provider-1', true), provider('provider-2')]);
     const useCase = new SetDefaultAIProviderUseCase(repository);
 
     const [first, second] = await Promise.all([
@@ -42,8 +41,7 @@ describe('SetDefaultAIProviderUseCase', () => {
 
   it('refuses an inactive or foreign provider without clearing the current default', async () => {
     const repository = new AIProviderConfigMemoryRepository();
-    await repository.save(provider('provider-1', true));
-    await repository.save({ ...provider('provider-2'), isActive: false });
+    repository.seed([provider('provider-1', true), { ...provider('provider-2'), isActive: false }]);
     const useCase = new SetDefaultAIProviderUseCase(repository);
 
     const result = await useCase.execute('provider-2', { identityId: 'identity-1' });

@@ -5,6 +5,10 @@
  */
 
 import type { IAIProviderConfigRepository } from '../../../domain';
+import type {
+  UpdateEditableProviderInput,
+  UpdateEditableProviderOutcome,
+} from '../../../domain/repositories/i-ai-provider-config-repository';
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 
 /**
@@ -15,19 +19,6 @@ import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 export class AIProviderConfigMemoryRepository implements IAIProviderConfigRepository {
   private configs = new Map<string, AIProviderConfigServerDTO>();
 
-  async save(config: AIProviderConfigServerDTO) {
-    const identityId = String(config.identityId);
-    const existing = this.configs.get(String(config.id));
-    if (existing && String(existing.identityId) !== String(config.identityId)) {
-      throw new Error('Provider config not found for the current identity.');
-    }
-    if (config.isDefault) {
-      this.clearIdentityDefault(identityId, String(config.id));
-    }
-    this.configs.set(String(config.id), config);
-    return 'SAVED' as const;
-  }
-
   async findByIdForIdentity(
     identityId: string,
     id: string,
@@ -35,6 +26,33 @@ export class AIProviderConfigMemoryRepository implements IAIProviderConfigReposi
     const config = this.configs.get(id) ?? null;
     if (!config || String(config.identityId) !== identityId) return null;
     return config;
+  }
+
+  /**
+   * Ordinary metadata edit: editable fields only, under the observed version,
+   * never on a deleted Provider.
+   */
+  async updateEditableFields(
+    input: UpdateEditableProviderInput,
+  ): Promise<UpdateEditableProviderOutcome> {
+    const current = this.configs.get(input.id);
+    if (!current || String(current.identityId) !== input.identityId || current.deletedAt != null) {
+      return 'NOT_FOUND';
+    }
+    if (current.version !== input.expectedVersion) return 'CONFLICT';
+
+    if (input.fields.isDefault) {
+      this.clearIdentityDefault(String(input.identityId), input.id);
+    }
+    this.configs.set(input.id, {
+      ...current,
+      name: input.fields.name,
+      isActive: input.fields.isActive,
+      isDefault: input.fields.isDefault,
+      version: current.version + 1,
+      updatedAt: input.updatedAt,
+    });
+    return 'UPDATED';
   }
 
   async findByIdentityId(identityId: string): Promise<AIProviderConfigServerDTO[]> {

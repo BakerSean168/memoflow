@@ -1,16 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 import type { PrismaClient } from '@memoflow/database';
 
 import { AIProviderConfigPrismaRepository } from '../ai-provider-config-prisma.repository';
 
 describe('AIProviderConfigPrismaRepository', () => {
-  it('reads and writes only the opaque credential reference', async () => {
+  it('reads only the opaque credential reference', async () => {
     const aiProviderConfig = {
       findUnique: vi.fn(async () => ({ identityId: 'identity-1' })),
       updateMany: vi.fn(async () => ({ count: 1 })),
-      upsert: vi.fn(async () => undefined),
       findFirst: vi.fn(async () => ({
         id: 'provider-1',
         identityId: 'identity-1',
@@ -43,40 +41,8 @@ describe('AIProviderConfigPrismaRepository', () => {
     const provider = await repository.findByIdForIdentity('identity-1', 'provider-1');
 
     expect(provider?.credentialRef).toBe('credential-test');
-
-    await repository.save({
-      id: 'provider-1' as AIProviderConfigServerDTO['id'],
-      identityId: 'identity-1' as AIProviderConfigServerDTO['identityId'],
-      name: 'Main provider',
-      providerDefinitionId: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      credentialRef: 'credential-test' as AIProviderConfigServerDTO['credentialRef'],
-      defaultModel: 'gpt-4o-mini',
-      isActive: true,
-      isDefault: true,
-      priority: 100,
-      version: 1,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      deletedAt: null,
-    });
-
-    expect(prisma.aiProviderConfig.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: expect.objectContaining({
-          credentialRef: 'credential-test',
-        }),
-        update: expect.objectContaining({
-          credentialRef: 'credential-test',
-        }),
-      }),
-    );
-    const upsertInput = vi.mocked(prisma.aiProviderConfig.upsert).mock.calls[0]?.[0] as {
-      create: Record<string, unknown>;
-      update: Record<string, unknown>;
-    };
-    expect(upsertInput.create).not.toHaveProperty('availableModels');
-    expect(upsertInput.update).not.toHaveProperty('availableModels');
+    expect(JSON.stringify(provider)).not.toContain('plain-secret');
+    expect(JSON.stringify(provider)).not.toContain('availableModels');
   });
 
   it('constructs without a cipher/key because repositories never resolve credentials', async () => {
@@ -86,9 +52,8 @@ describe('AIProviderConfigPrismaRepository', () => {
       const aiProviderConfig = {
         count: vi.fn(async () => 0),
         findUnique: vi.fn(async () => null),
-        findFirst: vi.fn(async () => null),
+        findFirst: vi.fn(async (): Promise<{ id: string; version: number } | null> => null),
         updateMany: vi.fn(async () => ({ count: 1 })),
-        upsert: vi.fn(async () => undefined),
       };
       const transactionClient = {
         aiProviderConfig,
@@ -103,24 +68,16 @@ describe('AIProviderConfigPrismaRepository', () => {
       const repository = new AIProviderConfigPrismaRepository(prisma as unknown as PrismaClient);
       await expect(repository.findByIdForIdentity('identity-1', 'provider-1')).resolves.toBeNull();
 
+      aiProviderConfig.findFirst.mockResolvedValueOnce({ id: 'provider-1', version: 1 });
       await expect(
-        repository.save({
-          id: 'provider-1' as AIProviderConfigServerDTO['id'],
-          identityId: 'identity-1' as AIProviderConfigServerDTO['identityId'],
-          name: 'Main provider',
-          providerDefinitionId: 'openai',
-          baseUrl: 'https://api.openai.com/v1',
-          credentialRef: 'credential-test' as AIProviderConfigServerDTO['credentialRef'],
-          defaultModel: 'gpt-4o-mini',
-          isActive: true,
-          isDefault: true,
-          priority: 100,
-          version: 1,
-          createdAt: Date.now(),
+        repository.updateEditableFields({
+          identityId: 'identity-1',
+          id: 'provider-1',
+          expectedVersion: 1,
+          fields: { name: 'Main provider', isActive: true, isDefault: true },
           updatedAt: Date.now(),
-          deletedAt: null,
         }),
-      ).resolves.toBe('SAVED');
+      ).resolves.toBe('UPDATED');
     } finally {
       if (originalKey === undefined) {
         delete process.env.AI_PROVIDER_ENCRYPTION_KEY;
@@ -213,5 +170,136 @@ describe('AIProviderConfigPrismaRepository', () => {
       'injected write failure',
     );
     expect(persisted).toEqual({ provider1: true, provider2: false });
+  });
+
+  describe('ordinary metadata edits', () => {
+    function repositoryFor(
+      current: { id: string; version: number } | null,
+      counts: number[] = [1],
+    ) {
+      let call = 0;
+      const aiProviderConfig = {
+        findFirst: vi.fn(async () => current),
+        updateMany: vi.fn(async (_args: unknown) => ({ count: counts[call++] ?? 1 })),
+      };
+      const transactionClient = {
+        aiProviderConfig,
+        $queryRawUnsafe: vi.fn(async () => [{ acquired: true }]),
+      };
+      const prisma = {
+        aiProviderConfig,
+        $transaction: vi.fn(async (callback) => callback(transactionClient)),
+      };
+      return {
+        repository: new AIProviderConfigPrismaRepository(prisma as unknown as PrismaClient),
+        aiProviderConfig,
+        transactionClient,
+      };
+    }
+
+    it('writes only editable metadata under the observed version', async () => {
+      const { repository, aiProviderConfig } = repositoryFor({ id: 'provider-1', version: 7 });
+      const updatedAt = 1_760_000_000_000;
+
+      await expect(
+        repository.updateEditableFields({
+          identityId: 'identity-1',
+          id: 'provider-1',
+          expectedVersion: 7,
+          fields: { name: 'Renamed', isActive: true, isDefault: false },
+          updatedAt,
+        }),
+      ).resolves.toBe('UPDATED');
+
+      expect(aiProviderConfig.updateMany).toHaveBeenCalledOnce();
+      const input = aiProviderConfig.updateMany.mock.calls[0]?.[0] as {
+        where: Record<string, unknown>;
+        data: Record<string, unknown>;
+      };
+      expect(input.where).toEqual({
+        id: 'provider-1',
+        identityId: 'identity-1',
+        version: 7,
+        deletedAt: null,
+      });
+      expect(input.data).toEqual({
+        name: 'Renamed',
+        isActive: true,
+        isDefault: false,
+        version: 8,
+        updatedAt: new Date(updatedAt),
+      });
+      expect(input.data).not.toHaveProperty('baseUrl');
+      expect(input.data).not.toHaveProperty('credentialRef');
+      expect(input.data).not.toHaveProperty('defaultModel');
+      expect(input.data).not.toHaveProperty('deletedAt');
+    });
+
+    it('reports a stale version as CONFLICT without writing', async () => {
+      const { repository, aiProviderConfig } = repositoryFor({ id: 'provider-1', version: 8 });
+
+      await expect(
+        repository.updateEditableFields({
+          identityId: 'identity-1',
+          id: 'provider-1',
+          expectedVersion: 7,
+          fields: { name: 'Renamed', isActive: true, isDefault: false },
+          updatedAt: 1_760_000_000_000,
+        }),
+      ).resolves.toBe('CONFLICT');
+
+      expect(aiProviderConfig.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('reports NOT_FOUND for a deleted or absent provider without resurrecting it', async () => {
+      const { repository, aiProviderConfig } = repositoryFor(null);
+
+      await expect(
+        repository.updateEditableFields({
+          identityId: 'identity-1',
+          id: 'provider-1',
+          expectedVersion: 7,
+          fields: { name: 'Late rename', isActive: true, isDefault: true },
+          updatedAt: 1_760_000_000_000,
+        }),
+      ).resolves.toBe('NOT_FOUND');
+
+      expect(aiProviderConfig.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('clears the previous default before promoting the edited provider', async () => {
+      const { repository, aiProviderConfig, transactionClient } = repositoryFor(
+        { id: 'provider-1', version: 7 },
+        [1, 1],
+      );
+
+      await expect(
+        repository.updateEditableFields({
+          identityId: 'identity-1',
+          id: 'provider-1',
+          expectedVersion: 7,
+          fields: { name: 'Primary', isActive: true, isDefault: true },
+          updatedAt: 1_760_000_000_000,
+        }),
+      ).resolves.toBe('UPDATED');
+
+      expect(transactionClient.$queryRawUnsafe).toHaveBeenCalledWith(
+        'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
+        'identity-1',
+      );
+      expect(aiProviderConfig.updateMany.mock.calls[0]?.[0]).toMatchObject({
+        where: { identityId: 'identity-1', id: { not: 'provider-1' }, deletedAt: null },
+        data: { isDefault: false },
+      });
+      expect(aiProviderConfig.updateMany.mock.calls[1]?.[0]).toMatchObject({
+        where: {
+          id: 'provider-1',
+          identityId: 'identity-1',
+          version: 7,
+          deletedAt: null,
+        },
+        data: { isDefault: true },
+      });
+    });
   });
 });
