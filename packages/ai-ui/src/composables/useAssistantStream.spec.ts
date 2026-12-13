@@ -925,14 +925,18 @@ describe('useAssistantStream ask_user lifecycle', () => {
     expect(conversation.loadConversationList).toHaveBeenCalledOnce();
 
     await stream.answerAskUser(request!, 'A');
-    expect(runtime.answerToolSuspension).toHaveBeenCalledWith({
-      type: 'tool_answer',
-      action: 'answer',
-      conversationId: CONVERSATION_ID,
-      runId: RUN_ID,
-      toolCallId: TOOL_CALL_ID,
-      answer: 'A',
-    });
+    expect(runtime.answerToolSuspension).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'tool_answer',
+        action: 'answer',
+        conversationId: CONVERSATION_ID,
+        runId: RUN_ID,
+        toolCallId: TOOL_CALL_ID,
+        answer: 'A',
+      }),
+      expect.objectContaining({ onEvent: expect.any(Function) }),
+      expect.any(AbortSignal),
+    );
     expect(conversation.refreshRuntimeHistory).toHaveBeenCalledWith(CONVERSATION_ID, {
       preserveAcceptedDecision: true,
     });

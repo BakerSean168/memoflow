@@ -2100,6 +2100,20 @@ it('trims dynamic selected context before the user turn and host application gui
   await runtime.dispose();
 });
 
+async function drainAnswer(
+  runtime: LocalAgentRuntime,
+  input: Parameters<LocalAgentRuntime['answerToolSuspension']>[0],
+) {
+  const events: AssistantRuntimeEvent[] = [];
+  const continuation = runtime.answerToolSuspension(input);
+  let step = await continuation.next();
+  while (!step.done) {
+    events.push(step.value);
+    step = await continuation.next();
+  }
+  return { accepted: step.value, events };
+}
+
 describe('Goal clarification before native tools', () => {
   it('parks a durable ask-user card before granting tools, restores it and accepts an answer only once', async () => {
     const { store, conversation } = await setup();
@@ -2155,16 +2169,21 @@ describe('Goal clarification before native tools', () => {
       answer: '2026 年参加初试，2027 年入学',
     };
     expect(
-      await restarted.answerToolSuspension({
-        identityId: 'owner',
-        command: { ...command, runId: 'foreign' },
-      }),
+      (
+        await drainAnswer(restarted, {
+          identityId: 'owner',
+          command: { ...command, runId: 'foreign' },
+        })
+      ).accepted,
     ).toBe(false);
     const results = await Promise.all([
-      restarted.answerToolSuspension({ identityId: 'owner', command }),
-      restarted.answerToolSuspension({ identityId: 'owner', command }),
+      drainAnswer(restarted, { identityId: 'owner', command }),
+      drainAnswer(restarted, { identityId: 'owner', command }),
     ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.filter((result) => result.accepted)).toHaveLength(1);
+    // The continuation streams as a normal turn instead of being swallowed.
+    const streamed = results.find((result) => result.accepted)!;
+    expect(streamed.events.map((event) => event.type)).toContain('assistant.run.completed');
     expect(open).toHaveBeenCalledTimes(1);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('2026 年参加初试，2027 年入学');
@@ -2213,12 +2232,70 @@ describe('Goal clarification before native tools', () => {
         toolCallId: pending.toolCallId,
         answer: '我还不确定',
       };
-      expect(await runtime.answerToolSuspension({ identityId: 'owner', command })).toBe(true);
-      expect(await runtime.answerToolSuspension({ identityId: 'owner', command })).toBe(false);
+      expect((await drainAnswer(runtime, { identityId: 'owner', command })).accepted).toBe(true);
+      expect((await drainAnswer(runtime, { identityId: 'owner', command })).accepted).toBe(false);
       expect(open).not.toHaveBeenCalled();
       await runtime.dispose();
     },
   );
+
+  it('streams continuation failure and replays the original execution parameters', async () => {
+    const { store, conversation } = await setup();
+    const open = vi.fn(async (input: { permissionMode?: string }) => ({
+      url: 'fake://mcp',
+      token: 'test',
+      revoke: vi.fn(),
+      permissionMode: input.permissionMode,
+    }));
+    const inputs: NativeAgentRunInput[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: { open, dispose: vi.fn() },
+      createDriver: () => ({
+        probe: vi.fn(),
+        respond: vi.fn(),
+        cancel: vi.fn(),
+        close: vi.fn(),
+        async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+          inputs.push(input);
+          throw new Error('boom');
+        },
+      }),
+    });
+    for await (const _event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '备战 2027 年考研，目标北京大学',
+      permissionMode: 'full-access',
+      selectedEntities: [{ entityType: 'goal', id: 'goal-1', label: '北大' }],
+    })) {
+      /* park */
+    }
+    const [pending] = await runtime.listAskUserSuspensions({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const { accepted, events } = await drainAnswer(runtime, {
+      identityId: 'owner',
+      command: {
+        type: 'tool_answer',
+        runtimeKind: 'local_agent',
+        action: 'answer',
+        conversationId: conversation.id,
+        runId: pending.runId,
+        toolCallId: pending.toolCallId,
+        answer: '2026 年参加初试，2027 年入学',
+      },
+    });
+    // Acceptance and run outcome are reported separately.
+    expect(accepted).toBe(true);
+    expect(events.map((event) => event.type)).toContain('assistant.run.failed');
+    expect(open.mock.calls[0]?.[0].permissionMode).toBe('full-access');
+    expect(inputs[0]?.runtimeMode).toBe('full-access');
+    expect(inputs[0]?.additionalContext?.memoflow_selected_references?.value).toContain('goal-1');
+    await runtime.dispose();
+  });
 });
 
 it.each(['approve_once', 'decline'] as const)(

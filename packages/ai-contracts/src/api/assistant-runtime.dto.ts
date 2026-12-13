@@ -595,7 +595,18 @@ export const AssistantRuntimeMessageViewSchema = z
      * on legacy history, which keeps rendering `content` as one body.
      */
     items: z.array(AssistantRuntimeItemViewSchema).max(ASSISTANT_RUNTIME_ITEM_MAX_COUNT).optional(),
-    goalClarification: GoalIntentClarificationSchema.optional(),
+    goalClarification: GoalIntentClarificationSchema.extend({
+      /** Original turn execution parameters, replayed verbatim on continuation. */
+      execution: z
+        .object({
+          modelId: z.string().min(1).max(512),
+          permissionMode: AIChatPermissionModeSchema.optional(),
+          modelOptions: LocalAgentModelOptionsSchema.optional(),
+          selectedEntities: z.array(AssistantRuntimeSelectedEntitySchema).max(12).optional(),
+        })
+        .strict()
+        .optional(),
+    }).optional(),
     localAgentSource: z
       .object({
         connectionId: z.string().min(1).max(512),

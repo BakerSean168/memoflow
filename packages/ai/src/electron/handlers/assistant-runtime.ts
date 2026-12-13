@@ -284,22 +284,49 @@ export function registerAssistantRuntimeHandlers(
     }),
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_START);
-  ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_ANSWER, async (_, command) =>
+  ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_ANSWER, async (event, payload) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
-      const parsed = AssistantRuntimeToolAnswerCommandSchema.safeParse(command);
+      const envelope = payload as { streamId?: unknown; command?: unknown };
+      const streamId = String(envelope.streamId ?? '');
+      const parsed = AssistantRuntimeToolAnswerCommandSchema.safeParse(envelope.command ?? payload);
       if (!parsed.success)
         return fail({ code: 'VALIDATION_ERROR', message: 'Invalid ask-user response' });
-      return ok(
-        AssistantRuntimeToolAnswerResultSchema.parse({
-          accepted:
-            parsed.data.runtimeKind === 'local_agent'
-              ? ((await aiModule.localAgentRuntime?.answerToolSuspension({
-                  identityId: requestContext.identityId,
-                  command: parsed.data,
-                })) ?? false)
-              : false,
-        }),
-      );
+      if (parsed.data.runtimeKind !== 'local_agent' || !aiModule.localAgentRuntime)
+        return ok(AssistantRuntimeToolAnswerResultSchema.parse({ accepted: false }));
+      if (streamId && activeStreamSessions.has(streamId))
+        return fail({ code: 'CONFLICT', message: 'Stream already active' });
+      const abortController = new AbortController();
+      if (streamId)
+        activeStreamSessions.set(streamId, {
+          abortController,
+          webContentsId: event.sender.id,
+        });
+      try {
+        // The continuation is a normal streamed turn: approvals and the
+        // terminal outcome reach the renderer live; `accepted` only reports
+        // whether the answer claimed the parked clarification.
+        const continuation = aiModule.localAgentRuntime.answerToolSuspension({
+          identityId: requestContext.identityId,
+          command: parsed.data,
+          signal: abortController.signal,
+        });
+        let step = await continuation.next();
+        while (!step.done) {
+          const validated = AssistantRuntimeEventSchema.parse(step.value);
+          await attentionObserver
+            ?.observe(requestContext.identityId, 'local_agent', validated)
+            .catch(() => undefined);
+          if (streamId && !event.sender.isDestroyed())
+            event.sender.send(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
+              streamId,
+              event: validated,
+            });
+          step = await continuation.next();
+        }
+        return ok(AssistantRuntimeToolAnswerResultSchema.parse({ accepted: step.value }));
+      } finally {
+        if (streamId) activeStreamSessions.delete(streamId);
+      }
     }),
   );
   installed.push(AIChannels.RUNTIME_ASSISTANT_ANSWER);
