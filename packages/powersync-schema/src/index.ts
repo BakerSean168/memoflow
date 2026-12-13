@@ -1203,6 +1203,8 @@ const task_goal_outbox = new Table(
     task_plan_id: column.text,
     goal_id: column.text,
     key_result_id: column.text,
+    settlement_key: column.text,
+    occurred_at_ms: column.integer,
     payload: column.text,
     status: column.text,
     attempts: column.integer,

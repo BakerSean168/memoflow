@@ -104,6 +104,8 @@ model TaskGoalOutbox {
   taskPlanId String    @map("task_plan_id")
   goalId         String    @map("goal_id")
   keyResultId    String    @map("key_result_id")
+  settlementKey  String    @map("settlement_key")
+  occurredAtMs   BigInt    @map("occurred_at_ms")
   payload        String
   action         String    @default("complete")
   status         String    @default("PENDING")
@@ -117,6 +119,7 @@ model TaskGoalOutbox {
   @@index([identityId, status, availableAt])
   @@index([status, availableAt])
   @@index([taskOccurrenceId])
+  @@index([settlementKey, occurredAtMs])
   @@map("task_goal_outbox")
 }
 

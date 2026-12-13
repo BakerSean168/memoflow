@@ -45,6 +45,8 @@ export class PrismaTaskWriteTransactionRunner implements TaskWriteTransactionRun
                   taskPlanId: record.taskPlanId,
                   goalId: record.goalId,
                   keyResultId: record.keyResultId,
+                  settlementKey: record.settlementKey,
+                  occurredAtMs: BigInt(record.occurredAtMs),
                   payload: record.payload,
                   availableAt: record.occurredAt,
                 },

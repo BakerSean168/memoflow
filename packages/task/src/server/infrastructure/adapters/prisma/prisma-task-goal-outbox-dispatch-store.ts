@@ -36,10 +36,22 @@ export class PrismaTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispatch
     const claimed = await this.prisma.$queryRaw<ClaimedPrismaOutboxRow[]>`
       WITH candidates AS (
         SELECT event_id
-          FROM task_goal_outbox
-         WHERE status IN ('PENDING', 'PROCESSING')
-           AND available_at <= ${now}
-         ORDER BY available_at ASC, created_at ASC
+          FROM task_goal_outbox AS candidate
+         WHERE candidate.status IN ('PENDING', 'PROCESSING')
+           AND candidate.available_at <= ${now}
+           -- FIFO within one settlement source: a later event (e.g. revert)
+           -- must not overtake an earlier undelivered one (e.g. apply in
+           -- retry backoff or dead-lettered awaiting replay).
+           AND NOT EXISTS (
+             SELECT 1
+               FROM task_goal_outbox AS earlier
+              WHERE earlier.settlement_key = candidate.settlement_key
+                AND earlier.status IN ('PENDING', 'PROCESSING', 'DEAD_LETTER')
+                AND (earlier.occurred_at_ms < candidate.occurred_at_ms
+                     OR (earlier.occurred_at_ms = candidate.occurred_at_ms
+                         AND earlier.event_id < candidate.event_id))
+           )
+         ORDER BY candidate.available_at ASC, candidate.created_at ASC
          FOR UPDATE SKIP LOCKED
          LIMIT ${claimLimit}
       )
