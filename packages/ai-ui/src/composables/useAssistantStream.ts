@@ -272,6 +272,24 @@ export function useAssistantStream(input: {
     const assistantDraftId = `assistant-draft-${Date.now()}`;
     const streamController = new AbortController();
     let sawContinuation = false;
+    let continuationFinished = false;
+    const finishContinuation = () => {
+      if (continuationFinished) return;
+      continuationFinished = true;
+      flushPendingStreamDelta(assistantDraftId);
+      if (!sawContinuation)
+        chatTimeline.value = chatTimeline.value.filter((item) => item.id !== assistantDraftId);
+      else {
+        const draft = chatTimeline.value.find((item) => item.id === assistantDraftId);
+        if (draft?.status === 'generating') draft.status = 'interrupted';
+      }
+      if (activeStreamAbortController.value === streamController) {
+        activeStreamAbortController.value = null;
+        activeRuntimeRunId.value = null;
+        chatLoading.value = false;
+        refreshDeferredApprovalHistory();
+      }
+    };
     chatTimeline.value.push({
       id: assistantDraftId,
       role: 'assistant',
@@ -313,6 +331,9 @@ export function useAssistantStream(input: {
       if (answers) request.answers = answers;
       request.status = 'answered';
       if (suspendedAskUserRunId.value === request.runId) suspendedAskUserRunId.value = null;
+      // The continuation stream has ended; release the composer before the
+      // history reconciliation so a new turn can start while it is in flight.
+      finishContinuation();
       await reconcileAskUserHistory(request.conversationId);
     } catch {
       if (request.status === 'sending') {
@@ -320,19 +341,7 @@ export function useAssistantStream(input: {
         request.errorMessage = t('aiAssistant.chatPage.tools.transportError');
       }
     } finally {
-      flushPendingStreamDelta(assistantDraftId);
-      if (!sawContinuation)
-        chatTimeline.value = chatTimeline.value.filter((item) => item.id !== assistantDraftId);
-      else {
-        const draft = chatTimeline.value.find((item) => item.id === assistantDraftId);
-        if (draft?.status === 'generating') draft.status = 'interrupted';
-      }
-      if (activeStreamAbortController.value === streamController) {
-        activeStreamAbortController.value = null;
-        activeRuntimeRunId.value = null;
-        chatLoading.value = false;
-        refreshDeferredApprovalHistory();
-      }
+      finishContinuation();
     }
   }
 
