@@ -9,6 +9,7 @@ import { evaluateRoutineEligibility } from '../../domain/routine/effective-enabl
 import {
   computeDurableElapsedNextOccurrence,
   computeElapsedPresentationSlot,
+  selectCurrentElapsedOpenOccurrence,
   type DurableElapsedOccurrenceSnapshot,
 } from '../../domain/routine/durable-elapsed';
 import { buildRoutineOccurrenceKey } from '../../domain/routine/next-eligible-occurrence';
@@ -161,15 +162,17 @@ function eligible(gates: DurableLocalGateState, at: Instant): boolean {
 function openOccurrence(
   registration: DurableLocalRoutineRegistration,
 ): DurableLocalOccurrenceSnapshot | null {
+  if (registration.trigger.type === 'Elapsed') {
+    return selectCurrentElapsedOpenOccurrence(registration.occurrences, {
+      routineId: registration.routineId,
+      scheduleRevision: registration.scheduleRevision,
+    });
+  }
   return (
     registration.occurrences.find(
       (occurrence) =>
         occurrence.resolutionState === 'Open' &&
-        occurrence.triggerKind === registration.trigger.type &&
-        (registration.trigger.type !== 'Elapsed' ||
-          occurrence.occurrenceKey.startsWith(
-            `routine:${registration.routineId}:elapsed:revision-${encodeURIComponent(registration.scheduleRevision)}:`,
-          )),
+        occurrence.triggerKind === registration.trigger.type,
     ) ?? null
   );
 }

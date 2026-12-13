@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
   ROUTINE_INTERACTION_ACTIONS,
@@ -128,16 +127,16 @@ function assertInteractionReplayMatches(
   input: ApplyRoutineInteractionInput,
   snoozeDurationMs: number | null,
 ): void {
+  // Replay identity is the stable business input only. actedAt, response
+  // latency and metadata are stamped by the first commit; a retry of the
+  // same command recomputes them, so requiring equality would permanently
+  // wedge the command after any post-commit failure. The stored fact (with
+  // its original stamps) is what the replay returns.
   if (
     row.identityId !== input.identityId ||
     row.routineId !== input.routineId ||
     row.occurrenceKey !== input.occurrenceKey ||
     row.action !== input.action ||
-    ((input.action === 'Completed' || input.action === 'Skipped') &&
-      (row.actedAt.getTime() !== Number(input.actedAt) ||
-        durationFromBigInt(row.responseLatencyMs, 'responseLatencyMs') !==
-          (input.responseLatencyMs ?? null) ||
-        !isDeepStrictEqual(parseMetadata(row.metadataJson), input.metadata ?? null))) ||
     durationFromBigInt(row.snoozeDurationMs, 'snoozeDurationMs') !== snoozeDurationMs
   ) {
     throw new Error(

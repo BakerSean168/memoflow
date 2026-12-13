@@ -36,6 +36,49 @@ function satisfiedAnchorRevision(satisfied: DurableElapsedOccurrenceSnapshot): s
   return `satisfied-${stableId.slice('ElapsedSatisfied_'.length)}`;
 }
 
+/** Occurrence-key namespace owned by one Elapsed schedule revision. */
+export function elapsedOccurrenceNamespace(
+  routineId: string,
+  scheduleRevision?: string | null,
+): string {
+  return (
+    'routine:' +
+    routineId +
+    ':elapsed:' +
+    (scheduleRevision == null ? '' : 'revision-' + encodeURIComponent(scheduleRevision) + ':')
+  );
+}
+
+/**
+ * The one Open occurrence belonging to the current Elapsed plan. Runtime and
+ * preview projections must select through here: an Open left behind by a
+ * previous trigger type or schedule revision is history, never the current
+ * reminder, even though it still exists as a fact.
+ */
+export function selectCurrentElapsedOpenOccurrence<
+  T extends {
+    readonly occurrenceKey: string;
+    readonly triggerKind: string;
+    readonly resolutionState: RoutineOccurrenceResolutionState;
+  },
+>(
+  occurrences: readonly T[],
+  input: { readonly routineId: string; readonly scheduleRevision: string | null },
+): T | null {
+  const namespace =
+    input.scheduleRevision == null
+      ? null
+      : elapsedOccurrenceNamespace(input.routineId, input.scheduleRevision);
+  return (
+    occurrences.find(
+      (occurrence) =>
+        occurrence.resolutionState === 'Open' &&
+        occurrence.triggerKind === 'Elapsed' &&
+        (namespace == null || occurrence.occurrenceKey.startsWith(namespace)),
+    ) ?? null
+  );
+}
+
 function delayedRunAt(dueAt: Instant, override: RoutineTemporaryOverride | null): Instant {
   if (!override) return dueAt;
   const dueMs = Number(dueAt);
@@ -68,13 +111,7 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.activatedAt instanceof Date ? input.activatedAt.getTime() : Number(input.activatedAt);
   if (!Number.isFinite(activatedAtMs)) return null;
 
-  const namespace =
-    'routine:' +
-    input.routineId +
-    ':elapsed:' +
-    (input.scheduleRevision == null
-      ? ''
-      : 'revision-' + encodeURIComponent(input.scheduleRevision) + ':');
+  const namespace = elapsedOccurrenceNamespace(input.routineId, input.scheduleRevision);
   const occurrences =
     input.scheduleRevision == null
       ? input.occurrences
