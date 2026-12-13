@@ -88,6 +88,24 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
   }
 }
 
+export async function retractTaskContributionInTransaction(
+  goalRepository: IGoalRepository,
+  goalRecordRepository: IGoalRecordRepository,
+  identityId: string,
+  source: TaskGoalSettlementSource,
+): Promise<void> {
+  const target = toGoalRecordSource(source);
+  const result = await RemoveTaskGoalContributionUseCase.inTransaction(
+    goalRepository,
+    goalRecordRepository,
+    identityId,
+    target.type,
+    target.id,
+    source.sourceVersion,
+  );
+  if (!result.ok) throw new ResultErrorException(result.error.message, result.error.code);
+}
+
 function toGoalRecordSource(source: TaskGoalSettlementSource) {
   return source.type === TaskGoalSettlementSourceType.TaskPlan
     ? { type: GoalRecordSourceType.TaskPlan, id: source.id }

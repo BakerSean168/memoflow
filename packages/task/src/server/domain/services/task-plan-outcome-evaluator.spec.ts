@@ -86,6 +86,42 @@ function completedFact(date: string, deletedAt: number | null = null) {
 describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
   const evaluator = new TaskPlanOutcomeEvaluator();
 
+  it('waives only dates covered by a completed pause, not arbitrary missing dates', () => {
+    const plan = countPlan();
+    const facts = [completedFact('2026-03-01'), completedFact('2026-03-03')];
+    const from = asYmd('2026-03-02');
+    const resume = asYmd('2026-03-03');
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume }])).toBe(
+      TaskPlanOutcome.Succeeded,
+    );
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume: from }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume: null }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+    expect(evaluator.evaluate(plan, [facts[0]!], TASK_TEST_TIME_CONTEXT, [{ from, resume }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+  });
+
+  it('treats a persisted deletion as an exception without inventing success for an empty plan', () => {
+    const plan = countPlan();
+    const facts = [
+      completedFact('2026-03-01'),
+      completedFact('2026-03-02', 1),
+      completedFact('2026-03-03'),
+    ];
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT)).toBe(TaskPlanOutcome.Succeeded);
+    expect(
+      evaluator.evaluate(
+        plan,
+        facts.map((fact) => ({ ...fact, deletedAt: 1 })),
+        TASK_TEST_TIME_CONTEXT,
+      ),
+    ).toBe(TaskPlanOutcome.Open);
+  });
+
   it('15/15 completed => Succeeded and closes the finite plan', () => {
     const { plan, occurrences } = fifteenDayPlan();
     occurrences.forEach((occurrence) => occurrence.complete());

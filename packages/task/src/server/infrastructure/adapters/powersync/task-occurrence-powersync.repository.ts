@@ -178,10 +178,16 @@ export class PowerSyncTaskOccurrenceRepository
     return row ? PowerSyncTaskOccurrenceMapper.toDomain(row) : null;
   }
 
-  async findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]> {
+  async findByPlanId(
+    planId: string,
+    identityId: string,
+    scope: 'visible' | 'facts' = 'visible',
+  ): Promise<TaskOccurrence[]> {
     return this.query(
-      'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND deleted_at IS NULL ORDER BY schedule_date DESC',
-      [planId, identityId],
+      scope === 'facts'
+        ? 'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND status <> ? ORDER BY schedule_date DESC'
+        : 'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND deleted_at IS NULL ORDER BY schedule_date DESC',
+      scope === 'facts' ? [planId, identityId, RETIRED_TASK_SLOT] : [planId, identityId],
     );
   }
 
@@ -218,15 +224,6 @@ export class PowerSyncTaskOccurrenceRepository
        ORDER BY schedule_date ASC`,
       [identityId, beforeDate],
     );
-  }
-
-  async delete(identityId: string, id: string): Promise<void> {
-    const existing = await this.findByIdForIdentity(identityId, id);
-    if (!existing) throw new Error('Task occurrence not found for the current identity.');
-    await this.db.execute('DELETE FROM task_occurrences WHERE id = ? AND identity_id = ?', [
-      id,
-      identityId,
-    ]);
   }
 
   async deleteMany(identityId: string, ids: string[]): Promise<void> {

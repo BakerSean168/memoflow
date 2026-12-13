@@ -4,34 +4,22 @@ import { createMockRepo } from '@memoflow/test-utils/mocks';
 import type { ITaskOccurrenceRepository } from '../../../../domain/repositories/i-task-occurrence-repository';
 import { aTaskOccurrence } from '../../../../../testing/task.fixture';
 
-const { taskEventSend } = vi.hoisted(() => ({
-  taskEventSend: vi.fn(),
-}));
-
-vi.mock('@memoflow/utils/domain', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@memoflow/utils/domain')>();
-  return {
-    ...actual,
-    eventBus: {
-      ...actual.eventBus,
-      send: taskEventSend,
-    },
-    createTypedEventPublisher: (source: { send: typeof taskEventSend }) => ({
-      send: source.send,
-    }),
-  };
-});
-
+import { TASK_TEST_USER_TIME_CONTEXT_PORT } from '../../../../../testing/task.fixture';
+import { createInlineTaskWriteTransactionRunner } from '../task-write-support';
 import { DeleteTaskOccurrenceUseCase } from '../delete-task-occurrence.use-case';
 
 describe('DeleteTaskOccurrenceUseCase', () => {
   function setup() {
     const instanceRepo = createMockRepo<ITaskOccurrenceRepository>({
       findByIdForIdentity: vi.fn().mockResolvedValue(null),
-      delete: vi.fn().mockResolvedValue(undefined),
+      save: vi.fn().mockResolvedValue(undefined),
     });
     const onTaskDeleted = vi.fn().mockResolvedValue(undefined);
-    const useCase = new DeleteTaskOccurrenceUseCase(instanceRepo, onTaskDeleted);
+    const useCase = new DeleteTaskOccurrenceUseCase(
+      createInlineTaskWriteTransactionRunner({ occurrenceRepository: instanceRepo }),
+      TASK_TEST_USER_TIME_CONTEXT_PORT,
+      onTaskDeleted,
+    );
     return { useCase, instanceRepo, onTaskDeleted };
   }
 
@@ -42,8 +30,8 @@ describe('DeleteTaskOccurrenceUseCase', () => {
 
     expect(result).toBeOk();
     expect(instanceRepo.findByIdForIdentity).toHaveBeenCalledWith('identity-1', 'non-existent-id');
-    expect(instanceRepo.delete).not.toHaveBeenCalled();
-    expect(taskEventSend).not.toHaveBeenCalled();
+    expect(instanceRepo.save).not.toHaveBeenCalled();
+
     expect(onTaskDeleted).not.toHaveBeenCalled();
   });
 
@@ -67,8 +55,9 @@ describe('DeleteTaskOccurrenceUseCase', () => {
     const result = await useCase.execute(occurrence.id, occurrence.identityId);
 
     expect(result).toBeOk();
-    expect(instanceRepo.delete).toHaveBeenCalledWith(occurrence.identityId, occurrence.id);
-    expect(instanceRepo.delete).toHaveBeenCalledTimes(1);
+    expect(instanceRepo.save).toHaveBeenCalledWith(occurrence);
+    expect(occurrence.deletedAt).toEqual(expect.any(Number));
+    expect(instanceRepo.save).toHaveBeenCalledTimes(1);
   });
 
   it('should publish task:occurrence-deleted when the occurrence exists', async () => {
@@ -78,11 +67,17 @@ describe('DeleteTaskOccurrenceUseCase', () => {
 
     await useCase.execute(occurrence.id, occurrence.identityId);
 
-    expect(taskEventSend).toHaveBeenCalledWith('task:occurrence-deleted', {
-      identityId: occurrence.identityId,
-      taskOccurrenceId: occurrence.id,
-      taskPlanId: occurrence.planId,
-      deletedAt: expect.any(Number),
-    });
+    expect(occurrence.pullDomainEvents()).toContainEqual(
+      expect.objectContaining({
+        eventType: 'task:occurrence-deleted',
+        payload: {
+          identityId: occurrence.identityId,
+          taskOccurrenceId: occurrence.id,
+          taskPlanId: occurrence.planId,
+          deletedAt: occurrence.deletedAt,
+          occurrenceVersion: occurrence.version,
+        },
+      }),
+    );
   });
 });

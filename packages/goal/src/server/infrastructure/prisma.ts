@@ -1,3 +1,5 @@
+import { retractTaskContributionInTransaction } from '../application/event-handlers/task-goal-progress.handler';
+import type { TaskGoalSettlementSource } from '@memoflow/task-contracts';
 import { ok, error } from '@memoflow/transport-contracts/result';
 import { GoalReadLimitError } from './adapters/prisma/goal-prisma.repository';
 import { SearchGoalPageUseCase } from '../application/use-cases/queries/search-goal-page.use-case';
@@ -161,6 +163,19 @@ export function createGoalPrismaDeletionTransactionRunner(
 }
 
 /** Host-level Task -> Goal integration handler backed by one Goal transaction. */
+export async function retractTaskContributionPrisma(
+  tx: Prisma.TransactionClient,
+  identityId: string,
+  source: TaskGoalSettlementSource,
+): Promise<void> {
+  await retractTaskContributionInTransaction(
+    new GoalPrismaRepository(tx),
+    new GoalRecordPrismaRepository(tx),
+    identityId,
+    source,
+  );
+}
+
 export function createGoalTaskProgressPrismaHandler(db: PrismaClient) {
   const repositories = createGoalPrismaRepositories(db);
   return createGoalTaskProgressHandler(

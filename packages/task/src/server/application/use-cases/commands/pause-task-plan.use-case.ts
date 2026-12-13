@@ -7,6 +7,8 @@
  * 3. Remove incomplete future occurrences that should no longer be executed.
  */
 
+import { generateUUID } from '@memoflow/utils/shared';
+import { hasFiniteRecurrence } from '../../../domain/services/task-pause-window';
 import type { ITaskPlanRepository } from '../../../domain/repositories/i-task-plan-repository';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
@@ -60,6 +62,13 @@ export class PauseTaskPlanUseCase {
 
         plan.pause();
         await planRepository!.save(plan);
+        if (hasFiniteRecurrence(plan.schedule)) {
+          await planRepository!.savePauseWindow(identityId, id, {
+            id: generateUUID(),
+            from: effectiveFromDate,
+            resume: null,
+          });
+        }
 
         const instancesDeleted = await occurrenceRepository.deleteIncompleteOccurrencesFrom(
           id,

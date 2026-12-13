@@ -92,6 +92,7 @@ function createDb() {
     goalRecord: table(),
     goalContributionRetraction: table(),
     taskPlan: table(),
+    taskPlanHistory: table(),
     taskOccurrence: table(),
   };
   return {
@@ -522,6 +523,101 @@ describe('goal/task fact sync (ADR-128)', () => {
     expect(db.tx.keyResult.rows[0].currentValue).toBe(7);
   });
 
+  it('retains an explicit removal and retracts an out-of-order EachCompletion without resurrection', async () => {
+    const db = singlePlan();
+    const done = completed(completionFact('EachCompletion'));
+    await db.upload([done]);
+    const remove: CrudOperation = {
+      op: 'PATCH',
+      type: 'task_occurrences',
+      id: 'occ-1',
+      old: { identity_id: IDENTITY_ID, version: 2, status: 'Completed' },
+      data: { deleted_at: new Date(recordedAt + 100).toISOString(), version: 3 },
+    };
+    await db.upload([remove]);
+    await db.upload([done, contributionPut(2), remove]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      deletedAt: expect.anything(),
+      version: 3,
+    });
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      retractedAt: expect.anything(),
+      sourceVersion: 3,
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    expect(db.tx.taskPlan.rows[0].outcome).toBe('Open');
+  });
+  it.each([true, false])(
+    'a permanent exception beats retirement and later high-version measurements (retire first=%s)',
+    async (first) => {
+      const db = singlePlan();
+      const remove: CrudOperation = {
+        op: 'PATCH',
+        id: 'occ-1',
+        type: 'task_occurrences',
+        old: { identity_id: IDENTITY_ID, status: 'Pending', version: 1 },
+        data: { deleted_at: new Date(recordedAt + 100).toISOString(), version: 2 },
+      };
+      await db.upload(first ? [retire, remove] : [remove, retire]);
+      await db.upload([
+        regenerate,
+        completed(completionFact('EachCompletion'), 4),
+        contributionPut(4),
+      ]);
+      expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+        status: 'Pending',
+        deletedAt: expect.anything(),
+        version: 2,
+      });
+      expect(db.tx.goalRecord.rows[0]).toMatchObject({
+        retractedAt: expect.anything(),
+        sourceVersion: 4,
+      });
+      expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    },
+  );
+  it('counts only closed calendar pause windows when projecting PlanCompletion, including split uploads', async () => {
+    const db = singlePlan();
+    db.tx.taskPlan.rows[0].schedule = {
+      kind: 'Recurring',
+      startDate: '2026-12-13',
+      timing: { kind: 'AllDay' },
+      recurrence: {
+        frequency: 'Daily',
+        interval: 1,
+        byWeekday: [],
+        end: { kind: 'Count', count: 3 },
+      },
+    };
+    db.tx.taskOccurrence.rows.push({
+      ...db.tx.taskOccurrence.rows[0],
+      id: 'occ-3',
+      occurrenceKey: 'plan-1:2026-12-15',
+    });
+    db.tx.taskPlanHistory.rows.push({
+      identityId: IDENTITY_ID,
+      id: 'pause-1',
+      planId: 'plan-1',
+      action: 'pause-window',
+      changes: JSON.stringify({ from: '2026-12-14', resume: null }),
+    });
+    await db.upload([
+      completed(completionFact('PlanCompletion', recordedAt, 'kr-1', 3)),
+      { ...completed(completionFact('PlanCompletion', recordedAt + 10, 'kr-1', 3)), id: 'occ-3' },
+    ]);
+    expect(db.tx.taskPlan.rows[0].outcome).toBe('Open');
+    const resumed: CrudOperation = {
+      op: 'PATCH',
+      id: 'pause-1',
+      type: 'task_plan_history',
+      data: { changes: JSON.stringify({ from: '2026-12-14', resume: '2026-12-15' }) },
+    };
+    await db.upload([resumed]);
+    await db.upload([resumed]);
+    expect(db.tx.taskPlan.rows[0].outcome).toBe('Succeeded');
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(3);
+  });
   it('two devices each completing one occurrence converge on plan success', async () => {
     const db = createDb();
     db.tx.taskPlan.rows.push({

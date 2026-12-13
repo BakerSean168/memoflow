@@ -114,10 +114,11 @@ export class UpdateTaskPlanUseCase {
         );
         const occurrences =
           scheduleChanged || importanceChanged
-            ? await occurrenceRepository.findByPlanId(id, identityId)
+            ? await occurrenceRepository.findByPlanId(id, identityId, 'facts')
             : [];
         const affectedPendingInstances = occurrences.filter(
           (occurrence) =>
+            occurrence.deletedAt === null &&
             occurrence.status === TaskOccurrenceStatus.Pending &&
             occurrence.scheduleDate > effectiveFromDate,
         );
@@ -191,6 +192,10 @@ export class UpdateTaskPlanUseCase {
               fromDate: effectiveFrom,
               targetDate: generationHorizon,
               existingOccurrences: preservedInstances,
+              pauses:
+                plan.schedule.isRecurring && isFiniteSchedule(plan.schedule)
+                  ? await planRepository!.findPauseWindows(identityId, id)
+                  : [],
               now: effectiveFrom,
             });
             if (regenerated.length > 0) {

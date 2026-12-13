@@ -7,6 +7,7 @@ import {
   type ChecklistItemDefinitionDTO,
   type TaskPlanSchedule,
 } from '@memoflow/task-contracts';
+import { isPausedSlot, type TaskPauseWindow } from '../services/task-pause-window';
 import { TaskPlanStatus } from '../../domain/value-objects/task-plan-status';
 import { InvalidDateRangeError, InvalidTaskPlanStateError } from '../value-objects/task-errors';
 import { TaskOccurrenceScheduleSnapshot } from '../value-objects';
@@ -29,6 +30,7 @@ export interface OccurrenceGenerationContext {
   checklistDefinition: readonly ChecklistItemDefinitionDTO[];
   existingOccurrences: readonly { slotDate: Ymd; deletedAt: number | null }[];
   timeContext: TimeContext;
+  pauses?: readonly TaskPauseWindow[];
 }
 
 export interface OccurrenceGenerationResult {
@@ -49,9 +51,7 @@ function ymdStart(date: Ymd, timeContext: TimeContext): number {
 
 function hasOccurrenceOnDate(ctx: OccurrenceGenerationContext, date: number): boolean {
   const ymd = createTimeFacade({ context: ctx.timeContext }).calendar.toYmd(date);
-  return ctx.existingOccurrences.some(
-    (occurrence) => !occurrence.deletedAt && occurrence.slotDate === ymd,
-  );
+  return ctx.existingOccurrences.some((occurrence) => occurrence.slotDate === ymd);
 }
 
 export function createOccurrenceFromPlan(
@@ -97,6 +97,14 @@ function passesBusinessGenerationGuards(
     return false;
   }
   if (hasOccurrenceOnDate(ctx, candidateDay)) return false;
+  if (
+    ctx.pauses?.length &&
+    isPausedSlot(
+      createTimeFacade({ context: ctx.timeContext }).calendar.toYmd(candidateDay),
+      ctx.pauses,
+    )
+  )
+    return false;
   if (candidateDay < ymdStart(ctx.schedule.startDate, ctx.timeContext)) return false;
   if (
     ctx.schedule.recurrence.end.kind === 'Until' &&

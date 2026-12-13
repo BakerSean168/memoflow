@@ -1,38 +1,45 @@
-/**
- * Delete Task Instance Service
- */
-
-import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
-import type { TaskEventMap } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import { ok } from '@memoflow/transport-contracts/result';
-import { createTypedEventPublisher, eventBus } from '@memoflow/utils/domain';
+import { ok, fail } from '@memoflow/transport-contracts/result';
+import type { UserTimeContextPort } from '@memoflow/time';
+import {
+  mapTaskWriteErrorToResultError,
+  type TaskWriteTransactionRunner,
+} from './task-write-support';
+import { reevaluateTaskPlanOutcome } from './task-plan-outcome-reevaluation';
 
-const taskEvents =
-  createTypedEventPublisher<Pick<TaskEventMap, 'task:occurrence-deleted'>>(eventBus);
-
+/** Persist the exception, retract its contribution and re-evaluate the plan
+ * in one owner transaction. Notify reminder consumers only after commit. */
 export class DeleteTaskOccurrenceUseCase {
   constructor(
-    private readonly occurrenceRepository: ITaskOccurrenceRepository,
+    private readonly transactionRunner: TaskWriteTransactionRunner,
+    private readonly time: UserTimeContextPort,
     private readonly onTaskDeleted?: (input: { identityId: string }) => Promise<void>,
   ) {}
 
   async execute(id: string, identityId: string): Promise<Result<void>> {
-    const occurrence = await this.occurrenceRepository.findByIdForIdentity(identityId, id);
-
-    // Delete remains idempotent: callers do not need to care whether the
-    // occurrence still exists when issuing the command.
-    if (occurrence) {
-      await this.occurrenceRepository.delete(identityId, id);
-      taskEvents.send('task:occurrence-deleted', {
-        identityId: occurrence.identityId,
-        taskOccurrenceId: occurrence.id,
-        taskPlanId: occurrence.planId,
-        deletedAt: Date.now(),
+    try {
+      const context = await this.time.getUserTimeContext(identityId);
+      const deleted = await this.transactionRunner.run(async (repositories) => {
+        const occurrence = await repositories.occurrenceRepository.findByIdForIdentity(
+          identityId,
+          id,
+        );
+        if (!occurrence) return false;
+        occurrence.remove();
+        await repositories.occurrenceRepository.save(occurrence);
+        await reevaluateTaskPlanOutcome(
+          repositories,
+          identityId,
+          occurrence.planId,
+          occurrence.id,
+          context,
+        );
+        return true;
       });
-      await this.onTaskDeleted?.({ identityId });
+      if (deleted) await this.onTaskDeleted?.({ identityId });
+      return ok(undefined);
+    } catch (caught) {
+      return fail(mapTaskWriteErrorToResultError(caught, 'Failed to remove task occurrence'));
     }
-
-    return ok(undefined);
   }
 }

@@ -67,5 +67,10 @@ export {
   taskGoalSettlement,
   planSettlementFacts,
 } from './server/domain/services/task-goal-settlement';
+export {
+  TASK_PAUSE_ACTION,
+  hasFiniteRecurrence,
+  parseTaskPauseWindow,
+} from './server/domain/services/task-pause-window';
 export { TaskPlanOutcomeEvaluator } from './server/domain/services/task-plan-outcome-evaluator';
 export { TaskPlanSchedule } from './server/domain/value-objects/task-plan-schedule';

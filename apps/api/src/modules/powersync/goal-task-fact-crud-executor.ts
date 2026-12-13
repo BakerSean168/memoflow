@@ -14,6 +14,9 @@
 import { GoalRecord, KeyResultProgress, taskContributionMetadata } from '@memoflow/goal';
 import { GoalRecordSourceType, type GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
 import {
+  TASK_PAUSE_ACTION,
+  parseTaskPauseWindow,
+  hasFiniteRecurrence,
   planSettlementFacts,
   taskGoalSettlement,
   projectEvaluatedStatus,
@@ -206,6 +209,30 @@ async function executeGoalRecordOperation(
 
   const isTaskFact = typeof data.sourceType === 'string' && typeof data.sourceId === 'string';
 
+  const sourceType = data.sourceType ?? existing?.sourceType;
+  const sourceId = data.sourceId ?? existing?.sourceId;
+  if (
+    sourceType === GoalRecordSourceType.TaskOccurrence &&
+    typeof sourceId === 'string' &&
+    data.retractedAt == null &&
+    hasDelegate(tx, 'taskOccurrence')
+  ) {
+    // A delayed outbox apply may have a higher local sequence than a
+    // concurrent removal. No new transition can revive a permanent slot.
+    const slot = await delegate(tx, 'taskOccurrence').findFirst({
+      where: { identityId, id: sourceId },
+    });
+    if (slot?.deletedAt != null && slot.status !== RETIRED_TASK_SLOT) {
+      data.retractedAt = slot.deletedAt;
+      data.sourceVersion = Math.max(versionOf(data), versionOf(existing), Number(slot.version));
+      await mergeMarker(tx, identityId, {
+        sourceType,
+        sourceId,
+        sourceVersion: versionOf(data),
+        retractedAt: slot.deletedAt,
+      });
+    }
+  }
   if (!existing) {
     if (operation.op === 'PATCH') return; // fact not uploaded yet; PUT will carry it
     const record: Row = { ...data, id: operation.id, identityId };
@@ -329,6 +356,13 @@ export async function collectFactProjectionScope(
     scope.keyResultIds.add(operation.id);
     return;
   }
+  if (operation.type === 'task_plan_history') {
+    const row = await delegate(tx, 'taskPlanHistory').findFirst({
+      where: { id: operation.id, identityId, action: TASK_PAUSE_ACTION },
+    });
+    if (typeof row?.planId === 'string') scope.planIds.add(row.planId);
+    return;
+  }
   if (operation.type === 'task_occurrences') {
     const data = normalizeCrudData('task_occurrences', operation.data);
     if (typeof data.planId === 'string') {
@@ -371,6 +405,13 @@ async function projectPlan(
       deletedAt: row.deletedAt ? new Date(row.deletedAt as string).getTime() : null,
     })),
     createTimeContext({ timeZone: 'UTC' }),
+    hasFiniteRecurrence(schedule)
+      ? (
+          await delegate(tx, 'taskPlanHistory').findMany({
+            where: { identityId, planId, action: TASK_PAUSE_ACTION },
+          })
+        ).map((row) => parseTaskPauseWindow(row.changes))
+      : [],
   );
   const facts = occurrences.map((row) => ({
     id: String(row.id),

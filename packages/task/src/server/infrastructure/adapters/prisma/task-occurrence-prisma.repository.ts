@@ -39,7 +39,12 @@ export class TaskOccurrencePrismaRepository
   protected async persist(occurrence: TaskOccurrence): Promise<void> {
     const data = PrismaTaskOccurrenceMapper.toPersistence(occurrence);
     const updated = await this.db.taskOccurrence.updateMany({
-      where: { id: String(occurrence.id), version: occurrence.version - 1 },
+      where: {
+        id: String(occurrence.id),
+        identityId: String(occurrence.identityId),
+        deletedAt: null,
+        version: occurrence.version - 1,
+      },
       data,
     });
     if (updated.count !== 0) return;
@@ -111,9 +116,16 @@ export class TaskOccurrencePrismaRepository
     return row ? this.mapToEntity(row) : null;
   }
 
-  async findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]> {
+  async findByPlanId(
+    planId: string,
+    identityId: string,
+    scope: 'visible' | 'facts' = 'visible',
+  ): Promise<TaskOccurrence[]> {
     const rows = await this.db.taskOccurrence.findMany({
-      where: { planId: planId, identityId, deletedAt: null },
+      where:
+        scope === 'facts'
+          ? { planId, identityId, status: { not: RETIRED_TASK_SLOT } }
+          : { planId: planId, identityId, deletedAt: null },
       orderBy: { scheduleDate: 'desc' },
     });
     return rows.map((row) => this.mapToEntity(row));
@@ -162,11 +174,6 @@ export class TaskOccurrencePrismaRepository
       orderBy: { scheduleDate: 'asc' },
     });
     return rows.map((row) => this.mapToEntity(row));
-  }
-
-  async delete(identityId: string, id: string): Promise<void> {
-    const result = await this.db.taskOccurrence.deleteMany({ where: { id, identityId } });
-    if (result.count !== 1) throw new Error('Task occurrence not found for the current identity.');
   }
 
   async deleteMany(identityId: string, ids: string[]): Promise<void> {

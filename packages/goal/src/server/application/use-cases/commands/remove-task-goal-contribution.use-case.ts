@@ -27,51 +27,70 @@ export class RemoveTaskGoalContributionUseCase {
     sourceId: string,
     sourceVersion: number,
   ): Promise<Result<{ removed: boolean }>> {
-    return this.transactionRunner.run(async ({ goalRepository, goalRecordRepository }) => {
-      const now = Date.now();
-      await goalRecordRepository.saveRetraction({
-        id: GoalRecord.retractionId(identityId, sourceType, sourceId),
+    return this.transactionRunner.run(({ goalRepository, goalRecordRepository }) =>
+      RemoveTaskGoalContributionUseCase.inTransaction(
+        goalRepository,
+        goalRecordRepository,
         identityId,
         sourceType,
         sourceId,
         sourceVersion,
-        retractedAt: now,
-      });
+      ),
+    );
+  }
 
-      const record = await goalRecordRepository.findBySource(identityId, sourceType, sourceId);
-      if (!record || record.isRetracted) {
-        return ok({ removed: false });
-      }
-      if (!record.retract(sourceVersion, now)) {
-        // Stale retraction: a newer completion already superseded it.
-        return ok({ removed: false });
-      }
-      await goalRecordRepository.save(record);
+  /** May join a Task-owned deletion transaction without opening a nested write. */
+  static async inTransaction(
+    goalRepository: IGoalRepository,
+    goalRecordRepository: IGoalRecordRepository,
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+    sourceVersion: number,
+  ): Promise<Result<{ removed: boolean }>> {
+    const now = Date.now();
+    await goalRecordRepository.saveRetraction({
+      id: GoalRecord.retractionId(identityId, sourceType, sourceId),
+      identityId,
+      sourceType,
+      sourceId,
+      sourceVersion,
+      retractedAt: now,
+    });
 
-      const goal = await goalRepository.findByKeyResultIdForIdentity(
+    const record = await goalRecordRepository.findBySource(identityId, sourceType, sourceId);
+    if (!record || record.isRetracted) {
+      return ok({ removed: false });
+    }
+    if (!record.retract(sourceVersion, now)) {
+      // Stale retraction: a newer completion already superseded it.
+      return ok({ removed: false });
+    }
+    await goalRecordRepository.save(record);
+
+    const goal = await goalRepository.findByKeyResultIdForIdentity(
+      identityId,
+      String(record.keyResultId),
+    );
+    const keyResult = goal?.getKeyResult(String(record.keyResultId));
+    if (goal && keyResult) {
+      const records = await goalRecordRepository.findByKeyResultId(
         identityId,
         String(record.keyResultId),
+        { orderBy: 'asc' },
       );
-      const keyResult = goal?.getKeyResult(String(record.keyResultId));
-      if (goal && keyResult) {
-        const records = await goalRecordRepository.findByKeyResultId(
+      const nextValue = KeyResultProgress.fromDTO(keyResult.progress).recalculateFromHistory(
+        records.map((item) => item.value),
+      ).currentValue;
+      if (nextValue !== keyResult.progress.currentValue) {
+        await goalRecordRepository.updateKeyResultCurrentValueCache(
           identityId,
           String(record.keyResultId),
-          { orderBy: 'asc' },
+          nextValue,
         );
-        const nextValue = KeyResultProgress.fromDTO(keyResult.progress).recalculateFromHistory(
-          records.map((item) => item.value),
-        ).currentValue;
-        if (nextValue !== keyResult.progress.currentValue) {
-          await goalRecordRepository.updateKeyResultCurrentValueCache(
-            identityId,
-            String(record.keyResultId),
-            nextValue,
-          );
-        }
       }
+    }
 
-      return ok({ removed: true });
-    });
+    return ok({ removed: true });
   }
 }

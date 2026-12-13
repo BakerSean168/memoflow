@@ -1,3 +1,4 @@
+import { hasFiniteRecurrence } from '../../../domain/services/task-pause-window';
 import { TaskPlanOutcome, TaskPlanStatus } from '@memoflow/task-contracts';
 import type { TaskOccurrenceId } from '@memoflow/task-contracts';
 import { planSettlementFacts } from '../../../domain/services/task-goal-settlement';
@@ -22,8 +23,15 @@ export async function reevaluateTaskPlanOutcome(
   const plan = await repositories.planRepository.findByIdForIdentity(identityId, planId);
   if (!plan || plan.outcome === TaskPlanOutcome.Abandoned) return false;
 
-  const occurrences = await repositories.occurrenceRepository.findByPlanId(planId, identityId);
-  const next = evaluator.evaluate(plan, occurrences, timeContext);
+  const occurrences = await repositories.occurrenceRepository.findByPlanId(
+    planId,
+    identityId,
+    'facts',
+  );
+  const pauses = hasFiniteRecurrence(plan.schedule)
+    ? await repositories.planRepository.findPauseWindows(identityId, planId)
+    : [];
+  const next = evaluator.evaluate(plan, occurrences, timeContext, pauses);
   const needsLifecycleRepair =
     (next === TaskPlanOutcome.Open && plan.status === TaskPlanStatus.Closed) ||
     (next !== TaskPlanOutcome.Open && plan.status !== TaskPlanStatus.Closed);

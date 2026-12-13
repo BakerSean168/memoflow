@@ -286,6 +286,22 @@ async function applySimpleMerge(
     const currentVersion = current.version ?? 0;
     const occurrence = tableName === 'task_occurrences';
     const retired = occurrence && current.row.status === RETIRED_TASK_SLOT;
+    if (occurrence && data.deletedAt != null) {
+      // A versioned removal is an explicit user exception. It supersedes
+      // schedule-only retirement in either order, and is permanent even if
+      // another device recorded further transitions before seeing it.
+      if (!retired && current.row.deletedAt != null) return;
+      const removed = await delegate.updateMany({
+        where: { id: rowId, identityId, version: currentVersion, status: current.row.status },
+        data: {
+          deletedAt: data.deletedAt,
+          version: Math.max(currentVersion + 1, incomingVersion),
+          ...(retired ? { status: TaskOccurrenceStatus.Pending } : {}),
+        },
+      });
+      if (removed.count === 1) return;
+      continue;
+    }
     if (retired) {
       // Withdrawal is not deletion: a concurrent execution of that slot wins
       // in either upload order. Only a real transition can reopen the slot.

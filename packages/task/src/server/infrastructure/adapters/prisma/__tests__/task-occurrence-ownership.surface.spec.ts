@@ -84,11 +84,11 @@ describe('task occurrence ownership surface', () => {
   const electron = readFileSync(resolve(__dirname, '../../../../../electron/index.ts'), 'utf8');
   const module = readFileSync(resolve(__dirname, '../../../task.module.ts'), 'utf8');
 
-  it('port findByIdForIdentity and delete require identityId', () => {
+  it('port reads require identityId and removal uses aggregate persistence', () => {
     expect(port).toContain(
       'findByIdForIdentity(identityId: string, id: string): Promise<TaskOccurrence | null>;',
     );
-    expect(port).toContain('delete(identityId: string, id: string): Promise<void>;');
+    expect(port).not.toMatch(/\bdelete\(/);
   });
 
   it('port drops bare findById dual method (residual 177)', () => {
@@ -98,15 +98,13 @@ describe('task occurrence ownership surface', () => {
   });
 
   it('findByPlanId requires identityId (residual 133)', () => {
-    expect(port).toContain(
-      'findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]>;',
-    );
-    expect(prisma).toContain('where: { planId: planId, identityId, deletedAt: null }');
+    expect(port).toMatch(/findByPlanId\(\s*planId: string,\s*identityId: string,/);
+    expect(prisma).toMatch(/planId: planId,\s*identityId,\s*deletedAt: null/);
     expect(listByTemplate).toContain('findByPlanId(planId, identityId)');
     expect(getPlan).toContain('findByPlanId(id, identityId)');
     expect(completeOccurrence).toContain('reevaluateTaskPlanOutcome(');
     expect(completeOccurrence).toContain('identityId');
-    expect(outcomeReevaluation).toContain('findByPlanId(planId, identityId)');
+    expect(outcomeReevaluation).toMatch(/findByPlanId\(\s*planId,\s*identityId,\s*'facts'/);
     expect(projection).toContain('findByPlanId(');
     expect(projection).toContain('String(planDTO.identityId)');
   });
@@ -132,18 +130,18 @@ describe('task occurrence ownership surface', () => {
   });
 
   it('prisma filters by id + identityId', () => {
-    expect(prisma).toContain('where: { id, identityId }');
-    expect(prisma).toContain('deleteMany({');
-    expect(prisma).toContain(
-      "throw new Error('Task occurrence not found for the current identity.');",
+    expect(prisma).toContain('where: { id, identityId, deletedAt: null }');
+    expect(prisma).toMatch(
+      /identityId: String\(occurrence.identityId\),\s*deletedAt: null,\s*version: occurrence.version - 1/,
     );
   });
 
   it('get/delete use cases load via findByIdForIdentity', () => {
     expect(getUseCase).toContain('findByIdForIdentity(identityId, id)');
     expect(getUseCase).toMatch(/execute\(\s*id: string,\s*identityId: string,?\s*[):]/);
-    expect(deleteUseCase).toContain('findByIdForIdentity(identityId, id)');
-    expect(deleteUseCase).toContain('delete(identityId, id)');
+    expect(deleteUseCase).toMatch(/findByIdForIdentity\(\s*identityId,\s*id,?\s*\)/);
+    expect(deleteUseCase).toContain('occurrence.remove()');
+    expect(deleteUseCase).toContain('occurrenceRepository.save(occurrence)');
   });
 
   it('module api wrappers pass identityId for occurrence mutations', () => {

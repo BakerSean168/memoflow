@@ -5,6 +5,7 @@
  * facts. No generation cursor/horizon is stored on TaskPlan.
  */
 
+import { hasFiniteRecurrence } from '../../domain/services/task-pause-window';
 import { createLogger } from '@memoflow/utils/logger';
 import { TASK_OCCURRENCE_GENERATION_CONFIG } from '@memoflow/task-contracts';
 import type { ITaskOccurrenceRepository, ITaskPlanRepository } from '../../domain/repositories';
@@ -60,11 +61,15 @@ export function createTaskOccurrenceMaintenanceRuntime(
           const existingOccurrences = await deps.taskOccurrenceRepository.findByPlanId(
             planId,
             identityId,
+            'facts',
           );
           const occurrences = generationService.generateOccurrences(plan, timeContext, {
             now,
             targetDate,
             existingOccurrences,
+            pauses: hasFiniteRecurrence(plan.schedule)
+              ? await deps.taskPlanRepository.findPauseWindows(identityId, planId)
+              : [],
           });
           if (occurrences.length === 0) continue;
 

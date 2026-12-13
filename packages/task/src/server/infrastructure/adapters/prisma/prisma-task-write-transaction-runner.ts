@@ -14,12 +14,17 @@ import {
 } from '../task-write-buffered-event-bus';
 import { TaskOccurrencePrismaRepository } from './task-occurrence-prisma.repository';
 import { TaskPlanPrismaRepository } from './task-plan-prisma.repository';
-import { toTaskGoalOutboxRecord, type TaskGoalOutboxWriter } from '../../task-goal-outbox';
+import {
+  prepareTaskGoalRecords,
+  type TaskGoalRetraction,
+  type TaskGoalOutboxWriter,
+} from '../../task-goal-outbox';
 
 export class PrismaTaskWriteTransactionRunner implements TaskWriteTransactionRunner {
   constructor(
     private readonly prisma: PrismaClient | Prisma.TransactionClient,
     private readonly eventPublisher: IEventBus = committedTaskWriteEventBus,
+    private readonly retract?: TaskGoalRetraction<Prisma.TransactionClient>,
   ) {}
 
   async run<T>(work: (repositories: TaskWriteRepositories) => Promise<T>): Promise<T> {
@@ -58,10 +63,8 @@ export class PrismaTaskWriteTransactionRunner implements TaskWriteTransactionRun
         // Goal settlement (durable outbox) and post-commit domain events are
         // independent paths: scheduling subscribers must always observe
         // occurrence state changes, including uncomplete (audit 08).
-        for (const event of events) {
-          const record = toTaskGoalOutboxRecord(event);
-          if (record) await goalOutbox.append(record);
-        }
+        for (const record of await prepareTaskGoalRecords(events, tx, this.retract))
+          await goalOutbox.append(record);
         postCommitEvents = events;
         return result;
       },
