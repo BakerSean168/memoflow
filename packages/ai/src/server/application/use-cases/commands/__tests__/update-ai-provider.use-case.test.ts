@@ -49,6 +49,19 @@ describe('UpdateAIProviderUseCase field-level edit', () => {
     expect(result.ok && result.data.isDefault).toBe(false);
   });
 
+  it('does not replay a default selection on an ordinary rename', async () => {
+    const repo = repository();
+    const result = await new UpdateAIProviderUseCase(repo).execute('identity-1', 'provider-1', {
+      name: 'Renamed',
+    });
+
+    expect(vi.mocked(repo.updateEditableFields).mock.calls[0]?.[0].fields).toEqual({
+      name: 'Renamed',
+      isActive: true,
+    });
+    expect(result.ok && result.data.isDefault).toBe(true);
+  });
+
   it('writes only ordinary metadata under the observed version', async () => {
     const repo = repository();
 

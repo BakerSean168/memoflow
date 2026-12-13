@@ -86,7 +86,7 @@ function probeResult(): ProbeAIProviderConnectionRes {
     onboardingId: 'single-use-onboarding-handle',
     expiresAt: Date.now() + 60000,
     catalogId: 'custom',
-    baseUrl: 'https://api.example.com/v1',
+    baseUrl: 'https://llm.example.com/v1',
     credential: { status: 'valid' },
     discovery: { status: 'available', source: 'provider_api' },
     models: [

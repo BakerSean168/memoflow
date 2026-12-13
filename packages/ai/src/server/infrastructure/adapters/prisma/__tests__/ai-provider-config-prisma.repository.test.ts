@@ -106,7 +106,8 @@ describe('AIProviderConfigPrismaRepository', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(aiProviderConfig.updateMany).toHaveBeenCalledTimes(2);
     expect(aiProviderConfig.updateMany.mock.calls[0]?.[0]).toMatchObject({
-      where: { identityId: 'identity-1', id: { not: 'provider-2' } },
+      where: { identityId: 'identity-1', id: { not: 'provider-2' }, isDefault: true },
+      data: { isDefault: false, version: { increment: 1 } },
     });
 
     aiProviderConfig.findFirst.mockResolvedValueOnce(null);
@@ -139,38 +140,42 @@ describe('AIProviderConfigPrismaRepository', () => {
     expect(aiProviderConfig.updateMany).toHaveBeenCalledTimes(2);
   });
 
-  it('rolls back clearing the old default when selecting the new default fails', async () => {
-    const persisted = { provider1: true, provider2: false };
-    const prisma = {
-      $transaction: vi.fn(async (callback) => {
-        const working = { ...persisted };
-        let updateCount = 0;
-        const tx = {
-          $queryRawUnsafe: vi.fn(async () => [{ acquired: true }]),
-          aiProviderConfig: {
-            findFirst: vi.fn(async () => ({ id: 'provider-2' })),
-            updateMany: vi.fn(async () => {
-              updateCount += 1;
-              if (updateCount === 1) {
-                working.provider1 = false;
-                return { count: 1 };
-              }
-              throw new Error('injected write failure');
-            }),
-          },
-        };
-        const result = await callback(tx);
-        Object.assign(persisted, working);
-        return result;
-      }),
-    };
-    const repository = new AIProviderConfigPrismaRepository(prisma as unknown as PrismaClient);
+  it.each(['write failure', 'missing target'])(
+    'rolls back clearing the old default on %s',
+    async (failure) => {
+      const persisted = { provider1: true, provider2: false };
+      const prisma = {
+        $transaction: vi.fn(async (callback) => {
+          const working = { ...persisted };
+          let updateCount = 0;
+          const tx = {
+            $queryRawUnsafe: vi.fn(async () => [{ acquired: true }]),
+            aiProviderConfig: {
+              findFirst: vi.fn(async () => ({ id: 'provider-2' })),
+              updateMany: vi.fn(async () => {
+                updateCount += 1;
+                if (updateCount === 1) {
+                  working.provider1 = false;
+                  return { count: 1 };
+                }
+                if (failure === 'missing target') return { count: 0 };
+                throw new Error('injected write failure');
+              }),
+            },
+          };
+          const result = await callback(tx);
+          Object.assign(persisted, working);
+          return result;
+        }),
+      };
+      const repository = new AIProviderConfigPrismaRepository(prisma as unknown as PrismaClient);
 
-    await expect(repository.setDefaultForIdentity('identity-1', 'provider-2')).rejects.toThrow(
-      'injected write failure',
-    );
-    expect(persisted).toEqual({ provider1: true, provider2: false });
-  });
+      const result = repository.setDefaultForIdentity('identity-1', 'provider-2');
+      if (failure === 'missing target') await expect(result).resolves.toBe('CONFLICT');
+      else await expect(result).rejects.toThrow('injected write failure');
+      expect(persisted).toEqual({ provider1: true, provider2: false });
+    },
+  );
 
   describe('ordinary metadata edits', () => {
     function repositoryFor(
@@ -288,8 +293,13 @@ describe('AIProviderConfigPrismaRepository', () => {
         'identity-1',
       );
       expect(aiProviderConfig.updateMany.mock.calls[0]?.[0]).toMatchObject({
-        where: { identityId: 'identity-1', id: { not: 'provider-1' }, deletedAt: null },
-        data: { isDefault: false },
+        where: {
+          identityId: 'identity-1',
+          id: { not: 'provider-1' },
+          deletedAt: null,
+          isDefault: true,
+        },
+        data: { isDefault: false, version: { increment: 1 } },
       });
       expect(aiProviderConfig.updateMany.mock.calls[1]?.[0]).toMatchObject({
         where: {
