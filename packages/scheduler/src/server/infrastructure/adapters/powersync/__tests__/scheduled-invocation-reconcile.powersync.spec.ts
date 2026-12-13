@@ -168,6 +168,19 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
           now: Date.now(),
         });
         expect(claimed).not.toBeNull();
+        expect(
+          await repository.completeAttempt({
+            invocationId: row!.id,
+            identityId: owner.identityId,
+            claimToken: 'restored',
+            fencingToken: claimed!.invocation.fencingToken,
+            attemptNumber: claimed!.attempt.attemptNumber,
+            outcome: 'succeeded',
+            status: 'succeeded',
+            nextAttemptAt: null,
+            finishedAt: Date.now(),
+          }),
+        ).toBe(true);
         // Cancellation still removes due work; age alone never determines validity.
         enabled = false;
         const cancelled = await source.buildGoalPlan(owner.id, owner.identityId);

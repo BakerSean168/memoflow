@@ -169,7 +169,7 @@ describe('task schedule projection source -> ScheduledIntent', () => {
     }
   });
 
-  it('includes missed local deadlines after cutover without changing the cloud future-only projection', async () => {
+  it('keeps missed deadlines desired while preserving local cutover and stable identities', async () => {
     const identityId = anIdentityId();
     const day = new Date('2030-01-10T00:00:00Z');
     const timing = aTimePointTiming(14 * 60);
@@ -221,7 +221,7 @@ describe('task schedule projection source -> ScheduledIntent', () => {
       vi.setSystemTime(original.runAt + 60_000);
       const cloud = createTaskScheduleProjectionSource(repos({ plan, occurrences: [occurrence] }));
       expect((await cloud.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
-        0,
+        1,
       );
       expect((await first.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
         1,
