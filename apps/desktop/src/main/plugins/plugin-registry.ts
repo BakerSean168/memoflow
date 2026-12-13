@@ -173,6 +173,21 @@ export class PluginRegistry {
         installation.manifest.id,
         JSON.stringify(installation),
       ]);
+      // Prune datasets the current manifest no longer declares (upgrade or
+      // reinstall), so stale rows never outlive their declaration.
+      const declared = installation.manifest.context.datasets.map(
+        (dataset) => installation.manifest.id + ':' + dataset.id,
+      );
+      if (declared.length === 0) {
+        await tx.execute('DELETE FROM plugin_datasets WHERE plugin_id = ?', [
+          installation.manifest.id,
+        ]);
+      } else {
+        await tx.execute(
+          `DELETE FROM plugin_datasets WHERE plugin_id = ? AND id NOT IN (${declared.map(() => '?').join(', ')})`,
+          [installation.manifest.id, ...declared],
+        );
+      }
       for (const dataset of installation.manifest.context.datasets) {
         await tx.execute(
           'INSERT OR REPLACE INTO plugin_datasets (id, plugin_id, metadata) VALUES (?, ?, ?)',
@@ -194,6 +209,7 @@ export class PluginRegistry {
     await this.db.writeTransaction(async (tx) => {
       await tx.execute('DELETE FROM plugin_installations WHERE id = ?', [id]);
       await tx.execute('DELETE FROM plugin_grants WHERE plugin_id = ?', [id]);
+      await tx.execute('DELETE FROM plugin_datasets WHERE plugin_id = ?', [id]);
     });
     this.installations.delete(id);
     this.grants.delete(id);

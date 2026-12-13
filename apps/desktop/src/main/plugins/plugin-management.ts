@@ -23,7 +23,7 @@ export interface PluginManagementServiceDeps {
   readonly registry: Pick<PluginRegistry, 'installations' | 'grantSetFor' | 'saveGrants'>;
   readonly supervisor: Pick<
     PluginRuntimeSupervisor,
-    'enable' | 'disable' | 'uninstall' | 'install'
+    'enable' | 'disable' | 'uninstall' | 'install' | 'update'
   >;
 }
 
@@ -182,6 +182,17 @@ export function createPluginManagementService(deps: PluginManagementServiceDeps)
       } catch (error) {
         const message = error instanceof Error ? error.message : 'INTERNAL';
         return { ok: false as const, error: { code: 'INSTALL_FAILED', message } };
+      }
+    },
+    async updateRequest(payload: unknown) {
+      const parsed = PluginManagementPluginRequestSchema.safeParse(payload);
+      if (!parsed.success) return failure('INVALID_REQUEST');
+      try {
+        await deps.supervisor.update(parsed.data.pluginId);
+        return { ok: true as const };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'INTERNAL';
+        return { ok: false as const, error: { code: 'UPDATE_FAILED', message } };
       }
     },
     readSummary,

@@ -24,6 +24,8 @@ export default {
     enable: 'Enable',
     disable: 'Disable',
     uninstall: 'Uninstall',
+    update: 'Update',
+    updating: 'Updating…',
     grants: 'Grants',
     hideGrants: 'Hide grants',
   },
