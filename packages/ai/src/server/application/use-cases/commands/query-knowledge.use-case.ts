@@ -9,7 +9,6 @@ import { createLogger } from '@memoflow/utils/logger';
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
 import type {
   IAIExecutionRecordPort,
-  IAIModelSelectionValidationPort,
   IAIProviderSecretVault,
   IKnowledgeQueryPort,
 } from '../../ports';
@@ -42,7 +41,6 @@ export class QueryKnowledgeUseCase {
       AgentInstanceRegistry,
       'assertModelBinding' | 'assertTurnSelection'
     >,
-    private readonly modelSelectionValidation?: IAIModelSelectionValidationPort,
   ) {}
 
   async execute(
@@ -57,12 +55,7 @@ export class QueryKnowledgeUseCase {
     } = {};
 
     try {
-      await assertKnowledgeAgentSelection(
-        this.agentRegistry,
-        cx.identityId,
-        request,
-        this.modelSelectionValidation,
-      );
+      await assertKnowledgeAgentSelection(this.agentRegistry, cx.identityId, request);
       const provider = await resolveActiveProviderConfig(
         this.providerConfigRepository,
         cx.identityId,
