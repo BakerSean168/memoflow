@@ -169,7 +169,7 @@ function upload(app: Express, ops: unknown[]) {
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
 
-it('rejects the stale local goal upload and keeps the winning cloud MCP write', async () => {
+it('merges a stale local goal upload by server-order LWW (ADR-128)', async () => {
   const { identityId, call } = await createFixture();
   const created = await call('goal_create', {
     idempotencyKey: 'goal-create',
@@ -197,31 +197,17 @@ it('rejects the stale local goal upload and keeps the winning cloud MCP write', 
   });
   expect(cloud.result?.isError).toBeUndefined();
 
-  const rejected = await upload(app, localOps);
-  expect(rejected.status).toBe(409);
-  expect(rejected.body).toMatchObject({
-    ok: false,
-    error: {
-      code: 'CONFLICT',
-      context: {
-        code: 'row_version_conflict',
-        reason: 'stale_version',
-        identityId,
-        table: 'goals',
-        rowId: goal.id,
-        operation: 'PATCH',
-        incomingVersion: goal.version + 1,
-        currentVersion: goal.version + 1,
-      },
-    },
-  });
+  // ADR-128: goals merge by field-level LWW in server acceptance order; the
+  // late local upload is accepted instead of discarding the batch with 409.
+  const merged = await upload(app, localOps);
+  expect(merged.status).toBe(200);
 
   const stored = await prisma.goal.findFirstOrThrow({ where: { id: goal.id } });
-  expect(stored.name).toBe('Cloud edit');
+  expect(stored.name).toBe('Local offline edit');
   expect(stored.version).toBe(goal.version + 1);
 });
 
-it('applies a local upload that is current and rolls back mixed batches atomically', async () => {
+it('applies a local upload that is current and merges mixed batches without discarding siblings', async () => {
   const { identityId, call } = await createFixture();
   await call('goal_create', { idempotencyKey: 'g1', goal: { name: 'Shared goal' } });
   const goal = await prisma.goal.findFirstOrThrow({ where: { identityId } });
@@ -248,7 +234,7 @@ it('applies a local upload that is current and rolls back mixed batches atomical
   const current = await prisma.goal.findFirstOrThrow({ where: { id: goal.id } });
   expect(current).toMatchObject({ name: 'Local wins', version: goal.version + 1 });
 
-  // A batch whose stale goal op fails must not apply its valid sibling op.
+  // ADR-128: a stale goal op merges by LWW and never discards its sibling.
   const sibling = await prisma.goal.create({
     data: { id: String(IdentityId.generate()), identityId, name: 'Sibling goal', version: 1 },
   });
@@ -266,14 +252,14 @@ it('applies a local upload that is current and rolls back mixed batches atomical
       data: { name: 'Sibling local edit', version: 2 },
     },
   ]);
-  expect(mixed.status).toBe(409);
-  expect((await prisma.goal.findFirstOrThrow({ where: { id: goal.id } })).name).toBe('Local wins');
+  expect(mixed.status).toBe(200);
+  expect((await prisma.goal.findFirstOrThrow({ where: { id: goal.id } })).name).toBe('Stale again');
   expect((await prisma.goal.findFirstOrThrow({ where: { id: sibling.id } })).name).toBe(
-    'Sibling goal',
+    'Sibling local edit',
   );
 });
 
-it('guards task plan uplink with the same version contract', async () => {
+it('merges task plan uplink with the same LWW contract (ADR-128)', async () => {
   const { identityId, call } = await createFixture();
   const created = await call('task_plan_create', {
     idempotencyKey: 'plan-create',
@@ -298,7 +284,7 @@ it('guards task plan uplink with the same version contract', async () => {
   });
   expect(cloud.result?.isError).toBeUndefined();
 
-  const rejected = await upload(app, [
+  const merged = await upload(app, [
     {
       op: 'PATCH',
       type: 'task_plans',
@@ -306,15 +292,9 @@ it('guards task plan uplink with the same version contract', async () => {
       data: { name: 'Stale local plan', version: plan.version + 1 },
     },
   ]);
-  expect(rejected.status).toBe(409);
-  expect(rejected.body.error.context).toMatchObject({
-    code: 'row_version_conflict',
-    table: 'task_plans',
-    rowId: plan.id,
-    reason: 'stale_version',
-  });
+  expect(merged.status).toBe(200);
   const stored = await prisma.taskPlan.findFirstOrThrow({ where: { id: plan.id } });
-  expect(stored).toMatchObject({ name: 'Cloud plan', version: plan.version + 1 });
+  expect(stored).toMatchObject({ name: 'Stale local plan', version: plan.version + 1 });
 });
 
 it('retires only cloud Task reminders, converges desktop receipts, and keeps a single Web InApp result', async () => {

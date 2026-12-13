@@ -19,7 +19,11 @@ function applyEvent(
     goalId: 'goal-1' as never,
     keyResultId: 'kr-1' as never,
     value: 3,
-    source: { type: source, id: source === 'TaskPlan' ? 'template-1' : 'instance-1' },
+    source: {
+      type: source,
+      id: source === 'TaskPlan' ? 'template-1' : 'instance-1',
+      sourceVersion: 7,
+    },
     taskTitle: 'Write tests',
     occurredAt: 1000,
     ...overrides,
@@ -36,8 +40,8 @@ function revertEvent(): Extract<TaskGoalProgressOutboxEventV2, { action: 'revert
     taskOccurrenceId: 'instance-1' as never,
     taskPlanId: 'template-1' as never,
     sources: [
-      { type: 'TaskOccurrence', id: 'instance-1' },
-      { type: 'TaskPlan', id: 'template-1' },
+      { type: 'TaskOccurrence', id: 'instance-1', sourceVersion: 7 },
+      { type: 'TaskPlan', id: 'template-1', sourceVersion: 11 },
     ],
     occurredAt: 2000,
   };
@@ -64,6 +68,7 @@ describe('GoalTaskProgressHandler', () => {
         note: '任务实例完成: Write tests',
         authorship: 'TaskAutomatic' as const,
         source: { type: 'TASK_INSTANCE', id: 'instance-1' },
+        sourceVersion: 7,
       },
       'identity-1',
     );
@@ -96,8 +101,8 @@ describe('GoalTaskProgressHandler', () => {
     const execute = vi.fn(async () => ok({} as never));
     await handler({ remove, create: execute }).handle(revertEvent());
     expect(remove).toHaveBeenCalledTimes(2);
-    expect(remove).toHaveBeenCalledWith('identity-1', 'TASK_INSTANCE', 'instance-1');
-    expect(remove).toHaveBeenCalledWith('identity-1', 'TASK_TEMPLATE', 'template-1');
+    expect(remove).toHaveBeenCalledWith('identity-1', 'TASK_INSTANCE', 'instance-1', 7);
+    expect(remove).toHaveBeenCalledWith('identity-1', 'TASK_TEMPLATE', 'template-1', 11);
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -126,6 +131,7 @@ describe('GoalTaskProgressHandler', () => {
           note: note ?? undefined,
           authorship: 'TaskUserMeasurement',
           source: { type: 'TASK_INSTANCE', id: 'instance-1' },
+          sourceVersion: 7,
         },
         'identity-1',
       );

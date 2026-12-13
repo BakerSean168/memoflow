@@ -74,9 +74,7 @@ function table(rows: Row[] = []) {
 
 function createDb() {
   const tx = {
-    goal: table([
-      { id: 'goal-1', identityId: IDENTITY_ID, name: 'Goal', version: 5 },
-    ]),
+    goal: table([{ id: 'goal-1', identityId: IDENTITY_ID, name: 'Goal', version: 5 }]),
     keyResult: table([
       {
         id: 'kr-1',
@@ -298,12 +296,22 @@ describe('goal/task fact sync (ADR-128)', () => {
 
     // Online device completes (v2) then uncompletes (v3) with its marker.
     await db.upload([
-      { op: 'PATCH', type: 'task_occurrences', id: 'occ-1', data: { status: 'Completed', version: 2 } },
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Completed', version: 2 },
+      },
       contributionPut(2),
     ]);
     expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
     await db.upload([
-      { op: 'PATCH', type: 'task_occurrences', id: 'occ-1', data: { status: 'Pending', version: 3 } },
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Pending', version: 3 },
+      },
       {
         op: 'PUT',
         type: 'goal_contribution_retractions',
@@ -324,7 +332,12 @@ describe('goal/task fact sync (ADR-128)', () => {
     // Offline device syncs its earlier completion (v2) late: the uncomplete
     // wins, the batch is accepted, and no ghost contribution reappears.
     await db.upload([
-      { op: 'PATCH', type: 'task_occurrences', id: 'occ-1', data: { status: 'Completed', version: 2 } },
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Completed', version: 2 },
+      },
       contributionPut(2),
     ]);
     expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Pending', version: 3 });

@@ -14,7 +14,7 @@ function applyEvent(): TaskGoalProgressOutboxEventV2 {
     goalId: 'goal-1' as never,
     keyResultId: 'kr-1' as never,
     value: 2,
-    source: { type: 'TaskOccurrence', id: 'occurrence-1' },
+    source: { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 1 },
     taskTitle: 'Ship outbox',
     occurredAt: 1,
   };
@@ -26,7 +26,7 @@ describe('TaskGoalProgressOutboxEventV2', () => {
       schemaVersion: 2,
       action: 'apply',
       recordingMode: 'FixedAutomatic',
-      source: { type: 'TaskOccurrence', id: 'occurrence-1' },
+      source: { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 1 },
     });
   });
 
@@ -40,8 +40,8 @@ describe('TaskGoalProgressOutboxEventV2', () => {
       taskOccurrenceId: 'occurrence-1' as never,
       taskPlanId: 'plan-1' as never,
       sources: [
-        { type: 'TaskOccurrence', id: 'occurrence-1' },
-        { type: 'TaskPlan', id: 'plan-1' },
+        { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 2 },
+        { type: 'TaskPlan', id: 'plan-1', sourceVersion: 2 },
       ],
       occurredAt: 2,
     };

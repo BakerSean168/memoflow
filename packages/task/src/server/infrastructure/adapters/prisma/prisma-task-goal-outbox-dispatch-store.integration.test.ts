@@ -12,7 +12,7 @@ const eventPayload = {
   goalId: 'goal-1',
   keyResultId: 'kr-1',
   value: 1,
-  source: { type: 'TaskOccurrence' as const, id: 'occurrence-1' },
+  source: { type: 'TaskOccurrence' as const, id: 'occurrence-1', sourceVersion: 1 },
   action: 'apply' as const,
   taskTitle: 'Ship it',
   occurredAt: Date.parse('2026-08-01T00:00:00.000Z'),

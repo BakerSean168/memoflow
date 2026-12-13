@@ -124,11 +124,7 @@ async function mergeMarker(
   }
   await markers.create({
     data: {
-      id: GoalRecord.retractionId(
-        identityId,
-        marker.sourceType as never,
-        marker.sourceId,
-      ),
+      id: GoalRecord.retractionId(identityId, marker.sourceType as never, marker.sourceId),
       identityId,
       sourceType: marker.sourceType,
       sourceId: marker.sourceId,
@@ -168,13 +164,7 @@ async function executeGoalRecordOperation(
 ): Promise<void> {
   const records = delegate(tx, 'goalRecord');
   const data = normalizeCrudData('goal_records', operation.data);
-  const existing = await findRecord(
-    tx,
-    identityId,
-    operation.id,
-    data.sourceType,
-    data.sourceId,
-  );
+  const existing = await findRecord(tx, identityId, operation.id, data.sourceType, data.sourceId);
   if (existing && typeof existing.keyResultId === 'string') {
     scope.keyResultIds.add(existing.keyResultId);
   }
@@ -255,7 +245,15 @@ async function executeGoalRecordOperation(
     retractedAt: null,
   };
   // A newer completion may carry a new binding snapshot (reactivation).
-  for (const field of ['goalId', 'keyResultId', 'value', 'note', 'authorship', 'recordedAt', 'updatedAt']) {
+  for (const field of [
+    'goalId',
+    'keyResultId',
+    'value',
+    'note',
+    'authorship',
+    'recordedAt',
+    'updatedAt',
+  ]) {
     if (data[field] !== undefined) patch[field] = data[field];
   }
   await records.update({ where: { id: existing.id }, data: patch });
@@ -340,17 +338,17 @@ async function projectPlan(
   const outcome = outcomeEvaluator.evaluate(
     { outcome: plan.outcome as never, schedule },
     occurrences.map((row) => ({
-      slotDate: String(row.occurrenceKey).slice(String(row.occurrenceKey).lastIndexOf(':') + 1) as never,
+      slotDate: String(row.occurrenceKey).slice(
+        String(row.occurrenceKey).lastIndexOf(':') + 1,
+      ) as never,
       status: row.status as never,
       deletedAt: row.deletedAt ? new Date(row.deletedAt as string).getTime() : null,
     })),
     createTimeContext({ timeZone: 'UTC' }),
   );
   const settlementVersion =
-    occurrences.reduce(
-      (sum, row) => sum + (typeof row.version === 'number' ? row.version : 0),
-      0,
-    ) + (typeof plan.version === 'number' ? plan.version : 0);
+    occurrences.reduce((sum, row) => sum + (typeof row.version === 'number' ? row.version : 0), 0) +
+    (typeof plan.version === 'number' ? plan.version : 0);
 
   if (outcome !== plan.outcome) {
     await delegate(tx, 'taskPlan').updateMany({
