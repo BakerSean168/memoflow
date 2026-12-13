@@ -17,4 +17,6 @@ export interface TaskUncompletedEvent {
   taskOccurrenceId: TaskOccurrenceId;
   taskPlanId: TaskPlanId;
   uncompletedAt: number;
+  /** Occurrence version after this correction (causal settlement version, ADR-128). */
+  occurrenceVersion: number;
 }

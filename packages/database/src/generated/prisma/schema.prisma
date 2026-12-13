@@ -88,6 +88,7 @@ model Account {
   notificationDesktopCutover             NotificationDesktopCutover?
   taskReminderConsumptions               TaskReminderConsumption[]
   goalReminderConsumptions               GoalReminderConsumption[]
+  goalContributionRetractions            GoalContributionRetraction[]
   notificationInteractions               NotificationInteraction[]               @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes           NotificationDispatchOutbox[]            @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings                KnowledgeRemoteBinding[]
@@ -702,18 +703,25 @@ model KeyResult {
   @@map("key_results")
 }
 
+/// Measurement / contribution fact (ADR-128). Task-sourced rows carry a
+/// deterministic id and the completion-time binding snapshot (goalId,
+/// keyResultId, value); retractedAt + sourceVersion are the causal
+/// tombstone state, never a hard delete for task contributions.
 model GoalRecord {
-  id          String   @id
-  identityId  String   @map("identity_id")
-  keyResultId String   @map("key_result_id")
-  value       Float
-  note        String?
-  authorship  String   @default("Manual")
-  sourceType  String?  @map("source_type")
-  sourceId    String?  @map("source_id")
-  recordedAt  DateTime @map("recorded_at") @db.Timestamptz(3)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String    @id
+  identityId    String    @map("identity_id")
+  goalId        String?   @map("goal_id")
+  keyResultId   String    @map("key_result_id")
+  value         Float
+  note          String?
+  authorship    String    @default("Manual")
+  sourceType    String?   @map("source_type")
+  sourceId      String?   @map("source_id")
+  sourceVersion Int?      @map("source_version")
+  retractedAt   DateTime? @map("retracted_at") @db.Timestamptz(3)
+  recordedAt    DateTime  @map("recorded_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   keyResult KeyResult @relation(fields: [keyResultId, identityId], references: [id, identityId], onDelete: Cascade)
 
@@ -765,6 +773,26 @@ model KeyResultWeightSnapshot {
   @@index([keyResultId, snapshotTime])
   @@index([snapshotTime])
   @@map("key_result_weight_snapshots")
+}
+
+/// Causal retraction marker for a task contribution source (ADR-128).
+/// Written even when the contribution record has not arrived yet, so a
+/// late apply with an older sourceVersion cannot resurrect it.
+model GoalContributionRetraction {
+  id            String   @id
+  identityId    String   @map("identity_id")
+  sourceType    String   @map("source_type")
+  sourceId      String   @map("source_id")
+  sourceVersion Int      @map("source_version")
+  retractedAt   DateTime @map("retracted_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@unique([identityId, sourceType, sourceId])
+  @@index([identityId])
+  @@map("goal_contribution_retractions")
 }
 
 // ==========================================

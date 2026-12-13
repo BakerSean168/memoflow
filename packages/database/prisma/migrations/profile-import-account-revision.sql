@@ -13,6 +13,7 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
     ('public.goals', 'identity_id'),
     ('public.key_results', 'identity_id'),
     ('public.goal_records', 'identity_id'),
+    ('public.goal_contribution_retractions', 'identity_id'),
     ('public.goal_reviews', 'identity_id'),
     ('public.key_result_weight_snapshots', 'identity_id'),
     ('public.task_plans', 'identity_id'),

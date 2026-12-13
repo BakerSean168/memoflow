@@ -119,6 +119,9 @@ function requireSettlementSource(value: unknown): asserts value is TaskGoalSettl
     throw new Error('Task -> Goal settlement source type is invalid');
   }
   requireNonEmptyString(value.id, 'Task -> Goal settlement source id');
+  if (!Number.isInteger(value.sourceVersion) || (value.sourceVersion as number) < 0) {
+    throw new Error('Task -> Goal settlement source version is invalid');
+  }
 }
 
 function requireNonEmptyString(value: unknown, label: string): asserts value is string {

@@ -311,7 +311,7 @@ describe('goal ownership surface', () => {
     expect(recordPort).toContain(
       'countByKeyResultId(identityId: string, keyResultId: string): Promise<number>;',
     );
-    expect(recordPrisma).toContain('where: { identityId, keyResultId }');
+    expect(recordPrisma).toContain('where: { identityId, keyResultId, retractedAt: null }');
     expect(recordPrisma).not.toContain('identityId, keyResultId, deletedAt: null');
     expect(prisma).toContain('async replaceLabels(');
     expect(prisma).toContain('where: { id: goalId, identityId }');

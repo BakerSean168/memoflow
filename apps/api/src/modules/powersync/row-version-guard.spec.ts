@@ -184,35 +184,26 @@ describe('row version guard', () => {
     });
   });
 
-  it('rejects a stale upload without touching the winning row', async () => {
+  it('field-level LWW by server acceptance order for concurrent Goal edits (ADR-128)', async () => {
     const { db, goal } = createDatabase([
       { id: 'goal-1', identityId: IDENTITY, name: 'Cloud edit', version: 2 },
     ]);
-    await expect(
-      executeCrudBatch(db as never, IDENTITY, [
-        { ops: [patch({ name: 'Offline edit', version: 2 })] },
-      ]),
-    ).rejects.toMatchObject({
-      code: 'row_version_conflict',
-      table: 'goals',
-      rowId: 'goal-1',
-      operation: 'PATCH',
-      incomingVersion: 2,
-      currentVersion: 2,
-      reason: 'stale_version',
-    });
-    expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Cloud edit', version: 2 });
+    // Same based-on version: the later-accepted upload wins the field,
+    // silently, with no conflict rejection discarding the batch.
+    await executeCrudBatch(db as never, IDENTITY, [
+      { ops: [patch({ name: 'Offline edit', version: 2 })] },
+    ]);
+    expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Offline edit', version: 2 });
   });
 
-  it('reports the stored revision when the server is further ahead', async () => {
-    const { db } = createDatabase([
+  it('keeps the stored revision when a stale Goal edit lands late (ADR-128)', async () => {
+    const { db, goal } = createDatabase([
       { id: 'goal-1', identityId: IDENTITY, name: 'Cloud edit', version: 4 },
     ]);
-    await expect(
-      executeCrudBatch(db as never, IDENTITY, [
-        { ops: [patch({ name: 'Offline edit', version: 2 })] },
-      ]),
-    ).rejects.toMatchObject({ currentVersion: 4, reason: 'stale_version' });
+    await executeCrudBatch(db as never, IDENTITY, [
+      { ops: [patch({ name: 'Offline edit', version: 2 })] },
+    ]);
+    expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Offline edit', version: 4 });
   });
 
   it('accepts a replayed upload whose columns are already stored', async () => {
@@ -246,19 +237,17 @@ describe('row version guard', () => {
     ).rejects.toMatchObject({ reason: 'row_missing', currentVersion: null });
   });
 
-  it('creates once and rejects a create that would overwrite an existing row', async () => {
+  it('creates once; a repeated create merges field-level LWW (ADR-128)', async () => {
     const { db, goal } = createDatabase([]);
     await executeCrudBatch(db as never, IDENTITY, [
       { ops: [put({ name: 'Created locally', version: 1 })] },
     ]);
     expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Created locally', version: 1 });
 
-    await expect(
-      executeCrudBatch(db as never, IDENTITY, [
-        { ops: [put({ name: 'Different content', version: 1 })] },
-      ]),
-    ).rejects.toBeInstanceOf(PowerSyncRowVersionConflictError);
-    expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Created locally', version: 1 });
+    await executeCrudBatch(db as never, IDENTITY, [
+      { ops: [put({ name: 'Different content', version: 1 })] },
+    ]);
+    expect(goal.rows.get('goal-1')).toMatchObject({ name: 'Different content', version: 1 });
   });
 
   it('requires a version on task plan creates', async () => {

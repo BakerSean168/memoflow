@@ -1,0 +1,584 @@
+import { GoalRecord } from '@memoflow/goal';
+import { describe, expect, it } from 'vitest';
+import { executeCrudBatch, type CrudOperation } from './crud-executor.js';
+
+/**
+ * ADR-128 convergence: contribution facts merge by causal version outside
+ * the Goal version guard, derived caches are recomputed from merged facts,
+ * and two devices completing one occurrence each converge on plan success.
+ */
+
+const IDENTITY_ID = 'identity-1';
+type Row = Record<string, unknown>;
+
+function matches(row: Row, where: Row): boolean {
+  return Object.entries(where).every(([key, value]) => {
+    if (value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)) {
+      const condition = value as Row;
+      if ('lt' in condition) return Number(row[key]) < Number(condition.lt);
+      if ('in' in condition) return (condition.in as unknown[]).includes(row[key]);
+      return false;
+    }
+    return row[key] === value;
+  });
+}
+
+function table(rows: Row[] = []) {
+  return {
+    rows,
+    async findFirst({ where }: { where: Row }) {
+      return rows.find((row) => matches(row, where)) ?? null;
+    },
+    async findMany({ where }: { where: Row }) {
+      return rows.filter((row) => matches(row, where));
+    },
+    async create({ data }: { data: Row }) {
+      rows.push({ ...data });
+      return data;
+    },
+    async createMany({ data }: { data: Row }) {
+      if (rows.some((row) => row.id === data.id)) return { count: 0 };
+      rows.push({ ...data });
+      return { count: 1 };
+    },
+    async update({ where, data }: { where: Row; data: Row }) {
+      const row = rows.find((item) => matches(item, where));
+      if (!row) throw new Error('row not found');
+      Object.assign(row, data);
+      return row;
+    },
+    async updateMany({ where, data }: { where: Row; data: Row }) {
+      let count = 0;
+      for (const row of rows) {
+        if (matches(row, where)) {
+          Object.assign(row, data);
+          count += 1;
+        }
+      }
+      return { count };
+    },
+    async deleteMany({ where }: { where: Row }) {
+      const before = rows.length;
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (matches(rows[i], where)) rows.splice(i, 1);
+      }
+      return { count: before - rows.length };
+    },
+    async upsert({ where, create, update }: { where: Row; create: Row; update: Row }) {
+      const row = rows.find((item) => matches(item, where));
+      if (row) Object.assign(row, update);
+      else rows.push({ ...create });
+      return row ?? create;
+    },
+  };
+}
+
+function createDb() {
+  const tx = {
+    goal: table([{ id: 'goal-1', identityId: IDENTITY_ID, name: 'Goal', version: 5 }]),
+    keyResult: table([
+      {
+        id: 'kr-1',
+        identityId: IDENTITY_ID,
+        goalId: 'goal-1',
+        aggregationMethod: 'Sum',
+        initialValue: 0,
+        trackingBaseValue: 0,
+        targetValue: 10,
+        currentValue: 0,
+        unit: 'tasks',
+      },
+    ]),
+    goalRecord: table(),
+    goalContributionRetraction: table(),
+    taskPlan: table(),
+    taskOccurrence: table(),
+  };
+  return {
+    tx,
+    async upload(ops: CrudOperation[]) {
+      await executeCrudBatch(
+        {
+          async $transaction<T>(callback: (value: typeof tx) => Promise<T>) {
+            return callback(tx);
+          },
+        } as never,
+        IDENTITY_ID,
+        [{ ops }],
+      );
+    },
+  };
+}
+
+function contributionPut(sourceVersion: number, value = 2): CrudOperation {
+  return {
+    op: 'PUT',
+    type: 'goal_records',
+    id: GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-1'),
+    data: {
+      identity_id: IDENTITY_ID,
+      goal_id: 'goal-1',
+      key_result_id: 'kr-1',
+      value,
+      note: '任务实例完成: Ship',
+      authorship: 'TaskAutomatic',
+      source_type: 'TASK_INSTANCE',
+      source_id: 'occ-1',
+      source_version: sourceVersion,
+      retracted_at: null,
+      recorded_at: '2026-12-13T00:00:00.000Z',
+      created_at: '2026-12-13T00:00:00.000Z',
+      updated_at: '2026-12-13T00:00:00.000Z',
+    },
+  };
+}
+
+const recordedAt = Date.parse('2026-12-13T00:00:00.000Z');
+function completionFact(
+  trigger: 'EachCompletion' | 'PlanCompletion' | 'Prompt' | null,
+  when = recordedAt,
+  keyResultId = 'kr-1',
+  value = 2,
+) {
+  return JSON.stringify({
+    kind: 'Completed',
+    recordedAt: when,
+    ...(trigger
+      ? {
+          goalSnapshot: {
+            taskTitle: 'Ship',
+            goalBinding: {
+              goalId: 'goal-1',
+              keyResultId,
+              progressRule:
+                trigger === 'Prompt'
+                  ? { mode: 'Prompt', trigger: 'EachCompletion', suggestedValue: 42 }
+                  : { mode: 'Fixed', trigger, value },
+            },
+            ...(trigger === 'Prompt' ? { goalMeasurement: { value, note: 'measured' } } : {}),
+          },
+        }
+      : {}),
+  });
+}
+
+function singlePlan() {
+  const db = createDb();
+  db.tx.keyResult.rows.push({ ...db.tx.keyResult.rows[0], id: 'kr-2' });
+  db.tx.taskPlan.rows.push({
+    id: 'plan-1',
+    identityId: IDENTITY_ID,
+    name: 'Ship',
+    status: 'Active',
+    outcome: 'Open',
+    version: 1,
+    goalId: 'goal-1',
+    keyResultId: 'kr-1',
+    goalProgressMode: 'Fixed',
+    goalProgressTrigger: 'EachCompletion',
+    goalRecordValue: 2,
+    schedule: { kind: 'OneTime', date: '2026-12-13', timing: { kind: 'AllDay' } },
+    deletedAt: null,
+  });
+  db.tx.taskOccurrence.rows.push({
+    id: 'occ-1',
+    planId: 'plan-1',
+    identityId: IDENTITY_ID,
+    occurrenceKey: 'plan-1:2026-12-13',
+    status: 'Pending',
+    version: 1,
+    result: null,
+    deletedAt: null,
+  });
+  return db;
+}
+
+const rebind: CrudOperation = {
+  op: 'PATCH',
+  type: 'task_plans',
+  id: 'plan-1',
+  data: { version: 2, key_result_id: 'kr-2', goal_record_value: 9, name: 'Renamed' },
+};
+function completed(result: string, version = 2): CrudOperation {
+  return {
+    op: 'PATCH',
+    type: 'task_occurrences',
+    id: 'occ-1',
+    data: { status: 'Completed', version, result },
+  };
+}
+describe('goal/task fact sync (ADR-128)', () => {
+  it.each(['rebind-first', 'completion-first', 'outbox-first'] as const)(
+    'reconstructs the original completion and never redirects on retry (%s)',
+    async (order) => {
+      const db = singlePlan();
+      const completion = completed(completionFact('EachCompletion'));
+      if (order === 'outbox-first') await db.upload([contributionPut(2)]);
+      for (const op of order === 'completion-first' ? [completion, rebind] : [rebind, completion]) {
+        await db.upload([op]);
+      }
+      const assertOnce = () => {
+        expect(db.tx.goalRecord.rows).toHaveLength(1);
+        expect(db.tx.goalRecord.rows[0]).toMatchObject({
+          id: GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-1'),
+          goalId: 'goal-1',
+          keyResultId: 'kr-1',
+          value: 2,
+          sourceId: 'occ-1',
+          sourceVersion: 2,
+          note: '任务实例完成: Ship',
+          recordedAt: new Date(recordedAt).toISOString(),
+        });
+        expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([2, 0]);
+      };
+      assertOnce();
+      await db.upload([contributionPut(2), completion]);
+      assertOnce();
+    },
+  );
+  it.each([true, false])(
+    'never invents a contribution for a formerly unbound completion (rebind first = %s)',
+    async (first) => {
+      const db = singlePlan();
+      Object.assign(db.tx.taskPlan.rows[0], {
+        goalId: null,
+        keyResultId: null,
+        goalProgressMode: null,
+        goalProgressTrigger: null,
+        goalRecordValue: null,
+      });
+      const bind = {
+        ...rebind,
+        data: {
+          ...rebind.data,
+          goal_id: 'goal-1',
+          goal_progress_mode: 'Fixed',
+          goal_progress_trigger: 'EachCompletion',
+        },
+      };
+      const completion = completed(completionFact(null));
+      for (const op of first ? [bind, completion] : [completion, bind]) await db.upload([op]);
+      expect(db.tx.goalRecord.rows).toEqual([]);
+      expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 0]);
+    },
+  );
+  it('keeps original Prompt measurements, blocks equal/older completions, and moves only a real re-completion', async () => {
+    const db = singlePlan();
+    await db.upload([completed(completionFact('Prompt', recordedAt, 'kr-1', -2))]);
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      value: -2,
+      note: 'measured',
+      authorship: 'TaskUserMeasurement',
+    });
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { version: 3, status: 'Pending', result: null },
+      },
+    ]);
+    await db.upload([contributionPut(2), contributionPut(3)]);
+    expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 0]);
+    await db.upload([
+      rebind,
+      completed(completionFact('EachCompletion', recordedAt + 100, 'kr-2', 9), 4),
+    ]);
+    await db.upload([contributionPut(3)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      keyResultId: 'kr-2',
+      value: 9,
+      sourceVersion: 4,
+      recordedAt: new Date(recordedAt + 100).toISOString(),
+      retractedAt: null,
+    });
+    expect(db.tx.keyResult.rows.map((r) => r.currentValue)).toEqual([0, 9]);
+  });
+
+  it('offline completion does not conflict with a Web Goal edit and is not lost', async () => {
+    const db = createDb();
+    // Web edited the Goal (version 5 -> 6) while Desktop was offline; the
+    // Desktop batch still carries its stale KR cache and the contribution.
+    await db.upload([
+      { op: 'PATCH', type: 'goals', id: 'goal-1', data: { version: 6, name: 'Renamed' } },
+      contributionPut(2),
+      { op: 'PATCH', type: 'key_results', id: 'kr-1', data: { current_value: 999 } },
+    ]);
+    expect(db.tx.goal.rows[0]).toMatchObject({ version: 6, name: 'Renamed' });
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    // Uploaded absolute cache (999) is stripped; projection recomputes 2.
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+  });
+
+  it('duplicate contribution upload settles only once', async () => {
+    const db = createDb();
+    await db.upload([contributionPut(2)]);
+    await db.upload([contributionPut(2)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+  });
+
+  it('a retraction marker rejects a late apply; a newer completion reactivates', async () => {
+    const db = createDb();
+    await db.upload([
+      {
+        op: 'PUT',
+        type: 'goal_contribution_retractions',
+        id: 'marker-occ-1',
+        data: {
+          identity_id: IDENTITY_ID,
+          source_type: 'TASK_INSTANCE',
+          source_id: 'occ-1',
+          source_version: 3,
+          retracted_at: '2026-12-13T01:00:00.000Z',
+          created_at: '2026-12-13T01:00:00.000Z',
+          updated_at: '2026-12-13T01:00:00.000Z',
+        },
+      },
+    ]);
+    // Late apply from the earlier completion (version 2) must not count.
+    await db.upload([contributionPut(2)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0].retractedAt).not.toBeNull();
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    // Re-completion (version 4) reactivates the same deterministic fact.
+    await db.upload([contributionPut(4)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0].retractedAt).toBeNull();
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+  });
+
+  it('keeps the highest marker even while already retracted and rejects a same-version replay', async () => {
+    const db = createDb();
+    const marker = (version: number): CrudOperation => ({
+      op: 'PUT',
+      type: 'goal_contribution_retractions',
+      id: 'marker-occ-1',
+      data: {
+        source_type: 'TASK_INSTANCE',
+        source_id: 'occ-1',
+        source_version: version,
+        retracted_at: new Date(recordedAt + version).toISOString(),
+      },
+    });
+    await db.upload([contributionPut(2), marker(3), marker(5)]);
+    await db.upload([contributionPut(4), contributionPut(5), marker(3)]);
+    expect(db.tx.goalRecord.rows[0].sourceVersion).toBe(5);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    await db.upload([contributionPut(6, 7), marker(5), contributionPut(6, 7)]);
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(7);
+  });
+
+  it('two devices each completing one occurrence converge on plan success', async () => {
+    const db = createDb();
+    db.tx.taskPlan.rows.push({
+      id: 'plan-1',
+      identityId: IDENTITY_ID,
+      name: 'Ship',
+      status: 'Active',
+      outcome: 'Open',
+      version: 1,
+      goalId: 'goal-1',
+      keyResultId: 'kr-1',
+      goalProgressMode: 'Fixed',
+      goalProgressTrigger: 'PlanCompletion',
+      goalRecordValue: 3,
+      schedule: {
+        kind: 'Recurring',
+        startDate: '2026-12-13',
+        timing: { kind: 'AllDay' },
+        recurrence: {
+          frequency: 'Daily',
+          interval: 1,
+          byWeekday: [],
+          end: { kind: 'Count', count: 2 },
+        },
+      },
+      deletedAt: null,
+    });
+    db.tx.taskOccurrence.rows.push(
+      {
+        id: 'occ-1',
+        planId: 'plan-1',
+        identityId: IDENTITY_ID,
+        occurrenceKey: 'plan-1:2026-12-13',
+        status: 'Pending',
+        version: 1,
+        deletedAt: null,
+      },
+      {
+        id: 'occ-2',
+        planId: 'plan-1',
+        identityId: IDENTITY_ID,
+        occurrenceKey: 'plan-1:2026-12-14',
+        status: 'Pending',
+        version: 1,
+        deletedAt: null,
+      },
+    );
+
+    // Device A completes occ-1; locally the plan is still Open.
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: {
+          status: 'Completed',
+          version: 2,
+          result: completionFact('PlanCompletion', recordedAt, 'kr-1', 3),
+        },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0].outcome).toBe('Open');
+    expect(db.tx.goalRecord.rows).toHaveLength(0);
+
+    // Device B completes occ-2; merged facts now succeed the plan and the
+    // deterministic PlanCompletion contribution materializes server-side.
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-2',
+        data: {
+          status: 'Completed',
+          version: 2,
+          result: completionFact('PlanCompletion', recordedAt + 100, 'kr-1', 3),
+        },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Succeeded',
+      status: 'Closed',
+      version: 1,
+      closedAt: expect.any(Date),
+    });
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0]).toMatchObject({
+      sourceType: 'TASK_TEMPLATE',
+      sourceId: 'plan-1',
+      value: 3,
+      recordedAt: new Date(recordedAt + 100).toISOString(),
+      retractedAt: null,
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(3);
+
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-2',
+        data: { status: 'Pending', version: 3, result: null },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Open',
+      status: 'Active',
+      closedAt: null,
+      version: 1,
+    });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_plans',
+        id: 'plan-1',
+        data: {
+          status: 'Closed',
+          outcome: 'Abandoned',
+          abandoned_reason: 'End plan',
+          closed_at: '2026-12-14T01:00:00.000Z',
+          version: 2,
+        },
+      },
+    ]);
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({
+      outcome: 'Abandoned',
+      status: 'Closed',
+      abandonedReason: 'End plan',
+      version: 2,
+    });
+  });
+
+  it('offline completion syncing late loses to an online uncomplete, no ghost contribution', async () => {
+    const db = createDb();
+    db.tx.taskPlan.rows.push({
+      id: 'plan-1',
+      identityId: IDENTITY_ID,
+      name: 'Ship',
+      status: 'Active',
+      outcome: 'Open',
+      version: 1,
+      goalId: 'goal-1',
+      keyResultId: 'kr-1',
+      goalProgressMode: 'Fixed',
+      goalProgressTrigger: 'EachCompletion',
+      goalRecordValue: 2,
+      schedule: { kind: 'OneTime', date: '2026-12-13', timing: { kind: 'AllDay' } },
+      deletedAt: null,
+    });
+    db.tx.taskOccurrence.rows.push({
+      id: 'occ-1',
+      planId: 'plan-1',
+      identityId: IDENTITY_ID,
+      occurrenceKey: 'plan-1:2026-12-13',
+      status: 'Pending',
+      version: 1,
+      deletedAt: null,
+    });
+
+    // Online device completes (v2) then uncompletes (v3) with its marker.
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Completed', version: 2, result: completionFact('EachCompletion') },
+      },
+      contributionPut(2),
+    ]);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Pending', version: 3, result: null },
+      },
+      {
+        op: 'PUT',
+        type: 'goal_contribution_retractions',
+        id: 'marker-occ-1',
+        data: {
+          identity_id: IDENTITY_ID,
+          source_type: 'TASK_INSTANCE',
+          source_id: 'occ-1',
+          source_version: 3,
+          retracted_at: '2026-12-13T02:00:00.000Z',
+          created_at: '2026-12-13T02:00:00.000Z',
+          updated_at: '2026-12-13T02:00:00.000Z',
+        },
+      },
+    ]);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+
+    // Offline device syncs its earlier completion (v2) late: the uncomplete
+    // wins, the batch is accepted, and no ghost contribution reappears.
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Completed', version: 2, result: completionFact('EachCompletion') },
+      },
+      contributionPut(2),
+    ]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Pending', version: 3 });
+    expect(db.tx.goalRecord.rows).toHaveLength(1);
+    expect(db.tx.goalRecord.rows[0].retractedAt).not.toBeNull();
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+  });
+});

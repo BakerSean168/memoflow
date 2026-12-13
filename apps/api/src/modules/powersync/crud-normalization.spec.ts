@@ -585,8 +585,17 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     const goalRecord = {
       upsert: vi.fn(),
       update: vi.fn(),
+      findFirst: vi.fn(async () => ({
+        id: 'record-1',
+        identityId: 'identity-1',
+        keyResultId: 'kr-1',
+        sourceType: null,
+        sourceId: null,
+        retractedAt: null,
+      })),
       deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
         staged.goalRecords.delete(where.id);
+        return { count: 1 };
       }),
     };
     const keyResult = {

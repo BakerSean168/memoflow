@@ -177,7 +177,10 @@ export type GoalReminderConsumption = $Result.DefaultSelection<Prisma.$GoalRemin
 export type KeyResult = $Result.DefaultSelection<Prisma.$KeyResultPayload>
 /**
  * Model GoalRecord
- *
+ * Measurement / contribution fact (ADR-128). Task-sourced rows carry a
+ * deterministic id and the completion-time binding snapshot (goalId,
+ * keyResultId, value); retractedAt + sourceVersion are the causal
+ * tombstone state, never a hard delete for task contributions.
  */
 export type GoalRecord = $Result.DefaultSelection<Prisma.$GoalRecordPayload>
 /**
@@ -190,6 +193,13 @@ export type GoalReview = $Result.DefaultSelection<Prisma.$GoalReviewPayload>
  *
  */
 export type KeyResultWeightSnapshot = $Result.DefaultSelection<Prisma.$KeyResultWeightSnapshotPayload>
+/**
+ * Model GoalContributionRetraction
+ * Causal retraction marker for a task contribution source (ADR-128).
+ * Written even when the contribution record has not arrived yet, so a
+ * late apply with an older sourceVersion cannot resurrect it.
+ */
+export type GoalContributionRetraction = $Result.DefaultSelection<Prisma.$GoalContributionRetractionPayload>
 /**
  * Model Habit
  *
@@ -1055,6 +1065,16 @@ export class PrismaClient<
     * ```
     */
   get keyResultWeightSnapshot(): Prisma.KeyResultWeightSnapshotDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.goalContributionRetraction`: Exposes CRUD operations for the **GoalContributionRetraction** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more GoalContributionRetractions
+    * const goalContributionRetractions = await prisma.goalContributionRetraction.findMany()
+    * ```
+    */
+  get goalContributionRetraction(): Prisma.GoalContributionRetractionDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.habit`: Exposes CRUD operations for the **Habit** model.
@@ -2285,6 +2305,7 @@ export namespace Prisma {
     GoalRecord: 'GoalRecord',
     GoalReview: 'GoalReview',
     KeyResultWeightSnapshot: 'KeyResultWeightSnapshot',
+    GoalContributionRetraction: 'GoalContributionRetraction',
     Habit: 'Habit',
     HabitOccurrence: 'HabitOccurrence',
     HabitCheckIn: 'HabitCheckIn',
@@ -2375,7 +2396,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "account" | "accountAvatar" | "profileImportOwnerPresence" | "profileImportAccountRevision" | "aiConversation" | "aiGoalSurfaceLease" | "aiConversationAttention" | "aiExecutionRecord" | "aiPermissionSetting" | "aiPermissionRule" | "aiPermissionAudit" | "aiProviderConfig" | "aiAgentInstance" | "aiAgentInstanceBinding" | "aiAgentConversationBinding" | "aiProviderOnboardingSession" | "aiProviderSecret" | "aiKnowledgeIndexEntry" | "aiAgentRegistryMigration" | "aiAssistedWorkflow" | "cloudAuthUser" | "cloudAuthSession" | "cloudAuthProviderAccount" | "cloudAuthVerification" | "cloudAuthDeviceCode" | "externalAgentPat" | "externalAgentConnection" | "goal" | "goalReminderConsumption" | "keyResult" | "goalRecord" | "goalReview" | "keyResultWeightSnapshot" | "habit" | "habitOccurrence" | "habitCheckIn" | "habitStreakProjection" | "label" | "goalLabel" | "taskLabel" | "notification" | "notificationInteraction" | "notificationDeliveryDecisionRecord" | "notificationPreference" | "notificationDispatchOutbox" | "notificationSyncEvent" | "notificationDesktopCutover" | "jwks" | "oauthClient" | "oauthResource" | "oauthClientResource" | "oauthRefreshToken" | "oauthAccessToken" | "oauthConsent" | "oauthClientAssertion" | "profileImportOperation" | "profileImportArchive" | "profileImportArchiveChunk" | "profileImportSyncReceipt" | "relation" | "outboxMessage" | "inboxReceipt" | "projectionCursor" | "accountClosureOperation" | "operationAuditLog" | "externalMutationReceipt" | "externalAgentAuditEvent" | "routineDefinition" | "routinePreference" | "routineProfile" | "routineProfileMembership" | "routineProtocolDefinition" | "routineProtocolSession" | "routineOccurrence" | "routineInteraction" | "routineTemporaryOverride" | "routineLocalOccurrence" | "routineLocalRuntimeState" | "knowledgeRepositoryInstallationIntent" | "knowledgeSpace" | "knowledgeDocumentIdentity" | "knowledgeRemoteBinding" | "remoteRepositoryObservation" | "remoteHistoryFence" | "knowledgeProjectionCheckpoint" | "githubWebhookDelivery" | "knowledgeNoteProjection" | "knowledgeAttachmentProjection" | "knowledgeAttachmentContentCache" | "knowledgeWriteRequest" | "knowledgeRepositoryLease" | "schedule" | "scheduledInvocation" | "invocationAttempt" | "schedulingReconcileOperation" | "scheduleLease" | "scheduleRebuildOutbox" | "scheduleDomainEventOutbox" | "scheduleEventConsumerReceipt" | "scheduleEventDeliveryLog" | "userPreferenceRecord" | "taskPlan" | "taskOccurrence" | "taskGoalOutbox" | "taskPlanHistory" | "taskReminderConsumption" | "walletAccount" | "walletTransaction"
+      modelProps: "account" | "accountAvatar" | "profileImportOwnerPresence" | "profileImportAccountRevision" | "aiConversation" | "aiGoalSurfaceLease" | "aiConversationAttention" | "aiExecutionRecord" | "aiPermissionSetting" | "aiPermissionRule" | "aiPermissionAudit" | "aiProviderConfig" | "aiAgentInstance" | "aiAgentInstanceBinding" | "aiAgentConversationBinding" | "aiProviderOnboardingSession" | "aiProviderSecret" | "aiKnowledgeIndexEntry" | "aiAgentRegistryMigration" | "aiAssistedWorkflow" | "cloudAuthUser" | "cloudAuthSession" | "cloudAuthProviderAccount" | "cloudAuthVerification" | "cloudAuthDeviceCode" | "externalAgentPat" | "externalAgentConnection" | "goal" | "goalReminderConsumption" | "keyResult" | "goalRecord" | "goalReview" | "keyResultWeightSnapshot" | "goalContributionRetraction" | "habit" | "habitOccurrence" | "habitCheckIn" | "habitStreakProjection" | "label" | "goalLabel" | "taskLabel" | "notification" | "notificationInteraction" | "notificationDeliveryDecisionRecord" | "notificationPreference" | "notificationDispatchOutbox" | "notificationSyncEvent" | "notificationDesktopCutover" | "jwks" | "oauthClient" | "oauthResource" | "oauthClientResource" | "oauthRefreshToken" | "oauthAccessToken" | "oauthConsent" | "oauthClientAssertion" | "profileImportOperation" | "profileImportArchive" | "profileImportArchiveChunk" | "profileImportSyncReceipt" | "relation" | "outboxMessage" | "inboxReceipt" | "projectionCursor" | "accountClosureOperation" | "operationAuditLog" | "externalMutationReceipt" | "externalAgentAuditEvent" | "routineDefinition" | "routinePreference" | "routineProfile" | "routineProfileMembership" | "routineProtocolDefinition" | "routineProtocolSession" | "routineOccurrence" | "routineInteraction" | "routineTemporaryOverride" | "routineLocalOccurrence" | "routineLocalRuntimeState" | "knowledgeRepositoryInstallationIntent" | "knowledgeSpace" | "knowledgeDocumentIdentity" | "knowledgeRemoteBinding" | "remoteRepositoryObservation" | "remoteHistoryFence" | "knowledgeProjectionCheckpoint" | "githubWebhookDelivery" | "knowledgeNoteProjection" | "knowledgeAttachmentProjection" | "knowledgeAttachmentContentCache" | "knowledgeWriteRequest" | "knowledgeRepositoryLease" | "schedule" | "scheduledInvocation" | "invocationAttempt" | "schedulingReconcileOperation" | "scheduleLease" | "scheduleRebuildOutbox" | "scheduleDomainEventOutbox" | "scheduleEventConsumerReceipt" | "scheduleEventDeliveryLog" | "userPreferenceRecord" | "taskPlan" | "taskOccurrence" | "taskGoalOutbox" | "taskPlanHistory" | "taskReminderConsumption" | "walletAccount" | "walletTransaction"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -4818,6 +4839,80 @@ export namespace Prisma {
           count: {
             args: Prisma.KeyResultWeightSnapshotCountArgs<ExtArgs>
             result: $Utils.Optional<KeyResultWeightSnapshotCountAggregateOutputType> | number
+          }
+        }
+      }
+      GoalContributionRetraction: {
+        payload: Prisma.$GoalContributionRetractionPayload<ExtArgs>
+        fields: Prisma.GoalContributionRetractionFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.GoalContributionRetractionFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.GoalContributionRetractionFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          findFirst: {
+            args: Prisma.GoalContributionRetractionFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.GoalContributionRetractionFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          findMany: {
+            args: Prisma.GoalContributionRetractionFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>[]
+          }
+          create: {
+            args: Prisma.GoalContributionRetractionCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          createMany: {
+            args: Prisma.GoalContributionRetractionCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.GoalContributionRetractionCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>[]
+          }
+          delete: {
+            args: Prisma.GoalContributionRetractionDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          update: {
+            args: Prisma.GoalContributionRetractionUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          deleteMany: {
+            args: Prisma.GoalContributionRetractionDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.GoalContributionRetractionUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.GoalContributionRetractionUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>[]
+          }
+          upsert: {
+            args: Prisma.GoalContributionRetractionUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$GoalContributionRetractionPayload>
+          }
+          aggregate: {
+            args: Prisma.GoalContributionRetractionAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateGoalContributionRetraction>
+          }
+          groupBy: {
+            args: Prisma.GoalContributionRetractionGroupByArgs<ExtArgs>
+            result: $Utils.Optional<GoalContributionRetractionGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.GoalContributionRetractionCountArgs<ExtArgs>
+            result: $Utils.Optional<GoalContributionRetractionCountAggregateOutputType> | number
           }
         }
       }
@@ -10527,6 +10622,7 @@ export namespace Prisma {
     goalRecord?: GoalRecordOmit
     goalReview?: GoalReviewOmit
     keyResultWeightSnapshot?: KeyResultWeightSnapshotOmit
+    goalContributionRetraction?: GoalContributionRetractionOmit
     habit?: HabitOmit
     habitOccurrence?: HabitOccurrenceOmit
     habitCheckIn?: HabitCheckInOmit
@@ -10729,6 +10825,7 @@ export namespace Prisma {
     notificationSyncEvents: number
     taskReminderConsumptions: number
     goalReminderConsumptions: number
+    goalContributionRetractions: number
     notificationInteractions: number
     notificationDispatchOutboxes: number
     knowledgeRemoteBindings: number
@@ -10785,6 +10882,7 @@ export namespace Prisma {
     notificationSyncEvents?: boolean | AccountCountOutputTypeCountNotificationSyncEventsArgs
     taskReminderConsumptions?: boolean | AccountCountOutputTypeCountTaskReminderConsumptionsArgs
     goalReminderConsumptions?: boolean | AccountCountOutputTypeCountGoalReminderConsumptionsArgs
+    goalContributionRetractions?: boolean | AccountCountOutputTypeCountGoalContributionRetractionsArgs
     notificationInteractions?: boolean | AccountCountOutputTypeCountNotificationInteractionsArgs
     notificationDispatchOutboxes?: boolean | AccountCountOutputTypeCountNotificationDispatchOutboxesArgs
     knowledgeRemoteBindings?: boolean | AccountCountOutputTypeCountKnowledgeRemoteBindingsArgs
@@ -11131,6 +11229,13 @@ export namespace Prisma {
    */
   export type AccountCountOutputTypeCountGoalReminderConsumptionsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: GoalReminderConsumptionWhereInput
+  }
+
+  /**
+   * AccountCountOutputType without action
+   */
+  export type AccountCountOutputTypeCountGoalContributionRetractionsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: GoalContributionRetractionWhereInput
   }
 
   /**
@@ -12359,6 +12464,7 @@ export namespace Prisma {
     notificationDesktopCutover?: boolean | Account$notificationDesktopCutoverArgs<ExtArgs>
     taskReminderConsumptions?: boolean | Account$taskReminderConsumptionsArgs<ExtArgs>
     goalReminderConsumptions?: boolean | Account$goalReminderConsumptionsArgs<ExtArgs>
+    goalContributionRetractions?: boolean | Account$goalContributionRetractionsArgs<ExtArgs>
     notificationInteractions?: boolean | Account$notificationInteractionsArgs<ExtArgs>
     notificationDispatchOutboxes?: boolean | Account$notificationDispatchOutboxesArgs<ExtArgs>
     knowledgeRemoteBindings?: boolean | Account$knowledgeRemoteBindingsArgs<ExtArgs>
@@ -12454,6 +12560,7 @@ export namespace Prisma {
     notificationDesktopCutover?: boolean | Account$notificationDesktopCutoverArgs<ExtArgs>
     taskReminderConsumptions?: boolean | Account$taskReminderConsumptionsArgs<ExtArgs>
     goalReminderConsumptions?: boolean | Account$goalReminderConsumptionsArgs<ExtArgs>
+    goalContributionRetractions?: boolean | Account$goalContributionRetractionsArgs<ExtArgs>
     notificationInteractions?: boolean | Account$notificationInteractionsArgs<ExtArgs>
     notificationDispatchOutboxes?: boolean | Account$notificationDispatchOutboxesArgs<ExtArgs>
     knowledgeRemoteBindings?: boolean | Account$knowledgeRemoteBindingsArgs<ExtArgs>
@@ -12524,6 +12631,7 @@ export namespace Prisma {
       notificationDesktopCutover: Prisma.$NotificationDesktopCutoverPayload<ExtArgs> | null
       taskReminderConsumptions: Prisma.$TaskReminderConsumptionPayload<ExtArgs>[]
       goalReminderConsumptions: Prisma.$GoalReminderConsumptionPayload<ExtArgs>[]
+      goalContributionRetractions: Prisma.$GoalContributionRetractionPayload<ExtArgs>[]
       notificationInteractions: Prisma.$NotificationInteractionPayload<ExtArgs>[]
       notificationDispatchOutboxes: Prisma.$NotificationDispatchOutboxPayload<ExtArgs>[]
       knowledgeRemoteBindings: Prisma.$KnowledgeRemoteBindingPayload<ExtArgs>[]
@@ -12985,6 +13093,7 @@ export namespace Prisma {
     notificationDesktopCutover<T extends Account$notificationDesktopCutoverArgs<ExtArgs> = {}>(args?: Subset<T, Account$notificationDesktopCutoverArgs<ExtArgs>>): Prisma__NotificationDesktopCutoverClient<$Result.GetResult<Prisma.$NotificationDesktopCutoverPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
     taskReminderConsumptions<T extends Account$taskReminderConsumptionsArgs<ExtArgs> = {}>(args?: Subset<T, Account$taskReminderConsumptionsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TaskReminderConsumptionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     goalReminderConsumptions<T extends Account$goalReminderConsumptionsArgs<ExtArgs> = {}>(args?: Subset<T, Account$goalReminderConsumptionsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GoalReminderConsumptionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+    goalContributionRetractions<T extends Account$goalContributionRetractionsArgs<ExtArgs> = {}>(args?: Subset<T, Account$goalContributionRetractionsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     notificationInteractions<T extends Account$notificationInteractionsArgs<ExtArgs> = {}>(args?: Subset<T, Account$notificationInteractionsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$NotificationInteractionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     notificationDispatchOutboxes<T extends Account$notificationDispatchOutboxesArgs<ExtArgs> = {}>(args?: Subset<T, Account$notificationDispatchOutboxesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$NotificationDispatchOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     knowledgeRemoteBindings<T extends Account$knowledgeRemoteBindingsArgs<ExtArgs> = {}>(args?: Subset<T, Account$knowledgeRemoteBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$KnowledgeRemoteBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -14611,6 +14720,30 @@ export namespace Prisma {
     take?: number
     skip?: number
     distinct?: GoalReminderConsumptionScalarFieldEnum | GoalReminderConsumptionScalarFieldEnum[]
+  }
+
+  /**
+   * Account.goalContributionRetractions
+   */
+  export type Account$goalContributionRetractionsArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    where?: GoalContributionRetractionWhereInput
+    orderBy?: GoalContributionRetractionOrderByWithRelationInput | GoalContributionRetractionOrderByWithRelationInput[]
+    cursor?: GoalContributionRetractionWhereUniqueInput
+    take?: number
+    skip?: number
+    distinct?: GoalContributionRetractionScalarFieldEnum | GoalContributionRetractionScalarFieldEnum[]
   }
 
   /**
@@ -48529,21 +48662,26 @@ export namespace Prisma {
 
   export type GoalRecordAvgAggregateOutputType = {
     value: number | null
+    sourceVersion: number | null
   }
 
   export type GoalRecordSumAggregateOutputType = {
     value: number | null
+    sourceVersion: number | null
   }
 
   export type GoalRecordMinAggregateOutputType = {
     id: string | null
     identityId: string | null
+    goalId: string | null
     keyResultId: string | null
     value: number | null
     note: string | null
     authorship: string | null
     sourceType: string | null
     sourceId: string | null
+    sourceVersion: number | null
+    retractedAt: Date | null
     recordedAt: Date | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -48552,12 +48690,15 @@ export namespace Prisma {
   export type GoalRecordMaxAggregateOutputType = {
     id: string | null
     identityId: string | null
+    goalId: string | null
     keyResultId: string | null
     value: number | null
     note: string | null
     authorship: string | null
     sourceType: string | null
     sourceId: string | null
+    sourceVersion: number | null
+    retractedAt: Date | null
     recordedAt: Date | null
     createdAt: Date | null
     updatedAt: Date | null
@@ -48566,12 +48707,15 @@ export namespace Prisma {
   export type GoalRecordCountAggregateOutputType = {
     id: number
     identityId: number
+    goalId: number
     keyResultId: number
     value: number
     note: number
     authorship: number
     sourceType: number
     sourceId: number
+    sourceVersion: number
+    retractedAt: number
     recordedAt: number
     createdAt: number
     updatedAt: number
@@ -48581,21 +48725,26 @@ export namespace Prisma {
 
   export type GoalRecordAvgAggregateInputType = {
     value?: true
+    sourceVersion?: true
   }
 
   export type GoalRecordSumAggregateInputType = {
     value?: true
+    sourceVersion?: true
   }
 
   export type GoalRecordMinAggregateInputType = {
     id?: true
     identityId?: true
+    goalId?: true
     keyResultId?: true
     value?: true
     note?: true
     authorship?: true
     sourceType?: true
     sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
     recordedAt?: true
     createdAt?: true
     updatedAt?: true
@@ -48604,12 +48753,15 @@ export namespace Prisma {
   export type GoalRecordMaxAggregateInputType = {
     id?: true
     identityId?: true
+    goalId?: true
     keyResultId?: true
     value?: true
     note?: true
     authorship?: true
     sourceType?: true
     sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
     recordedAt?: true
     createdAt?: true
     updatedAt?: true
@@ -48618,12 +48770,15 @@ export namespace Prisma {
   export type GoalRecordCountAggregateInputType = {
     id?: true
     identityId?: true
+    goalId?: true
     keyResultId?: true
     value?: true
     note?: true
     authorship?: true
     sourceType?: true
     sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
     recordedAt?: true
     createdAt?: true
     updatedAt?: true
@@ -48719,12 +48874,15 @@ export namespace Prisma {
   export type GoalRecordGroupByOutputType = {
     id: string
     identityId: string
+    goalId: string | null
     keyResultId: string
     value: number
     note: string | null
     authorship: string
     sourceType: string | null
     sourceId: string | null
+    sourceVersion: number | null
+    retractedAt: Date | null
     recordedAt: Date
     createdAt: Date
     updatedAt: Date
@@ -48752,12 +48910,15 @@ export namespace Prisma {
   export type GoalRecordSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
     id?: boolean
     identityId?: boolean
+    goalId?: boolean
     keyResultId?: boolean
     value?: boolean
     note?: boolean
     authorship?: boolean
     sourceType?: boolean
     sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
     recordedAt?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -48767,12 +48928,15 @@ export namespace Prisma {
   export type GoalRecordSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
     id?: boolean
     identityId?: boolean
+    goalId?: boolean
     keyResultId?: boolean
     value?: boolean
     note?: boolean
     authorship?: boolean
     sourceType?: boolean
     sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
     recordedAt?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -48782,12 +48946,15 @@ export namespace Prisma {
   export type GoalRecordSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
     id?: boolean
     identityId?: boolean
+    goalId?: boolean
     keyResultId?: boolean
     value?: boolean
     note?: boolean
     authorship?: boolean
     sourceType?: boolean
     sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
     recordedAt?: boolean
     createdAt?: boolean
     updatedAt?: boolean
@@ -48797,18 +48964,21 @@ export namespace Prisma {
   export type GoalRecordSelectScalar = {
     id?: boolean
     identityId?: boolean
+    goalId?: boolean
     keyResultId?: boolean
     value?: boolean
     note?: boolean
     authorship?: boolean
     sourceType?: boolean
     sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
     recordedAt?: boolean
     createdAt?: boolean
     updatedAt?: boolean
   }
 
-  export type GoalRecordOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "keyResultId" | "value" | "note" | "authorship" | "sourceType" | "sourceId" | "recordedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["goalRecord"]>
+  export type GoalRecordOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "goalId" | "keyResultId" | "value" | "note" | "authorship" | "sourceType" | "sourceId" | "sourceVersion" | "retractedAt" | "recordedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["goalRecord"]>
   export type GoalRecordInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     keyResult?: boolean | KeyResultDefaultArgs<ExtArgs>
   }
@@ -48827,12 +48997,15 @@ export namespace Prisma {
     scalars: $Extensions.GetPayloadResult<{
       id: string
       identityId: string
+      goalId: string | null
       keyResultId: string
       value: number
       note: string | null
       authorship: string
       sourceType: string | null
       sourceId: string | null
+      sourceVersion: number | null
+      retractedAt: Date | null
       recordedAt: Date
       createdAt: Date
       updatedAt: Date
@@ -49262,12 +49435,15 @@ export namespace Prisma {
   interface GoalRecordFieldRefs {
     readonly id: FieldRef<"GoalRecord", 'String'>
     readonly identityId: FieldRef<"GoalRecord", 'String'>
+    readonly goalId: FieldRef<"GoalRecord", 'String'>
     readonly keyResultId: FieldRef<"GoalRecord", 'String'>
     readonly value: FieldRef<"GoalRecord", 'Float'>
     readonly note: FieldRef<"GoalRecord", 'String'>
     readonly authorship: FieldRef<"GoalRecord", 'String'>
     readonly sourceType: FieldRef<"GoalRecord", 'String'>
     readonly sourceId: FieldRef<"GoalRecord", 'String'>
+    readonly sourceVersion: FieldRef<"GoalRecord", 'Int'>
+    readonly retractedAt: FieldRef<"GoalRecord", 'DateTime'>
     readonly recordedAt: FieldRef<"GoalRecord", 'DateTime'>
     readonly createdAt: FieldRef<"GoalRecord", 'DateTime'>
     readonly updatedAt: FieldRef<"GoalRecord", 'DateTime'>
@@ -52019,6 +52195,1142 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: KeyResultWeightSnapshotInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model GoalContributionRetraction
+   */
+
+  export type AggregateGoalContributionRetraction = {
+    _count: GoalContributionRetractionCountAggregateOutputType | null
+    _avg: GoalContributionRetractionAvgAggregateOutputType | null
+    _sum: GoalContributionRetractionSumAggregateOutputType | null
+    _min: GoalContributionRetractionMinAggregateOutputType | null
+    _max: GoalContributionRetractionMaxAggregateOutputType | null
+  }
+
+  export type GoalContributionRetractionAvgAggregateOutputType = {
+    sourceVersion: number | null
+  }
+
+  export type GoalContributionRetractionSumAggregateOutputType = {
+    sourceVersion: number | null
+  }
+
+  export type GoalContributionRetractionMinAggregateOutputType = {
+    id: string | null
+    identityId: string | null
+    sourceType: string | null
+    sourceId: string | null
+    sourceVersion: number | null
+    retractedAt: Date | null
+    createdAt: Date | null
+    updatedAt: Date | null
+  }
+
+  export type GoalContributionRetractionMaxAggregateOutputType = {
+    id: string | null
+    identityId: string | null
+    sourceType: string | null
+    sourceId: string | null
+    sourceVersion: number | null
+    retractedAt: Date | null
+    createdAt: Date | null
+    updatedAt: Date | null
+  }
+
+  export type GoalContributionRetractionCountAggregateOutputType = {
+    id: number
+    identityId: number
+    sourceType: number
+    sourceId: number
+    sourceVersion: number
+    retractedAt: number
+    createdAt: number
+    updatedAt: number
+    _all: number
+  }
+
+
+  export type GoalContributionRetractionAvgAggregateInputType = {
+    sourceVersion?: true
+  }
+
+  export type GoalContributionRetractionSumAggregateInputType = {
+    sourceVersion?: true
+  }
+
+  export type GoalContributionRetractionMinAggregateInputType = {
+    id?: true
+    identityId?: true
+    sourceType?: true
+    sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type GoalContributionRetractionMaxAggregateInputType = {
+    id?: true
+    identityId?: true
+    sourceType?: true
+    sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type GoalContributionRetractionCountAggregateInputType = {
+    id?: true
+    identityId?: true
+    sourceType?: true
+    sourceId?: true
+    sourceVersion?: true
+    retractedAt?: true
+    createdAt?: true
+    updatedAt?: true
+    _all?: true
+  }
+
+  export type GoalContributionRetractionAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which GoalContributionRetraction to aggregate.
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     *
+     * Determine the order of GoalContributionRetractions to fetch.
+     */
+    orderBy?: GoalContributionRetractionOrderByWithRelationInput | GoalContributionRetractionOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     *
+     * Sets the start position
+     */
+    cursor?: GoalContributionRetractionWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Take `±n` GoalContributionRetractions from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Skip the first `n` GoalContributionRetractions.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     *
+     * Count returned GoalContributionRetractions
+    **/
+    _count?: true | GoalContributionRetractionCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     *
+     * Select which fields to average
+    **/
+    _avg?: GoalContributionRetractionAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     *
+     * Select which fields to sum
+    **/
+    _sum?: GoalContributionRetractionSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     *
+     * Select which fields to find the minimum value
+    **/
+    _min?: GoalContributionRetractionMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     *
+     * Select which fields to find the maximum value
+    **/
+    _max?: GoalContributionRetractionMaxAggregateInputType
+  }
+
+  export type GetGoalContributionRetractionAggregateType<T extends GoalContributionRetractionAggregateArgs> = {
+        [P in keyof T & keyof AggregateGoalContributionRetraction]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateGoalContributionRetraction[P]>
+      : GetScalarType<T[P], AggregateGoalContributionRetraction[P]>
+  }
+
+
+
+
+  export type GoalContributionRetractionGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: GoalContributionRetractionWhereInput
+    orderBy?: GoalContributionRetractionOrderByWithAggregationInput | GoalContributionRetractionOrderByWithAggregationInput[]
+    by: GoalContributionRetractionScalarFieldEnum[] | GoalContributionRetractionScalarFieldEnum
+    having?: GoalContributionRetractionScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: GoalContributionRetractionCountAggregateInputType | true
+    _avg?: GoalContributionRetractionAvgAggregateInputType
+    _sum?: GoalContributionRetractionSumAggregateInputType
+    _min?: GoalContributionRetractionMinAggregateInputType
+    _max?: GoalContributionRetractionMaxAggregateInputType
+  }
+
+  export type GoalContributionRetractionGroupByOutputType = {
+    id: string
+    identityId: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date
+    createdAt: Date
+    updatedAt: Date
+    _count: GoalContributionRetractionCountAggregateOutputType | null
+    _avg: GoalContributionRetractionAvgAggregateOutputType | null
+    _sum: GoalContributionRetractionSumAggregateOutputType | null
+    _min: GoalContributionRetractionMinAggregateOutputType | null
+    _max: GoalContributionRetractionMaxAggregateOutputType | null
+  }
+
+  type GetGoalContributionRetractionGroupByPayload<T extends GoalContributionRetractionGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<GoalContributionRetractionGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof GoalContributionRetractionGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], GoalContributionRetractionGroupByOutputType[P]>
+            : GetScalarType<T[P], GoalContributionRetractionGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type GoalContributionRetractionSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    identityId?: boolean
+    sourceType?: boolean
+    sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["goalContributionRetraction"]>
+
+  export type GoalContributionRetractionSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    identityId?: boolean
+    sourceType?: boolean
+    sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["goalContributionRetraction"]>
+
+  export type GoalContributionRetractionSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    identityId?: boolean
+    sourceType?: boolean
+    sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }, ExtArgs["result"]["goalContributionRetraction"]>
+
+  export type GoalContributionRetractionSelectScalar = {
+    id?: boolean
+    identityId?: boolean
+    sourceType?: boolean
+    sourceId?: boolean
+    sourceVersion?: boolean
+    retractedAt?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }
+
+  export type GoalContributionRetractionOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "sourceType" | "sourceId" | "sourceVersion" | "retractedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["goalContributionRetraction"]>
+  export type GoalContributionRetractionInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }
+  export type GoalContributionRetractionIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }
+  export type GoalContributionRetractionIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    account?: boolean | AccountDefaultArgs<ExtArgs>
+  }
+
+  export type $GoalContributionRetractionPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "GoalContributionRetraction"
+    objects: {
+      account: Prisma.$AccountPayload<ExtArgs>
+    }
+    scalars: $Extensions.GetPayloadResult<{
+      id: string
+      identityId: string
+      sourceType: string
+      sourceId: string
+      sourceVersion: number
+      retractedAt: Date
+      createdAt: Date
+      updatedAt: Date
+    }, ExtArgs["result"]["goalContributionRetraction"]>
+    composites: {}
+  }
+
+  type GoalContributionRetractionGetPayload<S extends boolean | null | undefined | GoalContributionRetractionDefaultArgs> = $Result.GetResult<Prisma.$GoalContributionRetractionPayload, S>
+
+  type GoalContributionRetractionCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<GoalContributionRetractionFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: GoalContributionRetractionCountAggregateInputType | true
+    }
+
+  export interface GoalContributionRetractionDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['GoalContributionRetraction'], meta: { name: 'GoalContributionRetraction' } }
+    /**
+     * Find zero or one GoalContributionRetraction that matches the filter.
+     * @param {GoalContributionRetractionFindUniqueArgs} args - Arguments to find a GoalContributionRetraction
+     * @example
+     * // Get one GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends GoalContributionRetractionFindUniqueArgs>(args: SelectSubset<T, GoalContributionRetractionFindUniqueArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one GoalContributionRetraction that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {GoalContributionRetractionFindUniqueOrThrowArgs} args - Arguments to find a GoalContributionRetraction
+     * @example
+     * // Get one GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends GoalContributionRetractionFindUniqueOrThrowArgs>(args: SelectSubset<T, GoalContributionRetractionFindUniqueOrThrowArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first GoalContributionRetraction that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionFindFirstArgs} args - Arguments to find a GoalContributionRetraction
+     * @example
+     * // Get one GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends GoalContributionRetractionFindFirstArgs>(args?: SelectSubset<T, GoalContributionRetractionFindFirstArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first GoalContributionRetraction that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionFindFirstOrThrowArgs} args - Arguments to find a GoalContributionRetraction
+     * @example
+     * // Get one GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends GoalContributionRetractionFindFirstOrThrowArgs>(args?: SelectSubset<T, GoalContributionRetractionFindFirstOrThrowArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more GoalContributionRetractions that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all GoalContributionRetractions
+     * const goalContributionRetractions = await prisma.goalContributionRetraction.findMany()
+     *
+     * // Get first 10 GoalContributionRetractions
+     * const goalContributionRetractions = await prisma.goalContributionRetraction.findMany({ take: 10 })
+     *
+     * // Only select the `id`
+     * const goalContributionRetractionWithIdOnly = await prisma.goalContributionRetraction.findMany({ select: { id: true } })
+     *
+     */
+    findMany<T extends GoalContributionRetractionFindManyArgs>(args?: SelectSubset<T, GoalContributionRetractionFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a GoalContributionRetraction.
+     * @param {GoalContributionRetractionCreateArgs} args - Arguments to create a GoalContributionRetraction.
+     * @example
+     * // Create one GoalContributionRetraction
+     * const GoalContributionRetraction = await prisma.goalContributionRetraction.create({
+     *   data: {
+     *     // ... data to create a GoalContributionRetraction
+     *   }
+     * })
+     *
+     */
+    create<T extends GoalContributionRetractionCreateArgs>(args: SelectSubset<T, GoalContributionRetractionCreateArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many GoalContributionRetractions.
+     * @param {GoalContributionRetractionCreateManyArgs} args - Arguments to create many GoalContributionRetractions.
+     * @example
+     * // Create many GoalContributionRetractions
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *
+     */
+    createMany<T extends GoalContributionRetractionCreateManyArgs>(args?: SelectSubset<T, GoalContributionRetractionCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many GoalContributionRetractions and returns the data saved in the database.
+     * @param {GoalContributionRetractionCreateManyAndReturnArgs} args - Arguments to create many GoalContributionRetractions.
+     * @example
+     * // Create many GoalContributionRetractions
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *
+     * // Create many GoalContributionRetractions and only return the `id`
+     * const goalContributionRetractionWithIdOnly = await prisma.goalContributionRetraction.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     *
+     */
+    createManyAndReturn<T extends GoalContributionRetractionCreateManyAndReturnArgs>(args?: SelectSubset<T, GoalContributionRetractionCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a GoalContributionRetraction.
+     * @param {GoalContributionRetractionDeleteArgs} args - Arguments to delete one GoalContributionRetraction.
+     * @example
+     * // Delete one GoalContributionRetraction
+     * const GoalContributionRetraction = await prisma.goalContributionRetraction.delete({
+     *   where: {
+     *     // ... filter to delete one GoalContributionRetraction
+     *   }
+     * })
+     *
+     */
+    delete<T extends GoalContributionRetractionDeleteArgs>(args: SelectSubset<T, GoalContributionRetractionDeleteArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one GoalContributionRetraction.
+     * @param {GoalContributionRetractionUpdateArgs} args - Arguments to update one GoalContributionRetraction.
+     * @example
+     * // Update one GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     *
+     */
+    update<T extends GoalContributionRetractionUpdateArgs>(args: SelectSubset<T, GoalContributionRetractionUpdateArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more GoalContributionRetractions.
+     * @param {GoalContributionRetractionDeleteManyArgs} args - Arguments to filter GoalContributionRetractions to delete.
+     * @example
+     * // Delete a few GoalContributionRetractions
+     * const { count } = await prisma.goalContributionRetraction.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     *
+     */
+    deleteMany<T extends GoalContributionRetractionDeleteManyArgs>(args?: SelectSubset<T, GoalContributionRetractionDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more GoalContributionRetractions.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many GoalContributionRetractions
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     *
+     */
+    updateMany<T extends GoalContributionRetractionUpdateManyArgs>(args: SelectSubset<T, GoalContributionRetractionUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more GoalContributionRetractions and returns the data updated in the database.
+     * @param {GoalContributionRetractionUpdateManyAndReturnArgs} args - Arguments to update many GoalContributionRetractions.
+     * @example
+     * // Update many GoalContributionRetractions
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *
+     * // Update zero or more GoalContributionRetractions and only return the `id`
+     * const goalContributionRetractionWithIdOnly = await prisma.goalContributionRetraction.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     *
+     */
+    updateManyAndReturn<T extends GoalContributionRetractionUpdateManyAndReturnArgs>(args: SelectSubset<T, GoalContributionRetractionUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one GoalContributionRetraction.
+     * @param {GoalContributionRetractionUpsertArgs} args - Arguments to update or create a GoalContributionRetraction.
+     * @example
+     * // Update or create a GoalContributionRetraction
+     * const goalContributionRetraction = await prisma.goalContributionRetraction.upsert({
+     *   create: {
+     *     // ... data to create a GoalContributionRetraction
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the GoalContributionRetraction we want to update
+     *   }
+     * })
+     */
+    upsert<T extends GoalContributionRetractionUpsertArgs>(args: SelectSubset<T, GoalContributionRetractionUpsertArgs<ExtArgs>>): Prisma__GoalContributionRetractionClient<$Result.GetResult<Prisma.$GoalContributionRetractionPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of GoalContributionRetractions.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionCountArgs} args - Arguments to filter GoalContributionRetractions to count.
+     * @example
+     * // Count the number of GoalContributionRetractions
+     * const count = await prisma.goalContributionRetraction.count({
+     *   where: {
+     *     // ... the filter for the GoalContributionRetractions we want to count
+     *   }
+     * })
+    **/
+    count<T extends GoalContributionRetractionCountArgs>(
+      args?: Subset<T, GoalContributionRetractionCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], GoalContributionRetractionCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a GoalContributionRetraction.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends GoalContributionRetractionAggregateArgs>(args: Subset<T, GoalContributionRetractionAggregateArgs>): Prisma.PrismaPromise<GetGoalContributionRetractionAggregateType<T>>
+
+    /**
+     * Group by GoalContributionRetraction.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {GoalContributionRetractionGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     *
+    **/
+    groupBy<
+      T extends GoalContributionRetractionGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: GoalContributionRetractionGroupByArgs['orderBy'] }
+        : { orderBy?: GoalContributionRetractionGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, GoalContributionRetractionGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetGoalContributionRetractionGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the GoalContributionRetraction model
+   */
+  readonly fields: GoalContributionRetractionFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for GoalContributionRetraction.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__GoalContributionRetractionClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    account<T extends AccountDefaultArgs<ExtArgs> = {}>(args?: Subset<T, AccountDefaultArgs<ExtArgs>>): Prisma__AccountClient<$Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the GoalContributionRetraction model
+   */
+  interface GoalContributionRetractionFieldRefs {
+    readonly id: FieldRef<"GoalContributionRetraction", 'String'>
+    readonly identityId: FieldRef<"GoalContributionRetraction", 'String'>
+    readonly sourceType: FieldRef<"GoalContributionRetraction", 'String'>
+    readonly sourceId: FieldRef<"GoalContributionRetraction", 'String'>
+    readonly sourceVersion: FieldRef<"GoalContributionRetraction", 'Int'>
+    readonly retractedAt: FieldRef<"GoalContributionRetraction", 'DateTime'>
+    readonly createdAt: FieldRef<"GoalContributionRetraction", 'DateTime'>
+    readonly updatedAt: FieldRef<"GoalContributionRetraction", 'DateTime'>
+  }
+
+
+  // Custom InputTypes
+  /**
+   * GoalContributionRetraction findUnique
+   */
+  export type GoalContributionRetractionFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter, which GoalContributionRetraction to fetch.
+     */
+    where: GoalContributionRetractionWhereUniqueInput
+  }
+
+  /**
+   * GoalContributionRetraction findUniqueOrThrow
+   */
+  export type GoalContributionRetractionFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter, which GoalContributionRetraction to fetch.
+     */
+    where: GoalContributionRetractionWhereUniqueInput
+  }
+
+  /**
+   * GoalContributionRetraction findFirst
+   */
+  export type GoalContributionRetractionFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter, which GoalContributionRetraction to fetch.
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     *
+     * Determine the order of GoalContributionRetractions to fetch.
+     */
+    orderBy?: GoalContributionRetractionOrderByWithRelationInput | GoalContributionRetractionOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     *
+     * Sets the position for searching for GoalContributionRetractions.
+     */
+    cursor?: GoalContributionRetractionWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Take `±n` GoalContributionRetractions from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Skip the first `n` GoalContributionRetractions.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     *
+     * Filter by unique combinations of GoalContributionRetractions.
+     */
+    distinct?: GoalContributionRetractionScalarFieldEnum | GoalContributionRetractionScalarFieldEnum[]
+  }
+
+  /**
+   * GoalContributionRetraction findFirstOrThrow
+   */
+  export type GoalContributionRetractionFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter, which GoalContributionRetraction to fetch.
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     *
+     * Determine the order of GoalContributionRetractions to fetch.
+     */
+    orderBy?: GoalContributionRetractionOrderByWithRelationInput | GoalContributionRetractionOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     *
+     * Sets the position for searching for GoalContributionRetractions.
+     */
+    cursor?: GoalContributionRetractionWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Take `±n` GoalContributionRetractions from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Skip the first `n` GoalContributionRetractions.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     *
+     * Filter by unique combinations of GoalContributionRetractions.
+     */
+    distinct?: GoalContributionRetractionScalarFieldEnum | GoalContributionRetractionScalarFieldEnum[]
+  }
+
+  /**
+   * GoalContributionRetraction findMany
+   */
+  export type GoalContributionRetractionFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter, which GoalContributionRetractions to fetch.
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     *
+     * Determine the order of GoalContributionRetractions to fetch.
+     */
+    orderBy?: GoalContributionRetractionOrderByWithRelationInput | GoalContributionRetractionOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     *
+     * Sets the position for listing GoalContributionRetractions.
+     */
+    cursor?: GoalContributionRetractionWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Take `±n` GoalContributionRetractions from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     *
+     * Skip the first `n` GoalContributionRetractions.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     *
+     * Filter by unique combinations of GoalContributionRetractions.
+     */
+    distinct?: GoalContributionRetractionScalarFieldEnum | GoalContributionRetractionScalarFieldEnum[]
+  }
+
+  /**
+   * GoalContributionRetraction create
+   */
+  export type GoalContributionRetractionCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * The data needed to create a GoalContributionRetraction.
+     */
+    data: XOR<GoalContributionRetractionCreateInput, GoalContributionRetractionUncheckedCreateInput>
+  }
+
+  /**
+   * GoalContributionRetraction createMany
+   */
+  export type GoalContributionRetractionCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many GoalContributionRetractions.
+     */
+    data: GoalContributionRetractionCreateManyInput | GoalContributionRetractionCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * GoalContributionRetraction createManyAndReturn
+   */
+  export type GoalContributionRetractionCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * The data used to create many GoalContributionRetractions.
+     */
+    data: GoalContributionRetractionCreateManyInput | GoalContributionRetractionCreateManyInput[]
+    skipDuplicates?: boolean
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionIncludeCreateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * GoalContributionRetraction update
+   */
+  export type GoalContributionRetractionUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * The data needed to update a GoalContributionRetraction.
+     */
+    data: XOR<GoalContributionRetractionUpdateInput, GoalContributionRetractionUncheckedUpdateInput>
+    /**
+     * Choose, which GoalContributionRetraction to update.
+     */
+    where: GoalContributionRetractionWhereUniqueInput
+  }
+
+  /**
+   * GoalContributionRetraction updateMany
+   */
+  export type GoalContributionRetractionUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update GoalContributionRetractions.
+     */
+    data: XOR<GoalContributionRetractionUpdateManyMutationInput, GoalContributionRetractionUncheckedUpdateManyInput>
+    /**
+     * Filter which GoalContributionRetractions to update
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * Limit how many GoalContributionRetractions to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * GoalContributionRetraction updateManyAndReturn
+   */
+  export type GoalContributionRetractionUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * The data used to update GoalContributionRetractions.
+     */
+    data: XOR<GoalContributionRetractionUpdateManyMutationInput, GoalContributionRetractionUncheckedUpdateManyInput>
+    /**
+     * Filter which GoalContributionRetractions to update
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * Limit how many GoalContributionRetractions to update.
+     */
+    limit?: number
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionIncludeUpdateManyAndReturn<ExtArgs> | null
+  }
+
+  /**
+   * GoalContributionRetraction upsert
+   */
+  export type GoalContributionRetractionUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * The filter to search for the GoalContributionRetraction to update in case it exists.
+     */
+    where: GoalContributionRetractionWhereUniqueInput
+    /**
+     * In case the GoalContributionRetraction found by the `where` argument doesn't exist, create a new GoalContributionRetraction with this data.
+     */
+    create: XOR<GoalContributionRetractionCreateInput, GoalContributionRetractionUncheckedCreateInput>
+    /**
+     * In case the GoalContributionRetraction was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<GoalContributionRetractionUpdateInput, GoalContributionRetractionUncheckedUpdateInput>
+  }
+
+  /**
+   * GoalContributionRetraction delete
+   */
+  export type GoalContributionRetractionDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
+    /**
+     * Filter which GoalContributionRetraction to delete.
+     */
+    where: GoalContributionRetractionWhereUniqueInput
+  }
+
+  /**
+   * GoalContributionRetraction deleteMany
+   */
+  export type GoalContributionRetractionDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which GoalContributionRetractions to delete
+     */
+    where?: GoalContributionRetractionWhereInput
+    /**
+     * Limit how many GoalContributionRetractions to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * GoalContributionRetraction without action
+   */
+  export type GoalContributionRetractionDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the GoalContributionRetraction
+     */
+    select?: GoalContributionRetractionSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the GoalContributionRetraction
+     */
+    omit?: GoalContributionRetractionOmit<ExtArgs> | null
+    /**
+     * Choose, which related nodes to fetch as well
+     */
+    include?: GoalContributionRetractionInclude<ExtArgs> | null
   }
 
 
@@ -140153,12 +141465,15 @@ export namespace Prisma {
   export const GoalRecordScalarFieldEnum: {
     id: 'id',
     identityId: 'identityId',
+    goalId: 'goalId',
     keyResultId: 'keyResultId',
     value: 'value',
     note: 'note',
     authorship: 'authorship',
     sourceType: 'sourceType',
     sourceId: 'sourceId',
+    sourceVersion: 'sourceVersion',
+    retractedAt: 'retractedAt',
     recordedAt: 'recordedAt',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
@@ -140199,6 +141514,20 @@ export namespace Prisma {
   };
 
   export type KeyResultWeightSnapshotScalarFieldEnum = (typeof KeyResultWeightSnapshotScalarFieldEnum)[keyof typeof KeyResultWeightSnapshotScalarFieldEnum]
+
+
+  export const GoalContributionRetractionScalarFieldEnum: {
+    id: 'id',
+    identityId: 'identityId',
+    sourceType: 'sourceType',
+    sourceId: 'sourceId',
+    sourceVersion: 'sourceVersion',
+    retractedAt: 'retractedAt',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  };
+
+  export type GoalContributionRetractionScalarFieldEnum = (typeof GoalContributionRetractionScalarFieldEnum)[keyof typeof GoalContributionRetractionScalarFieldEnum]
 
 
   export const HabitScalarFieldEnum: {
@@ -141734,6 +143063,7 @@ export namespace Prisma {
     notificationDesktopCutover?: XOR<NotificationDesktopCutoverNullableScalarRelationFilter, NotificationDesktopCutoverWhereInput> | null
     taskReminderConsumptions?: TaskReminderConsumptionListRelationFilter
     goalReminderConsumptions?: GoalReminderConsumptionListRelationFilter
+    goalContributionRetractions?: GoalContributionRetractionListRelationFilter
     notificationInteractions?: NotificationInteractionListRelationFilter
     notificationDispatchOutboxes?: NotificationDispatchOutboxListRelationFilter
     knowledgeRemoteBindings?: KnowledgeRemoteBindingListRelationFilter
@@ -141802,6 +143132,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverOrderByWithRelationInput
     taskReminderConsumptions?: TaskReminderConsumptionOrderByRelationAggregateInput
     goalReminderConsumptions?: GoalReminderConsumptionOrderByRelationAggregateInput
+    goalContributionRetractions?: GoalContributionRetractionOrderByRelationAggregateInput
     notificationInteractions?: NotificationInteractionOrderByRelationAggregateInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxOrderByRelationAggregateInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingOrderByRelationAggregateInput
@@ -141873,6 +143204,7 @@ export namespace Prisma {
     notificationDesktopCutover?: XOR<NotificationDesktopCutoverNullableScalarRelationFilter, NotificationDesktopCutoverWhereInput> | null
     taskReminderConsumptions?: TaskReminderConsumptionListRelationFilter
     goalReminderConsumptions?: GoalReminderConsumptionListRelationFilter
+    goalContributionRetractions?: GoalContributionRetractionListRelationFilter
     notificationInteractions?: NotificationInteractionListRelationFilter
     notificationDispatchOutboxes?: NotificationDispatchOutboxListRelationFilter
     knowledgeRemoteBindings?: KnowledgeRemoteBindingListRelationFilter
@@ -144297,12 +145629,15 @@ export namespace Prisma {
     NOT?: GoalRecordWhereInput | GoalRecordWhereInput[]
     id?: StringFilter<"GoalRecord"> | string
     identityId?: StringFilter<"GoalRecord"> | string
+    goalId?: StringNullableFilter<"GoalRecord"> | string | null
     keyResultId?: StringFilter<"GoalRecord"> | string
     value?: FloatFilter<"GoalRecord"> | number
     note?: StringNullableFilter<"GoalRecord"> | string | null
     authorship?: StringFilter<"GoalRecord"> | string
     sourceType?: StringNullableFilter<"GoalRecord"> | string | null
     sourceId?: StringNullableFilter<"GoalRecord"> | string | null
+    sourceVersion?: IntNullableFilter<"GoalRecord"> | number | null
+    retractedAt?: DateTimeNullableFilter<"GoalRecord"> | Date | string | null
     recordedAt?: DateTimeFilter<"GoalRecord"> | Date | string
     createdAt?: DateTimeFilter<"GoalRecord"> | Date | string
     updatedAt?: DateTimeFilter<"GoalRecord"> | Date | string
@@ -144312,12 +145647,15 @@ export namespace Prisma {
   export type GoalRecordOrderByWithRelationInput = {
     id?: SortOrder
     identityId?: SortOrder
+    goalId?: SortOrderInput | SortOrder
     keyResultId?: SortOrder
     value?: SortOrder
     note?: SortOrderInput | SortOrder
     authorship?: SortOrder
     sourceType?: SortOrderInput | SortOrder
     sourceId?: SortOrderInput | SortOrder
+    sourceVersion?: SortOrderInput | SortOrder
+    retractedAt?: SortOrderInput | SortOrder
     recordedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -144331,12 +145669,15 @@ export namespace Prisma {
     OR?: GoalRecordWhereInput[]
     NOT?: GoalRecordWhereInput | GoalRecordWhereInput[]
     identityId?: StringFilter<"GoalRecord"> | string
+    goalId?: StringNullableFilter<"GoalRecord"> | string | null
     keyResultId?: StringFilter<"GoalRecord"> | string
     value?: FloatFilter<"GoalRecord"> | number
     note?: StringNullableFilter<"GoalRecord"> | string | null
     authorship?: StringFilter<"GoalRecord"> | string
     sourceType?: StringNullableFilter<"GoalRecord"> | string | null
     sourceId?: StringNullableFilter<"GoalRecord"> | string | null
+    sourceVersion?: IntNullableFilter<"GoalRecord"> | number | null
+    retractedAt?: DateTimeNullableFilter<"GoalRecord"> | Date | string | null
     recordedAt?: DateTimeFilter<"GoalRecord"> | Date | string
     createdAt?: DateTimeFilter<"GoalRecord"> | Date | string
     updatedAt?: DateTimeFilter<"GoalRecord"> | Date | string
@@ -144346,12 +145687,15 @@ export namespace Prisma {
   export type GoalRecordOrderByWithAggregationInput = {
     id?: SortOrder
     identityId?: SortOrder
+    goalId?: SortOrderInput | SortOrder
     keyResultId?: SortOrder
     value?: SortOrder
     note?: SortOrderInput | SortOrder
     authorship?: SortOrder
     sourceType?: SortOrderInput | SortOrder
     sourceId?: SortOrderInput | SortOrder
+    sourceVersion?: SortOrderInput | SortOrder
+    retractedAt?: SortOrderInput | SortOrder
     recordedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -144368,12 +145712,15 @@ export namespace Prisma {
     NOT?: GoalRecordScalarWhereWithAggregatesInput | GoalRecordScalarWhereWithAggregatesInput[]
     id?: StringWithAggregatesFilter<"GoalRecord"> | string
     identityId?: StringWithAggregatesFilter<"GoalRecord"> | string
+    goalId?: StringNullableWithAggregatesFilter<"GoalRecord"> | string | null
     keyResultId?: StringWithAggregatesFilter<"GoalRecord"> | string
     value?: FloatWithAggregatesFilter<"GoalRecord"> | number
     note?: StringNullableWithAggregatesFilter<"GoalRecord"> | string | null
     authorship?: StringWithAggregatesFilter<"GoalRecord"> | string
     sourceType?: StringNullableWithAggregatesFilter<"GoalRecord"> | string | null
     sourceId?: StringNullableWithAggregatesFilter<"GoalRecord"> | string | null
+    sourceVersion?: IntNullableWithAggregatesFilter<"GoalRecord"> | number | null
+    retractedAt?: DateTimeNullableWithAggregatesFilter<"GoalRecord"> | Date | string | null
     recordedAt?: DateTimeWithAggregatesFilter<"GoalRecord"> | Date | string
     createdAt?: DateTimeWithAggregatesFilter<"GoalRecord"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"GoalRecord"> | Date | string
@@ -144552,6 +145899,79 @@ export namespace Prisma {
     reason?: StringNullableWithAggregatesFilter<"KeyResultWeightSnapshot"> | string | null
     operatorId?: StringWithAggregatesFilter<"KeyResultWeightSnapshot"> | string
     createdAt?: DateTimeWithAggregatesFilter<"KeyResultWeightSnapshot"> | Date | string
+  }
+
+  export type GoalContributionRetractionWhereInput = {
+    AND?: GoalContributionRetractionWhereInput | GoalContributionRetractionWhereInput[]
+    OR?: GoalContributionRetractionWhereInput[]
+    NOT?: GoalContributionRetractionWhereInput | GoalContributionRetractionWhereInput[]
+    id?: StringFilter<"GoalContributionRetraction"> | string
+    identityId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceType?: StringFilter<"GoalContributionRetraction"> | string
+    sourceId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceVersion?: IntFilter<"GoalContributionRetraction"> | number
+    retractedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    createdAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    updatedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
+  }
+
+  export type GoalContributionRetractionOrderByWithRelationInput = {
+    id?: SortOrder
+    identityId?: SortOrder
+    sourceType?: SortOrder
+    sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    account?: AccountOrderByWithRelationInput
+  }
+
+  export type GoalContributionRetractionWhereUniqueInput = Prisma.AtLeast<{
+    id?: string
+    identityId_sourceType_sourceId?: GoalContributionRetractionIdentityIdSourceTypeSourceIdCompoundUniqueInput
+    AND?: GoalContributionRetractionWhereInput | GoalContributionRetractionWhereInput[]
+    OR?: GoalContributionRetractionWhereInput[]
+    NOT?: GoalContributionRetractionWhereInput | GoalContributionRetractionWhereInput[]
+    identityId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceType?: StringFilter<"GoalContributionRetraction"> | string
+    sourceId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceVersion?: IntFilter<"GoalContributionRetraction"> | number
+    retractedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    createdAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    updatedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
+  }, "id" | "identityId_sourceType_sourceId">
+
+  export type GoalContributionRetractionOrderByWithAggregationInput = {
+    id?: SortOrder
+    identityId?: SortOrder
+    sourceType?: SortOrder
+    sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    _count?: GoalContributionRetractionCountOrderByAggregateInput
+    _avg?: GoalContributionRetractionAvgOrderByAggregateInput
+    _max?: GoalContributionRetractionMaxOrderByAggregateInput
+    _min?: GoalContributionRetractionMinOrderByAggregateInput
+    _sum?: GoalContributionRetractionSumOrderByAggregateInput
+  }
+
+  export type GoalContributionRetractionScalarWhereWithAggregatesInput = {
+    AND?: GoalContributionRetractionScalarWhereWithAggregatesInput | GoalContributionRetractionScalarWhereWithAggregatesInput[]
+    OR?: GoalContributionRetractionScalarWhereWithAggregatesInput[]
+    NOT?: GoalContributionRetractionScalarWhereWithAggregatesInput | GoalContributionRetractionScalarWhereWithAggregatesInput[]
+    id?: StringWithAggregatesFilter<"GoalContributionRetraction"> | string
+    identityId?: StringWithAggregatesFilter<"GoalContributionRetraction"> | string
+    sourceType?: StringWithAggregatesFilter<"GoalContributionRetraction"> | string
+    sourceId?: StringWithAggregatesFilter<"GoalContributionRetraction"> | string
+    sourceVersion?: IntWithAggregatesFilter<"GoalContributionRetraction"> | number
+    retractedAt?: DateTimeWithAggregatesFilter<"GoalContributionRetraction"> | Date | string
+    createdAt?: DateTimeWithAggregatesFilter<"GoalContributionRetraction"> | Date | string
+    updatedAt?: DateTimeWithAggregatesFilter<"GoalContributionRetraction"> | Date | string
   }
 
   export type HabitWhereInput = {
@@ -151348,6 +152768,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -151415,6 +152836,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -151482,6 +152904,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -151549,6 +152972,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -154208,11 +155632,14 @@ export namespace Prisma {
 
   export type GoalRecordCreateInput = {
     id: string
+    goalId?: string | null
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -154222,12 +155649,15 @@ export namespace Prisma {
   export type GoalRecordUncheckedCreateInput = {
     id: string
     identityId: string
+    goalId?: string | null
     keyResultId: string
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -154235,11 +155665,14 @@ export namespace Prisma {
 
   export type GoalRecordUpdateInput = {
     id?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -154249,12 +155682,15 @@ export namespace Prisma {
   export type GoalRecordUncheckedUpdateInput = {
     id?: StringFieldUpdateOperationsInput | string
     identityId?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     keyResultId?: StringFieldUpdateOperationsInput | string
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -154263,12 +155699,15 @@ export namespace Prisma {
   export type GoalRecordCreateManyInput = {
     id: string
     identityId: string
+    goalId?: string | null
     keyResultId: string
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -154276,11 +155715,14 @@ export namespace Prisma {
 
   export type GoalRecordUpdateManyMutationInput = {
     id?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -154289,12 +155731,15 @@ export namespace Prisma {
   export type GoalRecordUncheckedUpdateManyInput = {
     id?: StringFieldUpdateOperationsInput | string
     identityId?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     keyResultId?: StringFieldUpdateOperationsInput | string
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -154485,6 +155930,82 @@ export namespace Prisma {
     reason?: NullableStringFieldUpdateOperationsInput | string | null
     operatorId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type GoalContributionRetractionCreateInput = {
+    id: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    account: AccountCreateNestedOneWithoutGoalContributionRetractionsInput
+  }
+
+  export type GoalContributionRetractionUncheckedCreateInput = {
+    id: string
+    identityId: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type GoalContributionRetractionUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    account?: AccountUpdateOneRequiredWithoutGoalContributionRetractionsNestedInput
+  }
+
+  export type GoalContributionRetractionUncheckedUpdateInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    identityId?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type GoalContributionRetractionCreateManyInput = {
+    id: string
+    identityId: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type GoalContributionRetractionUpdateManyMutationInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type GoalContributionRetractionUncheckedUpdateManyInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    identityId?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type HabitCreateInput = {
@@ -162410,6 +163931,12 @@ export namespace Prisma {
     none?: GoalReminderConsumptionWhereInput
   }
 
+  export type GoalContributionRetractionListRelationFilter = {
+    every?: GoalContributionRetractionWhereInput
+    some?: GoalContributionRetractionWhereInput
+    none?: GoalContributionRetractionWhereInput
+  }
+
   export type NotificationInteractionListRelationFilter = {
     every?: NotificationInteractionWhereInput
     some?: NotificationInteractionWhereInput
@@ -162641,6 +164168,10 @@ export namespace Prisma {
   }
 
   export type GoalReminderConsumptionOrderByRelationAggregateInput = {
+    _count?: SortOrder
+  }
+
+  export type GoalContributionRetractionOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
 
@@ -164544,12 +166075,15 @@ export namespace Prisma {
   export type GoalRecordCountOrderByAggregateInput = {
     id?: SortOrder
     identityId?: SortOrder
+    goalId?: SortOrder
     keyResultId?: SortOrder
     value?: SortOrder
     note?: SortOrder
     authorship?: SortOrder
     sourceType?: SortOrder
     sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
     recordedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -164557,17 +166091,21 @@ export namespace Prisma {
 
   export type GoalRecordAvgOrderByAggregateInput = {
     value?: SortOrder
+    sourceVersion?: SortOrder
   }
 
   export type GoalRecordMaxOrderByAggregateInput = {
     id?: SortOrder
     identityId?: SortOrder
+    goalId?: SortOrder
     keyResultId?: SortOrder
     value?: SortOrder
     note?: SortOrder
     authorship?: SortOrder
     sourceType?: SortOrder
     sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
     recordedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -164576,12 +166114,15 @@ export namespace Prisma {
   export type GoalRecordMinOrderByAggregateInput = {
     id?: SortOrder
     identityId?: SortOrder
+    goalId?: SortOrder
     keyResultId?: SortOrder
     value?: SortOrder
     note?: SortOrder
     authorship?: SortOrder
     sourceType?: SortOrder
     sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
     recordedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
@@ -164589,6 +166130,7 @@ export namespace Prisma {
 
   export type GoalRecordSumOrderByAggregateInput = {
     value?: SortOrder
+    sourceVersion?: SortOrder
   }
 
   export type GoalReviewCountOrderByAggregateInput = {
@@ -164685,6 +166227,53 @@ export namespace Prisma {
     oldWeight?: SortOrder
     newWeight?: SortOrder
     weightDelta?: SortOrder
+  }
+
+  export type GoalContributionRetractionIdentityIdSourceTypeSourceIdCompoundUniqueInput = {
+    identityId: string
+    sourceType: string
+    sourceId: string
+  }
+
+  export type GoalContributionRetractionCountOrderByAggregateInput = {
+    id?: SortOrder
+    identityId?: SortOrder
+    sourceType?: SortOrder
+    sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type GoalContributionRetractionAvgOrderByAggregateInput = {
+    sourceVersion?: SortOrder
+  }
+
+  export type GoalContributionRetractionMaxOrderByAggregateInput = {
+    id?: SortOrder
+    identityId?: SortOrder
+    sourceType?: SortOrder
+    sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type GoalContributionRetractionMinOrderByAggregateInput = {
+    id?: SortOrder
+    identityId?: SortOrder
+    sourceType?: SortOrder
+    sourceId?: SortOrder
+    sourceVersion?: SortOrder
+    retractedAt?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type GoalContributionRetractionSumOrderByAggregateInput = {
+    sourceVersion?: SortOrder
   }
 
   export type HabitOccurrenceListRelationFilter = {
@@ -169092,6 +170681,13 @@ export namespace Prisma {
     connect?: GoalReminderConsumptionWhereUniqueInput | GoalReminderConsumptionWhereUniqueInput[]
   }
 
+  export type GoalContributionRetractionCreateNestedManyWithoutAccountInput = {
+    create?: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput> | GoalContributionRetractionCreateWithoutAccountInput[] | GoalContributionRetractionUncheckedCreateWithoutAccountInput[]
+    connectOrCreate?: GoalContributionRetractionCreateOrConnectWithoutAccountInput | GoalContributionRetractionCreateOrConnectWithoutAccountInput[]
+    createMany?: GoalContributionRetractionCreateManyAccountInputEnvelope
+    connect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+  }
+
   export type NotificationInteractionCreateNestedManyWithoutIdentityInput = {
     create?: XOR<NotificationInteractionCreateWithoutIdentityInput, NotificationInteractionUncheckedCreateWithoutIdentityInput> | NotificationInteractionCreateWithoutIdentityInput[] | NotificationInteractionUncheckedCreateWithoutIdentityInput[]
     connectOrCreate?: NotificationInteractionCreateOrConnectWithoutIdentityInput | NotificationInteractionCreateOrConnectWithoutIdentityInput[]
@@ -169485,6 +171081,13 @@ export namespace Prisma {
     connectOrCreate?: GoalReminderConsumptionCreateOrConnectWithoutAccountInput | GoalReminderConsumptionCreateOrConnectWithoutAccountInput[]
     createMany?: GoalReminderConsumptionCreateManyAccountInputEnvelope
     connect?: GoalReminderConsumptionWhereUniqueInput | GoalReminderConsumptionWhereUniqueInput[]
+  }
+
+  export type GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput = {
+    create?: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput> | GoalContributionRetractionCreateWithoutAccountInput[] | GoalContributionRetractionUncheckedCreateWithoutAccountInput[]
+    connectOrCreate?: GoalContributionRetractionCreateOrConnectWithoutAccountInput | GoalContributionRetractionCreateOrConnectWithoutAccountInput[]
+    createMany?: GoalContributionRetractionCreateManyAccountInputEnvelope
+    connect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
   }
 
   export type NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput = {
@@ -170241,6 +171844,20 @@ export namespace Prisma {
     update?: GoalReminderConsumptionUpdateWithWhereUniqueWithoutAccountInput | GoalReminderConsumptionUpdateWithWhereUniqueWithoutAccountInput[]
     updateMany?: GoalReminderConsumptionUpdateManyWithWhereWithoutAccountInput | GoalReminderConsumptionUpdateManyWithWhereWithoutAccountInput[]
     deleteMany?: GoalReminderConsumptionScalarWhereInput | GoalReminderConsumptionScalarWhereInput[]
+  }
+
+  export type GoalContributionRetractionUpdateManyWithoutAccountNestedInput = {
+    create?: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput> | GoalContributionRetractionCreateWithoutAccountInput[] | GoalContributionRetractionUncheckedCreateWithoutAccountInput[]
+    connectOrCreate?: GoalContributionRetractionCreateOrConnectWithoutAccountInput | GoalContributionRetractionCreateOrConnectWithoutAccountInput[]
+    upsert?: GoalContributionRetractionUpsertWithWhereUniqueWithoutAccountInput | GoalContributionRetractionUpsertWithWhereUniqueWithoutAccountInput[]
+    createMany?: GoalContributionRetractionCreateManyAccountInputEnvelope
+    set?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    disconnect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    delete?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    connect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    update?: GoalContributionRetractionUpdateWithWhereUniqueWithoutAccountInput | GoalContributionRetractionUpdateWithWhereUniqueWithoutAccountInput[]
+    updateMany?: GoalContributionRetractionUpdateManyWithWhereWithoutAccountInput | GoalContributionRetractionUpdateManyWithWhereWithoutAccountInput[]
+    deleteMany?: GoalContributionRetractionScalarWhereInput | GoalContributionRetractionScalarWhereInput[]
   }
 
   export type NotificationInteractionUpdateManyWithoutIdentityNestedInput = {
@@ -171023,6 +172640,20 @@ export namespace Prisma {
     update?: GoalReminderConsumptionUpdateWithWhereUniqueWithoutAccountInput | GoalReminderConsumptionUpdateWithWhereUniqueWithoutAccountInput[]
     updateMany?: GoalReminderConsumptionUpdateManyWithWhereWithoutAccountInput | GoalReminderConsumptionUpdateManyWithWhereWithoutAccountInput[]
     deleteMany?: GoalReminderConsumptionScalarWhereInput | GoalReminderConsumptionScalarWhereInput[]
+  }
+
+  export type GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput = {
+    create?: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput> | GoalContributionRetractionCreateWithoutAccountInput[] | GoalContributionRetractionUncheckedCreateWithoutAccountInput[]
+    connectOrCreate?: GoalContributionRetractionCreateOrConnectWithoutAccountInput | GoalContributionRetractionCreateOrConnectWithoutAccountInput[]
+    upsert?: GoalContributionRetractionUpsertWithWhereUniqueWithoutAccountInput | GoalContributionRetractionUpsertWithWhereUniqueWithoutAccountInput[]
+    createMany?: GoalContributionRetractionCreateManyAccountInputEnvelope
+    set?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    disconnect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    delete?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    connect?: GoalContributionRetractionWhereUniqueInput | GoalContributionRetractionWhereUniqueInput[]
+    update?: GoalContributionRetractionUpdateWithWhereUniqueWithoutAccountInput | GoalContributionRetractionUpdateWithWhereUniqueWithoutAccountInput[]
+    updateMany?: GoalContributionRetractionUpdateManyWithWhereWithoutAccountInput | GoalContributionRetractionUpdateManyWithWhereWithoutAccountInput[]
+    deleteMany?: GoalContributionRetractionScalarWhereInput | GoalContributionRetractionScalarWhereInput[]
   }
 
   export type NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput = {
@@ -172588,6 +174219,20 @@ export namespace Prisma {
     upsert?: KeyResultUpsertWithoutKeyResultWeightSnapshotsInput
     connect?: KeyResultWhereUniqueInput
     update?: XOR<XOR<KeyResultUpdateToOneWithWhereWithoutKeyResultWeightSnapshotsInput, KeyResultUpdateWithoutKeyResultWeightSnapshotsInput>, KeyResultUncheckedUpdateWithoutKeyResultWeightSnapshotsInput>
+  }
+
+  export type AccountCreateNestedOneWithoutGoalContributionRetractionsInput = {
+    create?: XOR<AccountCreateWithoutGoalContributionRetractionsInput, AccountUncheckedCreateWithoutGoalContributionRetractionsInput>
+    connectOrCreate?: AccountCreateOrConnectWithoutGoalContributionRetractionsInput
+    connect?: AccountWhereUniqueInput
+  }
+
+  export type AccountUpdateOneRequiredWithoutGoalContributionRetractionsNestedInput = {
+    create?: XOR<AccountCreateWithoutGoalContributionRetractionsInput, AccountUncheckedCreateWithoutGoalContributionRetractionsInput>
+    connectOrCreate?: AccountCreateOrConnectWithoutGoalContributionRetractionsInput
+    upsert?: AccountUpsertWithoutGoalContributionRetractionsInput
+    connect?: AccountWhereUniqueInput
+    update?: XOR<XOR<AccountUpdateToOneWithWhereWithoutGoalContributionRetractionsInput, AccountUpdateWithoutGoalContributionRetractionsInput>, AccountUncheckedUpdateWithoutGoalContributionRetractionsInput>
   }
 
   export type AccountCreateNestedOneWithoutHabitsInput = {
@@ -177741,6 +179386,36 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
+  export type GoalContributionRetractionCreateWithoutAccountInput = {
+    id: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type GoalContributionRetractionUncheckedCreateWithoutAccountInput = {
+    id: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type GoalContributionRetractionCreateOrConnectWithoutAccountInput = {
+    where: GoalContributionRetractionWhereUniqueInput
+    create: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput>
+  }
+
+  export type GoalContributionRetractionCreateManyAccountInputEnvelope = {
+    data: GoalContributionRetractionCreateManyAccountInput | GoalContributionRetractionCreateManyAccountInput[]
+    skipDuplicates?: boolean
+  }
+
   export type NotificationInteractionCreateWithoutIdentityInput = {
     id: string
     idempotencyKey: string
@@ -179746,6 +181421,36 @@ export namespace Prisma {
     triggerValue?: FloatFilter<"GoalReminderConsumption"> | number
   }
 
+  export type GoalContributionRetractionUpsertWithWhereUniqueWithoutAccountInput = {
+    where: GoalContributionRetractionWhereUniqueInput
+    update: XOR<GoalContributionRetractionUpdateWithoutAccountInput, GoalContributionRetractionUncheckedUpdateWithoutAccountInput>
+    create: XOR<GoalContributionRetractionCreateWithoutAccountInput, GoalContributionRetractionUncheckedCreateWithoutAccountInput>
+  }
+
+  export type GoalContributionRetractionUpdateWithWhereUniqueWithoutAccountInput = {
+    where: GoalContributionRetractionWhereUniqueInput
+    data: XOR<GoalContributionRetractionUpdateWithoutAccountInput, GoalContributionRetractionUncheckedUpdateWithoutAccountInput>
+  }
+
+  export type GoalContributionRetractionUpdateManyWithWhereWithoutAccountInput = {
+    where: GoalContributionRetractionScalarWhereInput
+    data: XOR<GoalContributionRetractionUpdateManyMutationInput, GoalContributionRetractionUncheckedUpdateManyWithoutAccountInput>
+  }
+
+  export type GoalContributionRetractionScalarWhereInput = {
+    AND?: GoalContributionRetractionScalarWhereInput | GoalContributionRetractionScalarWhereInput[]
+    OR?: GoalContributionRetractionScalarWhereInput[]
+    NOT?: GoalContributionRetractionScalarWhereInput | GoalContributionRetractionScalarWhereInput[]
+    id?: StringFilter<"GoalContributionRetraction"> | string
+    identityId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceType?: StringFilter<"GoalContributionRetraction"> | string
+    sourceId?: StringFilter<"GoalContributionRetraction"> | string
+    sourceVersion?: IntFilter<"GoalContributionRetraction"> | number
+    retractedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    createdAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+    updatedAt?: DateTimeFilter<"GoalContributionRetraction"> | Date | string
+  }
+
   export type NotificationInteractionUpsertWithWhereUniqueWithoutIdentityInput = {
     where: NotificationInteractionWhereUniqueInput
     update: XOR<NotificationInteractionUpdateWithoutIdentityInput, NotificationInteractionUncheckedUpdateWithoutIdentityInput>
@@ -180045,6 +181750,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -180111,6 +181817,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -180193,6 +181900,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -180259,6 +181967,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -180326,6 +182035,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -180392,6 +182102,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -180474,6 +182185,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -180540,6 +182252,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -180606,6 +182319,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -180672,6 +182386,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -180754,6 +182469,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -180820,6 +182536,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -180885,6 +182602,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -180951,6 +182669,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -181052,6 +182771,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -181118,6 +182838,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -181209,6 +182930,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -181275,6 +182997,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -181357,6 +183080,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -181423,6 +183147,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -181489,6 +183214,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -181555,6 +183281,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -181637,6 +183364,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -181703,6 +183431,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -181769,6 +183498,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -181835,6 +183565,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -181917,6 +183648,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -181983,6 +183715,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182049,6 +183782,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -182115,6 +183849,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182197,6 +183932,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -182263,6 +183999,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182329,6 +184066,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -182395,6 +184133,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182477,6 +184216,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -182543,6 +184283,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182609,6 +184350,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -182675,6 +184417,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182757,6 +184500,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -182823,6 +184567,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182889,6 +184634,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -182955,6 +184701,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183060,6 +184807,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -183126,6 +184874,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -183208,6 +184957,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -183274,6 +185024,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183403,6 +185154,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -183469,6 +185221,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -183579,6 +185332,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -183645,6 +185399,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183805,6 +185560,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -183871,6 +185627,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184167,6 +185924,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -184233,6 +185991,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -184315,6 +186074,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -184381,6 +186141,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184447,6 +186208,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -184513,6 +186275,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -184595,6 +186358,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -184661,6 +186425,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184727,6 +186492,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -184793,6 +186559,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -184875,6 +186642,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -184941,6 +186709,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -185007,6 +186776,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -185073,6 +186843,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -185155,6 +186926,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -185221,6 +186993,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -185691,6 +187464,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -185757,6 +187531,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -186169,6 +187944,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -186235,6 +188011,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -186909,6 +188686,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -186975,6 +188753,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -187196,6 +188975,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -187262,6 +189042,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -187449,6 +189230,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventCreateNestedManyWithoutAccountInput
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -187515,6 +189297,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedCreateNestedManyWithoutAccountInput
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -187597,6 +189380,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUpdateManyWithoutAccountNestedInput
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -187663,6 +189447,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedUpdateManyWithoutAccountNestedInput
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -187792,11 +189577,14 @@ export namespace Prisma {
 
   export type GoalRecordCreateWithoutKeyResultInput = {
     id: string
+    goalId?: string | null
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -187804,11 +189592,14 @@ export namespace Prisma {
 
   export type GoalRecordUncheckedCreateWithoutKeyResultInput = {
     id: string
+    goalId?: string | null
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -187956,12 +189747,15 @@ export namespace Prisma {
     NOT?: GoalRecordScalarWhereInput | GoalRecordScalarWhereInput[]
     id?: StringFilter<"GoalRecord"> | string
     identityId?: StringFilter<"GoalRecord"> | string
+    goalId?: StringNullableFilter<"GoalRecord"> | string | null
     keyResultId?: StringFilter<"GoalRecord"> | string
     value?: FloatFilter<"GoalRecord"> | number
     note?: StringNullableFilter<"GoalRecord"> | string | null
     authorship?: StringFilter<"GoalRecord"> | string
     sourceType?: StringNullableFilter<"GoalRecord"> | string | null
     sourceId?: StringNullableFilter<"GoalRecord"> | string | null
+    sourceVersion?: IntNullableFilter<"GoalRecord"> | number | null
+    retractedAt?: DateTimeNullableFilter<"GoalRecord"> | Date | string | null
     recordedAt?: DateTimeFilter<"GoalRecord"> | Date | string
     createdAt?: DateTimeFilter<"GoalRecord"> | Date | string
     updatedAt?: DateTimeFilter<"GoalRecord"> | Date | string
@@ -188411,6 +190205,290 @@ export namespace Prisma {
     records?: GoalRecordUncheckedUpdateManyWithoutKeyResultNestedInput
   }
 
+  export type AccountCreateWithoutGoalContributionRetractionsInput = {
+    status?: string
+    profile: JsonNullValueInput | InputJsonValue
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    closedAt?: Date | string | null
+    avatarUpdatedAt?: Date | string | null
+    assistedWorkflows?: AiAssistedWorkflowCreateNestedManyWithoutAccountInput
+    cloudUser: CloudAuthUserCreateNestedOneWithoutAccountInput
+    avatar?: AccountAvatarCreateNestedOneWithoutAccountInput
+    externalMutationReceipts?: ExternalMutationReceiptCreateNestedManyWithoutAccountInput
+    externalAgentAuditEvents?: ExternalAgentAuditEventCreateNestedManyWithoutAccountInput
+    goals?: GoalCreateNestedManyWithoutAccountInput
+    profileImportOperations?: ProfileImportOperationCreateNestedManyWithoutAccountInput
+    profileImportSyncReceipts?: ProfileImportSyncReceiptCreateNestedManyWithoutAccountInput
+    profileImportArchives?: ProfileImportArchiveCreateNestedManyWithoutAccountInput
+    labels?: LabelCreateNestedManyWithoutAccountInput
+    goalLabels?: GoalLabelCreateNestedManyWithoutAccountInput
+    taskLabels?: TaskLabelCreateNestedManyWithoutAccountInput
+    routineDefinitions?: RoutineDefinitionCreateNestedManyWithoutAccountInput
+    routinePreference?: RoutinePreferenceCreateNestedOneWithoutAccountInput
+    routineTemporaryOverrides?: RoutineTemporaryOverrideCreateNestedManyWithoutAccountInput
+    routineProfiles?: RoutineProfileCreateNestedManyWithoutAccountInput
+    routineProfileMemberships?: RoutineProfileMembershipCreateNestedManyWithoutAccountInput
+    routineProtocolDefinitions?: RoutineProtocolDefinitionCreateNestedManyWithoutAccountInput
+    routineProtocolSessions?: RoutineProtocolSessionCreateNestedManyWithoutAccountInput
+    schedules?: ScheduleCreateNestedManyWithoutAccountInput
+    schedulingReconcileOperations?: SchedulingReconcileOperationCreateNestedManyWithoutAccountInput
+    scheduledInvocations?: ScheduledInvocationCreateNestedManyWithoutAccountInput
+    invocationAttempts?: InvocationAttemptCreateNestedManyWithoutAccountInput
+    habits?: HabitCreateNestedManyWithoutAccountInput
+    relations?: RelationCreateNestedManyWithoutAccountInput
+    walletAccounts?: WalletAccountCreateNestedManyWithoutAccountInput
+    walletTransactions?: WalletTransactionCreateNestedManyWithoutAccount_identityInput
+    taskPlans?: TaskPlanCreateNestedManyWithoutAccountInput
+    taskOccurrences?: TaskOccurrenceCreateNestedManyWithoutAccountInput
+    userPreferenceRecords?: UserPreferenceRecordCreateNestedManyWithoutAccountInput
+    notifications?: NotificationCreateNestedManyWithoutAccountInput
+    aiConversations?: AiConversationCreateNestedManyWithoutAccountInput
+    aiExecutionRecords?: AiExecutionRecordCreateNestedManyWithoutAccountInput
+    aiPermissionSettings?: AiPermissionSettingCreateNestedManyWithoutAccountInput
+    aiPermissionRules?: AiPermissionRuleCreateNestedManyWithoutAccountInput
+    aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
+    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
+    aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
+    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
+    aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
+    aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
+    aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
+    aiProviderOnboardingSessions?: AiProviderOnboardingSessionCreateNestedManyWithoutAccountInput
+    aiProviderSecrets?: AiProviderSecretCreateNestedManyWithoutAccountInput
+    taskPlanHistory?: TaskPlanHistoryCreateNestedManyWithoutIdentityInput
+    routineOccurrences?: RoutineOccurrenceCreateNestedManyWithoutAccountInput
+    routineInteractions?: RoutineInteractionCreateNestedManyWithoutAccountInput
+    notificationSyncEvents?: NotificationSyncEventCreateNestedManyWithoutAccountInput
+    notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
+    taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
+    notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
+    knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
+    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentCreateNestedManyWithoutAccountInput
+    knowledgeWriteRequests?: KnowledgeWriteRequestCreateNestedManyWithoutAccountInput
+    profileImportOwnerPresence?: ProfileImportOwnerPresenceCreateNestedManyWithoutAccountInput
+    profileImportAccountRevision?: ProfileImportAccountRevisionCreateNestedOneWithoutAccountInput
+  }
+
+  export type AccountUncheckedCreateWithoutGoalContributionRetractionsInput = {
+    id: string
+    status?: string
+    profile: JsonNullValueInput | InputJsonValue
+    createdAt?: Date | string
+    updatedAt?: Date | string
+    closedAt?: Date | string | null
+    avatarUpdatedAt?: Date | string | null
+    assistedWorkflows?: AiAssistedWorkflowUncheckedCreateNestedManyWithoutAccountInput
+    avatar?: AccountAvatarUncheckedCreateNestedOneWithoutAccountInput
+    externalMutationReceipts?: ExternalMutationReceiptUncheckedCreateNestedManyWithoutAccountInput
+    externalAgentAuditEvents?: ExternalAgentAuditEventUncheckedCreateNestedManyWithoutAccountInput
+    goals?: GoalUncheckedCreateNestedManyWithoutAccountInput
+    profileImportOperations?: ProfileImportOperationUncheckedCreateNestedManyWithoutAccountInput
+    profileImportSyncReceipts?: ProfileImportSyncReceiptUncheckedCreateNestedManyWithoutAccountInput
+    profileImportArchives?: ProfileImportArchiveUncheckedCreateNestedManyWithoutAccountInput
+    labels?: LabelUncheckedCreateNestedManyWithoutAccountInput
+    goalLabels?: GoalLabelUncheckedCreateNestedManyWithoutAccountInput
+    taskLabels?: TaskLabelUncheckedCreateNestedManyWithoutAccountInput
+    routineDefinitions?: RoutineDefinitionUncheckedCreateNestedManyWithoutAccountInput
+    routinePreference?: RoutinePreferenceUncheckedCreateNestedOneWithoutAccountInput
+    routineTemporaryOverrides?: RoutineTemporaryOverrideUncheckedCreateNestedManyWithoutAccountInput
+    routineProfiles?: RoutineProfileUncheckedCreateNestedManyWithoutAccountInput
+    routineProfileMemberships?: RoutineProfileMembershipUncheckedCreateNestedManyWithoutAccountInput
+    routineProtocolDefinitions?: RoutineProtocolDefinitionUncheckedCreateNestedManyWithoutAccountInput
+    routineProtocolSessions?: RoutineProtocolSessionUncheckedCreateNestedManyWithoutAccountInput
+    schedules?: ScheduleUncheckedCreateNestedManyWithoutAccountInput
+    schedulingReconcileOperations?: SchedulingReconcileOperationUncheckedCreateNestedManyWithoutAccountInput
+    scheduledInvocations?: ScheduledInvocationUncheckedCreateNestedManyWithoutAccountInput
+    invocationAttempts?: InvocationAttemptUncheckedCreateNestedManyWithoutAccountInput
+    habits?: HabitUncheckedCreateNestedManyWithoutAccountInput
+    relations?: RelationUncheckedCreateNestedManyWithoutAccountInput
+    walletAccounts?: WalletAccountUncheckedCreateNestedManyWithoutAccountInput
+    walletTransactions?: WalletTransactionUncheckedCreateNestedManyWithoutAccount_identityInput
+    taskPlans?: TaskPlanUncheckedCreateNestedManyWithoutAccountInput
+    taskOccurrences?: TaskOccurrenceUncheckedCreateNestedManyWithoutAccountInput
+    userPreferenceRecords?: UserPreferenceRecordUncheckedCreateNestedManyWithoutAccountInput
+    notifications?: NotificationUncheckedCreateNestedManyWithoutAccountInput
+    aiConversations?: AiConversationUncheckedCreateNestedManyWithoutAccountInput
+    aiExecutionRecords?: AiExecutionRecordUncheckedCreateNestedManyWithoutAccountInput
+    aiPermissionSettings?: AiPermissionSettingUncheckedCreateNestedManyWithoutAccountInput
+    aiPermissionRules?: AiPermissionRuleUncheckedCreateNestedManyWithoutAccountInput
+    aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
+    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
+    aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
+    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
+    aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
+    aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
+    aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
+    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedCreateNestedManyWithoutAccountInput
+    aiProviderSecrets?: AiProviderSecretUncheckedCreateNestedManyWithoutAccountInput
+    taskPlanHistory?: TaskPlanHistoryUncheckedCreateNestedManyWithoutIdentityInput
+    routineOccurrences?: RoutineOccurrenceUncheckedCreateNestedManyWithoutAccountInput
+    routineInteractions?: RoutineInteractionUncheckedCreateNestedManyWithoutAccountInput
+    notificationSyncEvents?: NotificationSyncEventUncheckedCreateNestedManyWithoutAccountInput
+    notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
+    taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
+    notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
+    knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
+    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedCreateNestedManyWithoutAccountInput
+    knowledgeWriteRequests?: KnowledgeWriteRequestUncheckedCreateNestedManyWithoutAccountInput
+    profileImportOwnerPresence?: ProfileImportOwnerPresenceUncheckedCreateNestedManyWithoutAccountInput
+    profileImportAccountRevision?: ProfileImportAccountRevisionUncheckedCreateNestedOneWithoutAccountInput
+  }
+
+  export type AccountCreateOrConnectWithoutGoalContributionRetractionsInput = {
+    where: AccountWhereUniqueInput
+    create: XOR<AccountCreateWithoutGoalContributionRetractionsInput, AccountUncheckedCreateWithoutGoalContributionRetractionsInput>
+  }
+
+  export type AccountUpsertWithoutGoalContributionRetractionsInput = {
+    update: XOR<AccountUpdateWithoutGoalContributionRetractionsInput, AccountUncheckedUpdateWithoutGoalContributionRetractionsInput>
+    create: XOR<AccountCreateWithoutGoalContributionRetractionsInput, AccountUncheckedCreateWithoutGoalContributionRetractionsInput>
+    where?: AccountWhereInput
+  }
+
+  export type AccountUpdateToOneWithWhereWithoutGoalContributionRetractionsInput = {
+    where?: AccountWhereInput
+    data: XOR<AccountUpdateWithoutGoalContributionRetractionsInput, AccountUncheckedUpdateWithoutGoalContributionRetractionsInput>
+  }
+
+  export type AccountUpdateWithoutGoalContributionRetractionsInput = {
+    status?: StringFieldUpdateOperationsInput | string
+    profile?: JsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    avatarUpdatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    assistedWorkflows?: AiAssistedWorkflowUpdateManyWithoutAccountNestedInput
+    cloudUser?: CloudAuthUserUpdateOneRequiredWithoutAccountNestedInput
+    avatar?: AccountAvatarUpdateOneWithoutAccountNestedInput
+    externalMutationReceipts?: ExternalMutationReceiptUpdateManyWithoutAccountNestedInput
+    externalAgentAuditEvents?: ExternalAgentAuditEventUpdateManyWithoutAccountNestedInput
+    goals?: GoalUpdateManyWithoutAccountNestedInput
+    profileImportOperations?: ProfileImportOperationUpdateManyWithoutAccountNestedInput
+    profileImportSyncReceipts?: ProfileImportSyncReceiptUpdateManyWithoutAccountNestedInput
+    profileImportArchives?: ProfileImportArchiveUpdateManyWithoutAccountNestedInput
+    labels?: LabelUpdateManyWithoutAccountNestedInput
+    goalLabels?: GoalLabelUpdateManyWithoutAccountNestedInput
+    taskLabels?: TaskLabelUpdateManyWithoutAccountNestedInput
+    routineDefinitions?: RoutineDefinitionUpdateManyWithoutAccountNestedInput
+    routinePreference?: RoutinePreferenceUpdateOneWithoutAccountNestedInput
+    routineTemporaryOverrides?: RoutineTemporaryOverrideUpdateManyWithoutAccountNestedInput
+    routineProfiles?: RoutineProfileUpdateManyWithoutAccountNestedInput
+    routineProfileMemberships?: RoutineProfileMembershipUpdateManyWithoutAccountNestedInput
+    routineProtocolDefinitions?: RoutineProtocolDefinitionUpdateManyWithoutAccountNestedInput
+    routineProtocolSessions?: RoutineProtocolSessionUpdateManyWithoutAccountNestedInput
+    schedules?: ScheduleUpdateManyWithoutAccountNestedInput
+    schedulingReconcileOperations?: SchedulingReconcileOperationUpdateManyWithoutAccountNestedInput
+    scheduledInvocations?: ScheduledInvocationUpdateManyWithoutAccountNestedInput
+    invocationAttempts?: InvocationAttemptUpdateManyWithoutAccountNestedInput
+    habits?: HabitUpdateManyWithoutAccountNestedInput
+    relations?: RelationUpdateManyWithoutAccountNestedInput
+    walletAccounts?: WalletAccountUpdateManyWithoutAccountNestedInput
+    walletTransactions?: WalletTransactionUpdateManyWithoutAccount_identityNestedInput
+    taskPlans?: TaskPlanUpdateManyWithoutAccountNestedInput
+    taskOccurrences?: TaskOccurrenceUpdateManyWithoutAccountNestedInput
+    userPreferenceRecords?: UserPreferenceRecordUpdateManyWithoutAccountNestedInput
+    notifications?: NotificationUpdateManyWithoutAccountNestedInput
+    aiConversations?: AiConversationUpdateManyWithoutAccountNestedInput
+    aiExecutionRecords?: AiExecutionRecordUpdateManyWithoutAccountNestedInput
+    aiPermissionSettings?: AiPermissionSettingUpdateManyWithoutAccountNestedInput
+    aiPermissionRules?: AiPermissionRuleUpdateManyWithoutAccountNestedInput
+    aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
+    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
+    aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
+    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
+    aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
+    aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
+    aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
+    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUpdateManyWithoutAccountNestedInput
+    aiProviderSecrets?: AiProviderSecretUpdateManyWithoutAccountNestedInput
+    taskPlanHistory?: TaskPlanHistoryUpdateManyWithoutIdentityNestedInput
+    routineOccurrences?: RoutineOccurrenceUpdateManyWithoutAccountNestedInput
+    routineInteractions?: RoutineInteractionUpdateManyWithoutAccountNestedInput
+    notificationSyncEvents?: NotificationSyncEventUpdateManyWithoutAccountNestedInput
+    notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
+    taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
+    notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
+    knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
+    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUpdateManyWithoutAccountNestedInput
+    knowledgeWriteRequests?: KnowledgeWriteRequestUpdateManyWithoutAccountNestedInput
+    profileImportOwnerPresence?: ProfileImportOwnerPresenceUpdateManyWithoutAccountNestedInput
+    profileImportAccountRevision?: ProfileImportAccountRevisionUpdateOneWithoutAccountNestedInput
+  }
+
+  export type AccountUncheckedUpdateWithoutGoalContributionRetractionsInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    status?: StringFieldUpdateOperationsInput | string
+    profile?: JsonNullValueInput | InputJsonValue
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    avatarUpdatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+    assistedWorkflows?: AiAssistedWorkflowUncheckedUpdateManyWithoutAccountNestedInput
+    avatar?: AccountAvatarUncheckedUpdateOneWithoutAccountNestedInput
+    externalMutationReceipts?: ExternalMutationReceiptUncheckedUpdateManyWithoutAccountNestedInput
+    externalAgentAuditEvents?: ExternalAgentAuditEventUncheckedUpdateManyWithoutAccountNestedInput
+    goals?: GoalUncheckedUpdateManyWithoutAccountNestedInput
+    profileImportOperations?: ProfileImportOperationUncheckedUpdateManyWithoutAccountNestedInput
+    profileImportSyncReceipts?: ProfileImportSyncReceiptUncheckedUpdateManyWithoutAccountNestedInput
+    profileImportArchives?: ProfileImportArchiveUncheckedUpdateManyWithoutAccountNestedInput
+    labels?: LabelUncheckedUpdateManyWithoutAccountNestedInput
+    goalLabels?: GoalLabelUncheckedUpdateManyWithoutAccountNestedInput
+    taskLabels?: TaskLabelUncheckedUpdateManyWithoutAccountNestedInput
+    routineDefinitions?: RoutineDefinitionUncheckedUpdateManyWithoutAccountNestedInput
+    routinePreference?: RoutinePreferenceUncheckedUpdateOneWithoutAccountNestedInput
+    routineTemporaryOverrides?: RoutineTemporaryOverrideUncheckedUpdateManyWithoutAccountNestedInput
+    routineProfiles?: RoutineProfileUncheckedUpdateManyWithoutAccountNestedInput
+    routineProfileMemberships?: RoutineProfileMembershipUncheckedUpdateManyWithoutAccountNestedInput
+    routineProtocolDefinitions?: RoutineProtocolDefinitionUncheckedUpdateManyWithoutAccountNestedInput
+    routineProtocolSessions?: RoutineProtocolSessionUncheckedUpdateManyWithoutAccountNestedInput
+    schedules?: ScheduleUncheckedUpdateManyWithoutAccountNestedInput
+    schedulingReconcileOperations?: SchedulingReconcileOperationUncheckedUpdateManyWithoutAccountNestedInput
+    scheduledInvocations?: ScheduledInvocationUncheckedUpdateManyWithoutAccountNestedInput
+    invocationAttempts?: InvocationAttemptUncheckedUpdateManyWithoutAccountNestedInput
+    habits?: HabitUncheckedUpdateManyWithoutAccountNestedInput
+    relations?: RelationUncheckedUpdateManyWithoutAccountNestedInput
+    walletAccounts?: WalletAccountUncheckedUpdateManyWithoutAccountNestedInput
+    walletTransactions?: WalletTransactionUncheckedUpdateManyWithoutAccount_identityNestedInput
+    taskPlans?: TaskPlanUncheckedUpdateManyWithoutAccountNestedInput
+    taskOccurrences?: TaskOccurrenceUncheckedUpdateManyWithoutAccountNestedInput
+    userPreferenceRecords?: UserPreferenceRecordUncheckedUpdateManyWithoutAccountNestedInput
+    notifications?: NotificationUncheckedUpdateManyWithoutAccountNestedInput
+    aiConversations?: AiConversationUncheckedUpdateManyWithoutAccountNestedInput
+    aiExecutionRecords?: AiExecutionRecordUncheckedUpdateManyWithoutAccountNestedInput
+    aiPermissionSettings?: AiPermissionSettingUncheckedUpdateManyWithoutAccountNestedInput
+    aiPermissionRules?: AiPermissionRuleUncheckedUpdateManyWithoutAccountNestedInput
+    aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
+    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
+    aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
+    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
+    aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
+    aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
+    aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
+    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
+    aiProviderSecrets?: AiProviderSecretUncheckedUpdateManyWithoutAccountNestedInput
+    taskPlanHistory?: TaskPlanHistoryUncheckedUpdateManyWithoutIdentityNestedInput
+    routineOccurrences?: RoutineOccurrenceUncheckedUpdateManyWithoutAccountNestedInput
+    routineInteractions?: RoutineInteractionUncheckedUpdateManyWithoutAccountNestedInput
+    notificationSyncEvents?: NotificationSyncEventUncheckedUpdateManyWithoutAccountNestedInput
+    notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
+    taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
+    notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
+    knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
+    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedUpdateManyWithoutAccountNestedInput
+    knowledgeWriteRequests?: KnowledgeWriteRequestUncheckedUpdateManyWithoutAccountNestedInput
+    profileImportOwnerPresence?: ProfileImportOwnerPresenceUncheckedUpdateManyWithoutAccountNestedInput
+    profileImportAccountRevision?: ProfileImportAccountRevisionUncheckedUpdateOneWithoutAccountNestedInput
+  }
+
   export type AccountCreateWithoutHabitsInput = {
     status?: string
     profile: JsonNullValueInput | InputJsonValue
@@ -188468,6 +190546,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -188534,6 +190613,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -188665,6 +190745,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -188731,6 +190812,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -189099,6 +191181,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -189165,6 +191248,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -189285,6 +191369,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -189351,6 +191436,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -189449,6 +191535,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -189515,6 +191602,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -189677,6 +191765,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -189743,6 +191832,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -189901,6 +191991,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -189967,6 +192058,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -190138,6 +192230,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -190204,6 +192297,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -190505,6 +192599,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -190571,6 +192666,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -190717,6 +192813,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -190783,6 +192880,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -190850,6 +192948,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentCreateNestedManyWithoutAccountInput
@@ -190916,6 +193015,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedCreateNestedManyWithoutAccountInput
@@ -191067,6 +193167,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUpdateManyWithoutAccountNestedInput
@@ -191133,6 +193234,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedUpdateManyWithoutAccountNestedInput
@@ -191487,6 +193589,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentCreateNestedManyWithoutAccountInput
@@ -191553,6 +193656,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedCreateNestedManyWithoutAccountInput
@@ -191710,6 +193814,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUpdateManyWithoutAccountNestedInput
@@ -191776,6 +193881,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedUpdateManyWithoutAccountNestedInput
@@ -191841,6 +193947,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -191907,6 +194014,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -191989,6 +194097,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -192055,6 +194164,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -192121,6 +194231,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventCreateNestedManyWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -192187,6 +194298,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedCreateNestedManyWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -192269,6 +194381,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUpdateManyWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -192335,6 +194448,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedUpdateManyWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -194164,6 +196278,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -194230,6 +196345,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -194349,6 +196465,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -194415,6 +196532,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -194524,6 +196642,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -194590,6 +196709,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -194729,6 +196849,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -194795,6 +196916,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -195007,6 +197129,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -195073,6 +197196,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -195155,6 +197279,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -195221,6 +197346,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -195287,6 +197413,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -195353,6 +197480,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -195435,6 +197563,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -195501,6 +197630,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -195567,6 +197697,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -195633,6 +197764,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -195715,6 +197847,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -195781,6 +197914,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -195847,6 +197981,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -195913,6 +198048,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -195995,6 +198131,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -196061,6 +198198,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -196127,6 +198265,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -196193,6 +198332,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -196430,6 +198570,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -196496,6 +198637,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -196636,6 +198778,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -196702,6 +198845,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -196784,6 +198928,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -196850,6 +198995,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -196916,6 +199062,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -196982,6 +199129,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197091,6 +199239,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -197157,6 +199306,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197239,6 +199389,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -197305,6 +199456,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197451,6 +199603,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -197517,6 +199670,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197659,6 +199813,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -197725,6 +199880,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197842,6 +199998,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -197908,6 +200065,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197990,6 +200148,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -198056,6 +200215,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198163,6 +200323,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -198229,6 +200390,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -198363,6 +200525,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -198429,6 +200592,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198554,6 +200718,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -198620,6 +200785,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -198686,6 +200852,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -198752,6 +200919,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198871,6 +201039,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -198937,6 +201106,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199083,6 +201253,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -199149,6 +201320,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -199274,6 +201446,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -199340,6 +201513,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199407,6 +201581,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -199473,6 +201648,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -199555,6 +201731,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -199621,6 +201798,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199873,6 +202051,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentCreateNestedManyWithoutAccountInput
@@ -199939,6 +202118,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedCreateNestedManyWithoutAccountInput
@@ -200311,6 +202491,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUpdateManyWithoutAccountNestedInput
@@ -200377,6 +202558,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedUpdateManyWithoutAccountNestedInput
@@ -201351,6 +203533,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -201417,6 +203600,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -201544,6 +203728,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -201610,6 +203795,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -201726,6 +203912,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -201792,6 +203979,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -201874,6 +204062,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -201940,6 +204129,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -202006,6 +204196,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -202072,6 +204263,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -202198,6 +204390,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -202264,6 +204457,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -202346,6 +204540,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -202412,6 +204607,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -202559,6 +204755,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -202625,6 +204822,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -202762,6 +204960,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -202828,6 +205027,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -202910,6 +205110,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -202976,6 +205177,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -203042,6 +205244,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -203108,6 +205311,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -203190,6 +205394,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -203256,6 +205461,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -203322,6 +205528,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -203388,6 +205595,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -203607,6 +205815,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -203673,6 +205882,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -203841,6 +206051,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -203907,6 +206118,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204051,6 +206263,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -204117,6 +206330,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204251,6 +206465,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -204317,6 +206532,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204461,6 +206677,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -204527,6 +206744,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204661,6 +206879,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventCreateNestedManyWithoutAccountInput
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -204727,6 +206946,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedCreateNestedManyWithoutAccountInput
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204809,6 +207029,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUpdateManyWithoutAccountNestedInput
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -204875,6 +207096,7 @@ export namespace Prisma {
     notificationSyncEvents?: NotificationSyncEventUncheckedUpdateManyWithoutAccountNestedInput
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204941,6 +207163,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -205007,6 +207230,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -205123,6 +207347,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -205189,6 +207414,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -205296,6 +207522,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
@@ -205362,6 +207589,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
     notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -205475,6 +207703,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
@@ -205541,6 +207770,7 @@ export namespace Prisma {
     notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
     taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
     goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
+    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
     notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
     notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
     knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -206180,6 +208410,16 @@ export namespace Prisma {
     dueAt: bigint | number
     triggerType: string
     triggerValue: number
+  }
+
+  export type GoalContributionRetractionCreateManyAccountInput = {
+    id: string
+    sourceType: string
+    sourceId: string
+    sourceVersion: number
+    retractedAt: Date | string
+    createdAt?: Date | string
+    updatedAt?: Date | string
   }
 
   export type NotificationInteractionCreateManyIdentityInput = {
@@ -208234,6 +210474,36 @@ export namespace Prisma {
     triggerValue?: FloatFieldUpdateOperationsInput | number
   }
 
+  export type GoalContributionRetractionUpdateWithoutAccountInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type GoalContributionRetractionUncheckedUpdateWithoutAccountInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type GoalContributionRetractionUncheckedUpdateManyWithoutAccountInput = {
+    id?: StringFieldUpdateOperationsInput | string
+    sourceType?: StringFieldUpdateOperationsInput | string
+    sourceId?: StringFieldUpdateOperationsInput | string
+    sourceVersion?: IntFieldUpdateOperationsInput | number
+    retractedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
   export type NotificationInteractionUpdateWithoutIdentityInput = {
     id?: StringFieldUpdateOperationsInput | string
     idempotencyKey?: StringFieldUpdateOperationsInput | string
@@ -209612,11 +211882,14 @@ export namespace Prisma {
 
   export type GoalRecordCreateManyKeyResultInput = {
     id: string
+    goalId?: string | null
     value: number
     note?: string | null
     authorship?: string
     sourceType?: string | null
     sourceId?: string | null
+    sourceVersion?: number | null
+    retractedAt?: Date | string | null
     recordedAt: Date | string
     createdAt?: Date | string
     updatedAt?: Date | string
@@ -209715,11 +211988,14 @@ export namespace Prisma {
 
   export type GoalRecordUpdateWithoutKeyResultInput = {
     id?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -209727,11 +212003,14 @@ export namespace Prisma {
 
   export type GoalRecordUncheckedUpdateWithoutKeyResultInput = {
     id?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -209739,11 +212018,14 @@ export namespace Prisma {
 
   export type GoalRecordUncheckedUpdateManyWithoutKeyResultInput = {
     id?: StringFieldUpdateOperationsInput | string
+    goalId?: NullableStringFieldUpdateOperationsInput | string | null
     value?: FloatFieldUpdateOperationsInput | number
     note?: NullableStringFieldUpdateOperationsInput | string | null
     authorship?: StringFieldUpdateOperationsInput | string
     sourceType?: NullableStringFieldUpdateOperationsInput | string | null
     sourceId?: NullableStringFieldUpdateOperationsInput | string | null
+    sourceVersion?: NullableIntFieldUpdateOperationsInput | number | null
+    retractedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     recordedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string

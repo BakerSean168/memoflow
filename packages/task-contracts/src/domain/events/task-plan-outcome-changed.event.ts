@@ -19,7 +19,11 @@ export interface TaskPlanOutcomeChangedEvent {
   goalBinding: TaskGoalBindingDTO | null;
   previousOutcome: TaskPlanOutcomeValue;
   nextOutcome: TaskPlanOutcomeValue;
-  /** Optimistic-lock version after applying this transition. */
-  planVersion: number;
+  /**
+   * Causal settlement version for the plan source (ADR-128): sum of all
+   * occurrence versions at evaluation time. Monotonic across
+   * outcome flips because every flip is caused by an occurrence version bump.
+   */
+  settlementVersion: number;
   changedAt: number;
 }
