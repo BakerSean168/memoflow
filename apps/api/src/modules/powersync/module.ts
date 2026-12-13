@@ -42,6 +42,7 @@ import { issuePowerSyncToken } from './token-issuer.js';
 import {
   executeCrudBatch,
   PowerSyncNotificationEventWriteForbidden,
+  PowerSyncTransactionRejectedError,
   type CrudBatchHooks,
 } from './crud-executor.js';
 import { executeConditionalProfileImport, ProfileImportSyncError } from './profile-import-sync.js';
@@ -308,6 +309,33 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
           }
           if (error instanceof PowerSyncNotificationEventWriteForbidden) {
             return res.status(403).json(responseBuilder.error(ResultCode.FORBIDDEN, error.message));
+          }
+          if (error instanceof PowerSyncTransactionRejectedError) {
+            logger.warn('PowerSync CRUD transaction rejected', {
+              identityId: authenticatedReq.user?.identityId,
+              transactionIndex: error.transactionIndex,
+              transactionCount: error.transactionCount,
+              operationIndex: error.operationIndex,
+              table: error.operation.type,
+              op: error.operation.op,
+              rowId: error.operation.id,
+              prismaCode: error.prismaCode,
+            });
+            return res.status(422).json(
+              responseBuilder.error(ResultCode.VALIDATION_ERROR, error.message, undefined, {
+                code: error.code,
+                identityId: authenticatedReq.user?.identityId,
+                transactionIndex: error.transactionIndex,
+                transactionCount: error.transactionCount,
+                operationIndex: error.operationIndex,
+                operation: {
+                  op: error.operation.op,
+                  type: error.operation.type,
+                  id: error.operation.id,
+                },
+                ...(error.prismaCode ? { prismaCode: error.prismaCode } : {}),
+              }),
+            );
           }
           if (error instanceof PowerSyncRowVersionConflictError) {
             logger.warn('PowerSync row version conflict', {

@@ -244,6 +244,53 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     });
   });
 
+  it('returns a machine-readable 422 rejection when an original transaction is permanently invalid', async () => {
+    const db = {
+      $transaction: async (work: (tx: Record<string, unknown>) => Promise<void>) =>
+        work({
+          keyResult: {
+            upsert: async () => undefined,
+            update: async () => undefined,
+            deleteMany: async () => {
+              throw Object.assign(new Error('Foreign key constraint failed'), {
+                code: 'P2003',
+                meta: { modelName: 'KeyResult' },
+              });
+            },
+          },
+        }),
+    } as unknown as DatabaseClient;
+    const app = await createTestApp(db);
+
+    const response = await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [
+          {
+            ops: [{ op: 'DELETE', type: 'key_results', id: 'kr-1' }],
+          },
+        ],
+      });
+
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      ok: false,
+      code: 422,
+      error: {
+        code: 'VALIDATION_ERROR',
+        context: {
+          code: 'sync_transaction_rejected',
+          identityId: TEST_IDENTITY_ID,
+          transactionIndex: 0,
+          transactionCount: 1,
+          operationIndex: 0,
+          operation: { op: 'DELETE', type: 'key_results', id: 'kr-1' },
+          prismaCode: 'P2003',
+        },
+      },
+    });
+  });
+
   it('returns available=false when no snapshot exists for the current identity', async () => {
     const app = await createTestApp();
     const response = await request(app).get('/api/v1/powersync/profile-snapshot');

@@ -257,6 +257,125 @@ describe('batched PowerSync CRUD uplink', () => {
     ]);
   });
 
+  it('journals a permanently rejected local transaction and retries the rest', async () => {
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'rejected-a')`,
+      );
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-2', 'owner', 'rejected-b')`,
+      );
+    });
+    await db.execute(
+      `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'survivor')`,
+    );
+    expect(await queueSize()).toEqual({ rows: 3, transactions: 2 });
+
+    const requests: UploadRequest[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const request = record(init);
+        requests.push(request);
+        if (requests.length === 1) {
+          expect(request.transactionCount).toBe(2);
+          // The whole original SQLite transaction is refused; none of its rows
+          // was acknowledged server-side.
+          expect(await queueSize()).toEqual({ rows: 3, transactions: 2 });
+          return Response.json(
+            {
+              ok: false,
+              code: 422,
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Sync transaction 1 of 2 rejected',
+                context: {
+                  code: 'sync_transaction_rejected',
+                  identityId: 'owner',
+                  transactionIndex: 0,
+                  transactionCount: 2,
+                  operationIndex: 1,
+                  operation: { op: 'PUT', type: 'task_plans', id: 'plan-2' },
+                  prismaCode: 'P2003',
+                },
+              },
+            },
+            { status: 422 },
+          );
+        }
+        return Response.json({ ok: true });
+      }),
+    );
+
+    await connector().uploadData(db);
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.ops.map((op) => op.id)).toEqual(['routine-1']);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+    const journal = await db.getAll<{
+      table_name: string;
+      row_id: string;
+      reason: string;
+      payload: string;
+    }>('SELECT table_name, row_id, reason, payload FROM desktop_sync_row_conflicts');
+    expect(journal).toHaveLength(1);
+    expect(journal[0]).toMatchObject({
+      table_name: '*',
+      row_id: expect.stringMatching(/^tx:\d+$/),
+      reason: 'permanent_rejection',
+    });
+    expect(JSON.parse(journal[0]!.payload)).toMatchObject({
+      code: 'sync_transaction_rejected',
+      prismaCode: 'P2003',
+      transactionIndex: 0,
+      transactionCount: 2,
+      operationIndex: 1,
+      operation: { op: 'PUT', type: 'task_plans', id: 'plan-2' },
+      ops: [
+        expect.objectContaining({ id: 'plan-1', type: 'task_plans' }),
+        expect.objectContaining({ id: 'plan-2', type: 'task_plans' }),
+      ],
+    });
+  });
+
+  it('keeps the queue when a rejection does not prove the local transaction', async () => {
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'kept')`,
+    );
+    const before = await db.getAll('SELECT * FROM ps_crud ORDER BY id');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          {
+            ok: false,
+            code: 422,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Sync transaction 9 of 9 rejected',
+              context: {
+                code: 'sync_transaction_rejected',
+                identityId: 'owner',
+                transactionIndex: 8,
+                transactionCount: 9,
+                operationIndex: 0,
+                operation: { op: 'PUT', type: 'task_plans', id: 'plan-1' },
+              },
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 422/);
+
+    expect(await db.getAll('SELECT * FROM ps_crud ORDER BY id')).toEqual(before);
+    expect(
+      await db.getAll(`SELECT name FROM sqlite_master WHERE name = 'desktop_sync_row_conflicts'`),
+    ).toEqual([]);
+  });
+
   it('keeps every queued transaction after a failed batch so the retry can resend them', async () => {
     await db.execute(`INSERT INTO ps_data__goals(id, data) VALUES ('goal-1', ?)`, [
       JSON.stringify({
