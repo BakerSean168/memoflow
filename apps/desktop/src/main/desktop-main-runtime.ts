@@ -94,6 +94,11 @@ export class DesktopMainRuntime {
    * Dispose all owned resources.
    * Called during application shutdown (before-quit).
    *
+   * The active Profile is deactivated first: its deactivation hook flushes
+   * retryable Routine occurrence persistence and vetoes teardown on failure.
+   * Propagating that failure is deliberate — no irreversible desktop capability
+   * or updater cleanup may run while a due occurrence is still only in memory.
+   *
    * Note: WindowManager cleanup is handled by Electron's window close
    * lifecycle, not here.
    */
@@ -101,6 +106,11 @@ export class DesktopMainRuntime {
     logger.info('Disposing DesktopMainRuntime...', {
       preserveDesktopUpdateForHandoff: options.preserveDesktopUpdateForHandoff === true,
     });
+
+    // Durability barrier. On failure this throws before anything below runs,
+    // leaving the Profile runtime and its re-armed occurrence intact so a
+    // retry can persist it.
+    await this.profileRuntimeManager.deactivateProfile({ preserveSelection: true });
 
     this._deviceAuthCoordinator?.dispose();
     this._githubSignInCoordinator?.dispose();
@@ -118,13 +128,6 @@ export class DesktopMainRuntime {
     if (!options.preserveDesktopUpdateForHandoff) {
       this.desktopUpdateInstallCoordinator.destroy();
       this.desktopUpdateCoordinator.destroy();
-    }
-
-    // Release profile resources without forgetting which local Profile should reopen next launch.
-    try {
-      await this.profileRuntimeManager.deactivateProfile({ preserveSelection: true });
-    } catch (err) {
-      logger.error('Profile deactivation failed during dispose', err);
     }
 
     if (this._desktopFeaturesRuntime) {

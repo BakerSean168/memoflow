@@ -1017,6 +1017,35 @@ describe('composeRoutine local Routine vertical slice', () => {
     );
   });
 
+  it('retries a failed occurrence write on a later flush instead of dropping the due fact', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.now();
+    const occurrenceKey = 'routine:routine-opaque:active-usage:1';
+    const execute = vi.spyOn(db, 'execute').mockRejectedValue(new Error('database is locked'));
+
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await expect(composed.flushRoutineOccurrencePersistence()).rejects.toThrow(
+      'database is locked',
+    );
+    expect(db.occurrence(occurrenceKey)).toBeNull();
+
+    // The user cancelled the quit and the disk recovered. The retained write
+    // must run again; draining an empty queue would silently lose the fact.
+    execute.mockRestore();
+    await composed.flushRoutineOccurrencePersistence();
+
+    expect(db.occurrence(occurrenceKey)).toMatchObject({
+      trigger_kind: 'ActiveUsage',
+      resolution_state: 'Open',
+    });
+  });
+
   it('refreshes local ActiveUsage gates after profile deactivation', async () => {
     const { composed } = createComposition();
     await composed.routineCommandPort.setProfileActive({

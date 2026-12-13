@@ -67,6 +67,35 @@ describe('DesktopMainRuntime Desktop Update ownership', () => {
     expect(desktopUpdateInstallCoordinator.destroy).toHaveBeenCalledTimes(1);
     expect(desktopUpdateCoordinator.destroy).toHaveBeenCalledTimes(1);
     expect(deactivateProfile).toHaveBeenCalledWith({ preserveSelection: true });
+    // The durable Profile flush must settle before any irreversible teardown.
+    expect(deactivateProfile.mock.invocationCallOrder[0]).toBeLessThan(
+      disposeDesktopUpdateIpc.mock.invocationCallOrder[0]!,
+    );
+    expect(deactivateProfile.mock.invocationCallOrder[0]).toBeLessThan(
+      desktopUpdateCoordinator.destroy.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('preserves the Profile runtime and process capabilities when durable deactivation fails', async () => {
+    const {
+      runtime,
+      deactivateProfile,
+      desktopUpdateCoordinator,
+      desktopUpdateInstallCoordinator,
+      disposeDesktopUpdateIpc,
+    } = createRuntimeHarness();
+    deactivateProfile.mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    const destroyDesktopFeatures = vi.fn(async () => undefined);
+    runtime.setDesktopFeaturesRuntime({ destroy: destroyDesktopFeatures } as unknown as Parameters<
+      typeof runtime.setDesktopFeaturesRuntime
+    >[0]);
+
+    await expect(runtime.dispose()).rejects.toThrow('routine occurrence flush failed');
+
+    expect(disposeDesktopUpdateIpc).not.toHaveBeenCalled();
+    expect(desktopUpdateInstallCoordinator.destroy).not.toHaveBeenCalled();
+    expect(desktopUpdateCoordinator.destroy).not.toHaveBeenCalled();
+    expect(destroyDesktopFeatures).not.toHaveBeenCalled();
   });
 
   it('preserves the updater through update-install cleanup for terminal handoff', async () => {

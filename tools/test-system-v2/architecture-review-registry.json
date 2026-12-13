@@ -2361,7 +2361,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "8032f31edb54fdb02a07e40a4387f9b3612f9b1c01c61d7941d5d80b092293ce"
+      "sourceSha256": "d642a418b3108d2e1c724e50a33731cefa71d86ffaf8331c79aa4a4901c60366"
     },
     {
       "path": "apps/desktop/src/main/lifecycle/desktop-shutdown-coordinator.spec.ts",
@@ -2378,7 +2378,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "659b5d8f3e5792c1e10fb19c8d66ab411847bbe6a85c72507194d53f73777463"
+      "sourceSha256": "e9b7c6053a4156e1b18f80ebd69a8bb05e22a39345afd7f73fcab6add093fd99"
     },
     {
       "path": "apps/api/src/modules/powersync/user-preference-sync.surface.spec.ts",

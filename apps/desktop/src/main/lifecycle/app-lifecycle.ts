@@ -17,7 +17,7 @@
  * @module lifecycle/app-lifecycle
  */
 
-import { app } from 'electron';
+import { app, dialog } from 'electron';
 import path from 'node:path';
 import { getSharedPathResolver } from '../runtime-init';
 import { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
@@ -186,6 +186,30 @@ function setupSecurityHandlers(): void {
 }
 
 /**
+ * Ask the user how to proceed after a durability veto aborted the quit.
+ *
+ * Cancel keeps the application running with the Profile intact; Retry runs the
+ * flush again. The native dialog is owned here (not in the shutdown handler) so
+ * the lifecycle state machine remains transport-free and testable.
+ */
+async function requestDurableQuitRetry(): Promise<boolean> {
+  const zh = app.getLocale().startsWith('zh');
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    buttons: zh ? ['取消退出', '重试退出'] : ['Cancel', 'Retry quit'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    title: zh ? '暂时无法退出 MemoFlow' : 'MemoFlow cannot quit yet',
+    message: zh ? '有提醒状态尚未保存。' : 'Some reminder state could not be saved.',
+    detail: zh
+      ? '重试退出，或取消并让 MemoFlow 继续运行；保存成功后可以再次退出。'
+      : 'Retry quitting, or cancel to keep MemoFlow running so the data can be saved and you can quit again.',
+  });
+  return response === 1;
+}
+
+/**
  * Registers all application lifecycle event handlers.
  *
  * Sets up handlers for 'ready', 'window-all-closed', 'before-quit' events,
@@ -250,19 +274,14 @@ export function registerAppLifecycleHandlers(
 
   // Cleanup before quit. DesktopShutdownCoordinator owns destructive cleanup;
   // this bridge owns only the normal Electron quit terminal action.
-  const beforeQuitHandler = createBeforeQuitHandler(shutdownCoordinator, () => app.quit());
+  const beforeQuitHandler = createBeforeQuitHandler(shutdownCoordinator, () => app.quit(), {
+    requestRetry: requestDurableQuitRetry,
+  });
   app.on('before-quit', (event) => {
     void beforeQuitHandler(event).catch((error) => {
       logger.error('Before-quit shutdown coordination failed', error);
-      if (!shutdownCoordinator.shouldAllowProcessExit) {
-        try {
-          shutdownCoordinator.beginTerminalExit('normal-quit');
-        } catch {
-          // If another shutdown reason owns the process, do not bypass it.
-          return;
-        }
-      }
-      app.quit();
+      // A failed durability barrier must never be bypassed from the error
+      // boundary: keep the process (and its in-memory due facts) alive.
     });
   });
 
