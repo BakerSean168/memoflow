@@ -178,7 +178,7 @@ export class UpdateTaskPlanUseCase {
               Math.max(latest, Number(occurrence.scheduledStartOfDayAt(timeContext))),
             effectiveFrom,
           );
-          if (plan.status === TaskPlanStatus.Active && generationHorizon > effectiveFrom) {
+          if (plan.status === TaskPlanStatus.Active) {
             const regenerated = this.generationService.generateOccurrences(plan, timeContext, {
               fromDate: effectiveFrom,
               targetDate: generationHorizon,
