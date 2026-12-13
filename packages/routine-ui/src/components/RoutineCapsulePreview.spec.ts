@@ -300,11 +300,17 @@ describe('RoutineCapsulePreview quick workspace', () => {
     menu.vm.$emit('snooze', 30 * 60_000);
     await flushPromises();
 
-    const expectedUntil = Date.parse('2026-09-28T09:30:00Z');
+    // Bound to the 10:00 occurrence and delayed 30 minutes past its due time,
+    // even though it was snoozed before materializing.
+    const expectedUntil = Date.parse('2026-09-28T10:30:00Z');
     expect(setTemporaryOverride).toHaveBeenCalledWith(
       'routine-1',
       expect.objectContaining({
         snoozeUntil: expectedUntil,
+        snoozeOccurrence: {
+          occurrenceKey: 'routine-1:2026-09-28T10:00',
+          dueAt: Date.parse('2026-09-28T10:00:00Z'),
+        },
         expiresAt: expectedUntil,
         source: 'user',
       }),

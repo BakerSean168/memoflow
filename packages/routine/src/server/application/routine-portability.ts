@@ -102,6 +102,13 @@ function portableOverride(
   return {
     routineRef,
     snoozeUntil: override.snoozeUntil == null ? null : Number(override.snoozeUntil),
+    snoozeOccurrence:
+      override.snoozeOccurrence == null
+        ? null
+        : {
+            occurrenceKey: override.snoozeOccurrence.occurrenceKey,
+            dueAt: Number(override.snoozeOccurrence.dueAt),
+          },
     suppressUntil: override.suppressUntil == null ? null : Number(override.suppressUntil),
     overrideIntervalMs: override.overrideIntervalMs,
     expiresAt: Number(override.expiresAt),
@@ -197,6 +204,7 @@ function toDomainOverride(
 ): RoutineTemporaryOverride {
   return createTemporaryOverride({
     snoozeUntil: override.snoozeUntil,
+    snoozeOccurrence: override.snoozeOccurrence,
     suppressUntil: override.suppressUntil,
     overrideIntervalMs: override.overrideIntervalMs,
     expiresAt: override.expiresAt,

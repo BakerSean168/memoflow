@@ -124,6 +124,7 @@ export function createMembershipCommands(
       if (!routine) throw routineNotFound(`Routine '${input.routineId}' was not found`);
       const override = createTemporaryOverride({
         snoozeUntil: input.snoozeUntil,
+        snoozeOccurrence: input.snoozeOccurrence ?? null,
         suppressUntil: input.suppressUntil,
         overrideIntervalMs: input.overrideIntervalMs,
         expiresAt: input.expiresAt,
@@ -189,6 +190,10 @@ export function createMembershipCommands(
               durationMs: snooze.durationMs,
               reason: 'Routine occurrence snoozed',
               source: 'user',
+              snoozeOccurrence: {
+                occurrenceKey: input.occurrenceKey,
+                dueAt: Number(occurrence.becameDueAt),
+              },
             });
 
       // Interaction + snooze product state are one owner-domain commit. This is

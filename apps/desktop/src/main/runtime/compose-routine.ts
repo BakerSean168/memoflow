@@ -394,7 +394,12 @@ export function composeRoutine(
   const overrideChangedNotifier = createRoutineOverrideChangedNotifier();
   const scheduleChangedNotifier = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
-    onRoutineDeleted: dependencies.onRoutineDeleted,
+    onRoutineDeleted: async ({ identityId, routineId }) => {
+      // A deleted routine must not resurrect its intervention window at
+      // snooze expiry: revoke its sessions before orphan cleanup.
+      interventionRuntime.revokeRoutine({ identityId, routineId });
+      await dependencies.onRoutineDeleted?.({ identityId, routineId });
+    },
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
     runtimeContextStore,
@@ -569,6 +574,25 @@ export function composeRoutine(
         credit: credits.get(activeUsage.routineId) ?? null,
       });
       locallyRegisteredActiveUsageRoutineIds.add(activeUsage.routineId);
+    }
+
+    // Intervention sessions converge with the registered plan set: a routine
+    // deleted (or whose plan became invalid) on any surface loses its
+    // sessions here, so a snoozed window cannot resurrect at expiry.
+    const interventionRoutineIds = new Set([
+      ...locallyRegisteredElapsedRoutineIds,
+      ...locallyRegisteredActiveUsageRoutineIds,
+    ]);
+    for (const session of interventionRuntime.listActive()) {
+      if (
+        session.identityId === dependencies.identityId &&
+        !interventionRoutineIds.has(session.routineId)
+      ) {
+        interventionRuntime.revokeRoutine({
+          identityId: session.identityId,
+          routineId: session.routineId,
+        });
+      }
     }
 
     durableLocalRuntime.replaceRegistrations(durableRegistrations);

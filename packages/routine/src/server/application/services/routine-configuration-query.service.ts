@@ -95,6 +95,13 @@ function overrideDto(
   return {
     routineId,
     snoozeUntil: override.snoozeUntil == null ? null : Number(override.snoozeUntil),
+    snoozeOccurrence:
+      override.snoozeOccurrence == null
+        ? null
+        : {
+            occurrenceKey: override.snoozeOccurrence.occurrenceKey,
+            dueAt: Number(override.snoozeOccurrence.dueAt),
+          },
     suppressUntil: override.suppressUntil == null ? null : Number(override.suppressUntil),
     overrideIntervalMs: override.overrideIntervalMs,
     expiresAt: Number(override.expiresAt),
