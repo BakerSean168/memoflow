@@ -475,7 +475,21 @@ export class LocalAgentRepository {
       const items = rows.map((row) => decode(row, StoredMessageSchema)).reverse();
       return {
         conversationId,
-        messages: items.map(({ complete: _complete, ...message }) => message),
+        // An assistant message that never reached a terminal save and carries
+        // no outcome was interrupted (cancel path missed, process exit): mark
+        // it instead of letting it reload as a success. The runtime strips
+        // this back off while that run is still actively streaming.
+        messages: items.map(({ complete, ...message }) =>
+          !complete && message.role === 'assistant' && !message.runOutcome
+            ? {
+                ...message,
+                runOutcome: {
+                  runId: message.localAgentSource?.runId ?? message.id,
+                  status: 'interrupted' as const,
+                },
+              }
+            : message,
+        ),
         incomplete: rows.length === 500 || items.some((item) => !item.complete),
       };
     });

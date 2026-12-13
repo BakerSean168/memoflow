@@ -165,6 +165,69 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
+  it('keeps this turn explicit selections when a long handoff shares the one budget', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Long thread',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+    for (let turn = 0; turn < 3; turn++)
+      await drain(
+        runtime.dispatchMessage({
+          identityId: 'owner',
+          conversationId: conversation.id,
+          content: `turn ${turn} ${'x'.repeat(30_000)}`,
+        }),
+      );
+    await runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+    });
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'use the selected goal',
+        selectedEntities: [{ entityType: 'goal', id: 'goal-1', label: 'Selected goal' }],
+      }),
+    );
+    const context = log.at(-1)!.context as Record<string, { value: string }>;
+    const serialized = JSON.stringify(context);
+    // The explicitly selected reference survives; the digest takes the rest.
+    expect(serialized).toContain('goal-1');
+    expect(serialized).toContain('memoflow_thread_handoff');
+    const totalBytes = Object.values(context).reduce(
+      (sum, entry) => sum + Buffer.byteLength(entry.value, 'utf8'),
+      0,
+    );
+    expect(totalBytes).toBeLessThanOrEqual(64_000);
+    await runtime.dispose();
+  });
+
   it('refuses to switch while a turn is active instead of abandoning it', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);
@@ -292,7 +355,7 @@ describe('context handoff budget', () => {
   };
 
   it('labels every message with its role and ids and states the coverage', () => {
-    const handoff = buildContextHandoff({ ...base, items });
+    const handoff = buildContextHandoff({ ...base, items, maxBytes: 64_000 });
     expect(handoff.text).toContain('Provider context handoff. Thread: thread-1.');
     expect(handoff.text).toContain('Previous Agent: codex (gpt). Current Agent: claude (sonnet).');
     expect(handoff.text).toContain('[Historical user message #1; id=u1;');
@@ -315,11 +378,23 @@ describe('context handoff budget', () => {
   });
 
   it('produces nothing for an empty thread', () => {
-    expect(buildContextHandoff({ ...base, items: [] })).toEqual({
+    expect(buildContextHandoff({ ...base, items: [], maxBytes: 64_000 })).toEqual({
       text: '',
       throughItemId: null,
       included: 0,
       omitted: 0,
+    });
+  });
+
+  it('never exceeds the remaining budget and delivers nothing when nothing fits', () => {
+    const long = items.map((item) => ({ ...item, content: 'x'.repeat(5_000) }));
+    const handoff = buildContextHandoff({ ...base, items: long, maxBytes: 6_000 });
+    expect(Buffer.byteLength(handoff.text, 'utf8')).toBeLessThanOrEqual(6_000);
+    expect(buildContextHandoff({ ...base, items: long, maxBytes: 100 })).toEqual({
+      text: '',
+      throughItemId: null,
+      included: 0,
+      omitted: long.length,
     });
   });
 });

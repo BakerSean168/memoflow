@@ -695,6 +695,12 @@ describe('local Agent conversation execution', () => {
     const history = await store.listMessages('owner', conversation.id);
     expect(history.incomplete).toBe(true);
     expect(history.messages.at(-1)?.content).toBe('Accepted partial answer');
+    // The cancel path persists its terminal outcome, so a reload shows the
+    // reply as cancelled rather than success or interrupted.
+    expect(history.messages.at(-1)?.runOutcome).toEqual({
+      runId: started.value.runId,
+      status: 'cancelled',
+    });
     await runtime.dispose();
   });
   it('waits for an in-flight Profile database read and rejects its stale result during teardown', async () => {
