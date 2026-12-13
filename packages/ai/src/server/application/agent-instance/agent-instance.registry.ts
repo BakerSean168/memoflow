@@ -9,6 +9,7 @@ import {
   type AgentInstance,
   type AgentRegistryCommand,
   type AgentRegistrySnapshot,
+  type UpdateAgentNativeConfig,
 } from '@memoflow/ai-contracts';
 import { AgentRegistryError, type IAgentInstanceRepository } from './agent-instance.repository';
 import type { IAIProviderSecretVault } from '../ports/provider-secret-vault.port';
@@ -196,15 +197,17 @@ export class AgentInstanceRegistry {
         ? await this.mintCredential(
             owner,
             current.driver,
-            input.patch.nativeConfig ?? current.nativeConfig,
+            input.patch.nativeConfig,
             input.credentialValue,
             current.nativeConfig,
           )
         : { nativeConfig: current.nativeConfig, rollback: async () => undefined };
+    const { nativeConfig: _patchNativeConfig, ...patchIdentity } =
+      input.action === 'update' ? input.patch : {};
     const next = AgentInstanceSchema.parse({
       ...current,
-      ...(input.action === 'update' ? input.patch : {}),
-      ...(credential.nativeConfig ? { nativeConfig: credential.nativeConfig } : {}),
+      ...patchIdentity,
+      nativeConfig: credential.nativeConfig,
       revision: current.revision + 1,
       createdAt: current.createdAt || Date.now(),
       updatedAt: Date.now(),
@@ -217,8 +220,8 @@ export class AgentInstanceRegistry {
         await credential.rollback();
         throw error;
       }
-      // The replaced handle is dead once the new one is committed.
-      if (input.credentialValue) await this.revokeCredential(owner, credential.replacedRef);
+      // A replaced or explicitly cleared handle is dead once the write commits.
+      await this.revokeCredential(owner, credential.replacedRef);
       stopNativeTurns();
       return updated;
     }
@@ -281,7 +284,7 @@ export class AgentInstanceRegistry {
   private async mintCredential(
     owner: string,
     driver: AgentDriverKind,
-    nativeConfig: AgentInstance['nativeConfig'],
+    supplied: UpdateAgentNativeConfig | AgentInstance['nativeConfig'] | undefined,
     value: string | undefined,
     previous?: AgentInstance['nativeConfig'],
   ): Promise<{
@@ -289,35 +292,63 @@ export class AgentInstanceRegistry {
     rollback: () => Promise<void>;
     replacedRef?: string;
   }> {
-    const launch = nativeConfig?.acpLaunch;
-    const saved = previous?.acpLaunch?.credential;
-    // A client can never choose a vault handle: whatever it sent is dropped here.
-    const { credential: _supplied, ...supplied } = launch ?? {};
-    const base =
-      launch && nativeConfig
-        ? {
-            ...nativeConfig,
-            acpLaunch: LocalAgentAcpLaunchSchema.parse({
-              ...supplied,
-              ...(saved ? { credential: saved } : {}),
-            }),
-          }
-        : nativeConfig;
-    if (value === undefined) {
-      // No new value: keep the saved handle as-is (an omitted credential is not a
-      // deletion). Removing a credential is done by dropping its variable name.
-      return { nativeConfig: base, rollback: async () => undefined };
+    const savedLaunch = previous?.acpLaunch;
+    const saved = savedLaunch?.credential;
+    // Tri-state acpLaunch: omitted preserves the saved launch, `null` clears
+    // it, an object replaces it. Editing any other field therefore never
+    // erases the launch arguments or orphans the vault credential.
+    const launchSupplied = supplied !== undefined && 'acpLaunch' in supplied;
+    if (driver !== 'custom-acp' && (launchSupplied || value !== undefined))
+      throw new AgentRegistryError('VALIDATION_ERROR');
+    const { acpLaunch: suppliedLaunch, ...suppliedFields } = supplied ?? {};
+    const base: NonNullable<AgentInstance['nativeConfig']> = {
+      ...previous,
+      ...suppliedFields,
+    };
+    delete base.acpLaunch;
+    const launch = launchSupplied ? suppliedLaunch : savedLaunch;
+    if (!launch) {
+      if (value !== undefined) throw new AgentRegistryError('VALIDATION_ERROR');
+      return {
+        nativeConfig: Object.keys(base).length ? base : undefined,
+        rollback: async () => undefined,
+        // Explicitly cleared launch: its credential dies with the commit.
+        ...(saved?.credentialRef ? { replacedRef: saved.credentialRef } : {}),
+      };
     }
-    const envName = launch?.credentialEnvName;
-    if (driver !== 'custom-acp' || !envName) throw new AgentRegistryError('VALIDATION_ERROR');
+    // A client can never choose a vault handle: whatever it sent is dropped.
+    const { credential: _supplied, ...launchFields } = launch;
+    if (value === undefined) {
+      // No new value: the saved handle survives, re-pointed at the (possibly
+      // renamed) variable. Dropping the variable name removes the credential.
+      const credential =
+        saved && launchFields.credentialEnvName
+          ? { envName: launchFields.credentialEnvName, credentialRef: saved.credentialRef }
+          : undefined;
+      return {
+        nativeConfig: {
+          ...base,
+          acpLaunch: LocalAgentAcpLaunchSchema.parse({
+            ...launchFields,
+            ...(credential ? { credential } : {}),
+          }),
+        },
+        rollback: async () => undefined,
+        ...(saved && !credential ? { replacedRef: saved.credentialRef } : {}),
+      };
+    }
+    const envName = launchFields.credentialEnvName;
+    if (!envName) throw new AgentRegistryError('VALIDATION_ERROR');
     if (!this.secretVault) throw new AgentRegistryError('AI_CONFIGURATION_REQUIRED');
     const credentialRef = await this.secretVault.store({ identityId: owner, value });
-    const acpLaunch = LocalAgentAcpLaunchSchema.parse({
-      ...supplied,
-      credential: { envName, credentialRef },
-    });
     return {
-      nativeConfig: { ...base, acpLaunch },
+      nativeConfig: {
+        ...base,
+        acpLaunch: LocalAgentAcpLaunchSchema.parse({
+          ...launchFields,
+          credential: { envName, credentialRef },
+        }),
+      },
       rollback: async () => {
         await this.revokeCredential(owner, credentialRef);
       },
