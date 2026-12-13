@@ -521,6 +521,7 @@ describe('RoutineCoachCommandService', () => {
         occurrenceKey: 'routine:r-1:active-usage:1',
       }))!,
       replayed: false,
+      occurrenceTransitioned: false,
     });
     const changed = vi.fn();
     const service = createRoutineCoachCommandService({
@@ -596,6 +597,7 @@ describe('RoutineCoachCommandService', () => {
         resolutionKind: 'ExplicitComplete',
       },
       replayed: false,
+      occurrenceTransitioned: true,
     });
     const scheduleChanged = vi.fn();
     const service = createRoutineCoachCommandService({
@@ -657,6 +659,7 @@ describe('RoutineCoachCommandService', () => {
         resolutionKind: 'ExplicitComplete',
       },
       replayed: false,
+      occurrenceTransitioned: true,
     });
     const order: string[] = [];
     const service = createRoutineCoachCommandService({
@@ -665,13 +668,14 @@ describe('RoutineCoachCommandService', () => {
       temporaryOverrideStore: overrideStore(),
       occurrenceTruthStore: truth,
       protocolSessionStore: createInMemoryProtocolSessionStore(),
-      onOccurrenceCompleted: (event) => {
+      onOccurrenceResponded: (event) => {
         order.push('completed');
         expect(event).toEqual({
           identityId: 'i-1',
           routineId: 'r-1',
           occurrenceKey: occurrence.occurrenceKey,
           triggerKind: 'Elapsed',
+          action: 'complete',
           at: 70_000,
         });
       },
@@ -724,6 +728,7 @@ describe('RoutineCoachCommandService', () => {
       },
       occurrence,
       replayed: true,
+      occurrenceTransitioned: false,
     });
     const completed = vi.fn();
     const service = createRoutineCoachCommandService({
@@ -732,7 +737,7 @@ describe('RoutineCoachCommandService', () => {
       temporaryOverrideStore: overrideStore(),
       occurrenceTruthStore: truth,
       protocolSessionStore: createInMemoryProtocolSessionStore(),
-      onOccurrenceCompleted: completed,
+      onOccurrenceResponded: completed,
       now: () => 70_000,
     });
 

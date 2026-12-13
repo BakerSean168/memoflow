@@ -351,7 +351,7 @@ async function registerBusinessModules(
         at,
       });
       // Elapsed/ActiveUsage lane re-arming is owned by the Routine command
-      // seam (onOccurrenceCompleted), shared with the desktop popup and in-app
+      // seam (onOccurrenceResponded), shared with the desktop popup and in-app
       // notification paths. Do not mark satisfied a second time here.
       if (command.action === 'snooze') {
         // Reload the durable override into runtime gates. The composer preserves

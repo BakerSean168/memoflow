@@ -205,20 +205,39 @@ export function createMembershipCommands(
         requireOpenOccurrence: input.action === 'snooze',
         metadata: input.metadata,
       });
-      if (input.action === 'snooze') {
-        await notifyOverrideChanged(input.identityId, input.routineId);
-      }
-      // Completion must reach the local runtime BEFORE any schedule
-      // reconciliation: a refresh triggered below snapshots the lane, and a
-      // stale thresholdSignaled=true would keep it silent until restart.
-      if (input.action === 'complete' && !receipt.replayed) {
-        await options.onOccurrenceCompleted?.({
+      const responseAction =
+        input.action === 'snooze'
+          ? 'snooze'
+          : input.action === 'complete'
+            ? 'complete'
+            : input.action === 'skip'
+              ? 'skip'
+              : null;
+      // Both runtimes latch thresholdSignaled on first fire; a refresh then
+      // restores that in-memory snapshot. Tell the local runtime exactly once
+      // how its lane must move BEFORE any refresh snapshots it: snooze re-arms
+      // the same generation so the occurrence re-presents at override expiry;
+      // complete/skip advance the next generation and restart timing. A
+      // duplicate terminal response (different commandId) is a replay and never
+      // re-fires this seam, so the current generation is not advanced twice.
+      const shouldNotifyRuntime =
+        responseAction === 'snooze'
+          ? !receipt.replayed
+          : responseAction != null
+            ? receipt.occurrenceTransitioned
+            : false;
+      if (responseAction != null && shouldNotifyRuntime) {
+        await options.onOccurrenceResponded?.({
           identityId: input.identityId,
           routineId: input.routineId,
           occurrenceKey: input.occurrenceKey,
           triggerKind: receipt.occurrence.triggerKind,
+          action: responseAction,
           at: actedAt,
         });
+      }
+      if (input.action === 'snooze') {
+        await notifyOverrideChanged(input.identityId, input.routineId);
       }
       if (input.action === 'complete' || input.action === 'skip') {
         // Durable Elapsed ownership depends on business resolution truth. A

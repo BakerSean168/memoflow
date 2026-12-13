@@ -149,7 +149,7 @@ async function requireOccurrence(
 async function resolveOnDb(
   db: RoutineDb,
   input: ResolveRoutineOccurrenceInput,
-): Promise<RoutineOccurrence> {
+): Promise<{ row: RoutineOccurrence; transitioned: boolean }> {
   const current = await requireOccurrence(db, input);
   const currentState = assertEnum(
     current.resolutionState,
@@ -158,7 +158,7 @@ async function resolveOnDb(
   );
   if (currentState !== 'Open') {
     if (currentState === input.state && current.resolutionKind === input.resolutionKind)
-      return current;
+      return { row: current, transitioned: false };
     throw new Error(
       `Routine occurrence '${input.occurrenceKey}' is already resolved as ${currentState}`,
     );
@@ -181,11 +181,11 @@ async function resolveOnDb(
   if (updated.count !== 1) {
     const raced = await requireOccurrence(db, input);
     if (raced.resolutionState === input.state && raced.resolutionKind === input.resolutionKind) {
-      return raced;
+      return { row: raced, transitioned: false };
     }
     throw new Error(`Routine occurrence '${input.occurrenceKey}' resolution conflict`);
   }
-  return requireOccurrence(db, input);
+  return { row: await requireOccurrence(db, input), transitioned: true };
 }
 
 function resolutionForInteraction(
@@ -283,7 +283,7 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
   }
 
   async resolveOccurrence(input: ResolveRoutineOccurrenceInput): Promise<RoutineOccurrenceFact> {
-    return mapOccurrence(await resolveOnDb(this.prisma, input));
+    return mapOccurrence((await resolveOnDb(this.prisma, input)).row);
   }
 
   async applyInteraction(
@@ -352,6 +352,7 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
             interaction: mapInteraction(interaction),
             occurrence: mapOccurrence(occurrence),
             replayed: true,
+            occurrenceTransitioned: false,
           };
         }
 
@@ -371,8 +372,11 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
           );
         }
         const resolution = resolutionForInteraction(input);
+        let occurrenceTransitioned = false;
         if (resolution) {
-          occurrence = await resolveOnDb(tx, { ...input, ...resolution });
+          const resolved = await resolveOnDb(tx, { ...input, ...resolution });
+          occurrence = resolved.row;
+          occurrenceTransitioned = resolved.transitioned;
         }
         if (temporaryOverrideJson != null) {
           await tx.routineTemporaryOverride.upsert({
@@ -398,6 +402,7 @@ export class PrismaRoutineOccurrenceTruthStore implements RoutineOccurrenceTruth
           interaction: mapInteraction(interaction),
           occurrence: mapOccurrence(occurrence),
           replayed: false,
+          occurrenceTransitioned,
         };
       },
       {
