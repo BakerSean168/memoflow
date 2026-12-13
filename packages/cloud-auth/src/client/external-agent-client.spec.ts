@@ -141,11 +141,13 @@ describe('desktop bearer transport (#1030)', () => {
       .mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetcher);
 
-    await createExternalAgentHttpClient('https://api.memo.test/api/v1').listPats();
+    await createExternalAgentHttpClient('https://api.memo.test/api/v1', {
+      expectedIdentityProvider: () => 'owner-a',
+    }).listPats();
 
     const [, init] = fetcher.mock.calls[0] as [string, RequestInit];
     expect(init.credentials).toBe('include');
-    expect(init.headers).toBeUndefined();
+    expect(init.headers).toMatchObject({ 'x-memoflow-expected-identity': 'owner-a' });
   });
 });
 

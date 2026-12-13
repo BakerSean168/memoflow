@@ -1,5 +1,6 @@
 export { createCloudAuth } from './cloud-auth.js';
 export type { CloudPrincipal, CloudSessionCapability } from './cloud-auth.js';
+export { hasBrowserSessionCookie, readExpectedIdentityHeader } from './expected-identity.js';
 export { createCloudAuthEmailDelivery, createCloudAuthEmailLinkCapture } from './email-delivery.js';
 export type {
   CapturedCloudAuthEmailLink,

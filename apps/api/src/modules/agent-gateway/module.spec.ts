@@ -134,6 +134,30 @@ describe('Gateway API host admission', () => {
       expect.objectContaining({ tool: 'pat_create', outcome: 'OK', identityId: 'owner-a' }),
     );
   });
+  it('requires a browser cookie session to state the acting identity', async () => {
+    const f = await fixture();
+    const url = `${f.base}/api/v1/agent-connections/pats`;
+    const browser = (expectedIdentity?: string) =>
+      fetch(url, {
+        headers: {
+          authorization: 'Bearer firstparty',
+          cookie: 'better-auth.session_token=session-b',
+          ...(expectedIdentity ? { 'x-memoflow-expected-identity': expectedIdentity } : {}),
+        },
+      });
+
+    expect((await browser()).status).toBe(409);
+    expect((await browser('owner-b')).status).toBe(409);
+    expect(f.pats.list).not.toHaveBeenCalled();
+
+    const accepted = await browser('owner-a');
+    expect(accepted.status).toBe(200);
+    expect(f.pats.list).toHaveBeenCalledWith(
+      'owner-a',
+      expect.objectContaining({ source: 'http' }),
+    );
+  });
+
   it('forwards the idempotency key and maps receipt conflicts to 409', async () => {
     const f = await fixture();
     const url = `${f.base}/api/v1/agent-connections/pats`;

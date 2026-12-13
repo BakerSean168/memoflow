@@ -20,7 +20,10 @@ import type {
 } from '@memoflow/agent-gateway';
 import type { createScopedPatService, createCloudAuth } from '@memoflow/cloud-auth/server';
 import type { IApiModule } from '../../shared/contracts/api-module';
-import type { AuthenticatedRequest } from '../../shared/infrastructure/http/middlewares/auth-middleware';
+import {
+  createExpectedIdentityMiddleware,
+  type AuthenticatedRequest,
+} from '../../shared/infrastructure/http/middlewares/auth-middleware';
 import type { RequestContextCarrierRequest } from '../../shared/infrastructure/http/middlewares/request-context.middleware';
 import { ExternalAgentAuditQuerySchema, type ExternalAgentAuditQueryPort } from './audit-query';
 
@@ -179,6 +182,7 @@ export function composeAgentGatewayModule(options: Options): IApiModule {
           next();
         },
         middleware.auth,
+        createExpectedIdentityMiddleware(),
         requireEmailVerified,
         (req, res, next) => {
           res.setHeader('Cache-Control', 'no-store');
