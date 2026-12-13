@@ -1214,6 +1214,53 @@ describe('LocalVaultRuntime note collection and stable identity', () => {
     ]);
   });
 
+  it('scopes search, index snapshots, identity reads and picker previews to the same collection', async () => {
+    await writeNote('outside/Hidden.md', `---\nmemoflow_id: ${DOCUMENT_ID}\n---\nshared text`);
+    await writeNote(
+      'notes/Inside.md',
+      `---\nmemoflow_id: ${SECOND_DOCUMENT_ID}\naliases: [specialalias]\n---\nshared text`,
+    );
+    await writeNote('notes/Ordinary.md', 'shared text');
+    await runtime.updateNoteCollectionSettings({
+      settings: { includedFolders: ['notes'], excludedDirectoryNames: [] },
+    });
+    const visible = ['notes/Inside.md', 'notes/Ordinary.md'];
+    const commit = vi.fn(async () => {});
+    const bindingId = (await runtime.getBinding())!.binding.id;
+    await expect(
+      runtime.commitBoundIndexWrite(bindingId, commit, 'outside/Hidden.md'),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(commit).not.toHaveBeenCalled();
+    await runtime.commitBoundIndexWrite(bindingId, commit, 'notes/Inside.md');
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(
+      (await runtime.searchVault({ query: 'shared text' })).results
+        .map((entry) => entry.note.relativePath)
+        .sort(),
+    ).toEqual(visible);
+    expect(
+      (await runtime.scanVault({ requireComplete: true })).notes
+        .map((note) => note.relativePath)
+        .sort(),
+    ).toEqual(visible);
+    expect(await runtime.findNoteById(KnowledgeDocumentIdSchema.parse(DOCUMENT_ID))).toBeNull();
+    await expect(runtime.readNote({ relativePath: 'outside/Hidden.md' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const page = await runtime.listKnowledgeNotes({ limit: 1 });
+    const preview = await runtime.listKnowledgeNotes({ preview: true, stableOnly: true, limit: 1 });
+    expect(preview.items.map((item) => item.documentId)).toEqual([SECOND_DOCUMENT_ID]);
+    expect(
+      (await runtime.listKnowledgeNotes({ query: 'specialalias', preview: true })).items,
+    ).toEqual(preview.items);
+    expect(
+      (await runtime.listKnowledgeNotes({ cursor: page.cursor, limit: 1 })).items,
+    ).toHaveLength(1);
+    expect(await runtime.listVaultFolders()).toEqual(['.', 'notes', 'outside']);
+    await runtime.resetNoteCollectionSettings();
+    expect((await runtime.scanVault()).notes).toHaveLength(3);
+  });
+
   it('skips built-in directories while enumerating the Vault', async () => {
     await writeNote('notes/Alpha.md', '# Alpha');
     await writeNote('notes/drafts/Inside.md', '# Inside');

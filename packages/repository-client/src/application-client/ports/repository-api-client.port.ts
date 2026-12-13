@@ -148,6 +148,7 @@ export interface IRepositoryApiClient {
   ): Promise<Result<LocalVaultBindingSnapshotDTO | null>>;
   detachLocalVault(): Promise<Result<void>>;
   getLocalVaultGitChanges(): Promise<Result<LocalVaultGitChanges>>;
+  listLocalVaultFolders(): Promise<Result<string[]>>;
   scanLocalVault(): Promise<Result<ScanLocalVaultRes>>;
   listLocalVaultWrites(): Promise<Result<LocalVaultWriteReceipt[]>>;
   readLocalVaultNote(request: ReadLocalVaultNoteReq): Promise<Result<ReadLocalVaultNoteRes>>;

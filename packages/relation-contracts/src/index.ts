@@ -101,15 +101,16 @@ export const GoalKnowledgeRelationSchema = z
   .strict();
 export type GoalKnowledgeRelation = z.infer<typeof GoalKnowledgeRelationSchema>;
 
-/** Subjects a Knowledge note may be linked to beyond Goal: external plugin objects. */
+/** Supported reverse subjects for a Knowledge note. */
 export const KnowledgeSubjectLinkSubjectSchema = z.union([
   z.object({ type: z.literal('goal'), id: brandedId<GoalId>() }).strict(),
+  z.object({ type: z.literal('task'), id: brandedId<TaskPlanId>() }).strict(),
   ExternalSubjectRefSchema,
 ]);
 export type KnowledgeSubjectLinkSubject = z.infer<typeof KnowledgeSubjectLinkSubjectSchema>;
 
 /**
- * Reverse link read from one Knowledge note. A Goal that no longer resolves
+ * Reverse link read from one Knowledge note. A Goal or Task that no longer resolves
  * stays in the list as a tombstone carrying its original reference and reason;
  * it is never dropped silently.
  */
@@ -120,17 +121,17 @@ export const KnowledgeSubjectLinkSchema = z
     subject: KnowledgeSubjectLinkSubjectSchema,
     state: z.enum(['resolved', 'missing']),
     title: z.string().min(1).nullable(),
-    reason: z.literal('goal-not-found').nullable(),
+    reason: z.enum(['goal-not-found', 'task-not-found']).nullable(),
     createdAt: z.number().finite(),
   })
   .strict()
   .superRefine((link, context) => {
-    const expectingTombstone = link.subject.type === 'goal' && link.state === 'missing';
-    if (expectingTombstone !== (link.reason === 'goal-not-found')) {
+    const expectedReason = link.state === 'missing' ? `${link.subject.type}-not-found` : null;
+    if (link.reason !== expectedReason) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['reason'],
-        message: 'Only a missing Goal link carries goal-not-found',
+        message: 'A missing Goal or Task must carry the matching reason',
       });
     }
     if ((link.state === 'resolved') !== (link.title !== null)) {

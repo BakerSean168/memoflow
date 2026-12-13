@@ -1,7 +1,7 @@
 /**
  * Recent knowledge notes for shell/AI surfaces.
  *
- * Uses GitHub note projections on Web and the local Vault scan on Desktop.
+ * Uses GitHub note projections on Web and the scoped local Vault collection on Desktop.
  * Does not call legacy database Repository/Resource CRUD endpoints.
  */
 import { inject, ref } from 'vue';
@@ -11,6 +11,7 @@ import {
   isEmailVerificationRequiredError,
 } from '@memoflow/http-client';
 import { useI18n } from 'vue-i18n';
+import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
 import { repositoryUiHost } from '../repository-ui-host';
 
 function safeT(): (key: string, params?: Record<string, unknown>) => string {
@@ -66,16 +67,29 @@ export function useRecentKnowledgeNotes() {
     emailVerificationRequired.value = snapshot.emailVerificationRequired;
   }
 
+  let activeLimit: number | undefined;
+  let readGeneration = 0;
+  if (desktopBridge)
+    onKnowledgeCollectionRefresh(() => {
+      if (activeLimit !== undefined) void read(activeLimit, true);
+    });
+
   async function read(limit: number, force: boolean): Promise<void> {
+    activeLimit = limit;
+    const current = ++readGeneration;
     const source = desktopBridge ? 'local-vault' : 'projection';
     const queryKey = repositoryUiHost.recentKnowledgeQueryKeys.recent(
       resolveIdentityScope(),
       source,
       limit,
     );
-    const cachedSnapshot = (runtime.queryClient as any).getQueryData(queryKey) as
-      | RecentKnowledgeSnapshot
-      | undefined;
+    const cachedSnapshot = desktopBridge
+      ? undefined
+      : ((runtime.queryClient as any).getQueryData(queryKey) as
+          | RecentKnowledgeSnapshot
+          | undefined);
+    // A binding or folder change invalidates the local view independently of Web freshness.
+    if (desktopBridge) notes.value = [];
     if (cachedSnapshot) applySnapshot(cachedSnapshot);
     isLoading.value = cachedSnapshot === undefined;
     if (!cachedSnapshot) {
@@ -85,6 +99,13 @@ export function useRecentKnowledgeNotes() {
     }
 
     try {
+      // Desktop settings can change during a read. Never reuse an in-flight
+      // Web-style cached response for a different collection.
+      if (desktopBridge) {
+        const local = await loadLocalVaultNotes(limit);
+        if (current === readGeneration) notes.value = local;
+        return;
+      }
       const snapshot = await (runtime.queryClient as any).fetchQuery({
         queryKey,
         staleTime: force ? 0 : repositoryUiHost.RECENT_KNOWLEDGE_STALE_TIME_MS,
@@ -92,9 +113,7 @@ export function useRecentKnowledgeNotes() {
           error.value = null;
           errorMessageKey.value = null;
           emailVerificationRequired.value = false;
-          const nextNotes = desktopBridge
-            ? await loadLocalVaultNotes(limit)
-            : await loadProjectionNotes(limit);
+          const nextNotes = await loadProjectionNotes(limit);
           return {
             notes: nextNotes,
             error: error.value,
@@ -103,8 +122,9 @@ export function useRecentKnowledgeNotes() {
           };
         },
       });
-      applySnapshot(snapshot);
+      if (current === readGeneration) applySnapshot(snapshot);
     } catch (loadError) {
+      if (current !== readGeneration) return;
       applySnapshot({
         notes: [],
         error: repositoryUiHost.translateResultError(loadError, t, {
@@ -114,7 +134,7 @@ export function useRecentKnowledgeNotes() {
         emailVerificationRequired: false,
       });
     } finally {
-      isLoading.value = false;
+      if (current === readGeneration) isLoading.value = false;
     }
   }
 
@@ -165,10 +185,7 @@ export function useRecentKnowledgeNotes() {
   }
 
   async function loadLocalVaultNotes(limit: number): Promise<RecentKnowledgeNote[]> {
-    if (typeof service.scanLocalVault !== 'function') {
-      return [];
-    }
-    const result = await service.scanLocalVault();
+    const result = await service.listKnowledgeNotes({ limit, preview: true });
     if (!result.ok) {
       if (
         result.error.code === 'SERVICE_UNAVAILABLE' ||
@@ -180,17 +197,14 @@ export function useRecentKnowledgeNotes() {
       throw unwrapOrThrowError(result);
     }
 
-    return [...result.data.notes]
-      .sort((left, right) => Number(right.updatedAt) - Number(left.updatedAt))
-      .slice(0, limit)
-      .map((note) => ({
-        id: note.relativePath,
-        title: note.title,
-        path: note.relativePath,
-        knowledgeDocumentId: note.knowledgeDocumentId,
-        updatedAt: Number(note.updatedAt),
-        source: 'local-vault' as const,
-      }));
+    return result.data.items.map((note) => ({
+      id: note.relativePath,
+      title: note.title,
+      path: note.relativePath,
+      knowledgeDocumentId: note.documentId,
+      updatedAt: Number(note.updatedAt),
+      source: 'local-vault' as const,
+    }));
   }
 
   return {

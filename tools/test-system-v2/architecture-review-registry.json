@@ -1729,7 +1729,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5be307087b816cb8dd4afe1990f2f3ad9640d69f2601c062847f321a7af9143d"
+      "sourceSha256": "8dc91c36e9db15dc1cd186e37e63eaeca5329db8d9d92ffbdd3047908fe59b14"
     },
     {
       "path": "packages/repository-contracts/src/api/knowledge-document-identity.spec.ts",

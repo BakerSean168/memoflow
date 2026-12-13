@@ -44,6 +44,7 @@ function createLocalVaultPort(
     findNoteById: vi.fn(),
     dispose: vi.fn(),
     detachVault: vi.fn(),
+    listVaultFolders: vi.fn(async () => []),
     scanVault: vi.fn(async () => ({
       binding: {
         id: BINDING_ID,
@@ -91,8 +92,12 @@ describe('DesktopKnowledgeSourceAdapter', () => {
     ]);
     expect(vault.scanVault).toHaveBeenCalledExactlyOnceWith({ requireComplete: true });
     const commit = vi.fn(async () => {});
-    await source.withIndexWrite(snapshot.repositoryId, commit);
-    expect(vault.commitBoundIndexWrite).toHaveBeenCalledExactlyOnceWith(BINDING_ID, commit);
+    await source.withIndexWrite(snapshot.repositoryId, commit, summary.relativePath);
+    expect(vault.commitBoundIndexWrite).toHaveBeenCalledExactlyOnceWith(
+      BINDING_ID,
+      commit,
+      summary.relativePath,
+    );
     vi.mocked(vault.scanVault).mockRejectedValueOnce(new Error('scan incomplete'));
     await expect(source.readIndexSnapshot('identity-1', 1)).rejects.toThrow('scan incomplete');
     expect(vault.readNote).toHaveBeenCalledTimes(1);

@@ -280,6 +280,7 @@ export const RepositoryChannels = {
   LOCAL_VAULT_GET: 'repository:local-vault:get',
   LOCAL_VAULT_SELECT: 'repository:local-vault:select',
   LOCAL_VAULT_DETACH: 'repository:local-vault:detach',
+  LOCAL_VAULT_FOLDERS: 'repository:local-vault:folders',
   LOCAL_VAULT_SCAN: 'repository:local-vault:scan',
   LOCAL_VAULT_GIT_CHANGES: 'repository:local-vault:git-changes',
   LOCAL_VAULT_WRITES: 'repository:local-vault:writes',

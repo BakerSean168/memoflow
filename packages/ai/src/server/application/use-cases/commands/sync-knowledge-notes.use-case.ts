@@ -90,8 +90,10 @@ export class SyncKnowledgeNotesUseCase {
           mimeType: resource.mimeType,
           metadata: { ...cached.metadata, ...(resource.metadata ?? {}) },
         } satisfies KnowledgeIndexedNote;
-        await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
-          this.knowledgeIndexRepository.upsert(refreshed),
+        await this.knowledgeSourcePort.withIndexWrite(
+          resource.repositoryId,
+          () => this.knowledgeIndexRepository.upsert(refreshed),
+          resource.sourcePath,
         );
         indexedNotes.push(refreshed);
         results.push({
@@ -124,25 +126,30 @@ export class SyncKnowledgeNotesUseCase {
           sourcePath: resource.sourcePath,
         });
 
-        await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
-          this.knowledgeIndexRepository.markFailed({
-            identityId: cx.identityId,
-            repositoryId: resource.repositoryId,
-            knowledgeSpaceId: resource.knowledgeSpaceId,
-            knowledgeDocumentId: resource.knowledgeDocumentId,
-            sourcePath: resource.sourcePath,
-            sourceContentHash,
-            sourceVersion: resource.sourceVersion,
-            title: resource.title,
-            mimeType: resource.mimeType,
-            metadata: resource.metadata ?? {},
-            error: message,
-          }),
+        await this.knowledgeSourcePort.withIndexWrite(
+          resource.repositoryId,
+          () =>
+            this.knowledgeIndexRepository.markFailed({
+              identityId: cx.identityId,
+              repositoryId: resource.repositoryId,
+              knowledgeSpaceId: resource.knowledgeSpaceId,
+              knowledgeDocumentId: resource.knowledgeDocumentId,
+              sourcePath: resource.sourcePath,
+              sourceContentHash,
+              sourceVersion: resource.sourceVersion,
+              title: resource.title,
+              mimeType: resource.mimeType,
+              metadata: resource.metadata ?? {},
+              error: message,
+            }),
+          resource.sourcePath,
         );
         continue;
       }
-      await this.knowledgeSourcePort.withIndexWrite(resource.repositoryId, () =>
-        this.knowledgeIndexRepository.upsert(indexed),
+      await this.knowledgeSourcePort.withIndexWrite(
+        resource.repositoryId,
+        () => this.knowledgeIndexRepository.upsert(indexed),
+        resource.sourcePath,
       );
       indexedNotes.push(indexed);
       results.push({

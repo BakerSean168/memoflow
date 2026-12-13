@@ -54,6 +54,7 @@ function installVaultPort(mode: Mode) {
       : defaultSettings();
   provide(repositoryUiHost.REPOSITORY_SERVICE_KEY, {
     getLocalVaultBinding: async () => ok(snapshot),
+    listLocalVaultFolders: async () => ok(['.', 'notes', 'blogs', 'projects', 'drafts']),
     scanLocalVault: async () =>
       ok({
         binding: snapshot.binding,

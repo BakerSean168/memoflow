@@ -241,6 +241,7 @@ export default {
     renamedFrom: 'Previously: {path}',
     goalLink: 'Goal · {title}',
     linkMissing: 'Goal deleted or not visible',
+    taskLinkMissingReason: 'The linked task was deleted or is not visible',
     linkMissingReason: 'The linked goal was deleted or is not visible',
     openNote: 'Open “{title}” in Obsidian',
     deletedNote: 'This note has been deleted and cannot be opened',

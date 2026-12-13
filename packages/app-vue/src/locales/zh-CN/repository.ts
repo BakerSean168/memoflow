@@ -224,6 +224,7 @@ export default {
     renamedFrom: '原路径：{path}',
     goalLink: '目标 · {title}',
     linkMissing: '目标已删除或不可见',
+    taskLinkMissingReason: '关联任务已删除或不可见',
     linkMissingReason: '关联目标已删除或不可见',
     openNote: '在 Obsidian 中打开「{title}」',
     deletedNote: '笔记已删除，无法打开',

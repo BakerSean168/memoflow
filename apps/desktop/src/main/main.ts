@@ -513,6 +513,15 @@ async function registerBusinessModules(
         return goal.ok ? { title: goal.data.name } : null;
       },
     },
+    {
+      resolve: async (identityId, taskPlanId) => {
+        const task = await taskComposed.repositories.taskPlanRepository.findByIdForIdentity(
+          identityId,
+          taskPlanId,
+        );
+        return task ? { title: task.title } : null;
+      },
+    },
   );
   const goalWorkspaceService = new GoalWorkspaceQueryService({
     goalRepository: goalComposed.repositories.goalRepository,

@@ -18,7 +18,11 @@ export interface IKnowledgeSourcePort {
     resources: KnowledgeSourceNote[];
   }>;
   /** Fence derived writes with the source owner, never holding its lock over ingestion. */
-  withIndexWrite(repositoryId: string | null, write: () => Promise<void>): Promise<void>;
+  withIndexWrite(
+    repositoryId: string | null,
+    write: () => Promise<void>,
+    sourcePath?: string,
+  ): Promise<void>;
   listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]>;
   getNoteBySource(
     identityId: string,
