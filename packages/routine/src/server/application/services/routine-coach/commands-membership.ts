@@ -175,16 +175,18 @@ export function createMembershipCommands(
       const responseLatencyMs =
         input.responseLatencyMs ?? Math.max(0, actedAt - Number(occurrence.becameDueAt));
 
-      const snoozeDurationMs =
+      const snooze =
         input.action === 'snooze'
-          ? positiveInteger(input.snoozeDurationMs ?? 0, 'snoozeDurationMs')
+          ? {
+              durationMs: positiveInteger(input.snoozeDurationMs ?? 0, 'snoozeDurationMs'),
+            }
           : null;
       const temporaryOverride =
-        snoozeDurationMs == null
+        snooze == null
           ? null
           : createSnoozeOverride({
               now: actedAt,
-              durationMs: snoozeDurationMs,
+              durationMs: snooze.durationMs,
               reason: 'Routine occurrence snoozed',
               source: 'user',
             });
@@ -200,19 +202,11 @@ export function createMembershipCommands(
         action,
         actedAt,
         responseLatencyMs,
-        snoozeDurationMs,
+        snoozeDurationMs: snooze?.durationMs ?? null,
         temporaryOverride,
         requireOpenOccurrence: input.action === 'snooze',
         metadata: input.metadata,
       });
-      const responseAction =
-        input.action === 'snooze'
-          ? 'snooze'
-          : input.action === 'complete'
-            ? 'complete'
-            : input.action === 'skip'
-              ? 'skip'
-              : null;
       // Both runtimes latch thresholdSignaled on first fire; a refresh then
       // restores that in-memory snapshot. Tell the local runtime exactly once
       // how its lane must move BEFORE any refresh snapshots it: snooze re-arms
@@ -220,20 +214,28 @@ export function createMembershipCommands(
       // complete/skip advance the next generation and restart timing. A
       // duplicate terminal response (different commandId) is a replay and never
       // re-fires this seam, so the current generation is not advanced twice.
+      const runtimeAction =
+        snooze != null
+          ? ({ action: 'snooze', snoozeDurationMs: snooze.durationMs } as const)
+          : input.action === 'complete'
+            ? ({ action: 'complete' } as const)
+            : input.action === 'skip'
+              ? ({ action: 'skip' } as const)
+              : null;
       const shouldNotifyRuntime =
-        responseAction === 'snooze'
-          ? !receipt.replayed
-          : responseAction != null
-            ? receipt.occurrenceTransitioned
-            : false;
-      if (responseAction != null && shouldNotifyRuntime) {
+        runtimeAction == null
+          ? false
+          : runtimeAction.action === 'snooze'
+            ? !receipt.replayed
+            : receipt.occurrenceTransitioned;
+      if (runtimeAction != null && shouldNotifyRuntime) {
         await options.onOccurrenceResponded?.({
           identityId: input.identityId,
           routineId: input.routineId,
           occurrenceKey: input.occurrenceKey,
           triggerKind: receipt.occurrence.triggerKind,
-          action: responseAction,
           at: actedAt,
+          ...runtimeAction,
         });
       }
       if (input.action === 'snooze') {

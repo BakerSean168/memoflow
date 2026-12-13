@@ -524,6 +524,7 @@ describe('RoutineCoachCommandService', () => {
       occurrenceTransitioned: false,
     });
     const changed = vi.fn();
+    const responded = vi.fn();
     const service = createRoutineCoachCommandService({
       routineProfileStore: profileStore(),
       runtimeContextStore: createInMemoryRoutineRuntimeContextStore(),
@@ -531,6 +532,7 @@ describe('RoutineCoachCommandService', () => {
       occurrenceTruthStore: truth,
       protocolSessionStore: createInMemoryProtocolSessionStore(),
       onOverrideChanged: changed,
+      onOccurrenceResponded: responded,
       now: () => 2_000,
     });
 
@@ -557,6 +559,17 @@ describe('RoutineCoachCommandService', () => {
         }),
       }),
     );
+    // A snooze reports the duration it just committed, so a host re-arms the
+    // intervention window for exactly as long as the durable override lasts.
+    expect(responded).toHaveBeenCalledWith({
+      identityId: 'i-1',
+      routineId: 'r-1',
+      occurrenceKey: 'routine:r-1:active-usage:1',
+      triggerKind: 'ActiveUsage',
+      action: 'snooze',
+      at: 2_000,
+      snoozeDurationMs: 300_000,
+    });
     expect(changed).toHaveBeenCalledWith({ identityId: 'i-1', routineId: 'r-1' });
   });
 

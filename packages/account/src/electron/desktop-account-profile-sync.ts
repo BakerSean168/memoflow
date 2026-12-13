@@ -71,6 +71,7 @@ export interface DesktopAccountProfileSyncOptions {
 export class DesktopAccountProfileSync {
   private readonly stateListeners = new Set<() => void>();
   private lastFailureCategory: ProfileSyncFailureCategory | null = null;
+  private flushChain: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly db: Transactional,
@@ -261,46 +262,82 @@ export class DesktopAccountProfileSync {
     }
   }
 
-  async flush(): Promise<boolean> {
-    const pending = await this.db.getOptional<PendingProfileSyncRow>(
-      `SELECT owner_id, revision
-       FROM account_profile_sync_outbox
-       WHERE id = 'current'
-       LIMIT 1`,
-    );
-    if (!pending || this.options.getCloudAccountId() !== pending.owner_id) return false;
+  /**
+   * Serialized delivery: concurrent flushes queue behind the in-flight one
+   * and each run loops until the newest revision is delivered, so an older
+   * request can never land after (and overwrite) a newer save.
+   */
+  flush(): Promise<boolean> {
+    const run = this.flushChain.then(() => this.flushPending());
+    this.flushChain = run.catch(() => undefined);
+    return run;
+  }
 
-    const token = await this.options.getCloudAccessToken();
-    if (!token) return false;
+  private async flushPending(): Promise<boolean> {
+    let delivered = false;
+    for (;;) {
+      const pending = await this.db.getOptional<PendingProfileSyncRow>(
+        `SELECT owner_id, revision
+         FROM account_profile_sync_outbox
+         WHERE id = 'current'
+         LIMIT 1`,
+      );
+      if (!pending || this.options.getCloudAccountId() !== pending.owner_id) return delivered;
 
-    const account = await this.repository.findById(pending.owner_id);
-    if (!account) return false;
-    try {
-      await this.options.pushCloudProfile(token, {
-        nickname: account.profile.nickname,
-        avatar: account.profile.avatarUrl || null,
-        bio: account.profile.bio || null,
+      const token = await this.options.getCloudAccessToken();
+      if (!token) return delivered;
+
+      const account = await this.repository.findById(pending.owner_id);
+      if (!account) return delivered;
+      const snapshot = await this.db.getOptional<ProfileSyncSnapshotRow>(
+        `SELECT owner_id, nickname, bio, avatar_url, synced_at
+         FROM account_profile_sync_snapshot
+         WHERE id = 'current'
+         LIMIT 1`,
+      );
+      // Only fields changed against the last delivered baseline go up. The
+      // local account row is local-only, so a full projection would clear
+      // bio/avatar set on another device. Without a baseline only the
+      // nickname (always present locally) is safe to send.
+      const request: UpdateAccountReq = {};
+      if (!snapshot || snapshot.nickname !== account.profile.nickname) {
+        request.nickname = account.profile.nickname;
+      }
+      if (snapshot && (snapshot.bio ?? null) !== (account.profile.bio || null)) {
+        request.bio = account.profile.bio || null;
+      }
+      if (snapshot && (snapshot.avatar_url ?? null) !== (account.profile.avatarUrl || null)) {
+        request.avatar = account.profile.avatarUrl || null;
+      }
+      try {
+        await this.options.pushCloudProfile(token, request);
+      } catch (error: unknown) {
+        this.lastFailureCategory = classifyProfileSyncFailure(error);
+        this.notifyStateChanged();
+        throw error;
+      }
+      await this.writeSnapshotRow(this.db, {
+        ownerId: pending.owner_id,
+        nickname: request.nickname ?? snapshot?.nickname ?? null,
+        bio: 'bio' in request ? (request.bio ?? null) : (snapshot?.bio ?? null),
+        avatarUrl: 'avatar' in request ? (request.avatar ?? null) : (snapshot?.avatar_url ?? null),
+        syncedAt: Date.now(),
       });
-    } catch (error: unknown) {
-      this.lastFailureCategory = classifyProfileSyncFailure(error);
+      await this.db.execute(
+        `DELETE FROM account_profile_sync_outbox
+         WHERE id = 'current' AND revision = ?`,
+        [pending.revision],
+      );
+      this.lastFailureCategory = null;
       this.notifyStateChanged();
-      throw error;
+      delivered = true;
+      // A save that landed during delivery bumped the revision and survived
+      // the delete above; loop to deliver it before reporting completion.
+      const next = await this.db.getOptional<PendingProfileSyncRow>(
+        `SELECT owner_id, revision FROM account_profile_sync_outbox WHERE id = 'current' LIMIT 1`,
+      );
+      if (!next || next.revision === pending.revision) return delivered;
     }
-    await this.writeSnapshotRow(this.db, {
-      ownerId: pending.owner_id,
-      nickname: account.profile.nickname,
-      bio: account.profile.bio || null,
-      avatarUrl: account.profile.avatarUrl || null,
-      syncedAt: Date.now(),
-    });
-    await this.db.execute(
-      `DELETE FROM account_profile_sync_outbox
-       WHERE id = 'current' AND revision = ?`,
-      [pending.revision],
-    );
-    this.lastFailureCategory = null;
-    this.notifyStateChanged();
-    return true;
   }
 
   /**
