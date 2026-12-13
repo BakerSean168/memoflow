@@ -126,6 +126,8 @@ describe('scheduling reconcile over cloud-synced PowerSync rows (#731)', () => {
                 id: owner.id,
                 identityId: owner.identityId,
                 name: 'Due goal',
+                start: null,
+                target: null,
                 status: GoalStatus.InProgress,
                 archivedAt: null,
                 completedAt: null,
