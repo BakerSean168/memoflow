@@ -42,22 +42,54 @@ export interface GitHubRepositorySnapshot {
   headSha: string | null;
 }
 
-export interface GitHubMarkdownChange {
-  relativePath: string;
-  previousPath?: string;
-  blobSha: string | null;
-  markdownContent: string | null;
-  status: 'added' | 'modified' | 'renamed' | 'removed';
-}
+/**
+ * One Markdown change reported by the provider.
+ *
+ * The union is discriminated by `status` so that an empty document body can
+ * never be confused with a body that is missing:
+ *
+ * - a removal carries no body at all (`markdownContent` is `null`);
+ * - every other change carries the body verbatim, and an empty string is a
+ *   real, empty document body — not an absent one.
+ *
+ * A body the provider could not deliver is not representable here on purpose:
+ * the adapter escalates to a full snapshot instead of reporting a partial
+ * change set that a caller would mistake for a complete one.
+ */
+export type GitHubMarkdownChange =
+  | {
+      status: 'removed';
+      relativePath: string;
+      previousPath?: string;
+      blobSha: null;
+      markdownContent: null;
+    }
+  | {
+      status: 'added' | 'modified' | 'renamed';
+      relativePath: string;
+      previousPath?: string;
+      blobSha: string;
+      markdownContent: string;
+    };
 
-export interface GitHubAttachmentChange {
-  relativePath: string;
-  previousPath?: string;
-  blobSha: string | null;
-  byteSize: number | null;
-  mediaType: string | null;
-  status: 'added' | 'modified' | 'renamed' | 'removed';
-}
+/** One attachment change reported by the provider, discriminated like the Markdown change. */
+export type GitHubAttachmentChange =
+  | {
+      status: 'removed';
+      relativePath: string;
+      previousPath?: string;
+      blobSha: null;
+      byteSize: null;
+      mediaType: string;
+    }
+  | {
+      status: 'added' | 'modified' | 'renamed';
+      relativePath: string;
+      previousPath?: string;
+      blobSha: string;
+      byteSize: number | null;
+      mediaType: string;
+    };
 
 export interface GitHubMarkdownChanges {
   commitSha: string;
