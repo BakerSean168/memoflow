@@ -1,3 +1,4 @@
+import { createSchedulerPrismaRepositories, deriveInvocationAttemptId } from '@memoflow/scheduler';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Client } from 'pg';
@@ -1250,4 +1251,126 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
     accepted,
   );
   expect(await prisma.profileImportSyncReceipt.count()).toBe(accepted ? 3 : 2);
+});
+
+it('keeps an executed cloud occurrence and its attempt while accepting a reissued key and paired local execution', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const runAt = '2026-11-29T00:00:00.000Z';
+  const initial = {
+    owner_type: 'task.plan',
+    owner_id: 'plan',
+    scheduling_key: 'reminder',
+    handler_key: 'task.reminder.fire',
+    payload_version: 1,
+    payload: '{}',
+    run_at: runAt,
+    source_revision: '1',
+    max_retries: 2,
+    initial_delay_ms: 500,
+    max_delay_ms: 1000,
+    backoff_multiplier: 2,
+    priority: 'normal',
+    tags: '[]',
+    status: 'pending',
+    attempt_count: 0,
+    fencing_token: 0,
+  };
+  const type = 'scheduled_invocations';
+  const cloud = { type, id: 'cloud' };
+  await upload(app, [{ ...cloud, op: 'PUT', data: initial }]).expect(200);
+  const scheduler = createSchedulerPrismaRepositories(prisma).scheduledInvocationRepository;
+  const claim = { identityId, invocationId: cloud.id, claimToken: 'worker' };
+  const now = Date.parse(runAt);
+  const started = await scheduler.claimAndStart({ ...claim, now, claimExpiresAt: now + 30000 });
+  expect(started?.attempt.attemptNumber).toBe(1);
+  await scheduler.completeAttempt({
+    ...claim,
+    fencingToken: 1,
+    attemptNumber: 1,
+    finishedAt: now + 1000,
+    outcome: 'succeeded',
+    status: 'succeeded',
+    nextAttemptAt: null,
+  });
+  const old = {
+    status: 'pending',
+    run_at: runAt,
+    source_revision: '1',
+    attempt_count: 0,
+    fencing_token: 0,
+  };
+  const local = { type, id: 'local' };
+  await upload(app, [
+    { ...cloud, op: 'PATCH', old, data: { status: 'superseded', fencing_token: 1 } },
+    { ...cloud, op: 'PUT', data: initial },
+    { op: 'DELETE', type: 'invocation_attempts', id: started!.attempt.id },
+    {
+      ...local,
+      op: 'PUT',
+      data: {
+        ...initial,
+        scheduling_key: 'reminder:rev2',
+        source_revision: '2',
+        tags: '["execution-domain:local"]',
+      },
+    },
+  ]).expect(200);
+  expect(
+    await prisma.scheduledInvocation.findUnique({
+      where: { id: cloud.id },
+      include: { attempts: true },
+    }),
+  ).toMatchObject({
+    status: 'succeeded',
+    attempts: [{ outcome: 'succeeded', claimToken: 'worker' }],
+  });
+
+  const lease = { claim_token: 'desktop', fencing_token: 1 };
+  const running = {
+    ...lease,
+    status: 'running',
+    attempt_count: 1,
+    claim_expires_at: new Date(now + 30000).toISOString(),
+  };
+  const attempt = { id: deriveInvocationAttemptId(local.id, 1), type: 'invocation_attempts' };
+  const base = { ...old, source_revision: '2' };
+  await upload(app, [
+    { ...local, op: 'PATCH', old: base, data: running },
+    {
+      ...attempt,
+      op: 'PUT',
+      data: {
+        ...lease,
+        invocation_id: local.id,
+        attempt_number: 1,
+        started_at: runAt,
+        outcome: 'timeout',
+      },
+    },
+  ]).expect(200);
+  await upload(app, [
+    {
+      ...local,
+      op: 'PATCH',
+      old: { ...base, ...running },
+      data: { status: 'succeeded', claim_token: null, claim_expires_at: null },
+    },
+    {
+      ...attempt,
+      op: 'PATCH',
+      data: { finished_at: new Date(now + 2000).toISOString(), outcome: 'succeeded' },
+    },
+  ]).expect(200);
+  expect(
+    await prisma.scheduledInvocation.findUnique({
+      where: { id: local.id },
+      include: { attempts: true },
+    }),
+  ).toMatchObject({
+    status: 'succeeded',
+    attemptCount: 1,
+    fencingToken: 1,
+    attempts: [{ outcome: 'succeeded', claimToken: 'desktop' }],
+  });
 });

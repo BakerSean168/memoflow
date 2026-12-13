@@ -7,6 +7,7 @@ import {
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
 import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
+import { applyScheduledInvocationPatch } from './scheduled-invocation-crud-executor.js';
 import type { CrudDelegateContainer } from './table-mapping.js';
 
 interface RowVersionGuardPolicy {
@@ -334,6 +335,17 @@ async function applyCreate(
   };
   const policy = ROW_VERSION_GUARD_POLICIES[tableName];
   if (policy.insertOnlyPut) {
+    // Only the initial state is a projection. A PUT cannot create an already
+    // claimed or executed invocation, even under a previously unused key.
+    if (
+      record.status !== 'pending' ||
+      (record.attemptCount ?? 0) !== 0 ||
+      (record.fencingToken ?? 0) !== 0 ||
+      record.nextAttemptAt != null ||
+      record.claimToken != null ||
+      record.claimExpiresAt != null
+    )
+      return;
     if (policy.naturalKey) {
       const existing = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
       if (existing) return;
@@ -611,11 +623,18 @@ export async function executeRowVersionGuardedCrudOperation(
   tx: CrudDelegateContainer,
   identityId: string,
   operation: CrudOperation,
+  next?: CrudOperation,
 ): Promise<void> {
   if (!isVersionGuardedTable(operation.type)) {
     throw new TypeError(`Table ${operation.type} is not version-guarded`);
   }
   const tableName = operation.type;
+  if (tableName === 'scheduled_invocations' && operation.op !== 'PUT') {
+    // Owners retire work via supersede; a hard delete would cascade to history.
+    if (operation.op === 'PATCH')
+      await applyScheduledInvocationPatch(tx, identityId, operation, next);
+    return;
+  }
   const delegate = getVersionedDelegate(tx, tableName);
   const { compoundKey, simpleConflict } = ROW_VERSION_GUARD_POLICIES[tableName];
   if (operation.op === 'DELETE' && simpleConflict) {

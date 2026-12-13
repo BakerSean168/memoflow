@@ -4,4 +4,5 @@ export {
   ScheduledHandlerRegistry,
   buildSchedulingKey,
   buildSchedulingOwnerKey,
+  resolveSchedulerExecutionDomain,
 } from './scheduling';

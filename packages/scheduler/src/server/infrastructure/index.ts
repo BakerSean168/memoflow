@@ -28,3 +28,4 @@ export {
   type ScheduledInvocationSchedulingAdapterOptions,
 } from './scheduling';
 export { ScheduleLeaseCoordinator } from './lease/schedule-lease-coordinator';
+export { ScheduledInvocationPrismaRepository } from './adapters/prisma';

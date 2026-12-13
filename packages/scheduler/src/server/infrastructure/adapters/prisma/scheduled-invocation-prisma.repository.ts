@@ -161,6 +161,8 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
     claimExpiresAt: number;
     now: number;
     workerId?: string | null;
+    /** A replicated local claim must still target the observed lease and intent. */
+    expected?: { status: string; attemptCount: number; fencingToken: number; updatedAt: Date };
   }): Promise<ScheduledInvocationClaim | null> {
     if (this.rootClient) {
       return this.withTransaction((repository) => repository.claimAndStart(input));
@@ -171,6 +173,7 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
       where: {
         id: input.invocationId,
         identityId: input.identityId,
+        ...input.expected,
         OR: [
           { status: 'pending', runAt: { lte: now } },
           { status: 'retry_wait', nextAttemptAt: { lte: now } },
