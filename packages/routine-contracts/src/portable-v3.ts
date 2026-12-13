@@ -93,6 +93,13 @@ const RoutineTemporaryOverridePortableSchema = z
   .object({
     routineRef: RoutinePortableReferenceV3Schema,
     snoozeUntil: PortableInstantSchema.nullable(),
+    snoozeOccurrence: z
+      .object({
+        occurrenceKey: z.string().trim().min(1),
+        dueAt: PortableInstantSchema,
+      })
+      .strict()
+      .nullable(),
     suppressUntil: PortableInstantSchema.nullable(),
     overrideIntervalMs: z.number().finite().positive().nullable(),
     expiresAt: PortableInstantSchema,

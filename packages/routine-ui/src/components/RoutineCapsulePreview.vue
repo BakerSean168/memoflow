@@ -92,7 +92,7 @@
             >
               <SnoozeMenu
                 :disabled="mutatingRoutineId !== null"
-                @snooze="snoozeRoutine(occurrence.routineId, $event)"
+                @snooze="snoozeRoutine(occurrence, $event)"
               />
             </div>
           </div>
@@ -252,14 +252,24 @@ async function load(force = false): Promise<void> {
   }
 }
 
-async function snoozeRoutine(routineId: string, durationMs: number): Promise<void> {
+async function snoozeRoutine(
+  occurrence: RoutineUpcomingOccurrence,
+  durationMs: number,
+): Promise<void> {
   if (mutatingRoutineId.value) return;
-  const until = Date.now() + durationMs;
-  mutatingRoutineId.value = routineId;
+  // Bind the snooze to this exact occurrence: snoozing yesterday's reminder
+  // must not re-present today's, and snoozing a not-yet-due reminder delays
+  // that occurrence instead of dropping it.
+  const until = Math.max(Date.now() + durationMs, occurrence.occurrenceAt + durationMs);
+  mutatingRoutineId.value = occurrence.routineId;
   error.value = null;
   try {
-    const result = await service.setTemporaryOverride(routineId, {
+    const result = await service.setTemporaryOverride(occurrence.routineId, {
       snoozeUntil: until,
+      snoozeOccurrence: {
+        occurrenceKey: occurrence.occurrenceKey,
+        dueAt: occurrence.occurrenceAt,
+      },
       expiresAt: until,
       reason: 'Routine capsule quick workspace: snooze',
       source: 'user',
