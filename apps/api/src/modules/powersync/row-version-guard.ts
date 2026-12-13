@@ -23,11 +23,18 @@ interface RowVersionGuardPolicy {
    * already executed. The table carries no aggregate `version`.
    */
   readonly insertOnlyPut?: boolean;
+  /**
+   * ADR-128 simple conflict policy (user ruling 2026-12-13): field-level
+   * LWW by server acceptance order, delete tombstone wins, concurrent
+   * uncomplete wins over complete. No CAS conflict rejection, so a local
+   * conflict never discards unrelated facts in the same batch.
+   */
+  readonly simpleConflict?: boolean;
 }
 
 const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>> = {
-  goals: { delegate: 'goal' },
-  task_plans: { delegate: 'taskPlan' },
+  goals: { delegate: 'goal', simpleConflict: true },
+  task_plans: { delegate: 'taskPlan', simpleConflict: true },
   // TaskOccurrence: the Pending row of a given date is generated independently
   // on the cloud and on each Desktop. An offline generation upload must never
   // roll a cloud Completed occurrence back to Pending (issue #1360, finding 01).
@@ -35,6 +42,7 @@ const ROW_VERSION_GUARD_POLICIES: Readonly<Record<string, RowVersionGuardPolicy>
     delegate: 'taskOccurrence',
     naturalKey: ['planId', 'occurrenceKey'],
     generationVersion: 1,
+    simpleConflict: true,
   },
   // Every other synced table carrying an aggregate `version` (issue #1361,
   // finding 05): without the guard a stale offline upload overwrote the
@@ -220,6 +228,50 @@ async function applyVersionCas(
   );
 }
 
+/**
+ * ADR-128 simple merge for fact-sync tables. Server acceptance order is the
+ * LWW order (never device clocks); a delete tombstone beats late edits; for
+ * occurrences a stale transition is dropped and a concurrent uncomplete
+ * (same based-on version) beats a complete.
+ */
+async function applySimpleMerge(
+  delegate: VersionedRowDelegate,
+  identityId: string,
+  tableName: string,
+  rowId: string,
+  data: Record<string, unknown>,
+  incomingVersion: number,
+): Promise<void> {
+  const current = await readCurrent(delegate, identityId, rowId);
+  if (!current) {
+    throw new PowerSyncRowVersionConflictError(
+      tableName,
+      rowId,
+      'PATCH',
+      incomingVersion,
+      null,
+      'row_missing',
+    );
+  }
+  // Delete wins: a tombstoned row is never resurrected by a late edit.
+  if (current.row.deletedAt != null && data.deletedAt == null) return;
+  const currentVersion = current.version ?? 0;
+  if (tableName === 'task_occurrences') {
+    if (incomingVersion < currentVersion) return; // superseded transition
+    if (
+      incomingVersion === currentVersion &&
+      current.row.status === 'Pending' &&
+      data.status === 'Completed'
+    ) {
+      return; // concurrent uncomplete wins over complete
+    }
+  }
+  await delegate.updateMany({
+    where: { id: rowId, identityId },
+    data: { ...data, identityId, version: Math.max(currentVersion, incomingVersion) },
+  });
+}
+
 async function applyCreate(
   delegate: VersionedRowDelegate,
   identityId: string,
@@ -262,7 +314,11 @@ async function applyCreate(
 
   const current = await readCurrent(delegate, identityId, operation.id);
   if (current) {
-    await applyVersionCas(delegate, identityId, tableName, operation.id, record, version);
+    if (policy?.simpleConflict) {
+      await applySimpleMerge(delegate, identityId, tableName, operation.id, record, version);
+    } else {
+      await applyVersionCas(delegate, identityId, tableName, operation.id, record, version);
+    }
     return;
   }
 
@@ -271,14 +327,25 @@ async function applyCreate(
   if (policy?.naturalKey) {
     const canonical = await findByNaturalKey(delegate, identityId, policy.naturalKey, record);
     if (canonical && typeof canonical.id === 'string' && canonical.id !== operation.id) {
-      await applyVersionCas(
-        delegate,
-        identityId,
-        tableName,
-        canonical.id,
-        { ...record, id: canonical.id },
-        version,
-      );
+      if (policy?.simpleConflict) {
+        await applySimpleMerge(
+          delegate,
+          identityId,
+          tableName,
+          canonical.id,
+          { ...record, id: canonical.id },
+          version,
+        );
+      } else {
+        await applyVersionCas(
+          delegate,
+          identityId,
+          tableName,
+          canonical.id,
+          { ...record, id: canonical.id },
+          version,
+        );
+      }
       return;
     }
   }
@@ -295,6 +362,10 @@ async function applyPatch(
   tableName: string,
 ): Promise<void> {
   const patchData = normalizeCrudData(tableName, operation.data);
+  if (Object.keys(patchData).length === 0) {
+    // Only derived columns were uploaded (ADR-128); nothing to apply.
+    return;
+  }
   if (patchData.version === undefined || patchData.version === null) {
     // Auxiliary column writes (goal status projection, task-plan tombstones)
     // do not advance the aggregate revision; they keep single-column
@@ -315,6 +386,17 @@ async function applyPatch(
   }
 
   const incomingVersion = requireVersion(patchData.version, tableName);
+  if (ROW_VERSION_GUARD_POLICIES[tableName]?.simpleConflict) {
+    await applySimpleMerge(
+      delegate,
+      identityId,
+      tableName,
+      operation.id,
+      patchData,
+      incomingVersion,
+    );
+    return;
+  }
   const applied = await delegate.updateMany({
     where: { id: operation.id, identityId, version: { lt: incomingVersion } },
     data: { ...patchData, identityId },

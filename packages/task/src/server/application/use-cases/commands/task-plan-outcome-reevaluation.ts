@@ -28,12 +28,14 @@ export async function reevaluateTaskPlanOutcome(
     (next !== TaskPlanOutcome.Open && plan.status !== TaskPlanStatus.Closed);
   if (next === plan.outcome && !needsLifecycleRepair) return false;
 
+  const settlementVersion =
+    occurrences.reduce((sum, occurrence) => sum + occurrence.version, 0) + plan.version;
   plan.applyPlanOutcome(
     next as
       | typeof TaskPlanOutcome.Open
       | typeof TaskPlanOutcome.Succeeded
       | typeof TaskPlanOutcome.Failed,
-    { triggeringTaskOccurrenceId },
+    { triggeringTaskOccurrenceId, settlementVersion },
   );
   await repositories.planRepository.save(plan);
   return true;

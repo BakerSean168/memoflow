@@ -450,6 +450,7 @@ describe('PowerSyncTaskWriteTransactionRunner', () => {
     await runner.run(async ({ planRepository }) => {
       plan.applyPlanOutcome(TaskPlanOutcome.Succeeded, {
         triggeringTaskOccurrenceId: TaskOccurrenceId.generate(),
+        settlementVersion: 1,
       });
       await planRepository.save(plan);
     });

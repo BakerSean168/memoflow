@@ -42,6 +42,7 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
           String(event.identityId),
           source.type,
           source.id,
+          settlementSource.sourceVersion,
         );
         if (!result.ok) {
           throw new ResultErrorException(
@@ -74,6 +75,7 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
         value: event.value,
         note,
         source,
+        sourceVersion: event.source.sourceVersion,
         authorship: prompted
           ? GoalRecordAuthorship.TaskUserMeasurement
           : GoalRecordAuthorship.TaskAutomatic,

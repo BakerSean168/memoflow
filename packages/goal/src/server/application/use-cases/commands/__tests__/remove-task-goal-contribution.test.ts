@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@memoflow/test-utils/helpers/result-matchers';
 import { createMockRepo } from '@memoflow/test-utils/mocks';
-import { Goal, GoalRecord, GoalVersionConflictError } from '../../../../domain';
+import { Goal, GoalRecord } from '../../../../domain';
 import type { IGoalRepository } from '../../../../domain/repositories/i-goal-repository';
 import type { IGoalRecordRepository } from '../../../../domain/repositories/i-goal-record-repository';
 import { RemoveTaskGoalContributionUseCase } from '../remove-task-goal-contribution.use-case';
@@ -43,6 +43,9 @@ describe('RemoveTaskGoalContributionUseCase', () => {
       findBySource: vi.fn().mockResolvedValue(null),
       findByKeyResultId: vi.fn().mockResolvedValue([]),
       delete: vi.fn().mockResolvedValue(undefined),
+      save: vi.fn().mockResolvedValue(undefined),
+      saveRetraction: vi.fn().mockResolvedValue(undefined),
+      updateKeyResultCurrentValueCache: vi.fn().mockResolvedValue(undefined),
     });
     useCase = new RemoveTaskGoalContributionUseCase(
       goalRepository,
@@ -66,28 +69,40 @@ describe('RemoveTaskGoalContributionUseCase', () => {
         source: { type: 'TASK_INSTANCE', id: 'task-occurrence-1' },
       });
       vi.mocked(goalRecordRepository.findBySource).mockResolvedValue(record);
-      vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue([record]);
+      // Effective history excludes the tombstoned record (ADR-128).
+      vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue([]);
       vi.mocked(goalRepository.findByKeyResultIdForIdentity).mockResolvedValue(goal);
 
-      const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1');
+      const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1', 3);
 
       expect(result).toBeOk();
-      expect(goalRecordRepository.delete).toHaveBeenCalledWith('identity-1', String(record.id));
-      expect(goal.getKeyResult(keyResult.id)?.progress.currentValue).toBe(0);
-      expect(goalRepository.saveRootWithExpectedVersion).toHaveBeenCalledWith(goal, 1);
-      expect(goal.version).toBe(2);
+      expect(record.isRetracted).toBe(true);
+      expect(goalRecordRepository.delete).not.toHaveBeenCalled();
+      expect(goalRecordRepository.saveRetraction).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceVersion: 3, sourceId: 'task-occurrence-1' }),
+      );
+      expect(goalRecordRepository.updateKeyResultCurrentValueCache).toHaveBeenCalledWith(
+        'identity-1',
+        keyResult.id,
+        0,
+      );
+      expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
+      expect(goal.version).toBe(1);
     },
   );
 
-  it('is idempotent when the source contribution is already absent', async () => {
-    const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1');
+  it('writes the causal marker even when the contribution has not arrived yet', async () => {
+    const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1', 3);
 
     expect(result).toBeOk();
+    expect(goalRecordRepository.saveRetraction).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceVersion: 3 }),
+    );
     expect(goalRecordRepository.delete).not.toHaveBeenCalled();
     expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
   });
 
-  it('does not delete the source record when the Goal CAS fails', async () => {
+  it('ignores a stale retraction older than the applied completion', async () => {
     const { goal, keyResult } = createGoalWithProgress();
     const record = GoalRecord.create({
       keyResultId: keyResult.id as never,
@@ -95,17 +110,15 @@ describe('RemoveTaskGoalContributionUseCase', () => {
       value: 3,
       authorship: 'TaskAutomatic' as const,
       source: { type: 'TASK_INSTANCE', id: 'task-occurrence-1' },
+      sourceVersion: 5,
     });
     vi.mocked(goalRecordRepository.findBySource).mockResolvedValue(record);
-    vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue([record]);
     vi.mocked(goalRepository.findByKeyResultIdForIdentity).mockResolvedValue(goal);
-    vi.mocked(goalRepository.saveRootWithExpectedVersion).mockRejectedValue(
-      new GoalVersionConflictError(),
-    );
 
-    const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1');
+    const result = await useCase.execute('identity-1', 'TASK_INSTANCE', 'task-occurrence-1', 3);
 
-    expect(result).toBeErrorWithCode('CONFLICT');
+    expect(result).toBeOk();
+    expect(record.isRetracted).toBe(false);
     expect(goalRecordRepository.delete).not.toHaveBeenCalled();
   });
 });

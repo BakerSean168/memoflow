@@ -184,12 +184,27 @@ const key_results = new Table({
 const goal_records = new Table({
   authorship: column.text,
   identity_id: column.text,
+  goal_id: column.text,
   key_result_id: column.text,
   value: column.real,
   note: column.text,
   source_type: column.text,
   source_id: column.text,
+  source_version: column.integer,
+  retracted_at: column.text,
   recorded_at: column.text,
+  created_at: column.text,
+  updated_at: column.text,
+});
+
+// Causal retraction marker for a task contribution source (ADR-128).
+// Append-only fact: written even before the contribution record arrives.
+const goal_contribution_retractions = new Table({
+  identity_id: column.text,
+  source_type: column.text,
+  source_id: column.text,
+  source_version: column.integer,
+  retracted_at: column.text,
   created_at: column.text,
   updated_at: column.text,
 });
@@ -1347,6 +1362,7 @@ export const PowerSyncAppSchema = new Schema({
   goal_local_reminder_cutovers,
   key_results,
   goal_records,
+  goal_contribution_retractions,
   goal_reviews,
   key_result_weight_snapshots,
   goal_operation_receipts,
@@ -1477,6 +1493,12 @@ export const POWERSYNC_TIME_FIELDS_BY_TABLE = {
   },
   goal_records: {
     recorded_at: 'instant',
+    retracted_at: 'instant',
+    created_at: 'instant',
+    updated_at: 'instant',
+  },
+  goal_contribution_retractions: {
+    retracted_at: 'instant',
     created_at: 'instant',
     updated_at: 'instant',
   },

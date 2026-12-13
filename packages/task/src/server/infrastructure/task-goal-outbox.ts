@@ -48,7 +48,11 @@ export function toTaskGoalOutboxRecord(event: IDomainEvent): TaskGoalOutboxRecor
       taskOccurrenceId: payload.taskOccurrenceId,
       taskPlanId: payload.taskPlanId,
       sources: [
-        { type: TaskGoalSettlementSourceType.TaskOccurrence, id: String(payload.taskOccurrenceId) },
+        {
+          type: TaskGoalSettlementSourceType.TaskOccurrence,
+          id: String(payload.taskOccurrenceId),
+          sourceVersion: payload.occurrenceVersion,
+        },
       ],
       occurredAt: payload.uncompletedAt,
     };
@@ -89,6 +93,7 @@ export function toTaskGoalOutboxRecord(event: IDomainEvent): TaskGoalOutboxRecor
   const source = {
     type: TaskGoalSettlementSourceType.TaskOccurrence,
     id: String(payload.taskOccurrenceId),
+    sourceVersion: payload.occurrenceVersion,
   } as const;
   const eventId = `task-goal-apply:${source.type}:${source.id}:${payload.completedAt}`;
   const durableEvent: TaskGoalProgressOutboxEventV2 = {
@@ -137,7 +142,7 @@ function planOutcomeSettlementRecord(
   }
 
   if (payload.nextOutcome === TaskPlanOutcome.Succeeded) {
-    const eventId = `task-goal-plan-apply:${String(payload.taskPlanId)}:v${payload.planVersion}`;
+    const eventId = `task-goal-plan-apply:${String(payload.taskPlanId)}:v${payload.settlementVersion}`;
     const durableEvent: TaskGoalProgressOutboxEventV2 = {
       eventId,
       schemaVersion: 2,
@@ -153,6 +158,7 @@ function planOutcomeSettlementRecord(
       source: {
         type: TaskGoalSettlementSourceType.TaskPlan,
         id: String(payload.taskPlanId),
+        sourceVersion: payload.settlementVersion,
       },
       taskTitle: payload.taskTitle,
       occurredAt: payload.changedAt,
@@ -170,7 +176,7 @@ function planOutcomeSettlementRecord(
   }
 
   if (payload.previousOutcome === TaskPlanOutcome.Succeeded) {
-    const eventId = `task-goal-plan-revert:${String(payload.taskPlanId)}:v${payload.planVersion}`;
+    const eventId = `task-goal-plan-revert:${String(payload.taskPlanId)}:v${payload.settlementVersion}`;
     const durableEvent: TaskGoalProgressOutboxEventV2 = {
       eventId,
       schemaVersion: 2,
@@ -179,7 +185,13 @@ function planOutcomeSettlementRecord(
       identityId: payload.identityId,
       taskOccurrenceId: payload.triggeringTaskOccurrenceId,
       taskPlanId: payload.taskPlanId,
-      sources: [{ type: TaskGoalSettlementSourceType.TaskPlan, id: String(payload.taskPlanId) }],
+      sources: [
+        {
+          type: TaskGoalSettlementSourceType.TaskPlan,
+          id: String(payload.taskPlanId),
+          sourceVersion: payload.settlementVersion,
+        },
+      ],
       occurredAt: payload.changedAt,
     };
     return outboxRecord({

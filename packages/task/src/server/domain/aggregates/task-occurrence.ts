@@ -211,6 +211,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
       taskOccurrenceId: this.id,
       taskPlanId: this._props.planId,
       completedAt: now,
+      occurrenceVersion: this._props.version,
       taskTitle: goalContext?.taskTitle ?? '',
       goalBinding: goalContext?.goalBinding ?? null,
       ...(goalContext?.goalMeasurement ? { goalMeasurement: goalContext.goalMeasurement } : {}),
@@ -232,6 +233,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
         taskOccurrenceId: this.id,
         taskPlanId: this._props.planId,
         uncompletedAt: now,
+        occurrenceVersion: this._props.version,
       },
     );
   }

@@ -34,6 +34,13 @@ import {
   isSchedulingReconcileCrudTable,
 } from './scheduling-reconcile-crud-executor.js';
 import {
+  collectFactProjectionScope,
+  createFactProjectionScope,
+  executeGoalTaskFactCrudOperation,
+  isGoalTaskFactTable,
+  projectFactDerivedState,
+} from './goal-task-fact-crud-executor.js';
+import {
   IDENTITY_ID_TABLES,
   getPrismaDelegate,
   type CrudDelegate,
@@ -314,11 +321,18 @@ export async function executeCrudBatch(
     operationCount: opCount,
   });
 
+  const factScope = createFactProjectionScope();
   const executeCrudOperation = async (
     tx: CrudDelegateContainer,
     op: CrudOperation,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
+    if (isGoalTaskFactTable(tableName)) {
+      // ADR-128: contribution facts merge by causal version, outside the
+      // Goal aggregate version guard.
+      await executeGoalTaskFactCrudOperation(tx, identityId, op, factScope);
+      return;
+    }
     if (tableName === 'goal_reminder_consumptions') {
       if (opType !== 'PUT' || !hooks?.onGoalReminderConsumption)
         throw new PowerSyncNotificationEventWriteForbidden();
@@ -599,7 +613,20 @@ export async function executeCrudBatch(
     }
   };
 
-  await executeBatchAtomically(db, identityId, transactions, executeCrudOperation);
+  await executeBatchAtomically(
+    db,
+    identityId,
+    transactions,
+    async (tx, operation) => {
+      await executeCrudOperation(tx, operation);
+      await collectFactProjectionScope(tx, identityId, operation, factScope);
+    },
+    async (tx) => {
+      // ADR-128: derived caches are recomputed from the merged fact set in
+      // the same transaction; uploaded absolute values were stripped.
+      await projectFactDerivedState(tx, identityId, factScope);
+    },
+  );
 
   if (dirtyAllRoutines && db.routineDefinition) {
     const rows = await db.routineDefinition.findMany({
@@ -642,6 +669,7 @@ async function executeBatchAtomically(
   identityId: string,
   transactions: CrudTransaction[],
   execute: OperationExecutor,
+  afterOperations?: (tx: CrudDelegateContainer) => Promise<void>,
 ): Promise<void> {
   const transactionOperations = transactions.map(
     (transaction) => transaction.ops || transaction.crud || [],
@@ -663,6 +691,7 @@ async function executeBatchAtomically(
             await execute(tx, operation);
           }
         }
+        if (afterOperations) await afterOperations(tx);
       });
       return;
     } catch (error) {
