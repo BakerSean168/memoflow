@@ -101,9 +101,11 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .expect(403);
   });
 
-  it('fails an unmapped local-only upload instead of acknowledging a silent drop', async () => {
+  it('quarantines an unmapped local-only upload instead of acknowledging a silent drop', async () => {
     // `task_goal_outbox` is local-only; a stale client must not have its queue
-    // cleared by a success response for a row the server cannot store.
+    // cleared by a success response for a row the server cannot store. The row
+    // can never apply, so the API quarantines its transaction (422) instead of
+    // returning a retryable 500 that wedges every later business edit.
     const app = await createTestApp();
     const response = await request(app)
       .put('/api/v1/powersync/crud')
@@ -121,8 +123,22 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
           },
         ],
       })
-      .expect(500);
-    expect(response.body).toMatchObject({ ok: false, code: 500 });
+      .expect(422);
+    expect(response.body).toMatchObject({
+      ok: false,
+      code: 422,
+      error: {
+        code: 'VALIDATION_ERROR',
+        context: {
+          code: 'sync_transaction_rejected',
+          operation: {
+            op: 'PUT',
+            type: 'task_goal_outbox',
+            id: 'task-goal-apply:TaskOccurrence:occurrence-1:1796870857769',
+          },
+        },
+      },
+    });
   });
 
   it.each(['desktop_historic', 'desktopHistoric'])(

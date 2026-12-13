@@ -8,6 +8,7 @@ import { isRecord } from '@memoflow/utils/shared';
  */
 export const NON_SYNCABLE_LOCAL_CRUD_TABLES = [
   'accounts',
+  'ai_conversation_attention',
   'ai_provider_configs',
   'ai_provider_onboarding_sessions',
   'ai_provider_secrets',

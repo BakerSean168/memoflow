@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { PowerSyncDatabase } from '@powersync/node';
 import { describe, expect, it, vi } from 'vitest';
-import { executeCrudBatch, type CrudOperation } from './crud-executor.js';
+import { POWERSYNC_UPLOAD_TABLES, executeCrudBatch, type CrudOperation } from './crud-executor.js';
 
 const IDENTITY_ID = 'identity-1';
 const repoRoot = resolve(__dirname, '../../../../..');
@@ -105,6 +109,7 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
       table: 'goal_labels',
       delegate: 'goalLabel' as const,
       data: { identity_id: 'spoofed-identity', goal_id: 'goal-1', label_id: 'label-1' },
+      old: { goal_id: 'goal-1', label_id: 'label-1' },
       where: {
         identityId_goalId_labelId: {
           identityId: IDENTITY_ID,
@@ -122,6 +127,7 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
       table: 'task_labels',
       delegate: 'taskLabel' as const,
       data: { identity_id: 'spoofed-identity', task_plan_id: 'task-1', label_id: 'label-1' },
+      old: { task_plan_id: 'task-1', label_id: 'label-1' },
       where: {
         identityId_taskPlanId_labelId: {
           identityId: IDENTITY_ID,
@@ -153,17 +159,78 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
       update: {},
     });
 
+    // The real SDK sends DELETE with only the row id and tracked old values.
     await upload(tx, [
       {
         op: 'DELETE',
         type: testCase.table,
         id: `${IDENTITY_ID}:local-row`,
-        data: testCase.data,
+        old: testCase.old,
       },
     ]);
     expect(tx[testCase.delegate].deleteMany).toHaveBeenCalledWith({
       where: testCase.create,
     });
+  });
+
+  it('uploads the real SDK label-link DELETE shape without a data payload', async () => {
+    const root = await mkdtemp(`${tmpdir()}/powersync-label-link-`);
+    const database = new PowerSyncDatabase({
+      schema: PowerSyncAppSchema,
+      database: { dbFilename: `${root}/powersync.sqlite` },
+    });
+    try {
+      await database.waitForReady();
+      // The local-only Attention projection must never enter the upload queue.
+      await database.execute(
+        `INSERT INTO ai_conversation_attention(
+           id, identity_id, runtime_kind, conversation_id, run_id, run_sequence,
+           state, revision, seen_revision, run_started_at, updated_at
+         ) VALUES ('attention-1', ?, 'native', 'conversation-1', 'run-1', 1, 'working', 1, 0, 1, 1)`,
+        [IDENTITY_ID],
+      );
+      expect(await database.getNextCrudTransaction()).toBeNull();
+
+      const rowId = `${IDENTITY_ID}:goal-1:label-1`;
+      await database.execute(`INSERT INTO ps_data__goal_labels(id, data) VALUES (?, ?)`, [
+        rowId,
+        JSON.stringify({
+          identity_id: IDENTITY_ID,
+          goal_id: 'goal-1',
+          label_id: 'label-1',
+        }),
+      ]);
+      await database.execute(`DELETE FROM goal_labels WHERE id = ?`, [rowId]);
+
+      const transaction = await database.getNextCrudTransaction();
+      expect(transaction).not.toBeNull();
+      const entry = transaction!.crud[0]!.toJSON() as Record<string, unknown>;
+      expect(entry).toMatchObject({
+        op: 'DELETE',
+        type: 'goal_labels',
+        id: rowId,
+        old: { goal_id: 'goal-1', label_id: 'label-1' },
+      });
+      // PowerSync serializes DELETE with `data` unset; the tracked old values
+      // are the only source of the composite business key.
+      expect(entry.data).toBeUndefined();
+
+      const tx = createTx();
+      await upload(tx, [
+        {
+          op: 'DELETE',
+          type: 'goal_labels',
+          id: rowId,
+          old: entry.old as Record<string, string>,
+        },
+      ]);
+      expect(tx.goalLabel.deleteMany).toHaveBeenCalledWith({
+        where: { identityId: IDENTITY_ID, goalId: 'goal-1', labelId: 'label-1' },
+      });
+    } finally {
+      await database.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it.each(['routine_protocol_definitions', 'routine_protocol_sessions'] as const)(
@@ -274,17 +341,44 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
     );
   });
 
-  it('rejects an unmapped synced table instead of acknowledging a silent drop', async () => {
+  it('quarantines an unmapped synced table instead of acknowledging a silent drop', async () => {
     const tx = createTx();
 
     await expect(
       upload(tx, [{ op: 'PUT', type: 'task_goal_outbox', id: 'stale-row', data: {} }]),
-    ).rejects.toThrow('Unsupported PowerSync CRUD table: task_goal_outbox');
+    ).rejects.toMatchObject({
+      name: 'PowerSyncTransactionRejectedError',
+      operation: { op: 'PUT', type: 'task_goal_outbox', id: 'stale-row' },
+    });
   });
 });
 
 describe('PowerSync sync rules derive deterministic ids for composite-key downloads', () => {
   const syncConfig = readFileSync(resolve(repoRoot, 'docker/powersync/sync-config.yaml'), 'utf8');
+  const ruleTables = new Set(
+    syncConfig
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .flatMap((line) => [...line.matchAll(/\bFROM\s+([a-z0-9_]+)/gi)].map((match) => match[1]!)),
+  );
+  const syncedTables = PowerSyncAppSchema.tables
+    .filter((table) => !table.localOnly)
+    .map((table) => table.name)
+    .sort();
+  const localTables = PowerSyncAppSchema.tables
+    .filter((table) => table.localOnly)
+    .map((table) => table.name)
+    .sort();
+
+  it('covers every synced table with a download rule and an upload handler', () => {
+    expect(syncedTables.filter((table) => !ruleTables.has(table))).toEqual([]);
+    expect(syncedTables.filter((table) => !POWERSYNC_UPLOAD_TABLES.has(table))).toEqual([]);
+    expect([...ruleTables].filter((table) => !(table in PowerSyncAppSchema.props))).toEqual([]);
+  });
+
+  it('keeps local-only tables out of the download rules', () => {
+    expect(localTables.filter((table) => ruleTables.has(table))).toEqual([]);
+  });
 
   const cases = [
     {
