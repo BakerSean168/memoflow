@@ -121,6 +121,29 @@ describe('InterventionWindowController (ROUTINE-4104)', () => {
     controller.destroy();
   });
 
+  it('closes the empty state by hiding the host instead of ignoring the close request', () => {
+    const runtime = createInterventionRuntime();
+    const host = hostHarness();
+    const onCommand = vi.fn(async () => undefined);
+    const controller = createInterventionWindowController({
+      runtime,
+      host,
+      onCommand,
+      now: () => t0,
+      ...noTimer(),
+    });
+    controller.restoreIdentity('identity-1');
+    expect(controller.getProjection()).toBeNull();
+
+    // The native close is prevented by the host, so an empty surface must hide
+    // itself; returning early left the "Close window" control dead.
+    host.requestClose();
+
+    expect(host.calls[host.calls.length - 1]?.type).toBe('hide');
+    expect(onCommand).not.toHaveBeenCalled();
+    controller.destroy();
+  });
+
   it('persists the owner command before advancing the surface and fails closed on write error', async () => {
     const runtime = createInterventionRuntime();
     createDue(runtime, 'routine:eyes:durable');

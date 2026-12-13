@@ -23,6 +23,12 @@ import { describeProfileCleanupFailure, type ProfileCleanupErrorCategory } from 
 import { ProfileAvatarStore } from './profile-avatar-store';
 import type { DesktopCloudConnectionManager } from './desktop-cloud-connection-manager';
 import type { DeviceAuthCoordinator } from './device-auth-coordinator';
+import {
+  bindSenderLifetime,
+  commitOpenedProfile,
+  discardOpenedProfile,
+  type IdentityWindowManager,
+} from './identity-window-commit';
 
 const logger = createLogger('ProfileAccessIpc');
 
@@ -95,6 +101,7 @@ export function registerProfileAccessIpc(
   registry: ProfileRegistry,
   runtime: DesktopProfileRuntimeManager,
   cloudConnection: DesktopCloudConnectionManager,
+  windowManager: IdentityWindowManager,
   deviceAuth?: DeviceAuthCoordinator,
   autoEnterPreference?: ProfileAutoEnterPreference,
 ): void {
@@ -220,31 +227,48 @@ export function registerProfileAccessIpc(
     return ok(null);
   });
 
-  ipcMain.handle(ProfileAccessChannels.SELECT, async (_event, input: unknown) => {
+  ipcMain.handle(ProfileAccessChannels.SELECT, async (event, input: unknown) => {
     const parsed = SelectProfileRequestSchema.safeParse(input);
     if (!parsed.success)
       return fail({
         code: 'INVALID_REQUEST',
         message: 'Profile 或密码格式无效',
       });
+    // Only the live identity window may activate a Profile. A stale gate (for
+    // example one closed while an earlier activation was still settling) can no
+    // longer steer the runtime that the next workspace will use.
+    if (!windowManager.isProfileAccessWindow(event.sender))
+      return fail({ code: 'UNAVAILABLE', message: '登录窗口不可用' });
+    const lifetime = bindSenderLifetime(event.sender);
     const activeProfileId = runtime.getActiveProfileId();
     if (activeProfileId) deviceAuth?.cancelForProfile(activeProfileId);
     try {
       await runtime.openProfile(parsed.data.profileId, parsed.data.password, {
         remember: parsed.data.remember,
+        signal: lifetime.signal,
+        expectedProfileGeneration: runtime.getProfileGeneration(),
       });
+      if (lifetime.signal.aborted || event.sender.isDestroyed()) {
+        await discardOpenedProfile(runtime, parsed.data.profileId);
+        return fail({ code: 'PROFILE_OPEN_CANCELLED', message: '打开已取消' });
+      }
+      // The activated Profile becomes the visible workspace in this same
+      // main-process step. If the window transition cannot be committed, the
+      // activation is rolled back instead of leaving a background account.
+      if (
+        !(await commitOpenedProfile(windowManager, runtime, event.sender, parsed.data.profileId))
+      ) {
+        await discardOpenedProfile(runtime, parsed.data.profileId);
+        return fail({ code: 'PROFILE_OPEN_FAILED', message: '无法切换到主窗口' });
+      }
       return ok(null);
     } catch (error) {
-      // Direct open from the Profile Access window has no other main-process
-      // record: the WindowManager auto-open path logs its own warn, this one
-      // does not go through it.
-      // Profile Access 窗口直接打开没有其它主进程记录：WindowManager 的自动
-      // 打开路径会自己打 warn，但这条路径不经过它。
+      const cancelled = lifetime.signal.aborted || event.sender.isDestroyed();
       // "Password required" is a normal routing result, not a failure to log as a
       // defect: the window switches to the in-place password state.
       const passwordRequired =
         error instanceof ResultErrorException && error.code === 'PROFILE_PASSWORD_REQUIRED';
-      if (!passwordRequired) {
+      if (!passwordRequired && !cancelled) {
         logger.warn('Selected Profile could not be opened', {
           profileId: parsed.data.profileId,
           profileName: await findTargetProfileName(registry, parsed.data.profileId),
@@ -252,9 +276,19 @@ export function registerProfileAccessIpc(
         });
       }
       return fail({
-        code: passwordRequired ? 'PROFILE_PASSWORD_REQUIRED' : 'PROFILE_OPEN_FAILED',
-        message: error instanceof Error ? error.message : '无法打开 Profile',
+        code: cancelled
+          ? 'PROFILE_OPEN_CANCELLED'
+          : passwordRequired
+            ? 'PROFILE_PASSWORD_REQUIRED'
+            : 'PROFILE_OPEN_FAILED',
+        message: cancelled
+          ? '打开已取消'
+          : error instanceof Error
+            ? error.message
+            : '无法打开 Profile',
       });
+    } finally {
+      lifetime.dispose();
     }
   });
 

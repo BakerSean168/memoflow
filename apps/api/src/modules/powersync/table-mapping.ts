@@ -51,7 +51,7 @@ export const IDENTITY_ID_TABLES = new Set([
   'ai_permission_audit',
 ]);
 
-const TABLE_TO_MODEL: Record<string, string> = {
+export const TABLE_TO_MODEL: Record<string, string> = {
   accounts: 'account',
   user_preference_records: 'userPreferenceRecord',
   goals: 'goal',

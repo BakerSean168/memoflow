@@ -38,6 +38,8 @@ export interface ElapsedOccurrenceDue {
   readonly identityId: string;
   readonly routineId: string;
   readonly occurrenceKey: string;
+  /** Distinct display identity for a re-presentation after a committed snooze. */
+  readonly notificationOccurrenceKey?: string;
   readonly anchorRevision: string;
   readonly generation: number;
   readonly anchorAt: Instant;
@@ -215,10 +217,19 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
     const dueAt = asInstant(Number(lane.anchorAt) + lane.trigger.durationMs * lane.generation);
     if (Number(at) < Number(dueAt)) return;
     lane.thresholdSignaled = true;
+    const businessOccurrenceKey = occurrenceKey(lane)!;
+    const snoozeUntil = lane.gates.temporaryOverride?.snoozeUntil;
     options.onOccurrenceDue({
       identityId: lane.identityId,
       routineId: lane.routineId,
-      occurrenceKey: occurrenceKey(lane)!,
+      occurrenceKey: businessOccurrenceKey,
+      // Preserve the business key while issuing a distinct Notification identity
+      // for the snooze-expiry re-presentation.
+      ...(snoozeUntil != null
+        ? {
+            notificationOccurrenceKey: `${businessOccurrenceKey}:snooze:${Number(snoozeUntil)}`,
+          }
+        : {}),
       anchorRevision: lane.anchorRevision,
       generation: lane.generation,
       anchorAt: lane.anchorAt,

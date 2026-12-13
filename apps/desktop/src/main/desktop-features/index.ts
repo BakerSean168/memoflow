@@ -118,7 +118,10 @@ export async function initializeDesktopFeatures(
     }
   });
   const restoreWindow = () => {
-    if (!windowManager.focusActiveWindow()) app.emit('activate');
+    // A wake during a gate/session swap is folded into a focus after it settles.
+    // Escalating to `activate` mid-transition would deactivate the Profile that is
+    // being opened and drop the user back to the identity gate.
+    if (!windowManager.restoreActiveWindow()) app.emit('activate');
   };
 
   await registry.register(
@@ -136,6 +139,12 @@ export async function initializeDesktopFeatures(
     'shortcut',
     () =>
       createElectronShortcutPort(mainWindow, () => {
+        // A swap in flight has no stable window to toggle; hiding it would pull the
+        // incoming gate/session out from under the transition.
+        if (windowManager.isWindowTransitionPending()) {
+          windowManager.restoreActiveWindow();
+          return;
+        }
         const window = windowManager.getActiveWindow();
         if (window?.isVisible()) window.hide();
         else restoreWindow();

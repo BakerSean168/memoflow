@@ -33,16 +33,23 @@ describe('Windows main-window close lifecycle', () => {
   let manager: WindowManager;
   let preference: DesktopLifecyclePreference;
   let root: string;
+  let activeProfileId: string | null;
+  let deactivateProfile: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
     root = mkdtempSync(path.join(tmpdir(), 'mf-close-'));
     preference = new DesktopLifecyclePreference(path.join(root, 'lifecycle.json'));
+    activeProfileId = 'profile-a';
+    deactivateProfile = vi.fn(async () => {
+      activeProfileId = null;
+    });
     manager = new WindowManager({ isDev: false });
     manager.configureCloseBehavior(preference, () => false);
     manager.setRuntimeManager({
-      getActiveProfileId: () => 'profile-a',
-    } as DesktopProfileRuntimeManager);
+      getActiveProfileId: () => activeProfileId,
+      deactivateProfile,
+    } as unknown as DesktopProfileRuntimeManager);
     manager.setDesktopFeaturesRuntime({
       tray: {},
       bindWindow: vi.fn(),
@@ -130,6 +137,7 @@ describe('Windows main-window close lifecycle', () => {
     await transition;
     expect(main.isDestroyed()).toBe(false);
     expect(main.isVisible()).toBe(false);
+    expect(deactivateProfile).not.toHaveBeenCalled();
     expect(gate.loadFile).toHaveBeenCalledWith(expect.any(String), {
       hash: '/profile-access?view=login',
     });
@@ -160,10 +168,13 @@ describe('Windows main-window close lifecycle', () => {
   });
 
   it('rebuilds an actionable identity gate when the preserved session lost its runtime', async () => {
-    let activeProfileId: string | null = 'profile-a';
+    let sessionProfileId: string | null = 'profile-a';
     manager.setRuntimeManager({
-      getActiveProfileId: () => activeProfileId,
-    } as DesktopProfileRuntimeManager);
+      getActiveProfileId: () => sessionProfileId,
+      deactivateProfile: vi.fn(async () => {
+        sessionProfileId = null;
+      }),
+    } as unknown as DesktopProfileRuntimeManager);
     const main = await open();
     const transition = manager.transitionToProfileAccessWindow(undefined, true, 'login');
     await Promise.resolve();
@@ -172,7 +183,7 @@ describe('Windows main-window close lifecycle', () => {
     await transition;
 
     // The new account failed to activate after A was already deactivated.
-    activeProfileId = null;
+    sessionProfileId = null;
     gate.close();
 
     expect(main.isDestroyed()).toBe(true);
@@ -196,7 +207,8 @@ describe('Windows main-window close lifecycle', () => {
     manager.getProfileAccessWindow()!.emit('ready-to-show');
     await transition;
 
-    const openNext: Promise<void> = manager.transitionToMainWindow(
+    activeProfileId = 'profile-b';
+    const openNext: Promise<boolean> = manager.transitionToMainWindow(
       'profile-b',
       path.join(root, 'window-b.json'),
     );
@@ -209,6 +221,71 @@ describe('Windows main-window close lifecycle', () => {
     expect(manager.getMainWindow()).toBe(next);
     expect(next.isVisible()).toBe(true);
     expect(app.quit).not.toHaveBeenCalled();
+  });
+
+  it('retires the outgoing Profile before destroying its window', async () => {
+    const main = await open();
+    const order: string[] = [];
+    deactivateProfile.mockImplementation(async () => {
+      order.push('deactivate');
+      activeProfileId = null;
+    });
+    main.once('closed', () => order.push('destroy'));
+
+    const transition = manager.transitionToProfileAccessWindow('local-target');
+    await Promise.resolve();
+    const gate = manager.getProfileAccessWindow()!;
+    gate.emit('ready-to-show');
+
+    await expect(transition).resolves.toBe(true);
+    // The old scheduler/runtime is gone before its renderer, so a local account
+    // can never be reopened through a stale active runtime.
+    expect(order).toEqual(['deactivate', 'destroy']);
+    expect(main.isDestroyed()).toBe(true);
+    expect(activeProfileId).toBeNull();
+  });
+
+  it('keeps the old main window when Profile deactivation is vetoed', async () => {
+    const main = await open();
+    deactivateProfile.mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+
+    await expect(manager.transitionToProfileAccessWindow()).resolves.toBe(false);
+
+    expect(main.isDestroyed()).toBe(false);
+    expect(main.isVisible()).toBe(true);
+    expect(manager.getMainWindow()).toBe(main);
+    expect(manager.getProfileAccessWindow()).toBeNull();
+    expect(manager.canNavigateToMainWindow()).toBe(true);
+  });
+
+  it('reports a vetoed deactivation to the renderer instead of opening the gate', async () => {
+    const main = await open();
+    deactivateProfile.mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    const handler = vi
+      .mocked(ipcMain.handle)
+      .mock.calls.find(([channel]) => channel === WindowChannels.TRANSITION_TO_PROFILE_ACCESS)?.[1];
+
+    await expect(handler!({} as Electron.IpcMainInvokeEvent, undefined)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'PROFILE_DEACTIVATE_BLOCKED' },
+    });
+    expect(main.isDestroyed()).toBe(false);
+    expect(manager.getMainWindow()).toBe(main);
+  });
+
+  it('never shows a main window whose Profile was deactivated while it loaded', async () => {
+    const transition = manager.transitionToMainWindow(
+      'profile-a',
+      path.join(root, 'window-late.json'),
+    );
+    const late = manager.getMainWindow()!;
+    activeProfileId = 'profile-b';
+    late.emit('ready-to-show');
+
+    await expect(transition).resolves.toBe(false);
+    expect(late.isVisible()).toBe(false);
+    expect(late.isDestroyed()).toBe(true);
+    expect(manager.getMainWindow()).toBeNull();
   });
 
   it('the Profile Access transition destroys the old renderer and restores only the access window', async () => {
@@ -229,11 +306,62 @@ describe('Windows main-window close lifecycle', () => {
   it('does not expose an outgoing renderer while the Profile Access window loads', async () => {
     const main = await open();
     const transition = manager.transitionToProfileAccessWindow();
+    await Promise.resolve();
     expect(manager.focusActiveWindow()).toBe(false);
     expect(manager.focusMainWindow()).toBe(false);
     expect(main.isDestroyed()).toBe(true);
     manager.getProfileAccessWindow()!.emit('ready-to-show');
     await transition;
+  });
+
+  it('folds a tray/shortcut wake during the transition into a post-transition focus', async () => {
+    const emit = vi.spyOn(app, 'emit');
+    const transition = manager.transitionToMainWindow('profile-a', path.join(root, 'window.json'));
+
+    // The gate is still loading. The wake is consumed instead of escalating to
+    // `activate`, which would deactivate the Profile this transition is opening.
+    expect(manager.isWindowTransitionPending()).toBe(true);
+    expect(manager.restoreActiveWindow()).toBe(true);
+
+    const main = manager.getMainWindow()!;
+    main.emit('ready-to-show');
+    await expect(transition).resolves.toBe(true);
+
+    expect(main.isVisible()).toBe(true);
+    expect(emit).not.toHaveBeenCalledWith('activate');
+    expect(manager.isWindowTransitionPending()).toBe(false);
+  });
+
+  it.each(['destroyed', 'did-fail-load', 'render-process-gone'] as const)(
+    'releases the transition when the incoming renderer never becomes ready (%s)',
+    async (mode) => {
+      const transition = manager.transitionToMainWindow('profile-a', path.join(root, 'dead.json'));
+      const dead = manager.getMainWindow()!;
+      if (mode === 'destroyed') dead.destroy();
+      else if (mode === 'did-fail-load')
+        dead.webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///index.html', true);
+      else dead.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+
+      await expect(transition).resolves.toBe(false);
+      // A stuck flag would keep tray/shortcut/second-instance recovery out forever.
+      expect(manager.isWindowTransitionPending()).toBe(false);
+
+      const next = manager.transitionToMainWindow('profile-a', path.join(root, 'window.json'));
+      manager.getMainWindow()!.emit('ready-to-show');
+      await expect(next).resolves.toBe(true);
+    },
+  );
+
+  it('releases the gate transition when the identity window fails to load', async () => {
+    await open();
+    const transition = manager.transitionToProfileAccessWindow();
+    await Promise.resolve();
+    const gate = manager.getProfileAccessWindow()!;
+    gate.webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///gate.html', true);
+
+    await transition;
+
+    expect(manager.isWindowTransitionPending()).toBe(false);
   });
 
   it('hidden startup binds the main window without showing it', async () => {

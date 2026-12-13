@@ -88,6 +88,25 @@ describe('ElectronInterventionWindowHost (ROUTINE-4104)', () => {
     expect(window.isDestroyed()).toBe(true);
   });
 
+  it('drops the projection on hide so a renderer reload cannot replay a stale card', () => {
+    const host = new ElectronInterventionWindowHost({
+      isDev: true,
+      preloadPath: '/tmp/preload.js',
+    });
+    host.show(projection);
+    const window = host.browserWindow!;
+
+    host.hide();
+    expect(window.isVisible()).toBe(false);
+    window.webContents.send.mockClear();
+    window.webContents.emit('did-finish-load');
+
+    // A hidden surface has no occurrence; replaying the old projection here would
+    // resurrect a card the controller already hid.
+    expect(window.webContents.send).not.toHaveBeenCalled();
+    host.destroy();
+  });
+
   it('expands the same window for Guided and reconstructs projection after renderer reload', () => {
     const host = new ElectronInterventionWindowHost({
       isDev: true,

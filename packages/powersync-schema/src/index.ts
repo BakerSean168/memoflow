@@ -320,17 +320,26 @@ const labels = new Table({
   updated_at: column.text,
 });
 
-const goal_labels = new Table({
-  identity_id: column.text,
-  goal_id: column.text,
-  label_id: column.text,
-});
+// The link row's canonical identity is the composite business key
+// (identity, subject, label). A real PowerSync DELETE carries no `data`, so the
+// server can only resolve the business key from the tracked previous values.
+const goal_labels = new Table(
+  {
+    identity_id: column.text,
+    goal_id: column.text,
+    label_id: column.text,
+  },
+  { trackPrevious: { columns: ['goal_id', 'label_id'] } },
+);
 
-const task_labels = new Table({
-  identity_id: column.text,
-  task_plan_id: column.text,
-  label_id: column.text,
-});
+const task_labels = new Table(
+  {
+    identity_id: column.text,
+    task_plan_id: column.text,
+    label_id: column.text,
+  },
+  { trackPrevious: { columns: ['task_plan_id', 'label_id'] } },
+);
 
 // ──────────────────────────────────────────────
 // Shared Relations (ADR-069 / ADR-090)
@@ -985,18 +994,29 @@ const ai_conversations = new Table({
   deleted_at: column.text,
 });
 
-const ai_conversation_attention = new Table({
-  identity_id: column.text,
-  runtime_kind: column.text,
-  conversation_id: column.text,
-  run_id: column.text,
-  run_sequence: column.integer,
-  state: column.text,
-  revision: column.integer,
-  seen_revision: column.integer,
-  run_started_at: column.integer,
-  updated_at: column.integer,
-});
+/**
+ * Owner-scoped Attention projection for the native Agent runtime.
+ *
+ * The row is device-local truth: the API has no Prisma mapping for it and no
+ * sync rule downloads it. A synced declaration made every Assistant run queue
+ * an upload the API could never accept, which wedged the whole upload queue
+ * behind an unrelated business edit.
+ */
+const ai_conversation_attention = new Table(
+  {
+    identity_id: column.text,
+    runtime_kind: column.text,
+    conversation_id: column.text,
+    run_id: column.text,
+    run_sequence: column.integer,
+    state: column.text,
+    revision: column.integer,
+    seen_revision: column.integer,
+    run_started_at: column.integer,
+    updated_at: column.integer,
+  },
+  { localOnly: true },
+);
 
 // Profile-local committed Attention projection and replay log; never sync transport cursors.
 const ai_conversation_event_metadata = new Table({ epoch: column.text }, { localOnly: true });
@@ -1450,6 +1470,32 @@ export const PowerSyncAppSchema = new Schema({
 });
 
 export type PowerSyncDatabase = InstanceType<typeof Schema>;
+
+/**
+ * Synced tables whose row carries an authoritative aggregate `version`.
+ *
+ * The API uplink guard rejects a stale write to one of these tables with a
+ * `409 row_version_conflict` (ADR-125), and the Desktop conflict recovery
+ * must accept exactly the same set. A conflict for a table outside this set
+ * cannot be resolved by the client, so the two surfaces derive their list
+ * from this single declaration instead of copying it by hand.
+ */
+export const POWERSYNC_VERSION_GUARDED_TABLES = [
+  'goals',
+  'task_plans',
+  'task_occurrences',
+  'schedules',
+  'routine_definitions',
+  'routine_preferences',
+  'routine_profiles',
+  'routine_protocol_definitions',
+  'routine_protocol_sessions',
+  'notifications',
+  'notification_preferences',
+  'scheduled_invocations',
+] as const;
+
+export type PowerSyncVersionGuardedTable = (typeof POWERSYNC_VERSION_GUARDED_TABLES)[number];
 
 /**
  * Semantic kind for a PowerSync `TEXT` temporal column.

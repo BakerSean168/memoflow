@@ -1,8 +1,10 @@
+import { POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
 import { describe, expect, it } from 'vitest';
 import type { CrudOperation } from './crud-executor.js';
 import { executeCrudBatch } from './crud-executor.js';
 import {
   PowerSyncRowVersionConflictError,
+  ROW_VERSION_GUARDED_TABLES,
   executeRowVersionGuardedCrudOperation,
 } from './row-version-guard.js';
 
@@ -120,6 +122,14 @@ const put = (data: Record<string, unknown>, id = 'goal-1'): CrudOperation => ({
 });
 
 describe('row version guard', () => {
+  it('derives its guarded set from the shared schema declaration', () => {
+    // The Desktop 409 recovery derives the same set. A hard-coded list on
+    // either side silently rejects a legitimate conflict for a new table.
+    expect([...ROW_VERSION_GUARDED_TABLES].sort()).toEqual(
+      [...POWERSYNC_VERSION_GUARDED_TABLES].sort(),
+    );
+  });
+
   it('round-trips Task schedule JSON through create, patch and upload replay', async () => {
     const { db, taskPlan } = createDatabase([]);
     const schedule = {

@@ -158,7 +158,6 @@ describe('DesktopProfileAccessView', () => {
       await flushPromises();
 
       expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, { profileId: 'profile-1' });
-      expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
       expect(element('desktop-profile-auto-enter-failed')).toBeNull();
       expect(element('desktop-profile-password-state')).toBeNull();
     } finally {
@@ -304,7 +303,6 @@ describe('DesktopProfileAccessView', () => {
       password: 'account-password',
       remember: false,
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
   });
 
   it('opens a registered Profile directly without cloud authentication', async () => {
@@ -316,7 +314,6 @@ describe('DesktopProfileAccessView', () => {
     await flushPromises();
 
     expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, { profileId: 'profile-2' });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(element('desktop-profile-password-state')).toBeNull();
     expect(document.querySelector('input[type="email"]')).toBeNull();
     expect(element('cloud-connection-dialog')).toBeNull();
@@ -336,7 +333,6 @@ describe('DesktopProfileAccessView', () => {
 
     expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, { profileId: 'profile-1' });
     expect(element('desktop-profile-password-state')).toBeNull();
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
   });
 
   it('switches to the password state and sends the remember choice with the password', async () => {
