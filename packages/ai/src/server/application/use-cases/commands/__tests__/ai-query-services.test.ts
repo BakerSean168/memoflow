@@ -980,9 +980,24 @@ it('preserves unknown Registry failures for the existing Knowledge failure bound
 });
 
 it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
-  'rejects unsupported Knowledge models through the canonical selection policy (%s)',
+  'accepts Agent-bound Knowledge requests with production assembly (%s)',
   async (Service) => {
-    const providers = createAIProviderConfigRepositoryStub();
+    // Regression (audit round 6, finding 09): ai.module.ts constructs both
+    // use cases with the Agent Registry as the last dependency. A request
+    // carrying agentInstanceId must pass selection validation through the
+    // Registry alone instead of failing on a missing policy dependency.
+    const providers = new StubProviderConfigRepository([
+      {
+        id: 'provider-1',
+        identityId: 'identity-1',
+        providerDefinitionId: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        defaultModel: 'gpt-4o-mini',
+        isActive: true,
+        isDefault: true,
+        name: 'Main provider',
+      },
+    ]) as unknown as IAIProviderConfigRepository;
     const vault = createAIProviderSecretVaultStub();
     const source = new StubKnowledgeSourcePort();
     const queryPort = new StubKnowledgeQueryPort();
@@ -991,40 +1006,28 @@ it.each([QueryKnowledgeUseCase, ExpandKnowledgeUseCase])(
       new StubKnowledgeIndexRepository(),
       new StubKnowledgeIngestionPort(),
     );
-    const assertModelSelection = vi
-      .fn()
-      .mockRejectedValue(new AIExecutionError('capability_unsupported', 'Chat is unsupported'));
-    const service = new Service(
-      providers,
-      sync,
-      queryPort,
-      undefined,
-      vault,
-      { assertModelBinding: vi.fn(), assertTurnSelection: vi.fn() },
-      { assertModelSelection },
-    );
-    const resolve = vi.spyOn(vault, 'resolve');
-    const query = vi.spyOn(queryPort, 'query');
+    const assertModelBinding = vi.fn(async () => {});
+    const service = new Service(providers, sync, queryPort, undefined, vault, {
+      assertModelBinding,
+      assertTurnSelection: vi.fn(),
+    });
     const result = await service.execute(
       {
         query: 'Find notes',
         instruction: 'Expand notes',
-        agentInstanceId: 'mastra',
-        providerId: 'p' as never,
-        modelId: 'selected-model',
+        agentInstanceId: 'agent-1',
+        providerId: 'provider-1' as never,
+        modelId: 'gpt-4o-mini',
       },
-      { identityId: 'owner' },
+      { identityId: 'identity-1' },
     );
-    expect(result).toMatchObject({ ok: false, error: { code: 'AI_CAPABILITY_UNSUPPORTED' } });
-    expect(assertModelSelection).toHaveBeenCalledWith({
-      identityId: 'owner',
-      agentInstanceId: 'mastra',
-      providerId: 'p',
-      modelId: 'selected-model',
-    });
-    expect(resolve).not.toHaveBeenCalled();
-    expect(source.listRelevantNotes).not.toHaveBeenCalled();
-    expect(query).not.toHaveBeenCalled();
+    expect(result.ok).toBe(true);
+    expect(assertModelBinding).toHaveBeenCalledWith(
+      'identity-1',
+      'agent-1',
+      'provider-1',
+      'gpt-4o-mini',
+    );
   },
 );
 

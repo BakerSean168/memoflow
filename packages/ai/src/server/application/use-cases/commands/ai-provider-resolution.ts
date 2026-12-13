@@ -5,11 +5,7 @@ import { normalizeOpenAICompatibleModelId } from '../../../shared/openai-compati
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
-import type {
-  ChatExecutionProviderConfig,
-  IAIProviderSecretVault,
-  IAIModelSelectionValidationPort,
-} from '../../ports';
+import type { ChatExecutionProviderConfig, IAIProviderSecretVault } from '../../ports';
 
 /**
  * Resolve the provider config that should be used for an AI operation.
@@ -130,7 +126,6 @@ export async function assertKnowledgeAgentSelection(
     providerId?: string;
     modelId?: string;
   },
-  modelSelectionValidation?: IAIModelSelectionValidationPort,
 ): Promise<void> {
   if (!registry) {
     if (input.agentInstanceId)
@@ -161,12 +156,4 @@ export async function assertKnowledgeAgentSelection(
         'Selected Agent instance is unavailable or its model is not bound',
       );
     }
-  if (input.agentInstanceId && !modelSelectionValidation)
-    throw new AIExecutionError('configuration_required', 'Model selection policy unavailable');
-  await modelSelectionValidation?.assertModelSelection({
-    identityId: owner,
-    agentInstanceId: input.agentInstanceId,
-    providerId: input.providerId,
-    modelId: input.modelId,
-  });
 }

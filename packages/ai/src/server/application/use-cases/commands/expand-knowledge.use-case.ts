@@ -10,7 +10,6 @@ import type { IAIProviderConfigRepository } from '../../../domain/repositories/i
 import type {
   KnowledgeExpansionResult,
   IAIExecutionRecordPort,
-  IAIModelSelectionValidationPort,
   IAIProviderSecretVault,
   IKnowledgeQueryPort,
 } from '../../ports';
@@ -43,7 +42,6 @@ export class ExpandKnowledgeUseCase {
       AgentInstanceRegistry,
       'assertModelBinding' | 'assertTurnSelection'
     >,
-    private readonly modelSelectionValidation?: IAIModelSelectionValidationPort,
   ) {}
 
   async execute(
@@ -58,12 +56,7 @@ export class ExpandKnowledgeUseCase {
     } = {};
 
     try {
-      await assertKnowledgeAgentSelection(
-        this.agentRegistry,
-        cx.identityId,
-        request,
-        this.modelSelectionValidation,
-      );
+      await assertKnowledgeAgentSelection(this.agentRegistry, cx.identityId, request);
       const provider = await resolveActiveProviderConfig(
         this.providerConfigRepository,
         cx.identityId,
