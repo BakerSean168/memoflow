@@ -197,6 +197,11 @@ describe('plugin page navigation', () => {
     bridgeInvoke.mockReset();
     bridgeOn.mockReset();
     bridgeOff.mockReset();
+    // happy-dom gives custom-protocol iframes no contentWindow; Electron does.
+    Object.defineProperty(window.HTMLIFrameElement.prototype, 'contentWindow', {
+      configurable: true,
+      get: () => ({ closed: false, postMessage: vi.fn() }),
+    });
   });
 
   it('lists enabled plugin pages as business navigation entries', async () => {
