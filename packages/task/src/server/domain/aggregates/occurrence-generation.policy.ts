@@ -27,7 +27,7 @@ export interface OccurrenceGenerationContext {
   schedule: TaskPlanSchedule;
   importance: ImportanceLevel;
   checklistDefinition: readonly ChecklistItemDefinitionDTO[];
-  existingOccurrences: readonly { scheduleDate: Ymd; deletedAt: number | null }[];
+  existingOccurrences: readonly { slotDate: Ymd; deletedAt: number | null }[];
   timeContext: TimeContext;
 }
 
@@ -50,7 +50,7 @@ function ymdStart(date: Ymd, timeContext: TimeContext): number {
 function hasOccurrenceOnDate(ctx: OccurrenceGenerationContext, date: number): boolean {
   const ymd = createTimeFacade({ context: ctx.timeContext }).calendar.toYmd(date);
   return ctx.existingOccurrences.some(
-    (occurrence) => !occurrence.deletedAt && occurrence.scheduleDate === ymd,
+    (occurrence) => !occurrence.deletedAt && occurrence.slotDate === ymd,
   );
 }
 
