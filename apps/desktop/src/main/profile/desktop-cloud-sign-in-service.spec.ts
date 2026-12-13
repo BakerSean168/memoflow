@@ -83,7 +83,35 @@ describe('DesktopCloudSignInService', () => {
       expect.objectContaining({ token: 'browser-desktop-token' }),
       { persist: false },
     );
-    expect(runtime.openProfile).toHaveBeenCalledWith(cloudProfileId);
+    expect(runtime.openProfile).toHaveBeenCalledWith(cloudProfileId, undefined, {
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('cancels a credential login when its identity window closes after session resolution', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json({ token: 'bearer-token', user: signedInUser }))
+      .mockResolvedValueOnce(json(sessionResponse))
+      .mockResolvedValue(json({}));
+    const { service, runtime, sessions } = setup(fetchImpl);
+    sessions.save.mockImplementationOnce(async () => {
+      controller.abort();
+    });
+
+    const result = await service.signIn(
+      {
+        email: 'person@example.com',
+        password: 'cloud-password',
+        remember: true,
+      },
+      controller.signal,
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'SIGN_IN_CANCELLED' } });
+    expect(runtime.openProfile).not.toHaveBeenCalled();
+    expect(sessions.remove).toHaveBeenCalledWith(cloudProfileId);
   });
 
   it('revokes a browser handoff cancelled during session resolution', async () => {

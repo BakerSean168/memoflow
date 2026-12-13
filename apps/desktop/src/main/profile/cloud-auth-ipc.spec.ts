@@ -28,6 +28,9 @@ function registerFixture() {
       profileKind: 'registered',
       cloudBinding: { cloudAccountId: 'account-1' },
     })),
+    getActiveProfileId: vi.fn(() => 'profile-cloud'),
+    getActiveProfileResolver: vi.fn(() => ({ mainWindowStatePath: '/main-window.json' })),
+    deactivateProfile: vi.fn().mockResolvedValue(undefined),
     signOutActiveProfile: vi.fn(
       async (
         invalidate: (descriptor: { profileId: string; profileKind: string }) => Promise<void>,
@@ -61,6 +64,12 @@ function registerFixture() {
     reopen: vi.fn().mockResolvedValue(ok(null)),
     copyLink: vi.fn().mockReturnValue(ok(undefined)),
   };
+  const windowManager = {
+    isProfileAccessWindow: vi.fn(() => true),
+    isActiveProfileWindow: vi.fn(() => true),
+    isMainWindowForProfile: vi.fn(() => false),
+    transitionToMainWindow: vi.fn(async () => true),
+  };
   registerCloudAuthIpc(
     registry as never,
     runtime as never,
@@ -76,8 +85,24 @@ function registerFixture() {
     cloudConnection as never,
     signIn as never,
     githubSignIn as never,
+    windowManager as never,
   );
-  return { handlers, runtime, sessions, cloudConnection, signIn, githubSignIn };
+  return { handlers, runtime, sessions, cloudConnection, signIn, githubSignIn, windowManager };
+}
+
+/** An identity-window sender whose lifetime the main process can observe. */
+function liveSender() {
+  let destroyed = false;
+  const sender = new EventEmitter() as EventEmitter & {
+    isDestroyed: () => boolean;
+    destroy: () => void;
+  };
+  sender.isDestroyed = () => destroyed;
+  sender.destroy = () => {
+    destroyed = true;
+    sender.emit('destroyed');
+  };
+  return sender;
 }
 
 describe('registerCloudAuthIpc', () => {
@@ -298,17 +323,20 @@ describe('registerCloudAuthIpc', () => {
     const { handlers, signIn } = registerFixture();
 
     expect(
-      await handlers.get(CloudAuthChannels.SIGN_IN)?.({}, {
+      await handlers.get(CloudAuthChannels.SIGN_IN)?.({ sender: liveSender() }, {
         email: 'person@example.com',
         password: 'cloud-password',
         remember: true,
       } as never),
     ).toEqual({ ok: true, data: { profileId: 'profile-cloud' } });
-    expect(signIn.signIn).toHaveBeenCalledWith({
-      email: 'person@example.com',
-      password: 'cloud-password',
-      remember: true,
-    });
+    expect(signIn.signIn).toHaveBeenCalledWith(
+      {
+        email: 'person@example.com',
+        password: 'cloud-password',
+        remember: true,
+      },
+      expect.any(AbortSignal),
+    );
 
     expect(
       await handlers.get(CloudAuthChannels.SIGN_IN)?.({}, {
@@ -318,6 +346,61 @@ describe('registerCloudAuthIpc', () => {
       } as never),
     ).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
     expect(signIn.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits the opened Profile and its window transition in the main process', async () => {
+    const { handlers, signIn, windowManager } = registerFixture();
+    const sender = liveSender();
+
+    expect(
+      await handlers.get(CloudAuthChannels.SIGN_IN)?.({ sender }, {
+        email: 'person@example.com',
+        password: 'cloud-password',
+        remember: true,
+      } as never),
+    ).toEqual({ ok: true, data: { profileId: 'profile-cloud' } });
+
+    expect(signIn.signIn).toHaveBeenCalledWith(expect.anything(), expect.any(AbortSignal));
+    expect(windowManager.transitionToMainWindow).toHaveBeenCalledWith(
+      'profile-cloud',
+      '/main-window.json',
+    );
+  });
+
+  it('discards a credential sign-in that finishes after its identity window closed', async () => {
+    const { handlers, signIn, runtime, windowManager } = registerFixture();
+    const sender = liveSender();
+    signIn.signIn.mockImplementation(async () => {
+      // The network and Profile activation outlive the renderer that started it.
+      sender.destroy();
+      return ok({ profileId: 'profile-cloud' });
+    });
+
+    expect(
+      await handlers.get(CloudAuthChannels.SIGN_IN)?.({ sender }, {
+        email: 'person@example.com',
+        password: 'cloud-password',
+        remember: true,
+      } as never),
+    ).toMatchObject({ ok: false, error: { code: 'SIGN_IN_CANCELLED' } });
+
+    expect(windowManager.transitionToMainWindow).not.toHaveBeenCalled();
+    // The late activation is rolled back instead of becoming a background account.
+    expect(runtime.deactivateProfile).toHaveBeenCalledOnce();
+  });
+
+  it('only accepts sign-in from the identity window', async () => {
+    const { handlers, signIn, windowManager } = registerFixture();
+    windowManager.isProfileAccessWindow.mockReturnValue(false);
+
+    expect(
+      await handlers.get(CloudAuthChannels.SIGN_IN)?.({ sender: liveSender() }, {
+        email: 'person@example.com',
+        password: 'cloud-password',
+        remember: true,
+      } as never),
+    ).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
+    expect(signIn.signIn).not.toHaveBeenCalled();
   });
 
   it('starts the GitHub attempt without an origin Profile and opens the recovery page', async () => {
@@ -332,7 +415,31 @@ describe('registerCloudAuthIpc', () => {
     expect(signIn.openPasswordRecovery).toHaveBeenCalled();
   });
 
-  it('abandons browser login when its identity window closes, while allowing profile activation to close it', async () => {
+  it('commits a completed browser authorization to the main window', async () => {
+    const { handlers, githubSignIn, windowManager } = registerFixture();
+    githubSignIn.getStatus.mockReturnValue(
+      ok({ status: 'connected', result: { profileId: 'profile-cloud' } }) as never,
+    );
+
+    expect(
+      await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_STATUS)?.({ sender: liveSender() }, {
+        attemptId: '8c7e083e-1b4c-42e6-901f-979d9a7b8b32',
+      } as never),
+    ).toMatchObject({ ok: true, data: { status: 'connected' } });
+    expect(windowManager.transitionToMainWindow).toHaveBeenCalledWith(
+      'profile-cloud',
+      '/main-window.json',
+    );
+
+    // A poll that overlaps the transition must not roll the same Profile back.
+    windowManager.isMainWindowForProfile.mockReturnValue(true);
+    await handlers.get(CloudAuthChannels.GITHUB_SIGN_IN_STATUS)?.({ sender: liveSender() }, {
+      attemptId: '8c7e083e-1b4c-42e6-901f-979d9a7b8b32',
+    } as never);
+    expect(windowManager.transitionToMainWindow).toHaveBeenCalledOnce();
+  });
+
+  it('abandons a browser login whenever its identity window closes', async () => {
     const { handlers, githubSignIn } = registerFixture();
     const sender = Object.assign(new EventEmitter(), {
       isDestroyed: () => false,
@@ -348,7 +455,7 @@ describe('registerCloudAuthIpc', () => {
     } as never);
     githubSignIn.getStatus.mockReturnValue(ok({ status: 'connecting_profile' }) as never);
     sender.emit('destroyed');
-    expect(githubSignIn.dispose).toHaveBeenCalledTimes(1);
+    expect(githubSignIn.dispose).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -392,6 +499,33 @@ describe('registerCloudAuthIpc', () => {
       error: { code: 'PROFILE_CHANGED' },
     });
     expect(sessions.remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses to sign out the active account from a window that does not own it', async () => {
+    const { handlers, runtime, windowManager } = registerFixture();
+    windowManager.isActiveProfileWindow.mockReturnValue(false);
+
+    expect(
+      await handlers.get(CloudAuthChannels.SIGN_OUT_ACCOUNT)?.({ sender: liveSender() }),
+    ).toMatchObject({ ok: false, error: { code: 'PROFILE_CHANGED' } });
+    expect(runtime.signOutActiveProfile).not.toHaveBeenCalled();
+  });
+
+  it('refuses permanent account deletion from a renderer that does not own the active Profile', async () => {
+    const { handlers, runtime, windowManager } = registerFixture();
+    windowManager.isActiveProfileWindow.mockReturnValue(false);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(
+      await handlers.get(CloudAuthChannels.ACCOUNT_SECURITY)!({ sender: liveSender() }, {
+        action: 'delete-account',
+        password: 'password',
+        confirmation: 'DELETE',
+      } as never),
+    ).toMatchObject({ ok: false, error: { code: 'PROFILE_CHANGED' } });
+    expect(runtime.signOutActiveProfile).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('disconnects cloud sync without locking the local Profile', async () => {
@@ -458,7 +592,10 @@ describe('registerCloudAuthIpc', () => {
       data: null,
     });
 
-    expect(runtime.signOutActiveProfile).toHaveBeenCalledOnce();
+    expect(runtime.signOutActiveProfile).toHaveBeenCalledWith(expect.any(Function), {
+      confirmPendingUploads: undefined,
+      expectedProfileId: 'profile-1',
+    });
     expect(cloudConnection.cancelForProfile).toHaveBeenCalledWith('profile-1');
     expect(cloudConnection.clearForProfile).toHaveBeenCalledWith('profile-1');
     expect(sessions.remove).toHaveBeenCalledWith('profile-1');
@@ -535,6 +672,7 @@ describe('registerCloudAuthIpc', () => {
     );
     expect(runtime.signOutActiveProfile).toHaveBeenLastCalledWith(expect.any(Function), {
       confirmPendingUploads: undefined,
+      expectedProfileId: 'profile-1',
     });
 
     expect(
@@ -544,6 +682,7 @@ describe('registerCloudAuthIpc', () => {
     ).toEqual({ ok: true, data: null });
     expect(runtime.signOutActiveProfile).toHaveBeenLastCalledWith(expect.any(Function), {
       confirmPendingUploads: true,
+      expectedProfileId: 'profile-1',
     });
   });
 });

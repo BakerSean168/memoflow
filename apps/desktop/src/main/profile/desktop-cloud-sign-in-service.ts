@@ -67,24 +67,39 @@ export class DesktopCloudSignInService {
     this.openExternal = options.openExternal ?? ((url) => shell.openExternal(url));
   }
 
-  async signIn(input: DesktopCloudCredentialSignIn): Promise<Result<DesktopCloudSignInResult>> {
-    const signedIn = await this.post<BetterAuthSignInResponse>('/sign-in/email', {
-      email: input.email,
-      password: input.password,
-    });
+  async signIn(
+    input: DesktopCloudCredentialSignIn,
+    signal?: AbortSignal,
+  ): Promise<Result<DesktopCloudSignInResult>> {
+    if (signal?.aborted) return this.cancelled();
+    const signedIn = await this.post<BetterAuthSignInResponse>(
+      '/sign-in/email',
+      {
+        email: input.email,
+        password: input.password,
+      },
+      signal,
+    );
     if (!signedIn.ok) return signedIn;
-    const adopted = await this.adoptCredentialResponse(signedIn.data, input.remember);
-    return adopted;
+    return this.adoptCredentialResponse(signedIn.data, input.remember, signal);
   }
 
-  async signUp(input: DesktopCloudRegistration): Promise<Result<DesktopCloudSignInResult>> {
-    const registered = await this.post<BetterAuthSignInResponse>('/sign-up/email', {
-      email: input.email,
-      password: input.password,
-      name: input.name?.trim() || input.email.split('@')[0],
-    });
+  async signUp(
+    input: DesktopCloudRegistration,
+    signal?: AbortSignal,
+  ): Promise<Result<DesktopCloudSignInResult>> {
+    if (signal?.aborted) return this.cancelled();
+    const registered = await this.post<BetterAuthSignInResponse>(
+      '/sign-up/email',
+      {
+        email: input.email,
+        password: input.password,
+        name: input.name?.trim() || input.email.split('@')[0],
+      },
+      signal,
+    );
     if (!registered.ok) return registered;
-    return this.adoptCredentialResponse(registered.data, input.remember);
+    return this.adoptCredentialResponse(registered.data, input.remember, signal);
   }
 
   /**
@@ -144,6 +159,7 @@ export class DesktopCloudSignInService {
   private async adoptCredentialResponse(
     payload: BetterAuthSignInResponse,
     remember: boolean,
+    signal?: AbortSignal,
   ): Promise<Result<DesktopCloudSignInResult>> {
     if (!payload.token) {
       // The server requires a verified email before it issues a session.
@@ -152,10 +168,10 @@ export class DesktopCloudSignInService {
         message: '请打开验证邮件完成邮箱验证',
       });
     }
-    const session = await this.readSession(payload.token);
+    const session = await this.readSession(payload.token, signal);
     if (!session.ok) {
       await this.revoke(payload.token);
-      return session;
+      return signal?.aborted ? this.cancelled() : session;
     }
     return this.adoptSession(
       {
@@ -165,6 +181,7 @@ export class DesktopCloudSignInService {
         expiresAt: session.data.session.expiresAt,
       },
       remember,
+      signal,
     );
   }
 
@@ -173,10 +190,9 @@ export class DesktopCloudSignInService {
     remember: boolean,
     signal?: AbortSignal,
   ): Promise<Result<DesktopCloudSignInResult>> {
-    const cancelled = () => fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
     if (signal?.aborted) {
       await this.revoke(stored.token);
-      return cancelled();
+      return this.cancelled();
     }
     let profileId: string;
     let isNewTarget = false;
@@ -203,7 +219,7 @@ export class DesktopCloudSignInService {
 
     if (signal?.aborted) {
       await this.revoke(stored.token);
-      return cancelled();
+      return this.cancelled();
     }
 
     // "Remember me" is the disk copy. A failure to write it is not a silent
@@ -223,7 +239,7 @@ export class DesktopCloudSignInService {
     if (signal?.aborted) {
       await this.sessions.remove(profileId);
       await this.revoke(stored.token);
-      return cancelled();
+      return this.cancelled();
     }
 
     // A newly adopted cloud Profile gets the same one-shot import invitation
@@ -248,24 +264,39 @@ export class DesktopCloudSignInService {
     if (signal?.aborted) {
       await this.sessions.remove(profileId);
       await this.revoke(stored.token);
-      return cancelled();
+      return this.cancelled();
     }
 
     try {
-      await this.runtime.openProfile(profileId);
+      if (signal) await this.runtime.openProfile(profileId, undefined, { signal });
+      else await this.runtime.openProfile(profileId);
     } catch (cause) {
       await this.sessions.remove(profileId);
       await this.revoke(stored.token);
+      if (signal?.aborted) return this.cancelled();
       logger.warn('Cloud sign-in could not open the registered Profile', {
         profileId,
         reason: cause instanceof Error ? cause.message : 'unknown',
       });
       return fail({ code: 'PROFILE_OPEN_FAILED', message: '无法打开该 Profile', cause });
     }
+    if (signal?.aborted) {
+      // The activation may have settled just before the abort reached us; roll it
+      // back and clear the matching session so no background account remains.
+      if (this.runtime.getActiveProfileId() === profileId)
+        await this.runtime.deactivateProfile().catch(() => undefined);
+      await this.sessions.remove(profileId);
+      await this.revoke(stored.token);
+      return this.cancelled();
+    }
     return ok({ profileId });
   }
 
-  private async post<T>(path: string, body: unknown): Promise<Result<T>> {
+  private cancelled<T = DesktopCloudSignInResult>(): Result<T> {
+    return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+  }
+
+  private async post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<Result<T>> {
     let response: Response;
     try {
       response = await this.fetchImpl(`${authOrigin()}/api/auth${path}`, {
@@ -276,12 +307,16 @@ export class DesktopCloudSignInService {
           'user-agent': desktopClientUserAgent(),
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+          : AbortSignal.timeout(15_000),
       });
     } catch (cause) {
+      if (signal?.aborted) return this.cancelled();
       logSignInRequestFailure(path, cause);
       return fail({ code: 'NETWORK_ERROR', message: '无法连接认证服务器', cause });
     }
+    if (signal?.aborted) return this.cancelled();
     const payload = (await response.json().catch(() => null)) as unknown;
     if (!response.ok) return fail(mapBetterAuthFailure(payload, response.status));
     return ok(payload as T);
@@ -289,6 +324,7 @@ export class DesktopCloudSignInService {
 
   private async readSession(
     token: string,
+    signal?: AbortSignal,
   ): Promise<
     Result<{ account: StoredCloudSession['account']; session: { id: string; expiresAt: string } }>
   > {
@@ -296,12 +332,16 @@ export class DesktopCloudSignInService {
     try {
       response = await this.fetchImpl(`${authOrigin()}/api/auth/get-session`, {
         headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(15_000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+          : AbortSignal.timeout(15_000),
       });
     } catch (cause) {
+      if (signal?.aborted) return this.cancelled();
       logSignInRequestFailure('/get-session', cause);
       return fail({ code: 'NETWORK_ERROR', message: '无法连接认证服务器', cause });
     }
+    if (signal?.aborted) return this.cancelled();
     if (!response.ok) {
       return fail(mapBetterAuthFailure(await response.json().catch(() => null), response.status));
     }

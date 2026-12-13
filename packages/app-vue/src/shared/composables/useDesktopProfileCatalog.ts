@@ -197,15 +197,6 @@ export function useDesktopProfileCatalog(
   }
 
   /**
-   * The main process registers or finds the Profile for the signed-in cloud
-   * account, adopts the session and opens the Profile; the window only asks for
-   * the transition once that commit succeeded.
-   */
-  async function enterOpenedProfile(): Promise<boolean> {
-    return !!(await invoke(WindowChannels.TRANSITION_TO_MAIN, z.unknown()));
-  }
-
-  /**
    * The registration state is taller than the rest of the identity window.
    * The main process applies it as a layout-only height and keeps persisting
    * the base height, so the next launch does not open in the taller state.
@@ -361,7 +352,6 @@ export function useDesktopProfileCatalog(
     selectProfile,
     tryAutoEnter,
     backToSelect,
-    enterOpenedProfile,
     setAccessWindowHeight,
     openProfile,
     switchProfile,

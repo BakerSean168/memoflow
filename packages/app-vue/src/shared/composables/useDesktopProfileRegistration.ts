@@ -11,7 +11,6 @@ import type { DesktopProfilesSharedContext, DesktopRegisterMode } from './useDes
 
 /** Catalog actions the Profile registration composable calls into. */
 export interface DesktopProfileRegistrationCross {
-  enterOpenedProfile: () => Promise<boolean>;
   refreshProfiles: () => Promise<void>;
   selectAndEnter: (profile: ProfileSummary, credentials: { password?: string }) => Promise<boolean>;
 }
@@ -61,7 +60,7 @@ export function useDesktopProfileRegistration(
     }
     registerBusy.value = true;
     try {
-      const result = await invokeScoped(
+      await invokeScoped(
         CloudAuthChannels.SIGN_UP,
         openedProfileSchema,
         { scope: 'auth' },
@@ -74,7 +73,6 @@ export function useDesktopProfileRegistration(
       );
       registerPassword.value = '';
       registerPasswordConfirm.value = '';
-      if (result) await cross.enterOpenedProfile();
     } finally {
       registerBusy.value = false;
     }
