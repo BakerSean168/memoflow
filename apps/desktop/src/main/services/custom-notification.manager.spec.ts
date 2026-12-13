@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationChannels, RendererEventChannels } from '@memoflow/desktop-contracts';
 import { createDefaultElectronDesktopTransport } from '@memoflow/notification';
@@ -37,6 +37,25 @@ describe('CustomNotificationManager lifecycle', () => {
     manager.destroy?.();
     for (const win of BrowserWindow.getAllWindows()) win.destroy();
     vi.useRealTimers();
+  });
+
+  it('reports only the cursor inside the new local bounds and restores click-through when it misses', () => {
+    manager.dispatch({ title: 'Due', body: '' });
+    const toast = window();
+    const sender = { sender: toast.webContents };
+    const resize = handlers.get(NotificationChannels.CUSTOM_RESIZE)!;
+    handlers.get(NotificationChannels.CUSTOM_RENDERER_READY)!(sender);
+    resize(sender, 200);
+    const { x, y } = toast.getBounds();
+    vi.mocked(screen.getCursorScreenPoint).mockReturnValueOnce({ x: x + 12, y: y + 30 });
+    expect(resize(sender, 200)).toMatchObject({ ok: true, data: { x: 12, y: 30 } });
+    handlers.get(NotificationChannels.CUSTOM_MOUSE_ENTER)!(sender);
+    expect(toast.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false);
+    vi.mocked(screen.getCursorScreenPoint).mockReturnValueOnce({ x: x + 12, y: y + 30 });
+    expect(resize(sender, 100)).toMatchObject({ ok: true, data: null });
+    handlers.get(NotificationChannels.CUSTOM_MOUSE_LEAVE)!(sender);
+    expect(toast.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true });
+    expect(resize({ sender: main.webContents }, 100)).toMatchObject({ ok: true, data: null });
   });
 
   it('acknowledges only the matching card after renderer READY and a visible window', async () => {
