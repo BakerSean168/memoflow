@@ -547,7 +547,7 @@ export function createDurableLocalRoutineRuntime(
       }
       arm(nextDeadline);
       if (errors.length === 1) throw errors[0];
-      if (errors.length > 1) throw new AggregateError(errors, 'Routine presentations failed');
+      if (errors.length > 1) throw new Error('Routine presentations failed', { cause: errors });
     };
     const next = tail.then(work);
     // Keep the serial queue alive after a failed sweep; the caller still sees
