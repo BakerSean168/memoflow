@@ -114,6 +114,8 @@ export function registerCloudAuthIpc(
             if (profile.profileId !== origin || profile.profileKind !== 'registered')
               throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
             await send(profile.profileId);
+            // The remote deletion is final even if local teardown still needs recovery.
+            suppressProfileAutoEnterForLaunch();
             cloudConnection?.cancelForProfile(profile.profileId);
             await cloudChecks.clearSession(profile.profileId);
           },

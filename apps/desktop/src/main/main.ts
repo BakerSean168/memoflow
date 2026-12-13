@@ -120,12 +120,13 @@ import { DesktopKnowledgeSourceAdapter } from './modules/ai/desktop-knowledge-so
 import { configureDesktopShellIdentity } from './utils/app-icon';
 import { getApiBaseUrl } from './utils/api-config';
 import { createLogger } from '@memoflow/utils/logger';
-import type {
-  AccountAvatarContent,
-  AccountAvatarMeta,
-  AccountAvatarUploadResult,
-  AccountClosureReceiptDTO,
-  UploadAccountAvatarReq,
+import {
+  AccountViewSchema,
+  type AccountAvatarContent,
+  type AccountAvatarMeta,
+  type AccountAvatarUploadResult,
+  type AccountClosureReceiptDTO,
+  type UploadAccountAvatarReq,
 } from '@memoflow/account-contracts';
 import { createRuntimeOwnership } from '@memoflow/shared-primitives';
 import { AIStreamChannels } from '@memoflow/desktop-contracts';
@@ -661,9 +662,12 @@ async function registerBusinessModules(
         cloudAvatarRequest<AccountAvatarUploadResult>(token, 'PUT', '/accounts/me/avatar', request),
     },
     syncOptions: {
-      getCloudAccountId: () =>
-        mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
-          ?.cloudAccountId ?? null,
+      getCloudAccountId: () => {
+        const active = mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync();
+        return active?.profileId === profilePaths.profileId
+          ? (active.cloudBinding?.cloudAccountId ?? null)
+          : null;
+      },
       getCloudAccessToken,
       async updateLocalProfileMetadata(request) {
         // Nickname is the account-profile projection of the Profile display
@@ -674,15 +678,37 @@ async function registerBusinessModules(
         if (request.nickname === undefined) return;
         const descriptor =
           mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync() ?? null;
-        if (!descriptor?.cloudBinding) return;
+        if (!descriptor?.cloudBinding || descriptor.profileId !== profilePaths.profileId) return;
         await mainRuntime?.profileRuntimeManager.updateProfileDisplayName(
           descriptor.profileId,
           request.nickname,
         );
       },
+      async pullCloudProfile(token) {
+        const response = await fetch(`${getApiBaseUrl()}/accounts/me`, {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(15_000),
+        });
+        const envelope = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          data?: unknown;
+        } | null;
+        if (!response.ok || envelope?.ok !== true) {
+          throw new ResultErrorException(
+            '云端账户资料读取失败',
+            'REMOTE_SYNC_FAILED',
+            undefined,
+            undefined,
+            response.status,
+          );
+        }
+        return AccountViewSchema.parse(envelope.data).account;
+      },
       async pushCloudProfile(token, request) {
         const response = await fetch(`${getApiBaseUrl()}/accounts/me`, {
           method: 'PUT',
+          signal: AbortSignal.timeout(15_000),
           headers: {
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
@@ -768,7 +794,7 @@ async function registerBusinessModules(
   const syncStatusModule = createDesktopSyncStatusModule({
     profile: {
       getState: () => profileSync.getState(),
-      flush: () => profileSync.flush(),
+      flush: () => profileSync.flush({ pull: true }),
       subscribe: (listener) => profileSync.subscribe(listener),
     },
     business: {
@@ -1000,10 +1026,14 @@ async function initializeShellRuntime(): Promise<void> {
   await profileRegistry.load();
   console.log('[Shell] ProfileRegistry initialized');
 
+  const autoEnterPreference = new ProfileAutoEnterPreference(
+    path.join(sharedResolver.configDir, 'profile-auto-enter.json'),
+  );
   const profileRuntimeManager = new DesktopProfileRuntimeManager(
     sharedResolver,
     profileRegistry,
     createSystemClock(),
+    autoEnterPreference,
   );
   const cloudSessionStore = new CloudSessionStore(sharedResolver.roots.dataRoot);
   const cloudConnectionManager = new DesktopCloudConnectionManager(
@@ -1118,7 +1148,7 @@ async function initializeShellRuntime(): Promise<void> {
     cloudConnectionManager,
     windowManager,
     deviceAuthCoordinator,
-    new ProfileAutoEnterPreference(path.join(sharedResolver.configDir, 'profile-auto-enter.json')),
+    autoEnterPreference,
   );
   registerProfileAvatarIpc(profileRuntimeManager);
   registerCloudAuthIpc(

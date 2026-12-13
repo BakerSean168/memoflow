@@ -247,6 +247,7 @@ export default {
     loadProfileFailed: '加载个人资料失败',
     loadFailed: '加载失败',
     profileUpdated: '个人资料已更新',
+    profileSavedAvatarFailed: '文字资料已保存，头像保存失败。请重试或重置头像。',
     updateProfileFailed: '更新个人资料失败',
     updateFailed: '更新失败',
     accountClosed: '账户已注销',

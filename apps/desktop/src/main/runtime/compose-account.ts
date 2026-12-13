@@ -175,7 +175,7 @@ export function composeAccount(
     repositories: {
       accountRepository,
     },
-    flushProfileSync: profileSync ? () => profileSync.flush() : undefined,
+    flushProfileSync: profileSync ? () => profileSync.flush({ pull: true }) : undefined,
     profileSync,
   };
 }

@@ -262,6 +262,8 @@ export default {
     loadProfileFailed: 'Failed to load profile',
     loadFailed: 'Load failed',
     profileUpdated: 'Profile updated',
+    profileSavedAvatarFailed:
+      'Profile text saved. Your avatar could not be saved. Retry the avatar or reset it.',
     updateProfileFailed: 'Failed to update profile',
     updateFailed: 'Update failed',
     accountClosed: 'Account closed',

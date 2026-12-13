@@ -186,6 +186,7 @@ describe('registerCloudAuthIpc', () => {
     expect(runtime.signOutActiveProfile).toHaveBeenCalledOnce();
     expect(sessions.remove).not.toHaveBeenCalled();
     expect(cloudConnection.cancelForProfile).not.toHaveBeenCalled();
+    expect(isProfileAutoEnterSuppressed()).toBe(false);
   });
 
   it.each([
@@ -234,6 +235,7 @@ describe('registerCloudAuthIpc', () => {
         }),
       }),
     );
+    expect(isProfileAutoEnterSuppressed()).toBe(true);
     expect(sessions.remove).toHaveBeenCalledWith('profile-1');
     expect(cloudConnection.cancelForProfile).toHaveBeenCalledWith('profile-1');
   });

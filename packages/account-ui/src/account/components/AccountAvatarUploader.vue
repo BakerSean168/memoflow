@@ -114,6 +114,7 @@ async function save(): Promise<boolean> {
     if (!url) return false;
     // Keep the preview until the parent adopts the new persisted profile.
     pendingImage.value = null;
+    emit('draft-change', false);
     emit('updated', url);
     return true;
   } catch (error) {

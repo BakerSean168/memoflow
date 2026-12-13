@@ -1,4 +1,9 @@
-import type { UpdateAccountReq, UpdateAccountRes } from '@memoflow/account-contracts';
+import { randomUUID } from 'node:crypto';
+import type {
+  GetAccountRes,
+  UpdateAccountReq,
+  UpdateAccountRes,
+} from '@memoflow/account-contracts';
 import { UpdateAccountSchema } from '@memoflow/account-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail } from '@memoflow/transport-contracts/result';
@@ -6,7 +11,7 @@ import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { createLogger } from '@memoflow/utils/logger';
 import { formatZodErrors } from '@memoflow/utils/result';
 import type { UpdateAccountProfileUseCase } from '../server/application';
-import type { Account, IAccountRepository } from '../server/domain';
+import type { IAccountRepository } from '../server/domain';
 import type { Transactional } from '../server/infrastructure';
 
 const logger = createLogger('DesktopAccountProfileSync');
@@ -54,6 +59,7 @@ export interface PendingProfileSyncState {
 export interface DesktopAccountProfileSyncOptions {
   getCloudAccountId(): string | null;
   getCloudAccessToken(): Promise<string | null>;
+  pullCloudProfile(token: string): Promise<GetAccountRes>;
   pushCloudProfile(token: string, request: UpdateAccountReq): Promise<void>;
   updateLocalProfileMetadata?(request: UpdateAccountReq): Promise<void>;
   closeCloudAccount?(
@@ -110,16 +116,7 @@ export class DesktopAccountProfileSync {
       });
     }
 
-    const cloudAccountId = this.options.getCloudAccountId();
-    // Baseline for the field-level diff before the first successful flush.
-    // The outbox only stores a revision, so the pre-edit profile is the only
-    // field-level record of what the server last knew for this device.
-    const priorAccount =
-      cloudAccountId === cx.identityId
-        ? await Promise.resolve(this.repository.findById(cx.identityId)).catch(() => null)
-        : null;
-
-    const result = await this.commitLocalUpdate(parsed.data, cx, priorAccount);
+    const result = await this.commitLocalUpdate(parsed.data, cx);
 
     if (result.ok) {
       this.notifyStateChanged();
@@ -148,10 +145,15 @@ export class DesktopAccountProfileSync {
   private async commitLocalUpdate(
     request: UpdateAccountReq,
     cx: ExecutionContext,
-    priorAccount: Account | null,
   ): Promise<Result<UpdateAccountRes>> {
     try {
       return await this.db.writeTransaction(async (tx) => {
+        // Capture the first baseline under the same lock as the edit. A
+        // concurrent cloud read cannot slip between this read and the save.
+        const priorAccount =
+          this.options.getCloudAccountId() === cx.identityId
+            ? await this.repository.findById(cx.identityId, tx)
+            : null;
         const updated = await this.updateProfileUseCase.execute(request, cx, tx);
         if (!updated.ok || this.options.getCloudAccountId() !== cx.identityId) {
           return updated;
@@ -267,10 +269,106 @@ export class DesktopAccountProfileSync {
    * and each run loops until the newest revision is delivered, so an older
    * request can never land after (and overwrite) a newer save.
    */
-  flush(): Promise<boolean> {
-    const run = this.flushChain.then(() => this.flushPending());
+  flush({ pull = false } = {}): Promise<boolean> {
+    const run = this.flushChain.then(async () => {
+      const changed = pull && (await this.pullProfile());
+      return (await this.flushPending()) || changed;
+    });
     this.flushChain = run.catch(() => undefined);
     return run;
+  }
+
+  /** Network outside the local transaction; re-read the outbox and profile
+   * inside it so edits made while the GET was in flight are protected too. */
+  private async pullProfile(): Promise<boolean> {
+    const ownerId = this.options.getCloudAccountId();
+    if (!ownerId) return false;
+    const token = await this.options.getCloudAccessToken();
+    if (!token || this.options.getCloudAccountId() !== ownerId) return false;
+    const requestId = randomUUID();
+    const cx: ExecutionContext = {
+      requestId,
+      traceId: requestId,
+      startedAt: Date.now(),
+      source: 'system',
+      identityId: ownerId,
+    };
+    let remote: GetAccountRes;
+    try {
+      remote = await this.options.pullCloudProfile(token);
+    } catch (error) {
+      // A failed GET must not starve an existing local delivery intent.
+      if (this.options.getCloudAccountId() === ownerId) {
+        this.lastFailureCategory = classifyProfileSyncFailure(error);
+        this.notifyStateChanged();
+      }
+      return false;
+    }
+    if (this.options.getCloudAccountId() !== ownerId) return false;
+    if (remote.id !== ownerId) throw new Error('Cloud profile identity mismatch');
+    const { nickname, bio, avatarUrl } = remote.profile;
+    const applied = await this.db.writeTransaction(async (tx) => {
+      if (this.options.getCloudAccountId() !== ownerId) return null;
+      const pending = await tx.getOptional<PendingProfileSyncRow>(
+        "SELECT owner_id, revision FROM account_profile_sync_outbox WHERE id = 'current' LIMIT 1",
+      );
+      const baseline = await tx.getOptional<ProfileSyncSnapshotRow>(
+        "SELECT owner_id, nickname, bio, avatar_url, synced_at FROM account_profile_sync_snapshot WHERE id = 'current' LIMIT 1",
+      );
+      if ((pending && pending.owner_id !== ownerId) || (baseline && baseline.owner_id !== ownerId))
+        throw new Error('Profile sync owner mismatch');
+      if (pending && !baseline) return null;
+      const local = await this.repository.findById(ownerId, tx);
+      if (!local || this.options.getCloudAccountId() !== ownerId) return null;
+      const current = local.profile;
+      const patch: UpdateAccountReq = {};
+      if ((!pending || current.nickname === baseline?.nickname) && current.nickname !== nickname)
+        patch.nickname = nickname;
+      if (
+        (!pending || (current.bio || null) === baseline?.bio) &&
+        (current.bio || null) !== (bio || null)
+      )
+        patch.bio = bio || null;
+      if (
+        (!pending || (current.avatarUrl || null) === baseline?.avatar_url) &&
+        (current.avatarUrl || null) !== (avatarUrl || null)
+      )
+        patch.avatar = avatarUrl || null;
+      if (Object.keys(patch).length) {
+        // Reuse the owner mutation but do not register another outbound edit.
+        const result = await this.updateProfileUseCase.execute(
+          UpdateAccountSchema.parse(patch),
+          cx,
+          tx,
+        );
+        if (!result.ok) throw new Error('Failed to apply cloud profile');
+      } else if (
+        baseline?.synced_at != null &&
+        baseline.nickname === nickname &&
+        baseline.bio === (bio || null) &&
+        baseline.avatar_url === (avatarUrl || null)
+      ) {
+        return null;
+      }
+      await this.writeSnapshotRow(tx, {
+        ownerId,
+        nickname,
+        bio: bio || null,
+        avatarUrl: avatarUrl || null,
+        syncedAt: Date.now(),
+      });
+      return patch;
+    });
+    if (this.options.getCloudAccountId() !== ownerId) return false;
+    if (applied || this.lastFailureCategory) {
+      this.lastFailureCategory = null;
+      this.notifyStateChanged();
+    }
+    if (applied?.nickname !== undefined)
+      await this.runAfterCommit('metadata update', () =>
+        this.options.updateLocalProfileMetadata?.(applied),
+      );
+    return applied !== null;
   }
 
   private async flushPending(): Promise<boolean> {
@@ -285,7 +383,7 @@ export class DesktopAccountProfileSync {
       if (!pending || this.options.getCloudAccountId() !== pending.owner_id) return delivered;
 
       const token = await this.options.getCloudAccessToken();
-      if (!token) return delivered;
+      if (!token || this.options.getCloudAccountId() !== pending.owner_id) return delivered;
 
       const account = await this.repository.findById(pending.owner_id);
       if (!account) return delivered;
@@ -310,7 +408,8 @@ export class DesktopAccountProfileSync {
         request.avatar = account.profile.avatarUrl || null;
       }
       try {
-        await this.options.pushCloudProfile(token, request);
+        if (this.options.getCloudAccountId() !== pending.owner_id) return delivered;
+        if (Object.keys(request).length) await this.options.pushCloudProfile(token, request);
       } catch (error: unknown) {
         this.lastFailureCategory = classifyProfileSyncFailure(error);
         this.notifyStateChanged();

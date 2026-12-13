@@ -1,3 +1,4 @@
+import { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import Database from 'better-sqlite3';
 import {
   createProfilePathResolver,
@@ -76,6 +77,7 @@ function sharedResolver(rootDir: string): SharedPathResolver {
 const LOCAL_PASSWORD = 'local-account-password';
 
 describe('DesktopProfileRuntimeManager', () => {
+  let autoEnterPreference: ProfileAutoEnterPreference;
   let rootDir: string;
   let registry: ProfileRegistry;
   let runtime: DesktopProfileRuntimeManager;
@@ -127,10 +129,12 @@ describe('DesktopProfileRuntimeManager', () => {
   beforeEach(async () => {
     rootDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'profile-runtime-'));
     registry = new ProfileRegistry(sharedResolver(rootDir));
+    autoEnterPreference = new ProfileAutoEnterPreference(path.join(rootDir, 'auto-enter.json'));
     runtime = new DesktopProfileRuntimeManager(
       sharedResolver(rootDir),
       registry,
       createFixedClock(1_700_000_000_000),
+      autoEnterPreference,
     );
     runtime.setModuleRegistration(mocks.moduleRegistration);
     vi.clearAllMocks();
@@ -1049,6 +1053,7 @@ describe('DesktopProfileRuntimeManager', () => {
 
   it('blocks deleting an inactive Profile with syncable queued rows and proceeds after confirmation', async () => {
     const doomed = await createLocal('Unsynced');
+    autoEnterPreference.set(doomed.profileId);
     const current = await createLocal('Current');
     await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
     const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
@@ -1070,9 +1075,12 @@ describe('DesktopProfileRuntimeManager', () => {
     });
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
 
+    expect(autoEnterPreference.get()).toBe(doomed.profileId);
     await runtime.removeProfile(doomed.profileId, {
       confirmPendingUploads: true,
     });
+    expect(autoEnterPreference.get()).toBeNull();
+    expect(new ProfileAutoEnterPreference(path.join(rootDir, 'auto-enter.json')).get()).toBeNull();
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
@@ -1080,6 +1088,7 @@ describe('DesktopProfileRuntimeManager', () => {
   it('deletes an inactive Profile whose upload queue holds no syncable row', async () => {
     const doomed = await createLocal('Empty queue');
     const current = await createLocal('Current');
+    autoEnterPreference.set(current.profileId);
     await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
     const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
     await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
@@ -1091,6 +1100,7 @@ describe('DesktopProfileRuntimeManager', () => {
       partitionRemoved: true,
     });
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
+    expect(autoEnterPreference.get()).toBe(current.profileId);
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
 
