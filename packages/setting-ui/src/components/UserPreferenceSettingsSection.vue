@@ -18,7 +18,7 @@ import { settingUiHost } from '../setting-ui-host';
 const { SettingsStatusBlock } = settingUiHost.components;
 
 import { useUserPreferences } from '../composables/useUserPreferences';
-import { isPreferenceTablesChanged } from '../composables/preference-change-event';
+import { isPreferenceTablesChanged } from '../composables/preferenceChangeEvent';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import { applyAccent, applyThemeMode } from '../composables';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';

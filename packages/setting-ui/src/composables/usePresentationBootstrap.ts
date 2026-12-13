@@ -6,7 +6,7 @@ import type {
 import { createSystemTimeZoneSource } from '@memoflow/time';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
 import { settingUiHost } from '../setting-ui-host';
-import { isPreferenceTablesChanged } from './preference-change-event';
+import { isPreferenceTablesChanged } from './preferenceChangeEvent';
 
 /**
  * Root presentation bootstrap from the canonical UserPreferenceProfile.

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type { ExportSettingsRes, ImportSettingsRes } from '@memoflow/setting-contracts';
 import { settingUiHost } from '../setting-ui-host';
-import { dispatchPreferenceTablesChanged } from './preference-change-event';
+import { dispatchPreferenceTablesChanged } from './preferenceChangeEvent';
 
 export function usePreferencePortability() {
   const { t } = useI18n();

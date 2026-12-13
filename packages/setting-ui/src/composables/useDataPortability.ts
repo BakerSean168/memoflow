@@ -12,7 +12,7 @@ import { SystemChannels } from '@memoflow/desktop-contracts';
 import { useConfirm } from '@memoflow/ui-vue-shadcn';
 import { isOk, type Result } from '@memoflow/transport-contracts/result';
 import { settingUiHost } from '../setting-ui-host';
-import { dispatchPreferenceTablesChanged } from './preference-change-event';
+import { dispatchPreferenceTablesChanged } from './preferenceChangeEvent';
 
 type PortableImportReceipt = {
   created?: Record<string, number>;
