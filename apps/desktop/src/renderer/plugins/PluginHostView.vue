@@ -2,7 +2,7 @@
   <section class="plugin-host" data-testid="plugin-host-view">
     <p v-if="error" class="plugin-host__error" role="alert">
       {{ error }}
-      <button type="button" class="plugin-host__retry" @click="retry">Retry</button>
+      <Button variant="outline" size="sm" class="plugin-host__retry" @click="retry"> Retry </Button>
     </p>
     <p v-else-if="initializing" class="plugin-host__status" role="status">Loading plugin…</p>
     <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
@@ -37,6 +37,7 @@ import {
   PluginUiSessionClosedEventSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
+import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
 import { pluginNavigation } from './plugin-navigation';
