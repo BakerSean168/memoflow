@@ -133,21 +133,22 @@ interface VaultCatalog {
 }
 
 interface WriteLedgerEntry {
-  bindingId?: string;
+  bindingId: string;
   requestId: string;
-  /** Direct writes distinguish create from update; legacy entries are confirmed creates. */
-  operation?: 'create' | 'update';
+  operation: 'create' | 'update';
   proposalId?: string;
   proposalRevision?: number;
   knowledgeDocumentId: string;
   relativePath: string;
-  /** sha256 of the exact bytes this request wrote, for replay verification. */
-  contentHash?: string;
+  /** sha256 of the exact bytes this request wrote. */
+  contentHash: string;
+  /** sha256 of the caller's Markdown, before the owner adds the identity marker. */
+  requestContentHash: string;
   createdAt: number;
 }
 
 interface WriteFailureEntry {
-  bindingId?: string;
+  bindingId: string;
   requestId: string;
   operation: 'create' | 'update';
   relativePath: string;
@@ -156,7 +157,7 @@ interface WriteFailureEntry {
 }
 
 interface WriteLedger {
-  schemaVersion: 2;
+  schemaVersion: 3;
   entries: WriteLedgerEntry[];
   failures?: WriteFailureEntry[];
 }
@@ -424,6 +425,23 @@ function readStableKnowledgeDocumentId(
     );
   }
   return parsed.data;
+}
+
+/**
+ * Remove the owner-managed identity key before the owner re-applies the
+ * authoritative value. A caller can never smuggle `memoflow_id` through the
+ * body; the runtime rejects any value that disagrees with the target first.
+ */
+function withoutIdentityMarker(frontmatter: Record<string, unknown>): Record<string, unknown> {
+  const { memoflow_id: _managedIdentity, ...rest } = frontmatter;
+  return rest;
+}
+
+function assertWritableContent(contentMarkdown: string): void {
+  const contentBytes = Buffer.byteLength(contentMarkdown, 'utf8');
+  if (contentBytes === 0 || contentBytes > MAX_WRITE_BYTES) {
+    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note content size is invalid');
+  }
 }
 
 function extractTags(frontmatter: Record<string, unknown>): string[] {
@@ -1164,18 +1182,19 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   /**
    * Direct write path for authorized Desktop agents.
    *
-   * The only trust boundary is the selected Vault scope: every path is
-   * normalized and re-checked after `realpath`, symlinked targets and parents
-   * are refused, and an existing note is only replaceable when the caller sent
-   * the sha256 of its exact pre-edit bytes. Successful requests and failures are
-   * appended to the same bounded ledger used by confirmed writes, keyed by
-   * `requestId`, so a retried tool call never creates a second note.
+   * The caller proves the Vault it authorized against, and for updates the
+   * complete source it read: path, content hash and document identity. The
+   * owner re-checks all of them, refuses `memoflow_id` values supplied through
+   * the body, and mints the identity itself when an ordinary Markdown note is
+   * managed for the first time. Successful requests and failures are appended
+   * to the same bounded ledger used by confirmed writes, keyed by `requestId`,
+   * so a retried tool call never creates a second note.
    */
   private async writeNoteDirectInScope(
     scope: VaultReadScope,
     request: LocalVaultNoteWriteReq,
   ): Promise<LocalVaultNoteWriteRes> {
-    if (request.expectedBindingId && request.expectedBindingId !== scope.binding.id) {
+    if (request.expectedBindingId !== scope.binding.id) {
       throw new LocalVaultRuntimeError('CONFLICT', 'The target Vault is no longer selected');
     }
     const requestId = request.requestId.trim();
@@ -1187,12 +1206,94 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     const candidate = path.resolve(root, relativePath);
     assertContained(root, candidate);
 
+    const requested = matter(request.contentMarkdown, {});
+    const requestedFrontmatter = requested.data as Record<string, unknown>;
+    // Parsing here also rejects malformed markers before any file mutation.
+    const embeddedDocumentId = readStableKnowledgeDocumentId(requestedFrontmatter);
+    const requestContentHash = hashContent(request.contentMarkdown);
+    const ledger = await this.loadLedger();
+    const replay = ledger.entries.find((entry) => entry.requestId === requestId);
+    if (replay) {
+      if (
+        replay.bindingId !== scope.binding.id ||
+        replay.operation !== request.operation ||
+        replay.relativePath !== relativePath ||
+        replay.requestContentHash !== requestContentHash
+      ) {
+        throw new LocalVaultRuntimeError(
+          'CONFLICT',
+          'Write request ID was reused for different content',
+        );
+      }
+      return {
+        bindingId: scope.binding.id,
+        note: structuredClone(await this.readNoteInScope(scope, { relativePath })),
+        created: false,
+      };
+    }
+
+    if (request.operation === 'create') {
+      // Identity is owner-owned on creation too: a body that carries one is
+      // either a copy of another document or a stale replay, never authority.
+      if (embeddedDocumentId !== null) {
+        throw new LocalVaultRuntimeError(
+          'CONFLICT',
+          'Note content must not carry a memoflow_id marker',
+        );
+      }
+      try {
+        const linkStat = await fs.promises.lstat(candidate);
+        if (linkStat.isSymbolicLink()) {
+          throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note target is a symbolic link');
+        }
+        throw new LocalVaultRuntimeError('CONFLICT', 'A Vault note already exists at this path');
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+      }
+
+      const knowledgeDocumentId = await this.mintUniqueDocumentId(scope);
+      const contentMarkdown = matter.stringify(
+        requested.content,
+        { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
+        {},
+      );
+      assertWritableContent(contentMarkdown);
+      await this.ensureSafeParent(root, path.dirname(candidate));
+      this.assertScope(scope);
+      try {
+        await this.exclusiveCreate(candidate, contentMarkdown);
+      } catch (error) {
+        await this.recordWriteFailure(ledger, {
+          bindingId: scope.binding.id,
+          requestId,
+          operation: 'create',
+          relativePath,
+          code: error instanceof LocalVaultRuntimeError ? error.code : 'INTERNAL_ERROR',
+          createdAt: this.now(),
+        });
+        throw error;
+      }
+
+      this.forgetNote(relativePath);
+      const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
+      await this.appendWriteLedgerEntry(ledger, {
+        bindingId: scope.binding.id,
+        requestId,
+        operation: 'create',
+        knowledgeDocumentId,
+        relativePath,
+        contentHash: note.contentHash,
+        requestContentHash,
+        createdAt: this.now(),
+      });
+      return { bindingId: scope.binding.id, note, created: true };
+    }
+
     let existing: {
       canonicalPath: string;
-      contentMarkdown: string;
       contentHash: string;
       knowledgeDocumentId: KnowledgeDocumentId | null;
-    } | null = null;
+    };
     try {
       const linkStat = await fs.promises.lstat(candidate);
       if (linkStat.isSymbolicLink()) {
@@ -1208,142 +1309,71 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       assertContained(root, canonicalPath);
       const contentMarkdown = await fs.promises.readFile(canonicalPath, 'utf8');
       this.assertScope(scope);
-      const parsed = matter(contentMarkdown, {});
       existing = {
         canonicalPath,
-        contentMarkdown,
         contentHash: hashContent(contentMarkdown),
-        knowledgeDocumentId: readStableKnowledgeDocumentId(parsed.data as Record<string, unknown>),
+        knowledgeDocumentId: readStableKnowledgeDocumentId(
+          matter(contentMarkdown, {}).data as Record<string, unknown>,
+        ),
       };
     } catch (error) {
-      if (!isMissing(error)) throw error;
-    }
-
-    const requested = matter(request.contentMarkdown, {});
-    const requestedFrontmatter = requested.data as Record<string, unknown>;
-    const requestedDocumentId = request.knowledgeDocumentId
-      ? KnowledgeDocumentIdSchema.parse(request.knowledgeDocumentId)
-      : null;
-    const embeddedDocumentId = requestedFrontmatter['memoflow_id'];
-    if (
-      embeddedDocumentId !== undefined &&
-      requestedDocumentId !== null &&
-      embeddedDocumentId !== requestedDocumentId
-    ) {
-      throw new LocalVaultRuntimeError(
-        'CONFLICT',
-        'Note content contains a different memoflow_id marker',
-      );
-    }
-    const knowledgeDocumentId =
-      existing?.knowledgeDocumentId ??
-      requestedDocumentId ??
-      (typeof embeddedDocumentId === 'string'
-        ? KnowledgeDocumentIdSchema.parse(embeddedDocumentId)
-        : null);
-    if (!knowledgeDocumentId) {
-      throw new LocalVaultRuntimeError(
-        'VALIDATION_ERROR',
-        'A knowledge document identity is required for a new note',
-      );
-    }
-    if (existing?.knowledgeDocumentId && requestedDocumentId !== existing.knowledgeDocumentId) {
-      if (requestedDocumentId !== null) {
-        throw new LocalVaultRuntimeError(
-          'CONFLICT',
-          'The existing note belongs to a different knowledge document',
-        );
-      }
-    }
-    const contentMarkdown = matter.stringify(
-      requested.content,
-      { ...requestedFrontmatter, memoflow_id: knowledgeDocumentId },
-      {},
-    );
-    const contentHash = hashContent(contentMarkdown);
-    const contentBytes = Buffer.byteLength(contentMarkdown, 'utf8');
-    if (contentBytes === 0 || contentBytes > MAX_WRITE_BYTES) {
-      throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note content size is invalid');
-    }
-
-    const operation: 'create' | 'update' = existing ? 'update' : 'create';
-    const ledger = await this.loadLedger();
-    const replay = ledger.entries.find((entry) => entry.requestId === requestId);
-    if (replay) {
-      if (
-        replay.relativePath !== relativePath ||
-        (replay.contentHash !== undefined && replay.contentHash !== contentHash)
-      ) {
-        throw new LocalVaultRuntimeError(
-          'CONFLICT',
-          'Write request ID was reused for different content',
-        );
-      }
-      return {
-        note: structuredClone(await this.readNoteInScope(scope, { relativePath })),
-        created: false,
-      };
-    }
-
-    if (existing) {
-      if (!request.expectedContentHash) {
-        throw new LocalVaultRuntimeError(
-          'CONFLICT',
-          'Overwriting an existing note requires its expected content hash',
-        );
-      }
-      if (request.expectedContentHash !== existing.contentHash) {
-        throw new LocalVaultRuntimeError(
-          'CONFLICT',
-          'The note changed since it was read; reload before editing',
-        );
-      }
-    } else {
-      if (request.expectedContentHash) {
+      if (isMissing(error)) {
         throw new LocalVaultRuntimeError(
           'CONFLICT',
           'The note no longer exists at the expected version',
         );
       }
-      // Absence must be authoritative: a UI scan may skip unreadable files.
-      await this.walkNotes(
-        scope,
-        (note) => {
-          if (note.knowledgeDocumentId === knowledgeDocumentId) {
-            throw new LocalVaultRuntimeError(
-              'CONFLICT',
-              'Knowledge document identity already exists in this Vault',
-            );
-          }
-        },
-        { requireComplete: true, pruneCache: false },
-      );
-      await this.ensureSafeParent(root, path.dirname(candidate));
+      throw error;
     }
+
+    if (request.expectedContentHash !== existing.contentHash) {
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        'The note changed since it was read; reload before editing',
+      );
+    }
+    if (request.expectedDocumentId !== existing.knowledgeDocumentId) {
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        'The knowledge document identity changed since it was read',
+      );
+    }
+    // Existing managed identity is immutable; an ordinary note may not import
+    // one from its body. The owner decides the identity below.
+    if (embeddedDocumentId !== null && embeddedDocumentId !== existing.knowledgeDocumentId) {
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        'Note content must not change the memoflow_id marker',
+      );
+    }
+    const knowledgeDocumentId =
+      existing.knowledgeDocumentId ?? (await this.mintUniqueDocumentId(scope));
+    const contentMarkdown = matter.stringify(
+      requested.content,
+      { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
+      {},
+    );
+    assertWritableContent(contentMarkdown);
     this.assertScope(scope);
 
     try {
-      if (existing) {
-        // Verify immediately before replacing. The AI body was authored against
-        // the bytes read above, so an editor save in that window must fail
-        // explicitly instead of being overwritten by the older AI content.
-        const currentMarkdown = await fs.promises.readFile(existing.canonicalPath, 'utf8');
-        this.assertScope(scope);
-        if (hashContent(currentMarkdown) !== existing.contentHash) {
-          throw new LocalVaultRuntimeError(
-            'CONFLICT',
-            'The note changed since it was read; reload before editing',
-          );
-        }
-        await this.atomicReplace(candidate, contentMarkdown);
-      } else {
-        await this.exclusiveCreate(candidate, contentMarkdown);
+      // Verify immediately before replacing. The AI body was authored against
+      // the bytes read above, so an editor save in that window must fail
+      // explicitly instead of being overwritten by the older AI content.
+      const currentMarkdown = await fs.promises.readFile(existing.canonicalPath, 'utf8');
+      this.assertScope(scope);
+      if (hashContent(currentMarkdown) !== existing.contentHash) {
+        throw new LocalVaultRuntimeError(
+          'CONFLICT',
+          'The note changed since it was read; reload before editing',
+        );
       }
+      await this.atomicReplace(existing.canonicalPath, contentMarkdown);
     } catch (error) {
       await this.recordWriteFailure(ledger, {
         bindingId: scope.binding.id,
         requestId,
-        operation,
+        operation: 'update',
         relativePath,
         code: error instanceof LocalVaultRuntimeError ? error.code : 'INTERNAL_ERROR',
         createdAt: this.now(),
@@ -1352,21 +1382,44 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     }
 
     this.forgetNote(relativePath);
-    ledger.entries.push({
+    const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
+    await this.appendWriteLedgerEntry(ledger, {
       bindingId: scope.binding.id,
       requestId,
-      operation,
+      operation: 'update',
       knowledgeDocumentId,
       relativePath,
-      contentHash,
+      contentHash: note.contentHash,
+      requestContentHash,
       createdAt: this.now(),
     });
+    return { bindingId: scope.binding.id, note, created: false };
+  }
+
+  /**
+   * Unified first-manage flow for ordinary Markdown: a complete whole-Vault
+   * identity scan runs before a fresh owner-owned id is assigned. A UI scan may
+   * skip unreadable files, so only the complete walk is authoritative.
+   */
+  private async mintUniqueDocumentId(scope: VaultReadScope): Promise<KnowledgeDocumentId> {
+    const documentIdAtPath = await this.collectVaultDocumentIds(scope);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const documentId = `kdoc_${randomUUID()}` as KnowledgeDocumentId;
+      if (!documentIdAtPath.has(documentId)) return documentId;
+    }
+    throw new LocalVaultRuntimeError(
+      'INTERNAL_ERROR',
+      'Could not allocate a unique knowledge document identity',
+    );
+  }
+
+  private async appendWriteLedgerEntry(
+    ledger: WriteLedger,
+    entry: WriteLedgerEntry,
+  ): Promise<void> {
+    ledger.entries.push(entry);
     ledger.entries = ledger.entries.slice(-1000);
     await writeJsonAtomically(this.options.writeLedgerFilePath, ledger);
-    return {
-      note: structuredClone(await this.readNoteInScope(scope, { relativePath })),
-      created: operation === 'create',
-    };
   }
 
   private async exclusiveCreate(candidate: string, contentMarkdown: string): Promise<void> {
@@ -1420,7 +1473,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     scope: VaultReadScope,
     request: ConfirmedLocalVaultWriteReq,
   ): Promise<ConfirmedLocalVaultWriteRes> {
-    if (request.expectedBindingId && request.expectedBindingId !== scope.binding.id) {
+    if (request.expectedBindingId !== scope.binding.id) {
       throw new LocalVaultRuntimeError('CONFLICT', 'The reviewed Vault is no longer selected');
     }
     if (!request.proposalId.trim() || !request.requestId.trim() || request.proposalRevision < 1) {
@@ -1439,8 +1492,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     const knowledgeDocumentId = parsedDocumentId.data;
     const parsedRequestedMarkdown = matter(request.contentMarkdown, {});
     const requestedFrontmatter = parsedRequestedMarkdown.data as Record<string, unknown>;
-    const embeddedDocumentId = requestedFrontmatter['memoflow_id'];
-    if (embeddedDocumentId !== undefined && embeddedDocumentId !== knowledgeDocumentId) {
+    const embeddedDocumentId = readStableKnowledgeDocumentId(requestedFrontmatter);
+    if (embeddedDocumentId !== null && embeddedDocumentId !== knowledgeDocumentId) {
       throw new LocalVaultRuntimeError(
         'CONFLICT',
         'Confirmed note contains a different memoflow_id marker',
@@ -1448,19 +1501,20 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     }
     const contentMarkdown = matter.stringify(
       parsedRequestedMarkdown.content,
-      { ...requestedFrontmatter, memoflow_id: knowledgeDocumentId },
+      { ...withoutIdentityMarker(requestedFrontmatter), memoflow_id: knowledgeDocumentId },
       {},
     );
-    const contentBytes = Buffer.byteLength(contentMarkdown, 'utf8');
-    if (contentBytes === 0 || contentBytes > MAX_WRITE_BYTES) {
-      throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note content size is invalid');
-    }
+    assertWritableContent(contentMarkdown);
 
     const relativePath = normalizeRelativeMarkdownPath(request.relativePath);
+    const requestContentHash = hashContent(request.contentMarkdown);
     const ledger = await this.loadLedger();
     const replay = ledger.entries.find((entry) => entry.requestId === request.requestId);
     if (replay) {
       if (
+        replay.bindingId !== scope.binding.id ||
+        replay.operation !== 'create' ||
+        replay.requestContentHash !== requestContentHash ||
         replay.proposalId !== request.proposalId ||
         replay.proposalRevision !== request.proposalRevision ||
         replay.knowledgeDocumentId !== knowledgeDocumentId ||
@@ -1472,6 +1526,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
         );
       }
       return {
+        bindingId: scope.binding.id,
         note: structuredClone(await this.readNoteInScope(scope, { relativePath })),
         created: false,
       };
@@ -1517,23 +1572,20 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       await handle?.close();
     }
 
-    ledger.entries.push({
+    const note = structuredClone(await this.readNoteInScope(scope, { relativePath }));
+    await this.appendWriteLedgerEntry(ledger, {
       bindingId: scope.binding.id,
       requestId: request.requestId,
       operation: 'create',
       proposalId: request.proposalId,
       proposalRevision: request.proposalRevision,
-      knowledgeDocumentId: knowledgeDocumentId,
+      knowledgeDocumentId,
       relativePath,
-      contentHash: hashContent(contentMarkdown),
+      contentHash: note.contentHash,
+      requestContentHash,
       createdAt: this.now(),
     });
-    ledger.entries = ledger.entries.slice(-1000);
-    await writeJsonAtomically(this.options.writeLedgerFilePath, ledger);
-    return {
-      note: structuredClone(await this.readNoteInScope(scope, { relativePath })),
-      created: true,
-    };
+    return { bindingId: scope.binding.id, note, created: true };
   }
 
   async inspectSyncContent(): Promise<KnowledgeRepositoryContentState> {
@@ -1814,11 +1866,11 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       const parsed = JSON.parse(
         await fs.promises.readFile(this.options.writeLedgerFilePath, 'utf8'),
       ) as WriteLedger;
-      return parsed.schemaVersion === 2 && Array.isArray(parsed.entries)
+      return parsed.schemaVersion === 3 && Array.isArray(parsed.entries)
         ? parsed
-        : { schemaVersion: 2, entries: [] };
+        : { schemaVersion: 3, entries: [] };
     } catch (error) {
-      if (isMissing(error)) return { schemaVersion: 2, entries: [] };
+      if (isMissing(error)) return { schemaVersion: 3, entries: [] };
       throw error;
     }
   }

@@ -18,6 +18,7 @@ export type {
   AISelectedEntityContextReadInput,
   IKnowledgeNotePersistencePort,
   IKnowledgeNoteWritePort,
+  KnowledgeNoteWriteReceipt,
   WriteKnowledgeNoteInput,
   WriteKnowledgeNoteResult,
   KnowledgeSourceNote,

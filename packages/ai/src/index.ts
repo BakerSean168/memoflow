@@ -141,6 +141,7 @@ export type {
   AISelectedEntityContextReadInput,
   IKnowledgeNotePersistencePort,
   IKnowledgeNoteWritePort,
+  KnowledgeNoteWriteReceipt,
   WriteKnowledgeNoteInput,
   WriteKnowledgeNoteResult,
   IAIRoutineCommandPort,

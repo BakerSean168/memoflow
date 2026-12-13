@@ -380,10 +380,11 @@ describe('knowledge capability owner-write boundary', () => {
 
       // The same input through the existing owner port replays the same note.
       const replay = await runtime.writeNote({
+        operation: 'create',
+        expectedBindingId: (await runtime.getBinding())!.binding.id,
         relativePath: input.relativePath,
         contentMarkdown: input.contentMarkdown,
         requestId: input.requestId,
-        knowledgeDocumentId: ref.documentId,
       });
       expect(replay.created).toBe(false);
       expect(replay.note.knowledgeDocumentId).toBe(ref.documentId);

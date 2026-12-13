@@ -43,14 +43,17 @@ GitHub installation token 显式请求 `contents: read` 和 `metadata: read`，�
 
 写入边界仍由 Repository owner 持有：
 
-- 创建要求目标不存在，修改要求调用方提供读取时的内容 SHA-256，过期版本返回 conflict；
+- 创建携带授权时的 binding ID，目标必须不存在；稳定 `memoflow_id` 由 Repository owner 在全库唯一性检查后生成；
+- 修改携带读取时的完整来源引用（binding ID、相对路径、文档身份、内容 SHA-256），任一项变化返回 conflict；换绑后同路径、同内容也不会落到新 Vault；
+- 正文不能导入或改写 `memoflow_id`：与目标现有身份不一致时拒绝，首次管理普通 Markdown 时由 owner 统一建立身份；
+- 写入回执返回实际落盘内容 hash、binding ID 和文档 ID，调用方直接用于连续更新，不自行重算；
 - 拒绝绝对路径、路径穿越、符号链接目标/父目录与跨 Vault 请求；
 - 更新通过同目录临时文件 + rename 原子替换，创建使用独占创建；
 - 同一 `requestId` 的重试只重放已成功写入，不产生重复笔记；失败记录在写账本中。
 
 取消、失败和重试都不重复写入。升级时，旧 `knowledge.capture` 挂起在 review 阶段的运行只能被取消：投影为 `cancelled`，任何 resume 命令都归档草稿而非执行它。Goal/Task 的原生审核与其他高影响操作审批不变；Goal 附属笔记写入走同一 owner 边界。
 
-Web UI、HTTP/API 与 Hosted MCP 不获得笔记写能力。外部 Local MCP 继续使用 draft → deliver 契约，本决策不会让它自动取得未授权写权限。
+Web UI、HTTP/API 与 Hosted MCP 不获得笔记写能力。外部 Local MCP 与原生 Agent 共用上述直接写入契约；写权限仍由显式 `knowledge:write` 授权，工具可见不会自动取得写权限。
 
 ### 3. 知识页面负责连接与交付信息
 

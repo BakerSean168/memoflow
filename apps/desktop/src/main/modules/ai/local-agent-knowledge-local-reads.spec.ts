@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -179,6 +180,163 @@ describe('Local MCP direct knowledge writes and Local owner reads', () => {
       }),
     );
     expect(readBack.note.content).toContain('Reviewed draft.');
+  });
+
+  it('chains the create receipt into an update and fences binding and identity across the tool boundary', async () => {
+    fixture = createPowerSyncSqliteFixture();
+    root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'local-agent-knowledge-chain-'));
+    vault = path.join(root, 'Vault');
+    await fs.promises.mkdir(vault, { recursive: true });
+    let selectedVault = vault;
+    const platform: LocalVaultPlatform = {
+      selectDirectory: async () => selectedVault,
+      openExternal: async () => undefined,
+    };
+    vaultRuntime = new LocalVaultRuntime({
+      bindingFilePath: path.join(root, 'profile', 'vault-binding.json'),
+      writeLedgerFilePath: path.join(root, 'profile', 'vault-write-ledger.json'),
+      localProfileId: 'profile-1',
+      platform,
+      now: () => NOW,
+    });
+    const firstBinding = await vaultRuntime.selectVault();
+    store = new LocalAgentRepository(fixture.db);
+    bridge = createDesktopLocalAgentTools(
+      fixture.db,
+      store,
+      () => true,
+      {
+        getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+      },
+      new DesktopKnowledgeSourceAdapter(vaultRuntime),
+      undefined,
+      { clients: new LocalMcpClientRepository(fixture.db) },
+      {
+        knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vaultRuntime),
+      },
+    );
+    await new PermissionLocalRepository(fixture.db).saveSettings(identityId, {
+      preset: 'full_auto',
+      agentPresets: {},
+      revision: 2,
+    });
+    const grant = await openGrant(['knowledge:write'], 'knowledge-chain');
+
+    // 08: a create without frontmatter returns the owner's persisted hash.
+    const created = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_note_create',
+        arguments: {
+          relativePath: 'notes/managed.md',
+          contentMarkdown: '# Managed\n\noriginal body',
+        },
+      }),
+    );
+    expect(created.created).toBe(true);
+    expect(created.note.bindingId).toBe(firstBinding!.binding.id);
+    expect(created.note.documentId).toMatch(/^kdoc_/);
+    const createdBytes = await fs.promises.readFile(path.join(vault, 'notes/managed.md'), 'utf8');
+    expect(created.note.contentHash).toBe(createHash('sha256').update(createdBytes).digest('hex'));
+
+    // 08 acceptance: feed the receipt hash straight into the next update.
+    const updated = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_note_update',
+        arguments: {
+          source: {
+            kind: 'local_vault',
+            bindingId: created.note.bindingId,
+            relativePath: created.note.relativePath,
+            contentHash: created.note.contentHash,
+          },
+          documentId: created.note.documentId,
+          contentMarkdown: '# Managed\n\nsecond body',
+        },
+      }),
+    );
+    expect(updated.created).toBe(false);
+    expect(updated.note.documentId).toBe(created.note.documentId);
+    const updatedBytes = await fs.promises.readFile(path.join(vault, 'notes/managed.md'), 'utf8');
+    expect(updatedBytes).toContain('second body');
+    expect(updated.note.contentHash).toBe(createHash('sha256').update(updatedBytes).digest('hex'));
+
+    // 04: an ordinary note is not rejected and cannot import another identity.
+    await fs.promises.writeFile(
+      path.join(vault, 'Ordinary.md'),
+      '# Ordinary\n\nunique unmanaged orchard body',
+    );
+    const ordinaryItem = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_search',
+        arguments: { query: 'unmanaged orchard', limit: 5 },
+      }),
+    ).items[0];
+    expect(ordinaryItem.documentId).toBeNull();
+    const hijack = await callMcp(grant, 'tools/call', {
+      name: 'knowledge_note_update',
+      arguments: {
+        source: ordinaryItem.source,
+        documentId: null,
+        contentMarkdown: `---\nmemoflow_id: ${created.note.documentId}\n---\n# Hijack`,
+      },
+    });
+    expect(errorCode(hijack)).toBe('CONFLICT');
+    expect(await fs.promises.readFile(path.join(vault, 'Ordinary.md'), 'utf8')).toBe(
+      '# Ordinary\n\nunique unmanaged orchard body',
+    );
+
+    const managedOrdinary = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_note_update',
+        arguments: {
+          source: ordinaryItem.source,
+          documentId: null,
+          contentMarkdown: '# Ordinary\n\nfirst managed body',
+        },
+      }),
+    );
+    const ordinaryDocumentId = managedOrdinary.note.documentId;
+    expect(managedOrdinary.created).toBe(false);
+    expect(ordinaryDocumentId).not.toBe(created.note.documentId);
+    const managedRead = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_get',
+        arguments: { documentId: created.note.documentId },
+      }),
+    );
+    expect(managedRead.note.content).toContain('second body');
+    const ordinaryRead = payload(
+      await callMcp(grant, 'tools/call', {
+        name: 'knowledge_get',
+        arguments: { documentId: ordinaryDocumentId },
+      }),
+    );
+    expect(ordinaryRead.note.content).toContain('first managed body');
+
+    // 03: same path and same hash in a different Vault is still a conflict.
+    const otherVault = path.join(root, 'Other Vault');
+    await fs.promises.mkdir(otherVault);
+    await fs.promises.mkdir(path.join(otherVault, 'notes'));
+    await fs.promises.writeFile(path.join(otherVault, 'notes/managed.md'), updatedBytes);
+    selectedVault = otherVault;
+    await vaultRuntime.selectVault();
+    const switched = await callMcp(grant, 'tools/call', {
+      name: 'knowledge_note_update',
+      arguments: {
+        source: {
+          kind: 'local_vault',
+          bindingId: updated.note.bindingId,
+          relativePath: updated.note.relativePath,
+          contentHash: updated.note.contentHash,
+        },
+        documentId: updated.note.documentId,
+        contentMarkdown: '# Managed\n\nwrong vault',
+      },
+    });
+    expect(errorCode(switched)).toBe('CONFLICT');
+    expect(await fs.promises.readFile(path.join(otherVault, 'notes/managed.md'), 'utf8')).toBe(
+      updatedBytes,
+    );
   });
 
   it('lets an external client with knowledge:write create a note directly, then reads it back', async () => {

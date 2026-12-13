@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   ReadLocalVaultNoteReqSchema,
   LocalVaultNoteDTOSchema,
@@ -27,16 +26,6 @@ export type KnowledgeCapabilityPort = Pick<
 function safeReportPath(title: string): string {
   const base = title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || 'Report';
   return `notes/${base}.md`;
-}
-
-/** Deterministic document identity so the same report replay resolves one note. */
-function reportDocumentId(requestId: string) {
-  const hex = createHash('sha256')
-    .update(`memoflow.knowledge.write:report:${requestId}`)
-    .digest('hex');
-  return KnowledgeDocumentIdSchema.parse(
-    `kdoc_${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`,
-  );
 }
 
 /**
@@ -94,18 +83,23 @@ export function createKnowledgeCapabilityFacade(
       if (!writeNote)
         throw new BusinessCapabilityError('UNAVAILABLE', 'Knowledge write is not available');
 
-      const documentId = reportDocumentId(parsed.data.requestId);
+      const snapshot = await port.getBinding();
+      if (!snapshot) throw new BusinessCapabilityError('UNAVAILABLE', 'No Local Vault is selected');
       const written = await writeNote({
+        operation: 'create',
+        expectedBindingId: snapshot.binding.id,
         relativePath: parsed.data.relativePath ?? safeReportPath(parsed.data.title),
         contentMarkdown: parsed.data.contentMarkdown,
         requestId: parsed.data.requestId,
-        knowledgeDocumentId: documentId,
       });
-      const match = await findNoteById(written.note.knowledgeDocumentId ?? documentId);
+      const documentId = written.note.knowledgeDocumentId;
+      if (!documentId)
+        throw new BusinessCapabilityError('INTERNAL', 'Written note has no stable identity');
+      const match = await findNoteById(documentId);
       if (!match) throw new BusinessCapabilityError('INTERNAL', 'Written note cannot be resolved');
       return KnowledgeDocumentRefSchema.parse({
         knowledgeSpaceId: match.binding.knowledgeSpaceId,
-        documentId: match.note.knowledgeDocumentId ?? documentId,
+        documentId,
       });
     },
   });

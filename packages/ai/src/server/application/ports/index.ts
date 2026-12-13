@@ -86,7 +86,10 @@ export type {
   IKnowledgeNotePersistencePort,
 } from './knowledge-note-persistence.port';
 export type {
+  CreateKnowledgeNoteInput,
   IKnowledgeNoteWritePort,
+  KnowledgeNoteWriteReceipt,
+  UpdateKnowledgeNoteInput,
   WriteKnowledgeNoteInput,
   WriteKnowledgeNoteResult,
 } from './knowledge-note-write.port';

@@ -273,11 +273,6 @@ function ownerResult<T>(result: Result<T>): T {
   throw new GatewayReadError(parsed.success ? parsed.data : 'INTERNAL_ERROR');
 }
 
-/** Deterministic, UUID-shaped document identity so a retried tool call is stable. */
-function deterministicKnowledgeDocumentId(key: string): string {
-  const hex = createHash('sha256').update(key).digest('hex').slice(0, 32);
-  return `kdoc_${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
 /** Native-session authentication stays local; owner tool contracts match hosted MCP. */
 export function createDesktopLocalAgentTools(
   db: IElectronDatabase,
@@ -578,21 +573,28 @@ export function createDesktopLocalAgentTools(
         const noteResult = z.object({
           created: z.boolean(),
           note: z.object({
+            bindingId: z.string(),
             documentId: z.string(),
             relativePath: z.string(),
-            title: z.string(),
             contentHash: z.string(),
           }),
         });
         const writeNote = async (
           toolName: 'knowledge_note_create' | 'knowledge_note_update',
           operationId: string,
-          input: {
-            relativePath: string;
-            contentMarkdown: string;
-            expectedContentHash?: string;
-          },
-          knowledgeDocumentId?: string,
+          input:
+            | { operation: 'create'; relativePath: string; contentMarkdown: string }
+            | {
+                operation: 'update';
+                source: {
+                  kind: 'local_vault' | 'github_projection';
+                  bindingId: string;
+                  relativePath: string;
+                  contentHash: string;
+                };
+                documentId: string | null;
+                contentMarkdown: string;
+              },
         ) => {
           try {
             const value = await context.executeAuthorized(operationId, toolName, async () => {
@@ -601,29 +603,43 @@ export function createDesktopLocalAgentTools(
               // The tool call request id is stable across transport retries, so
               // an identical retry replays the durable write instead of
               // appending a second note.
-              const requestId = `local-tool:${context.requestId}:${toolName}:${input.relativePath}:${contentHash}`;
+              const requestId =
+                input.operation === 'create'
+                  ? `local-tool:${context.requestId}:${toolName}:${input.relativePath}:${contentHash}`
+                  : `local-tool:${context.requestId}:${toolName}:${input.source.bindingId}:${input.source.relativePath}:${input.source.contentHash}:${input.documentId ?? 'unmanaged'}:${contentHash}`;
               const result = await context.track(() =>
-                knowledgeNoteWrites.writeKnowledgeNote({
-                  identityId: context.identityId,
-                  context,
-                  relativePath: input.relativePath,
-                  contentMarkdown: input.contentMarkdown,
-                  requestId,
-                  ...(input.expectedContentHash
-                    ? { expectedContentHash: input.expectedContentHash }
-                    : {}),
-                  ...(knowledgeDocumentId
-                    ? { knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(knowledgeDocumentId) }
-                    : {}),
-                }),
+                knowledgeNoteWrites.writeKnowledgeNote(
+                  input.operation === 'create'
+                    ? {
+                        operation: 'create',
+                        identityId: context.identityId,
+                        context,
+                        relativePath: input.relativePath,
+                        contentMarkdown: input.contentMarkdown,
+                        requestId,
+                      }
+                    : {
+                        operation: 'update',
+                        identityId: context.identityId,
+                        context,
+                        source: input.source,
+                        documentId: input.documentId
+                          ? KnowledgeDocumentIdSchema.parse(input.documentId)
+                          : null,
+                        contentMarkdown: input.contentMarkdown,
+                        requestId,
+                      },
+                ),
               );
+              // Pass the owner receipt through verbatim: its hash covers the
+              // persisted bytes, not the Markdown the caller supplied.
               const output = noteResult.parse({
-                created: result.created,
+                created: result.receipt.created,
                 note: {
-                  documentId: result.note.id,
-                  relativePath: result.note.path,
-                  title: result.note.name,
-                  contentHash,
+                  bindingId: result.receipt.bindingId,
+                  documentId: result.receipt.documentId,
+                  relativePath: result.receipt.relativePath,
+                  contentHash: result.receipt.contentHash,
                 },
               });
               await context.authorize('knowledge:write');
@@ -659,7 +675,7 @@ export function createDesktopLocalAgentTools(
           'knowledge_note_create',
           {
             description:
-              'Create a Markdown note in the currently selected local Vault. The write happens immediately; an existing path or duplicate document identity is rejected instead of overwritten.',
+              'Create a Markdown note in the currently selected local Vault. The Repository owner assigns the stable document identity and returns the persisted binding, document id and content hash. An existing path is rejected instead of overwritten.',
             inputSchema: z
               .object({
                 relativePath: z.string().trim().min(1).max(1024),
@@ -669,30 +685,34 @@ export function createDesktopLocalAgentTools(
             outputSchema: noteResult,
             annotations: noteWriteAnnotations,
           },
-          (input) => {
-            const contentHash = createHash('sha256').update(input.contentMarkdown).digest('hex');
-            const documentId = deterministicKnowledgeDocumentId(
-              `local-tool:${context.requestId}:knowledge_note_create:${input.relativePath}:${contentHash}`,
-            );
-            return writeNote('knowledge_note_create', 'knowledge.note.create', input, documentId);
-          },
+          (input) =>
+            writeNote('knowledge_note_create', 'knowledge.note.create', {
+              operation: 'create',
+              ...input,
+            }),
         );
         server.registerTool(
           'knowledge_note_update',
           {
             description:
-              'Replace an existing local Vault note. Requires the sha256 returned by a prior read; a stale hash or changed path is rejected and the file is replaced atomically.',
+              'Replace an existing local Vault note. Pass the complete source and documentId returned by knowledge_search or knowledge_get: the owner rejects the write when the Vault, path, document identity or content hash changed. Body frontmatter must not set memoflow_id.',
             inputSchema: z
               .object({
-                relativePath: z.string().trim().min(1).max(1024),
+                source: KnowledgeContextSourceSchema,
+                documentId: KnowledgeDocumentIdWireSchema.nullable(),
                 contentMarkdown: z.string().min(1).max(400_000),
-                expectedContentHash: z.string().regex(/^[a-f0-9]{64}$/),
               })
               .strict(),
             outputSchema: noteResult,
             annotations: noteWriteAnnotations,
           },
-          (input) => writeNote('knowledge_note_update', 'knowledge.note.update', input),
+          (input) =>
+            writeNote('knowledge_note_update', 'knowledge.note.update', {
+              operation: 'update',
+              source: input.source,
+              documentId: input.documentId,
+              contentMarkdown: input.contentMarkdown,
+            }),
         );
       }
       // Local AI sessions are read through the bounded projection only; the
