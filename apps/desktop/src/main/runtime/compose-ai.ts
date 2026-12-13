@@ -147,7 +147,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
           service: dependencies.relationService,
           knowledge: dependencies.knowledgeDocumentRefResolver,
         },
-        knowledgeNotes: dependencies.knowledgeNotePersistence,
         knowledgeNoteWrites: dependencies.knowledgeNoteWrite,
       },
     ),
