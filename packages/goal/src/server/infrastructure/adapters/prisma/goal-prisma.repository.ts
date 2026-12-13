@@ -414,8 +414,10 @@ export class GoalPrismaRepository extends AggregateRepositoryBase<Goal> implemen
         },
       });
 
-      // 2. Sync KeyResults: upsert current, delete removed
-      if (dto.keyResults) {
+      // 2. Sync KeyResults: upsert current, delete removed.
+      // `null` = children not loaded (leave rows untouched); `[]` = loaded empty
+      // (delete every remaining row), matching the PowerSync repository.
+      if (dto.keyResults !== null) {
         const currentKrIds = dto.keyResults.map((kr) => kr.id as string);
 
         // Delete KeyResults that no longer exist in the aggregate
@@ -468,8 +470,9 @@ export class GoalPrismaRepository extends AggregateRepositoryBase<Goal> implemen
         }
       }
 
-      // 3. Sync GoalReviews: upsert current, delete removed
-      if (dto.goalReviews) {
+      // 3. Sync GoalReviews: upsert current, delete removed.
+      // Same null/[] distinction as KeyResults above.
+      if (dto.goalReviews !== null) {
         const currentReviewIds = dto.goalReviews.map((r) => r.id as string);
 
         await tx.goalReview.deleteMany({
@@ -505,8 +508,17 @@ export class GoalPrismaRepository extends AggregateRepositoryBase<Goal> implemen
       }
 
       // 4. Sync Weight Snapshots (insert-only — snapshots are immutable)
+      // A snapshot may belong to a key result that was removed in this same save.
+      // Its row is gone through the key result cascade, so never resurrect an
+      // orphan snapshot that would violate the composite foreign key.
+      const persistedKeyResultIds = dto.keyResults
+        ? new Set(dto.keyResults.map((kr) => String(kr.id)))
+        : null;
       if (dto.weightSnapshots && dto.weightSnapshots.length > 0) {
         for (const ws of dto.weightSnapshots) {
+          if (persistedKeyResultIds && !persistedKeyResultIds.has(String(ws.keyResultId))) {
+            continue;
+          }
           // Check if snapshot already exists (idempotent)
           const exists = await tx.keyResultWeightSnapshot.findUnique({
             where: { id: ws.id as string },
