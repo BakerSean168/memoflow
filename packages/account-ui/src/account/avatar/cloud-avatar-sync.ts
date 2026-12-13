@@ -12,6 +12,13 @@ export interface CloudAvatarSyncState {
   /** True while a local edit still needs to be pushed. */
   pending: boolean;
   /**
+   * Monotonic local-edit counter (audit zone 7 finding 05). Each local save
+   * bumps it; an upload receipt may only clear `pending` for the revision it
+   * actually pushed, so a second edit made while the first upload was in
+   * flight is never eaten by the first receipt.
+   */
+  pendingRevision: number;
+  /**
    * Epoch milliseconds of the last cloud-newer download that replaced a local
    * avatar. Kept until the user dismisses it or a later upload succeeds.
    */
@@ -57,19 +64,20 @@ export function readCloudAvatarSyncState(
   accountKey: string,
   storage: AvatarSyncStorage | null = defaultStorage(),
 ): CloudAvatarSyncState {
-  if (!storage) return { lastSyncedAt: null, pending: false };
+  if (!storage) return { lastSyncedAt: null, pending: false, pendingRevision: 0 };
   try {
     const raw = storage.getItem(storageKey(accountKey));
-    if (!raw) return { lastSyncedAt: null, pending: false };
+    if (!raw) return { lastSyncedAt: null, pending: false, pendingRevision: 0 };
     const parsed = JSON.parse(raw) as Partial<CloudAvatarSyncState>;
     const lastAlignedAt = typeof parsed.lastAlignedAt === 'number' ? parsed.lastAlignedAt : null;
     return {
       lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : null,
       pending: parsed.pending === true,
+      pendingRevision: typeof parsed.pendingRevision === 'number' ? parsed.pendingRevision : 0,
       ...(lastAlignedAt === null ? {} : { lastAlignedAt }),
     };
   } catch {
-    return { lastSyncedAt: null, pending: false };
+    return { lastSyncedAt: null, pending: false, pendingRevision: 0 };
   }
 }
 

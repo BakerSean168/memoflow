@@ -12,6 +12,7 @@ function plan(overrides: Partial<CloudAvatarSyncPlanInput>) {
   return planCloudAvatarSync({
     isCloudAccount: true,
     pending: false,
+    pendingRevision: 0,
     serverUpdatedAt: 1_000,
     lastSyncedAt: null,
     ...overrides,
@@ -55,16 +56,26 @@ function memoryStorage(): AvatarSyncStorage {
 describe('cloud avatar sync state', () => {
   it('round-trips the pending flag and timestamp per account', () => {
     const storage = memoryStorage();
-    writeCloudAvatarSyncState('account-a', { lastSyncedAt: 42, pending: true }, storage);
-    writeCloudAvatarSyncState('account-b', { lastSyncedAt: null, pending: false }, storage);
+    writeCloudAvatarSyncState(
+      'account-a',
+      { lastSyncedAt: 42, pending: true, pendingRevision: 3 },
+      storage,
+    );
+    writeCloudAvatarSyncState(
+      'account-b',
+      { lastSyncedAt: null, pending: false, pendingRevision: 0 },
+      storage,
+    );
 
     expect(readCloudAvatarSyncState('account-a', storage)).toEqual({
       lastSyncedAt: 42,
       pending: true,
+      pendingRevision: 3,
     });
     expect(readCloudAvatarSyncState('account-b', storage)).toEqual({
       lastSyncedAt: null,
       pending: false,
+      pendingRevision: 0,
     });
   });
 
@@ -74,6 +85,7 @@ describe('cloud avatar sync state', () => {
     expect(readCloudAvatarSyncState('account-a', storage)).toEqual({
       lastSyncedAt: null,
       pending: false,
+      pendingRevision: 0,
     });
   });
 });

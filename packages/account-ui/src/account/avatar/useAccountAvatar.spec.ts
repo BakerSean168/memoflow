@@ -137,6 +137,7 @@ describe('useAccountAvatar cloud sync (Issue #859)', () => {
     expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
       lastSyncedAt: 5_000,
       pending: false,
+      pendingRevision: 0,
     });
     stop();
   });
@@ -181,6 +182,54 @@ describe('useAccountAvatar cloud sync (Issue #859)', () => {
     expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
       lastSyncedAt: 9_000,
       pending: false,
+      pendingRevision: 1,
+    });
+    stop();
+  });
+
+  it('does not let the first upload receipt eat a second edit (audit 05)', async () => {
+    const service = createService();
+    let cached: string | null = null;
+    let saves = 0;
+    const store = {
+      load: vi.fn(async () => cached),
+      save: vi.fn(async () => {
+        saves += 1;
+        cached = `data:image/png;base64,edit-${saves}`;
+        return cached;
+      }),
+    };
+    vi.mocked(service.getMyAvatarMeta).mockResolvedValue(ok({ updatedAt: null }));
+    let resolveFirst!: (value: ReturnType<typeof ok<{ updatedAt: number }>>) => void;
+    vi.mocked(service.uploadMyAvatar)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(ok({ updatedAt: 9_500 }));
+
+    const { avatar, stop } = mountAvatar(service, store);
+    await settle();
+    await avatar.upload(new Blob([new Uint8Array([1])], { type: 'image/png' }));
+    await settle();
+    expect(service.uploadMyAvatar).toHaveBeenCalledTimes(1);
+
+    // Second edit lands while the first upload is still in flight.
+    await avatar.upload(new Blob([new Uint8Array([2])], { type: 'image/png' }));
+    await settle();
+    resolveFirst(ok({ updatedAt: 9_000 }));
+    await settle();
+
+    expect(service.uploadMyAvatar).toHaveBeenCalledTimes(2);
+    expect(service.uploadMyAvatar).toHaveBeenLastCalledWith({
+      dataUrl: 'data:image/png;base64,edit-2',
+    });
+    expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
+      lastSyncedAt: 9_500,
+      pending: false,
+      pendingRevision: 2,
     });
     stop();
   });
@@ -211,6 +260,7 @@ describe('useAccountAvatar cloud sync (Issue #859)', () => {
     expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
       lastSyncedAt: null,
       pending: true,
+      pendingRevision: 1,
     });
     stop();
   });
@@ -235,6 +285,7 @@ describe('useAccountAvatar cloud sync (Issue #859)', () => {
     expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
       lastSyncedAt: 8_100,
       pending: false,
+      pendingRevision: 0,
     });
     stop();
   });
@@ -294,6 +345,7 @@ describe('useAccountAvatar cloud sync (Issue #859)', () => {
     expect(JSON.parse(localStorage.getItem(SYNC_KEY)!)).toEqual({
       lastSyncedAt: 9_000,
       pending: false,
+      pendingRevision: 0,
     });
     stop();
   });

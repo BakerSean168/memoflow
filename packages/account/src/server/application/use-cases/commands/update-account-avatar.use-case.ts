@@ -64,8 +64,10 @@ export class UpdateAccountAvatarUseCase {
 
     const updatedAt = this.clock.now();
     await this.avatarRepository.upsert(account.id.toString(), new Uint8Array(bytes), updatedAt);
-    account.markAvatarUpdated(updatedAt);
-    await this.accountRepository.save(account);
+    // Targeted write only: saving the whole aggregate here would rewrite the
+    // profile snapshot read above and roll back a nickname/bio edit that
+    // landed concurrently (audit zone 7 finding 04).
+    await this.accountRepository.updateAvatarTimestamp(account.id.toString(), updatedAt);
 
     return ok({ updatedAt });
   }
