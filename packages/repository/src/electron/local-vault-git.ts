@@ -6,15 +6,25 @@ import {
   DEFAULT_EXCLUDED_DIRECTORY_NAMES,
   isExcludedDirectoryName,
   isKnowledgeNoteFileName,
+  isRelativePathIncluded,
 } from './knowledge-note-collection-policy';
 
 const runFile = promisify(execFile);
 
-/** Porcelain -z uses repository-relative paths; rename records put the destination first. */
+/**
+ * Porcelain -z uses repository-relative paths; rename records put the destination first.
+ *
+ * The projection applies the same included-folder rule as the note
+ * collection, judging a move's source and destination separately: moving
+ * into scope reads as added, moving out of scope reads as deleted at the
+ * old path, and changes wholly outside scope never surface. Badge and
+ * workspace list consume this one projection, so they cannot diverge.
+ */
 export function parseVaultGitStatus(
   output: string,
   repositoryRoot: string,
   vaultRoot: string,
+  includedFolders: readonly string[],
 ): LocalVaultGitChange[] {
   const records = output.split('\0');
   const changes = new Map<string, LocalVaultGitChange>();
@@ -43,9 +53,14 @@ export function parseVaultGitStatus(
     const destination = localPath(record.slice(3));
     const moved = /[RC]/.test(xy);
     const previous = moved ? localPath(records[++index] ?? '') : null;
-    if (!destination) {
-      if (previous && xy.includes('R'))
-        changes.set(previous, { relativePath: previous, status: 'deleted' });
+    const destinationInScope =
+      destination !== null && isRelativePathIncluded(destination, includedFolders);
+    const previousInScope = previous !== null && isRelativePathIncluded(previous, includedFolders);
+    if (!destinationInScope) {
+      // Renamed out of the Vault or out of the included folders: the note
+      // left the collection, which the workspace reports as a deletion.
+      if (previousInScope && xy.includes('R'))
+        changes.set(previous!, { relativePath: previous!, status: 'deleted' });
       continue;
     }
     const status: LocalVaultGitChange['status'] =
@@ -56,12 +71,12 @@ export function parseVaultGitStatus(
           : xy === '??' || xy.includes('A') || xy.includes('C')
             ? 'added'
             : xy.includes('R')
-              ? previous
+              ? previousInScope
                 ? 'renamed'
                 : 'added'
               : 'modified';
-    changes.set(destination, {
-      relativePath: destination,
+    changes.set(destination!, {
+      relativePath: destination!,
       status,
       ...(status === 'renamed' && previous ? { previousPath: previous } : {}),
     });
@@ -71,6 +86,7 @@ export function parseVaultGitStatus(
 
 export async function readVaultGitChanges(
   vaultRoot: string,
+  includedFolders: readonly string[],
 ): Promise<Pick<LocalVaultGitChanges, 'state' | 'changes'>> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
@@ -94,7 +110,7 @@ export async function readVaultGitChanges(
     );
     return {
       state: 'ready',
-      changes: parseVaultGitStatus(status.stdout, root.stdout.trim(), vaultRoot),
+      changes: parseVaultGitStatus(status.stdout, root.stdout.trim(), vaultRoot, includedFolders),
     };
   } catch (error) {
     const stderr = (error as { stderr?: string }).stderr ?? '';

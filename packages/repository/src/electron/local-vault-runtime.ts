@@ -376,17 +376,31 @@ function hashContent(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function encodeCollectionCursor(offset: number): string {
-  return Buffer.from(JSON.stringify({ o: offset }), 'utf8').toString('base64url');
+interface CollectionSnapshot {
+  id: string;
+  bindingId: string;
+  items: KnowledgeNoteCollectionItem[];
+  complete: boolean;
+  skippedCount: number;
 }
 
-function decodeCollectionCursor(cursor: string | undefined): number {
-  if (!cursor) return 0;
+function encodeCollectionCursor(snapshotId: string, offset: number): string {
+  return Buffer.from(JSON.stringify({ s: snapshotId, o: offset }), 'utf8').toString('base64url');
+}
+
+function decodeCollectionCursor(cursor: string): { snapshotId: string; offset: number } {
   try {
     const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      s?: unknown;
       o?: unknown;
     };
-    if (Number.isInteger(parsed.o) && (parsed.o as number) >= 0) return parsed.o as number;
+    if (
+      typeof parsed.s === 'string' &&
+      parsed.s &&
+      Number.isInteger(parsed.o) &&
+      (parsed.o as number) >= 0
+    )
+      return { snapshotId: parsed.s, offset: parsed.o as number };
   } catch {
     // Fall through to the single rejection below.
   }
@@ -452,6 +466,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   private cachedNoteBytes = 0;
   private catalogFlight: { generation: number; promise: Promise<VaultCatalog | null> } | null =
     null;
+  private collectionSnapshot: CollectionSnapshot | null = null;
 
   constructor(private readonly options: LocalVaultRuntimeOptions) {
     this.platform = options.platform ?? createElectronLocalVaultPlatform();
@@ -573,7 +588,8 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   async getGitChanges(): Promise<LocalVaultGitChanges> {
     const scope = await this.captureScope();
-    const observation = await readVaultGitChanges(scope.root);
+    const settings = await this.noteCollectionSettings.read(scope.binding.id);
+    const observation = await readVaultGitChanges(scope.root, settings.includedFolders);
     this.assertScope(scope);
     return { bindingId: scope.binding.id, ...observation, observedAt: this.now() };
   }
@@ -590,51 +606,72 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
    * Never writes to the Vault; filtering happens before pagination.
    */
   async listKnowledgeNotes(request: ListKnowledgeNotesReq = {}): Promise<ListKnowledgeNotesRes> {
-    const catalog = await this.getCatalog();
-    if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
-    this.assertScope(catalog.scope);
-    const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
-    const query = normalizeSearchValue(request.query?.trim() ?? '');
     const limit = Math.min(
       Math.max(request.limit ?? DEFAULT_COLLECTION_PAGE_SIZE, 1),
       MAX_COLLECTION_PAGE_SIZE,
     );
-    const offset = decodeCollectionCursor(request.cursor);
-
-    const items = catalog.scan.notes
-      .filter(
-        (note) =>
-          isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
-          !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
-      )
-      .filter(
-        (note) =>
-          !query ||
-          normalizeSearchValue(note.title).includes(query) ||
-          normalizeSearchValue(note.relativePath).includes(query),
-      )
-      .map<KnowledgeNoteCollectionItem>((note) => ({
-        sourceKind: 'LocalVault',
+    // A cursor pages through the immutable snapshot its first page built:
+    // one Vault scan per load, and external edits between pages can neither
+    // duplicate nor drop rows. A fresh load (no cursor) rescans and
+    // replaces the snapshot; settings edits and rebinding drop it.
+    let snapshot: CollectionSnapshot;
+    let offset = 0;
+    if (request.cursor) {
+      const decoded = decodeCollectionCursor(request.cursor);
+      if (!this.collectionSnapshot || this.collectionSnapshot.id !== decoded.snapshotId)
+        throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Collection cursor is invalid');
+      snapshot = this.collectionSnapshot;
+      offset = decoded.offset;
+    } else {
+      const catalog = await this.getCatalog();
+      if (!catalog) throw new LocalVaultRuntimeError('NOT_FOUND', 'No local Vault is selected');
+      this.assertScope(catalog.scope);
+      const settings = await this.noteCollectionSettings.read(catalog.scope.binding.id);
+      const query = normalizeSearchValue(request.query?.trim() ?? '');
+      const items = catalog.scan.notes
+        .filter(
+          (note) =>
+            isRelativePathIncluded(note.relativePath, settings.includedFolders) &&
+            !isRelativePathExcluded(note.relativePath, settings.excludedDirectoryNames),
+        )
+        .filter(
+          (note) =>
+            !query ||
+            normalizeSearchValue(note.title).includes(query) ||
+            normalizeSearchValue(note.relativePath).includes(query),
+        )
+        .map<KnowledgeNoteCollectionItem>((note) => ({
+          sourceKind: 'LocalVault',
+          bindingId: catalog.scope.binding.id,
+          knowledgeSpaceId: catalog.scope.binding.knowledgeSpaceId,
+          relativePath: note.relativePath,
+          contentHash: note.contentHash,
+          documentId: note.knowledgeDocumentId,
+          title: note.title,
+          updatedAt: Number(note.updatedAt),
+        }))
+        .sort(
+          (left, right) =>
+            right.updatedAt - left.updatedAt || left.relativePath.localeCompare(right.relativePath),
+        );
+      snapshot = {
+        id: randomUUID(),
         bindingId: catalog.scope.binding.id,
-        knowledgeSpaceId: catalog.scope.binding.knowledgeSpaceId,
-        relativePath: note.relativePath,
-        contentHash: note.contentHash,
-        documentId: note.knowledgeDocumentId,
-        title: note.title,
-        updatedAt: Number(note.updatedAt),
-      }))
-      .sort(
-        (left, right) =>
-          right.updatedAt - left.updatedAt || left.relativePath.localeCompare(right.relativePath),
-      );
-
-    const page = items.slice(offset, offset + limit);
+        items,
+        complete: catalog.incomplete === null,
+        skippedCount: catalog.skippedCount,
+      };
+      this.collectionSnapshot = snapshot;
+    }
+    const page = snapshot.items.slice(offset, offset + limit);
     const next = offset + limit;
     return {
       items: page,
-      complete: catalog.incomplete === null,
-      ...(catalog.skippedCount ? { skippedCount: catalog.skippedCount } : {}),
-      ...(next < items.length ? { cursor: encodeCollectionCursor(next) } : {}),
+      complete: snapshot.complete,
+      ...(snapshot.skippedCount ? { skippedCount: snapshot.skippedCount } : {}),
+      ...(next < snapshot.items.length
+        ? { cursor: encodeCollectionCursor(snapshot.id, next) }
+        : {}),
     };
   }
 
@@ -652,6 +689,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.update(scope.binding.id, request.settings);
       // The collection projection and every open scan depend on these rules.
+      this.collectionSnapshot = null;
       this.invalidateCatalogProjection();
       return settings;
     });
@@ -662,6 +700,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     return this.runMutation(async () => {
       this.assertScope(scope);
       const settings = await this.noteCollectionSettings.reset(scope.binding.id);
+      this.collectionSnapshot = null;
       this.invalidateCatalogProjection();
       return settings;
     });
@@ -1540,6 +1579,7 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
 
   private invalidateProjection(): void {
     this.generation++;
+    this.collectionSnapshot = null;
     this.invalidateCatalogProjection();
   }
 
