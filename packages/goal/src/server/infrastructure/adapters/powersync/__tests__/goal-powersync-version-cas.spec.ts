@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GoalVersionConflictError } from '../../../../domain';
+import { GoalPolicy, GoalVersionConflictError } from '../../../../domain';
+import { PermanentlyDeleteGoalUseCase } from '../../../../application/use-cases/commands/permanently-delete-goal.use-case';
+import { PowerSyncGoalDeletionTransactionRunner } from '../powersync-goal-deletion-transaction-runner';
 import { GoalPowerSyncRepository } from '../goal-powersync.repository';
 
 import { createTimeContext } from '@memoflow/time';
@@ -194,6 +196,121 @@ describe('GoalPowerSyncRepository optimistic locking (real PowerSync view)', () 
     ).resolves.toBeUndefined();
     await expect(db.getAll('SELECT id FROM goals WHERE id = ?', [goalId])).resolves.toEqual([]);
   });
+
+  it.each(['commit', 'rollback'] as const)(
+    'keeps permanent Goal deletion and relation cleanup in one real SDK transaction: %s',
+    async (outcome) => {
+      const now = '2026-10-30T00:00:00.000Z';
+      const keyResultId = `IKeyResultId_${randomUUID()}`;
+      const labelId = randomUUID();
+      await db.writeTransaction(async (tx) => {
+        await tx.execute('UPDATE goals SET archived_at = ? WHERE id = ?', [now, goalId]);
+        await tx.execute(
+          'INSERT INTO key_results (id, identity_id, goal_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+          [keyResultId, identityId, goalId, 'Release', now, now],
+        );
+        await tx.execute(
+          'INSERT INTO goal_records (id, identity_id, goal_id, key_result_id, value) VALUES (?, ?, ?, ?, 1)',
+          [randomUUID(), identityId, goalId, keyResultId],
+        );
+        await tx.execute(
+          `INSERT INTO goal_reviews (id, identity_id, goal_id, reflection, system_context, reviewed_at, created_at, updated_at)
+           VALUES (?, ?, ?, 'On track', ?, ?, ?, ?)`,
+          [
+            `IGoalReviewId_${randomUUID()}`,
+            identityId,
+            goalId,
+            JSON.stringify({
+              signals: [],
+              windowStartAt: Date.parse(now) - 1000,
+              windowEndAt: Date.parse(now),
+              overallProgress: { startPercentage: 0, endPercentage: 1, deltaPercentage: 1 },
+              keyResults: [],
+              summary: { recordCount: 1, manualRecordCount: 1, taskContributionCount: 0 },
+            }),
+            now,
+            now,
+            now,
+          ],
+        );
+        await tx.execute(
+          `INSERT INTO key_result_weight_snapshots
+             (id, identity_id, goal_id, key_result_id, old_weight, new_weight, weight_delta, snapshot_time, trigger, operator_id, created_at)
+           VALUES (?, ?, ?, ?, 0, 1, 1, ?, 'Manual', ?, ?)`,
+          [randomUUID(), identityId, goalId, keyResultId, now, identityId, now],
+        );
+        await tx.execute(
+          'INSERT INTO labels (id, identity_id, name, normalized_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+          [labelId, identityId, 'Work', 'work', now, now],
+        );
+        await tx.execute(
+          'INSERT INTO goal_labels (id, identity_id, goal_id, label_id) VALUES (?, ?, ?, ?)',
+          [`${identityId}:${goalId}:${labelId}`, identityId, goalId, labelId],
+        );
+        await tx.execute(
+          "INSERT INTO relations (id, identity_id, subject_type, subject_id, object_type, object_id) VALUES (?, ?, 'goal', ?, 'knowledge', ?)",
+          [randomUUID(), identityId, goalId, randomUUID()],
+        );
+      });
+      // Acknowledge the synthetic fixture, leaving only the command under test.
+      await (await db.getCrudBatch())!.complete();
+      expect(await db.getNextCrudTransaction()).toBeNull();
+
+      const runner = new PowerSyncGoalDeletionTransactionRunner(db, (tx) => ({
+        async unlinkAllForGoal(owner, id) {
+          await tx.execute('DELETE FROM relations WHERE identity_id = ? AND subject_id = ?', [
+            owner,
+            id,
+          ]);
+          if (outcome === 'rollback') throw new Error('Relation cleanup failed');
+          return 1;
+        },
+      }));
+      const onDeleted = vi.fn(async () => {});
+      const command = new PermanentlyDeleteGoalUseCase(new GoalPolicy(), runner, onDeleted);
+      const tables = [
+        'goal_labels',
+        'goal_records',
+        'goal_reviews',
+        'goals',
+        'key_result_weight_snapshots',
+        'key_results',
+        'relations',
+      ];
+      if (outcome === 'rollback') {
+        await expect(command.execute(goalId, identityId, 1)).rejects.toThrow(
+          'Relation cleanup failed',
+        );
+        expect(onDeleted).not.toHaveBeenCalled();
+        expect(await db.getNextCrudTransaction()).toBeNull();
+      } else {
+        await expect(command.execute(goalId, identityId, 1)).resolves.toMatchObject({
+          ok: true,
+          data: { id: goalId },
+        });
+        expect(onDeleted).toHaveBeenCalledExactlyOnceWith({ identityId });
+        const batch = await db.getNextCrudTransaction();
+        expect(batch?.crud.map((op) => op.table).sort()).toEqual(tables);
+        expect(batch?.crud.every((op) => op.op === 'DELETE')).toBe(true);
+        expect(batch?.crud.find((op) => op.table === 'goals')?.previousValues).toEqual({
+          identity_id: identityId,
+          version: 1,
+        });
+        expect(batch?.crud.find((op) => op.table === 'goal_labels')?.previousValues).toEqual({
+          goal_id: goalId,
+          label_id: labelId,
+        });
+        await batch!.complete();
+        expect(await db.getNextCrudTransaction()).toBeNull();
+      }
+      for (const table of tables) {
+        expect(await db.getAll(`SELECT id FROM ${table}`)).toHaveLength(
+          outcome === 'commit' ? 0 : 1,
+        );
+      }
+      expect(await db.getAll('SELECT id FROM labels')).toEqual([{ id: labelId }]);
+    },
+  );
 
   it('still rejects an update when another client already changed the version', async () => {
     const repository = new GoalPowerSyncRepository(db);

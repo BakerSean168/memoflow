@@ -33,6 +33,16 @@ export class GoalPowerSyncRepository
     super(eventBus);
   }
 
+  // A runner binds this repository to the SDK transaction, which can execute
+  // statements but cannot start a nested write. Only a standalone owner opens one.
+  private withWriteTransaction<T>(work: (tx: PowerSyncLockContext) => Promise<T>): Promise<T> {
+    if (this.transactionBound) return work(this.db);
+    if (!('writeTransaction' in this.db)) {
+      throw new Error('A Goal write requires a database or an explicitly bound transaction.');
+    }
+    return this.db.writeTransaction(work);
+  }
+
   private static labelDto(row: Record<string, unknown>): LabelDto {
     return {
       id: String(row.id),
@@ -103,8 +113,7 @@ export class GoalPowerSyncRepository
       );
       return labels.map(GoalPowerSyncRepository.labelDto);
     };
-    if (this.transactionBound) return work(this.db as PowerSyncLockContext);
-    return (this.db as GoalPowerSyncDatabase).writeTransaction(work);
+    return this.withWriteTransaction(work);
   }
 
   async findByIdForIdentity(
@@ -308,25 +317,16 @@ export class GoalPowerSyncRepository
       );
     };
 
-    if (this.transactionBound) {
-      await persistInTransaction(this.db as PowerSyncLockContext);
-      return;
-    }
-
-    await (this.db as GoalPowerSyncDatabase).writeTransaction(persistInTransaction);
+    await this.withWriteTransaction(persistInTransaction);
   }
 
   async saveRootWithExpectedVersion(goal: Goal, expectedVersion: number): Promise<void> {
-    if (!this.transactionBound) {
-      await (this.db as GoalPowerSyncDatabase).writeTransaction(async (tx) => {
-        const repository = new GoalPowerSyncRepository(tx, this.eventBus, true);
-        await repository.persistWithExpectedVersion(goal, expectedVersion);
-      });
-      await publishAggregateEvents(goal, { eventBus: this.eventBus });
-      return;
-    }
-
-    await this.persistWithExpectedVersion(goal, expectedVersion);
+    await this.withWriteTransaction(async (tx) => {
+      const repository = this.transactionBound
+        ? this
+        : new GoalPowerSyncRepository(tx, this.eventBus, true);
+      await repository.persistWithExpectedVersion(goal, expectedVersion);
+    });
     await publishAggregateEvents(goal, { eventBus: this.eventBus });
   }
 
@@ -373,21 +373,7 @@ export class GoalPowerSyncRepository
   }
 
   async delete(identityId: string, id: string): Promise<void> {
-    const existing = await this.findByIdForIdentity(identityId, id);
-    if (!existing) {
-      throw new Error('Goal not found for the current identity.');
-    }
-    await (this.db as GoalPowerSyncDatabase).writeTransaction(async (tx) => {
-      await tx.execute(`DELETE FROM goal_reviews WHERE goal_id = ?`, [id]);
-      await tx.execute(
-        `DELETE FROM goal_records
-         WHERE key_result_id IN (SELECT id FROM key_results WHERE goal_id = ?)`,
-        [id],
-      );
-      await tx.execute(`DELETE FROM key_results WHERE goal_id = ?`, [id]);
-      await tx.execute(`DELETE FROM key_result_weight_snapshots WHERE goal_id = ?`, [id]);
-      await tx.execute(`DELETE FROM goals WHERE id = ? AND identity_id = ?`, [id, identityId]);
-    });
+    return this.removeGoal(identityId, id);
   }
 
   async deleteWithExpectedVersion(
@@ -395,29 +381,45 @@ export class GoalPowerSyncRepository
     id: string,
     expectedVersion: number,
   ): Promise<void> {
-    await (this.db as GoalPowerSyncDatabase).writeTransaction(async (tx) => {
-      // Same view/trigger semantics as persistWithExpectedVersion: the version
-      // gate must be read inside the write transaction, not counted from the
-      // affected rows of the DELETE.
+    return this.removeGoal(identityId, id, { expectedVersion });
+  }
+
+  private async removeGoal(
+    identityId: string,
+    id: string,
+    match?: { expectedVersion: number },
+  ): Promise<void> {
+    await this.withWriteTransaction(async (tx) => {
+      // PowerSync view triggers do not report affected rows. Gate the entire
+      // cascade on the owned version inside the same write transaction.
       const current = await tx.getOptional<{ version: number }>(
-        `SELECT version FROM goals WHERE id = ? AND identity_id = ? LIMIT 1`,
+        'SELECT version FROM goals WHERE id = ? AND identity_id = ? LIMIT 1',
         [id, identityId],
       );
-      if (!current || Number(current.version) !== expectedVersion) {
+      if (!current && !match) {
+        throw new Error('Goal not found for the current identity.');
+      }
+      if (!current || (match && Number(current.version) !== match.expectedVersion)) {
         throw new GoalVersionConflictError();
       }
-      await tx.execute(`DELETE FROM goal_reviews WHERE goal_id = ?`, [id]);
+
+      const owner = [identityId, id];
+      await tx.execute('DELETE FROM goal_labels WHERE identity_id = ? AND goal_id = ?', owner);
+      await tx.execute('DELETE FROM goal_reviews WHERE identity_id = ? AND goal_id = ?', owner);
       await tx.execute(
-        `DELETE FROM goal_records
-         WHERE key_result_id IN (SELECT id FROM key_results WHERE goal_id = ?)`,
-        [id],
+        `DELETE FROM goal_records WHERE identity_id = ? AND key_result_id IN
+          (SELECT id FROM key_results WHERE identity_id = ? AND goal_id = ?)`,
+        [identityId, ...owner],
       );
-      await tx.execute(`DELETE FROM key_results WHERE goal_id = ?`, [id]);
-      await tx.execute(`DELETE FROM key_result_weight_snapshots WHERE goal_id = ?`, [id]);
-      await tx.execute(`DELETE FROM goals WHERE id = ? AND identity_id = ? AND version = ?`, [
+      await tx.execute(
+        'DELETE FROM key_result_weight_snapshots WHERE identity_id = ? AND goal_id = ?',
+        owner,
+      );
+      await tx.execute('DELETE FROM key_results WHERE identity_id = ? AND goal_id = ?', owner);
+      await tx.execute('DELETE FROM goals WHERE id = ? AND identity_id = ? AND version = ?', [
         id,
         identityId,
-        expectedVersion,
+        current.version,
       ]);
     });
   }
