@@ -60,6 +60,7 @@ export function createMockTemplateRepo(): ITaskPlanRepository {
     saveBatch: vi.fn().mockResolvedValue(undefined),
     deleteBatch: vi.fn().mockResolvedValue(undefined),
     findAllPlanRefs: vi.fn(async () => []),
+    saveOutcomeProjection: vi.fn().mockResolvedValue(undefined),
     publishPendingEvents: vi.fn().mockResolvedValue(undefined),
   };
 }

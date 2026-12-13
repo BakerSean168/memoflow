@@ -37,6 +37,6 @@ export async function reevaluateTaskPlanOutcome(
       | typeof TaskPlanOutcome.Failed,
     { triggeringTaskOccurrenceId, settlementVersion },
   );
-  await repositories.planRepository.save(plan);
+  await repositories.planRepository.saveOutcomeProjection(plan);
   return true;
 }

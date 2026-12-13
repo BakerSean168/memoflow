@@ -28,6 +28,7 @@ describe('CompleteTaskOccurrenceUseCase', () => {
       save: vi.fn().mockResolvedValue(undefined),
     });
     templateRepo = createMockRepo<ITaskPlanRepository>({
+      saveOutcomeProjection: vi.fn().mockResolvedValue(undefined),
       findByIdForIdentity: vi.fn().mockResolvedValue(null),
     });
     useCase = new CompleteTaskOccurrenceUseCase(
@@ -169,8 +170,12 @@ describe('CompleteTaskOccurrenceUseCase', () => {
     vi.mocked(instanceRepo.findByPlanId).mockResolvedValue([completedSibling, occurrence]);
     vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
 
-    await useCase.execute(occurrence.id, occurrence.identityId);
+    const version = plan.version;
+    const result = await useCase.execute(occurrence.id, occurrence.identityId);
 
+    expect(result).toBeOk();
+    expect(templateRepo.saveOutcomeProjection).toHaveBeenCalledWith(plan);
+    expect(plan.version).toBe(version);
     expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
     expect(plan.domainEvents).toContainEqual(
       expect.objectContaining({

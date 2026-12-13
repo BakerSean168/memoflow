@@ -444,15 +444,20 @@ describe('PowerSyncTaskWriteTransactionRunner', () => {
         contribution: { value: 1, trigger: TaskGoalBindingTrigger.PlanCompletion },
       },
     });
-    await module.taskPlanRepository.save(plan);
-
     const runner = new PowerSyncTaskWriteTransactionRunner(db);
+    await expect(
+      runner.run(({ planRepository }) => planRepository!.saveOutcomeProjection(plan)),
+    ).rejects.toMatchObject({ name: 'OptimisticConcurrencyError' });
+    expect(db.templateCount).toBe(0);
+    expect(db.outboxCount).toBe(0);
+
+    await module.taskPlanRepository.save(plan);
     await runner.run(async ({ planRepository }) => {
       plan.applyPlanOutcome(TaskPlanOutcome.Succeeded, {
         triggeringTaskOccurrenceId: TaskOccurrenceId.generate(),
         settlementVersion: 1,
       });
-      await planRepository.save(plan);
+      await planRepository!.saveOutcomeProjection(plan);
     });
 
     expect(db.outboxCount).toBe(1);

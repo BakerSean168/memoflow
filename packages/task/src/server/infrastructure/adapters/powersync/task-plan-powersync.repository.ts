@@ -5,6 +5,7 @@ import {
   type TaskPlanPageQuery,
 } from '../../../domain/repositories/i-task-plan-repository';
 import { TaskPlan } from '../../../domain/aggregates/task-plan';
+import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
@@ -135,6 +136,40 @@ export class PowerSyncTaskPlanRepository
       `INSERT INTO task_plans (${insertColumns.map(([column]) => column).join(', ')}) VALUES (${insertColumns.map(() => '?').join(', ')})`,
       insertColumns.map(([, value]) => value),
     );
+  }
+
+  async saveOutcomeProjection(plan: TaskPlan): Promise<void> {
+    const data = PowerSyncTaskPlanMapper.toPersistence(plan);
+    // PowerSync view writes can report zero affected rows on success. Check
+    // the definition version in this same SQLite write transaction instead.
+    const current = await this.db.getOptional<{ version: number }>(
+      'SELECT version FROM task_plans WHERE id = ? AND identity_id = ? AND deleted_at IS NULL LIMIT 1',
+      [data.id, data.identityId],
+    );
+    if (!current || current.version !== data.version) {
+      throw new OptimisticConcurrencyError(
+        'TaskPlan',
+        data.id,
+        data.version,
+        current?.version ?? 0,
+      );
+    }
+    await this.db.execute(
+      `UPDATE task_plans
+       SET outcome = ?, status = ?, closed_at = ?, abandoned_reason = ?, updated_at = ?
+       WHERE identity_id = ? AND version = ? AND deleted_at IS NULL AND id = ?`,
+      [
+        data.outcome,
+        data.status,
+        data.closedAt,
+        data.abandonedReason,
+        data.updatedAt,
+        data.identityId,
+        data.version,
+        data.id,
+      ],
+    );
+    await this.publishPendingEvents(plan);
   }
 
   /**

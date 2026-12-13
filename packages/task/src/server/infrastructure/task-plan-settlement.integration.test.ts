@@ -116,6 +116,7 @@ async function loadOutcome(seed: SeededPlan) {
     String(seed.identityId),
     String(seed.plan.id),
   );
+  expect(saved?.version).toBe(seed.plan.version);
   return saved?.outcome;
 }
 
