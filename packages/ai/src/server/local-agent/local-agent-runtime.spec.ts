@@ -2019,6 +2019,65 @@ it('keeps the user turn verbatim and sends host policy as application context wh
   await runtime.dispose();
 });
 
+it('aborts a turn from its transport signal, revoking the grant and freeing the conversation', async () => {
+  const { store, conversation } = await setup();
+  const revoked = vi.fn();
+  const run = vi.fn(async function* (input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+    yield { type: 'session' as const, nativeSessionId: 'session-1', accountFingerprint: 'fp' };
+    if (input.content === 'wait') {
+      await new Promise<void>((resolve) => {
+        input.signal.addEventListener('abort', resolve, { once: true });
+      });
+      return;
+    }
+    yield { type: 'completed' as const };
+  });
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: tmpdir(),
+    bridge: {
+      async open() {
+        return { url: 'memoflow-test://mcp', token: 'transport-signal', revoke: revoked };
+      },
+      dispose: vi.fn(),
+    },
+    createDriver: () => ({
+      run,
+      respond: () => false,
+      cancel() {},
+      close: vi.fn(),
+      probe: async () => ({ status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] }),
+    }),
+  });
+  const controller = new AbortController();
+  const stream = runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'wait',
+    signal: controller.signal,
+  });
+  expect((await stream.next()).value).toMatchObject({ type: 'assistant.run.started' });
+  const pending = stream.next();
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  controller.abort();
+  const rest: AssistantRuntimeEvent[] = [];
+  const cancelled = await pending;
+  if (cancelled.value) rest.push(cancelled.value);
+  for await (const event of stream) rest.push(event);
+  expect(rest.map((event) => event.type)).toContain('assistant.run.cancelled');
+  expect(revoked).toHaveBeenCalled();
+  // The run slot and grant are both released: a new turn is admitted.
+  const next = runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'again',
+  });
+  const started = await next.next();
+  expect(started.value).toMatchObject({ type: 'assistant.run.started' });
+  await next.return(undefined);
+  await runtime.dispose();
+});
+
 it('trims dynamic selected context before the user turn and host application guidance', async () => {
   const { store, conversation } = await setup();
   const noteContent = 'x'.repeat(24_000);
@@ -2105,13 +2164,11 @@ async function drainAnswer(
   input: Parameters<LocalAgentRuntime['answerToolSuspension']>[0],
 ) {
   const events: AssistantRuntimeEvent[] = [];
-  const continuation = runtime.answerToolSuspension(input);
-  let step = await continuation.next();
-  while (!step.done) {
-    events.push(step.value);
-    step = await continuation.next();
+  const claim = await runtime.answerToolSuspension(input);
+  if (claim.continuation) {
+    for await (const event of claim.continuation) events.push(event);
   }
-  return { accepted: step.value, events };
+  return { accepted: claim.accepted, events };
 }
 
 describe('Goal clarification before native tools', () => {
@@ -2194,6 +2251,139 @@ describe('Goal clarification before native tools', () => {
       }),
     ).toEqual([]);
     await restarted.dispose();
+  });
+
+  it('claims the clarification and admits its continuation in one conversation lock against switch and send', async () => {
+    const { store, conversation } = await setup();
+    const first = await store.getConnection('owner', conversation.connectionId);
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Second Agent',
+      executablePath: first.executablePath,
+      homePath: first.homePath,
+      enabled: true,
+      writeScopes: [],
+    });
+    const opened: string[] = [];
+    const runInputs: NativeAgentRunInput[] = [];
+    let releaseContinuation!: () => void;
+    const continuationGate = new Promise<void>((resolve) => {
+      releaseContinuation = resolve;
+    });
+    const continuationStarted = vi.fn();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: {
+        async open(input) {
+          opened.push(input.connectionId);
+          return { url: 'memoflow-test://mcp', token: 'test', revoke: vi.fn() };
+        },
+        dispose: vi.fn(),
+      },
+      createDriver: () => ({
+        probe: async () => ({
+          status: 'ready' as const,
+          models: [
+            { id: 'model', name: 'Model' },
+            { id: 'model-b', name: 'Model B' },
+          ],
+        }),
+        respond: () => false,
+        cancel() {
+          releaseContinuation();
+        },
+        close: vi.fn(),
+        async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+          runInputs.push(input);
+          continuationStarted();
+          await continuationGate;
+          yield { type: 'completed' };
+        },
+      }),
+    });
+    for await (const _event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '备战 2027 年考研，目标北京大学',
+    })) {
+      /* park */
+    }
+    const [pending] = await runtime.listAskUserSuspensions({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const originalSettle = store.settleGoalClarification.bind(store);
+    let releaseSettle!: () => void;
+    const settleGate = new Promise<void>((resolve) => {
+      releaseSettle = resolve;
+    });
+    let settleClaimed!: () => void;
+    const settleDone = new Promise<void>((resolve) => {
+      settleClaimed = resolve;
+    });
+    vi.spyOn(store, 'settleGoalClarification').mockImplementation(async (...args) => {
+      const claimed = await originalSettle(...args);
+      if (claimed) {
+        settleClaimed();
+        await settleGate;
+      }
+      return claimed;
+    });
+    const command = {
+      type: 'tool_answer' as const,
+      runtimeKind: 'local_agent' as const,
+      action: 'answer' as const,
+      conversationId: conversation.id,
+      runId: pending.runId,
+      toolCallId: pending.toolCallId,
+      answer: '2026 年参加初试，2027 年入学',
+    };
+    const claimPromise = runtime.answerToolSuspension({ identityId: 'owner', command });
+    await settleDone;
+    const switched = runtime
+      .switchConversation('owner', conversation.id, {
+        connectionId: second.id,
+        modelId: 'model-b',
+      })
+      .then(
+        () => ({ switched: true as const }),
+        (error: unknown) => ({ switched: false as const, error }),
+      );
+    const sent = (async () => {
+      for await (const _event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: '另一个请求',
+      })) {
+        /* the answer must own the conversation */
+      }
+    })().then(
+      () => ({ sent: true as const }),
+      (error: unknown) => ({ sent: false as const, error }),
+    );
+    releaseSettle();
+    const claim = await claimPromise;
+    expect(claim.accepted).toBe(true);
+    expect(claim.continuation).toBeDefined();
+    expect(await switched).toMatchObject({ switched: false, error: { code: 'CONFLICT' } });
+    expect(await sent).toMatchObject({ sent: false, error: { code: 'CONFLICT' } });
+    const events: AssistantRuntimeEvent[] = [];
+    const drain = (async () => {
+      for await (const event of claim.continuation!) events.push(event);
+    })();
+    await vi.waitFor(() => expect(continuationStarted).toHaveBeenCalledOnce());
+    releaseContinuation();
+    await drain;
+    // The continuation kept the answered turn's Agent and model.
+    expect(opened).toEqual([first.id]);
+    expect(runInputs[0]?.modelId).toBe('model');
+    expect(runInputs[0]?.content).toContain('用户已澄清：2026 年参加初试');
+    const current = await store.getConversation('owner', conversation.id);
+    expect(current.connectionId).toBe(first.id);
+    expect(current.modelId).toBe('model');
+    expect(events.map((event) => event.type)).toContain('assistant.run.completed');
+    await runtime.dispose();
   });
 
   it.each(['cancel', 'unsure'] as const)(

@@ -1626,11 +1626,8 @@ export class LocalAgentRuntime {
       if (fresh && status?.status === 'not_installed')
         throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED', connection.driver);
     }
-    const sameConversationRun = () =>
-      [...this.runs.values()].some(
-        (run) => run.conversationId === input.conversationId && run.identityId === input.identityId,
-      );
-    if (sameConversationRun()) throw new LocalAgentError('CONFLICT');
+    if (this.hasActiveRun(input.identityId, input.conversationId))
+      throw new LocalAgentError('CONFLICT');
     // A user turn must not fail merely because background discovery is busy:
     // runs have their own four-slot budget, so only other user turns can queue
     // it. Re-check the conversation after waiting so two queued turns for the
@@ -1642,17 +1639,37 @@ export class LocalAgentRuntime {
       // conversation lock first wins, the other observes its result.
       await this.withConversationLock(input.identityId, input.conversationId, async () => {
         this.assertActive();
-        if (sameConversationRun()) throw new LocalAgentError('CONFLICT');
-        run = {
-          ...input,
-          runId: randomUUID(),
-          abort: new AbortController(),
-        };
-        this.runs.set(run.runId, run);
+        if (this.hasActiveRun(input.identityId, input.conversationId))
+          throw new LocalAgentError('CONFLICT');
+        run = this.admitRun(input);
       });
     } finally {
       this.releaseRunSlot();
     }
+    yield* this.streamAdmittedRun(run, input);
+  }
+
+  private hasActiveRun(identityId: string, conversationId: string): boolean {
+    return [...this.runs.values()].some(
+      (run) => run.identityId === identityId && run.conversationId === conversationId,
+    );
+  }
+
+  /** Caller must hold the conversation lock; admission is in-memory and synchronous. */
+  private admitRun(input: MessageInput): ActiveRun {
+    const run: ActiveRun = {
+      ...input,
+      runId: randomUUID(),
+      abort: new AbortController(),
+    };
+    this.runs.set(run.runId, run);
+    return run;
+  }
+
+  private async *streamAdmittedRun(
+    run: ActiveRun,
+    input: MessageInput,
+  ): AsyncGenerator<AssistantRuntimeEvent, void> {
     const onAbort = () => this.cancel(run);
     input.signal?.addEventListener('abort', onAbort, { once: true });
     let sequence = 0;
@@ -2267,74 +2284,100 @@ export class LocalAgentRuntime {
 
   /** Product-controlled fallback uses the existing ask-user response contract, never native permission approval. */
   /**
-   * Answer a parked clarification and stream the continuation as a normal
-   * turn: every event (approvals, ask-user, terminal failure) reaches the
-   * caller instead of being swallowed. The generator return value reports
-   * whether the answer was accepted, separately from the run outcome.
+   * Answer a parked clarification and return whether the answer was claimed.
+   *
+   * The claim and the ActiveRun admission happen in one conversation lock, so
+   * a concurrent switch/send either runs entirely before (the answer stays
+   * pending) or after (it sees the admitted continuation). An accepted answer
+   * that resumes returns the already-admitted continuation as a normal turn;
+   * every event (approvals, ask-user, terminal failure) reaches the caller.
    */
-  async *answerToolSuspension(input: {
+  async answerToolSuspension(input: {
     identityId: string;
     command: AssistantRuntimeToolAnswerCommand;
     signal?: AbortSignal;
-  }): AsyncGenerator<AssistantRuntimeEvent, boolean> {
+  }): Promise<{
+    accepted: boolean;
+    continuation?: AsyncGenerator<AssistantRuntimeEvent, void>;
+  }> {
     this.assertActive();
     const command = input.command;
-    const history = await this.listMessages({
-      identityId: input.identityId,
-      conversationId: command.conversationId,
-    });
-    const message = history.messages.find((item) => item.id === command.toolCallId);
-    const pending = message?.goalClarification;
-    if (!pending || pending.runId !== command.runId || pending.status !== 'pending') return false;
-    const { connection } = await this.persist(() =>
-      this.options.store.resolveConversation(input.identityId, command.conversationId),
-    );
-    if (connection.id !== pending.connectionId) return false;
-    // The goal clarification is a single MemoFlow-owned question; a multi-question
-    // answers record can still arrive over the shared command contract.
-    const answered = command.answers ? Object.values(command.answers)[0] : command.answer;
-    const answer = typeof answered === 'string' ? answered.trim() : '';
-    const resolution =
-      command.action === 'cancel' ? null : resolveGoalIntent(pending.question, answer);
-    if (command.action !== 'cancel' && !resolution && answer !== '我还不确定') return false;
-    const claimed = await this.persist(() =>
-      this.options.store.settleGoalClarification(
-        input.identityId,
-        command.conversationId,
-        command.toolCallId,
-        command.runId,
-        resolution,
-      ),
-    );
-    if (!claimed) return false;
-    if (resolution) {
-      // The trusted stored source, validated answer and the original turn's
-      // execution parameters determine the continuation.
-      yield* this.dispatchMessage({
-        identityId: input.identityId,
-        conversationId: command.conversationId,
-        content:
-          pending.question.field === 'exam_year_meaning'
-            ? `${pending.source}\n用户已澄清：${resolution}。Goal target 使用初试年份的 year 精度；保留入学年份，不猜测考试日。`
-            : `${pending.source.replace(/(?:截止|最晚|不晚于|deadline)\s*20\d{2}[-/]\d{1,2}[-/]\d{1,2}/gi, '')}\n用户已澄清：${resolution}`,
-        ...(pending.execution
-          ? {
-              modelId: pending.execution.modelId,
-              ...(pending.execution.permissionMode
-                ? { permissionMode: pending.execution.permissionMode }
-                : {}),
-              ...(pending.execution.modelOptions
-                ? { modelOptions: pending.execution.modelOptions }
-                : {}),
-              ...(pending.execution.selectedEntities
-                ? { selectedEntities: pending.execution.selectedEntities }
-                : {}),
-            }
-          : {}),
-        ...(input.signal ? { signal: input.signal } : {}),
+    let accepted = false;
+    let admitted: { run: ActiveRun; input: MessageInput } | undefined;
+    // The claim and the ActiveRun admission share one conversation lock with
+    // switch/send, so a concurrent command can never retarget the continuation
+    // to another Agent/model and a claimed answer can never be dropped.
+    await this.acquireRunSlot();
+    try {
+      await this.withConversationLock(input.identityId, command.conversationId, async () => {
+        this.assertActive();
+        // A turn already owns the conversation: do not consume the parked
+        // answer, so it stays available after that turn finishes.
+        if (this.hasActiveRun(input.identityId, command.conversationId)) return;
+        const history = await this.listMessages({
+          identityId: input.identityId,
+          conversationId: command.conversationId,
+        });
+        const message = history.messages.find((item) => item.id === command.toolCallId);
+        const pending = message?.goalClarification;
+        if (!pending || pending.runId !== command.runId || pending.status !== 'pending') return;
+        const { connection } = await this.persist(() =>
+          this.options.store.resolveConversation(input.identityId, command.conversationId),
+        );
+        if (connection.id !== pending.connectionId) return;
+        // The goal clarification is a single MemoFlow-owned question; a multi-question
+        // answers record can still arrive over the shared command contract.
+        const answered = command.answers ? Object.values(command.answers)[0] : command.answer;
+        const answer = typeof answered === 'string' ? answered.trim() : '';
+        const resolution =
+          command.action === 'cancel' ? null : resolveGoalIntent(pending.question, answer);
+        if (command.action !== 'cancel' && !resolution && answer !== '我还不确定') return;
+        const claimed = await this.persist(() =>
+          this.options.store.settleGoalClarification(
+            input.identityId,
+            command.conversationId,
+            command.toolCallId,
+            command.runId,
+            resolution,
+          ),
+        );
+        if (!claimed) return;
+        accepted = true;
+        if (!resolution) return;
+        // The trusted stored source, validated answer and the original turn's
+        // execution parameters determine the continuation. Admission happens
+        // before the lock is released so switch/send observe one outcome.
+        const continuationInput: MessageInput = {
+          identityId: input.identityId,
+          conversationId: command.conversationId,
+          content:
+            pending.question.field === 'exam_year_meaning'
+              ? `${pending.source}\n用户已澄清：${resolution}。Goal target 使用初试年份的 year 精度；保留入学年份，不猜测考试日。`
+              : `${pending.source.replace(/(?:截止|最晚|不晚于|deadline)\s*20\d{2}[-/]\d{1,2}[-/]\d{1,2}/gi, '')}\n用户已澄清：${resolution}`,
+          ...(pending.execution
+            ? {
+                modelId: pending.execution.modelId,
+                ...(pending.execution.permissionMode
+                  ? { permissionMode: pending.execution.permissionMode }
+                  : {}),
+                ...(pending.execution.modelOptions
+                  ? { modelOptions: pending.execution.modelOptions }
+                  : {}),
+                ...(pending.execution.selectedEntities
+                  ? { selectedEntities: pending.execution.selectedEntities }
+                  : {}),
+              }
+            : {}),
+          ...(input.signal ? { signal: input.signal } : {}),
+        };
+        admitted = { run: this.admitRun(continuationInput), input: continuationInput };
       });
+    } finally {
+      this.releaseRunSlot();
     }
-    return true;
+    return admitted
+      ? { accepted, continuation: this.streamAdmittedRun(admitted.run, admitted.input) }
+      : { accepted };
   }
 
   async permissions(owner: string, command: PermissionCommand): Promise<PermissionSnapshot> {
