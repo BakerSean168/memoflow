@@ -128,16 +128,22 @@ describe('integer boolean upload normalization (#1142)', () => {
       // Prisma rejects a non-boolean for a Boolean column with a validation
       // error that carries no P-code, so the whole request is rejected rather
       // than committing a partial batch (the production #1142 failure mode).
-      upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
-        if (typeof create.retryEnabled !== 'boolean') {
+      createMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        if (typeof data.retryEnabled !== 'boolean') {
           throw new Error('PrismaClientValidationError: retryEnabled must be Boolean, got Int');
         }
+        return { count: 1 };
       }),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      upsert: vi.fn(),
       update: vi.fn(),
       deleteMany: vi.fn(),
     };
     const schedule = {
-      upsert: vi.fn(async () => undefined),
+      createMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findFirst: vi.fn(async () => null),
+      upsert: vi.fn(),
       update: vi.fn(),
       deleteMany: vi.fn(),
     };
@@ -176,21 +182,19 @@ describe('integer boolean upload normalization (#1142)', () => {
                 tags: '[]',
               },
             },
-            { op: 'PUT', type: 'schedules', id: 'schedule-1', data: { title: 'sibling' } },
+            { op: 'PUT', type: 'schedules', id: 'schedule-1', data: { title: 'sibling', version: 1 } },
           ],
         },
       ]),
     ).resolves.toMatchObject({ operationCount: 2 });
 
-    expect(scheduledInvocation.upsert).toHaveBeenCalledWith({
-      where: { id: 'invocation-1' },
-      create: expect.objectContaining({ retryEnabled: true }),
-      update: expect.objectContaining({ retryEnabled: true }),
+    expect(scheduledInvocation.createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({ id: 'invocation-1', retryEnabled: true }),
+      skipDuplicates: true,
     });
-    expect(schedule.upsert).toHaveBeenCalledWith({
-      where: { id: 'schedule-1' },
-      create: expect.objectContaining({ title: 'sibling' }),
-      update: expect.objectContaining({ title: 'sibling' }),
+    expect(schedule.createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({ id: 'schedule-1', title: 'sibling', version: 1 }),
+      skipDuplicates: true,
     });
   });
 });
@@ -424,6 +428,9 @@ describe('generic PUT natural-key convergence (#1125)', () => {
   function scheduleDelegate() {
     return {
       upsert: vi.fn(async () => undefined),
+      createMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findFirst: vi.fn(async () => null),
       update: vi.fn(async () => undefined),
       deleteMany: vi.fn(async () => ({ count: 0 })),
     };
@@ -610,7 +617,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
 
   it('still rejects the batch for transient infrastructure errors', async () => {
     const schedule = scheduleDelegate();
-    schedule.upsert.mockRejectedValue(
+    schedule.createMany.mockRejectedValue(
       Object.assign(new Error('Timed out fetching a connection'), { code: 'P2024' }),
     );
     const db = {
@@ -626,7 +633,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
               op: 'PUT',
               type: 'schedules',
               id: 'schedule-1',
-              data: { title: 'retry me', range_kind: 'Timed' },
+              data: { title: 'retry me', range_kind: 'Timed', version: 1 },
             },
           ],
         },
