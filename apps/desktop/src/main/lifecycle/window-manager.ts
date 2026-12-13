@@ -151,6 +151,8 @@ export class WindowManager {
     if (!window || window.isDestroyed()) return false;
     if (this.mainWindow && this.runtimeManager?.getActiveProfileId() !== this.activeMainProfileId)
       return false;
+    // An explicit restore ends hidden startup; later transitions show normally.
+    this.startupHidden = false;
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -539,10 +541,13 @@ export class WindowManager {
   recoverIdentityEntry(): BrowserWindow | null {
     if (this.isTransitioning) return this.profileAccessWindow;
     if (this.mainWindow && !this.hasActiveSession()) this.destroyMainWindow();
+    // Recovery is user-initiated (tray/activate/second instance): it ends
+    // hidden startup, before a fresh gate captures its show-on-ready intent.
+    this.startupHidden = false;
     const window = this.createProfileAccessWindow();
-    // Reusing an existing but hidden gate must actually reveal it; a fresh gate
-    // is revealed by its own ready-to-show handler.
-    if (!this.startupHidden && !window.isDestroyed()) {
+    // Reusing an existing but hidden gate must actually reveal it; a fresh
+    // gate is revealed by its own ready-to-show handler.
+    if (!window.isDestroyed()) {
       if (window.isMinimized()) window.restore();
       window.show();
       window.focus();
@@ -554,6 +559,7 @@ export class WindowManager {
     if (!this.canNavigateToMainWindow() || !this.mainWindow) {
       return false;
     }
+    this.startupHidden = false;
 
     if (this.mainWindow.isMinimized()) {
       this.mainWindow.restore();
