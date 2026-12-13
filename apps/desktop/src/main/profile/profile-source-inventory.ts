@@ -14,6 +14,7 @@ const portableTables = new Set([
   'goals',
   'key_results',
   'goal_records',
+  'goal_contribution_retractions',
   'goal_reviews',
   'labels',
   'goal_labels',

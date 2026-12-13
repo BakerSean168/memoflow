@@ -6,7 +6,13 @@ import {
   type TaskPlanOutcomeValue,
 } from '@memoflow/task-contracts';
 import type { Ymd } from '@memoflow/shared-primitives';
-import type { TaskPlan } from '../aggregates/task-plan';
+import type { TaskPlanSchedule } from '../value-objects/task-plan-schedule';
+
+/** Structural plan input so sync projection can evaluate from raw rows. */
+export interface TaskPlanOutcomeInput {
+  outcome: TaskPlanOutcomeValue;
+  schedule: TaskPlanSchedule;
+}
 import { addYmdDays, createTimeFacade, type TimeContext } from '@memoflow/time';
 import { recurrenceDatesBetween } from '../aggregates/task-recurrence-date.adapter';
 
@@ -19,7 +25,7 @@ export interface TaskPlanOccurrenceFact {
 /** Deterministic Task-owned evaluator. Goal and recurrence engines do not decide Task outcome. */
 export class TaskPlanOutcomeEvaluator {
   evaluate(
-    plan: TaskPlan,
+    plan: TaskPlanOutcomeInput,
     occurrences: readonly TaskPlanOccurrenceFact[],
     timeContext: TimeContext,
   ): TaskPlanOutcomeValue {
@@ -63,14 +69,14 @@ export class TaskPlanOutcomeEvaluator {
     return TaskPlanOutcome.Succeeded;
   }
 
-  private isFinite(plan: TaskPlan): boolean {
+  private isFinite(plan: TaskPlanOutcomeInput): boolean {
     if (!plan.schedule.isRecurring) return true;
     const recurrence = plan.schedule.recurrence;
     return recurrence != null && recurrence.end.kind !== TaskRecurrenceEndKind.Never;
   }
 
   private isScopeFullyKnown(
-    plan: TaskPlan,
+    plan: TaskPlanOutcomeInput,
     occurrences: readonly TaskPlanOccurrenceFact[],
     actualDates: ReadonlySet<string>,
     timeContext: TimeContext,

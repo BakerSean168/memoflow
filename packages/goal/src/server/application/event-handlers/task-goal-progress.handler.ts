@@ -2,6 +2,7 @@ import { GoalRecordAuthorship, GoalRecordSourceType } from '@memoflow/goal-contr
 import {
   TaskGoalSettlementSourceType,
   TaskGoalRecordingMode,
+  type TaskGoalProgressApplyEventV2,
   type TaskGoalProgressOutboxEventV2,
   type TaskGoalSettlementSource,
 } from '@memoflow/task-contracts';
@@ -42,6 +43,7 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
           String(event.identityId),
           source.type,
           source.id,
+          settlementSource.sourceVersion,
         );
         if (!result.ok) {
           throw new ResultErrorException(
@@ -58,15 +60,7 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
     }
 
     const source = toGoalRecordSource(event.source);
-    const prompted = event.recordingMode === TaskGoalRecordingMode.PromptedUserMeasurement;
-    if (prompted && event.source.type !== TaskGoalSettlementSourceType.TaskOccurrence) {
-      throw new Error('Prompted measurement requires TaskOccurrence source');
-    }
-    const note = prompted
-      ? (event.note ?? undefined)
-      : event.source.type === TaskGoalSettlementSourceType.TaskPlan
-        ? `任务计划完成: ${event.taskTitle}`
-        : `任务实例完成: ${event.taskTitle}`;
+    const { note, authorship } = taskContributionMetadata(event, event.source.type);
     const result = await this.createGoalRecord.execute(
       String(event.goalId),
       String(event.keyResultId),
@@ -74,9 +68,9 @@ export class GoalTaskProgressHandler implements TaskGoalProgressHandler {
         value: event.value,
         note,
         source,
-        authorship: prompted
-          ? GoalRecordAuthorship.TaskUserMeasurement
-          : GoalRecordAuthorship.TaskAutomatic,
+        sourceVersion: event.source.sourceVersion,
+        authorship,
+        recordedAt: event.occurredAt,
       },
       String(event.identityId),
     );
@@ -109,4 +103,25 @@ export function createGoalTaskProgressHandler(
     new CreateGoalRecordUseCase(goalRepository, goalRecordRepository, transactionRunner),
     new RemoveTaskGoalContributionUseCase(goalRepository, goalRecordRepository, transactionRunner),
   );
+}
+
+/** Recovery and ordinary delivery must agree on ownership and user notes. */
+export function taskContributionMetadata(
+  event: Pick<TaskGoalProgressApplyEventV2, 'taskTitle' | 'note' | 'recordingMode'>,
+  type: TaskGoalSettlementSource['type'],
+) {
+  const prompted = event.recordingMode === TaskGoalRecordingMode.PromptedUserMeasurement;
+  if (prompted && type !== TaskGoalSettlementSourceType.TaskOccurrence) {
+    throw new Error('Prompted measurement requires TaskOccurrence source');
+  }
+  return {
+    authorship: prompted
+      ? GoalRecordAuthorship.TaskUserMeasurement
+      : GoalRecordAuthorship.TaskAutomatic,
+    note: prompted
+      ? (event.note ?? undefined)
+      : type === TaskGoalSettlementSourceType.TaskPlan
+        ? `任务计划完成: ${event.taskTitle}`
+        : `任务实例完成: ${event.taskTitle}`,
+  };
 }

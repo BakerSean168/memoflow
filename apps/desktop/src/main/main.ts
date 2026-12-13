@@ -636,6 +636,7 @@ async function registerBusinessModules(
     clock: createSystemClock(),
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     cloudAvatar: {
+      getProfileId: () => mainRuntime?.profileRuntimeManager.getActiveProfileId() ?? null,
       getCloudAccountId: () =>
         mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
           ?.cloudAccountId ?? null,

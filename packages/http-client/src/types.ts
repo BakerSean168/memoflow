@@ -24,7 +24,11 @@ import type { AxiosRequestConfig } from 'axios';
 export interface IResultHttpClient {
   get<T = unknown>(
     url: string,
-    config?: { params?: Record<string, unknown>; signal?: AbortSignal },
+    config?: {
+      params?: Record<string, unknown>;
+      headers?: Record<string, string>;
+      signal?: AbortSignal;
+    },
   ): Promise<import('@memoflow/transport-contracts/result').Result<T>>;
   post<T = unknown>(
     url: string,
@@ -34,7 +38,7 @@ export interface IResultHttpClient {
   put<T = unknown>(
     url: string,
     data?: unknown,
-    config?: { params?: Record<string, unknown> },
+    config?: { params?: Record<string, unknown>; headers?: Record<string, string> },
   ): Promise<import('@memoflow/transport-contracts/result').Result<T>>;
   patch<T = unknown>(
     url: string,

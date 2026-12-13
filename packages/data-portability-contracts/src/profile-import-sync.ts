@@ -12,6 +12,7 @@ export const ProfileImportSyncTableSchema = z.enum([
   'goals',
   'key_results',
   'goal_records',
+  'goal_contribution_retractions',
   'goal_reviews',
   'key_result_weight_snapshots',
   'goal_labels',

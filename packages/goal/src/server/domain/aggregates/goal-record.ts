@@ -42,11 +42,14 @@ export interface GoalRecordState {
   id: GoalRecordId;
   keyResultId: KeyResultId;
   identityId: IdentityId;
+  goalId?: string | null;
   value: number;
   note: string | null;
   authorship: GoalRecordAuthorship;
   sourceType?: GoalRecordSourceTypeValue | null;
   sourceId?: string | null;
+  sourceVersion?: number | null;
+  retractedAt?: Instant | null;
   recordedAt: Instant;
   createdAt: Instant;
   updatedAt: Instant;
@@ -71,11 +74,14 @@ export class GoalRecord extends Entity<GoalRecordId> {
       id: state.id,
       keyResultId: state.keyResultId,
       identityId: state.identityId,
+      goalId: state.goalId ?? null,
       value: state.value,
       note: state.note ?? null,
       authorship: state.authorship,
       sourceType: state.sourceType ?? null,
       sourceId: state.sourceId ?? null,
+      sourceVersion: state.sourceVersion ?? null,
+      retractedAt: state.retractedAt ?? null,
       recordedAt: state.recordedAt,
       createdAt: state.createdAt,
       updatedAt: state.updatedAt,
@@ -148,6 +154,89 @@ export class GoalRecord extends Entity<GoalRecordId> {
     return this._props.sourceId ?? null;
   }
 
+  get goalId(): string | null {
+    return this._props.goalId ?? null;
+  }
+
+  get sourceVersion(): number | null {
+    return this._props.sourceVersion ?? null;
+  }
+
+  get retractedAt(): Instant | null {
+    return this._props.retractedAt ?? null;
+  }
+
+  get isRetracted(): boolean {
+    return this._props.retractedAt != null;
+  }
+
+  /** Deterministic contribution fact id for a settlement source (ADR-128). */
+  public static contributionId(
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+  ): GoalRecordId {
+    return GoalRecordId.of(
+      derivePrefixedId('IGoalRecordId', [identityId, sourceType, sourceId.trim()]),
+    );
+  }
+
+  /** Deterministic retraction marker id for a settlement source (ADR-128). */
+  public static retractionId(
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+  ): string {
+    return derivePrefixedId('IGoalContributionRetractionId', [
+      identityId,
+      sourceType,
+      sourceId.trim(),
+    ]);
+  }
+
+  /**
+   * Applies a causal retraction. A retraction whose sourceVersion is not
+   * newer than the applied fact is stale and must not retract it.
+   */
+  public retract(sourceVersion: number, retractedAt: Instant): boolean {
+    if (this._props.sourceVersion != null && sourceVersion < this._props.sourceVersion) {
+      return false;
+    }
+    this._props.retractedAt = retractedAt;
+    this._props.sourceVersion = Math.max(this._props.sourceVersion ?? 0, sourceVersion);
+    this._props.updatedAt = Date.now();
+    return true;
+  }
+
+  /** Records a newer causal version for the same active fact. */
+  public touchSourceVersion(sourceVersion: number): void {
+    if (this._props.sourceVersion == null || sourceVersion > this._props.sourceVersion) {
+      this._props.sourceVersion = sourceVersion;
+      this._props.updatedAt = Date.now();
+    }
+  }
+
+  /** Re-activates a retracted contribution after a newer completion. */
+  public reactivate(params: {
+    goalId: string;
+    keyResultId: KeyResultId;
+    value: number;
+    note?: string | null;
+    authorship: GoalRecordAuthorship;
+    sourceVersion: number;
+    recordedAt: Instant;
+  }): void {
+    this._props.goalId = params.goalId;
+    this._props.keyResultId = params.keyResultId;
+    this._props.value = params.value;
+    this._props.note = params.note?.trim() || null;
+    this._props.authorship = params.authorship;
+    this._props.sourceVersion = params.sourceVersion;
+    this._props.retractedAt = null;
+    this._props.recordedAt = params.recordedAt;
+    this._props.updatedAt = Date.now();
+  }
+
   get recordedAt(): Instant {
     const v = this._props.recordedAt;
     return v as Instant;
@@ -173,10 +262,12 @@ export class GoalRecord extends Entity<GoalRecordId> {
     id?: GoalRecordId;
     keyResultId: KeyResultId;
     identityId: IdentityId;
+    goalId?: string;
     value: number;
     note?: string;
     source?: GoalRecordSource;
     authorship?: GoalRecordAuthorship;
+    sourceVersion?: number;
     recordedAt?: Instant;
   }): GoalRecord {
     // 验证
@@ -209,11 +300,14 @@ export class GoalRecord extends Entity<GoalRecordId> {
       id,
       keyResultId: params.keyResultId,
       identityId: params.identityId,
+      goalId: params.goalId ?? null,
       value: params.value,
       authorship: params.authorship ?? GoalRecordAuthorship.Manual,
       note: params.note?.trim() || null,
       sourceType: params.source?.type ?? null,
       sourceId: params.source?.id.trim() ?? null,
+      sourceVersion: params.sourceVersion ?? null,
+      retractedAt: null,
       recordedAt: params.recordedAt != null ? Number(params.recordedAt) : now,
       createdAt: now,
       updatedAt: now,
@@ -255,11 +349,14 @@ export class GoalRecord extends Entity<GoalRecordId> {
       id: this.id,
       keyResultId: this._props.keyResultId,
       identityId: this._props.identityId,
+      goalId: this._props.goalId ?? null,
       value: this._props.value,
       note: this._props.note,
       authorship: this.authorship,
       sourceType: this._props.sourceType ?? null,
       sourceId: this._props.sourceId ?? null,
+      sourceVersion: this._props.sourceVersion ?? null,
+      retractedAt: this._props.retractedAt ?? null,
       recordedAt: this._props.recordedAt,
       createdAt: this._props.createdAt,
       updatedAt: this._props.updatedAt,

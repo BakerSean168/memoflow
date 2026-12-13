@@ -1368,7 +1368,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "0290fcb69267e009a5485c789001f9d4792d74e241069656425e7a086cf9033c"
+      "sourceSha256": "03a8f78dc86723c7f6cafd92cb7ae29ca7f9b3ee1b5df2e5c6614fe72ec5afbf"
     },
     {
       "path": "apps/api/src/shared/infrastructure/config/env.schema.spec.ts",
@@ -1882,7 +1882,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5841a443ca25e6942a0632dee6673eef684b8d06696929b996e38f963160e84a"
+      "sourceSha256": "d8d76294d3c8af9b31a6b8bb5583df210404cfc34d42eb62cef11c2d5ceeca4e"
     },
     {
       "path": "packages/task-contracts/src/portable-v3.spec.ts",
@@ -2550,7 +2550,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "adc5873a2e1831a32c0bca50829161e8155706cce1b543c39800209b09a5f2f0"
+      "sourceSha256": "379d5e9088d21d23c9a41429b20937d8b98cc1471699888c23123f420e0be227"
     },
     {
       "path": "packages/notification/src/server/infrastructure/adapters/prisma/__tests__/notification-ownership.surface.spec.ts",

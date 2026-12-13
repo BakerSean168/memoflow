@@ -499,12 +499,15 @@ exports.Prisma.KeyResultScalarFieldEnum = {
 exports.Prisma.GoalRecordScalarFieldEnum = {
   id: 'id',
   identityId: 'identityId',
+  goalId: 'goalId',
   keyResultId: 'keyResultId',
   value: 'value',
   note: 'note',
   authorship: 'authorship',
   sourceType: 'sourceType',
   sourceId: 'sourceId',
+  sourceVersion: 'sourceVersion',
+  retractedAt: 'retractedAt',
   recordedAt: 'recordedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -536,6 +539,17 @@ exports.Prisma.KeyResultWeightSnapshotScalarFieldEnum = {
   reason: 'reason',
   operatorId: 'operatorId',
   createdAt: 'createdAt'
+};
+
+exports.Prisma.GoalContributionRetractionScalarFieldEnum = {
+  id: 'id',
+  identityId: 'identityId',
+  sourceType: 'sourceType',
+  sourceId: 'sourceId',
+  sourceVersion: 'sourceVersion',
+  retractedAt: 'retractedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
 };
 
 exports.Prisma.HabitScalarFieldEnum = {
@@ -1674,6 +1688,7 @@ exports.Prisma.ModelName = {
   GoalRecord: 'GoalRecord',
   GoalReview: 'GoalReview',
   KeyResultWeightSnapshot: 'KeyResultWeightSnapshot',
+  GoalContributionRetraction: 'GoalContributionRetraction',
   Habit: 'Habit',
   HabitOccurrence: 'HabitOccurrence',
   HabitCheckIn: 'HabitCheckIn',

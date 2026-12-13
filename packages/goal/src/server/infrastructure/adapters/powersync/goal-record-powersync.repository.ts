@@ -1,6 +1,10 @@
-import type { IGoalRecordRepository, GoalRecordQueryOptions } from '../../../domain';
+import type {
+  GoalContributionRetraction,
+  IGoalRecordRepository,
+  GoalRecordQueryOptions,
+} from '../../../domain';
 import { GoalRecord } from '../../../domain';
-import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
+import { decodeIsoInstant, encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type { GoalPowerSyncDatabase, PowerSyncLockContext } from './shared';
 import { PowerSyncGoalRecordMapper } from './mappers/powersync-goal-record.mapper';
 import type { GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
@@ -51,6 +55,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        FROM goal_records
        WHERE identity_id = ?
          AND key_result_id = ?
+         AND retracted_at IS NULL
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
        ORDER BY ${recordedExpr} ${orderDir}, id ${orderDir}${limitClause}`,
       options?.limit
@@ -77,6 +82,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        INNER JOIN key_results kr ON kr.id = gr.key_result_id
        WHERE gr.identity_id = ?
          AND kr.goal_id = ?
+         AND gr.retracted_at IS NULL
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
        ORDER BY ${recordedExpr} ${orderDir}, gr.id ${orderDir}${limitClause}`,
       options?.limit
@@ -112,6 +118,7 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
        FROM goal_records
        WHERE identity_id = ?
          AND key_result_id IN (${placeholders})
+         AND retracted_at IS NULL
          ${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''}
        ORDER BY ${recordedExpr} ${orderDir}, id ${orderDir}${limitClause}`,
       options?.limit
@@ -134,7 +141,8 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
       `SELECT COUNT(*) as count
        FROM goal_records
        WHERE identity_id = ?
-         AND key_result_id = ?`,
+         AND key_result_id = ?
+         AND retracted_at IS NULL`,
       [identityId, keyResultId],
     );
 
@@ -168,22 +176,28 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
         `UPDATE goal_records
          SET key_result_id = ?,
              identity_id = ?,
+             goal_id = ?,
              value = ?,
              note = ?,
              authorship = ?,
              source_type = ?,
              source_id = ?,
+             source_version = ?,
+             retracted_at = ?,
              recorded_at = ?,
              updated_at = ?
          WHERE id = ?`,
         [
           dto.keyResultId,
           dto.identityId,
+          dto.goalId,
           dto.value,
           dto.note,
           dto.authorship,
           dto.sourceType,
           dto.sourceId,
+          dto.sourceVersion,
+          dto.retractedAt ? encodeIsoInstant(dto.retractedAt) : null,
           encodeIsoInstant(dto.recordedAt),
           encodeIsoInstant(dto.updatedAt),
           dto.id,
@@ -192,18 +206,21 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
     } else {
       await this.db.execute(
         `INSERT INTO goal_records (
-           id, key_result_id, identity_id, value, note, authorship, source_type, source_id, recorded_at,
-           created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           id, key_result_id, identity_id, goal_id, value, note, authorship, source_type, source_id,
+           source_version, retracted_at, recorded_at, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           dto.id,
           dto.keyResultId,
           dto.identityId,
+          dto.goalId,
           dto.value,
           dto.note,
           dto.authorship,
           dto.sourceType,
           dto.sourceId,
+          dto.sourceVersion,
+          dto.retractedAt ? encodeIsoInstant(dto.retractedAt) : null,
           encodeIsoInstant(dto.recordedAt),
           encodeIsoInstant(dto.createdAt),
           encodeIsoInstant(dto.updatedAt),
@@ -240,5 +257,77 @@ export class GoalRecordPowerSyncRepository implements IGoalRecordRepository {
     );
   }
 
+  async findRetraction(
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+  ): Promise<GoalContributionRetraction | null> {
+    const row = await this.db.getOptional<Record<string, unknown>>(
+      `SELECT * FROM goal_contribution_retractions
+       WHERE identity_id = ? AND source_type = ? AND source_id = ?
+       LIMIT 1`,
+      [identityId, sourceType, sourceId],
+    );
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      identityId: String(row.identity_id),
+      sourceType: String(row.source_type) as GoalRecordSourceTypeValue,
+      sourceId: String(row.source_id),
+      sourceVersion: Number(row.source_version ?? 0),
+      retractedAt: row.retracted_at ? decodeRetractedAt(String(row.retracted_at)) : 0,
+    };
+  }
+
+  async saveRetraction(retraction: GoalContributionRetraction): Promise<void> {
+    const existing = await this.findRetraction(
+      retraction.identityId,
+      retraction.sourceType,
+      retraction.sourceId,
+    );
+    if (existing && existing.sourceVersion >= retraction.sourceVersion) return;
+    const now = encodeIsoInstant(Date.now());
+    if (existing) {
+      await this.db.execute(
+        `UPDATE goal_contribution_retractions
+         SET source_version = ?, retracted_at = ?, updated_at = ?
+         WHERE id = ?`,
+        [retraction.sourceVersion, encodeIsoInstant(retraction.retractedAt), now, existing.id],
+      );
+    } else {
+      await this.db.execute(
+        `INSERT INTO goal_contribution_retractions (
+           id, identity_id, source_type, source_id, source_version, retracted_at,
+           created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          retraction.id,
+          retraction.identityId,
+          retraction.sourceType,
+          retraction.sourceId,
+          retraction.sourceVersion,
+          encodeIsoInstant(retraction.retractedAt),
+          now,
+          now,
+        ],
+      );
+    }
+  }
+
+  async updateKeyResultCurrentValueCache(
+    identityId: string,
+    keyResultId: string,
+    currentValue: number,
+  ): Promise<void> {
+    await this.db.execute(
+      `UPDATE key_results SET current_value = ? WHERE id = ? AND identity_id = ?`,
+      [currentValue, keyResultId, identityId],
+    );
+  }
+
   // Mapping lives in mappers/powersync-goal-record.mapper.ts
+}
+
+function decodeRetractedAt(value: string): number {
+  return decodeIsoInstant(value);
 }

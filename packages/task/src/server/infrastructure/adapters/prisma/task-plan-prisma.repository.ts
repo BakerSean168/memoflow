@@ -154,6 +154,29 @@ export class TaskPlanPrismaRepository
     }
   }
 
+  async saveOutcomeProjection(plan: TaskPlan): Promise<void> {
+    const { identityId, outcome, status, closedAt, abandonedReason } = this.toWriteData(plan);
+    // ADR-128: the evaluator did not edit the definition. Guard its observed
+    // version, rather than asking the ordinary save path for version - 1.
+    const updated = await this.db.taskPlan.updateMany({
+      where: { id: plan.id, identityId, version: plan.version, deletedAt: null },
+      data: { outcome, status, closedAt, abandonedReason },
+    });
+    if (updated.count !== 1) {
+      const current = await this.db.taskPlan.findFirst({
+        where: { id: plan.id, identityId, deletedAt: null },
+        select: { version: true },
+      });
+      throw new OptimisticConcurrencyError(
+        'TaskPlan',
+        String(plan.id),
+        plan.version,
+        current?.version ?? 0,
+      );
+    }
+    await this.publishPendingEvents(plan);
+  }
+
   /**
    * 只发布计划聚合累积的领域事件，不写入计划行。
    *

@@ -25,6 +25,7 @@ function completionEvent(
       taskOccurrenceId: 'occurrence-1' as TaskOccurrenceCompletedEvent['taskOccurrenceId'],
       taskPlanId: 'plan-1' as TaskOccurrenceCompletedEvent['taskPlanId'],
       completedAt: 1_000,
+      occurrenceVersion: 2,
       taskTitle: 'Ship reliable progress',
       goalBinding: {
         goalId: 'goal-1' as NonNullable<TaskOccurrenceCompletedEvent['goalBinding']>['goalId'],
@@ -40,7 +41,7 @@ function completionEvent(
 function planOutcomeEvent(
   previousOutcome: TaskPlanOutcomeChangedEvent['previousOutcome'],
   nextOutcome: TaskPlanOutcomeChangedEvent['nextOutcome'],
-  planVersion = 8,
+  settlementVersion = 8,
   contribution: NonNullable<
     NonNullable<TaskPlanOutcomeChangedEvent['goalBinding']>['contribution']
   > | null = {
@@ -67,7 +68,7 @@ function planOutcomeEvent(
       },
       previousOutcome,
       nextOutcome,
-      planVersion,
+      settlementVersion,
       changedAt: 2_000,
     },
   };
@@ -180,6 +181,7 @@ describe('toTaskGoalOutboxRecord V2', () => {
         taskOccurrenceId: 'occurrence-1',
         taskPlanId: 'plan-1',
         uncompletedAt: 2_000,
+        occurrenceVersion: 3,
       },
     };
 

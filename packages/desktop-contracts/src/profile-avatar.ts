@@ -19,13 +19,18 @@ export const ProfileAvatarChannels = {
 export const PROFILE_AVATAR_MAX_BYTES = 8 * 1024 * 1024;
 export const PROFILE_AVATAR_DATA_URL_PREFIX = 'data:image/png;base64,';
 
-export const SaveProfileAvatarRequestSchema = z
+export const ProfileAvatarDataUrlSchema = z
   .string()
   .startsWith(PROFILE_AVATAR_DATA_URL_PREFIX, 'Avatar must be a PNG data URL')
   .max(
     PROFILE_AVATAR_DATA_URL_PREFIX.length + Math.ceil((PROFILE_AVATAR_MAX_BYTES * 4) / 3) + 4,
     'Avatar payload is too large',
   );
+
+export const SaveProfileAvatarRequestSchema = z.object({
+  profileId: z.string().min(1),
+  dataUrl: ProfileAvatarDataUrlSchema,
+});
 
 export type SaveProfileAvatarRequest = z.infer<typeof SaveProfileAvatarRequestSchema>;
 

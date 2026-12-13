@@ -11,7 +11,7 @@
  * Soft residual 1095: data-portability parseJsonField keep-boundary (no force-merge).
  */
 
-import { parsePersistedTaskPlanSchedule } from '@memoflow/task-contracts';
+import { parsePersistedTaskPlanSchedule, TaskPlanOutcome } from '@memoflow/task-contracts';
 import {
   POWERSYNC_TIME_FIELDS_BY_TABLE,
   type PowerSyncTimeFieldSemantic,
@@ -211,6 +211,16 @@ function normalizeCrudValue(tableName: string, key: string, value: unknown): unk
   return normalizeTimeFieldValue(tableName, key, normalized);
 }
 
+/**
+ * Derived projection caches (ADR-128). Clients keep them locally for reads,
+ * but an uploaded absolute value is never authoritative: the server strips
+ * these columns and recomputes them from the merged fact set.
+ */
+const DERIVED_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
+  key_results: new Set(['current_value']),
+  task_plans: new Set(['outcome']),
+};
+
 export function normalizeCrudData(
   tableName: string,
   data: Record<string, unknown> | undefined,
@@ -220,9 +230,15 @@ export function normalizeCrudData(
   }
 
   return Object.fromEntries(
-    Object.entries(data).map(([key, value]) => [
-      snakeToCamel(key),
-      normalizeCrudValue(tableName, key, value),
-    ]),
+    Object.entries(data)
+      .filter(
+        ([key, value]) =>
+          // Explicit abandonment is a user decision, never an evaluator result.
+          (tableName === 'task_plans' &&
+            key === 'outcome' &&
+            value === TaskPlanOutcome.Abandoned) ||
+          !DERIVED_FIELDS_BY_TABLE[tableName]?.has(key),
+      )
+      .map(([key, value]) => [snakeToCamel(key), normalizeCrudValue(tableName, key, value)]),
   );
 }

@@ -19,6 +19,8 @@ export interface TaskOccurrenceCompletedEvent {
   taskOccurrenceId: TaskOccurrenceId;
   taskPlanId: TaskPlanId;
   completedAt: number;
+  /** Occurrence version after this completion (causal settlement version, ADR-128). */
+  occurrenceVersion: number;
   taskTitle: string;
   goalBinding: TaskGoalBindingDTO | null;
   goalMeasurement?: TaskGoalMeasurement;

@@ -31,6 +31,13 @@ import {
   isSchedulingReconcileCrudTable,
 } from './scheduling-reconcile-crud-executor.js';
 import {
+  collectFactProjectionScope,
+  createFactProjectionScope,
+  executeGoalTaskFactCrudOperation,
+  isGoalTaskFactTable,
+  projectFactDerivedState,
+} from './goal-task-fact-crud-executor.js';
+import {
   IDENTITY_ID_TABLES,
   TABLE_TO_MODEL,
   getPrismaDelegate,
@@ -430,11 +437,18 @@ export async function executeCrudBatch(
     operationCount: opCount,
   });
 
+  const factScope = createFactProjectionScope();
   const executeCrudOperation = async (
     tx: CrudDelegateContainer,
     op: CrudOperation,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
+    if (isGoalTaskFactTable(tableName)) {
+      // ADR-128: contribution facts merge by causal version, outside the
+      // Goal aggregate version guard.
+      await executeGoalTaskFactCrudOperation(tx, identityId, op, factScope);
+      return;
+    }
     if (tableName === 'goal_reminder_consumptions') {
       if (opType !== 'PUT' || !hooks?.onGoalReminderConsumption)
         throw new PowerSyncNotificationEventWriteForbidden();
@@ -727,8 +741,16 @@ export async function executeCrudBatch(
     db,
     identityId,
     transactions,
-    executeCrudOperation,
+    async (tx, operation) => {
+      await executeCrudOperation(tx, operation);
+      await collectFactProjectionScope(tx, identityId, operation, factScope);
+    },
     hooks.claimUpload,
+    async (tx) => {
+      // ADR-128: derived caches are recomputed from the merged fact set in
+      // the same transaction; uploaded absolute values were stripped.
+      await projectFactDerivedState(tx, identityId, factScope);
+    },
   );
   if (replayed) {
     return {
@@ -779,6 +801,7 @@ async function executeBatchAtomically(
   transactions: CrudTransaction[],
   execute: OperationExecutor,
   claimUpload: CrudBatchHooks['claimUpload'],
+  afterOperations: (tx: CrudDelegateContainer) => Promise<void>,
 ): Promise<number> {
   const transactionOperations = transactions.map((transaction) => transaction.ops);
   const operationCount = transactionOperations.reduce(
@@ -800,6 +823,7 @@ async function executeBatchAtomically(
             await execute(tx, operation);
           }
         }
+        await afterOperations(tx);
         return 0;
       });
     } catch (error) {

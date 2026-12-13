@@ -29,9 +29,11 @@ describe('Task plan outcome transaction integration (TASK-2202)', () => {
         identityId: plan.identityId,
       });
 
+      const version = plan.version;
       const planRepository = createMockRepo<ITaskPlanRepository>({
         findByIdForIdentity: vi.fn().mockResolvedValue(plan),
         save: vi.fn().mockResolvedValue(undefined),
+        saveOutcomeProjection: vi.fn().mockResolvedValue(undefined),
       });
       const occurrenceRepository = createMockRepo<ITaskOccurrenceRepository>({
         findByIdForIdentity: vi.fn().mockResolvedValue(occurrence),
@@ -51,9 +53,11 @@ describe('Task plan outcome transaction integration (TASK-2202)', () => {
       expect(missed).toBeOk();
       expect(plan.outcome).toBe(TaskPlanOutcome.Failed);
       expect(plan.status).toBe(TaskPlanStatus.Closed);
-      expect(planRepository.save).toHaveBeenCalledWith(plan);
+      expect(planRepository.saveOutcomeProjection).toHaveBeenCalledWith(plan);
+      expect(planRepository.save).not.toHaveBeenCalled();
+      expect(plan.version).toBe(version);
 
-      vi.mocked(planRepository.save).mockClear();
+      vi.mocked(planRepository.saveOutcomeProjection).mockClear();
       const corrected = await new CompleteTaskOccurrenceUseCase(
         occurrenceRepository,
         planRepository,
@@ -64,7 +68,9 @@ describe('Task plan outcome transaction integration (TASK-2202)', () => {
       expect(corrected).toBeOk();
       expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
       expect(plan.status).toBe(TaskPlanStatus.Closed);
-      expect(planRepository.save).toHaveBeenCalledWith(plan);
+      expect(planRepository.saveOutcomeProjection).toHaveBeenCalledWith(plan);
+      expect(planRepository.save).not.toHaveBeenCalled();
+      expect(plan.version).toBe(version);
     },
   );
 });

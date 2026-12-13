@@ -27,6 +27,7 @@ import {
   TaskPlanSchedule,
 } from '../value-objects';
 import { TaskPlanHistory } from '../entities';
+import type { planSettlementFacts } from '../services/task-goal-settlement';
 import type { TaskPlanProps, TaskPlanState } from './task-plan.state';
 import * as instanceGen from './occurrence-generation.policy';
 import * as goalPolicy from './task-plan-goal.policy';
@@ -278,29 +279,41 @@ export class TaskPlan extends AggregateRoot<TaskPlanId> {
     this.advanceVersion();
   }
 
-  /** Apply deterministic evaluator output and publish the authoritative plan-outcome fact. */
+  /**
+   * Apply deterministic evaluator output and publish the plan-outcome fact.
+   * Outcome is derived state (ADR-128): applying it does not advance the
+   * user-definition version, so outcome projection never conflicts with
+   * concurrent plan edits.
+   */
   public applyPlanOutcome(
     outcome:
       | typeof TaskPlanOutcome.Succeeded
       | typeof TaskPlanOutcome.Failed
       | typeof TaskPlanOutcome.Open,
-    cause: { triggeringTaskOccurrenceId: TaskOccurrenceId },
+    cause: {
+      triggeringTaskOccurrenceId: TaskOccurrenceId;
+      settlement: ReturnType<typeof planSettlementFacts>;
+    },
   ): void {
     const previousOutcome = this._props.outcome;
     lifecyclePolicy.applyEvaluation(this, outcome);
-    this.advanceVersion();
 
     if (previousOutcome !== this._props.outcome) {
       this.addDomainEvent<TaskEventMap['task:plan-outcome-changed']>('task:plan-outcome-changed', {
         identityId: this._props.identityId,
         taskPlanId: this.id,
         triggeringTaskOccurrenceId: cause.triggeringTaskOccurrenceId,
-        taskTitle: this._props.title,
-        goalBinding: this._props.goalBinding?.toDTO() ?? null,
+        taskTitle: cause.settlement.snapshot?.taskTitle ?? this._props.title,
+        goalBinding: cause.settlement.snapshot
+          ? TaskGoalBinding.fromDTO(cause.settlement.snapshot.goalBinding).toDTO()
+          : null,
         previousOutcome,
         nextOutcome: this._props.outcome,
-        planVersion: this.version,
-        changedAt: Number(this._props.updatedAt),
+        settlementVersion: cause.settlement.version,
+        changedAt:
+          outcome === TaskPlanOutcome.Succeeded && cause.settlement.recordedAt != null
+            ? cause.settlement.recordedAt
+            : Number(this._props.updatedAt),
       });
     }
   }

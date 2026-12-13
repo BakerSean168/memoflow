@@ -71,6 +71,7 @@ model Account {
   notificationDesktopCutover NotificationDesktopCutover?
   taskReminderConsumptions TaskReminderConsumption[]
   goalReminderConsumptions GoalReminderConsumption[]
+  goalContributionRetractions GoalContributionRetraction[]
   notificationInteractions       NotificationInteraction[]        @relation("AccountNotificationInteractions")
   notificationDispatchOutboxes   NotificationDispatchOutbox[]    @relation("AccountNotificationDispatchOutboxes")
   knowledgeRemoteBindings        KnowledgeRemoteBinding[]

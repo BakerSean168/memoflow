@@ -13,7 +13,11 @@ import {
 } from '@memoflow/goal-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { encodeIsoInstant } from '@memoflow/time';
-import type { IEventBus } from '@memoflow/patterns';
+import {
+  createPowerSyncAgentDraftStore,
+  type AgentDraftReview,
+  type IEventBus,
+} from '@memoflow/patterns';
 import { GoalPolicy } from '../../../domain';
 import { CreateGoalUseCase } from '../../../application/use-cases/commands/create-goal.use-case';
 import { UpdateGoalUseCase } from '../../../application/use-cases/commands/update-goal.use-case';
@@ -28,8 +32,11 @@ import {
   committedGoalWriteEventBus,
 } from '../goal-write-buffered-event-bus';
 
+type CreateInput = z.infer<typeof GoalAgentCreateSchema>;
 export interface GoalAgentMutationAuthority {
   readonly connectionId: string;
+  /** Apply the current host's intent policy to the actual immutable create payload. */
+  assertCreateAllowed?(goal: CreateInput['goal']): void;
   /** The host must revalidate its current authority using this owner transaction. */
   authorize(tx: IElectronDatabaseTransaction): Promise<void>;
 }
@@ -46,27 +53,36 @@ export function createGoalPowerSyncAgentMutations(
   db: IElectronDatabase,
   events: IEventBus = committedGoalWriteEventBus,
 ) {
-  async function mutate(
-    input: { idempotencyKey: string },
+  const drafts = createPowerSyncAgentDraftStore<CreateInput>(
+    'goal',
+    (input) => GoalAgentCreateSchema.parse(input),
+    GoalAgentMutationError,
+  );
+  async function mutate<T extends { idempotencyKey: string }>(
+    source: T | ((tx: IElectronDatabaseTransaction) => Promise<{ input: T; replayOnly: boolean }>),
     capability: string,
     cx: ExecutionContext,
     authority: GoalAgentMutationAuthority,
     work: (
       tx: IElectronDatabaseTransaction,
       buffered: BufferedGoalWriteEventBus,
+      input: T,
     ) => Promise<Result<GoalMutationReceipt>>,
   ): Promise<GoalAgentReceipt> {
     if (!cx.identityId || !authority.connectionId) throw new GoalAgentMutationError('FORBIDDEN');
-    const receiptId = hash([
-      cx.identityId,
-      authority.connectionId,
-      capability,
-      input.idempotencyKey,
-    ]);
-    const digest = hash(input);
+
     const buffered = new BufferedGoalWriteEventBus();
     const receipt = await db.writeTransaction(async (tx) => {
       await authority.authorize(tx);
+      const { input, replayOnly } =
+        typeof source === 'function' ? await source(tx) : { input: source, replayOnly: false };
+      const receiptId = hash([
+        cx.identityId,
+        authority.connectionId,
+        capability,
+        input.idempotencyKey,
+      ]);
+      const digest = hash(input);
       const row = await tx.getOptional<unknown>(
         'SELECT input_digest, result_json FROM goal_operation_receipts WHERE id = ? AND identity_id = ?',
         [receiptId, cx.identityId],
@@ -76,7 +92,8 @@ export function createGoalPowerSyncAgentMutations(
         if (saved.input_digest !== digest) throw new GoalAgentMutationError('CONFLICT');
         return GoalAgentReceiptSchema.parse(JSON.parse(saved.result_json));
       }
-      const result = await work(tx, buffered);
+      if (replayOnly) throw new GoalAgentMutationError('CONFLICT');
+      const result = await work(tx, buffered, input);
       // A rejected owner operation must roll back any writes it made before
       // returning Result; its failure is never persisted as a success receipt.
       if (!result.ok) throw new GoalAgentMutationError(result.error.code);
@@ -121,67 +138,59 @@ export function createGoalPowerSyncAgentMutations(
       ),
     };
   }
+  function assertCreateAllowed(parsed: CreateInput, authority: GoalAgentMutationAuthority) {
+    authority.assertCreateAllowed?.(parsed.goal);
+  }
+
+  function create(
+    source: CreateInput | AgentDraftReview,
+    cx: ExecutionContext,
+    authority: GoalAgentMutationAuthority,
+  ) {
+    const resolve = async (tx: IElectronDatabaseTransaction) => {
+      const resolved =
+        'draftId' in source
+          ? await drafts(tx, cx.identityId, authority.connectionId).consume(source)
+          : { input: source, replayOnly: false };
+      assertCreateAllowed(resolved.input, authority);
+      return resolved;
+    };
+    return mutate<CreateInput>(resolve, 'goal.create.v1', cx, authority, (tx, buffered, parsed) =>
+      owner(tx, buffered).create.execute(parsed.goal, cx),
+    );
+  }
+
   return {
     async listDrafts(cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
       return db.writeTransaction(async (tx) => {
         await authority.authorize(tx);
-        const rows = await tx.getAll<{ id: string; input_json: string }>(
-          'SELECT id, input_json FROM goal_agent_drafts WHERE identity_id = ? AND connection_id = ? ORDER BY id',
-          [cx.identityId, authority.connectionId],
-        );
-        return rows.map((row) => ({
-          draftId: row.id,
-          revision: 1,
-          input: GoalAgentCreateSchema.parse(JSON.parse(row.input_json)),
-        }));
+        return drafts(tx, cx.identityId, authority.connectionId).list();
       });
     },
     async discardDraft(
-      input: { draftId: string; expectedRevision: number },
+      input: AgentDraftReview,
       cx: ExecutionContext,
       authority: GoalAgentMutationAuthority,
     ) {
       return db.writeTransaction(async (tx) => {
         await authority.authorize(tx);
-        if (input.expectedRevision !== 1) throw new GoalAgentMutationError('CONFLICT');
-        await tx.execute(
-          'DELETE FROM goal_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
-          [input.draftId, cx.identityId, authority.connectionId],
-        );
+        return drafts(tx, cx.identityId, authority.connectionId).discard(input);
       });
     },
     async saveDraft(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
       const parsed = GoalAgentCreateSchema.parse(input);
-      const id = hash([cx.identityId, authority.connectionId, parsed.idempotencyKey]);
-      await db.writeTransaction(async (tx) => {
+      return db.writeTransaction(async (tx) => {
         await authority.authorize(tx);
-        const existing = await tx.getOptional<{ input_json: string }>(
-          'SELECT input_json FROM goal_agent_drafts WHERE id = ?',
-          [id],
-        );
-        if (existing && existing.input_json !== JSON.stringify(parsed))
-          throw new GoalAgentMutationError('CONFLICT');
-        if (!existing)
-          await tx.execute(
-            'INSERT INTO goal_agent_drafts (id, identity_id, connection_id, input_json) VALUES (?,?,?,?)',
-            [id, cx.identityId, authority.connectionId, JSON.stringify(parsed)],
-          );
+        assertCreateAllowed(parsed, authority);
+        return drafts(tx, cx.identityId, authority.connectionId).save(parsed);
       });
-      return { draftId: id, revision: 1 };
     },
-    async applyDraft(
-      input: { draftId: string; expectedRevision: number },
+    applyDraft(
+      review: AgentDraftReview,
       cx: ExecutionContext,
       authority: GoalAgentMutationAuthority,
-    ): Promise<GoalAgentReceipt> {
-      if (input.expectedRevision !== 1) throw new GoalAgentMutationError('CONFLICT');
-      const row = await db.getOptional<{ input_json: string }>(
-        'SELECT input_json FROM goal_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
-        [input.draftId, cx.identityId, authority.connectionId],
-      );
-      if (!row) throw new GoalAgentMutationError('NOT_FOUND');
-      const parsed = GoalAgentCreateSchema.parse(JSON.parse(row.input_json));
-      return this.create(parsed, cx, authority);
+    ) {
+      return create(review, cx, authority);
     },
     createKeyResult(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
       const parsed = GoalAgentKeyResultCreateSchema.parse(input);
@@ -206,10 +215,7 @@ export function createGoalPowerSyncAgentMutations(
       );
     },
     create(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
-      const parsed = GoalAgentCreateSchema.parse(input);
-      return mutate(parsed, 'goal.create.v1', cx, authority, (tx, buffered) =>
-        owner(tx, buffered).create.execute(parsed.goal, cx),
-      );
+      return create(GoalAgentCreateSchema.parse(input), cx, authority);
     },
     update(input: unknown, cx: ExecutionContext, authority: GoalAgentMutationAuthority) {
       const parsed = GoalAgentUpdateSchema.parse(input);

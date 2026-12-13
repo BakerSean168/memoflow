@@ -1,3 +1,4 @@
+import { planSettlementFacts } from './task-goal-settlement';
 import { describe, expect, it } from 'vitest';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
@@ -90,7 +91,10 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
     occurrences.forEach((occurrence) => occurrence.complete());
     const outcome = evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT);
     expect(outcome).toBe(TaskPlanOutcome.Succeeded);
-    plan.applyPlanOutcome(outcome, { triggeringTaskOccurrenceId: occurrences[14].id });
+    plan.applyPlanOutcome(outcome, {
+      triggeringTaskOccurrenceId: occurrences[14].id,
+      settlement: planSettlementFacts(occurrences),
+    });
     expect(plan.status).toBe(TaskPlanStatus.Closed);
     expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
   });
@@ -162,12 +166,14 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
       occurrences[14].markMissed();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Failed);
 
       occurrences[14].complete();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
       expect(plan.status).toBe(TaskPlanStatus.Closed);
@@ -175,6 +181,7 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
       occurrences[14].uncomplete();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Open);
       expect(plan.status).toBe(TaskPlanStatus.Active);

@@ -38,6 +38,8 @@ let clockInterval: number | null = null;
 let resizeTimer: number | null = null;
 let refreshTimer: number | null = null;
 let disposed = false;
+let hoveredCardId: string | null = null;
+let hitTestRevision = 0;
 const bridge = getElectronBridge();
 if (!bridge) throw new Error('Custom notification requires the preload bridge');
 
@@ -167,6 +169,8 @@ function removeNotification(id: string) {
   const notification = notifications.value[index]!;
   if (notification.timeoutId !== undefined) window.clearTimeout(notification.timeoutId);
   if (snoozeOpen.value === id) snoozeOpen.value = null;
+  // Vue may detach a hovered item without dispatching mouseleave.
+  if (hoveredCardId === id) setHoveredCard(null);
   notifications.value.splice(index, 1);
 }
 
@@ -238,6 +242,7 @@ function applyCustomSnooze(notification: CustomNotification) {
 }
 
 async function updateWindowBounds() {
+  ++hitTestRevision;
   await nextTick();
   if (disposed) return;
   if (resizeTimer !== null) window.clearTimeout(resizeTimer);
@@ -246,10 +251,24 @@ async function updateWindowBounds() {
     if (!containerRef.value) return;
     const height = notifications.value.length > 0 ? containerRef.value.scrollHeight : 0;
     const ids = notifications.value.map((notification) => notification.id);
+    const revision = hitTestRevision;
     void bridge
       .invoke(NotificationChannels.CUSTOM_RESIZE, height)
-      .then(async () => {
+      .then(async (response) => {
         if (disposed || height <= 0) return;
+        // The bottom-anchored window moved. Old client coordinates and an
+        // in-flight IPC reply from before a pointer event are both stale.
+        if (revision === hitTestRevision) {
+          const result = response as Result<{ x: number; y: number } | null>;
+          const point = result.ok ? result.data : null;
+          const card = point
+            ? document
+                .elementFromPoint(point.x, point.y)
+                ?.closest<HTMLElement>('[data-notification-id]')
+            : null;
+          const id = card?.dataset.notificationId;
+          setHoveredCard(id && ids.includes(id) ? id : null);
+        }
         for (const id of ids) {
           if (notifications.value.some((notification) => notification.id === id))
             await bridge.invoke(NotificationChannels.CUSTOM_PRESENTED, id);
@@ -268,11 +287,25 @@ watch(
   { immediate: true, flush: 'sync' },
 );
 
-function handleMouseEnter() {
-  void bridge.invoke(NotificationChannels.CUSTOM_MOUSE_ENTER).catch(console.warn);
+function setHoveredCard(id: string | null) {
+  const wasInteractive = hoveredCardId !== null;
+  hoveredCardId = id;
+  if (wasInteractive === (id !== null)) return;
+  const channel =
+    id === null ? NotificationChannels.CUSTOM_MOUSE_LEAVE : NotificationChannels.CUSTOM_MOUSE_ENTER;
+  void bridge.invoke(channel).catch(console.warn);
 }
-function handleMouseLeave() {
-  void bridge.invoke(NotificationChannels.CUSTOM_MOUSE_LEAVE).catch(console.warn);
+
+function handleMouseEnter(id: string) {
+  // A leaving transition can still have DOM nodes after its model is gone.
+  if (!notifications.value.some((notification) => notification.id === id)) return;
+  ++hitTestRevision;
+  setHoveredCard(id);
+}
+function handleMouseLeave(id: string) {
+  if (id !== hoveredCardId) return;
+  ++hitTestRevision;
+  setHoveredCard(null);
 }
 
 onMounted(() => {
@@ -288,6 +321,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true;
+  setHoveredCard(null);
   document.removeEventListener('visibilitychange', synchronizeClock);
   bridge.off(NotificationChannels.CUSTOM_RECEIVE, handleReceiveNotification);
   bridge.off(RendererEventChannels.DB_CHANGED, handleDatabaseChanged);
@@ -311,8 +345,8 @@ onUnmounted(() => {
         :key="notification.id"
         :data-notification-id="notification.id"
         class="notification-card pointer-events-auto"
-        @mouseenter="handleMouseEnter"
-        @mouseleave="handleMouseLeave"
+        @mouseenter="handleMouseEnter(notification.id)"
+        @mouseleave="handleMouseLeave(notification.id)"
       >
         <header class="notification-card__header">
           <WindowActionButton

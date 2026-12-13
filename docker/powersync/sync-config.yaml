@@ -18,6 +18,7 @@ streams:
       - SELECT * FROM goals WHERE identity_id = auth.user_id()
       - SELECT * FROM key_results WHERE identity_id = auth.user_id()
       - SELECT * FROM goal_records WHERE identity_id = auth.user_id()
+      - SELECT * FROM goal_contribution_retractions WHERE identity_id = auth.user_id()
       - SELECT * FROM goal_reviews WHERE identity_id = auth.user_id()
       - SELECT * FROM key_result_weight_snapshots WHERE identity_id = auth.user_id()
       - SELECT * FROM labels WHERE identity_id = auth.user_id()

@@ -7,7 +7,11 @@ export type {
   IWeightSnapshotRepository,
   SnapshotQueryResult,
 } from './i-weight-snapshot-repository';
-export type { IGoalRecordRepository, GoalRecordQueryOptions } from './i-goal-record-repository';
+export type {
+  GoalContributionRetraction,
+  IGoalRecordRepository,
+  GoalRecordQueryOptions,
+} from './i-goal-record-repository';
 export type {
   IWalletRepository,
   WalletAccountDTO,

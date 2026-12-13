@@ -24,10 +24,10 @@ import { column, type ColumnsType, Schema, Table } from '@powersync/common';
 // mutation, not at upload time when the row is already gone.
 function versionedTable<C extends ColumnsType>(
   columns: C,
-  businessKeys: (keyof C & string)[] = [],
+  extraColumns: (keyof C & string)[] = [],
 ) {
   return new Table(columns, {
-    trackPrevious: { columns: ['identity_id', 'version', ...businessKeys] },
+    trackPrevious: { columns: ['identity_id', 'version', ...extraColumns] },
   });
 }
 
@@ -195,12 +195,27 @@ const key_results = new Table({
 const goal_records = new Table({
   authorship: column.text,
   identity_id: column.text,
+  goal_id: column.text,
   key_result_id: column.text,
   value: column.real,
   note: column.text,
   source_type: column.text,
   source_id: column.text,
+  source_version: column.integer,
+  retracted_at: column.text,
   recorded_at: column.text,
+  created_at: column.text,
+  updated_at: column.text,
+});
+
+// Causal retraction marker for a task contribution source (ADR-128).
+// Append-only fact: written even before the contribution record arrives.
+const goal_contribution_retractions = new Table({
+  identity_id: column.text,
+  source_type: column.text,
+  source_id: column.text,
+  source_version: column.integer,
+  retracted_at: column.text,
   created_at: column.text,
   updated_at: column.text,
 });
@@ -278,22 +293,25 @@ const task_plans = versionedTable({
   deleted_at: column.text,
 });
 
-const task_occurrences = versionedTable({
-  plan_id: column.text, // FK to TaskPlan
-  identity_id: column.text,
-  occurrence_key: column.text,
-  schedule_date: column.text, // Ymd
-  schedule_timing: column.text, // JSON: TaskTiming
-  importance_snapshot: column.text,
-  status: column.text,
-  actual_start_at: column.text,
-  result: column.text, // JSON: TaskOccurrenceResult
-  checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
-  version: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-  deleted_at: column.text,
-});
+const task_occurrences = versionedTable(
+  {
+    plan_id: column.text, // FK to TaskPlan
+    identity_id: column.text,
+    occurrence_key: column.text,
+    schedule_date: column.text, // Ymd
+    schedule_timing: column.text, // JSON: TaskTiming
+    importance_snapshot: column.text,
+    status: column.text,
+    actual_start_at: column.text,
+    result: column.text, // JSON: TaskOccurrenceResult
+    checklist_state: column.text, // JSON: TaskOccurrenceChecklistItem[]
+    version: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+    deleted_at: column.text,
+  },
+  ['status'],
+);
 
 const task_plan_history = new Table({
   identity_id: column.text,
@@ -1205,15 +1223,25 @@ const ai_knowledge_index_entries_local = new Table(
   { localOnly: true },
 );
 
-const task_agent_drafts = new Table(
-  { identity_id: column.text, connection_id: column.text, input_json: column.text },
-  { localOnly: true },
-);
+function agentDraftTable() {
+  return new Table(
+    {
+      identity_id: column.text,
+      connection_id: column.text,
+      idempotency_key: column.text,
+      revision: column.integer,
+      status: column.text,
+      input_json: column.text,
+    },
+    {
+      localOnly: true,
+      indexes: { owner_key: ['identity_id', 'connection_id', 'idempotency_key'] },
+    },
+  );
+}
 
-const goal_agent_drafts = new Table(
-  { identity_id: column.text, connection_id: column.text, input_json: column.text },
-  { localOnly: true },
-);
+const task_agent_drafts = agentDraftTable();
+const goal_agent_drafts = agentDraftTable();
 
 const task_agent_mutation_receipts = new Table(
   {
@@ -1378,6 +1406,7 @@ export const PowerSyncAppSchema = new Schema({
   goal_local_reminder_cutovers,
   key_results,
   goal_records,
+  goal_contribution_retractions,
   goal_reviews,
   key_result_weight_snapshots,
   goal_operation_receipts,
@@ -1537,6 +1566,12 @@ export const POWERSYNC_TIME_FIELDS_BY_TABLE = {
   },
   goal_records: {
     recorded_at: 'instant',
+    retracted_at: 'instant',
+    created_at: 'instant',
+    updated_at: 'instant',
+  },
+  goal_contribution_retractions: {
+    retracted_at: 'instant',
     created_at: 'instant',
     updated_at: 'instant',
   },

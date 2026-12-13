@@ -42,11 +42,17 @@ export interface GoalRecordServerDTO {
   id: GoalRecordId;
   keyResultId: KeyResultId;
   identityId: IdentityId;
+  /** Completion-time binding snapshot goal (ADR-128); null for legacy manual rows. */
+  goalId: string | null;
   value: number; // 本次记录的值（独立值）
   note: string | null;
   authorship: GoalRecordAuthorship;
   sourceType: GoalRecordSourceType | null;
   sourceId: string | null;
+  /** Causal version of the settlement source at apply time (ADR-128). */
+  sourceVersion: number | null;
+  /** Causal tombstone: set when the contribution was retracted (ADR-128). */
+  retractedAt: TransferDate | null;
   recordedAt: TransferDate;
   createdAt: TransferDate;
   updatedAt: TransferDate;

@@ -28,6 +28,7 @@ describe('CompleteTaskOccurrenceUseCase', () => {
       save: vi.fn().mockResolvedValue(undefined),
     });
     templateRepo = createMockRepo<ITaskPlanRepository>({
+      saveOutcomeProjection: vi.fn().mockResolvedValue(undefined),
       findByIdForIdentity: vi.fn().mockResolvedValue(null),
     });
     useCase = new CompleteTaskOccurrenceUseCase(
@@ -153,6 +154,16 @@ describe('CompleteTaskOccurrenceUseCase', () => {
 
     await useCase.execute(occurrence.id, occurrence.identityId);
 
+    expect(occurrence.toPersistenceState().result).toMatchObject({
+      goalSnapshot: {
+        taskTitle: 'Ship linked task',
+        goalBinding: {
+          goalId: 'goal-1',
+          keyResultId: 'kr-1',
+          progressRule: { mode: 'Fixed', trigger: 'EachCompletion', value: 2 },
+        },
+      },
+    });
     expect(completeSpy).toHaveBeenCalledWith(undefined, undefined, undefined, {
       taskTitle: 'Ship linked task',
       goalBinding: plan.goalBinding?.toDTO(),
@@ -169,8 +180,12 @@ describe('CompleteTaskOccurrenceUseCase', () => {
     vi.mocked(instanceRepo.findByPlanId).mockResolvedValue([completedSibling, occurrence]);
     vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
 
-    await useCase.execute(occurrence.id, occurrence.identityId);
+    const version = plan.version;
+    const result = await useCase.execute(occurrence.id, occurrence.identityId);
 
+    expect(result).toBeOk();
+    expect(templateRepo.saveOutcomeProjection).toHaveBeenCalledWith(plan);
+    expect(plan.version).toBe(version);
     expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
     expect(plan.domainEvents).toContainEqual(
       expect.objectContaining({
@@ -247,6 +262,9 @@ describe('CompleteTaskOccurrenceUseCase', () => {
       });
       expect(result).toBeOk();
       expect(occurrence.result?.note).toBe('Task note');
+      expect(occurrence.toPersistenceState().result).toMatchObject({
+        goalSnapshot: { goalMeasurement: { value, note: 'Measurement note' } },
+      });
       expect(occurrence.domainEvents).toContainEqual(
         expect.objectContaining({
           eventType: 'task:occurrence-completed',

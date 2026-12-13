@@ -84,3 +84,9 @@ export {
 
 export { createGoalPrismaAgentMutations } from './server/infrastructure/adapters/prisma/goal-agent-mutations';
 export { createGoalPrismaAgentReadPort } from './server/infrastructure/adapters/prisma/goal-agent-mutations';
+
+/** ADR-128 fact-sync projection seams for the PowerSync upload boundary. */
+export { GoalRecord } from './server/domain/aggregates/goal-record';
+export { KeyResultProgress } from './server/domain/value-objects/key-result-progress';
+
+export { taskContributionMetadata } from './server/application/event-handlers/task-goal-progress.handler';

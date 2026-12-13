@@ -59,6 +59,9 @@ export interface ITaskPlanRepository {
    */
   save(plan: TaskPlan): Promise<void>;
 
+  /** Persist the outcome and derived lifecycle only; never advance or replace the definition. */
+  saveOutcomeProjection(plan: TaskPlan): Promise<void>;
+
   /**
    * 发布聚合已累积的领域事件，但不写入计划行。
    *

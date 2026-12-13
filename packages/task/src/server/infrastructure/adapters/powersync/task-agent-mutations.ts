@@ -12,7 +12,11 @@ import {
 } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { encodeIsoInstant, type UserTimeContextPort } from '@memoflow/time';
-import type { IEventBus } from '@memoflow/patterns';
+import {
+  createPowerSyncAgentDraftStore,
+  type AgentDraftReview,
+  type IEventBus,
+} from '@memoflow/patterns';
 import type { TaskGoalMeasurementReadPort } from '../../../application/ports/task-workspace-read.ports';
 import { CreateTaskPlanUseCase } from '../../../application/use-cases/commands/create-task-plan.use-case';
 import { UpdateTaskPlanUseCase } from '../../../application/use-cases/commands/update-task-plan.use-case';
@@ -26,6 +30,7 @@ import {
   committedTaskWriteEventBus,
 } from '../task-write-buffered-event-bus';
 
+type CreateInput = z.infer<typeof TaskAgentCreateSchema>;
 export interface TaskAgentMutationAuthority {
   readonly connectionId: string;
   readonly goalWriteAllowed?: boolean;
@@ -52,26 +57,40 @@ export function createTaskPowerSyncAgentMutations(
   },
   events: IEventBus = committedTaskWriteEventBus,
 ) {
-  async function mutate(
-    input: { idempotencyKey: string },
+  const drafts = createPowerSyncAgentDraftStore<CreateInput>(
+    'task',
+    (input) => TaskAgentCreateSchema.parse(input),
+    TaskAgentMutationError,
+  );
+  async function mutate<T extends { idempotencyKey: string }>(
+    source: T | ((tx: IElectronDatabaseTransaction) => Promise<{ input: T; replayOnly: boolean }>),
     capability: string,
     cx: ExecutionContext,
     authority: TaskAgentMutationAuthority,
     work: (
       services: ReturnType<typeof owner>,
       identityId: IdentityId,
+      input: T,
     ) => Promise<TaskAgentReceipt['result']>,
   ): Promise<TaskAgentReceipt> {
     if (!cx.identityId || !authority.connectionId) throw new TaskAgentMutationError('FORBIDDEN');
     const identityId = brandedId<IdentityId>(ID_PREFIXES.IdentityId).parse(cx.identityId);
-    const receiptId = hash([identityId, authority.connectionId, capability, input.idempotencyKey]);
-    const digest = hash(input);
+
     // Resolve Product Time before the write lock; owner calls use this snapshot.
     const timeContext = await timePort.getUserTimeContext(identityId);
     const fixedTime: UserTimeContextPort = { getUserTimeContext: async () => timeContext };
     const buffered = new BufferedTaskWriteEventBus();
     const receipt = await db.writeTransaction(async (tx) => {
       await authority.authorize(tx);
+      const { input, replayOnly } =
+        typeof source === 'function' ? await source(tx) : { input: source, replayOnly: false };
+      const receiptId = hash([
+        identityId,
+        authority.connectionId,
+        capability,
+        input.idempotencyKey,
+      ]);
+      const digest = hash(input);
       const row = await tx.getOptional<unknown>(
         'SELECT input_digest, result_json FROM task_agent_mutation_receipts WHERE id = ? AND identity_id = ?',
         [receiptId, identityId],
@@ -81,7 +100,8 @@ export function createTaskPowerSyncAgentMutations(
         if (saved.input_digest !== digest) throw new TaskAgentMutationError('CONFLICT');
         return TaskAgentReceiptSchema.parse(JSON.parse(saved.result_json));
       }
-      const result = await work(owner(tx, fixedTime, buffered), identityId);
+      if (replayOnly) throw new TaskAgentMutationError('CONFLICT');
+      const result = await work(owner(tx, fixedTime, buffered), identityId, input);
       const saved = TaskAgentReceiptSchema.parse({ receiptId, result });
       await tx.execute(
         'INSERT INTO task_agent_mutation_receipts (id,identity_id,connection_id,capability,idempotency_key,input_digest,result_json,created_at) VALUES (?,?,?,?,?,?,?,?)',
@@ -132,75 +152,30 @@ export function createTaskPowerSyncAgentMutations(
       ),
     };
   }
-  return {
-    async listDrafts(cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
-      return db.writeTransaction(async (tx) => {
-        await authority.authorize(tx);
-        const rows = await tx.getAll<{ id: string; input_json: string }>(
-          'SELECT id, input_json FROM task_agent_drafts WHERE identity_id = ? AND connection_id = ? ORDER BY id',
-          [cx.identityId, authority.connectionId],
-        );
-        return rows.map((row) => ({
-          draftId: row.id,
-          revision: 1,
-          input: TaskAgentCreateSchema.parse(JSON.parse(row.input_json)),
-        }));
-      });
-    },
-    async discardDraft(
-      input: { draftId: string; expectedRevision: number },
-      cx: ExecutionContext,
-      authority: TaskAgentMutationAuthority,
-    ) {
-      return db.writeTransaction(async (tx) => {
-        await authority.authorize(tx);
-        if (input.expectedRevision !== 1) throw new TaskAgentMutationError('CONFLICT');
-        await tx.execute(
-          'DELETE FROM task_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
-          [input.draftId, cx.identityId, authority.connectionId],
-        );
-      });
-    },
-    async saveDraft(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
-      const parsed = TaskAgentCreateSchema.parse(input);
-      if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
-        throw new TaskAgentMutationError('FORBIDDEN');
-      const id = hash([cx.identityId, authority.connectionId, parsed.idempotencyKey]);
-      await db.writeTransaction(async (tx) => {
-        await authority.authorize(tx);
-        const existing = await tx.getOptional<{ input_json: string }>(
-          'SELECT input_json FROM task_agent_drafts WHERE id = ?',
-          [id],
-        );
-        if (existing && existing.input_json !== JSON.stringify(parsed))
-          throw new TaskAgentMutationError('CONFLICT');
-        if (!existing)
-          await tx.execute(
-            'INSERT INTO task_agent_drafts (id, identity_id, connection_id, input_json) VALUES (?,?,?,?)',
-            [id, cx.identityId, authority.connectionId, JSON.stringify(parsed)],
-          );
-      });
-      return { draftId: id, revision: 1 };
-    },
-    async applyDraft(
-      input: { draftId: string; expectedRevision: number },
-      cx: ExecutionContext,
-      authority: TaskAgentMutationAuthority,
-    ): Promise<TaskAgentReceipt> {
-      if (input.expectedRevision !== 1) throw new TaskAgentMutationError('CONFLICT');
-      const row = await db.getOptional<{ input_json: string }>(
-        'SELECT input_json FROM task_agent_drafts WHERE id = ? AND identity_id = ? AND connection_id = ?',
-        [input.draftId, cx.identityId, authority.connectionId],
-      );
-      if (!row) throw new TaskAgentMutationError('NOT_FOUND');
-      const parsed = TaskAgentCreateSchema.parse(JSON.parse(row.input_json));
-      if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
-        throw new TaskAgentMutationError('FORBIDDEN');
-      return this.create(parsed, cx, authority);
-    },
-    create(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
-      const parsed = TaskAgentCreateSchema.parse(input);
-      return mutate(parsed, 'task.plan.create.v1', cx, authority, async (owner, identityId) => {
+  function assertCreateAllowed(parsed: CreateInput, authority: TaskAgentMutationAuthority) {
+    if (parsed.plan.goalBinding && !authority.goalWriteAllowed)
+      throw new TaskAgentMutationError('FORBIDDEN');
+  }
+
+  function create(
+    source: CreateInput | AgentDraftReview,
+    cx: ExecutionContext,
+    authority: TaskAgentMutationAuthority,
+  ) {
+    const resolve = async (tx: IElectronDatabaseTransaction) => {
+      // The direct create host checks its own payload before dispatch. A
+      // draft's binding is only known after the scoped read under this lock.
+      if (!('draftId' in source)) return { input: source, replayOnly: false };
+      const resolved = await drafts(tx, cx.identityId, authority.connectionId).consume(source);
+      assertCreateAllowed(resolved.input, authority);
+      return resolved;
+    };
+    return mutate<CreateInput>(
+      resolve,
+      'task.plan.create.v1',
+      cx,
+      authority,
+      async (owner, identityId, parsed) => {
         if (
           parsed.plan.goalBinding &&
           (!owner.goals ||
@@ -211,7 +186,44 @@ export function createTaskPowerSyncAgentMutations(
           kind: 'plan',
           ...value(await owner.create.execute({ ...parsed.plan, identityId })),
         };
+      },
+    );
+  }
+
+  return {
+    async listDrafts(cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        return drafts(tx, cx.identityId, authority.connectionId).list();
       });
+    },
+    async discardDraft(
+      input: AgentDraftReview,
+      cx: ExecutionContext,
+      authority: TaskAgentMutationAuthority,
+    ) {
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        return drafts(tx, cx.identityId, authority.connectionId).discard(input);
+      });
+    },
+    async saveDraft(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
+      const parsed = TaskAgentCreateSchema.parse(input);
+      return db.writeTransaction(async (tx) => {
+        await authority.authorize(tx);
+        assertCreateAllowed(parsed, authority);
+        return drafts(tx, cx.identityId, authority.connectionId).save(parsed);
+      });
+    },
+    applyDraft(
+      review: AgentDraftReview,
+      cx: ExecutionContext,
+      authority: TaskAgentMutationAuthority,
+    ) {
+      return create(review, cx, authority);
+    },
+    create(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
+      return create(TaskAgentCreateSchema.parse(input), cx, authority);
     },
     update(input: unknown, cx: ExecutionContext, authority: TaskAgentMutationAuthority) {
       const parsed = TaskAgentUpdateSchema.parse(input);

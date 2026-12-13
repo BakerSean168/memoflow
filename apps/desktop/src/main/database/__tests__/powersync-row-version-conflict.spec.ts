@@ -173,6 +173,18 @@ describe('stale row version resolution with the real Node SDK queue', () => {
     expect(payload.ops[0]!.data).toMatchObject({ name: 'Local edit', version: 2 });
   });
 
+  it('keeps the original slot state and revision when SQLite prunes a pending occurrence', async () => {
+    await seedTaskPlan();
+    await db.execute("DELETE FROM task_occurrences WHERE id = 'occurrence-1'");
+    expect(await headOps()).toMatchObject([
+      {
+        op: 'DELETE',
+        type: 'task_occurrences',
+        old: { identity_id: 'owner', version: 1, status: 'Pending' },
+      },
+    ]);
+  });
+
   it('tracks the deleted schedule revision and journals only its rejected transaction', async () => {
     await db.execute(
       `INSERT INTO schedules(id, identity_id, title, version) VALUES ('calendar', 'owner', 'Base', 1)`,

@@ -84,7 +84,11 @@ import type {
   UpdateAccountReq,
   UploadAccountAvatarReq,
 } from '@memoflow/account-contracts';
-import { CloseAccountSchema, UploadAccountAvatarRequestSchema } from '@memoflow/account-contracts';
+import {
+  CloudAvatarScopeSchema,
+  CloseAccountSchema,
+  UploadAccountAvatarRequestSchema,
+} from '@memoflow/account-contracts';
 import { fail } from '@memoflow/transport-contracts/result';
 import { formatZodErrors } from '@memoflow/utils/result';
 import { createLogger } from '@memoflow/utils/logger';
@@ -154,6 +158,7 @@ export interface AccountElectronModuleDef {
  * 执行云端账号关闭 saga。两者都缺省时，模块退化为纯 controller 路径。
  */
 export interface AccountCloudAvatarPort {
+  getProfileId(): string | null;
   /** Cloud identity bound to the active Profile, or null for a local Profile. */
   getCloudAccountId(): string | null;
   getCloudAccessToken(): Promise<string | null>;
@@ -214,15 +219,24 @@ export function createAccountElectronModule(
 
       const withCloudAvatarToken = (
         requestContext: { identityId: string },
+        payload: unknown,
         run: (token: string) => Promise<unknown>,
       ) => {
-        if (!cloudAvatar || cloudAvatar.getCloudAccountId() !== requestContext.identityId) {
+        const scope = CloudAvatarScopeSchema.safeParse(payload);
+        const matches = () =>
+          scope.success &&
+          scope.data.profileId !== null &&
+          scope.data.profileId === cloudAvatar?.getProfileId() &&
+          scope.data.accountKey === requestContext.identityId &&
+          scope.data.accountKey === cloudAvatar?.getCloudAccountId();
+        if (!cloudAvatar || !matches()) {
           return Promise.resolve(
             fail({ code: 'SERVICE_UNAVAILABLE', message: '仅云账户支持云端头像' }),
           );
         }
         return (async () => {
           const token = await cloudAvatar.getCloudAccessToken();
+          if (!matches()) return fail({ code: 'CONFLICT', message: '连接已切换' });
           if (!token) {
             return fail({ code: 'REAUTH_REQUIRED', message: '云端头像同步需要重新认证' });
           }
@@ -342,16 +356,16 @@ export function createAccountElectronModule(
         });
         installed.push(AccountChannels.CLOSE);
 
-        ipcMain.handle(AccountChannels.AVATAR_META, async () => {
+        ipcMain.handle(AccountChannels.AVATAR_META, async (_event, payload: unknown) => {
           return withAuthenticatedValue(ctx, (requestContext) =>
-            withCloudAvatarToken(requestContext, (token) => cloudAvatar!.readMeta(token)),
+            withCloudAvatarToken(requestContext, payload, (token) => cloudAvatar!.readMeta(token)),
           );
         });
         installed.push(AccountChannels.AVATAR_META);
 
-        ipcMain.handle(AccountChannels.AVATAR_DOWNLOAD, async () => {
+        ipcMain.handle(AccountChannels.AVATAR_DOWNLOAD, async (_event, payload: unknown) => {
           return withAuthenticatedValue(ctx, (requestContext) =>
-            withCloudAvatarToken(requestContext, (token) => cloudAvatar!.download(token)),
+            withCloudAvatarToken(requestContext, payload, (token) => cloudAvatar!.download(token)),
           );
         });
         installed.push(AccountChannels.AVATAR_DOWNLOAD);
@@ -366,7 +380,7 @@ export function createAccountElectronModule(
                 details: formatZodErrors(parsed.error.issues),
               });
             }
-            return withCloudAvatarToken(requestContext, (token) =>
+            return withCloudAvatarToken(requestContext, payload, (token) =>
               cloudAvatar!.upload(token, parsed.data),
             );
           });
