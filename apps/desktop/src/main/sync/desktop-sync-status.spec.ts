@@ -38,6 +38,7 @@ function createHarness(health: SafeSyncHealth = { phase: 'synced', hasSynced: tr
   };
   const business: DesktopSyncStatusBusinessPort = {
     getHealth: vi.fn(() => currentHealth),
+    reconnect: vi.fn(async () => {}),
     refresh: vi.fn(() => {
       for (const listener of healthListeners) listener(currentHealth);
     }),
@@ -158,15 +159,19 @@ describe('DesktopSyncStatusService', () => {
     });
   });
 
-  it('flushes the profile intent, refreshes business status and publishes the result', async () => {
+  it('reconnects the cloud session before flushing, so sync now works after an offline cold start', async () => {
     const harness = createHarness({ phase: 'connecting', hasSynced: false });
     const listener = vi.fn();
     harness.service.subscribe(listener);
 
     await harness.service.syncNow();
 
+    expect(harness.business.reconnect).toHaveBeenCalledOnce();
     expect(harness.profile.flush).toHaveBeenCalledOnce();
     expect(harness.business.refresh).toHaveBeenCalledOnce();
+    const reconnectOrder = vi.mocked(harness.business.reconnect).mock.invocationCallOrder[0]!;
+    const flushOrder = vi.mocked(harness.profile.flush).mock.invocationCallOrder[0]!;
+    expect(reconnectOrder).toBeLessThan(flushOrder);
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({
         business: expect.objectContaining({ phase: 'connecting' }),
