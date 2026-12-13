@@ -760,6 +760,360 @@ describe('KnowledgeRepositoryProjectionService', () => {
     expect(publishMutation.mock.calls.some(([event]) => event.mutation === 'deleted')).toBe(false);
   });
 
+  it('projects an emptied Markdown body instead of keeping the stale content', async () => {
+    const projectionRepository = new MemoryProjectionRepository();
+    const deliveryRepository = new MemoryDeliveryRepository();
+    const getMarkdownChanges = vi
+      .fn()
+      .mockResolvedValueOnce({
+        commitSha: 'after-sha',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/note.md',
+            blobSha: 'blob-old',
+            markdownContent: '# Stale',
+            status: 'added' as const,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        commitSha: 'after-sha-2',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/note.md',
+            blobSha: 'blob-empty',
+            markdownContent: '',
+            status: 'modified' as const,
+          },
+        ],
+      });
+    const service = new KnowledgeRepositoryProjectionService({
+      ...createFourAxisRepositories(),
+      webhookSecret,
+      connectionRepository: new MemoryConnectionRepository(),
+      deliveryRepository,
+      projectionRepository,
+      githubAppClient: githubClient({
+        getMarkdownChanges,
+        getRepositorySnapshot: vi
+          .fn()
+          .mockResolvedValueOnce({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha',
+          })
+          .mockResolvedValueOnce({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha-2',
+          }),
+      }),
+    });
+
+    await service.ingest({
+      deliveryId: 'delivery-emptied-create',
+      eventName: 'push',
+      ...signedPushPayload(),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-emptied-create',
+        )?.status,
+      ).toBe('Processed'),
+    );
+    projectionRepository.applyChanges.mockClear();
+
+    await service.ingest({
+      deliveryId: 'delivery-emptied-clear',
+      eventName: 'push',
+      ...signedPushPayload({ before: 'after-sha', after: 'after-sha-2' }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-emptied-clear',
+        )?.status,
+      ).toBe('Processed'),
+    );
+
+    expect(projectionRepository.applyChanges).toHaveBeenCalledWith(
+      connection().id,
+      'after-sha-2',
+      [expect.objectContaining({ relativePath: 'notes/note.md', markdownContent: '' })],
+      [],
+    );
+    const projected = [...projectionRepository.rows.values()].find(
+      (row) => row.relativePath === 'notes/note.md',
+    );
+    expect(projected?.markdownContent).toBe('');
+    expect(projected?.blobSha).toBe('blob-empty');
+    expect(latestCheckpointRepository().rows.get(connection().id)).toMatchObject({
+      projectedCommitSha: 'after-sha-2',
+      state: 'Ready',
+    });
+  });
+
+  it('creates a projection for a newly added empty Markdown file', async () => {
+    const projectionRepository = new MemoryProjectionRepository();
+    const deliveryRepository = new MemoryDeliveryRepository();
+    const service = new KnowledgeRepositoryProjectionService({
+      ...createFourAxisRepositories(),
+      webhookSecret,
+      connectionRepository: new MemoryConnectionRepository(),
+      deliveryRepository,
+      projectionRepository,
+      githubAppClient: githubClient({
+        getMarkdownChanges: vi.fn(async () => ({
+          commitSha: 'after-sha',
+          requiresFullSnapshot: false,
+          changes: [
+            {
+              relativePath: 'notes/empty.md',
+              blobSha: 'blob-empty',
+              markdownContent: '',
+              status: 'added' as const,
+            },
+          ],
+        })),
+      }),
+    });
+
+    await service.ingest({
+      deliveryId: 'delivery-empty-added',
+      eventName: 'push',
+      ...signedPushPayload(),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-empty-added',
+        )?.status,
+      ).toBe('Processed'),
+    );
+
+    expect(projectionRepository.applyChanges).toHaveBeenCalledWith(
+      connection().id,
+      'after-sha',
+      [expect.objectContaining({ relativePath: 'notes/empty.md', markdownContent: '' })],
+      [],
+    );
+    const projected = [...projectionRepository.rows.values()].find(
+      (row) => row.relativePath === 'notes/empty.md',
+    );
+    expect(projected?.markdownContent).toBe('');
+    expect(latestCheckpointRepository().rows.get(connection().id)).toMatchObject({
+      projectedCommitSha: 'after-sha',
+      state: 'Ready',
+    });
+  });
+
+  it('moves an empty Markdown file and retires the previous path', async () => {
+    const projectionRepository = new MemoryProjectionRepository();
+    const deliveryRepository = new MemoryDeliveryRepository();
+    const getMarkdownChanges = vi
+      .fn()
+      .mockResolvedValueOnce({
+        commitSha: 'after-sha',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/old-empty.md',
+            blobSha: 'blob-empty',
+            markdownContent: '',
+            status: 'added' as const,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        commitSha: 'after-sha-2',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/new-empty.md',
+            previousPath: 'notes/old-empty.md',
+            blobSha: 'blob-empty',
+            markdownContent: '',
+            status: 'renamed' as const,
+          },
+        ],
+      });
+    const service = new KnowledgeRepositoryProjectionService({
+      ...createFourAxisRepositories(),
+      webhookSecret,
+      connectionRepository: new MemoryConnectionRepository(),
+      deliveryRepository,
+      projectionRepository,
+      githubAppClient: githubClient({
+        getMarkdownChanges,
+        getRepositorySnapshot: vi
+          .fn()
+          .mockResolvedValueOnce({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha',
+          })
+          .mockResolvedValueOnce({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha-2',
+          }),
+      }),
+    });
+
+    await service.ingest({
+      deliveryId: 'delivery-empty-created',
+      eventName: 'push',
+      ...signedPushPayload(),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-empty-created',
+        )?.status,
+      ).toBe('Processed'),
+    );
+    expect([...projectionRepository.rows.values()].map((row) => row.relativePath)).toEqual([
+      'notes/old-empty.md',
+    ]);
+    projectionRepository.applyChanges.mockClear();
+
+    await service.ingest({
+      deliveryId: 'delivery-empty-moved',
+      eventName: 'push',
+      ...signedPushPayload({ before: 'after-sha', after: 'after-sha-2' }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-empty-moved',
+        )?.status,
+      ).toBe('Processed'),
+    );
+
+    expect(projectionRepository.applyChanges).toHaveBeenCalledWith(
+      connection().id,
+      'after-sha-2',
+      [expect.objectContaining({ relativePath: 'notes/new-empty.md', markdownContent: '' })],
+      ['notes/old-empty.md'],
+    );
+    expect([...projectionRepository.rows.values()].map((row) => row.relativePath)).toEqual([
+      'notes/new-empty.md',
+    ]);
+  });
+
+  it('replays a duplicate webhook for the same HEAD without losing the emptied body', async () => {
+    const projectionRepository = new MemoryProjectionRepository();
+    const deliveryRepository = new MemoryDeliveryRepository();
+    const getMarkdownChanges = vi
+      .fn()
+      .mockResolvedValueOnce({
+        commitSha: 'after-sha',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/replayed.md',
+            blobSha: 'blob-old',
+            markdownContent: '# Stale',
+            status: 'added' as const,
+          },
+        ],
+      })
+      .mockResolvedValue({
+        commitSha: 'after-sha-2',
+        requiresFullSnapshot: false,
+        changes: [
+          {
+            relativePath: 'notes/replayed.md',
+            blobSha: 'blob-empty',
+            markdownContent: '',
+            status: 'modified' as const,
+          },
+        ],
+      });
+    const service = new KnowledgeRepositoryProjectionService({
+      ...createFourAxisRepositories(),
+      webhookSecret,
+      connectionRepository: new MemoryConnectionRepository(),
+      deliveryRepository,
+      projectionRepository,
+      githubAppClient: githubClient({
+        getMarkdownChanges,
+        getRepositorySnapshot: vi
+          .fn()
+          .mockResolvedValueOnce({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha',
+          })
+          .mockResolvedValue({
+            repositoryId: 'repository-1',
+            defaultBranch: 'main',
+            empty: false,
+            headSha: 'after-sha-2',
+          }),
+      }),
+    });
+
+    await service.ingest({
+      deliveryId: 'delivery-replayed-create',
+      eventName: 'push',
+      ...signedPushPayload(),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-replayed-create',
+        )?.status,
+      ).toBe('Processed'),
+    );
+
+    await service.ingest({
+      deliveryId: 'delivery-replayed-clear',
+      eventName: 'push',
+      ...signedPushPayload({ before: 'after-sha', after: 'after-sha-2' }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-replayed-clear',
+        )?.status,
+      ).toBe('Processed'),
+    );
+    projectionRepository.applyChanges.mockClear();
+
+    await service.ingest({
+      deliveryId: 'delivery-replayed-duplicate',
+      eventName: 'push',
+      ...signedPushPayload({ before: 'after-sha', after: 'after-sha-2' }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        [...deliveryRepository.rows.values()].find(
+          (row) => row.deliveryId === 'delivery-replayed-duplicate',
+        )?.status,
+      ).toBe('Processed'),
+    );
+
+    const projected = [...projectionRepository.rows.values()].find(
+      (row) => row.relativePath === 'notes/replayed.md',
+    );
+    expect(projected?.markdownContent).toBe('');
+    expect(projected?.blobSha).toBe('blob-empty');
+    expect(projectionRepository.applyChanges).not.toHaveBeenCalled();
+    expect(latestCheckpointRepository().rows.get(connection().id)).toMatchObject({
+      projectedCommitSha: 'after-sha-2',
+      state: 'Ready',
+    });
+  });
+
   it('fails closed when the same memoflow_id appears at multiple live paths', async () => {
     const documentId = 'kdoc_550e8400-e29b-41d4-a716-446655440291';
     const deliveryRepository = new MemoryDeliveryRepository();

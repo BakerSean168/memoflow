@@ -336,7 +336,16 @@ export class GitHubAppClient implements IGitHubAppClient {
     const changes: GitHubMarkdownChanges['changes'] = [];
     const attachmentChanges: GitHubMarkdownChanges['attachmentChanges'] = [];
     for (const file of files) {
-      if (!file.filename) continue;
+      if (!file.filename) {
+        // A change without a path cannot be classified, so it cannot be ruled
+        // out as a Markdown change. Rebuilding is the only safe answer.
+        return {
+          commitSha: afterSha,
+          changes: [],
+          attachmentChanges: [],
+          requiresFullSnapshot: true,
+        };
+      }
       const currentIsMarkdown = this.isMarkdownPath(file.filename);
       const previousIsMarkdown = Boolean(
         file.previous_filename && this.isMarkdownPath(file.previous_filename),
@@ -355,12 +364,13 @@ export class GitHubAppClient implements IGitHubAppClient {
             status: 'removed',
           });
         }
-        if (currentMediaType || previousMediaType) {
+        const removedMediaType = previousMediaType ?? currentMediaType;
+        if (removedMediaType) {
           attachmentChanges.push({
             relativePath: file.previous_filename ?? file.filename,
             blobSha: null,
             byteSize: null,
-            mediaType: previousMediaType ?? currentMediaType,
+            mediaType: removedMediaType,
             status: 'removed',
           });
         }
@@ -385,11 +395,24 @@ export class GitHubAppClient implements IGitHubAppClient {
       }
       const normalizedStatus =
         status === 'renamed' ? 'renamed' : status === 'added' ? 'added' : 'modified';
-      if (currentIsMarkdown && file.sha) {
+      if (currentIsMarkdown) {
+        if (!file.sha) {
+          // The provider reported a Markdown change without a blob reference:
+          // the body is unavailable, which is not the same thing as an empty
+          // body. A partial change set must never be reported as complete, so
+          // the caller rebuilds from the full tree instead.
+          return {
+            commitSha: afterSha,
+            changes: [],
+            attachmentChanges: [],
+            requiresFullSnapshot: true,
+          };
+        }
         changes.push({
           relativePath: file.filename,
           previousPath: previousIsMarkdown ? file.previous_filename : undefined,
           blobSha: file.sha,
+          // An empty blob decodes to an empty body, which is a valid document.
           markdownContent: await this.getBlobContent(accessToken.token, repository, file.sha),
           status: normalizedStatus,
         });
