@@ -227,16 +227,24 @@ export interface CreateRoutineCoachCommandServiceOptions {
    * generation so the occurrence re-presents at override expiry; `complete` and
    * `skip` advance to the next generation and restart timing. Duplicate terminal
    * responses are replays and never re-fire this seam.
+   *
+   * A snooze response always carries the duration it committed, and a terminal
+   * response carries no snooze field at all: a host must never have to guess
+   * whether an absent duration means "not a snooze" or "snooze of unknown
+   * length".
    */
-  readonly onOccurrenceResponded?: (input: {
-    readonly identityId: string;
-    readonly routineId: string;
-    readonly occurrenceKey: string;
-    readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
-    readonly action: 'snooze' | 'complete' | 'skip';
-    readonly at: number;
-    readonly snoozeDurationMs?: number;
-  }) => void | Promise<void>;
+  readonly onOccurrenceResponded?: (
+    input: {
+      readonly identityId: string;
+      readonly routineId: string;
+      readonly occurrenceKey: string;
+      readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
+      readonly at: number;
+    } & (
+      | { readonly action: 'snooze'; readonly snoozeDurationMs: number }
+      | { readonly action: 'complete' | 'skip' }
+    ),
+  ) => void | Promise<void>;
   readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly onOverrideChanged?: (input: {
     readonly identityId: string;

@@ -351,28 +351,21 @@ export function composeRoutine(
       scheduleChangedNotifier(input);
       await refreshLocalRoutineRegistrations();
     },
-    onOccurrenceResponded: async ({
-      identityId,
-      routineId,
-      occurrenceKey,
-      triggerKind,
-      action,
-      at,
-      snoozeDurationMs,
-    }) => {
+    onOccurrenceResponded: async (event) => {
+      const { identityId, routineId, occurrenceKey, triggerKind, at } = event;
       // One unified path for every response surface. Snooze re-arms the same
       // generation so the local runtime re-presents the occurrence once its
       // override expires; complete/skip advance the next generation and restart
       // timing. The occurrenceKey guard makes a stale/duplicate response a no-op
       // instead of advancing an already-advanced generation.
       if (triggerKind === 'ActiveUsage') {
-        if (action === 'snooze') {
+        if (event.action === 'snooze') {
           activeUsageRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
         } else {
           activeUsageRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
         }
       } else if (triggerKind === 'Elapsed') {
-        if (action === 'snooze') {
+        if (event.action === 'snooze') {
           elapsedRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
         } else {
           elapsedRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
@@ -382,14 +375,14 @@ export function composeRoutine(
       // response: completing/skipping/snoozing from the notification card or
       // in-app notification must withdraw it instead of letting it escalate.
       if (interventionRuntime.getSnapshot(occurrenceKey)) {
-        if (action === 'complete') {
+        if (event.action === 'complete') {
           interventionRuntime.execute(occurrenceKey, { action: 'complete', at });
-        } else if (action === 'skip') {
+        } else if (event.action === 'skip') {
           interventionRuntime.execute(occurrenceKey, { action: 'dismiss', at });
-        } else if (snoozeDurationMs != null) {
+        } else if (event.action === 'snooze') {
           interventionRuntime.execute(occurrenceKey, {
             action: 'snooze',
-            durationMs: snoozeDurationMs,
+            durationMs: event.snoozeDurationMs,
             at,
           });
         }
