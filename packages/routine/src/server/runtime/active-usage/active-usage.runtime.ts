@@ -70,10 +70,16 @@ export interface ActiveUsageRuntime {
   markSatisfied(input: {
     readonly identityId: string;
     readonly routineId: string;
+    /**
+     * When provided, only the lane currently at this exact occurrence advances.
+     * A stale/duplicate completion for a generation the lane already left is a
+     * no-op instead of resetting the advanced generation again.
+     */
+    readonly occurrenceKey?: string;
     readonly at?: Instant | number;
   }): ActiveUsageSatisfactionReceipt | null;
-  /** Re-arm the same generation when durable occurrence creation failed. */
-  rearmOccurrence(identityId: string, routineId: string): void;
+  /** Re-arm the same generation when durable occurrence creation failed or a snooze re-presented it. */
+  rearmOccurrence(identityId: string, routineId: string, occurrenceKey?: string): void;
   getSnapshot(identityId: string, routineId: string): ActiveUsageAccumulatorSnapshot | null;
   listSnapshots(): ActiveUsageAccumulatorSnapshot[];
   start(): void;
@@ -327,6 +333,7 @@ export function createActiveUsageRuntime(
     markSatisfied(input) {
       const lane = lanes.get(laneKey(input.identityId, input.routineId));
       if (!lane) return null;
+      if (input.occurrenceKey != null && input.occurrenceKey !== occurrenceKey(lane)) return null;
       const satisfiedAt = resolveAt(input.at);
       // Satisfaction is an authoritative reset boundary (natural/protocol break,
       // explicit completion). Do not infer the interval since the last sensor
@@ -349,9 +356,11 @@ export function createActiveUsageRuntime(
         satisfiedAt,
       };
     },
-    rearmOccurrence(identityId, routineId) {
+    rearmOccurrence(identityId, routineId, expectedOccurrenceKey) {
       const lane = lanes.get(laneKey(identityId, routineId));
-      if (lane) lane.thresholdSignaled = false;
+      if (!lane) return;
+      if (expectedOccurrenceKey != null && expectedOccurrenceKey !== occurrenceKey(lane)) return;
+      lane.thresholdSignaled = false;
     },
     getSnapshot(identityId, routineId) {
       const lane = lanes.get(laneKey(identityId, routineId));

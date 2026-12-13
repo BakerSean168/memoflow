@@ -1286,6 +1286,260 @@ describe('composeRoutine local Routine vertical slice', () => {
     }
   });
 
+  it('re-presents the same ActiveUsage occurrence at snooze expiry instead of going silent', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.parse('2026-09-17T03:00:00.000Z');
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    const occurrenceKey = 'routine:routine-opaque:active-usage:1';
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    expect(writerFn).toHaveBeenCalledTimes(1);
+    expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+      generation: 1,
+      thresholdSignaled: true,
+    });
+
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'snooze-active-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey,
+      action: 'snooze',
+      snoozeDurationMs: 60_000,
+      at: t0 + 1_100,
+    });
+
+    // Still snoozed: the override blocks accumulation and re-presentation.
+    composed.activeUsageRuntime.advance(asInstant(t0 + 30_000));
+    await composed.flushRoutineOccurrencePersistence();
+    expect(writerFn).toHaveBeenCalledTimes(1);
+
+    // After the override expires the SAME generation re-fires; no new item.
+    composed.activeUsageRuntime.advance(asInstant(t0 + 62_000));
+    await composed.flushRoutineOccurrencePersistence();
+    expect(writerFn).toHaveBeenCalledTimes(2);
+    expect(db.occurrenceCount()).toBe(1);
+    expect(db.occurrence(occurrenceKey)).toMatchObject({ resolution_state: 'Open' });
+    const presented = writerFn.mock.calls[1][0] as {
+      envelope: { occurrenceKey: string };
+    };
+    expect(presented.envelope.occurrenceKey).toBe(occurrenceKey);
+  });
+
+  it('advances the ActiveUsage generation after skip so the next round still fires', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.parse('2026-09-17T03:00:00.000Z');
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    expect(writerFn).toHaveBeenCalledTimes(1);
+    const firstKey = 'routine:routine-opaque:active-usage:1';
+
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'skip-active-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: firstKey,
+      action: 'skip',
+      at: t0 + 1_100,
+    });
+    await composed.flushRoutineOccurrencePersistence();
+
+    expect(db.occurrence(firstKey)).toMatchObject({ resolution_state: 'Skipped' });
+    expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+      accumulatedActiveMs: 0,
+      generation: 2,
+      thresholdSignaled: false,
+    });
+
+    // The next generation restarts timing and can fire again.
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_100));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 2_100));
+    await composed.flushRoutineOccurrencePersistence();
+    expect(writerFn).toHaveBeenCalledTimes(2);
+    const secondKey = 'routine:routine-opaque:active-usage:2';
+    expect(db.occurrence(secondKey)).toMatchObject({ resolution_state: 'Open' });
+  });
+
+  it('does not double-reset nor skip the next ActiveUsage round on a cross-surface duplicate completion', async () => {
+    const { composed, db } = createComposition();
+    await composed.routineCommandPort.setProfileActive({
+      identityId: 'identity-1',
+      profileId: 'profile-1',
+      active: true,
+    });
+    const t0 = Date.parse('2026-09-17T03:00:00.000Z');
+    composed.activeUsageRuntime.advance(asInstant(t0));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_000));
+    await composed.flushRoutineOccurrencePersistence();
+
+    const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+      typeof vi.fn
+    >;
+    const firstKey = 'routine:routine-opaque:active-usage:1';
+
+    // First completion from the desktop notification path.
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'complete-notification-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: firstKey,
+      action: 'complete',
+      at: t0 + 1_100,
+    });
+    // Same occurrence completed again from the still-open InterventionWindow
+    // with a different commandId. This is a replay, not a second transition.
+    await composed.routineCommandPort.respondToOccurrence({
+      commandId: 'complete-intervention-1',
+      identityId: 'identity-1',
+      routineId: 'routine-opaque',
+      occurrenceKey: firstKey,
+      action: 'complete',
+      at: t0 + 1_200,
+    });
+    await composed.flushRoutineOccurrencePersistence();
+
+    // Exactly one generation advance, no double reset.
+    expect(composed.activeUsageRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+      accumulatedActiveMs: 0,
+      generation: 2,
+      thresholdSignaled: false,
+    });
+
+    // The next round must be generation 2, not a skipped generation 3.
+    composed.activeUsageRuntime.advance(asInstant(t0 + 1_200));
+    composed.activeUsageRuntime.advance(asInstant(t0 + 2_200));
+    await composed.flushRoutineOccurrencePersistence();
+    expect(writerFn).toHaveBeenCalledTimes(2);
+    const secondKey = 'routine:routine-opaque:active-usage:2';
+    expect(db.occurrence(secondKey)).toMatchObject({ resolution_state: 'Open' });
+  });
+
+  it('re-presents the same profile-activation Elapsed at snooze expiry', async () => {
+    const t0 = Date.parse('2026-09-17T06:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+    try {
+      const elapsedTrigger = createElapsedTrigger({
+        durationMs: 1_000,
+        anchor: 'profile-activation',
+      });
+      const { composed, db } = createComposition(
+        new ControlledIdleSensor(),
+        elapsedTrigger,
+        new Date(t0).toISOString(),
+      );
+      await composed.routineCommandPort.setProfileActive({
+        identityId: 'identity-1',
+        profileId: 'profile-1',
+        active: true,
+        at: t0,
+      });
+      composed.elapsedRuntime.advance(asInstant(t0 + 1_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+        typeof vi.fn
+      >;
+      expect(writerFn).toHaveBeenCalledTimes(1);
+      const occurrenceKey = `routine:routine-opaque:elapsed:profile-${t0}:1`;
+
+      await composed.routineCommandPort.respondToOccurrence({
+        commandId: 'snooze-elapsed-1',
+        identityId: 'identity-1',
+        routineId: 'routine-opaque',
+        occurrenceKey,
+        action: 'snooze',
+        snoozeDurationMs: 60_000,
+        at: t0 + 1_100,
+      });
+
+      composed.elapsedRuntime.advance(asInstant(t0 + 30_000));
+      await composed.flushRoutineOccurrencePersistence();
+      expect(writerFn).toHaveBeenCalledTimes(1);
+
+      composed.elapsedRuntime.advance(asInstant(t0 + 62_000));
+      await composed.flushRoutineOccurrencePersistence();
+      expect(writerFn).toHaveBeenCalledTimes(2);
+      expect(db.occurrenceCount()).toBe(1);
+      expect(db.occurrence(occurrenceKey)).toMatchObject({ resolution_state: 'Open' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('advances profile-activation Elapsed after skip so the next reminder still fires', async () => {
+    const t0 = Date.parse('2026-09-17T06:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+    try {
+      const elapsedTrigger = createElapsedTrigger({
+        durationMs: 1_000,
+        anchor: 'profile-activation',
+      });
+      const { composed, db } = createComposition(
+        new ControlledIdleSensor(),
+        elapsedTrigger,
+        new Date(t0).toISOString(),
+      );
+      await composed.routineCommandPort.setProfileActive({
+        identityId: 'identity-1',
+        profileId: 'profile-1',
+        active: true,
+        at: t0,
+      });
+      composed.elapsedRuntime.advance(asInstant(t0 + 1_000));
+      await composed.flushRoutineOccurrencePersistence();
+
+      const writerFn = notificationWriter.enqueueNotificationRequested as unknown as ReturnType<
+        typeof vi.fn
+      >;
+      const firstKey = `routine:routine-opaque:elapsed:profile-${t0}:1`;
+
+      await composed.routineCommandPort.respondToOccurrence({
+        commandId: 'skip-elapsed-1',
+        identityId: 'identity-1',
+        routineId: 'routine-opaque',
+        occurrenceKey: firstKey,
+        action: 'skip',
+        at: t0 + 1_100,
+      });
+      await composed.flushRoutineOccurrencePersistence();
+
+      expect(db.occurrence(firstKey)).toMatchObject({ resolution_state: 'Skipped' });
+      expect(composed.elapsedRuntime.getSnapshot('identity-1', 'routine-opaque')).toMatchObject({
+        generation: 2,
+        thresholdSignaled: false,
+      });
+
+      composed.elapsedRuntime.advance(asInstant(t0 + 2_000));
+      await composed.flushRoutineOccurrencePersistence();
+      expect(writerFn).toHaveBeenCalledTimes(2);
+      const secondKey = `routine:routine-opaque:elapsed:profile-${t0}:2`;
+      expect(db.occurrence(secondKey)).toMatchObject({ resolution_state: 'Open' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['routine-activation', 'last-satisfied'] as const)(
     'generates Elapsed(%s) on Desktop without execution configuration',
     async (anchor) => {

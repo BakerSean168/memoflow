@@ -83,6 +83,13 @@ export interface RoutineInteractionApplyReceipt {
   readonly interaction: RoutineInteractionFact;
   readonly occurrence: RoutineOccurrenceFact;
   readonly replayed: boolean;
+  /**
+   * True only when this command performed the occurrence's first Open -> terminal
+   * transition. A different commandId that re-completes an already terminal
+   * occurrence persists its interaction but reports `false`, so owner runtimes
+   * re-arm exactly once and never advance the current generation twice.
+   */
+  readonly occurrenceTransitioned: boolean;
 }
 
 /**

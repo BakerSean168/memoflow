@@ -345,11 +345,31 @@ export function composeRoutine(
       scheduleChangedNotifier(input);
       await refreshLocalRoutineRegistrations();
     },
-    onOccurrenceCompleted: async ({ identityId, routineId, triggerKind, at }) => {
+    onOccurrenceResponded: async ({
+      identityId,
+      routineId,
+      occurrenceKey,
+      triggerKind,
+      action,
+      at,
+    }) => {
+      // One unified path for every response surface. Snooze re-arms the same
+      // generation so the local runtime re-presents the occurrence once its
+      // override expires; complete/skip advance the next generation and restart
+      // timing. The occurrenceKey guard makes a stale/duplicate response a no-op
+      // instead of advancing an already-advanced generation.
       if (triggerKind === 'ActiveUsage') {
-        activeUsageRuntime.markSatisfied({ identityId, routineId, at });
+        if (action === 'snooze') {
+          activeUsageRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
+        } else {
+          activeUsageRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
+        }
       } else if (triggerKind === 'Elapsed') {
-        elapsedRuntime.markSatisfied({ identityId, routineId, at });
+        if (action === 'snooze') {
+          elapsedRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
+        } else {
+          elapsedRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
+        }
       }
       await refreshLocalRoutineRegistrations();
     },

@@ -241,4 +241,55 @@ describe('ElapsedRuntime', () => {
       thresholdSignaled: false,
     });
   });
+
+  it('only satisfies and re-arms the occurrence the lane is currently on', () => {
+    const due = vi.fn();
+    const runtime = createElapsedRuntime({ onOccurrenceDue: due, now: () => t0, ...noTimer() });
+    runtime.registerRoutine({
+      identityId: 'i-1',
+      routineId: 'r-1',
+      trigger: createElapsedTrigger({ durationMs: 60_000, anchor: 'routine-activation' }),
+      gates: { routineEnabled: true },
+      durableAnchorAt: asInstant(t0),
+      durableAnchorRevision: 'definition-3',
+    });
+    runtime.advance(asInstant(t0 + 60_000));
+    expect(due).toHaveBeenCalledTimes(1);
+    const currentKey = 'routine:r-1:elapsed:definition-3:1';
+
+    // A duplicate completion for a stale generation must not skip the next one.
+    expect(
+      runtime.markSatisfied({
+        identityId: 'i-1',
+        routineId: 'r-1',
+        occurrenceKey: 'routine:r-1:elapsed:definition-3:99',
+        at: t0 + 61_000,
+      }),
+    ).toBeNull();
+    expect(runtime.getSnapshot('i-1', 'r-1')).toMatchObject({
+      generation: 1,
+      thresholdSignaled: true,
+    });
+
+    runtime.rearmOccurrence('i-1', 'r-1', 'routine:r-1:elapsed:definition-3:99');
+    runtime.advance(asInstant(t0 + 62_000));
+    expect(due).toHaveBeenCalledTimes(1);
+
+    runtime.rearmOccurrence('i-1', 'r-1', currentKey);
+    runtime.advance(asInstant(t0 + 63_000));
+    expect(due).toHaveBeenCalledTimes(2);
+    expect(due.mock.calls[1]?.[0]).toMatchObject({
+      occurrenceKey: currentKey,
+      generation: 1,
+    });
+
+    expect(
+      runtime.markSatisfied({
+        identityId: 'i-1',
+        routineId: 'r-1',
+        occurrenceKey: currentKey,
+        at: t0 + 64_000,
+      }),
+    ).toMatchObject({ completedGeneration: 1, nextGeneration: 2 });
+  });
 });

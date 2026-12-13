@@ -68,9 +68,15 @@ export interface ElapsedRuntime {
   markSatisfied(input: {
     readonly identityId: string;
     readonly routineId: string;
+    /**
+     * When provided, only the lane currently at this exact occurrence advances.
+     * A stale/duplicate completion for a generation the lane already left is a
+     * no-op instead of skipping the next reminder.
+     */
+    readonly occurrenceKey?: string;
     readonly at?: Instant | number;
   }): ElapsedSatisfactionReceipt | null;
-  rearmOccurrence(identityId: string, routineId: string): void;
+  rearmOccurrence(identityId: string, routineId: string, occurrenceKey?: string): void;
   getSnapshot(identityId: string, routineId: string): ElapsedRuntimeSnapshot | null;
   listSnapshots(): ElapsedRuntimeSnapshot[];
   start(): void;
@@ -303,6 +309,7 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
     markSatisfied(input) {
       const lane = lanes.get(laneKey(input.identityId, input.routineId));
       if (!lane) return null;
+      if (input.occurrenceKey != null && input.occurrenceKey !== occurrenceKey(lane)) return null;
       const satisfiedAt = resolveAt(input.at);
       const previousOccurrenceKey = occurrenceKey(lane);
       const previousAnchorRevision = lane.anchorRevision;
@@ -334,9 +341,11 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
         satisfiedAt,
       };
     },
-    rearmOccurrence(identityId, routineId) {
+    rearmOccurrence(identityId, routineId, expectedOccurrenceKey) {
       const lane = lanes.get(laneKey(identityId, routineId));
-      if (lane) lane.thresholdSignaled = false;
+      if (!lane) return;
+      if (expectedOccurrenceKey != null && expectedOccurrenceKey !== occurrenceKey(lane)) return;
+      lane.thresholdSignaled = false;
     },
     getSnapshot(identityId, routineId) {
       const lane = lanes.get(laneKey(identityId, routineId));
