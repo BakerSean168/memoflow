@@ -6,6 +6,7 @@ import { Schema, Table, column } from '@powersync/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopPowerSyncConnector } from '../powersync';
 import { recoverPreferenceCanonicalId } from '../powersync-preference-recovery';
+import { resolvePreferenceRevisionConflict } from '../powersync-preference-revision-conflict';
 import { serializeCrudTransaction } from '../powersync-crud';
 
 vi.mock('../../utils/api-config', () => ({ getApiBaseUrl: () => 'http://test.invalid' }));
@@ -33,15 +34,41 @@ const conflict = (overrides: Record<string, unknown> = {}) => ({
     },
   },
 });
+const revisionConflict = (overrides: Record<string, unknown> = {}) => ({
+  ok: false,
+  code: 409,
+  error: {
+    code: 'CONFLICT',
+    context: {
+      code: 'preference_revision_conflict',
+      reason: 'revision_conflict',
+      identityId: 'owner',
+      namespace: 'regional',
+      expectedRevision: 1,
+      canonicalId: 'pref-1',
+      latest: {
+        namespace: 'regional',
+        revision: 2,
+        preferences: { ...regional, dateStyle: 'long' },
+      },
+      ...overrides,
+    },
+  },
+});
 const schema = new Schema({
-  user_preference_records: new Table({
-    identity_id: column.text,
-    namespace: column.text,
-    payload: column.text,
-    revision: column.integer,
-    created_at: column.text,
-    updated_at: column.text,
-  }),
+  user_preference_records: new Table(
+    {
+      identity_id: column.text,
+      namespace: column.text,
+      payload: column.text,
+      revision: column.integer,
+      created_at: column.text,
+      updated_at: column.text,
+    },
+    // Revision convergence rebuilds local intent from the pre-edit payload, so
+    // the queue must carry previous values for preference rows.
+    { trackPrevious: true },
+  ),
   routine_definitions: new Table({ identity_id: column.text, name: column.text }),
 });
 
@@ -154,6 +181,204 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
     ).toEqual([{ row_id: 'canonical' }]);
   });
 
+  it('converges a real preference revision conflict onto the latest server baseline and drains the queue', async () => {
+    await db.execute('INSERT INTO ps_data__user_preference_records(id, data) VALUES (?, ?)', [
+      'pref-1',
+      JSON.stringify({
+        identity_id: 'owner',
+        namespace: 'regional',
+        payload: JSON.stringify(regional),
+        revision: 1,
+        created_at: '2026-10-20T00:00:00Z',
+        updated_at: '2026-10-20T00:00:00Z',
+      }),
+    ]);
+    const localTime = { ...regional, timeZone: 'Asia/Tokyo' };
+    const localFinal = { ...localTime, timeStyle: '12h' };
+    await db.execute(
+      'UPDATE user_preference_records SET payload = ?, revision = 2, updated_at = ? WHERE id = ?',
+      [JSON.stringify(localTime), '2026-10-20T00:01:00Z', 'pref-1'],
+    );
+    await db.execute(
+      'UPDATE user_preference_records SET payload = ?, revision = 3, updated_at = ? WHERE id = ?',
+      [JSON.stringify(localFinal), '2026-10-20T00:02:00Z', 'pref-1'],
+    );
+    await db.execute(
+      "INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'offline routine')",
+    );
+    const serverLatest = { ...regional, dateStyle: 'long' };
+    const converged = { ...serverLatest, timeZone: 'Asia/Tokyo', timeStyle: '12h' };
+    const uploaded: Array<{ id: string; op: string; revision?: number; payload?: unknown }> = [];
+    let requests = 0;
+    const fetcher = vi.fn(async (_url: unknown, init: RequestInit) => {
+      requests += 1;
+      const grouped = (
+        JSON.parse(String(init.body)) as {
+          transactions: { ops: ReturnType<typeof serializeCrudTransaction> }[];
+        }
+      ).transactions.map((transaction) => transaction.ops);
+      if (requests === 1) {
+        // The two local preference edits are still queued behind each other and
+        // the stuck PATCH is the head of the preference chain.
+        expect(grouped.flat().filter((op) => op.type === 'user_preference_records')).toHaveLength(
+          2,
+        );
+        return Response.json(revisionConflict(), { status: 409 });
+      }
+      for (const op of grouped.flat()) {
+        if (op.type !== 'user_preference_records') continue;
+        const data = op.data as { revision?: number; payload?: unknown };
+        uploaded.push({ id: op.id, op: op.op, revision: data.revision, payload: data.payload });
+      }
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    await new DesktopPowerSyncConnector(
+      { getAccessToken: async () => 'test' },
+      new AbortController().signal,
+    ).uploadData(db);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    // The stale intermediate edit is superseded by the converged local intent;
+    // only one preference PATCH based on the latest server revision is uploaded.
+    expect(uploaded).toEqual([
+      {
+        id: 'pref-1',
+        op: 'PATCH',
+        revision: 3,
+        payload: JSON.stringify(converged),
+      },
+    ]);
+    expect(await db.getNextCrudTransaction()).toBeNull();
+    expect(await db.getAll('SELECT id, payload, revision FROM user_preference_records')).toEqual([
+      { id: 'pref-1', payload: JSON.stringify(converged), revision: 3 },
+    ]);
+    const audit = await db.get<{ payload: string }>(
+      'SELECT payload FROM desktop_preference_conflicts',
+    );
+    expect(JSON.parse(audit.payload)).toMatchObject({
+      basePayload: regional,
+      convergedPayload: converged,
+      latest: { revision: 2, preferences: serverLatest },
+    });
+  });
+
+  it('converges a concurrent first edit onto the canonical row without losing local intent', async () => {
+    const localFirst = { ...regional, timeZone: 'Asia/Tokyo' };
+    const localFinal = { ...localFirst, timeStyle: '12h' };
+    await db.execute(
+      `INSERT INTO user_preference_records
+       (id, identity_id, namespace, payload, revision, created_at, updated_at)
+       VALUES ('local', 'owner', 'regional', ?, 1, '2026-10-20T00:00:00Z', '2026-10-20T00:00:00Z')`,
+      [JSON.stringify(localFirst)],
+    );
+    await db.execute(
+      'UPDATE user_preference_records SET payload = ?, revision = 2, updated_at = ? WHERE id = ?',
+      [JSON.stringify(localFinal), '2026-10-20T00:01:00Z', 'local'],
+    );
+    const canonicalLatest = { ...regional, dateStyle: 'long' };
+    const converged = { ...canonicalLatest, timeZone: 'Asia/Tokyo', timeStyle: '12h' };
+    const uploaded: Array<{ id: string; op: string; revision?: number; payload?: unknown }> = [];
+    let requests = 0;
+    const fetcher = vi.fn(async (_url: unknown, init: RequestInit) => {
+      requests += 1;
+      const grouped = (
+        JSON.parse(String(init.body)) as {
+          transactions: { ops: ReturnType<typeof serializeCrudTransaction> }[];
+        }
+      ).transactions.map((transaction) => transaction.ops);
+      if (requests === 1) {
+        expect(grouped.flat().filter((op) => op.type === 'user_preference_records')).toHaveLength(
+          2,
+        );
+        return Response.json(
+          {
+            ok: false,
+            code: 409,
+            error: {
+              code: 'CONFLICT',
+              context: {
+                code: 'preference_revision_conflict',
+                reason: 'revision_conflict',
+                identityId: 'owner',
+                namespace: 'regional',
+                expectedRevision: 0,
+                canonicalId: 'pref-1',
+                latest: {
+                  namespace: 'regional',
+                  revision: 1,
+                  preferences: canonicalLatest,
+                },
+              },
+            },
+          },
+          { status: 409 },
+        );
+      }
+      for (const op of grouped.flat()) {
+        if (op.type !== 'user_preference_records') continue;
+        const data = op.data as { revision?: number; payload?: unknown };
+        uploaded.push({ id: op.id, op: op.op, revision: data.revision, payload: data.payload });
+      }
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    await new DesktopPowerSyncConnector(
+      { getAccessToken: async () => 'test' },
+      new AbortController().signal,
+    ).uploadData(db);
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(uploaded).toEqual([
+      {
+        id: 'pref-1',
+        op: 'PATCH',
+        revision: 2,
+        payload: JSON.stringify(converged),
+      },
+    ]);
+    expect(await db.getNextCrudTransaction()).toBeNull();
+    expect(await db.getAll('SELECT id, payload, revision FROM user_preference_records')).toEqual([
+      { id: 'pref-1', payload: JSON.stringify(converged), revision: 2 },
+    ]);
+    const audit = await db.get<{ payload: string }>(
+      'SELECT payload FROM desktop_preference_conflicts',
+    );
+    expect(JSON.parse(audit.payload)).toMatchObject({
+      canonicalId: 'pref-1',
+      convergedPayload: converged,
+    });
+  });
+
+  it('does not replay the same stale proof after the head has been rebased', async () => {
+    await db.execute('INSERT INTO ps_data__user_preference_records(id, data) VALUES (?, ?)', [
+      'pref-1',
+      JSON.stringify({
+        identity_id: 'owner',
+        namespace: 'regional',
+        payload: JSON.stringify(regional),
+        revision: 1,
+        created_at: '2026-10-20T00:00:00Z',
+        updated_at: '2026-10-20T00:00:00Z',
+      }),
+    ]);
+    await db.execute(
+      'UPDATE user_preference_records SET payload = ?, revision = 2, updated_at = ? WHERE id = ?',
+      [JSON.stringify({ ...regional, timeZone: 'Asia/Tokyo' }), '2026-10-20T00:01:00Z', 'pref-1'],
+    );
+    expect(
+      await resolvePreferenceRevisionConflict(db, await headOps(), revisionConflict()),
+    ).toMatchObject({ convergedRevision: 3 });
+    const rebased = await headOps();
+    expect(rebased[0]).toMatchObject({ op: 'PATCH', data: { revision: 3 } });
+    const before = await db.getAll('SELECT id, data FROM ps_crud ORDER BY id');
+
+    expect(await resolvePreferenceRevisionConflict(db, rebased, revisionConflict())).toBeNull();
+    expect(await db.getAll('SELECT id, data FROM ps_crud ORDER BY id')).toEqual(before);
+  });
+
   it('persists the migration across restart before retry and never completes a 409', async () => {
     await seed();
     const ops = await headOps();
@@ -174,7 +399,17 @@ describe('old preference ID recovery with the real Node SDK queue', () => {
         new AbortController().signal,
       ).uploadData(db),
     ).rejects.toThrow(/queued edits retained/);
-    expect(await db.getAll('SELECT id FROM ps_crud')).toHaveLength(3);
+    // The stale 409 was converged once; replaying the same proof cannot rewrite
+    // the head again, so the converged PATCH and the unrelated queued row stay.
+    expect(await db.getAll('SELECT id FROM ps_crud')).toHaveLength(2);
+    expect((await headOps())[0]).toMatchObject({
+      id: 'canonical',
+      op: 'PATCH',
+      data: { revision: 2 },
+    });
+    expect(await db.getAll('SELECT id, payload FROM user_preference_records')).toEqual([
+      { id: 'canonical', payload: JSON.stringify(edited) },
+    ]);
     // A new upload attempt resumes the already migrated queue, without needing
     // another migration or the old 409 response to survive in memory.
     vi.stubGlobal(

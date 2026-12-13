@@ -214,7 +214,7 @@ export const PreferenceNamespaceResponseSchema = z.discriminatedUnion('namespace
 ]);
 export type PreferenceNamespaceResponse = z.infer<typeof PreferenceNamespaceResponseSchema>;
 
-const PresentationMutationReceiptSchema = z
+export const PresentationMutationReceiptSchema = z
   .object({
     namespace: z.literal('presentation'),
     revision: MutationRevisionSchema,
@@ -222,7 +222,7 @@ const PresentationMutationReceiptSchema = z
   })
   .strict();
 
-const RegionalMutationReceiptSchema = z
+export const RegionalMutationReceiptSchema = z
   .object({
     namespace: z.literal('regional'),
     revision: MutationRevisionSchema,

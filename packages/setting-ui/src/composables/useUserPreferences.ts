@@ -122,16 +122,13 @@ export function useUserPreferences() {
 
     error.value = null;
     try {
-      const result = unwrapOrThrowError<ResetUserPreferencesResponse>(
+      unwrapOrThrowError<ResetUserPreferencesResponse>(
         await service.resetUserPreferences({
           presentation: currentPresentation.revision,
           regional: currentRegional.revision,
         }),
       );
       await Promise.all([loadNamespace('presentation'), loadNamespace('regional')]);
-      if ('code' in result.presentation || 'code' in result.regional) {
-        throw new Error('Preference revision conflict while resetting all preferences');
-      }
       return true;
     } catch (cause) {
       handleError(cause, 'setting.errors.resetFailed');

@@ -126,6 +126,7 @@ describe('PowerSyncAppSchema', () => {
     expect(getColumnType('user_preference_records', 'namespace')).toBe('TEXT');
     expect(getColumnType('user_preference_records', 'payload')).toBe('TEXT');
     expect(getColumnType('user_preference_records', 'revision')).toBe('INTEGER');
+    expect(PowerSyncAppSchema.props.user_preference_records.trackPrevious).toBe(true);
   });
 
   it('syncs generic Relation rows with stable scalar identity columns', () => {

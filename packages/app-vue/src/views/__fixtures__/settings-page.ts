@@ -151,8 +151,16 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
           importSettings: async () => ok({ applied: ['presentation', 'regional'], skipped: [] }),
           resetUserPreferences: async () =>
             ok({
-              presentation: { revision: ++preferences.presentation.revision, changedKeys: [] },
-              regional: { revision: ++preferences.regional.revision, changedKeys: [] },
+              presentation: {
+                namespace: 'presentation',
+                revision: ++preferences.presentation.revision,
+                changedKeys: [],
+              },
+              regional: {
+                namespace: 'regional',
+                revision: ++preferences.regional.revision,
+                changedKeys: [],
+              },
             }),
           getPreferenceNamespace: async (namespace: keyof typeof preferences) =>
             ok(preferences[namespace]),

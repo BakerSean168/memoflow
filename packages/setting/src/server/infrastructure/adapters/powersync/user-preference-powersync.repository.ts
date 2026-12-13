@@ -4,6 +4,8 @@ import type {
   IUserPreferenceRepository,
   PreferenceCompareAndSwapResult,
   PreferenceCreateResult,
+  PreferenceResetManyResult,
+  PreferenceResetRequest,
 } from '../../../preferences';
 import { UserPreferenceDocument } from '../../../preferences';
 import {
@@ -21,6 +23,13 @@ function assertCreateRevision(document: UserPreferenceDocument): void {
     throw new TypeError(
       `New preference rows must start at revision 1, got ${String(document.revision)}`,
     );
+  }
+}
+
+class PreferenceResetConflictSignal extends Error {
+  constructor(readonly result: Extract<PreferenceResetManyResult, { kind: 'conflict' }>) {
+    super(`Preference reset conflict for ${result.namespace}`);
+    this.name = 'PreferenceResetConflictSignal';
   }
 }
 
@@ -151,5 +160,82 @@ export class UserPreferencePowerSyncRepository implements IUserPreferenceReposit
     );
 
     return { kind: 'updated', document };
+  }
+
+  async resetMany(requests: readonly PreferenceResetRequest[]): Promise<PreferenceResetManyResult> {
+    if (!('writeTransaction' in this.db)) {
+      throw new Error('Atomic preference reset requires a transaction-capable PowerSync database');
+    }
+    try {
+      return await (this.db as IElectronDatabase).writeTransaction(async (tx) => {
+        const result = await new UserPreferencePowerSyncRepository(tx).resetManyInTransaction(
+          requests,
+        );
+        if (result.kind === 'conflict') throw new PreferenceResetConflictSignal(result);
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof PreferenceResetConflictSignal) return error.result;
+      throw error;
+    }
+  }
+
+  private async resetManyInTransaction(
+    requests: readonly PreferenceResetRequest[],
+  ): Promise<PreferenceResetManyResult> {
+    const documents: UserPreferenceDocument[] = [];
+    for (const request of requests) {
+      const namespace = request.document.namespace;
+      const current = await this.find(request.document.identityId, namespace);
+
+      if (request.expectedRevision === 0) {
+        if (current) {
+          return { kind: 'conflict', namespace, expectedRevision: 0, latest: current };
+        }
+        const created = await this.createInTransaction(request.document);
+        if (created.kind !== 'created') {
+          return { kind: 'conflict', namespace, expectedRevision: 0, latest: created.document };
+        }
+        documents.push(created.document);
+        continue;
+      }
+
+      if (!current) {
+        return {
+          kind: 'conflict',
+          namespace,
+          expectedRevision: request.expectedRevision,
+          latest: null,
+        };
+      }
+      if (current.revision !== request.expectedRevision) {
+        return {
+          kind: 'conflict',
+          namespace,
+          expectedRevision: request.expectedRevision,
+          latest: current,
+        };
+      }
+      if (!request.write) {
+        documents.push(current);
+        continue;
+      }
+
+      const updated = await this.compareAndSwapInTransaction(
+        request.document,
+        request.expectedRevision,
+      );
+      if (updated.kind === 'updated') {
+        documents.push(updated.document);
+        continue;
+      }
+      return {
+        kind: 'conflict',
+        namespace,
+        expectedRevision: request.expectedRevision,
+        latest: updated.kind === 'conflict' ? updated.latest : null,
+      };
+    }
+    return { kind: 'reset', documents };
   }
 }

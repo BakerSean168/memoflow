@@ -89,14 +89,19 @@ const account_closure_requested = new Table(
 // Settings
 // ──────────────────────────────────────────────
 
-const user_preference_records = new Table({
-  identity_id: column.text,
-  namespace: column.text,
-  payload: column.text, // JSON
-  revision: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-});
+const user_preference_records = new Table(
+  {
+    identity_id: column.text,
+    namespace: column.text,
+    payload: column.text, // JSON
+    revision: column.integer,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  // Uplink revision recovery needs the pre-edit payload to replay only the
+  // user's local intent onto the server's latest namespace baseline.
+  { trackPrevious: true },
+);
 
 // ──────────────────────────────────────────────
 // Goal — Core vNext Direction + Measurement

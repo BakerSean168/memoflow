@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import {
-  PreferenceMutationReceiptSchema,
   PreferenceNamespaceSchema,
-  PreferenceRevisionConflictSchema,
+  PresentationMutationReceiptSchema,
   PresentationPreferencesPatchSchema,
+  RegionalMutationReceiptSchema,
   RegionalPreferencesPatchSchema,
 } from '../preferences/canonical';
 
@@ -35,15 +35,10 @@ export const ResetUserPreferencesBodySchema = z
   .strict();
 export type ResetUserPreferencesBody = z.infer<typeof ResetUserPreferencesBodySchema>;
 
-export const PreferenceMutationResultSchema = z.union([
-  PreferenceMutationReceiptSchema,
-  PreferenceRevisionConflictSchema,
-]);
-
 export const ResetUserPreferencesResponseSchema = z
   .object({
-    presentation: PreferenceMutationResultSchema,
-    regional: PreferenceMutationResultSchema,
+    presentation: PresentationMutationReceiptSchema,
+    regional: RegionalMutationReceiptSchema,
   })
   .strict();
 export type ResetUserPreferencesResponse = z.infer<typeof ResetUserPreferencesResponseSchema>;
