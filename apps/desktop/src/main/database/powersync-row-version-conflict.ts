@@ -1,6 +1,7 @@
 import type { AbstractPowerSyncDatabase, Transaction } from '@powersync/common';
 import { isDeepStrictEqual } from 'node:util';
 import type { SerializedCrudOperation } from './powersync-crud';
+import { appendSyncRejection } from './powersync-rejection-journal';
 
 /**
  * Resolution for the server's ADR-125 row-version conflict (409
@@ -240,32 +241,15 @@ export async function resolveRowVersionConflict(
     const removed = await convergeConflict(tx, head, conflict, batchOpIds, batchTxIds);
     if (!removed || removed.length === 0) return false;
 
-    await tx.execute(`CREATE TABLE IF NOT EXISTS desktop_sync_row_conflicts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      identity_id TEXT NOT NULL,
-      table_name TEXT NOT NULL,
-      row_id TEXT NOT NULL,
-      incoming_version INTEGER,
-      current_version INTEGER,
-      reason TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    )`);
-    await tx.execute(
-      `INSERT INTO desktop_sync_row_conflicts
-        (identity_id, table_name, row_id, incoming_version, current_version, reason, payload, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        conflict.identityId,
-        conflict.table,
-        conflict.rowId,
-        conflict.incomingVersion,
-        conflict.currentVersion,
-        conflict.reason,
-        JSON.stringify({ ops: removed.map((row) => JSON.parse(row.data) as unknown) }),
-        new Date().toISOString(),
-      ],
-    );
+    await appendSyncRejection(tx, {
+      identityId: conflict.identityId,
+      tableName: conflict.table,
+      rowId: conflict.rowId,
+      incomingVersion: conflict.incomingVersion,
+      currentVersion: conflict.currentVersion,
+      reason: conflict.reason,
+      payload: JSON.stringify({ ops: removed.map((row) => JSON.parse(row.data) as unknown) }),
+    });
 
     const removedIds = removed.map((row) => row.id);
     for (let offset = 0; offset < removedIds.length; offset += 500) {

@@ -50,6 +50,7 @@ import {
 } from './powersync-crud';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
+import { persistRejectedTransaction } from './powersync-transaction-rejection';
 import { normalizePowerSyncTableName, POWER_SYNC_CHANGE_TABLES } from './powersync-table-changes';
 import { resolvePackagedWorkerPath } from './packaged-worker-path';
 import {
@@ -423,6 +424,24 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             new Error('[PowerSync] CRUD conflict requires resolution; queued edits retained'),
             { name: 'PowerSyncError', status: 409 },
           );
+        }
+        if (response.status === 422) {
+          const rejection: unknown = await response.json().catch(() => null);
+          const persisted = await persistRejectedTransaction(database, batch, rejection);
+          if (persisted) {
+            // The server rolled back this original local transaction because one
+            // op is permanently invalid. Its failure evidence is journalled and
+            // only that transaction is dropped; the rest keep uploading.
+            syncLogger.warn('Permanently rejected upload transaction quarantined', {
+              transactionIndex: persisted.transactionIndex,
+              transactionCount: persisted.transactionCount,
+              table: persisted.operation.type,
+              operation: persisted.operation.op,
+              rowId: persisted.operation.id,
+              prismaCode: persisted.prismaCode,
+            });
+            continue;
+          }
         }
         if (!response.ok) {
           throw Object.assign(new Error(`[PowerSync] CRUD upload failed: ${response.status}`), {

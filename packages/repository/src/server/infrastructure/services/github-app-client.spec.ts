@@ -598,4 +598,118 @@ describe('GitHubAppClient', () => {
       ),
     ).rejects.toMatchObject({ failure: { kind: 'payload_too_large' } });
   });
+
+  it('reports an emptied Markdown file as a change with an empty body', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ token: 'repository-token', expires_at: TOKEN_EXPIRY }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: 'ahead',
+          files: [
+            {
+              filename: 'notes/Emptied.md',
+              status: 'modified',
+              sha: 'empty-blob',
+              size: 0,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sha: 'empty-blob',
+          size: 0,
+          encoding: 'base64',
+          content: '',
+        }),
+      );
+    const client = new GitHubAppClient({
+      appId: 'github-app-123',
+      privateKey,
+      fetchImpl,
+      now: () => NOW,
+    });
+
+    await expect(
+      client.getMarkdownChanges(
+        'installation-7',
+        {
+          id: '987654321',
+          nodeId: 'R_knowledge',
+          fullName: 'owner/knowledge',
+          ownerId: '42',
+          private: true,
+          archived: false,
+          disabled: false,
+          defaultBranch: 'main',
+          permissions: { admin: true, push: true, pull: true },
+        },
+        'before-sha',
+        'after-sha',
+      ),
+    ).resolves.toEqual({
+      commitSha: 'after-sha',
+      changes: [
+        {
+          relativePath: 'notes/Emptied.md',
+          previousPath: undefined,
+          blobSha: 'empty-blob',
+          markdownContent: '',
+          status: 'modified',
+        },
+      ],
+      attachmentChanges: [],
+      requiresFullSnapshot: false,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('rebuilds from the full tree when a Markdown change carries no blob reference', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ token: 'repository-token', expires_at: TOKEN_EXPIRY }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: 'ahead',
+          files: [
+            {
+              filename: 'notes/Unknown.md',
+              status: 'modified',
+            },
+          ],
+        }),
+      );
+    const client = new GitHubAppClient({
+      appId: 'github-app-123',
+      privateKey,
+      fetchImpl,
+      now: () => NOW,
+    });
+
+    await expect(
+      client.getMarkdownChanges(
+        'installation-7',
+        {
+          id: '987654321',
+          nodeId: 'R_knowledge',
+          fullName: 'owner/knowledge',
+          ownerId: '42',
+          private: true,
+          archived: false,
+          disabled: false,
+          defaultBranch: 'main',
+          permissions: { admin: true, push: true, pull: true },
+        },
+        'before-sha',
+        'after-sha',
+      ),
+    ).resolves.toEqual({
+      commitSha: 'after-sha',
+      changes: [],
+      attachmentChanges: [],
+      requiresFullSnapshot: true,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });

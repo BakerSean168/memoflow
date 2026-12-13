@@ -531,12 +531,17 @@ export class KnowledgeDeliveryQueue {
         await guard.ensureHeld();
         await this.projectionEngine.applySnapshot(connection, afterSha, snapshot);
       } else {
+        // Every reported change is applied. An empty Markdown body is a real
+        // body and is projected as empty content; a body the provider could
+        // not deliver never reaches this point, because the adapter escalates
+        // to a full rebuild instead of reporting a partial change set.
         const deletedPaths = changes.changes
           .filter((change) => change.status === 'removed')
           .map((change) => change.relativePath);
         const notes = changes.changes.flatMap((change) =>
-          change.status !== 'removed' && change.markdownContent && change.blobSha
-            ? [
+          change.status === 'removed'
+            ? []
+            : [
                 {
                   relativePath: change.relativePath,
                   blobSha: change.blobSha,
@@ -547,16 +552,16 @@ export class KnowledgeDeliveryQueue {
                       ? RepositoryNoteMutationType.Created
                       : RepositoryNoteMutationType.ContentUpdated,
                 },
-              ]
-            : [],
+              ],
         );
         const attachmentChanges = changes.attachmentChanges ?? [];
         const deletedAttachmentPaths = attachmentChanges
           .filter((change) => change.status === 'removed')
           .map((change) => change.relativePath);
         const attachments = attachmentChanges.flatMap((change) =>
-          change.status !== 'removed' && change.blobSha && change.mediaType
-            ? [
+          change.status === 'removed'
+            ? []
+            : [
                 {
                   relativePath: change.relativePath,
                   blobSha: change.blobSha,
@@ -564,8 +569,7 @@ export class KnowledgeDeliveryQueue {
                   mediaType: change.mediaType,
                   previousPath: change.previousPath ?? null,
                 },
-              ]
-            : [],
+              ],
         );
         await this.projectionEngine.applyChanges(connection, afterSha, {
           notes,
@@ -575,6 +579,10 @@ export class KnowledgeDeliveryQueue {
         });
       }
       await guard.ensureHeld();
+      // The checkpoint only reaches Ready once the whole change set was
+      // applied. A failed apply leaves the previously projected commit in
+      // place, so the next attempt reprojects the same range instead of
+      // skipping a change that never landed.
       const projectedAt = this.now();
       await this.host.saveProjectionCheckpoint(connection, {
         branch: remote.defaultBranch,
