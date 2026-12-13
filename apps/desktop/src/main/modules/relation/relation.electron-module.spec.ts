@@ -621,7 +621,7 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
 
       // Acceptance ①: a consumer reads the selected note through the capability and
       // gets the complete documentRef plus the source path it cites.
-      const reader = createKnowledgeCapabilityFacade(runtime, new Set([reportPath]));
+      const reader = createKnowledgeCapabilityFacade(runtime, new Set([report.documentId]));
       const read = await reader.readSelected({ relativePath: reportPath });
       expect(read.documentRef).toEqual(report);
       expect(read.relativePath).toBe(reportPath);

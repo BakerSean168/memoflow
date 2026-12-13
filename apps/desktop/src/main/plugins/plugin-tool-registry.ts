@@ -32,6 +32,20 @@ export function isUiOnlyPluginCapability(pluginId: string, name: string): boolea
 /** Mutable per-profile registry, shared with the existing single MCP server. */
 export class PluginToolRegistry {
   private readonly tools = new Map<string, ToolEntry>();
+  private exportGate: ((pluginId: string, capability: string) => boolean) | undefined;
+  /**
+   * Live export-grant gate, wired by the composition root to `plugin_grants`.
+   * Every execution face (agent tool call, host card read, plugin UI invoke)
+   * re-checks it, so revoking an export in Settings stops all of them at
+   * once — not only the home card that happened to check grants itself.
+   */
+  setExportGrantGate(gate: (pluginId: string, capability: string) => boolean) {
+    this.exportGate = gate;
+  }
+  private assertExportGranted(entry: ToolEntry) {
+    if (this.exportGate && !this.exportGate(entry.pluginId, entry.tool.name))
+      throw new Error('UNAVAILABLE');
+  }
   register(
     manifest: PluginManifest,
     generation: number,
@@ -70,6 +84,7 @@ export class PluginToolRegistry {
   private async call(name: string, input: unknown, context: LocalToolContext) {
     const entry = this.tools.get(name);
     if (!entry || entry.current() !== entry.generation) throw new Error('UNAVAILABLE');
+    this.assertExportGranted(entry);
     await context.authorize(entry.tool.requiredScope);
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -92,6 +107,7 @@ export class PluginToolRegistry {
         entry.current() !== entry.generation
       )
         throw new Error('UNAVAILABLE');
+      this.assertExportGranted(entry);
       return entry.tool.outputSchema.parse(result);
     } finally {
       if (timer) clearTimeout(timer);
@@ -114,6 +130,7 @@ export class PluginToolRegistry {
     )
       throw new Error('UNAVAILABLE');
     if (entry.current() !== entry.generation) throw new Error('UNAVAILABLE');
+    this.assertExportGranted(entry);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

@@ -54,7 +54,7 @@ export interface PluginCapabilitySources {
 export interface PluginCapabilitySelection {
   readonly identityId?: string;
   readonly selectedGoalIds?: ReadonlySet<string>;
-  readonly selectedKnowledgePaths?: ReadonlySet<string>;
+  readonly selectedKnowledgeDocumentIds?: ReadonlySet<string>;
 }
 
 export interface ComposePluginsDependencies {
@@ -127,6 +127,10 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     return provider ? provider.toolsFor(installation) : [];
   };
   const toolsFor = dependencies.toolsFor ?? localToolsFor;
+  // Export revocation applies to every execution face, re-read per call.
+  dependencies.tools.setExportGrantGate((pluginId, capability) =>
+    dependencies.registry.grantedExports(pluginId).has(capability),
+  );
 
   /**
    * One selection per profile: renderer updates feed it, every capability call
@@ -144,6 +148,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       ...scoped,
       identityId: suppliedSelection.identityId ?? scoped?.identityId,
       selectedGoalIds: suppliedSelection.selectedGoalIds(),
+      selectedKnowledgeDocumentIds: suppliedSelection.selectedKnowledgeDocumentIds(),
     };
   };
   const desktopHost = new DesktopPluginHost(
@@ -195,7 +200,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     if (dependencies.capabilitySources?.knowledge) {
       const knowledge = createKnowledgeCapabilityFacade(
         dependencies.capabilitySources.knowledge,
-        selection.selectedKnowledgePaths ?? new Set(),
+        selection.selectedKnowledgeDocumentIds ?? new Set(),
       );
       bindings['memoflow.knowledge.read:selected'] = knowledge.readSelected;
       bindings['memoflow.knowledge.write:report'] = knowledge.saveReport;
