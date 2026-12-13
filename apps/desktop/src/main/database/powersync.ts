@@ -49,6 +49,7 @@ import {
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
 } from './powersync-crud';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
+import { resolvePreferenceRevisionConflict } from './powersync-preference-revision-conflict';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
 import { persistRejectedTransaction } from './powersync-transaction-rejection';
 import { normalizePowerSyncTableName, POWER_SYNC_CHANGE_TABLES } from './powersync-table-changes';
@@ -402,6 +403,23 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           if (await recoverPreferenceCanonicalId(database, ops, conflict)) {
             // Migration retains every queued operation. Reacquire the SDK
             // transaction and upload its canonical IDs; never complete a 409.
+            continue;
+          }
+          const preferenceConflict = await resolvePreferenceRevisionConflict(
+            database,
+            ops,
+            conflict,
+          );
+          if (preferenceConflict) {
+            // The stale preference chain has been journalled and the local
+            // intent rebased onto the latest server revision. Reacquire the
+            // rewritten head and keep draining the rest of the queue.
+            syncLogger.warn('Converged stale preference upload onto latest revision', {
+              namespace: preferenceConflict.namespace,
+              expectedRevision: preferenceConflict.expectedRevision,
+              latestRevision: preferenceConflict.latestRevision,
+              convergedRevision: preferenceConflict.convergedRevision,
+            });
             continue;
           }
           const rowConflict = await resolveRowVersionConflict(database, ops, conflict);

@@ -29,8 +29,35 @@ function document(revision = 1): UserPreferenceDocument {
   });
 }
 
+function regionalRow(revision = 1): PrismaUserPreferenceRecord {
+  return row({
+    id: 'pref-regional',
+    namespace: 'regional',
+    payload: { timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
+    revision,
+  });
+}
+
+function regionalDocument(revision = 2): UserPreferenceDocument {
+  return UserPreferenceDocument.load({
+    id: 'pref-regional',
+    identityId: 'identity-1',
+    namespace: 'regional',
+    payload: {
+      timeZone: 'Asia/Tokyo',
+      dateStyle: 'medium',
+      timeStyle: '24h',
+      weekStartsOn: 1,
+    },
+    revision,
+    createdAt: Date.parse('2026-09-09T00:00:00.000Z'),
+    updatedAt: Date.parse('2026-09-09T00:00:02.000Z'),
+  });
+}
+
 function createDb() {
   return {
+    $transaction: vi.fn(),
     userPreferenceRecord: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
@@ -147,5 +174,37 @@ describe('UserPreferencePrismaRepository', () => {
     db.userPreferenceRecord.create.mockRejectedValue(failure);
     const repository = new UserPreferencePrismaRepository(db as never);
     await expect(repository.create(document())).rejects.toBe(failure);
+  });
+
+  it('aborts the enclosing transaction when the second namespace reset conflicts', async () => {
+    const db = createDb();
+    let committed = false;
+    db.$transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
+      const result = await callback(db);
+      committed = true;
+      return result;
+    });
+    db.userPreferenceRecord.findUnique
+      .mockResolvedValueOnce(row())
+      .mockResolvedValueOnce(regionalRow(2));
+    db.userPreferenceRecord.updateMany.mockResolvedValue({ count: 1 });
+    const repository = new UserPreferencePrismaRepository(db as never);
+
+    await expect(
+      repository.resetMany([
+        { document: document(2), expectedRevision: 1, write: true },
+        { document: regionalDocument(2), expectedRevision: 1, write: true },
+      ]),
+    ).resolves.toMatchObject({
+      kind: 'conflict',
+      namespace: 'regional',
+      expectedRevision: 1,
+      latest: { revision: 2 },
+    });
+
+    // Returning a conflict from inside $transaction would commit the first
+    // namespace write; the adapter must abort the callback instead.
+    expect(committed).toBe(false);
+    expect(db.userPreferenceRecord.updateMany).toHaveBeenCalledTimes(1);
   });
 });

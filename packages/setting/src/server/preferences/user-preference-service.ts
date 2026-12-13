@@ -15,14 +15,16 @@ import {
   parsePreferenceNamespace,
 } from '@memoflow/setting-contracts';
 import { UserPreferenceDocument } from './user-preference-document';
-import type { IUserPreferenceRepository } from './user-preference-repository';
+import type {
+  IUserPreferenceRepository,
+  PreferenceResetRequest,
+} from './user-preference-repository';
 
 export type PreferenceMutationResult = PreferenceMutationReceipt | PreferenceRevisionConflict;
 
-export interface ResetUserPreferencesResult {
-  presentation: PreferenceMutationResult;
-  regional: PreferenceMutationResult;
-}
+export type ResetUserPreferencesResult =
+  | { presentation: PreferenceMutationReceipt; regional: PreferenceMutationReceipt }
+  | PreferenceRevisionConflict;
 
 export interface UserPreferenceServiceOptions {
   now?: () => number;
@@ -47,6 +49,14 @@ function receipt(
   changedKeys: string[],
 ): PreferenceMutationReceipt {
   return PreferenceMutationReceiptSchema.parse({ namespace, revision, changedKeys });
+}
+
+function virtualDefaults(namespace: PreferenceNamespace): PreferenceNamespaceResponse {
+  return {
+    namespace,
+    preferences: createDefaultPreferenceNamespace(namespace),
+    revision: 0,
+  } as PreferenceNamespaceResponse;
 }
 
 export class UserPreferenceService {
@@ -173,17 +183,61 @@ export class UserPreferenceService {
     identityId: string,
     expectedRevisions: Partial<Record<PreferenceNamespace, number>> = {},
   ): Promise<ResetUserPreferencesResult> {
-    const presentation = await this.resetPreferenceNamespace(
-      identityId,
-      'presentation',
-      expectedRevisions.presentation,
-    );
-    const regional = await this.resetPreferenceNamespace(
-      identityId,
-      'regional',
-      expectedRevisions.regional,
-    );
-    return { presentation, regional };
+    const requests: PreferenceResetRequest[] = [];
+    const changedKeys: Record<PreferenceNamespace, string[]> = {
+      presentation: [],
+      regional: [],
+    };
+
+    for (const namespace of ['presentation', 'regional'] as const) {
+      const existing = await this.repository.find(identityId, namespace);
+      const expectedRevision = expectedRevisions[namespace] ?? existing?.revision ?? 0;
+
+      if (existing) {
+        if (expectedRevision !== existing.revision) {
+          return conflict(expectedRevision, existing.toResponse());
+        }
+        const applied = existing.reset(this.now());
+        changedKeys[namespace] = applied.changedKeys;
+        requests.push({
+          document: applied.document,
+          expectedRevision,
+          write: applied.changedKeys.length > 0,
+        });
+        continue;
+      }
+
+      if (expectedRevision !== 0) return conflict(expectedRevision, virtualDefaults(namespace));
+      requests.push({
+        document: UserPreferenceDocument.create({
+          id: this.idFactory(),
+          identityId,
+          namespace,
+          payload: createDefaultPreferenceNamespace(namespace),
+          now: this.now(),
+        }),
+        expectedRevision: 0,
+        write: true,
+      });
+    }
+
+    const result = await this.repository.resetMany(requests);
+    if (result.kind === 'conflict') {
+      return conflict(
+        result.expectedRevision,
+        result.latest ? result.latest.toResponse() : virtualDefaults(result.namespace),
+      );
+    }
+
+    const presentation = result.documents[0];
+    const regional = result.documents[1];
+    if (presentation?.namespace !== 'presentation' || regional?.namespace !== 'regional') {
+      throw new Error('Preference reset returned an unexpected document set');
+    }
+    return {
+      presentation: receipt('presentation', presentation.revision, changedKeys.presentation),
+      regional: receipt('regional', regional.revision, changedKeys.regional),
+    };
   }
 
   private async materializeResetOrResolveRace(

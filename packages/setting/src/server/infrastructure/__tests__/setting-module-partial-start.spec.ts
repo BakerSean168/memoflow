@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IUserPreferenceRepository } from '../../preferences';
+import type { IUserPreferenceRepository, UserPreferenceDocument } from '../../preferences';
 import {
   createSettingModule,
   type SettingModuleDependencies,
@@ -12,6 +12,10 @@ function fakePreferenceRepository(): IUserPreferenceRepository {
     list: vi.fn(async () => []),
     create: vi.fn(async (document) => ({ kind: 'created' as const, document })),
     compareAndSwap: vi.fn(async (document) => ({ kind: 'updated' as const, document })),
+    resetMany: vi.fn(async (requests: readonly { document: UserPreferenceDocument }[]) => ({
+      kind: 'reset' as const,
+      documents: requests.map((request) => request.document),
+    })),
   };
 }
 

@@ -97,7 +97,8 @@ export class SettingController {
     if (!body.success) {
       return fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference reset request' });
     }
-    return ok(await this.api.resetUserPreferences(ctx.identityId, body.data.expectedRevisions));
+    const result = await this.api.resetUserPreferences(ctx.identityId, body.data.expectedRevisions);
+    return this.preferenceConflict(result) ? this.conflictResult(result) : ok(result);
   }
 
   async exportSettings(input: unknown, ctx: Context): Promise<Result<unknown>> {

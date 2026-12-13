@@ -151,6 +151,39 @@ describe('createSettingElectronModule lifecycle', () => {
     expect(fake.api.getPreferenceProfile).toHaveBeenCalledWith('identity-1');
   });
 
+  it('maps a reset-all revision conflict to the same 409 envelope as HTTP', async () => {
+    fake.api.resetUserPreferences.mockResolvedValue({
+      code: 'preference_revision_conflict',
+      namespace: 'presentation',
+      expectedRevision: 1,
+      latest: {
+        namespace: 'presentation',
+        revision: 2,
+        preferences: {
+          theme: 'dark',
+          language: 'zh-CN',
+          accent: 'brand-gold',
+          lightAccent: 'brand-gold',
+          darkAccent: 'brand-gold',
+        },
+      },
+    });
+    moduleDef.register(context);
+
+    const result = await registered(SettingChannels.PREFERENCES_RESET)(undefined, {
+      expectedRevisions: { presentation: 1, regional: 1 },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'CONFLICT', message: 'Preference presentation changed on another writer' },
+    });
+    expect(fake.api.resetUserPreferences).toHaveBeenCalledWith('identity-1', {
+      presentation: 1,
+      regional: 1,
+    });
+  });
+
   it('imports only JSON-text V3 payloads with the host-owned identity', async () => {
     const document = {
       schemaVersion: 3,

@@ -2208,7 +2208,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d85842ca6176a4a510db2975364c424f42a61607caa98b59ac7b318b8450b090"
+      "sourceSha256": "74a24d77b6e49d41e00da56ffd29b09c6e7ae2bdc4d381e812bfc25c6e91ee14"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",
@@ -2259,7 +2259,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "a817655e67ce1d71a6f981024b7ba5592154b6f6fff61c2fda1b87cbb7e10cfa"
+      "sourceSha256": "eaf02b20a627063ebd5c88acf67d98f6458500a96bc212184c9d16e0a3314728"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-public-surface.spec.ts",
