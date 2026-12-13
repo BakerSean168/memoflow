@@ -648,7 +648,7 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
             knowledgeIngestionPort,
             dependencies.executionRecordPort,
           ),
-          undefined,
+          knowledgeIndexServices!.syncById,
           dependencies.providerSecretVault,
         ),
       }

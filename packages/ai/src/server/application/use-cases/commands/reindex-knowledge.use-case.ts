@@ -26,7 +26,7 @@ export class ReindexKnowledgeUseCase {
   constructor(
     private readonly providerConfigRepository: IAIProviderConfigRepository,
     private readonly knowledgeIndexService: ReindexAllKnowledgeUseCase,
-    private readonly syncNoteById?: SyncNoteByIdUseCase,
+    private readonly syncNoteById: SyncNoteByIdUseCase,
     private readonly secretVault?: IAIProviderSecretVault,
   ) {}
 
@@ -92,10 +92,6 @@ export class ReindexKnowledgeUseCase {
     cx: ExecutionContext,
     options: Parameters<SyncNoteByIdUseCase['execute']>[2],
   ): Promise<SyncKnowledgeNotesResult> {
-    if (!this.syncNoteById) {
-      throw new Error('Targeted knowledge indexing is unavailable');
-    }
-
     const merged: SyncKnowledgeNotesResult = {
       indexedNotes: [],
       indexedCount: 0,
