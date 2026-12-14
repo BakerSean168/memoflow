@@ -194,6 +194,60 @@ describe('plugin five-state lifecycle', () => {
     expect(registry.installations.has('demo.body')).toBe(false);
   });
 
+  it('invalidates a stopped runtime and truly restarts after a failed disable write recovers', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const tools = new PluginToolRegistry();
+    const dispose = vi.fn(async () => {});
+    const host = {
+      start: vi.fn(async () => ({ tools: [], dispose })),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      fakeInstaller(() => demoPackage()) as never,
+      host as never,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    await supervisor.enable('demo.body');
+    expect(host.start).toHaveBeenCalledTimes(1);
+    const enabled = registry.installations.get('demo.body')!;
+
+    // The single `disabled` write fails, but the runtime handle has already
+    // been released, so the record must not keep claiming `enabled`.
+    vi.spyOn(registry, 'save').mockRejectedValueOnce(new Error('DB_WRITE_FAILED'));
+    await expect(supervisor.disable('demo.body')).rejects.toThrow('DB_WRITE_FAILED');
+
+    const afterFailure = registry.installations.get('demo.body')!;
+    expect(afterFailure).toMatchObject({ state: 'disabled', desiredEnabled: false });
+    // The effective generation advances even though persistence failed, so the
+    // retired handle and its tools can never match again.
+    expect(afterFailure.generation).toBeGreaterThan(enabled.generation);
+    expect(tools.list()).toEqual([]);
+    expect(dispose).toHaveBeenCalledOnce();
+
+    // The last persisted snapshot still carries the pre-stop intent, so a
+    // reload remains recoverable.
+    const persisted = JSON.parse(db.rows.find((row) => row.id === 'demo.body')!.metadata);
+    expect(persisted).toMatchObject({ state: 'enabled', desiredEnabled: true });
+
+    // Database recovered: enabling must start a fresh runtime, not fast-return
+    // on the stale `enabled` snapshot.
+    await supervisor.enable('demo.body');
+    expect(host.start).toHaveBeenCalledTimes(2);
+    expect(registry.installations.get('demo.body')).toMatchObject({ state: 'enabled' });
+
+    // A normal disable/enable cycle still restarts as before.
+    await supervisor.disable('demo.body');
+    expect(registry.installations.get('demo.body')?.state).toBe('disabled');
+    await supervisor.enable('demo.body');
+    expect(host.start).toHaveBeenCalledTimes(3);
+    expect(registry.installations.get('demo.body')?.state).toBe('enabled');
+  });
+
   it('restores opted-in plugins with a fresh generation and preserves never-enabled installs', async () => {
     const db = memoryDb();
     const registry = new PluginRegistry(db as never);
