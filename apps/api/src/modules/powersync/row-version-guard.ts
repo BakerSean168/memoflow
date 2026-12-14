@@ -260,6 +260,16 @@ async function applyVersionCas(
 }
 
 /**
+ * A retired slot only reopens for evidence that the slot was really executed
+ * after the schedule withdrew it. Pending/Missed/Skipped are ordinary
+ * versioned echoes of the pre-withdrawal plan and must not resurrect it;
+ * regeneration is a separate explicit projection (`applySlotProjection`).
+ */
+function isRetiredSlotReopen(status: unknown): boolean {
+  return status === TaskOccurrenceStatus.Completed || status === TaskOccurrenceStatus.InProgress;
+}
+
+/**
  * ADR-128 simple merge for fact-sync tables. Server acceptance order is the
  * LWW order (never device clocks); a delete tombstone beats late edits; for
  * occurrences a stale transition is dropped and a concurrent uncomplete
@@ -305,8 +315,12 @@ async function applySimpleMerge(
     }
     if (retired) {
       // Withdrawal is not deletion: a concurrent execution of that slot wins
-      // in either upload order. Only a real transition can reopen the slot.
-      if (incomingVersion <= currentVersion || !data.status) return;
+      // in either upload order. Only a real execution transition can reopen
+      // it. A plain versioned Pending/Missed/Skipped upload is the offline
+      // echo of a slot the schedule already withdrew, so it must not revive
+      // the slot (or flip the plan outcome to Failed); regeneration reopens
+      // through the explicit `applySlotProjection` Pending path instead.
+      if (incomingVersion <= currentVersion || !isRetiredSlotReopen(data.status)) return;
     } else if (current.row.deletedAt != null && data.deletedAt == null) {
       return; // Permanent user tombstones always win.
     }

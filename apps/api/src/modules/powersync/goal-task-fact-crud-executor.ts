@@ -60,6 +60,7 @@ interface FactDelegate {
   findFirst(args: { where: Row }): Promise<Row | null>;
   findMany(args: Record<string, unknown>): Promise<Row[]>;
   create(args: { data: Row }): Promise<Row>;
+  createMany(args: { data: Row; skipDuplicates: true }): Promise<{ count: number }>;
   update(args: { where: Row; data: Row }): Promise<Row>;
   updateMany(args: { where: Row; data: Row }): Promise<{ count: number }>;
   deleteMany(args: { where: Row }): Promise<{ count: number }>;
@@ -115,7 +116,17 @@ async function findMarker(
   });
 }
 
-/** Upserts a retraction marker; only a newer sourceVersion wins. */
+/**
+ * Upserts a retraction marker; only a newer sourceVersion wins.
+ *
+ * Two devices may retract the same occurrence concurrently, so the pre-flight
+ * lookup can miss on both sides and a plain `create` would raise P2002 on the
+ * natural key (identityId, sourceType, sourceId). That error is classified as
+ * permanent and would quarantine the whole local transaction, dropping the
+ * sibling uncomplete/facts it carried. `createMany({skipDuplicates})` turns the
+ * losing insert into a no-op and the follow-up read merges causally onto the
+ * row that won, so both uploads succeed and exactly one tombstone exists.
+ */
 async function mergeMarker(
   tx: CrudDelegateContainer,
   identityId: string,
@@ -136,7 +147,7 @@ async function mergeMarker(
     });
     return;
   }
-  await markers.create({
+  await markers.createMany({
     data: {
       id: GoalRecord.retractionId(identityId, marker.sourceType as never, marker.sourceId),
       identityId,
@@ -145,6 +156,15 @@ async function mergeMarker(
       sourceVersion: marker.sourceVersion,
       retractedAt: marker.retractedAt,
     },
+    skipDuplicates: true,
+  });
+  // A concurrent insert may have won between the lookup and the insert; merge
+  // onto the surviving row instead of assuming our payload was stored.
+  const stored = await findMarker(tx, identityId, marker.sourceType, marker.sourceId);
+  if (!stored || versionOf(stored) >= marker.sourceVersion) return;
+  await markers.update({
+    where: { id: stored.id },
+    data: { sourceVersion: marker.sourceVersion, retractedAt: marker.retractedAt },
   });
 }
 

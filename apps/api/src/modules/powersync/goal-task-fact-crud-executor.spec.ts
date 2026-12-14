@@ -111,6 +111,65 @@ function createDb() {
   };
 }
 
+/**
+ * Wraps the retraction table so a second upload sees the pre-insert state its
+ * own transaction read: `reopenSnapshot` makes the next `findFirst` miss once,
+ * modelling two devices whose pre-flight lookup both ran before either insert.
+ * `createMany` keeps Prisma's `skipDuplicates` contract, so a duplicate
+ * natural key is a skipped insert rather than a P2002 that aborts the batch.
+ */
+function racingRetractionStore(rows: Row[]) {
+  let staleLookups = 0;
+  const delegate = {
+    rows,
+    async findFirst({ where }: { where: Row }) {
+      if (staleLookups > 0) {
+        staleLookups -= 1;
+        return null;
+      }
+      return rows.find((row) => matches(row, where)) ?? null;
+    },
+    async findMany({ where }: { where: Row }) {
+      return rows.filter((row) => matches(row, where));
+    },
+    async createMany({ data }: { data: Row }) {
+      if (
+        rows.some(
+          (row) =>
+            row.id === data.id ||
+            (row.identityId === data.identityId &&
+              row.sourceType === data.sourceType &&
+              row.sourceId === data.sourceId),
+        )
+      )
+        return { count: 0 };
+      rows.push({ ...data });
+      return { count: 1 };
+    },
+    async create({ data }: { data: Row }) {
+      if (
+        rows.some(
+          (row) =>
+            row.id === data.id ||
+            (row.identityId === data.identityId &&
+              row.sourceType === data.sourceType &&
+              row.sourceId === data.sourceId),
+        )
+      )
+        throw Object.assign(new Error('unique constraint'), { code: 'P2002' });
+      rows.push({ ...data });
+      return data;
+    },
+    async update({ where, data }: { where: Row; data: Row }) {
+      const row = rows.find((item) => matches(item, where));
+      if (!row) throw new Error('row not found');
+      Object.assign(row, data);
+      return row;
+    },
+  };
+  return { delegate, reopenSnapshot: () => (staleLookups += 1) };
+}
+
 function contributionPut(sourceVersion: number, value = 2): CrudOperation {
   return {
     op: 'PUT',
@@ -355,6 +414,51 @@ describe('goal/task fact sync (ADR-128)', () => {
     });
   });
 
+  it('ignores a late Missed transition on a retired slot instead of reviving it', async () => {
+    const db = singlePlan();
+    await db.upload([retire]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Retired', version: 1 });
+    // Device A was offline while the plan withdrew this slot and still holds
+    // the pre-withdrawal Pending state, so its Mark Missed uploads version 2.
+    const missed: CrudOperation = {
+      op: 'PATCH',
+      type: 'task_occurrences',
+      id: 'occ-1',
+      data: {
+        status: 'Missed',
+        version: 2,
+        result: JSON.stringify({ kind: 'Missed', recordedAt, reason: null }),
+      },
+    };
+    await db.upload([missed]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      status: 'Retired',
+      version: 1,
+      deletedAt: expect.anything(),
+    });
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({ outcome: 'Open', status: 'Active' });
+    expect(db.tx.goalRecord.rows).toEqual([]);
+    // A plain Pending echo is equally not an execution and stays ignored.
+    await db.upload([
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        data: { status: 'Pending', version: 3 },
+      },
+    ]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Retired', version: 1 });
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({ outcome: 'Open', status: 'Active' });
+    // Real execution evidence still reopens the withdrawn slot.
+    await db.upload([completed(completionFact('EachCompletion'), 4)]);
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({
+      status: 'Completed',
+      version: 4,
+      deletedAt: null,
+    });
+    expect(db.tx.taskPlan.rows[0]).toMatchObject({ outcome: 'Succeeded', status: 'Closed' });
+  });
+
   it.each(['rebind-first', 'completion-first', 'outbox-first'] as const)(
     'reconstructs the original completion and never redirects on retry (%s)',
     async (order) => {
@@ -566,6 +670,60 @@ describe('goal/task fact sync (ADR-128)', () => {
     expect(db.tx.goalRecord.rows).toHaveLength(1);
     expect(db.tx.goalRecord.rows[0].retractedAt).toBeNull();
     expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+  });
+
+  it('merges concurrent retraction tombstones into one row without quarantining the batch', async () => {
+    const db = singlePlan();
+    await db.upload([completed(completionFact('EachCompletion'))]);
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(2);
+    // Both devices retract the same occurrence from the same observed state,
+    // so both pre-flight lookups miss before either insert lands (P2002 race).
+    const markers = racingRetractionStore(db.tx.goalContributionRetraction.rows);
+    db.tx.goalContributionRetraction = markers.delegate as never;
+    const retract = (sourceVersion: number): CrudOperation[] => [
+      {
+        op: 'PUT',
+        type: 'goal_contribution_retractions',
+        id: GoalRecord.retractionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-1'),
+        data: {
+          identity_id: IDENTITY_ID,
+          source_type: 'TASK_INSTANCE',
+          source_id: 'occ-1',
+          source_version: sourceVersion,
+          retracted_at: new Date(recordedAt + sourceVersion).toISOString(),
+        },
+      },
+      {
+        op: 'PATCH',
+        type: 'task_occurrences',
+        id: 'occ-1',
+        old: { identity_id: IDENTITY_ID, version: 2, status: 'Completed' },
+        data: { status: 'Pending', version: 3, result: null },
+      },
+    ];
+    await db.upload(retract(3));
+    // Device B's transaction read the pre-insert state before A committed.
+    markers.reopenSnapshot();
+    await db.upload(retract(4));
+    const occurrenceMarkers = db.tx.goalContributionRetraction.rows.filter(
+      (row) => row.sourceType === 'TASK_INSTANCE' && row.sourceId === 'occ-1',
+    );
+    expect(occurrenceMarkers).toHaveLength(1);
+    expect(occurrenceMarkers[0]).toMatchObject({ sourceVersion: 4 });
+    // No natural key was duplicated by the race (the plan-level settlement
+    // marker for the same batch is a distinct source and stays single too).
+    const sourceKeys = db.tx.goalContributionRetraction.rows.map(
+      (row) => `${row.sourceType}:${row.sourceId}`,
+    );
+    expect(new Set(sourceKeys).size).toBe(sourceKeys.length);
+    // The sibling uncomplete in each batch survived: nothing was quarantined.
+    expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Pending', version: 3 });
+    const occurrenceContribution = db.tx.goalRecord.rows.filter(
+      (row) => row.sourceType === 'TASK_INSTANCE' && row.sourceId === 'occ-1',
+    );
+    expect(occurrenceContribution).toHaveLength(1);
+    expect(occurrenceContribution[0]).toMatchObject({ retractedAt: expect.anything() });
+    expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
   });
 
   it('keeps the highest marker even while already retracted and rejects a same-version replay', async () => {
