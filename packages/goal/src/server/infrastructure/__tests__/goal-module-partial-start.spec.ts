@@ -48,6 +48,7 @@ function makeDeps(runtimeContributions: GoalModuleRuntimeContribution[]): GoalMo
       work({
         goalRepository,
         relationCleanup: { unlinkAllForGoal: async () => 0 },
+        taskBindingCleanup: { unbindTaskPlans: async () => 0 },
       }),
   };
 

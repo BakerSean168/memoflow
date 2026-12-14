@@ -25,10 +25,12 @@ function deletionRunner(
   goalRepository: IGoalRepository,
   unlinkAllForGoal = vi.fn().mockResolvedValue(0),
 ) {
+  const taskBindingCleanup = { unbindTaskPlans: vi.fn().mockResolvedValue(0) };
   const runner: GoalDeletionTransactionRunner = {
-    run: (work) => work({ goalRepository, relationCleanup: { unlinkAllForGoal } }),
+    run: (work) =>
+      work({ goalRepository, relationCleanup: { unlinkAllForGoal }, taskBindingCleanup }),
   };
-  return { runner, unlinkAllForGoal };
+  return { runner, unlinkAllForGoal, taskBindingCleanup };
 }
 
 describe('PermanentlyDeleteGoalUseCase', () => {
@@ -58,7 +60,7 @@ describe('PermanentlyDeleteGoalUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       deleteWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
     });
-    const { runner, unlinkAllForGoal } = deletionRunner(goalRepo);
+    const { runner, unlinkAllForGoal, taskBindingCleanup } = deletionRunner(goalRepo);
     const onGoalDeleted = vi.fn().mockResolvedValue(undefined);
     const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner, onGoalDeleted);
 
@@ -69,6 +71,7 @@ describe('PermanentlyDeleteGoalUseCase', () => {
       expect(result.data.id).toBe('goal-id-1');
     }
     expect(goalPolicy.ensureGoalCanBePermanentlyDeleted).toHaveBeenCalledWith(goal);
+    expect(taskBindingCleanup.unbindTaskPlans).toHaveBeenCalledWith('identity-1', 'goal-id-1');
     expect(goalRepo.deleteWithExpectedVersion).toHaveBeenCalledWith('identity-1', 'goal-id-1', 3);
     expect(unlinkAllForGoal).toHaveBeenCalledWith('identity-1', 'goal-id-1');
     expect(onGoalDeleted).toHaveBeenCalledOnce();
@@ -131,6 +134,30 @@ describe('PermanentlyDeleteGoalUseCase', () => {
     expect(goalRepo.findByIdForIdentity).toHaveBeenCalledWith('identity-1', 'goal-id-1', {
       includeChildren: true,
     });
+    expect(unlinkAllForGoal).toHaveBeenCalledWith('identity-1', 'goal-id-1');
+  });
+
+  it('unbinds Closed TaskPlan references inside the transaction before deleting the Goal', async () => {
+    // A Closed plan keeps a TaskPlan.keyResultId Restrict reference after the
+    // Goal was archived (soft-delete only rejects active bindings). Permanent
+    // deletion must clear that binding in the same transaction, before the
+    // KeyResult cascade, or the Restrict FK aborts the whole delete.
+    const goal = createGoalFixture();
+    const goalPolicy = { ensureGoalCanBePermanentlyDeleted: vi.fn() } as any;
+    const goalRepo = createMockRepo<IGoalRepository>({
+      findByIdForIdentity: vi.fn().mockResolvedValue(goal),
+      deleteWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
+    });
+    const { runner, unlinkAllForGoal, taskBindingCleanup } = deletionRunner(goalRepo);
+    const useCase = new PermanentlyDeleteGoalUseCase(goalPolicy, runner);
+
+    const result = await useCase.execute('goal-id-1', 'identity-1', 3);
+
+    expect(result.ok).toBe(true);
+    expect(taskBindingCleanup.unbindTaskPlans).toHaveBeenCalledWith('identity-1', 'goal-id-1');
+    expect(taskBindingCleanup.unbindTaskPlans.mock.invocationCallOrder[0]).toBeLessThan(
+      (goalRepo.deleteWithExpectedVersion as any).mock.invocationCallOrder[0],
+    );
     expect(unlinkAllForGoal).toHaveBeenCalledWith('identity-1', 'goal-id-1');
   });
 

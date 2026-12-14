@@ -55,6 +55,7 @@ describe('DeleteGoalUseCase', () => {
         work({
           goalRepository: goalRepo,
           relationCleanup: { unlinkAllForGoal },
+          taskBindingCleanup: { unbindTaskPlans: async () => 0 },
         }),
     };
     useCase = new DeleteGoalUseCase(

@@ -69,6 +69,7 @@ export type {
   GoalDeletionTransactionRunner,
   GoalDeletionTransactionContext,
   GoalRelationCleanupPort,
+  GoalTaskBindingCleanupPort,
 } from './server/application';
 
 export { createGoalPowerSyncPageQuery } from './server/infrastructure/adapters/powersync/goal-page-reader';

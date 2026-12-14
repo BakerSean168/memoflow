@@ -10,6 +10,7 @@ import {
   committedGoalWriteEventBus,
 } from '../goal-write-buffered-event-bus';
 import { GoalPrismaRepository } from './goal-prisma.repository';
+import { PrismaGoalTaskBindingCleanupCapability } from './prisma-goal-task-binding-cleanup';
 
 export type PrismaGoalRelationCleanupFactory = (
   tx: Prisma.TransactionClient,
@@ -28,6 +29,7 @@ export class PrismaGoalDeletionTransactionRunner implements GoalDeletionTransact
       work({
         goalRepository: new GoalPrismaRepository(tx, bufferedEventBus, true),
         relationCleanup: this.relationCleanupFactory(tx),
+        taskBindingCleanup: new PrismaGoalTaskBindingCleanupCapability(tx),
       }),
     );
     await bufferedEventBus.flush(this.eventPublisher);

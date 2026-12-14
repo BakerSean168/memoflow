@@ -40,7 +40,7 @@ export class PermanentlyDeleteGoalUseCase {
   ): Promise<Result<{ id: string }>> {
     try {
       const result = await this.deletionTransactionRunner.run(
-        async ({ goalRepository, relationCleanup }) => {
+        async ({ goalRepository, relationCleanup, taskBindingCleanup }) => {
           const goal = await goalRepository.findByIdForIdentity(identityId, id, {
             includeChildren: true,
           });
@@ -50,6 +50,11 @@ export class PermanentlyDeleteGoalUseCase {
           }
 
           this.goalPolicy.ensureGoalCanBePermanentlyDeleted(goal);
+          // TaskPlan.keyResultId is a Restrict FK: a Closed plan can still point
+          // at a KR of an archived Goal because soft-delete only rejects active
+          // bindings. Clear every goal/KR reference in this transaction before
+          // the cascade deletes KeyResults, otherwise the whole delete fails.
+          await taskBindingCleanup.unbindTaskPlans(identityId, id);
           await goalRepository.deleteWithExpectedVersion(identityId, id, expectedVersion);
           await relationCleanup.unlinkAllForGoal(identityId, id);
           return ok({ id });
