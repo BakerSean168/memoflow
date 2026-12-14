@@ -436,3 +436,87 @@ describe('orphan publish cleanup (audit 08)', () => {
     }
   });
 });
+
+describe('bounded install downloads', () => {
+  it('aborts a stalled response body through the caller signal without falling back', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'plugin-cancel-installer-'));
+    try {
+      const controller = new AbortController();
+      let bodyCanceled = false;
+      const calls: string[] = [];
+      // Metadata resolves, the package body never ends: the reported stall.
+      const request = vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        calls.push(url);
+        if (url.includes('/releases/tags/'))
+          return new Response(
+            JSON.stringify({
+              tag_name: '1.0.0',
+              assets: [
+                {
+                  name: 'plugin.tgz',
+                  browser_download_url: 'https://github.com/demo/body/plugin.tgz',
+                },
+              ],
+            }),
+          );
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              bodyCanceled = true;
+            },
+          }),
+        );
+      });
+      const installer = new PluginInstaller(root, request as never);
+      const staging = installer.stage('demo/body@1.0.0', controller.signal);
+      staging.catch(() => {});
+      await vi.waitFor(() => expect(calls).toHaveLength(2));
+      controller.abort();
+      await expect(staging).rejects.toThrow('CANCELED');
+      // Cancellation must reach the body and stop the chain, not retry it.
+      expect(bodyCanceled).toBe(true);
+      expect(calls).toHaveLength(2);
+      // Nothing was staged for a download the caller abandoned.
+      expect(await fs.readdir(root)).toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('expires a stalled body on the total budget even if the request ignores the signal', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'plugin-timeout-'));
+    try {
+      let bodyCanceled = false;
+      const request = vi.fn(async (input: string | URL | Request) => {
+        if (String(input).includes('/releases/tags/'))
+          return new Response(
+            JSON.stringify({
+              tag_name: '1.0.0',
+              assets: [
+                {
+                  name: 'plugin.tgz',
+                  browser_download_url: 'https://github.com/demo/body/plugin.tgz',
+                },
+              ],
+            }),
+          );
+        // Deliberately ignores `init.signal`, like a socket that never errors.
+        return new Response(
+          new ReadableStream({
+            cancel() {
+              bodyCanceled = true;
+            },
+          }),
+        );
+      });
+      // A tiny budget keeps the regression fast while exercising the real bound.
+      const installer = new PluginInstaller(root, request as never, 50);
+      await expect(installer.stage('demo/body@1.0.0')).rejects.toThrow('DOWNLOAD_TIMEOUT');
+      expect(bodyCanceled).toBe(true);
+      expect(await fs.readdir(root)).toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
