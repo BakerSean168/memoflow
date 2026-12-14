@@ -48,6 +48,10 @@ test.describe('Account profile canonical surface', () => {
     await expect(page.getByTestId('profile-editor-avatar')).toHaveAttribute('aria-busy', 'false');
 
     const nicknameInput = page.getByTestId('profile-editor-nickname');
+    // Save requires a valid nickname and only sends PUT /accounts/me for a
+    // text edit; the avatar itself uploads via its own endpoint. Give the
+    // profile a fresh nickname so the save below is a real profile update.
+    await nicknameInput.fill(`Audit-${String(Date.now()).slice(-8)}`);
     await nicknameInput.press('Enter');
     await expect(page.getByTestId('profile-editor-footer')).toBeVisible();
 
