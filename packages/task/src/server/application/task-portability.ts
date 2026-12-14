@@ -86,6 +86,20 @@ function deterministicChecklistId(identityId: string, ref: PortableReferenceV3):
   return `portable-checklist-${stableUuid(`portable:${identityId}:task-checklist:${ref}`)}`;
 }
 
+function indexPlanReferences(
+  identityId: string,
+  plan: TaskPortablePayloadV3['plans'][number],
+  planIdsByRef: Map<PortableReferenceV3, string>,
+  checklistIdsByRef: Map<PortableReferenceV3, string>,
+): string {
+  const id = deterministicPlanId(identityId, plan.ref);
+  planIdsByRef.set(plan.ref, id);
+  for (const definition of plan.checklist) {
+    checklistIdsByRef.set(definition.ref, deterministicChecklistId(identityId, definition.ref));
+  }
+  return id;
+}
+
 function checklistSourceKey(planId: string, definitionId: string): string {
   return `checklist:${planId}:${definitionId}`;
 }
@@ -324,23 +338,12 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
   ): Promise<PortableCapabilityReceipt> {
     const target = TaskPortablePayloadV3Schema.parse(payload);
     const planIdsByRef = new Map<PortableReferenceV3, string>();
-    const checklistRefs = new Set<PortableReferenceV3>();
     const checklistIdsByRef = new Map<PortableReferenceV3, string>();
     let created = 0;
     let skipped = 0;
 
     for (const plan of target.plans) {
-      const id = deterministicPlanId(context.identityId, plan.ref);
-      planIdsByRef.set(plan.ref, id);
-      for (const definition of plan.checklist) {
-        if (!checklistRefs.add(definition.ref)) {
-          throw new Error(`tasks@3 duplicate checklist reference: ${definition.ref}`);
-        }
-        checklistIdsByRef.set(
-          definition.ref,
-          deterministicChecklistId(context.identityId, definition.ref),
-        );
-      }
+      const id = indexPlanReferences(context.identityId, plan, planIdsByRef, checklistIdsByRef);
       const current = await this.planRepository.findByIdForIdentity(context.identityId, id);
       if (current) {
         throwIfPlanConflict(current, plan, context);
@@ -376,13 +379,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     const checklistIdsByRef = new Map<PortableReferenceV3, string>();
 
     for (const plan of target.plans) {
-      planIdsByRef.set(plan.ref, deterministicPlanId(context.identityId, plan.ref));
-      for (const definition of plan.checklist) {
-        checklistIdsByRef.set(
-          definition.ref,
-          deterministicChecklistId(context.identityId, definition.ref),
-        );
-      }
+      indexPlanReferences(context.identityId, plan, planIdsByRef, checklistIdsByRef);
     }
 
     const receipt = await this.restoreService.restore({

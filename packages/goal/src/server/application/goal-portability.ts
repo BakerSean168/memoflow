@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type {
   GoalMutationReceipt,
   GoalPortableDefinitionV3,
@@ -18,37 +17,40 @@ import type { GoalApplicationPort } from './goal.application.port';
 import type {
   GoalPortabilityApplicationPort,
   GoalPortabilityRestoreInput,
-  GoalPortabilitySnapshot,
 } from './goal-portability.application.port';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
-  hex[12] = '5';
-  const variant = Number.parseInt(hex[16]!, 16);
-  hex[16] = ((variant & 0x3) | 0x8).toString(16);
-  const raw = hex.join('');
-  return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
-}
+import {
+  deterministicGoalId,
+  deterministicKeyResultId,
+  deterministicRecordId,
+  deterministicReviewId,
+} from './goal-portability-ids';
+import { assertExistingGoalMatchesPortableDefinition } from './goal-portability-replay';
 
-/**
- * Target identities bind the export-local portable ref, never the import
- * operation. Re-importing the same backup must resolve to the rows created by
- * the previous import instead of minting new operation-scoped ids.
- */
-function deterministicGoalId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalId_${stableUuid(`portable:${identityId}:goal:${ref}`)}`;
-}
-
-function deterministicKeyResultId(identityId: string, ref: PortableReferenceV3): string {
-  return `IKeyResultId_${stableUuid(`portable:${identityId}:key-result:${ref}`)}`;
-}
-
-function deterministicRecordId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalRecordId_${stableUuid(`portable:${identityId}:goal-record:${ref}`)}`;
-}
-
-function deterministicReviewId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalReviewId_${stableUuid(`portable:${identityId}:goal-review:${ref}`)}`;
+function bindGoalReferences(
+  context: PortableCapabilityExecutionContext,
+  goal: GoalPortableDefinitionV3,
+  id: string,
+): void {
+  context.references.bindImportedReference(goal.ref, id);
+  for (const keyResult of goal.keyResults) {
+    context.references.bindImportedReference(
+      keyResult.ref,
+      deterministicKeyResultId(context.identityId, keyResult.ref),
+    );
+  }
+  for (const record of goal.records) {
+    context.references.bindImportedReference(
+      record.ref,
+      deterministicRecordId(context.identityId, record.ref),
+    );
+  }
+  for (const review of goal.reviews) {
+    context.references.bindImportedReference(
+      review.ref,
+      deterministicReviewId(context.identityId, review.ref),
+    );
+  }
 }
 
 function systemContext(
@@ -67,22 +69,6 @@ function systemContext(
 function requireResult<T>(result: Result<T>, operation: string): T {
   if (result.ok) return result.data;
   throw new Error(`${operation}: ${result.error.code}: ${result.error.message}`);
-}
-
-function stableJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  const record = value as Record<string, unknown>;
-  return `{${Object.keys(record)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
-    .join(',')}}`;
-}
-
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
-  const a = [...new Set(left)].sort();
-  const b = [...new Set(right)].sort();
-  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 function assertLabelRefsArePresent(
@@ -110,187 +96,6 @@ function resolveDryRunLabelIds(
   context: PortableCapabilityExecutionContext,
 ): string[] {
   return goal.labelRefs.map((ref) => context.references.resolveImportedReference(ref));
-}
-
-function assertExistingGoalMatchesPortableDefinition(
-  existing: GoalPortabilitySnapshot,
-  goal: GoalPortableDefinitionV3,
-  resolvedLabelIds: readonly string[],
-): void {
-  assertLifecycleCanConverge(existing, goal);
-  const conflict = (field: string): never => {
-    throw new Error(
-      `goals@3 deterministic target conflicts with portable definition ${goal.ref}: ${field}`,
-    );
-  };
-
-  if (existing.name !== goal.name) conflict('name');
-  if (existing.summary !== goal.summary) conflict('summary');
-  if (stableJson(existing.start) !== stableJson(goal.start)) conflict('start');
-  if (stableJson(existing.target) !== stableJson(goal.target)) conflict('target');
-  if (stableJson(existing.reminderConfig) !== stableJson(goal.reminderConfig)) {
-    conflict('reminderConfig');
-  }
-  if (
-    !sameStringSet(
-      existing.labels.map((label) => label.id),
-      resolvedLabelIds,
-    )
-  ) {
-    conflict('labels');
-  }
-
-  const existingKeyResults = [...existing.keyResults].sort((a, b) => a.sortOrder - b.sortOrder);
-  if (existingKeyResults.length !== goal.keyResults.length) conflict('keyResults.length');
-
-  for (const [index, portableKeyResult] of goal.keyResults.entries()) {
-    const current = existingKeyResults[index];
-    if (!current) conflict(`keyResults[${index}]`);
-    if (current.id !== deterministicKeyResultId(existing.identityId, portableKeyResult.ref)) {
-      conflict(`keyResults[${index}].id`);
-    }
-    if (current.title !== portableKeyResult.title) conflict(`keyResults[${index}].title`);
-    if (current.description !== portableKeyResult.description) {
-      conflict(`keyResults[${index}].description`);
-    }
-    if (current.progress.aggregationMethod !== portableKeyResult.calculationMethod) {
-      conflict(`keyResults[${index}].calculationMethod`);
-    }
-    if (current.progress.initialValue !== portableKeyResult.initialValue) {
-      conflict(`keyResults[${index}].initialValue`);
-    }
-    if (current.progress.currentValue !== portableKeyResult.currentValue) {
-      conflict(`keyResults[${index}].currentValue`);
-    }
-    if (current.progress.trackingBaseValue !== portableKeyResult.trackingBaseValue) {
-      conflict(`keyResults[${index}].trackingBaseValue`);
-    }
-    if (current.progress.targetValue !== portableKeyResult.targetValue) {
-      conflict(`keyResults[${index}].targetValue`);
-    }
-    if (stableJson(current.target) !== stableJson(portableKeyResult.target)) {
-      conflict(`keyResults[${index}].target`);
-    }
-    if (current.progress.unit !== portableKeyResult.unit) conflict(`keyResults[${index}].unit`);
-    if (current.weight !== portableKeyResult.weight) conflict(`keyResults[${index}].weight`);
-  }
-
-  const records = [...existing.records].sort((a, b) => {
-    const byRecordedAt = Number(a.recordedAt) - Number(b.recordedAt);
-    return byRecordedAt || String(a.id).localeCompare(String(b.id));
-  });
-  if (records.length !== goal.records.length) conflict('records.length');
-  for (const [index, portableRecord] of goal.records.entries()) {
-    const current = records[index];
-    if (!current) conflict(`records[${index}]`);
-    if (String(current.id) !== deterministicRecordId(existing.identityId, portableRecord.ref)) {
-      conflict(`records[${index}].id`);
-    }
-    if (
-      String(current.keyResultId) !==
-      deterministicKeyResultId(existing.identityId, portableRecord.keyResultRef)
-    ) {
-      conflict(`records[${index}].keyResultId`);
-    }
-    if (
-      current.value !== portableRecord.value ||
-      current.note !== portableRecord.note ||
-      Number(current.recordedAt) !== portableRecord.recordedAt
-    ) {
-      conflict(`records[${index}]`);
-    }
-  }
-  const reviews = [...existing.reviews].sort(
-    (a, b) =>
-      Number(a.reviewedAt) - Number(b.reviewedAt) || String(a.id).localeCompare(String(b.id)),
-  );
-  if (reviews.length !== goal.reviews.length) conflict('reviews.length');
-  for (const [index, portableReview] of goal.reviews.entries()) {
-    const current = reviews[index];
-    if (!current) conflict(`reviews[${index}]`);
-    if (String(current.id) !== deterministicReviewId(existing.identityId, portableReview.ref)) {
-      conflict(`reviews[${index}].id`);
-    }
-    const currentContext = current.systemContext;
-    const portableContext = portableReview.systemContext;
-    const normalizedContext = {
-      ...currentContext,
-      keyResults: currentContext.keyResults.map((keyResult) => ({
-        keyResultRef: String(keyResult.keyResultId),
-        title: keyResult.title,
-        unit: keyResult.unit,
-        startPercentage: keyResult.startPercentage,
-        endPercentage: keyResult.endPercentage,
-        deltaPercentage: keyResult.deltaPercentage,
-        trend: keyResult.trend,
-      })),
-    };
-    const portableKeyResults = portableContext.keyResults.map((keyResult) => ({
-      keyResultRef: deterministicKeyResultId(existing.identityId, keyResult.keyResultRef),
-      title: keyResult.title,
-      unit: keyResult.unit,
-      startPercentage: keyResult.startPercentage,
-      endPercentage: keyResult.endPercentage,
-      deltaPercentage: keyResult.deltaPercentage,
-      trend: keyResult.trend,
-    }));
-    const comparablePortableContext = {
-      ...portableContext,
-      signals: portableContext.signals.map((signal) =>
-        signal.kind === 'key-result-movement'
-          ? {
-              ...signal,
-              evidence: signal.evidence.map(({ keyResultRef, ...item }) => ({
-                ...item,
-                keyResultId: deterministicKeyResultId(existing.identityId, keyResultRef),
-              })),
-            }
-          : signal,
-      ),
-      keyResults: portableKeyResults,
-    };
-    if (
-      current.reflection !== portableReview.reflection ||
-      current.challenges !== portableReview.challenges ||
-      current.adjustments !== portableReview.adjustments ||
-      Number(current.reviewedAt) !== portableReview.reviewedAt ||
-      stableJson(normalizedContext) !== stableJson(comparablePortableContext)
-    ) {
-      conflict(`reviews[${index}]`);
-    }
-  }
-}
-
-function assertLifecycleCanConverge(
-  existing: Pick<GoalPortabilitySnapshot, 'status' | 'archivedAt' | 'deletedAt'>,
-  goal: GoalPortableDefinitionV3,
-): void {
-  if (existing.deletedAt !== null) {
-    throw new Error(
-      `goals@3 deterministic target lifecycle conflicts with portable goal ${goal.ref}: deleted target cannot be replayed`,
-    );
-  }
-  const allowedPrefixes: Record<GoalStatus, readonly GoalStatus[]> = {
-    [GoalStatus.Planned]: [GoalStatus.Planned],
-    [GoalStatus.InProgress]: [GoalStatus.Planned, GoalStatus.InProgress],
-    [GoalStatus.Completed]: [GoalStatus.Planned, GoalStatus.InProgress, GoalStatus.Completed],
-    [GoalStatus.Abandoned]: [GoalStatus.Planned, GoalStatus.InProgress, GoalStatus.Abandoned],
-  };
-  if (!allowedPrefixes[goal.status].includes(existing.status)) {
-    throw new Error(
-      `goals@3 deterministic target lifecycle conflicts with portable goal ${goal.ref}: ${existing.status} cannot converge to ${goal.status}`,
-    );
-  }
-  if (existing.archivedAt !== null && existing.status !== goal.status) {
-    throw new Error(
-      `goals@3 deterministic target lifecycle conflicts with portable goal ${goal.ref}: archived goal cannot change status`,
-    );
-  }
-  if (!goal.archived && existing.archivedAt !== null) {
-    throw new Error(
-      `goals@3 deterministic target lifecycle conflicts with portable goal ${goal.ref}: archived target cannot converge to unarchived`,
-    );
-  }
 }
 
 interface GoalLifecycleState {
@@ -464,7 +269,6 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
       const labelIds = resolveDryRunLabelIds(goal, context);
       if (current) {
         assertExistingGoalMatchesPortableDefinition(current, goal, labelIds);
-        assertLifecycleCanConverge(current, goal);
         skipped += 1;
       } else {
         created += 1;
@@ -475,25 +279,7 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
       // mutation-capable call. These bindings are predictions on the operation-local
       // registry only; dry-run never mutates persistence. An already bound ref is
       // re-bound to the same deterministic prediction, so replay stays idempotent.
-      context.references.bindImportedReference(goal.ref, id);
-      for (const keyResult of goal.keyResults) {
-        context.references.bindImportedReference(
-          keyResult.ref,
-          deterministicKeyResultId(context.identityId, keyResult.ref),
-        );
-      }
-      for (const record of goal.records) {
-        context.references.bindImportedReference(
-          record.ref,
-          deterministicRecordId(context.identityId, record.ref),
-        );
-      }
-      for (const review of goal.reviews) {
-        context.references.bindImportedReference(
-          review.ref,
-          deterministicReviewId(context.identityId, review.ref),
-        );
-      }
+      bindGoalReferences(context, goal, id);
     }
     return {
       created,
@@ -588,7 +374,6 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
       let lifecycleState: GoalLifecycleState;
       if (existing) {
         assertExistingGoalMatchesPortableDefinition(existing, goal, labelIds);
-        assertLifecycleCanConverge(existing, goal);
         skipped += 1;
         lifecycleState = {
           goalId: existing.id,
@@ -607,7 +392,6 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
           throw new Error(`goals@3 portable goal was not persisted: ${goal.ref}`);
         }
         assertExistingGoalMatchesPortableDefinition(committed, goal, labelIds);
-        assertLifecycleCanConverge(committed, goal);
         lifecycleState = {
           goalId: receipt.goalId,
           goalVersion: receipt.goalVersion,
@@ -616,25 +400,7 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
         };
       }
 
-      context.references.bindImportedReference(goal.ref, lifecycleState.goalId);
-      for (const keyResult of goal.keyResults) {
-        context.references.bindImportedReference(
-          keyResult.ref,
-          deterministicKeyResultId(context.identityId, keyResult.ref),
-        );
-      }
-      for (const record of goal.records) {
-        context.references.bindImportedReference(
-          record.ref,
-          deterministicRecordId(context.identityId, record.ref),
-        );
-      }
-      for (const review of goal.reviews) {
-        context.references.bindImportedReference(
-          review.ref,
-          deterministicReviewId(context.identityId, review.ref),
-        );
-      }
+      bindGoalReferences(context, goal, lifecycleState.goalId);
       await transitionGoal(this.api, goal, context, lifecycleState);
     }
 
