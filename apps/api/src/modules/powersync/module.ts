@@ -43,6 +43,7 @@ import {
   executeCrudUpload,
   isCrudUpload,
   PowerSyncNotificationEventWriteForbidden,
+  PowerSyncRowIdentityConflictError,
   PowerSyncTransactionRejectedError,
   type CrudBatchHooks,
 } from './crud-executor.js';
@@ -336,6 +337,21 @@ export function composePowerSyncApiModule(options: ComposePowerSyncApiModuleOpti
                   id: error.operation.id,
                 },
                 ...(error.prismaCode ? { prismaCode: error.prismaCode } : {}),
+              }),
+            );
+          }
+          if (error instanceof PowerSyncRowIdentityConflictError) {
+            logger.warn('PowerSync row identity conflict', {
+              identityId: authenticatedReq.user?.identityId,
+              table: error.table,
+              rowId: error.rowId,
+            });
+            return res.status(409).json(
+              responseBuilder.error(ResultCode.CONFLICT, error.message, undefined, {
+                code: error.code,
+                identityId: authenticatedReq.user?.identityId,
+                table: error.table,
+                rowId: error.rowId,
               }),
             );
           }

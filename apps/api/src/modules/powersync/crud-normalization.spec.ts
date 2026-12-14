@@ -324,7 +324,7 @@ describe('AI conversation archive state upload', () => {
       });
       expect(delegate.update).toHaveBeenCalledWith({
         where: { id: 'conversation', identityId: 'owner', deletedAt: null },
-        data: { status, identityId: 'owner', updatedAt },
+        data: { status, updatedAt },
       });
       expect(delegate.upsert).not.toHaveBeenCalled();
     },
