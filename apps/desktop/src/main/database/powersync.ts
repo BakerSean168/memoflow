@@ -712,9 +712,7 @@ export async function ensurePowerSyncSyncMode(
     // status projection unknown, so it is reported instead of failing the
     // promotion with a fabricated pending count.
     const health = await projectSyncHealth(instance.db).catch((error) => {
-      syncLogger.warn('Sync health projection failed after connecting', {
-        errorType: error instanceof Error ? error.name : typeof error,
-      });
+      warnSyncHealthFailure('Sync health projection failed after connecting', error);
       return null;
     });
     if (health) {
@@ -734,9 +732,7 @@ export async function disablePowerSyncSyncMode(): Promise<void> {
   // The cloud session is already gone; an unreadable upload queue only leaves
   // the status projection unknown.
   const health = await getCurrentSyncHealth().catch((error) => {
-    syncLogger.warn('Sync health projection failed after disconnecting', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
+    warnSyncHealthFailure('Sync health projection failed after disconnecting', error);
     return null;
   });
   if (health) notifySyncHealth(health);
@@ -864,14 +860,16 @@ let onSyncStatusDispose: (() => void) | null = null;
 
 const syncHealthListeners = new Set<(health: SafeSyncHealth) => void>();
 
+function warnSyncHealthFailure(message: string, error: unknown): void {
+  syncLogger.warn(message, { errorType: error instanceof Error ? error.name : typeof error });
+}
+
 function notifySyncHealth(health: SafeSyncHealth): void {
   for (const listener of syncHealthListeners) {
     try {
       listener(health);
     } catch (error) {
-      syncLogger.warn('PowerSync health listener failed', {
-        errorType: error instanceof Error ? error.name : typeof error,
-      });
+      warnSyncHealthFailure('PowerSync health listener failed', error);
     }
   }
 }
@@ -883,9 +881,7 @@ function notifySyncHealth(health: SafeSyncHealth): void {
  */
 function refreshSyncHealthInBackground(): void {
   void refreshSyncHealth().catch((error) => {
-    syncLogger.warn('Sync health refresh failed', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
+    warnSyncHealthFailure('Sync health refresh failed', error);
   });
 }
 
@@ -943,9 +939,7 @@ export function subscribeSyncHealth(listener: (health: SafeSyncHealth) => void):
   void getCurrentSyncHealth()
     .then(listener)
     .catch((error) => {
-      syncLogger.warn('Initial sync health read failed', {
-        errorType: error instanceof Error ? error.name : typeof error,
-      });
+      warnSyncHealthFailure('Initial sync health read failed', error);
     });
   return () => {
     syncHealthListeners.delete(listener);
@@ -966,24 +960,28 @@ export async function refreshSyncHealth(): Promise<SafeSyncHealth> {
   return health;
 }
 
+function syncHealthChangeKey(health: SafeSyncHealth): string {
+  return [
+    health.phase,
+    health.hasSynced,
+    health.lastSyncedAt,
+    health.errorType,
+    health.errorCode,
+    health.httpStatus,
+    health.upload?.pendingCount,
+    health.upload?.lastUploadedAt,
+    health.upload?.lastFailureAt,
+    health.upload?.failureCode,
+  ].join(':');
+}
+
 function startSyncStatusLogging(db: PowerSyncDatabase): void {
   if (onSyncStatusDispose) return;
   let previous: string | null = null;
   const inspect = (status: PowerSyncStatusLike) => {
     void projectSyncHealth(db, status)
       .then((health) => {
-        const key = [
-          health.phase,
-          health.hasSynced,
-          health.lastSyncedAt,
-          health.errorType,
-          health.errorCode,
-          health.httpStatus,
-          health.upload?.pendingCount,
-          health.upload?.lastUploadedAt,
-          health.upload?.lastFailureAt,
-          health.upload?.failureCode,
-        ].join(':');
+        const key = syncHealthChangeKey(health);
         if (key === previous) return;
         previous = key;
         if (health.phase === 'download_error') {
@@ -996,9 +994,7 @@ function startSyncStatusLogging(db: PowerSyncDatabase): void {
         notifySyncHealth(health);
       })
       .catch((error) => {
-        syncLogger.warn('PowerSync sync status projection failed', {
-          errorType: error instanceof Error ? error.name : typeof error,
-        });
+        warnSyncHealthFailure('PowerSync sync status projection failed', error);
       });
   };
   onSyncStatusDispose = db.registerListener({ statusChanged: inspect });
