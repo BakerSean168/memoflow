@@ -638,15 +638,24 @@ describe('goal/task fact sync (ADR-128)', () => {
     // Device B's transaction read the pre-insert state before A committed.
     markers.reopenSnapshot();
     await db.upload(retract(4));
-    expect(db.tx.goalContributionRetraction.rows).toHaveLength(1);
-    expect(db.tx.goalContributionRetraction.rows[0]).toMatchObject({
-      sourceType: 'TASK_INSTANCE',
-      sourceId: 'occ-1',
-      sourceVersion: 4,
-    });
+    const occurrenceMarkers = db.tx.goalContributionRetraction.rows.filter(
+      (row) => row.sourceType === 'TASK_INSTANCE' && row.sourceId === 'occ-1',
+    );
+    expect(occurrenceMarkers).toHaveLength(1);
+    expect(occurrenceMarkers[0]).toMatchObject({ sourceVersion: 4 });
+    // No natural key was duplicated by the race (the plan-level settlement
+    // marker for the same batch is a distinct source and stays single too).
+    const sourceKeys = db.tx.goalContributionRetraction.rows.map(
+      (row) => `${row.sourceType}:${row.sourceId}`,
+    );
+    expect(new Set(sourceKeys).size).toBe(sourceKeys.length);
     // The sibling uncomplete in each batch survived: nothing was quarantined.
     expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Pending', version: 3 });
-    expect(db.tx.goalRecord.rows[0]).toMatchObject({ retractedAt: expect.anything() });
+    const occurrenceContribution = db.tx.goalRecord.rows.filter(
+      (row) => row.sourceType === 'TASK_INSTANCE' && row.sourceId === 'occ-1',
+    );
+    expect(occurrenceContribution).toHaveLength(1);
+    expect(occurrenceContribution[0]).toMatchObject({ retractedAt: expect.anything() });
     expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
   });
 
