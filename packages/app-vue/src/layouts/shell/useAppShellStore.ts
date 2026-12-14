@@ -172,13 +172,43 @@ function nextTabId(module: BusinessTabModule): string {
   return `tab-${module.replace(/[^a-zA-Z0-9_-]/g, '-')}-${Date.now().toString(36)}-${tabSeq}`;
 }
 
-// Residual 1001: clamp elevated to ./clamp.
-
 function isBusinessModule(value: unknown): value is BusinessTabModule {
   return (
     typeof value === 'string' &&
     (BUSINESS_MODULES.has(value as ShellModule) || value.startsWith('plugin:/plugins/'))
   );
+}
+
+function presentBusinessTab(
+  state: Pick<AppShellState, 'activeTabId' | 'rightPanelOpen' | 'panelSurface'>,
+  tabId: string,
+): void {
+  state.activeTabId = tabId;
+  state.rightPanelOpen = true;
+  state.panelSurface = 'business';
+}
+
+function isRestorableTab(tab: BusinessTab): boolean {
+  // Retired /note editor routes cannot be reopened from persisted shell state.
+  return (
+    isBusinessModule(tab.module) &&
+    !(tab.route === '/note' || tab.route.startsWith('/note/') || tab.route.startsWith('/note?'))
+  );
+}
+
+function normalizePersistedTab(tab: BusinessTab): BusinessTab {
+  const route = canonicalizePersistedBusinessRoute(tab.route);
+  // Object titles are data and must survive hydration untouched.
+  if (tab.titleSource === 'object' || isPluginTabModule(tab.module))
+    return { ...tab, route, titleSource: 'object', titleKey: undefined };
+  // Tabs persisted before titleSource existed were always module-owned:
+  // no production writer ever persisted an object title.
+  return {
+    ...tab,
+    route,
+    titleSource: 'module',
+    titleKey: tab.titleKey ?? MODULE_TITLE_KEYS[tab.module],
+  };
 }
 
 export const useAppShellStore = defineStore('app-shell', {
@@ -272,9 +302,7 @@ export const useAppShellStore = defineStore('app-shell', {
           existing.titleSource = 'object';
         }
         existing.lastActiveAt = now;
-        this.activeTabId = existing.id;
-        this.rightPanelOpen = true;
-        this.panelSurface = 'business';
+        presentBusinessTab(this, existing.id);
         return { tabId: existing.id, evictionCandidateId: null };
       }
 
@@ -298,9 +326,7 @@ export const useAppShellStore = defineStore('app-shell', {
         lastActiveAt: now,
       };
       this.tabs.push(tab);
-      this.activeTabId = tab.id;
-      this.rightPanelOpen = true;
-      this.panelSurface = 'business';
+      presentBusinessTab(this, tab.id);
 
       return { tabId: tab.id, evictionCandidateId: null };
     },
@@ -311,9 +337,7 @@ export const useAppShellStore = defineStore('app-shell', {
       const tab = this.tabs.find((t) => t.id === tabId);
       if (!tab) return;
       tab.lastActiveAt = Date.now();
-      this.activeTabId = tabId;
-      this.rightPanelOpen = true;
-      this.panelSurface = 'business';
+      presentBusinessTab(this, tabId);
     },
 
     /**
@@ -418,32 +442,7 @@ export const useAppShellStore = defineStore('app-shell', {
      * Settings 已升级为独立场景，不再属于 BusinessTab。
      */
     sanitizeLegacyTabs(): void {
-      const next = this.tabs
-        .filter(
-          (tab) =>
-            isBusinessModule(tab.module) &&
-            // Residual 539: retired existing-note editor routes (/note/:id) no longer exist
-            // Residual 885: portable boundary re-lock — strip /note tabs from persisted shell state.
-            !(
-              tab.route === '/note' ||
-              tab.route.startsWith('/note/') ||
-              tab.route.startsWith('/note?')
-            ),
-        )
-        .map((tab) => {
-          const route = canonicalizePersistedBusinessRoute(tab.route);
-          // Object titles are data and must survive hydration untouched.
-          if (tab.titleSource === 'object' || isPluginTabModule(tab.module))
-            return { ...tab, route, titleSource: 'object' as const, titleKey: undefined };
-          // Tabs persisted before titleSource existed were always module-owned:
-          // no production writer ever persisted an object title.
-          return {
-            ...tab,
-            route,
-            titleSource: 'module' as const,
-            titleKey: tab.titleKey ?? MODULE_TITLE_KEYS[tab.module],
-          };
-        });
+      const next = this.tabs.filter(isRestorableTab).map(normalizePersistedTab);
       const tabsChanged =
         next.length !== this.tabs.length ||
         next.some(
