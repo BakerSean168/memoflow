@@ -854,6 +854,12 @@ export class WindowManager {
    * 注册 IPC 处理器
    */
   private registerIpcHandlers(): void {
+    this.registerProfileAccessHandlers();
+    this.registerWindowContextHandlers();
+    this.registerWindowControlHandlers();
+  }
+
+  private registerProfileAccessHandlers(): void {
     ipcMain.handle(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, async (_event, input: unknown) => {
       const parsed = z
         .union([ProfileIdSchema, z.object({ view: z.literal('login') })])
@@ -933,7 +939,9 @@ export class WindowManager {
       }
       return ok(null);
     });
+  }
 
+  private registerWindowContextHandlers(): void {
     // 获取当前窗口类型
     ipcMain.handle(WindowChannels.GET_TYPE, (event) => {
       const webContents = event.sender;
@@ -963,7 +971,9 @@ export class WindowManager {
       if (window === this.mainWindow) applyWindowChromeTheme(window, theme);
       return ok(null);
     });
+  }
 
+  private registerWindowControlHandlers(): void {
     ipcMain.handle(WindowChannels.MINIMIZE, (event) => {
       const window = this.getWindowForSender(event.sender.id);
       if (!window || window.isDestroyed() || !window.isMinimizable()) {
