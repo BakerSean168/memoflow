@@ -296,10 +296,12 @@ async function createQuickTask() {
         v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
         class="mb-3 space-y-1 last:mb-0"
       >
-        <button
+        <Button
           v-if="group.kind === 'done'"
           type="button"
-          class="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-xs tabular-nums text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.55)] hover:text-foreground"
+          variant="ghost"
+          size="xs"
+          class="flex h-auto w-full justify-start gap-1 rounded px-1 py-0.5 text-left text-xs font-normal tabular-nums text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.55)] hover:text-foreground"
           :aria-expanded="doneExpanded"
           :aria-label="compactSummary ? groupAria(group) : undefined"
           :title="compactSummary ? groupAria(group) : undefined"
@@ -319,7 +321,7 @@ async function createQuickTask() {
             <span>{{ group.title }}</span>
             <AnimatedNumber :value="group.rows.length" />
           </template>
-        </button>
+        </Button>
         <p
           v-else-if="compactSummary"
           class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"

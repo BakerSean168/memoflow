@@ -133,13 +133,22 @@ it('all canonical actions converge detail, ranges, and store without another own
     ['missed', service.markOccurrenceMissed, 4],
     ['skip', service.skipOccurrence, 5],
   ] as const) {
+    if (!wrapper.findComponent(TaskOccurrenceCompactList).exists()) {
+      await wrapper.get('[data-testid="task-quick-group-done"]').trigger('click');
+    }
     wrapper.getComponent(TaskOccurrenceCompactList).vm.$emit(event, 'occurrence-1');
     await flushPromises();
-    await vi.waitFor(() =>
+    await vi.waitFor(async () => {
+      const collapsedDone = wrapper.find(
+        '[data-testid="task-quick-group-done"][aria-expanded="false"]',
+      );
+      if (collapsedDone.exists()) {
+        await collapsedDone.trigger('click');
+      }
       expect(
         wrapper.getComponent(TaskOccurrenceCompactList).props('rows')[0].occurrence.version,
-      ).toBe(version),
-    );
+      ).toBe(version);
+    });
     expect(command.mock.calls[0]?.[0]).toBe('occurrence-1');
     expect(runtime.queryClient.getQueryData(rangeKey)).toEqual([
       instance({
