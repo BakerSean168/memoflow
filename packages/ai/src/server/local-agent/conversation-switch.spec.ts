@@ -1,3 +1,4 @@
+import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
 import type { AssistantRuntimeEvent, LocalAgentConnection } from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentRuntime } from './local-agent-runtime';
 import type { NativeAgentEvent } from './native-events';
-import { buildContextHandoff } from './native-handoff';
+import { buildContextHandoff, selectedHandoffItems, handoffReferences } from './native-handoff';
 
 /**
  * In-thread Agent switch (#1325 slice 3), with T3 `provider.switch` as the oracle.
@@ -66,12 +67,23 @@ async function drain(stream: AsyncIterable<AssistantRuntimeEvent>) {
   return events;
 }
 
+async function visibleSelection(
+  store: LocalAgentRepository,
+  id: string,
+): Promise<HandoffSelection> {
+  return (await store.listMessages('owner', id)).messages.flatMap(({ id, role, content }) =>
+    role === 'system' ? [] : [{ id, role, content }],
+  );
+}
+
 describe('in-thread Agent switch', () => {
   it('keeps the conversation and its history, then hands the new Agent the prior turns', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);
     const store = new LocalAgentRepository(db);
     const directory = await home();
+    await writeFile(join(directory, 'codex'), 'fixture', { mode: 0o755 });
+    await writeFile(join(directory, 'claude'), 'fixture', { mode: 0o755 });
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
@@ -92,7 +104,7 @@ describe('in-thread Agent switch', () => {
       name: 'Shared thread',
     });
     const log: { connectionId: string; context?: unknown; session?: string }[] = [];
-    const runtime = new LocalAgentRuntime({
+    let runtime = new LocalAgentRuntime({
       store,
       cwd: directory,
       createDriver: scriptedDriver(log),
@@ -106,7 +118,16 @@ describe('in-thread Agent switch', () => {
       }),
     );
 
+    await expect(
+      runtime.switchConversation('owner', conversation.id, {
+        connectionId: second.id,
+        modelId: 'model',
+        selection: [{ id: 'not-in-this-chat', role: 'user', content: 'foreign text' }],
+      }),
+    ).rejects.toThrow();
+    expect((await store.getConversation('owner', conversation.id)).connectionId).toBe(first.id);
     const switched = await runtime.switchConversation('owner', conversation.id, {
+      selection: await visibleSelection(store, conversation.id),
       connectionId: second.id,
       modelId: 'model',
     });
@@ -115,6 +136,13 @@ describe('in-thread Agent switch', () => {
     expect(switched.connectionId).toBe(second.id);
     expect(switched.driver).toBe('claude');
 
+    expect(JSON.stringify(switched.pendingHandoff)).not.toContain('first question');
+    await runtime.dispose();
+    runtime = new LocalAgentRuntime({
+      store: new LocalAgentRepository(db),
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
     // History is intact and still in order.
     const beforeSecondTurn = await runtime.listMessages({
       identityId: 'owner',
@@ -162,6 +190,22 @@ describe('in-thread Agent switch', () => {
       }),
     );
     expect(JSON.stringify(log[2]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    // Switching back does not imply permission to replay either Agent's history.
+    const clean = await runtime.switchConversation('owner', conversation.id, {
+      connectionId: first.id,
+      modelId: 'model',
+    });
+    expect(clean.pendingHandoff).toBeUndefined();
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'fresh start',
+      }),
+    );
+    expect(log[3]?.connectionId).toBe(first.id);
+    expect(log[3]?.session).toBeUndefined();
+    expect(JSON.stringify(log[3]?.context ?? {})).not.toContain('memoflow_thread_handoff');
     await runtime.dispose();
   });
 
@@ -204,6 +248,7 @@ describe('in-thread Agent switch', () => {
         }),
       );
     await runtime.switchConversation('owner', conversation.id, {
+      selection: await visibleSelection(store, conversation.id),
       connectionId: second.id,
       modelId: 'model',
     });
@@ -412,6 +457,7 @@ describe('in-thread Agent switch', () => {
       }),
     );
     await runtime.switchConversation('owner', conversation.id, {
+      selection: await visibleSelection(store, conversation.id),
       connectionId: second.id,
       modelId: 'model',
     });
@@ -572,6 +618,35 @@ describe('context handoff budget', () => {
     toDriver: 'claude' as const,
     toModelId: 'sonnet',
   };
+
+  it('limits transfer to reviewed text, fails closed on stale grants and ignores hidden metadata', () => {
+    const history = items.map((item) => ({
+      ...item,
+      conversationId: 'thread-1',
+      attachments: [],
+      reasoning: 'private reasoning',
+    }));
+    const grant = { throughItemId: 'a2', selection: handoffReferences([items[1]!]) };
+    const select = (messages = history) => selectedHandoffItems(messages, grant, 'thread-1');
+    expect(select()).toEqual([items[1]]);
+    expect(select(history.slice(0, -1))).toEqual([]);
+    expect(selectedHandoffItems(history, { throughItemId: 'a2' }, 'thread-1')).toEqual([]);
+    expect(selectedHandoffItems(history, grant, 'other')).toEqual([]);
+    expect(select(history.map((item) => ({ ...item, content: 'edited' })))).toEqual([]);
+    for (const item of [
+      { ...history[1]!, content: 'Bearer synthetic-credential' },
+      { ...history[1]!, role: 'system' as const },
+    ]) {
+      expect(selectableHandoffText(item)).toBe(false);
+      expect(
+        selectedHandoffItems(
+          [item],
+          { throughItemId: item.id, selection: [{ id: item.id, digest: '0'.repeat(64) }] },
+          'thread-1',
+        ),
+      ).toEqual([]);
+    }
+  });
 
   it('labels every message with its role and ids and states the coverage', () => {
     const handoff = buildContextHandoff({ ...base, items, maxBytes: 64_000 });

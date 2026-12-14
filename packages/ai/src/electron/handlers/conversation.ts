@@ -144,6 +144,7 @@ export function registerConversationHandlers(
           case 'switch_conversation':
             return ok(
               await runtime.switchConversation(owner, input.id, {
+                selection: input.selection,
                 connectionId: input.connectionId,
                 modelId: input.modelId,
               }),

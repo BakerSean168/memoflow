@@ -34,6 +34,8 @@ import type {
 } from '@memoflow/ai-contracts';
 import {
   LocalAgentConversationSchema,
+  HandoffSelectionSchema,
+  type HandoffSelection,
   AIChatPermissionModeSchema,
   AGENT_SUPPORTED_RUNTIME_MODES,
   resolveCompatibleRuntimeMode,
@@ -59,7 +61,12 @@ import {
   createRegisteredAgentDriver,
 } from './agent-provider-registry';
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
-import { buildContextHandoff, handoffAppliesTo, handoffItems } from './native-handoff';
+import {
+  buildContextHandoff,
+  handoffAppliesTo,
+  selectedHandoffItems,
+  handoffReferences,
+} from './native-handoff';
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { AIExecutionError } from '../../shared/ai-execution-error';
@@ -1438,11 +1445,13 @@ export class LocalAgentRuntime {
     const history = await this.persist(() =>
       this.options.store.listMessages(identityId, conversation.id),
     );
-    const boundary = handoff.throughItemId
-      ? history.messages.findIndex((message) => message.id === handoff.throughItemId)
-      : history.messages.length - 1;
-    const covered = boundary >= 0 ? history.messages.slice(0, boundary + 1) : history.messages;
-    const items = handoffItems(covered);
+    const items = selectedHandoffItems(history.messages, handoff, conversation.id);
+    if (!items.length) {
+      await this.persist(() =>
+        this.options.store.clearHandoff(identityId, conversation.id, handoff.throughItemId),
+      );
+      return undefined;
+    }
     // The digest is rendered at context assembly time, sized to whatever of
     // the one shared budget remains after policy and explicit selections.
     return {
@@ -1510,7 +1519,7 @@ export class LocalAgentRuntime {
   async switchConversation(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string },
+    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     return this.withConversationLock(identityId, id, () =>
       this.switchConversationLocked(identityId, id, input),
@@ -1520,7 +1529,7 @@ export class LocalAgentRuntime {
   private async switchConversationLocked(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string },
+    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     this.assertActive();
     if (
@@ -1558,19 +1567,24 @@ export class LocalAgentRuntime {
       } = current;
       return LocalAgentConversationSchema.parse(view);
     }
-    // Record the switch point only. The digest is built at the next turn from the
-    // items that existed *before* it, so T3's delta rule holds: a later switch
-    // never re-sends history an earlier one already handed off.
-    const history = await this.persist(() => this.options.store.listMessages(identityId, id));
-    // Same Agent with a live native session: the session carries the context
-    // across the model change, so no digest is recorded. A handoff is only
-    // needed when the next turn starts a fresh native session.
-    const keepsSession = current.connectionId === target.id && current.nativeSessionId !== null;
+    // A model-only change never expands or replaces an existing grant.
+    const selection = HandoffSelectionSchema.parse(input.selection ?? []);
+    const transfer = current.connectionId !== target.id && selection.length > 0;
+    const references = handoffReferences(selection);
+    const history = transfer
+      ? await this.persist(() => this.options.store.listMessages(identityId, id))
+      : undefined;
+    const throughItemId = history?.messages[history.messages.length - 1]?.id ?? null;
+    if (
+      history &&
+      !selectedHandoffItems(history.messages, { throughItemId, selection: references }, id).length
+    )
+      throw new LocalAgentError('CONFLICT');
     const switched = await this.persist(() =>
       this.options.store.switchConversation(identityId, id, {
         connectionId: target.id,
         modelId: input.modelId,
-        ...(keepsSession
+        ...(!transfer
           ? {}
           : {
               handoff: {
@@ -1578,7 +1592,8 @@ export class LocalAgentRuntime {
                 fromDriver: current.driver,
                 fromModelId: current.modelId,
                 toConnectionId: target.id,
-                throughItemId: history.messages[history.messages.length - 1]?.id ?? null,
+                throughItemId,
+                selection: references,
                 createdAt: Date.now(),
               },
             }),

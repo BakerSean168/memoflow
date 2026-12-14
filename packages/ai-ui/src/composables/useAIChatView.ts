@@ -239,6 +239,8 @@ export function useAIChatView(options: UseAIChatViewOptions) {
   );
 
   const composerModel = useComposerModelSelection({
+    readHandoffHistory: async (id) =>
+      (await assistantRuntime.listMessages(id, 'local_agent')).messages,
     providers,
     loadProviders,
     resolveIdentity,
@@ -794,6 +796,8 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       // configuration refresh.
       refreshComposerCatalog: () => catalog.ensureLoaded(),
       composerModelKey,
+      handoffPrompt: composerModel.handoffPrompt,
+      finishHandoff: composerModel.finishHandoff,
       modelCatalogLoading,
       composerLoading,
       permissionMode,

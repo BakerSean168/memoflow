@@ -90,6 +90,13 @@ export default {
         hint: '允许执行命令和编辑文件，无需逐项确认。',
       },
     },
+    handoffTitle: '切换到 {target}',
+    handoffHelp:
+      '聊天记录保留在此会话。下一轮仅向新 Agent 发送勾选的正文（最多 {limit} 条，超出上下文预算的消息可能省略）。请勿选择含隐私或凭据的消息。',
+    handoffYou: '你',
+    handoffCancel: '取消',
+    handoffShare: '切换并交接 {count} 条',
+    handoffSkip: '仅切换，不带历史',
     newSessionDefaultUnavailable:
       '新会话默认的 Agent 或模型当前不可用，已回退到上次使用的选择或默认状态。',
   },

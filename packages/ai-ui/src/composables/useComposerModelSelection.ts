@@ -1,5 +1,8 @@
 import {
   AIChatPermissionModeSchema,
+  selectableHandoffText,
+  type HandoffSelection,
+  type AssistantRuntimeMessageView,
   AGENT_SUPPORTED_RUNTIME_MODES,
   resolveCompatibleRuntimeMode,
 } from '@memoflow/ai-contracts';
@@ -43,6 +46,7 @@ export interface UseComposerModelSelectionOptions {
   resolveIdentity: () => string;
   catalog: ReturnType<typeof useAIModelCatalog>;
   localAgent?: LocalAgentClient;
+  readHandoffHistory?: (id: string) => Promise<readonly AssistantRuntimeMessageView[]>;
   agentRegistryClient?: AgentRegistryClient;
   configurationRevision?: Ref<number>;
   chatSession: Pick<
@@ -402,6 +406,20 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       return 'incompatible';
     return undefined;
   }
+  const handoffPrompt = ref<{ target: string; messages: HandoffSelection } | null>(null);
+  let resolveHandoff: ((selection: HandoffSelection | null) => void) | undefined;
+  function finishHandoff(ids: readonly string[] | null) {
+    const selection =
+      ids && handoffPrompt.value?.messages.filter((message) => ids.includes(message.id));
+    handoffPrompt.value = null;
+    resolveHandoff?.(selection ?? null);
+    resolveHandoff = undefined;
+  }
+  watch(
+    [resolveIdentity, chatSession.chatConversationId, chatSession.chatLoading],
+    () => finishHandoff(null),
+    { flush: 'sync' },
+  );
   async function switchNativeConversation(
     conversationId: string,
     connectionId: string,
@@ -410,7 +428,59 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     if (!localAgent) return false;
     const identity = resolveIdentity();
     const request = explicitRuntimeSelection;
-    const switched = await localAgent.switchConversation(conversationId, connectionId, modelId);
+    const source = chatSession.runtimeChoice.value;
+    const stillCurrent = () =>
+      !disposed &&
+      identity === resolveIdentity() &&
+      request === explicitRuntimeSelection &&
+      conversationId === chatSession.chatConversationId.value &&
+      !chatSession.chatLoading.value &&
+      !isWorkflowSelectionLocked();
+    let selection: HandoffSelection | null = [];
+    if (
+      options.readHandoffHistory &&
+      source.runtimeKind === 'local_agent' &&
+      source.connectionId !== connectionId
+    ) {
+      const history = await options.readHandoffHistory(conversationId);
+      if (!stillCurrent()) return false;
+      const messages: HandoffSelection = [];
+      for (const message of history) {
+        if (
+          message.conversationId !== conversationId ||
+          message.role === 'system' ||
+          !selectableHandoffText(message)
+        )
+          continue;
+        messages.push({ id: message.id, role: message.role, content: message.content });
+      }
+      if (messages.length) {
+        const instance = agentRegistrySnapshot.value?.instances.find(
+          (item) => item.legacyConnectionId === connectionId,
+        );
+        selection = await new Promise<HandoffSelection | null>((resolve) => {
+          resolveHandoff = resolve;
+          handoffPrompt.value = {
+            target: (instance?.name ?? connectionId) + ' / ' + modelId,
+            messages,
+          };
+        });
+        if (!selection || !stillCurrent()) return false;
+        const latest = agentRegistrySnapshot.value?.instances.find(
+          (item) => item.legacyConnectionId === connectionId,
+        );
+        if (
+          instance &&
+          (!latest?.enabled ||
+            latest.instanceId !== instance.instanceId ||
+            latest.revision !== instance.revision)
+        )
+          return false;
+      }
+    }
+    const switched = selection.length
+      ? await localAgent.switchConversation(conversationId, connectionId, modelId, selection)
+      : await localAgent.switchConversation(conversationId, connectionId, modelId);
     if (disposed || identity !== resolveIdentity() || request !== explicitRuntimeSelection)
       return false;
     // Reopening a conversation reads the sidebar summary. Commit the host's
@@ -800,7 +870,10 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     readExplicitRuntimeSelection: () => explicitRuntimeSelection,
     bumpNewThreadSelectionEpoch: () => ++newThreadSelectionEpoch,
     readNewThreadSelectionEpoch: () => newThreadSelectionEpoch,
+    handoffPrompt,
+    finishHandoff,
     markDisposed: () => {
+      finishHandoff(null);
       disposed = true;
     },
     isDisposed: () => disposed,
