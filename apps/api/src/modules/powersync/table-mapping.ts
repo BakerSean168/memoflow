@@ -99,10 +99,7 @@ export interface CrudDelegate {
     where: { id: string; identityId: string; deletedAt: null };
     select: { updatedAt: true };
   }): Promise<{ updatedAt: Date } | null>;
-  update(args: {
-    where: { id: string; identityId?: string; deletedAt?: null };
-    data: Record<string, unknown>;
-  }): Promise<unknown>;
+  update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<unknown>;
   updateMany?(args: {
     where: {
       id: string;
@@ -112,7 +109,7 @@ export interface CrudDelegate {
     };
     data: Record<string, unknown>;
   }): Promise<unknown>;
-  deleteMany(args: { where: { id: string } }): Promise<unknown>;
+  deleteMany(args: { where: Record<string, unknown> }): Promise<unknown>;
 }
 
 export interface CrudDelegateContainer {
