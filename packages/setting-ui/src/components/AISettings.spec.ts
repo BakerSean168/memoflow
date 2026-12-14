@@ -40,6 +40,7 @@ vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
 }));
 
 import AISettings from './AISettings.vue';
+import { parseAgentImport } from './import-agent-instance';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@setting-ui-test-host/platform/server-state';
 
 const wrappers: VueWrapper[] = [];
@@ -454,6 +455,77 @@ describe('T3-style Agent settings and native instance configuration', () => {
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('[data-testid="ai-provider-select-agent:codex-work"]').exists()).toBe(true);
+  });
+  // T3 e25f19e: AddProviderInstanceDialog writes sparse configs; the card
+  // can persist usageAccess. Also exercise the driver schemas' inert defaults.
+  it.each([
+    [
+      'codex',
+      'codex',
+      {
+        enabled: true,
+        binaryPath: 'codex',
+        homePath: '',
+        setupMode: 'existing',
+        shadowHomePath: '',
+        launchArgs: '',
+        customModels: [],
+      },
+    ],
+    [
+      'claudeAgent',
+      'claude',
+      {
+        enabled: true,
+        binaryPath: 'claude',
+        homePath: '',
+        launchArgs: '',
+        customModels: [],
+        autoCompactWindow: '',
+        idleCompaction: 'default',
+      },
+    ],
+    ['pi', 'pi', { enabled: false, binaryPath: 'pi', launchArgs: '', customModels: [] }],
+    [
+      'opencode',
+      'opencode',
+      {
+        enabled: false,
+        binaryPath: 'opencode',
+        serverUrl: '',
+        serverPassword: '',
+        customModels: [],
+      },
+    ],
+  ] as const)(
+    'imports %s settings without carrying T3 usage grants or driver defaults',
+    (driver, localDriver, config) => {
+      for (const usageAccess of ['allowed', 'denied']) {
+        const fragment = { driver, displayName: 'Fixture', enabled: true, usageAccess };
+        const sparse =
+          driver === 'codex' ? { ...fragment, config: { setupMode: 'existing' } } : fragment;
+        for (const input of [sparse, { ...fragment, config }]) {
+          expect(parseAgentImport(JSON.stringify(input))).toEqual({
+            driver: localDriver,
+            name: 'Fixture',
+            executablePath: localDriver,
+            enabled: false,
+            writeScopes: [],
+          });
+        }
+      }
+    },
+  );
+  it('does not silently discard nonempty launch, account or remote configuration', () => {
+    for (const input of [
+      { driver: 'codex', config: { shadowHomePath: '/fixture/other' } },
+      { driver: 'pi', config: { launchArgs: 'fixture' } },
+      { driver: 'claudeAgent', config: { customModels: ['fixture'] } },
+      { driver: 'opencode', config: { serverPassword: 'fixture' } },
+      { driver: 'opencode', config: { serverUrl: 'https://fixture.invalid' } },
+      { driver: 'opencode', usageAccess: 'other' },
+    ])
+      expect(parseAgentImport(JSON.stringify(input))).toBe('importFields');
   });
   it('reviews a T3 instance, isolates its draft and edits/removes only its new ID', async () => {
     const { wrapper, registry, localClient } = await setup({ native: true });

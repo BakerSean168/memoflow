@@ -14,6 +14,31 @@ function only(value: unknown, keys: string[]): value is Record<string, unknown> 
   );
 }
 
+// T3 saves sparse form drafts, but a settings round trip may also include
+// decoded defaults. Accept only inert values, never silently drop a launch option.
+function supportedConfig(
+  driver: 'codex' | 'claude' | 'pi' | 'opencode',
+  config: unknown,
+): config is Record<string, unknown> {
+  const fields = ['binaryPath', 'homePath', 'enabled', 'customModels'];
+  if (driver !== 'opencode') fields.push('launchArgs');
+  if (driver === 'codex') fields.push('setupMode', 'shadowHomePath');
+  if (driver === 'claude') fields.push('autoCompactWindow', 'idleCompaction');
+  if (driver === 'opencode') fields.push('serverUrl', 'serverPassword');
+  if (!only(config, fields)) return false;
+  const empty = (key: string) => config[key] === undefined || config[key] === '';
+  return (
+    (config.enabled === undefined || typeof config.enabled === 'boolean') &&
+    (config.customModels === undefined ||
+      (Array.isArray(config.customModels) && config.customModels.length === 0)) &&
+    (config.setupMode === undefined || config.setupMode === 'existing') &&
+    (config.idleCompaction === undefined || config.idleCompaction === 'default') &&
+    ['launchArgs', 'shadowHomePath', 'autoCompactWindow', 'serverUrl', 'serverPassword'].every(
+      empty,
+    )
+  );
+}
+
 export function parseAgentImport(text: string) {
   if (text.length > 16384) return 'importInvalid';
   let entry: unknown;
@@ -22,15 +47,17 @@ export function parseAgentImport(text: string) {
   } catch {
     return 'importInvalid';
   }
-  if (!only(entry, ['driver', 'enabled', 'displayName', 'accentColor', 'config']))
+  if (!only(entry, ['driver', 'enabled', 'displayName', 'accentColor', 'usageAccess', 'config']))
     return 'importFields';
   const driver = entry.driver === 'claudeAgent' ? 'claude' : entry.driver;
   if (driver !== 'codex' && driver !== 'claude' && driver !== 'pi' && driver !== 'opencode')
     return 'importDriver';
   const config = entry.config === undefined ? {} : entry.config;
   if (
-    !only(config, ['binaryPath', 'homePath', 'setupMode']) ||
-    (config.setupMode !== undefined && (driver !== 'codex' || config.setupMode !== 'existing')) ||
+    !supportedConfig(driver, config) ||
+    (entry.usageAccess !== undefined &&
+      entry.usageAccess !== 'allowed' &&
+      entry.usageAccess !== 'denied') ||
     (entry.enabled !== undefined && typeof entry.enabled !== 'boolean')
   )
     return 'importFields';

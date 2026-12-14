@@ -119,7 +119,7 @@ export default {
   agentInstances: {
     importTitle: 'Import an existing T3 agent',
     importHint:
-      'Paste one provider object for codex, claudeAgent, pi or opencode. Include only driver, displayName, accentColor, enabled and config (binaryPath, homePath or Codex setupMode: existing). Never paste credentials or your full settings.',
+      'On the T3 host, copy only one object under providerInstances in ~/.t3/userdata/settings.json (default path), without the ID key. Supports codex, claudeAgent, pi and opencode. Usage access is not imported. Never paste secrets or your full settings.',
     importReview: 'Review import',
     importNotice:
       'Check the executable and home before enabling. This instance starts disabled without MemoFlow write scopes. A shared home can use the same account.',

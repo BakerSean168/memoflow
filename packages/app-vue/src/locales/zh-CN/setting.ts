@@ -111,7 +111,7 @@ export default {
   agentInstances: {
     importTitle: '导入已有的 T3 Agent',
     importHint:
-      '仅粘贴 codex、claudeAgent、pi 或 opencode 的单个实例对象。只支持 driver、displayName、accentColor、enabled 和 config（binaryPath、homePath 或 Codex 的 setupMode: existing）。不要粘贴凭证或整份设置。',
+      '在 T3 主机的 ~/.t3/userdata/settings.json（默认路径）中，只复制 providerInstances 下某个 ID 对应的对象，不含 ID 键。支持 codex、claudeAgent、pi、opencode，不继承用量访问授权。不要粘贴凭证或整份设置。',
     importReview: '检查导入内容',
     importNotice:
       '保存后默认禁用，不授予 MemoFlow 写权限。启用前请核对程序路径和配置目录；共用目录可能复用同一账号。',
