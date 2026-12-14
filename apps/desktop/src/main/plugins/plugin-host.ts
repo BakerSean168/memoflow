@@ -5,10 +5,10 @@ import type { PluginInstallation } from './plugin-registry';
 import type { PluginRuntimeHandle, PluginRuntimeHost } from './plugin-runtime-supervisor';
 import type { PluginTool } from './plugin-tool-registry';
 
-const within = (root: string, target: string) => {
+const isStrictDescendant = (root: string, target: string) => {
   const base = resolve(root);
   const path = resolve(target);
-  return path === base || path.startsWith(base + sep);
+  return path.startsWith(base + sep);
 };
 
 /**
@@ -29,8 +29,7 @@ export class DesktopPluginHost implements PluginRuntimeHost {
 
   private pluginDataDir(pluginId: string) {
     const dir = resolve(this.dataRoot, pluginId);
-    if (!within(this.dataRoot, dir) || dir === resolve(this.dataRoot))
-      throw new Error('INVALID_PATH');
+    if (!isStrictDescendant(this.dataRoot, dir)) throw new Error('INVALID_PATH');
     return dir;
   }
 
@@ -44,10 +43,7 @@ export class DesktopPluginHost implements PluginRuntimeHost {
   }
 
   async removeCode(installation: Readonly<PluginInstallation>): Promise<void> {
-    if (
-      !within(this.codeRoot, installation.codeDirectory) ||
-      resolve(installation.codeDirectory) === resolve(this.codeRoot)
-    )
+    if (!isStrictDescendant(this.codeRoot, installation.codeDirectory))
       throw new Error('INVALID_PATH');
     await fs.rm(installation.codeDirectory, { recursive: true, force: true });
   }
