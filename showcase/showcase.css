@@ -240,8 +240,15 @@ h1 em {
 h2 {
   font-size: clamp(3rem, 4.5vw, 4.5rem);
 }
-.gallery-header h2 {
-  font-size: clamp(2.2rem, 3.35vw, 3.5rem);
+.brief {
+  margin-bottom: clamp(2.2rem, 4vw, 4rem);
+}
+.brief h2 {
+  font-size: clamp(2.3rem, 4vw, 4rem);
+}
+.gallery-header .note {
+  color: var(--quiet);
+  font-size: 0.8rem;
 }
 .views {
   color: var(--quiet);
@@ -275,7 +282,11 @@ figcaption {
   gap: 1.3rem;
   color: var(--quiet);
   font-size: 0.95rem;
-  padding-top: 1.7rem;
+  padding-bottom: 1.5rem;
+}
+figcaption span:nth-child(2) {
+  max-width: 76ch;
+  text-wrap: pretty;
 }
 figcaption a {
   margin-left: auto;
@@ -287,10 +298,13 @@ figcaption a {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.brief,
 .essay {
   display: grid;
   grid-template-columns: 0.94fr 1.06fr;
   gap: 9%;
+}
+.essay {
   padding-block: clamp(5.5rem, 9vw, 10rem);
 }
 .eyebrow {
@@ -387,6 +401,7 @@ footer nav a:last-child {
   .lead {
     max-width: 86%;
   }
+  .brief,
   .essay {
     gap: 5%;
   }
@@ -443,7 +458,7 @@ footer nav a:last-child {
     flex-wrap: wrap;
     font-size: 0.9rem;
     gap: 0.55rem;
-    padding-top: 1.25rem;
+    padding-bottom: 1.25rem;
   }
   figcaption span:nth-child(2) {
     order: 1;
@@ -451,6 +466,9 @@ footer nav a:last-child {
   }
   .screen {
     border-radius: 6px;
+  }
+  .brief {
+    display: block;
   }
   .essay {
     display: block;

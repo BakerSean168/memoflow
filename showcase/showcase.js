@@ -42,7 +42,7 @@ themeToggle.addEventListener('click', () => {
 systemTheme.addEventListener('change', updateTheme);
 updateTheme();
 
-// Without JavaScript the navigation remains a list of anchors to five visible figures.
+// Without JavaScript the navigation remains a list of anchors to the visible figures.
 const views = document.querySelector('.views');
 const tabs = [...views.querySelectorAll('a')];
 const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));

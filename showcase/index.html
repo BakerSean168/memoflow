@@ -24,11 +24,11 @@
     />
     <meta
       property="og:image"
-      content="https://bakersean168.github.io/memoflow/assets/shots/goal-light-en.webp"
+      content="https://bakersean168.github.io/memoflow/assets/shots/dashboard-plan-light-en.webp"
     />
     <meta
       property="og:image:alt"
-      content="A release conversation alongside a goal and its linked tasks in MemoFlow."
+      content="A request to keep a bank CSV on-device beside the revised dashboard goal and linked tasks."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="assets/memoflow-mark-128.png" />
@@ -87,8 +87,8 @@
           <p class="positioning">Personal Intelligence Infrastructure for Human–AI Symbiosis.</p>
           <h1 id="headline">Beyond Conversation, <em>Toward Shared Cognition.</em></h1>
           <p class="lead">
-            Give an AI agent the context behind your goals. See its plan beside the conversation,
-            change what it got wrong and follow the work as it unfolds.
+            Give an AI agent the context behind your goals. Keep its plan, progress and decisions
+            beside the conversation, where you can inspect and change them.
           </p>
           <div class="actions">
             <a class="primary external" href="https://github.com/BakerSean168/memoflow/releases"
@@ -120,169 +120,129 @@
 
       <section class="product" id="product" aria-labelledby="product-title">
         <div class="wrap">
-          <div class="gallery-header">
-            <h2 id="product-title">One release, <em>five views.</em></h2>
-            <nav class="views" aria-label="Workspace views">
-              <a id="tab-home" href="#panel-home">Today</a>
-              <a id="tab-goal" href="#panel-goal">Goal</a>
-              <a id="tab-tasks" href="#panel-tasks">Tasks</a>
-              <a id="tab-schedule" href="#panel-schedule">Schedule</a>
-              <a id="tab-focus" href="#panel-focus">Focus</a>
-            </nav>
+          <div class="brief">
+            <div>
+              <p class="eyebrow">A coding agent at work</p>
+              <h2 id="product-title">“Build a small dashboard <em>from my bank CSV.”</em></h2>
+            </div>
+            <div class="prose">
+              <p>
+                An agent like Codex suggests sign-in and file uploads, then starts coding. In chat
+                alone, you scroll back to review the plan or interrupt to ask, “Which part are you
+                working on?”
+              </p>
+              <p>
+                In MemoFlow, ask the agent to keep a record as it works. With your permission, the
+                agent can use tools to write the plan into Goals and Tasks, update its checklist and
+                save decisions in Knowledge.
+              </p>
+            </div>
           </div>
-          <div class="view" id="panel-home">
+          <div class="gallery-header">
+            <nav class="views" aria-label="Dashboard walkthrough">
+              <a id="tab-plan" href="#panel-plan">Plan</a>
+              <a id="tab-progress" href="#panel-progress">Progress</a>
+              <a id="tab-knowledge" href="#panel-knowledge">Knowledge</a>
+            </nav>
+            <p class="note">Desktop screenshots with a staged conversation and sample data.</p>
+          </div>
+          <div class="view" id="panel-plan">
             <figure>
+              <figcaption>
+                <span class="count" aria-hidden="true">01 / 03</span>
+                <span
+                  ><strong>Correct the brief.</strong> “Keep the CSV on my device. No accounts.” The
+                  agent revises the goal and links four tasks. You can edit the plan directly.</span
+                >
+                <a class="external" href="assets/shots/dashboard-plan-light-en.webp">Full size</a>
+              </figcaption>
               <a
                 class="screen"
-                href="assets/shots/home-light-en.webp"
-                aria-label="View full-size screenshot: Release planning in Quick Chat next to today’s tasks, routines and goal progress"
+                href="assets/shots/dashboard-plan-light-en.webp"
+                aria-label="View full-size screenshot: A chat about local CSV processing beside the dashboard goal, linked tasks and key results"
               >
                 <picture>
                   <source
                     media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/home-dark-en.webp"
+                    srcset="assets/shots/dashboard-plan-dark-en.webp"
                   />
                   <img
-                    src="assets/shots/home-light-en.webp"
-                    alt="Release planning in Quick Chat next to today’s tasks, routines and goal progress"
-                    width="2160"
-                    height="1350"
+                    src="assets/shots/dashboard-plan-light-en.webp"
+                    alt="A chat about local CSV processing beside the dashboard goal, linked tasks and key results"
+                    width="1860"
+                    height="1140"
                     fetchpriority="high"
                   />
                 </picture>
               </a>
-              <figcaption>
-                <span class="count" aria-hidden="true">01 / 05</span>
-                <span
-                  >Start with a deadline. The conversation stays in view alongside what’s already on
-                  your plate.</span
-                >
-                <a class="external" href="assets/shots/home-light-en.webp">Full size</a>
-              </figcaption>
             </figure>
           </div>
-          <div class="view" id="panel-goal">
+          <div class="view" id="panel-progress">
             <figure>
+              <figcaption>
+                <span class="count" aria-hidden="true">02 / 03</span>
+                <span
+                  ><strong>See where work stands.</strong> The agent has marked local import
+                  complete. Categorization is in progress: merchants are mapped, but refunds and
+                  totals still need checking.</span
+                >
+                <a class="external" href="assets/shots/dashboard-progress-light-en.webp"
+                  >Full size</a
+                >
+              </figcaption>
               <a
                 class="screen"
-                href="assets/shots/goal-light-en.webp"
-                aria-label="View full-size screenshot: Ship MemoFlow 1.0 with three linked tasks and progress toward 20 user interviews"
+                href="assets/shots/dashboard-progress-light-en.webp"
+                aria-label="View full-size screenshot: Task list with CSV parsing complete, one of three category checks done and the monthly chart still ahead"
               >
                 <picture>
                   <source
                     media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/goal-dark-en.webp"
+                    srcset="assets/shots/dashboard-progress-dark-en.webp"
                   />
                   <img
-                    src="assets/shots/goal-light-en.webp"
-                    alt="Ship MemoFlow 1.0 with three linked tasks and progress toward 20 user interviews"
-                    width="2160"
-                    height="1350"
+                    src="assets/shots/dashboard-progress-light-en.webp"
+                    alt="Task list with CSV parsing complete, one of three category checks done and the monthly chart still ahead"
+                    width="1860"
+                    height="1140"
                     loading="lazy"
                   />
                 </picture>
               </a>
-              <figcaption>
-                <span class="count" aria-hidden="true">02 / 05</span>
-                <span
-                  >Check the proposal against the goal. Does a planning deck really belong in this
-                  release?</span
-                >
-                <a class="external" href="assets/shots/goal-light-en.webp">Full size</a>
-              </figcaption>
             </figure>
           </div>
-          <div class="view" id="panel-tasks">
+          <div class="view" id="panel-knowledge">
             <figure>
+              <figcaption>
+                <span class="count" aria-hidden="true">03 / 03</span>
+                <span
+                  ><strong>Keep the decision.</strong> A $20 refund on $50 of groceries means $30
+                  spent, not $20 earned. Ask the agent to save that rule and the privacy decision in
+                  your notes for the next session.</span
+                >
+                <a class="external" href="assets/shots/dashboard-knowledge-light-en.webp"
+                  >Full size</a
+                >
+              </figcaption>
               <a
                 class="screen"
-                href="assets/shots/tasks-light-en.webp"
-                aria-label="View full-size screenshot: A completed interview review and a release notes checklist with three unfinished items"
+                href="assets/shots/dashboard-knowledge-light-en.webp"
+                aria-label="View full-size screenshot: The refund example in chat beside two personal notes: Keep bank CSVs on this device and Subtract refunds from spending"
               >
                 <picture>
                   <source
                     media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/tasks-dark-en.webp"
+                    srcset="assets/shots/dashboard-knowledge-dark-en.webp"
                   />
                   <img
-                    src="assets/shots/tasks-light-en.webp"
-                    alt="A completed interview review and a release notes checklist with three unfinished items"
-                    width="2160"
-                    height="1350"
+                    src="assets/shots/dashboard-knowledge-light-en.webp"
+                    alt="The refund example in chat beside two personal notes: Keep bank CSVs on this device and Subtract refunds from spending"
+                    width="1860"
+                    height="1140"
                     loading="lazy"
                   />
                 </picture>
               </a>
-              <figcaption>
-                <span class="count" aria-hidden="true">03 / 05</span>
-                <span
-                  >Open the release notes task. The feature list, screenshots and upgrade guide are
-                  still outstanding.</span
-                >
-                <a class="external" href="assets/shots/tasks-light-en.webp">Full size</a>
-              </figcaption>
-            </figure>
-          </div>
-          <div class="view" id="panel-schedule">
-            <figure>
-              <a
-                class="screen"
-                href="assets/shots/schedule-light-en.webp"
-                aria-label="View full-size screenshot: Weekly calendar showing release work alongside team meetings and personal routines"
-              >
-                <picture>
-                  <source
-                    media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/schedule-dark-en.webp"
-                  />
-                  <img
-                    src="assets/shots/schedule-light-en.webp"
-                    alt="Weekly calendar showing release work alongside team meetings and personal routines"
-                    width="2160"
-                    height="1350"
-                    loading="lazy"
-                  />
-                </picture>
-              </a>
-              <figcaption>
-                <span class="count" aria-hidden="true">04 / 05</span>
-                <span
-                  >Compare the suggested writing block with the rest of the week before committing
-                  to it.</span
-                >
-                <a class="external" href="assets/shots/schedule-light-en.webp">Full size</a>
-              </figcaption>
-            </figure>
-          </div>
-          <div class="view" id="panel-focus">
-            <figure>
-              <a
-                class="screen"
-                href="assets/shots/focus-light-en.webp"
-                aria-label="View full-size screenshot: Today’s task list filling the workspace with the conversation collapsed"
-              >
-                <picture>
-                  <source
-                    media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/focus-dark-en.webp"
-                  />
-                  <img
-                    src="assets/shots/focus-light-en.webp"
-                    alt="Today’s task list filling the workspace with the conversation collapsed"
-                    width="2160"
-                    height="1350"
-                    loading="lazy"
-                  />
-                </picture>
-              </a>
-              <figcaption>
-                <span class="count" aria-hidden="true">05 / 05</span>
-                <span
-                  >Set the conversation aside. The same checklist is ready when it’s time to
-                  write.</span
-                >
-                <a class="external" href="assets/shots/focus-light-en.webp">Full size</a>
-              </figcaption>
             </figure>
           </div>
         </div>
@@ -295,12 +255,12 @@
         </div>
         <div class="prose">
           <p>
-            In the example above, the agent included a quarterly planning deck. You asked to ship a
-            release. That small mismatch is why the plan belongs beside the conversation.
+            Next month, you can point the agent to your note about refunds instead of explaining
+            again why a refund isn’t income.
           </p>
           <p>
-            Today, you can share context from a note, review a goal, revise a task and check what
-            actually happened. The next conversation can start from that record.
+            Progress reflects the last update you or the agent recorded. It doesn’t come from
+            watching your terminal or reading a model’s private reasoning.
           </p>
           <p>
             Our ambition is to make an agent’s interpretation as easy to question as a task is to
