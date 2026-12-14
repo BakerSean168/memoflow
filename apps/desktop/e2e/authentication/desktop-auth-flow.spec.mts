@@ -71,6 +71,23 @@ async function launchDesktop(
   return electronApp;
 }
 
+/**
+ * Closing with the profile gate window open can hang Electron quit
+ * (Nightly .251 auth acceptance: assertions passed, app.close() never
+ * returned). Bound the close and force-kill like the packaged smoke does.
+ */
+async function closeDesktop(app: ElectronApplication | null): Promise<void> {
+  if (!app) return;
+  const closed = await Promise.race([
+    app
+      .close()
+      .then(() => true)
+      .catch(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000)),
+  ]);
+  if (!closed) app.process().kill('SIGKILL');
+}
+
 interface ProfileRegistryFile {
   activeProfileId: string | null;
   profiles: Array<{
@@ -377,7 +394,7 @@ test('native Goal checkpoint survives an Electron restart and saves once through
       /Draft preserved|草稿已在此设备保留/,
     );
     expect((await goals()).pagination.total).toBe(0);
-    await app.close();
+    await closeDesktop(app);
     app = await launch();
     page = await enterLocalWorkspace(app);
     await openDraft();
@@ -395,7 +412,7 @@ test('native Goal checkpoint survives an Electron restart and saves once through
     await expect(page.getByTestId('goal-name-input')).toHaveValue('');
     expect((await goals()).pagination.total).toBe(1);
   } finally {
-    if (app) await app.close();
+    await closeDesktop(app);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -425,7 +442,7 @@ test('account menu add account opens the identity login surface without removing
       profileId,
     );
   } finally {
-    await app?.close();
+    await closeDesktop(app);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -717,7 +734,7 @@ test('a second local account keeps independent data and its password selection a
       await switchToProfileGate(app, firstAgain, second.profileId),
     );
     await expectAccountCardName(workAgain, 'Work');
-    await app.close();
+    await closeDesktop(app);
     app = await launchDesktop(userData);
     const locked = await app.firstWindow();
     await expect(locked.getByTestId('desktop-profile-access')).toBeVisible();
@@ -747,7 +764,7 @@ test('a second local account keeps independent data and its password selection a
     expect(Number.isFinite(firstLastActiveAtAfterRestart)).toBe(true);
     expect(firstLastActiveAtAfterRestart).toBeGreaterThanOrEqual(firstSnapshotLastActiveAt);
   } finally {
-    await app?.close();
+    await closeDesktop(app);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -810,7 +827,7 @@ test('local account copy preview persists across restart and waits for local con
     await registerLocalProfile(app, await app.firstWindow());
     // Automatic copy invitations may inspect only sources whose keys the user
     // explicitly remembered. Exercise that permission through the password UI.
-    await app.close();
+    await closeDesktop(app);
     app = await launchDesktop(userData, cloud.origin);
     // The system browser is the only path that completes browser sign-in: it
     // must follow the authorization redirect back to the desktop callback.
@@ -878,7 +895,7 @@ test('local account copy preview persists across restart and waits for local con
     expect(commitCount).toBe(1);
     expect(fs.existsSync(path.join(userData, 'data', 'profiles', source.profileId))).toBe(true);
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-    await app.close();
+    await closeDesktop(app);
     app = await launchDesktop(userData, cloud.origin);
     const restarted = await selectRememberedProfile(app, await app.firstWindow());
     await expect(restarted.getByTestId('app-shell')).toBeVisible();
@@ -895,7 +912,7 @@ test('local account copy preview persists across restart and waits for local con
     expect(commitCount).toBe(1);
     expect(fs.existsSync(path.join(userData, 'data', 'profiles', source.profileId))).toBe(true);
   } finally {
-    await app?.close();
+    await closeDesktop(app);
     await cloud.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
