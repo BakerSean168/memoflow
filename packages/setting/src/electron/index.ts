@@ -172,16 +172,22 @@ export function createSettingElectronModule(
       }
 
       const installed: string[] = [];
+      const install = (
+        channel: (typeof allChannels)[number],
+        handler: Parameters<typeof ipcMain.handle>[1],
+      ) => {
+        ipcMain.handle(channel, handler);
+        installed.push(channel);
+      };
 
       try {
         const mod = options.instance;
 
-        ipcMain.handle(SettingChannels.PREFERENCES_PROFILE_GET, () =>
+        install(SettingChannels.PREFERENCES_PROFILE_GET, () =>
           withAuthenticatedIdentity(ctx, (identityId) => mod.api.getPreferenceProfile(identityId)),
         );
-        installed.push(SettingChannels.PREFERENCES_PROFILE_GET);
 
-        ipcMain.handle(SettingChannels.PREFERENCE_GET, (_event, namespaceInput) => {
+        install(SettingChannels.PREFERENCE_GET, (_event, namespaceInput) => {
           const namespace = PreferenceNamespaceSchema.safeParse(namespaceInput);
           if (!namespace.success) {
             return Promise.resolve(
@@ -192,9 +198,8 @@ export function createSettingElectronModule(
             mod.api.getPreferenceNamespace(identityId, namespace.data),
           );
         });
-        installed.push(SettingChannels.PREFERENCE_GET);
 
-        ipcMain.handle(SettingChannels.PREFERENCE_PATCH, (_event, input) => {
+        install(SettingChannels.PREFERENCE_PATCH, (_event, input) => {
           const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
           const namespace = PreferenceNamespaceSchema.safeParse(raw.namespace);
           const body = PatchPreferenceNamespaceBodySchema.safeParse(raw.body);
@@ -224,9 +229,8 @@ export function createSettingElectronModule(
             return isPreferenceConflict(result) ? preferenceConflictResult(result) : result;
           });
         });
-        installed.push(SettingChannels.PREFERENCE_PATCH);
 
-        ipcMain.handle(SettingChannels.PREFERENCE_RESET, (_event, input) => {
+        install(SettingChannels.PREFERENCE_RESET, (_event, input) => {
           const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
           const namespace = PreferenceNamespaceSchema.safeParse(raw.namespace);
           const body = ResetPreferenceNamespaceBodySchema.safeParse(raw.body);
@@ -244,9 +248,8 @@ export function createSettingElectronModule(
             return isPreferenceConflict(result) ? preferenceConflictResult(result) : result;
           });
         });
-        installed.push(SettingChannels.PREFERENCE_RESET);
 
-        ipcMain.handle(SettingChannels.PREFERENCES_RESET, (_event, input) => {
+        install(SettingChannels.PREFERENCES_RESET, (_event, input) => {
           const body = ResetUserPreferencesBodySchema.safeParse(input ?? {});
           if (!body.success) {
             return Promise.resolve(
@@ -261,9 +264,8 @@ export function createSettingElectronModule(
             return isPreferenceConflict(result) ? preferenceConflictResult(result) : result;
           });
         });
-        installed.push(SettingChannels.PREFERENCES_RESET);
 
-        ipcMain.handle(SettingChannels.IMPORT, (_event, dto) => {
+        install(SettingChannels.IMPORT, (_event, dto) => {
           const payload = (dto && typeof dto === 'object' ? dto : {}) as Record<string, unknown>;
           if (typeof payload.data !== 'string') {
             return Promise.resolve(
@@ -288,12 +290,10 @@ export function createSettingElectronModule(
             mod.api.importSettings(identityId, data),
           );
         });
-        installed.push(SettingChannels.IMPORT);
 
-        ipcMain.handle(SettingChannels.EXPORT, () =>
+        install(SettingChannels.EXPORT, () =>
           withAuthenticatedIdentity(ctx, (identityId) => mod.api.exportSettings(identityId)),
         );
-        installed.push(SettingChannels.EXPORT);
 
         mod.start();
         state = 'registered';

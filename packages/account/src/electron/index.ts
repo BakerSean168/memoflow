@@ -213,6 +213,13 @@ export function createAccountElectronModule(
       }
 
       const installed: string[] = [];
+      const install = (
+        channel: (typeof allChannels)[number],
+        handler: Parameters<typeof ipcMain.handle>[1],
+      ) => {
+        ipcMain.handle(channel, handler);
+        installed.push(channel);
+      };
       const syncOptions = options.syncOptions;
       const profileSync = options.profileSync;
       const cloudAvatar = options.cloudAvatar;
@@ -252,26 +259,21 @@ export function createAccountElectronModule(
       try {
         const controller = new AccountController(options.instance.api);
 
-        ipcMain.handle(AccountChannels.GET_ME, async () => {
+        install(AccountChannels.GET_ME, async () => {
           return withAuthenticatedValue(ctx, (requestContext) =>
             controller.getProfile(requestContext),
           );
         });
-        installed.push(AccountChannels.GET_ME);
 
-        ipcMain.handle(
-          AccountChannels.UPDATE_PROFILE,
-          async (_event, payload: UpdateAccountReq) => {
-            return withAuthenticatedValue(ctx, (requestContext) =>
-              profileSync
-                ? profileSync.update(payload, requestContext)
-                : controller.updateProfile(payload, requestContext),
-            );
-          },
-        );
-        installed.push(AccountChannels.UPDATE_PROFILE);
+        install(AccountChannels.UPDATE_PROFILE, async (_event, payload: UpdateAccountReq) => {
+          return withAuthenticatedValue(ctx, (requestContext) =>
+            profileSync
+              ? profileSync.update(payload, requestContext)
+              : controller.updateProfile(payload, requestContext),
+          );
+        });
 
-        ipcMain.handle(AccountChannels.CLOSE, async (_event, payload: CloseAccountReq) => {
+        install(AccountChannels.CLOSE, async (_event, payload: CloseAccountReq) => {
           return withAuthenticatedValue(ctx, async (requestContext) => {
             const identityId = requestContext.identityId;
             if (syncOptions) {
@@ -354,23 +356,20 @@ export function createAccountElectronModule(
             return options.instance.api.closeAccount(payload, requestContext);
           });
         });
-        installed.push(AccountChannels.CLOSE);
 
-        ipcMain.handle(AccountChannels.AVATAR_META, async (_event, payload: unknown) => {
+        install(AccountChannels.AVATAR_META, async (_event, payload: unknown) => {
           return withAuthenticatedValue(ctx, (requestContext) =>
             withCloudAvatarToken(requestContext, payload, (token) => cloudAvatar!.readMeta(token)),
           );
         });
-        installed.push(AccountChannels.AVATAR_META);
 
-        ipcMain.handle(AccountChannels.AVATAR_DOWNLOAD, async (_event, payload: unknown) => {
+        install(AccountChannels.AVATAR_DOWNLOAD, async (_event, payload: unknown) => {
           return withAuthenticatedValue(ctx, (requestContext) =>
             withCloudAvatarToken(requestContext, payload, (token) => cloudAvatar!.download(token)),
           );
         });
-        installed.push(AccountChannels.AVATAR_DOWNLOAD);
 
-        ipcMain.handle(AccountChannels.AVATAR_UPLOAD, async (_event, payload: unknown) => {
+        install(AccountChannels.AVATAR_UPLOAD, async (_event, payload: unknown) => {
           return withAuthenticatedValue(ctx, async (requestContext) => {
             const parsed = UploadAccountAvatarRequestSchema.safeParse(payload);
             if (!parsed.success) {
@@ -385,7 +384,6 @@ export function createAccountElectronModule(
             );
           });
         });
-        installed.push(AccountChannels.AVATAR_UPLOAD);
 
         options.instance.start();
 
