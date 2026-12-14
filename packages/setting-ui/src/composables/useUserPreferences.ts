@@ -7,7 +7,6 @@ import type {
   PreferenceNamespaceResponse,
   ResetUserPreferencesResponse,
 } from '@memoflow/setting-contracts';
-import { createSystemTimeZoneSource } from '@memoflow/time';
 import { settingUiHost } from '../setting-ui-host';
 
 type PresentationResponse = Extract<PreferenceNamespaceResponse, { namespace: 'presentation' }>;
@@ -40,23 +39,7 @@ export function useUserPreferences() {
       );
     }
     if (namespace === 'presentation') presentation.value = response as PresentationResponse;
-    else {
-      const regionalResponse = response as RegionalResponse;
-      // Revision 0 is a virtual default, not a stored choice: keep the
-      // device timezone in session so opening settings never patches UTC
-      // over it. The first regional write carries that session timezone so a
-      // change of any other regional field cannot persist the UTC default.
-      regional.value =
-        regionalResponse.revision === 0
-          ? {
-              ...regionalResponse,
-              preferences: {
-                ...regionalResponse.preferences,
-                timeZone: createSystemTimeZoneSource().currentTimeZoneId(),
-              },
-            }
-          : regionalResponse;
-    }
+    else regional.value = response as RegionalResponse;
   }
 
   async function loadPreferences() {
@@ -96,18 +79,10 @@ export function useUserPreferences() {
       return;
     }
     const merged = Object.assign({}, ...batch.map((waiter) => waiter.patch));
-    // The first regional write materializes the whole effective session
-    // payload. At revision 0 `regional.value.preferences` already holds the
-    // device timezone, so a dateStyle/timeStyle/weekStartsOn edit cannot
-    // persist the UTC default over it.
-    const submitted =
-      namespace === 'regional' && current.revision === 0
-        ? ({ ...current.preferences, ...merged } as typeof merged)
-        : merged;
     error.value = null;
     try {
       const receipt = unwrapOrThrowError<PreferenceMutationReceipt>(
-        await service.patchPreferenceNamespace(namespace, submitted as never, current.revision),
+        await service.patchPreferenceNamespace(namespace, merged as never, current.revision),
       );
       const next = {
         namespace,

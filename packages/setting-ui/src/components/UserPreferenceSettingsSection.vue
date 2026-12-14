@@ -22,7 +22,6 @@ import { isPreferenceTablesChanged } from '../composables/preferenceChangeEvent'
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import { applyAccent, applyThemeMode } from '../composables';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
-import type { SettingLocale } from '../setting-ui-host';
 
 const presentationStore = usePresentationPreferenceStore();
 const {
@@ -52,10 +51,6 @@ const locale = ref<RegionalPreferences & { language: PresentationPreferences['la
   ...DEFAULT_USER_PREFERENCE_PROFILE.regional,
 });
 const hasLoadedPreferences = computed(() => presentation.value !== null && regional.value !== null);
-
-function isSupportedLocale(value: unknown): value is SettingLocale {
-  return value === 'zh-CN' || value === 'en-US';
-}
 
 function hydrateCanonicalPreferences(): void {
   const presentationValue = presentation.value?.preferences;
@@ -158,7 +153,7 @@ async function handleLocaleUpdate(
 ): Promise<void> {
   const previous = { ...locale.value };
   locale.value = { ...value };
-  if (isSupportedLocale(value.language)) presentationStore.setLocale(value.language);
+  presentationStore.setLocale(value.language);
 
   const presentationChanged = value.language !== previous.language;
   const regionalPatch: Partial<RegionalPreferences> = {};

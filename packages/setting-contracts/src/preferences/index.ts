@@ -5,8 +5,11 @@ export {
   AccentSchema,
   DateStyleSchema,
   DEFAULT_USER_PREFERENCE_PROFILE,
+  FOLLOW_SYSTEM_LOCALE,
+  FOLLOW_SYSTEM_TIME_ZONE,
   getAccentColor,
   LocaleIdSchema,
+  LocalePreferenceSchema,
   PREFERENCE_NAMESPACES,
   PREFERENCE_NAMESPACE_REGISTRY,
   PreferenceMutationReceiptSchema,
@@ -22,13 +25,17 @@ export {
   SUPPORTED_LOCALE_IDS,
   ThemeSchema,
   TimeStyleSchema,
+  TimeZonePreferenceSchema,
   UserPreferenceProfileSchema,
   WeekStartsOnSchema,
   createDefaultPreferenceNamespace,
   createDefaultUserPreferenceProfile,
+  isFollowSystemPreference,
   parsePreferenceNamespace,
   parsePreferenceNamespacePatch,
   parsePreferenceNamespacePayload,
+  resolveLocalePreference,
+  resolveTimeZonePreference,
 } from './canonical';
 
 export type {
@@ -36,6 +43,7 @@ export type {
   AccentColorDefinition,
   AccentModeColor,
   LocaleId,
+  LocalePreference,
   PreferenceMutationReceipt,
   PreferenceNamespace,
   PreferenceNamespacePatch,
@@ -46,6 +54,7 @@ export type {
   PreferenceRevisionConflict,
   PresentationPreferences,
   RegionalPreferences,
+  TimeZonePreference,
   UserPreferenceProfile,
 } from './canonical';
 export * from './portable-v3';

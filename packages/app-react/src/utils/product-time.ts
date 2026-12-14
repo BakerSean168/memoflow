@@ -17,9 +17,20 @@ import {
   type ResolveEmptyLabelOptions,
 } from '@memoflow/time';
 
+/**
+ * Device locale seed mapped onto the supported set; the session resolves the
+ * stored follow-system marker onto it, so a host locale such as `ja-JP` never
+ * reaches formatting.
+ */
 function resolveSystemLocale(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
+    const candidates =
+      typeof navigator === 'undefined'
+        ? []
+        : [...navigator.languages, navigator.language].filter(
+            (value): value is string => typeof value === 'string' && value.length > 0,
+          );
+    return candidates.some((value) => value.toLowerCase().startsWith('zh')) ? 'zh-CN' : 'en-US';
   } catch {
     return 'en-US';
   }
@@ -40,7 +51,11 @@ export function getProductTime(): TimeFacade {
   return session.getFacade();
 }
 
-/** Apply canonical cross-device presentation/regional preferences to the React session facade. */
+/**
+ * Apply canonical cross-device presentation/regional preferences to the React
+ * session facade. A stored follow-system marker resolves against the device
+ * inside the session, never persisting the resolved value.
+ */
 export function setProductTimePreferences(profile: UserPreferenceProfile): TimeFacade {
   return session.setPreferences(profile);
 }

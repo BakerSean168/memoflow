@@ -11,9 +11,13 @@ import {
   PreferenceRevisionConflictSchema,
   PresentationPreferencesPatchSchema,
   PresentationPreferencesSchema,
+  RegionalPreferencesPatchSchema,
   RegionalPreferencesSchema,
   UserPreferenceProfileSchema,
   createDefaultUserPreferenceProfile,
+  isFollowSystemPreference,
+  resolveLocalePreference,
+  resolveTimeZonePreference,
 } from './canonical';
 
 describe('canonical user preference contracts', () => {
@@ -55,6 +59,40 @@ describe('canonical user preference contracts', () => {
     ).toBe(false);
   });
 
+  it('accepts the follow-system marker for language and timezone storage', () => {
+    expect(
+      PresentationPreferencesSchema.parse({ theme: 'auto', language: 'system' }).language,
+    ).toBe('system');
+    expect(
+      RegionalPreferencesSchema.parse({
+        timeZone: 'system',
+        dateStyle: 'medium',
+        timeStyle: '24h',
+        weekStartsOn: 1,
+      }).timeZone,
+    ).toBe('system');
+    expect(PresentationPreferencesPatchSchema.parse({ language: 'system' })).toEqual({
+      language: 'system',
+    });
+    expect(RegionalPreferencesPatchSchema.parse({ timeZone: 'system' })).toEqual({
+      timeZone: 'system',
+    });
+    expect(isFollowSystemPreference('system')).toBe(true);
+    expect(isFollowSystemPreference('zh-CN')).toBe(false);
+    expect(isFollowSystemPreference('Asia/Tokyo')).toBe(false);
+  });
+
+  it('resolves stored follow-system markers to device-resolved concrete values', () => {
+    expect(resolveLocalePreference('system', () => 'en-US')).toBe('en-US');
+    expect(resolveLocalePreference('zh-CN', () => 'en-US')).toBe('zh-CN');
+    expect(resolveTimeZonePreference('system', () => 'Asia/Shanghai' as never)).toBe(
+      'Asia/Shanghai',
+    );
+    expect(resolveTimeZonePreference('Asia/Tokyo' as never, () => 'UTC' as never)).toBe(
+      'Asia/Tokyo',
+    );
+  });
+
   it('accepts supported values and validates the IANA timezone boundary', () => {
     expect(
       RegionalPreferencesSchema.parse({
@@ -82,20 +120,20 @@ describe('canonical user preference contracts', () => {
     ).toBe(false);
   });
 
-  it('provides pure deterministic UTC defaults without persistence identity fields', () => {
+  it('provides pure deterministic follow-system defaults without persistence identity fields', () => {
     const first = createDefaultUserPreferenceProfile();
     const second = createDefaultUserPreferenceProfile();
 
     expect(first).toEqual({
       presentation: {
         theme: 'auto',
-        language: 'zh-CN',
+        language: 'system',
         accent: 'brand-gold',
         lightAccent: 'brand-gold',
         darkAccent: 'brand-gold',
       },
       regional: {
-        timeZone: 'UTC',
+        timeZone: 'system',
         dateStyle: 'medium',
         timeStyle: '24h',
         weekStartsOn: 1,
