@@ -61,8 +61,17 @@ test.describe('Account profile canonical surface', () => {
         new URL(response.url()).pathname.endsWith('/api/v1/accounts/me'),
       { timeout: TIMEOUT_CONFIG.API_REQUEST },
     );
+    // Avatar persists after the text update: local save, then cloud upload.
+    // Reloading on the profile response alone would interrupt that sequence.
+    const avatarResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname.endsWith('/api/v1/accounts/me/avatar'),
+      { timeout: TIMEOUT_CONFIG.API_REQUEST },
+    );
     await page.getByTestId('profile-editor-save').click();
     expect((await updateResponse).ok()).toBe(true);
+    expect((await avatarResponse).ok()).toBe(true);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await openProfileEditor(page);
