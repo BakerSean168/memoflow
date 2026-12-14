@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { resolveTimeZonePreference } from '@memoflow/setting-contracts';
+import { asInstant, createSystemTimeZoneSource, instantToYmdInTimeZone } from '@memoflow/time';
 import type { PrismaClient } from '@memoflow/database';
 import {
   createSettingPrismaRepositories,
@@ -82,28 +84,33 @@ describe('canonical setting repository factories', () => {
     expect(typeof compileLock).toBe('function');
   });
 
-  it('resolves a stored follow-system time zone to UTC for server projections', async () => {
-    const { PreferenceUserTimeContextAdapter } = await import('../../preferences');
-    for (const instance of [
-      createSettingPrismaModule(fakePrisma),
-      createSettingPowerSyncModule(fakeElectronDb),
-    ]) {
-      expect(instance.userTimeContextPort).toBeInstanceOf(PreferenceUserTimeContextAdapter);
+  it('keeps follow-system desktop and renderer dates aligned while API uses UTC', async () => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+    try {
+      zone.mockReturnValue({ ...options, timeZone: 'Asia/Shanghai' });
+      const desktop = createSettingPowerSyncModule(fakeElectronDb);
+      const api = createSettingPrismaModule({
+        userPreferenceRecord: { findMany: async () => [] },
+      } as unknown as PrismaClient);
+      const rendererZone = resolveTimeZonePreference(
+        'system',
+        createSystemTimeZoneSource().currentTimeZoneId,
+      );
+      const local = await desktop.userTimeContextPort.getUserTimeContext('identity-1');
+      const remote = await api.userTimeContextPort.getUserTimeContext('identity-1');
+      const instant = asInstant(Date.parse('2026-12-13T16:30:00Z'));
+      expect(local.timeZone).toBe(rendererZone);
+      expect(instantToYmdInTimeZone(instant, local.timeZone)).toBe('2026-12-14');
+      expect(remote.timeZone).toBe('UTC');
+      expect(instantToYmdInTimeZone(instant, remote.timeZone)).toBe('2026-12-13');
+      zone.mockReturnValue({ ...options, timeZone: 'America/New_York' });
+      expect((await desktop.userTimeContextPort.getUserTimeContext('identity-1')).timeZone).toBe(
+        'America/New_York',
+      );
+    } finally {
+      zone.mockRestore();
     }
-
-    const preferences = {
-      getPreferenceProfile: async () => ({
-        presentation: { theme: 'auto', language: 'system' },
-        regional: { timeZone: 'system', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
-      }),
-    } as never;
-    const context = await new PreferenceUserTimeContextAdapter(preferences).getUserTimeContext(
-      'identity-1',
-    );
-    // A server host has no device context, so the marker falls back to UTC
-    // instead of leaking 'system' into wall-clock math.
-    expect(context.timeZone).toBe('UTC');
-    expect(context.weekStartsOn).toBe(1);
   });
 
   it('passes a pinned IANA time zone through the server time seam unchanged', async () => {
@@ -119,9 +126,11 @@ describe('canonical setting repository factories', () => {
         },
       }),
     } as never;
-    const context = await new PreferenceUserTimeContextAdapter(preferences).getUserTimeContext(
-      'identity-1',
-    );
+    const context = await new PreferenceUserTimeContextAdapter(preferences, {
+      currentTimeZoneId: () => {
+        throw new Error('Pinned zone must bypass device lookup');
+      },
+    }).getUserTimeContext('identity-1');
     expect(context).toEqual({ timeZone: 'Asia/Tokyo', weekStartsOn: 0 });
   });
 });

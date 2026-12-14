@@ -7,7 +7,7 @@ import {
   type IUserPreferenceRepository,
   type UserPreferenceService,
 } from '../preferences';
-import type { UserTimeContextPort } from '@memoflow/time';
+import type { TimeZoneSource, UserTimeContextPort } from '@memoflow/time';
 import { ExportSettings, ImportSettings } from '../application';
 import type { SettingApplicationPort } from '../application';
 import { createLogger } from '@memoflow/utils/logger';
@@ -24,8 +24,9 @@ export type SettingRuntimeContributionsInput =
   | SettingModuleRuntimeContribution
   | readonly SettingModuleRuntimeContribution[];
 
-/** Canonical Setting dependencies: namespace preference persistence only. */
+/** Canonical Setting dependencies: preference persistence and host time-zone policy. */
 export interface SettingModuleDependencies {
+  readonly systemTimeZone: TimeZoneSource | 'UTC';
   readonly userPreferenceRepository: IUserPreferenceRepository;
   readonly runtimeContributions?: SettingRuntimeContributionsInput;
   readonly portability?: { keepImplicitDefaults?: boolean };
@@ -78,7 +79,10 @@ export function createSettingModule(
     dependencies.portability,
   );
   const useCases = createSettingUseCases(preferencePortableService);
-  const userTimeContextPort = new PreferenceUserTimeContextAdapter(preferenceService);
+  const userTimeContextPort = new PreferenceUserTimeContextAdapter(
+    preferenceService,
+    dependencies.systemTimeZone,
+  );
   let started = false;
 
   return {

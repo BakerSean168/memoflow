@@ -4,6 +4,7 @@ import { UserPreferencePrismaRepository } from './adapters/prisma/user-preferenc
 
 export function createSettingPrismaPortability(tx: Prisma.TransactionClient) {
   const instance = createSettingModule({
+    systemTimeZone: 'UTC',
     userPreferenceRepository: new UserPreferencePrismaRepository(tx),
   });
   return {

@@ -29,6 +29,9 @@ export type UserTimeContext = TimeContext;
 /**
  * Canonical identity -> Product Time seam. Implementations live outside Time
  * (for example Preferences); business owners depend only on this port.
+ * Hosts must declare whether they have the user's device context. Resolve
+ * follow-system on each read using the device zone (desktop) or explicit UTC
+ * without device context (API). Always return a concrete IANA zone.
  */
 export interface UserTimeContextPort {
   getUserTimeContext(
