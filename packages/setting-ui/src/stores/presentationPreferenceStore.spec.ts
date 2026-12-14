@@ -24,10 +24,24 @@ describe('usePresentationPreferenceStore', () => {
     expect(store.locale).toBe('zh-CN');
     expect(store.theme).toBe('dark');
 
+    // An unknown stored value is untrustworthy, so it falls back to the
+    // follow-system marker rather than silently pinning a locale.
     store.setLocale('fr-FR' as never);
     store.setTheme('sepia' as never);
-    expect(store.locale).toBe('en-US');
+    expect(store.locale).toBe('system');
+    expect(store.resolvedLocale).toBe('en-US');
     expect(store.theme).toBe('auto');
+  });
+
+  it('keeps the stored follow-system marker separate from the resolved locale', () => {
+    const store = usePresentationPreferenceStore();
+    store.setLocale('system');
+    expect(store.locale).toBe('system');
+    expect(store.resolvedLocale).toBe('en-US');
+
+    store.setLocale('zh-CN');
+    expect(store.locale).toBe('zh-CN');
+    expect(store.resolvedLocale).toBe('zh-CN');
   });
 
   it('defaults the accent to brand gold and rejects unknown values', () => {
@@ -116,7 +130,8 @@ describe('usePresentationPreferenceStore', () => {
     await nextTick();
 
     expect(JSON.parse(localStorage.getItem('presentation-preference') ?? '{}')).toEqual({
-      locale: 'en-US',
+      // Only the stored preference is persisted; the resolved locale is derived.
+      locale: 'system',
       theme: 'auto',
       accent: 'ocean-blue',
       lightAccent: 'ocean-blue',
@@ -136,8 +151,26 @@ describe('usePresentationPreferenceStore', () => {
     setActivePinia(pinia);
 
     const store = usePresentationPreferenceStore();
+    expect(store.locale).toBe('en-US');
+    expect(store.resolvedLocale).toBe('en-US');
     expect(store.accent).toBe('violet');
     expect(store.lightAccent).toBe('violet');
     expect(store.darkAccent).toBe('violet');
+  });
+
+  it('re-derives the resolved locale when hydrating a persisted follow-system marker', async () => {
+    localStorage.clear();
+    localStorage.setItem(
+      'presentation-preference',
+      JSON.stringify({ locale: 'system', theme: 'auto', accent: 'brand-gold' }),
+    );
+    const pinia = createPinia();
+    pinia.use(piniaPluginPersistedstate);
+    createApp({}).use(pinia);
+    setActivePinia(pinia);
+
+    const store = usePresentationPreferenceStore();
+    expect(store.locale).toBe('system');
+    expect(store.resolvedLocale).toBe('en-US');
   });
 });

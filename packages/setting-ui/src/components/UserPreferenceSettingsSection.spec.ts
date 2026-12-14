@@ -310,19 +310,22 @@ describe('UserPreferenceSettingsSection canonical ownership', () => {
     await flushPromises();
   });
 
-  it('keeps the device timezone at revision zero instead of showing UTC', async () => {
+  it('shows the stored follow-system marker instead of resolving it in the read model', async () => {
     const profile: UserPreferenceProfile = {
       ...canonicalProfile,
-      regional: { timeZone: 'UTC', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
+      presentation: { ...canonicalProfile.presentation, language: 'system' },
+      regional: { ...canonicalProfile.regional, timeZone: 'system' },
     };
     const { wrapper } = mountSection(createService({ profile, regionalRevision: 0 }));
     await flushPromises();
 
-    const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const values = wrapper
       .findAll('[data-testid="select-model-value"]')
       .map((node) => node.attributes('data-value'));
-    expect(values).toContain(deviceTimeZone);
+    // The section edits the stored preference; resolution happens in the
+    // Product Time session and the presentation store, never here.
+    expect(values).toContain('system');
+    expect(values).not.toContain('UTC');
   });
 
   it('contains canonical load failure inside the User Preferences section', async () => {
@@ -333,31 +336,30 @@ describe('UserPreferenceSettingsSection canonical ownership', () => {
     expect(wrapper.find('[data-testid="appearance-settings-card"]').exists()).toBe(false);
   });
 
-  it('sends the effective session timezone with the first regional write at revision zero', async () => {
+  it('patches only the fields the user changed at revision zero', async () => {
     const profile: UserPreferenceProfile = {
       ...canonicalProfile,
-      regional: { timeZone: 'UTC', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
+      regional: { timeZone: 'system', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
     };
     const service = createService({ profile, regionalRevision: 0 });
     const { wrapper } = mountSection(service);
     await flushPromises();
 
-    const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const localeSettings = wrapper.findComponent(LocaleSettings);
     localeSettings.vm.$emit('update:modelValue', {
       language: 'en-US',
-      timeZone: deviceTimeZone,
+      timeZone: 'system',
       dateStyle: 'long',
       timeStyle: '24h',
       weekStartsOn: 1,
     });
     await flushPromises();
 
-    // Changing only dateStyle must still persist the device timezone, not the
-    // UTC default the revision-zero read model carries.
+    // Only the changed key is submitted; the stored follow-system marker is
+    // never materialized into a device value by the settings section.
     expect(service.patchPreferenceNamespace).toHaveBeenCalledWith(
       'regional',
-      { timeZone: deviceTimeZone, dateStyle: 'long', timeStyle: '24h', weekStartsOn: 1 },
+      { dateStyle: 'long' },
       0,
     );
   });
@@ -417,6 +419,44 @@ describe('UserPreferenceSettingsSection canonical ownership', () => {
       'presentation',
       { darkAccent: 'violet', accent: 'violet' },
       3,
+    );
+  });
+
+  it('offers follow-system language/timezone choices that persist the marker', async () => {
+    const profile: UserPreferenceProfile = {
+      ...canonicalProfile,
+      presentation: { ...canonicalProfile.presentation, language: 'system' },
+      regional: { ...canonicalProfile.regional, timeZone: 'system' },
+    };
+    const service = createService({ profile });
+    const { wrapper } = mountSection(service);
+    await flushPromises();
+
+    const localeSettings = wrapper.findComponent(LocaleSettings);
+    const languageLabels = localeSettings
+      .findAll('[data-testid="select-model-value"]')
+      .map((node) => node.attributes('data-value'));
+    expect(languageLabels).toContain('system');
+
+    // Picking a fixed value replaces the marker with a concrete stored choice.
+    localeSettings.vm.$emit('update:modelValue', {
+      language: 'zh-CN',
+      timeZone: 'Asia/Tokyo',
+      dateStyle: 'long',
+      timeStyle: '12h',
+      weekStartsOn: 0,
+    });
+    await flushPromises();
+
+    expect(service.patchPreferenceNamespace).toHaveBeenCalledWith(
+      'presentation',
+      { language: 'zh-CN' },
+      3,
+    );
+    expect(service.patchPreferenceNamespace).toHaveBeenCalledWith(
+      'regional',
+      { timeZone: 'Asia/Tokyo' },
+      4,
     );
   });
 });

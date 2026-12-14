@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia';
 import { AccentSchema, type Accent, type UserPreferenceProfile } from '@memoflow/setting-contracts';
-import type { SettingLocale } from '../setting-ui-host';
+import type { SettingLocale, SettingLocalePreference } from '../setting-ui-host';
 // Residual 1005: sole presentation helpers (local dual retired).
 import {
   detectBrowserLocale,
-  normalizeLocale,
+  normalizeLocalePreference,
   normalizeTheme,
+  resolvePresentationLocale,
   type PresentationThemeMode,
 } from '@memoflow/utils/shared';
 
@@ -14,7 +15,10 @@ export type { PresentationThemeMode };
 // Residual 1005: detectBrowserLocale/normalizeLocale/normalizeTheme elevated to @memoflow/utils/shared.
 
 export interface PresentationPreferenceState {
-  locale: SettingLocale;
+  /** Stored preference: a fixed locale or the follow-system marker. */
+  locale: SettingLocalePreference;
+  /** Device-resolved locale used by i18n and formatters. */
+  resolvedLocale: SettingLocale;
   theme: PresentationThemeMode;
   accent: Accent;
   lightAccent: Accent;
@@ -31,7 +35,8 @@ export function normalizeAccent(accent: unknown): Accent {
 
 export const usePresentationPreferenceStore = defineStore('presentation-preference', {
   state: (): PresentationPreferenceState => ({
-    locale: detectBrowserLocale(),
+    locale: 'system',
+    resolvedLocale: detectBrowserLocale(),
     theme: 'auto',
     accent: DEFAULT_ACCENT,
     lightAccent: DEFAULT_ACCENT,
@@ -39,8 +44,9 @@ export const usePresentationPreferenceStore = defineStore('presentation-preferen
   }),
 
   actions: {
-    setLocale(locale: SettingLocale) {
-      this.locale = normalizeLocale(locale);
+    setLocale(locale: SettingLocalePreference) {
+      this.locale = normalizeLocalePreference(locale);
+      this.resolvedLocale = resolvePresentationLocale(this.locale);
     },
 
     setTheme(theme: PresentationThemeMode) {
@@ -87,7 +93,7 @@ export const usePresentationPreferenceStore = defineStore('presentation-preferen
     },
 
     syncFromUserPreferenceProfile(profile: UserPreferenceProfile) {
-      this.locale = normalizeLocale(profile.presentation.language);
+      this.setLocale(profile.presentation.language);
       this.theme = normalizeTheme(profile.presentation.theme);
       const fallback = normalizeAccent(profile.presentation.accent);
       this.lightAccent = profile.presentation.lightAccent
@@ -102,11 +108,14 @@ export const usePresentationPreferenceStore = defineStore('presentation-preferen
 
   persist: {
     afterHydrate: ({ store }) => {
+      // Persisted state carries the stored preference only; re-derive the
+      // device-resolved locale and the active accent after hydration.
+      store.setLocale(store.locale);
       store.accent = store.resolveActiveAccent();
     },
     serializer: {
       serialize: (data) => JSON.stringify(data),
-      deserialize: (str: string) => {
+      deserialize: (str) => {
         const data = JSON.parse(str) as Record<string, unknown>;
         if (data && typeof data === 'object') {
           const fallback = normalizeAccent(data.accent);

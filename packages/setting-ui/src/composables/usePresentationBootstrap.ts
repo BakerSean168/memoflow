@@ -1,9 +1,5 @@
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import type {
-  PreferenceNamespaceResponse,
-  UserPreferenceProfile,
-} from '@memoflow/setting-contracts';
-import { createSystemTimeZoneSource } from '@memoflow/time';
+import type { UserPreferenceProfile } from '@memoflow/setting-contracts';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
 import { settingUiHost } from '../setting-ui-host';
 import { isPreferenceTablesChanged } from './preferenceChangeEvent';
@@ -11,6 +7,11 @@ import { isPreferenceTablesChanged } from './preferenceChangeEvent';
 /**
  * Root presentation bootstrap from the canonical UserPreferenceProfile.
  * No legacy UserSetting/defaults/Account preference fallback is allowed here.
+ *
+ * The stored profile may carry the follow-system marker ('system') for the
+ * time zone and language; the Product Time session and the presentation
+ * store each resolve it against the device, so no session-only substitution
+ * is performed here.
  */
 export function usePresentationBootstrap() {
   const presentationStore = usePresentationPreferenceStore();
@@ -52,27 +53,11 @@ export function usePresentationBootstrap() {
 
     loadingPromise = (async () => {
       try {
-        const regional = unwrapOrThrowError<PreferenceNamespaceResponse>(
-          await settingService.getPreferenceNamespace('regional'),
-        );
-
         const profile = unwrapOrThrowError<UserPreferenceProfile>(
           await settingService.getPreferenceProfile(),
         );
-        // Revision zero means only "not present locally", not "absent on the
-        // server". Device defaults are session-only, never bootstrap writes.
-        const sessionProfile =
-          regional.namespace === 'regional' && regional.revision === 0
-            ? {
-                ...profile,
-                regional: {
-                  ...profile.regional,
-                  timeZone: createSystemTimeZoneSource().currentTimeZoneId(),
-                },
-              }
-            : profile;
-        presentationStore.syncFromUserPreferenceProfile(sessionProfile);
-        settingUiHost.setProductTimePreferences(sessionProfile);
+        presentationStore.syncFromUserPreferenceProfile(profile);
+        settingUiHost.setProductTimePreferences(profile);
       } catch (error) {
         // Presentation bootstrap is best-effort. The local browser/device
         // defaults remain active until a canonical profile can be loaded.

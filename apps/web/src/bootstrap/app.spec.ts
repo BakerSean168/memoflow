@@ -51,7 +51,9 @@ const mocks = vi.hoisted(() => {
     })),
     usePresentationPreferenceStore: vi.fn(() => ({
       theme: 'dark',
-      locale: 'zh-CN',
+      // Stored follow-system marker; i18n must consume the resolved value.
+      locale: 'system',
+      resolvedLocale: 'zh-CN',
       accent: 'violet',
     })),
     applyThemeMode: vi.fn(),
@@ -207,6 +209,7 @@ describe('bootstrapMainApp', () => {
     );
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(mocks.loadLocaleMessages).toHaveBeenCalledWith('zh-CN');
+    expect(mocks.loadLocaleMessages).not.toHaveBeenCalledWith('system');
     expect(mocks.createI18nPlugin).toHaveBeenCalledWith('zh-CN', { hello: 'world' });
     expect(mocks.createAppRouter).toHaveBeenCalledTimes(1);
     expect(mocks.authStore.setIsInitializing).toHaveBeenCalledWith(true);

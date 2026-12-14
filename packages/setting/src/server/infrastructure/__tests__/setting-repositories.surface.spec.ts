@@ -81,4 +81,47 @@ describe('canonical setting repository factories', () => {
     const compileLock = (_repo: IUserPreferenceRepository) => undefined;
     expect(typeof compileLock).toBe('function');
   });
+
+  it('resolves a stored follow-system time zone to UTC for server projections', async () => {
+    const { PreferenceUserTimeContextAdapter } = await import('../../preferences');
+    for (const instance of [
+      createSettingPrismaModule(fakePrisma),
+      createSettingPowerSyncModule(fakeElectronDb),
+    ]) {
+      expect(instance.userTimeContextPort).toBeInstanceOf(PreferenceUserTimeContextAdapter);
+    }
+
+    const preferences = {
+      getPreferenceProfile: async () => ({
+        presentation: { theme: 'auto', language: 'system' },
+        regional: { timeZone: 'system', dateStyle: 'medium', timeStyle: '24h', weekStartsOn: 1 },
+      }),
+    } as never;
+    const context = await new PreferenceUserTimeContextAdapter(preferences).getUserTimeContext(
+      'identity-1',
+    );
+    // A server host has no device context, so the marker falls back to UTC
+    // instead of leaking 'system' into wall-clock math.
+    expect(context.timeZone).toBe('UTC');
+    expect(context.weekStartsOn).toBe(1);
+  });
+
+  it('passes a pinned IANA time zone through the server time seam unchanged', async () => {
+    const { PreferenceUserTimeContextAdapter } = await import('../../preferences');
+    const preferences = {
+      getPreferenceProfile: async () => ({
+        presentation: { theme: 'auto', language: 'zh-CN' },
+        regional: {
+          timeZone: 'Asia/Tokyo',
+          dateStyle: 'medium',
+          timeStyle: '24h',
+          weekStartsOn: 0,
+        },
+      }),
+    } as never;
+    const context = await new PreferenceUserTimeContextAdapter(preferences).getUserTimeContext(
+      'identity-1',
+    );
+    expect(context).toEqual({ timeZone: 'Asia/Tokyo', weekStartsOn: 0 });
+  });
 });

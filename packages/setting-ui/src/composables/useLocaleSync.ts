@@ -2,10 +2,12 @@
  * useLocaleSync — Bridges the user setting store to vue-i18n.
  *
  * Call this once from App.vue (or any root-level component).
- * It watches `userSettingStore.getValue('locale.language')` and
- * syncs the value to:
+ * It watches the store's device-resolved locale and syncs it to:
  *   1. vue-i18n's `locale` ref
  *   2. `document.documentElement.lang` attribute
+ *
+ * The store's `locale` field may hold the follow-system marker; the resolved
+ * value (`resolvedLocale`) is what i18n consumes.
  */
 
 import { watch } from 'vue';
@@ -25,7 +27,7 @@ export function useLocaleSync() {
 
   // Immediate sync + reactive watch
   const syncLocale = async () => {
-    const lang = store.locale;
+    const lang = store.resolvedLocale;
     if (isSupportedLocale(lang)) {
       if (lang !== locale.value) {
         await settingUiHost.setI18nLocale(lang);
@@ -45,7 +47,7 @@ export function useLocaleSync() {
   runSyncLocale();
 
   // Watch for subsequent store changes
-  watch(() => store.locale, runSyncLocale);
+  watch(() => store.resolvedLocale, runSyncLocale);
 
   return { locale };
 }

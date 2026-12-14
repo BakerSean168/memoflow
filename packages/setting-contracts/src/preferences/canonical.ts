@@ -11,6 +11,30 @@ export const SUPPORTED_LOCALE_IDS = ['zh-CN', 'en-US'] as const;
 export const LocaleIdSchema = z.enum(SUPPORTED_LOCALE_IDS);
 export type LocaleId = z.infer<typeof LocaleIdSchema>;
 
+/**
+ * Marker locale stored when the user wants the presentation language to
+ * follow the device. Runtime resolution maps it to a supported LocaleId.
+ */
+export const FOLLOW_SYSTEM_LOCALE = 'system' as const;
+export const LocalePreferenceSchema = z.enum([...SUPPORTED_LOCALE_IDS, FOLLOW_SYSTEM_LOCALE]);
+export type LocalePreference = z.infer<typeof LocalePreferenceSchema>;
+
+/**
+ * Marker time zone stored when the user wants Product Time to follow the
+ * device. Runtime resolution maps it to a concrete IANA time zone.
+ */
+export const FOLLOW_SYSTEM_TIME_ZONE = 'system' as const;
+export const TimeZonePreferenceSchema = z.union([
+  TimeZoneIdSchema,
+  z.literal(FOLLOW_SYSTEM_TIME_ZONE),
+]);
+export type TimeZonePreference = z.infer<typeof TimeZonePreferenceSchema>;
+
+/** True for the stored follow-system marker shared by locale and time zone. */
+export function isFollowSystemPreference(value: unknown): boolean {
+  return value === FOLLOW_SYSTEM_LOCALE || value === FOLLOW_SYSTEM_TIME_ZONE;
+}
+
 export const ThemeSchema = z.enum(['light', 'dark', 'auto']);
 export const ACCENT_VALUES = [
   'brand-gold',
@@ -90,7 +114,7 @@ export const WeekStartsOnSchema = z.union([
 export const PresentationPreferencesSchema = z
   .object({
     theme: ThemeSchema,
-    language: LocaleIdSchema,
+    language: LocalePreferenceSchema,
     accent: AccentSchema.optional(),
     lightAccent: AccentSchema.optional(),
     darkAccent: AccentSchema.optional(),
@@ -112,7 +136,7 @@ export const PresentationPreferencesSchema = z
 
 export const RegionalPreferencesSchema = z
   .object({
-    timeZone: TimeZoneIdSchema,
+    timeZone: TimeZonePreferenceSchema,
     dateStyle: DateStyleSchema,
     timeStyle: TimeStyleSchema,
     weekStartsOn: WeekStartsOnSchema,
@@ -142,7 +166,7 @@ export type PreferenceNamespacePayload<N extends PreferenceNamespace = Preferenc
 export const PresentationPreferencesPatchSchema = z
   .object({
     theme: ThemeSchema.optional(),
-    language: LocaleIdSchema.optional(),
+    language: LocalePreferenceSchema.optional(),
     accent: AccentSchema.optional(),
     lightAccent: AccentSchema.optional(),
     darkAccent: AccentSchema.optional(),
@@ -161,7 +185,7 @@ export const PresentationPreferencesPatchSchema = z
 
 export const RegionalPreferencesPatchSchema = z
   .object({
-    timeZone: TimeZoneIdSchema.optional(),
+    timeZone: TimeZonePreferenceSchema.optional(),
     dateStyle: DateStyleSchema.optional(),
     timeStyle: TimeStyleSchema.optional(),
     weekStartsOn: WeekStartsOnSchema.optional(),
@@ -260,12 +284,13 @@ export const PreferenceRevisionConflictSchema = z.discriminatedUnion('namespace'
 ]);
 export type PreferenceRevisionConflict = z.infer<typeof PreferenceRevisionConflictSchema>;
 
-const DEFAULT_TIME_ZONE = TimeZoneIdSchema.parse('UTC');
+const DEFAULT_TIME_ZONE = FOLLOW_SYSTEM_TIME_ZONE;
+const DEFAULT_LOCALE = FOLLOW_SYSTEM_LOCALE;
 
 export const DEFAULT_USER_PREFERENCE_PROFILE: UserPreferenceProfile = Object.freeze({
   presentation: Object.freeze({
     theme: 'auto',
-    language: 'zh-CN',
+    language: DEFAULT_LOCALE,
     accent: 'brand-gold',
     lightAccent: 'brand-gold',
     darkAccent: 'brand-gold',
@@ -277,6 +302,22 @@ export const DEFAULT_USER_PREFERENCE_PROFILE: UserPreferenceProfile = Object.fre
     weekStartsOn: 1,
   }),
 });
+
+/** Resolves a stored locale preference to a concrete supported locale. */
+export function resolveLocalePreference(
+  preference: LocalePreference,
+  resolveSystemLocale: () => LocaleId,
+): LocaleId {
+  return preference === FOLLOW_SYSTEM_LOCALE ? resolveSystemLocale() : preference;
+}
+
+/** Resolves a stored time-zone preference to a concrete IANA time zone. */
+export function resolveTimeZonePreference(
+  preference: TimeZonePreference,
+  resolveSystemTimeZone: () => TimeZoneId,
+): TimeZoneId {
+  return preference === FOLLOW_SYSTEM_TIME_ZONE ? resolveSystemTimeZone() : preference;
+}
 
 /** Pure canonical defaults; no identity, entity id, or persistence metadata. */
 export function createDefaultUserPreferenceProfile(): UserPreferenceProfile {

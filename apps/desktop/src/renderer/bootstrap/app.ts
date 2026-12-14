@@ -52,10 +52,13 @@ export async function bootstrapMainApp() {
   const presentationStore = usePresentationPreferenceStore();
   applyThemeMode(presentationStore.theme);
   applyAccent(presentationStore.accent);
-  document.documentElement.lang = presentationStore.locale;
+  // The store keeps the stored preference; i18n must receive the device-resolved
+  // locale so the follow-system marker never reaches message loading.
+  const resolvedLocale = presentationStore.resolvedLocale;
+  document.documentElement.lang = resolvedLocale;
 
-  const localeMessages = await loadLocaleMessages(presentationStore.locale);
-  app.use(createI18nPlugin(presentationStore.locale, localeMessages));
+  const localeMessages = await loadLocaleMessages(resolvedLocale);
+  app.use(createI18nPlugin(resolvedLocale, localeMessages));
 
   const bridge = requireElectronBridge('bootstrapMainApp');
   const desktopAccessSnapshot = await readDesktopAccessSnapshot(bridge);

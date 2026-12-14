@@ -7,16 +7,18 @@
  */
 import type { App } from 'vue';
 import { createI18nPlugin, loadLocaleMessages } from '@memoflow/app-vue/plugins/i18n';
-import { detectBrowserLocale, normalizeLocale } from '@memoflow/utils/shared';
+import { detectBrowserLocale, normalizeLocalePreference } from '@memoflow/utils/shared';
 
 const PRESENTATION_STORAGE_KEY = 'presentation-preference';
 
+/** Standalone windows render the device-resolved locale, never the raw marker. */
 function readWindowLocale() {
   try {
     const raw = window.localStorage.getItem(PRESENTATION_STORAGE_KEY);
     if (!raw) return detectBrowserLocale();
     const parsed = JSON.parse(raw) as { locale?: unknown } | null;
-    return normalizeLocale(parsed?.locale);
+    const preference = normalizeLocalePreference(parsed?.locale);
+    return preference === 'system' ? detectBrowserLocale() : preference;
   } catch {
     return detectBrowserLocale();
   }

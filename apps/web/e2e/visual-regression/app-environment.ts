@@ -34,7 +34,13 @@ export function bootstrapVisualApp(params: URLSearchParams, timeZone = 'UTC') {
   document.documentElement.classList.toggle('dark', theme === 'dark');
   const profile: UserPreferenceProfile = {
     ...DEFAULT_USER_PREFERENCE_PROFILE,
-    presentation: { ...DEFAULT_USER_PREFERENCE_PROFILE.presentation, theme, language: locale },
+    // Visual fixtures pin concrete values: a follow-system marker would make
+    // screenshots depend on the host running the e2e browser.
+    presentation: {
+      ...DEFAULT_USER_PREFERENCE_PROFILE.presentation,
+      theme,
+      language: locale,
+    },
     regional: {
       ...DEFAULT_USER_PREFERENCE_PROFILE.regional,
       timeZone: TimeZoneIdSchema.parse(timeZone),

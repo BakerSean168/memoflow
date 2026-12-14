@@ -116,7 +116,7 @@ describe('UserPreferenceService canonical seam', () => {
     await expect(service.getPreferenceNamespace('u1', 'regional')).resolves.toEqual({
       namespace: 'regional',
       preferences: {
-        timeZone: 'UTC',
+        timeZone: 'system',
         dateStyle: 'medium',
         timeStyle: '24h',
         weekStartsOn: 1,
@@ -132,13 +132,13 @@ describe('UserPreferenceService canonical seam', () => {
     await expect(service.getPreferenceProfile('u1')).resolves.toEqual({
       presentation: {
         theme: 'dark',
-        language: 'zh-CN',
+        language: 'system',
         accent: 'brand-gold',
         lightAccent: 'brand-gold',
         darkAccent: 'brand-gold',
       },
       regional: {
-        timeZone: 'UTC',
+        timeZone: 'system',
         dateStyle: 'medium',
         timeStyle: '24h',
         weekStartsOn: 1,
@@ -338,6 +338,30 @@ describe('UserPreferenceService canonical seam', () => {
     expect(repository.rows.get('u1:regional')).toMatchObject({
       revision: 1,
       payload: { timeZone: 'Asia/Tokyo' },
+    });
+  });
+
+  it('persists and returns the follow-system marker without resolving it server-side', async () => {
+    const { service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { language: 'system' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'system' });
+
+    await expect(service.getPreferenceProfile('u1')).resolves.toMatchObject({
+      presentation: { language: 'system' },
+      regional: { timeZone: 'system' },
+    });
+  });
+
+  it('keeps a previously pinned value when the stored preference is not follow-system', async () => {
+    const { service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { language: 'zh-CN' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'Asia/Tokyo' });
+    await service.patchPreferenceNamespace('u1', 'presentation', { theme: 'dark' });
+
+    // A non-locale edit must not overwrite the already pinned fixed values.
+    await expect(service.getPreferenceProfile('u1')).resolves.toMatchObject({
+      presentation: { theme: 'dark', language: 'zh-CN' },
+      regional: { timeZone: 'Asia/Tokyo' },
     });
   });
 
