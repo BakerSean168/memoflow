@@ -377,6 +377,40 @@ function statusReason(status: LocalAgentStatus): SnapshotReason | undefined {
   return 'no_models';
 }
 
+/** A reservation spans admission, not necessarily the lifetime of the admitted run. */
+class AdmissionQueue {
+  private readonly waiters: Array<() => void> = [];
+  private reserved = 0;
+
+  constructor(
+    private readonly limit: number,
+    private readonly assertActive: () => void,
+    private readonly running: () => number = () => 0,
+  ) {}
+
+  async reserve(): Promise<void> {
+    while (this.reserved + this.running() >= this.limit) {
+      this.assertActive();
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+      this.assertActive();
+    }
+    this.reserved++;
+  }
+
+  releaseReservation(): void {
+    if (this.reserved > 0) this.reserved--;
+    this.wakeNext();
+  }
+
+  wakeNext(): void {
+    this.waiters.shift()?.();
+  }
+
+  wakeAll(): void {
+    for (const wake of this.waiters.splice(0)) wake();
+  }
+}
+
 /** One Desktop Profile's native resources; no inference, retry or checkpoint authority. */
 export class LocalAgentRuntime {
   private readonly runs = new Map<string, ActiveRun>();
@@ -400,10 +434,13 @@ export class LocalAgentRuntime {
   private readonly failureStreak = new Map<string, number>();
   private refreshDraining = false;
   private readonly backgroundWork = new Set<Promise<unknown>>();
-  private readonly probeWaiters: Array<() => void> = [];
-  private readonly runWaiters: Array<() => void> = [];
-  private pendingProbes = 0;
-  private pendingRuns = 0;
+  private readonly probeSlots = new AdmissionQueue(PROBE_POOL_SIZE, () => this.assertActive());
+  // User turns keep their own budget after admission via the active runs map.
+  private readonly runSlots = new AdmissionQueue(
+    RUN_CONCURRENCY,
+    () => this.assertActive(),
+    () => this.runs.size,
+  );
   private stopped = false;
   private providers?: AgentProviderRegistry;
   private readonly storageWork = new Set<Promise<unknown>>();
@@ -1258,7 +1295,7 @@ export class LocalAgentRuntime {
     this.assertActive();
     // A saturated host queues discovery instead of surfacing a user-facing
     // failure. A waiting caller still fails closed when the Profile closes.
-    await this.acquireProbeSlot();
+    await this.probeSlots.reserve();
     let driver: Driver | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -1302,47 +1339,11 @@ export class LocalAgentRuntime {
         await driver?.close();
       } finally {
         if (driver) this.probes.delete(driver);
-        this.releaseProbeSlot();
+        this.probeSlots.releaseReservation();
       }
     }
   }
-  private atProbeCapacity(): boolean {
-    return this.pendingProbes >= PROBE_POOL_SIZE;
-  }
-  private atRunCapacity(): boolean {
-    return this.pendingRuns + this.runs.size >= RUN_CONCURRENCY;
-  }
-  private async acquireProbeSlot(): Promise<void> {
-    while (this.atProbeCapacity()) {
-      this.assertActive();
-      await new Promise<void>((resolve) => this.probeWaiters.push(resolve));
-      this.assertActive();
-    }
-    this.pendingProbes++;
-  }
-  /** User turns have an independent budget; a saturated discovery pool never delays them. */
-  private async acquireRunSlot(): Promise<void> {
-    while (this.atRunCapacity()) {
-      this.assertActive();
-      await new Promise<void>((resolve) => this.runWaiters.push(resolve));
-      this.assertActive();
-    }
-    this.pendingRuns++;
-  }
-  private releaseRunSlot() {
-    if (this.pendingRuns > 0) this.pendingRuns--;
-    this.wakeRunWaiter();
-  }
-  private releaseProbeSlot() {
-    if (this.pendingProbes > 0) this.pendingProbes--;
-    this.wakeProbeWaiter();
-  }
-  private wakeProbeWaiter() {
-    this.probeWaiters.shift()?.();
-  }
-  private wakeRunWaiter() {
-    this.runWaiters.shift()?.();
-  }
+
   async listConversations(identityId: string) {
     this.assertActive();
     return (await this.persist(() => this.options.store.listConversations(identityId))).map(
@@ -1648,7 +1649,7 @@ export class LocalAgentRuntime {
     // runs have their own four-slot budget, so only other user turns can queue
     // it. Re-check the conversation after waiting so two queued turns for the
     // same conversation can never overlap.
-    await this.acquireRunSlot();
+    await this.runSlots.reserve();
     let run!: ActiveRun;
     try {
       // Admission is serialized with switches: whichever command takes the
@@ -1660,7 +1661,7 @@ export class LocalAgentRuntime {
         run = this.admitRun(input);
       });
     } finally {
-      this.releaseRunSlot();
+      this.runSlots.releaseReservation();
     }
     yield* this.streamAdmittedRun(run, input);
   }
@@ -2268,7 +2269,7 @@ export class LocalAgentRuntime {
           .catch(() => logger.warn('Could not clean native attachment staging directory'));
         this.runs.delete(run.runId);
         // A finished turn only frees another turn; discovery has its own pool.
-        this.wakeRunWaiter();
+        this.runSlots.wakeNext();
       }
     }
   }
@@ -2326,7 +2327,7 @@ export class LocalAgentRuntime {
     // The claim and the ActiveRun admission share one conversation lock with
     // switch/send, so a concurrent command can never retarget the continuation
     // to another Agent/model and a claimed answer can never be dropped.
-    await this.acquireRunSlot();
+    await this.runSlots.reserve();
     try {
       await this.withConversationLock(input.identityId, command.conversationId, async () => {
         this.assertActive();
@@ -2392,7 +2393,7 @@ export class LocalAgentRuntime {
         admitted = { run: this.admitRun(continuationInput), input: continuationInput };
       });
     } finally {
-      this.releaseRunSlot();
+      this.runSlots.releaseReservation();
     }
     return admitted
       ? { accepted, continuation: this.streamAdmittedRun(admitted.run, admitted.input) }
@@ -2521,8 +2522,8 @@ export class LocalAgentRuntime {
     this.nextAttemptAt.clear();
     this.failureStreak.clear();
     // Waiting discovery and turns must observe the closed Profile instead of hanging.
-    for (const wake of this.probeWaiters.splice(0)) wake();
-    for (const wake of this.runWaiters.splice(0)) wake();
+    this.probeSlots.wakeAll();
+    this.runSlots.wakeAll();
     this.disposing ??= (async () => {
       const runs = [...this.runs.values()];
       for (const run of runs) this.cancel(run);
