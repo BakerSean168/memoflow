@@ -33,6 +33,7 @@
  * 恰好接受这一个依赖，不多不少。
  */
 
+import { createSystemTimeZoneSource } from '@memoflow/time';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   createSettingModule,
@@ -89,6 +90,7 @@ export function composeSetting(
   const { userPreferenceRepository } = createSettingPowerSyncRepositories(dependencies.db);
 
   const instance = createSettingModule({
+    systemTimeZone: createSystemTimeZoneSource(),
     userPreferenceRepository,
     runtimeContributions: [createSettingRuntimeContribution()],
   });

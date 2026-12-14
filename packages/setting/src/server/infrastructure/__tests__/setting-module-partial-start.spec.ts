@@ -28,7 +28,11 @@ function contribution(name: string, fail = false) {
 }
 
 function deps(runtimeContributions: SettingModuleRuntimeContribution[]): SettingModuleDependencies {
-  return { userPreferenceRepository: fakePreferenceRepository(), runtimeContributions };
+  return {
+    systemTimeZone: 'UTC',
+    userPreferenceRepository: fakePreferenceRepository(),
+    runtimeContributions,
+  };
 }
 
 describe('createSettingModule partial-start cleanup', () => {

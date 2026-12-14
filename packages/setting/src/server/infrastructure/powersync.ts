@@ -1,4 +1,5 @@
 /** Canonical Setting PowerSync composition helpers. */
+import { createSystemTimeZoneSource } from '@memoflow/time';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { IUserPreferenceRepository } from '../preferences';
 import { createSettingModule, type SettingModuleInstance } from './setting.module';
@@ -20,6 +21,7 @@ export function createSettingPowerSyncModule(
 ): SettingModuleInstance {
   const repositories = createSettingPowerSyncRepositories(dbConnection);
   return createSettingModule({
+    systemTimeZone: createSystemTimeZoneSource(),
     userPreferenceRepository: repositories.userPreferenceRepository,
     portability: options,
   });
