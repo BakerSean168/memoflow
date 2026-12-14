@@ -193,6 +193,14 @@ export const QueryGoalsResSchema = z.object({
 
 export type QueryGoalsRes = z.infer<typeof QueryGoalsResSchema>;
 
+export const GoalHomeKeyResultItemSchema = z.object({
+  id: brandedId<KeyResultId>(),
+  title: z.string(),
+  progress: z.number().int().min(0).max(100),
+  isCompleted: z.boolean(),
+});
+export type GoalHomeKeyResultItem = z.infer<typeof GoalHomeKeyResultItemSchema>;
+
 /** Goal-owned, bounded read model for the Home surface. */
 export const GoalHomeProgressItemSchema = z.object({
   id: brandedId<GoalId>(),
@@ -201,6 +209,8 @@ export const GoalHomeProgressItemSchema = z.object({
   status: z.enum(GoalStatus),
   target: GoalTimeframeSchema.nullable(),
   keyResultCount: z.number().int().min(0),
+  completedKeyResultCount: z.number().int().min(0).optional(),
+  keyResults: z.array(GoalHomeKeyResultItemSchema).max(8).optional(),
 });
 export type GoalHomeProgressItem = z.infer<typeof GoalHomeProgressItemSchema>;
 

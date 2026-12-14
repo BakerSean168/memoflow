@@ -8,9 +8,10 @@ withDefaults(
     busyOccurrenceId?: string | null;
     /** Capsule chrome: status and metadata render as icons with digits. */
     compact?: boolean;
+    overdue?: boolean;
     getCompletionPhase?: (occurrenceId: string) => TaskCompletionAnimationPhase | null;
   }>(),
-  { busyOccurrenceId: null, compact: false, getCompletionPhase: undefined },
+  { busyOccurrenceId: null, compact: false, overdue: false, getCompletionPhase: undefined },
 );
 const emit = defineEmits<{
   'open-plan': [id: string];
@@ -35,6 +36,7 @@ const emit = defineEmits<{
     :busy="busyOccurrenceId === String(row.occurrence.id)"
     :disabled="busyOccurrenceId !== null"
     :compact="compact"
+    :overdue="overdue"
     :completion-phase="getCompletionPhase?.(String(row.occurrence.id)) ?? null"
     @open-plan="emit('open-plan', $event)"
     @complete="emit('complete', $event)"

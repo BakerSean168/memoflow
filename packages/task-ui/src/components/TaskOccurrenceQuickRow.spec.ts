@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it } from 'vitest';
-import { Checkbox, DropdownMenuItem } from '@memoflow/ui-vue-shadcn';
+import { Checkbox } from '@memoflow/ui-vue-shadcn';
 import TaskOccurrenceQuickRow from './TaskOccurrenceQuickRow.vue';
 import { instance, template } from './task-quick-test-fixtures';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
@@ -20,12 +20,6 @@ function row(status = 'Pending' as ReturnType<typeof instance>['status']) {
     },
     global: {
       plugins: [i18n],
-      stubs: {
-        DropdownMenuTrigger: { template: '<div><slot /></div>' },
-        DropdownMenuItem: true,
-        DropdownMenu: { template: '<div><slot /></div>' },
-        DropdownMenuContent: { template: '<div><slot /></div>' },
-      },
     },
   });
 }
@@ -36,8 +30,8 @@ describe('TaskOccurrenceQuickRow', () => {
     expect(w.emitted('complete')).toEqual([['occurrence-1']]);
     await w.get('button[aria-label="Morning review"]').trigger('click');
     expect(w.emitted('open-plan')).toEqual([['plan-1']]);
-    w.findAllComponents(DropdownMenuItem)[0].vm.$emit('select');
-    w.findAllComponents(DropdownMenuItem)[1].vm.$emit('select');
+    await w.get('[data-testid="task-compact-missed-occurrence-1"]').trigger('click');
+    await w.get('[data-testid="task-compact-skip-occurrence-1"]').trigger('click');
     expect(w.emitted('missed')).toEqual([['occurrence-1']]);
     expect(w.emitted('skip')).toEqual([['occurrence-1']]);
     await w.get('[data-testid="task-compact-checklist-toggle-occurrence-1"]').trigger('click');
@@ -71,15 +65,18 @@ describe('TaskOccurrenceQuickRow', () => {
         ['occurrence-1', 'step', true, 7],
         ['occurrence-1', 'step', false, 7],
       ]);
-      const outcomes = w.findAllComponents(DropdownMenuItem);
+      const missedBtn = w.find('[data-testid="task-compact-missed-occurrence-1"]');
+      const skipBtn = w.find('[data-testid="task-compact-skip-occurrence-1"]');
       if (status === 'Pending' || status === 'InProgress') {
-        expect(outcomes).toHaveLength(2);
-        outcomes[0].vm.$emit('select');
-        outcomes[1].vm.$emit('select');
+        expect(missedBtn.exists()).toBe(true);
+        expect(skipBtn.exists()).toBe(true);
+        await missedBtn.trigger('click');
+        await skipBtn.trigger('click');
         expect(w.emitted('missed')).toEqual([['occurrence-1']]);
         expect(w.emitted('skip')).toEqual([['occurrence-1']]);
       } else {
-        expect(outcomes).toHaveLength(0);
+        expect(missedBtn.exists()).toBe(false);
+        expect(skipBtn.exists()).toBe(false);
       }
     },
   );
@@ -87,8 +84,8 @@ describe('TaskOccurrenceQuickRow', () => {
     const w = row();
     await w.setProps({ [prop]: true });
     await w.get('[data-testid="task-compact-complete-occurrence-1"]').trigger('click');
-    w.findAllComponents(DropdownMenuItem)[0].vm.$emit('select');
-    w.findAllComponents(DropdownMenuItem)[1].vm.$emit('select');
+    await w.get('[data-testid="task-compact-missed-occurrence-1"]').trigger('click');
+    await w.get('[data-testid="task-compact-skip-occurrence-1"]').trigger('click');
     await w.get('[data-testid="task-compact-checklist-toggle-occurrence-1"]').trigger('click');
     expect(w.getComponent(Checkbox).props('disabled')).toBe(true);
     w.getComponent(Checkbox).vm.$emit('update:modelValue', true);

@@ -151,6 +151,27 @@ const GROUP_ICONS: Record<(typeof GROUP_DEFS)[number]['kind'], Component> = {
   today: CalendarDays,
   done: CircleCheck,
 };
+const GROUP_HEADER_CLASSES: Record<
+  (typeof GROUP_DEFS)[number]['kind'],
+  { icon: string; label: string; count: string }
+> = {
+  overdue: {
+    icon: 'text-destructive',
+    label: 'text-destructive/90 font-medium',
+    count:
+      'rounded-full bg-destructive/15 px-1.5 py-0.5 text-[10px] font-semibold text-destructive',
+  },
+  today: {
+    icon: 'text-sky-400',
+    label: 'text-foreground/85 font-medium',
+    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+  },
+  done: {
+    icon: 'text-emerald-500/80',
+    label: 'text-muted-foreground',
+    count: 'text-muted-foreground',
+  },
+};
 const groups = computed(() =>
   GROUP_DEFS.map((definition, index) => ({
     ...definition,
@@ -278,7 +299,7 @@ async function createQuickTask() {
 
     <div
       v-else
-      class="min-h-0 flex-1 overflow-y-auto py-2 pr-0.5 [overflow-anchor:none]"
+      class="-mr-2.5 min-h-0 flex-1 overflow-y-auto py-2 pr-2.5 [overflow-anchor:none]"
       data-testid="task-quick-list"
     >
       <CapsulePreviewState
@@ -294,7 +315,7 @@ async function createQuickTask() {
         v-for="group in groups"
         :key="group.kind"
         v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-        class="mb-3 space-y-1 last:mb-0"
+        class="mb-3 space-y-1 border-t border-[hsl(var(--border-subtle)/0.5)] pt-3 first:border-t-0 first:pt-0 last:mb-0"
       >
         <Button
           v-if="group.kind === 'done'"
@@ -314,8 +335,18 @@ async function createQuickTask() {
             aria-hidden="true"
           />
           <template v-if="compactSummary">
-            <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
-            <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
+            <component
+              :is="GROUP_ICONS[group.kind]"
+              class="h-3 w-3 shrink-0"
+              :class="GROUP_HEADER_CLASSES[group.kind].icon"
+              aria-hidden="true"
+            />
+            <span :class="GROUP_HEADER_CLASSES[group.kind].label">{{ t(group.ariaKey) }}</span>
+            <AnimatedNumber
+              :value="group.rows.length"
+              :class="GROUP_HEADER_CLASSES[group.kind].count"
+              aria-hidden="true"
+            />
           </template>
           <template v-else>
             <span>{{ group.title }}</span>
@@ -324,23 +355,50 @@ async function createQuickTask() {
         </Button>
         <p
           v-else-if="compactSummary"
-          class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
+          class="flex items-center gap-1.5 px-1.5 py-0.5 text-xs tabular-nums"
           role="img"
           :aria-label="groupAria(group)"
           :title="groupAria(group)"
           :data-testid="`task-quick-group-${group.kind}`"
         >
-          <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
-          <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
+          <component
+            :is="GROUP_ICONS[group.kind]"
+            class="h-3.5 w-3.5 shrink-0"
+            :class="GROUP_HEADER_CLASSES[group.kind].icon"
+            aria-hidden="true"
+          />
+          <span :class="GROUP_HEADER_CLASSES[group.kind].label" aria-hidden="true">{{
+            t(group.ariaKey)
+          }}</span>
+          <AnimatedNumber
+            :value="group.rows.length"
+            :class="GROUP_HEADER_CLASSES[group.kind].count"
+            aria-hidden="true"
+          />
         </p>
-        <p v-else class="px-1 text-xs text-muted-foreground">
-          {{ group.title }} <AnimatedNumber :value="group.rows.length" />
+        <p
+          v-else
+          class="flex items-center gap-1.5 px-1 text-xs"
+          :class="GROUP_HEADER_CLASSES[group.kind].label"
+        >
+          <component
+            :is="GROUP_ICONS[group.kind]"
+            class="h-3.5 w-3.5 shrink-0"
+            :class="GROUP_HEADER_CLASSES[group.kind].icon"
+            aria-hidden="true"
+          />
+          <span>{{ group.title }}</span>
+          <AnimatedNumber
+            :value="group.rows.length"
+            :class="GROUP_HEADER_CLASSES[group.kind].count"
+          />
         </p>
         <TaskOccurrenceCompactList
           v-if="group.kind !== 'done' || doneExpanded"
           :rows="group.rows"
           :busy-occurrence-id="busyOccurrenceId"
           :compact="compactSummary"
+          :overdue="group.kind === 'overdue'"
           :get-completion-phase="completionTransition.getPhase"
           @open-plan="emit('open-plan', $event)"
           @complete="completeOccurrence"

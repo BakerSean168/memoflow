@@ -248,7 +248,8 @@ onBeforeUnmount(() => {
       class="z-50 max-w-[calc(100vw-1rem)] rounded-xl border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-overlay))] p-3 shadow-[0_18px_48px_rgba(0,0,0,0.28),0_2px_8px_rgba(0,0,0,0.18)]"
       :class="[
         previewWidthClass,
-        ['goal', 'task', 'routine', 'note', 'schedule', 'notification'].includes(id) && 'p-4',
+        ['goal', 'task', 'routine', 'note', 'schedule', 'notification'].includes(id) &&
+          'flex flex-col p-4',
       ]"
       :style="
         ['goal', 'task', 'routine', 'note', 'schedule', 'notification'].includes(id)

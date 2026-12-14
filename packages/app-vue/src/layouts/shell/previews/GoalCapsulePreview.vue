@@ -8,8 +8,15 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CalendarDays, ListChecks, Target } from '@lucide/vue';
-import { AnimatedNumber, Button } from '@memoflow/ui-vue-shadcn';
+import { CalendarDays, Check, ListChecks, Target } from '@lucide/vue';
+import {
+  AnimatedNumber,
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@memoflow/ui-vue-shadcn';
 import {
   goalTimeframeEndBoundary,
   goalTimeframeLabel,
@@ -24,6 +31,31 @@ import {
 } from '../../../shared/components';
 
 const DISPLAY_LIMIT = 5;
+const DISPLAY_KR_LIMIT = 8;
+const RING_RADIUS = 23;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function ringOffset(progress: number): number {
+  const clamped = Math.max(0, Math.min(100, progress));
+  return RING_CIRCUMFERENCE * (1 - clamped / 100);
+}
+
+function ringStrokeClass(progress: number): string {
+  if (progress >= 100) return 'text-emerald-500';
+  if (progress > 0) return 'text-primary';
+  return 'text-muted-foreground/30';
+}
+
+function ringTextClass(progress: number): string {
+  if (progress >= 100) return 'text-emerald-400';
+  if (progress > 0) return 'text-primary';
+  return 'text-muted-foreground';
+}
+
+function keyResultRatioText(goal: GoalHomeProgressItem): string {
+  if (goal.completedKeyResultCount == null) return String(goal.keyResultCount);
+  return `${goal.completedKeyResultCount}/${goal.keyResultCount}`;
+}
 
 defineEmits<{
   select: [id: string];
@@ -139,70 +171,152 @@ onMounted(() => {
     >
     <ul
       v-if="items.length"
-      class="min-h-0 flex-1 space-y-1 overflow-y-auto py-1 pr-0.5"
+      class="-mr-2.5 min-h-0 flex-1 divide-y divide-[hsl(var(--border-subtle)/0.45)] overflow-y-auto py-1 pr-2.5"
       data-testid="goal-capsule-list"
     >
-      <li v-for="goal in items" :key="goal.id">
+      <li v-for="goal in items" :key="goal.id" class="py-1 first:pt-0 last:pb-0">
         <Button
           variant="ghost"
-          type="button"
-          class="h-auto block w-full rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent/55"
+          class="flex h-auto w-full items-center justify-start gap-3.5 whitespace-normal rounded-lg px-2 py-2.5 text-left font-normal hover:bg-accent/55 focus-visible:ring-ring/60 active:scale-100"
           :data-testid="'goal-capsule-item-' + goal.id"
           :data-keyboard-item="String(goal.id)"
           @click="$emit('select', String(goal.id))"
         >
-          <div class="flex min-w-0 items-center justify-between gap-2">
-            <p class="min-w-0 flex-1 truncate text-sm font-medium leading-4">
-              {{ goal.name }}
-            </p>
+          <div class="relative flex size-14 shrink-0 items-center justify-center">
+            <svg class="size-14 -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
+              <circle
+                cx="28"
+                cy="28"
+                :r="RING_RADIUS"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="4"
+                class="text-muted/60"
+              />
+              <circle
+                cx="28"
+                cy="28"
+                :r="RING_RADIUS"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="4"
+                stroke-linecap="round"
+                :stroke-dasharray="RING_CIRCUMFERENCE"
+                :stroke-dashoffset="ringOffset(goal.progress)"
+                class="transition-[stroke-dashoffset] duration-300"
+                :class="ringStrokeClass(goal.progress)"
+              />
+            </svg>
             <span
-              v-if="goal.progress > 0"
-              class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+              class="absolute font-mono text-xs font-semibold leading-none tabular-nums"
+              :class="ringTextClass(goal.progress)"
               :data-testid="'goal-capsule-progress-' + goal.id"
             >
               <AnimatedNumber :value="goal.progress" suffix="%" />
             </span>
           </div>
 
-          <div
-            v-if="goal.progress > 0"
-            class="mt-1 h-1 overflow-hidden rounded-full bg-muted"
-            aria-hidden="true"
-          >
-            <div
-              class="h-full rounded-full bg-primary transition-[width] duration-300"
-              :style="{ width: goal.progress + '%' }"
-            />
-          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 items-center justify-between gap-2">
+              <p class="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-foreground">
+                {{ goal.name }}
+              </p>
 
-          <div
-            v-if="goal.target || goal.keyResultCount > 0"
-            class="mt-1 flex min-w-0 items-center gap-3 text-xs text-muted-foreground"
-          >
-            <span
-              v-if="goal.target"
-              class="flex min-w-0 items-center gap-1"
-              role="img"
-              :aria-label="targetAria(goal)"
-              :title="targetAria(goal)"
-              :data-testid="'goal-capsule-target-' + goal.id"
-            >
-              <CalendarDays class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span class="truncate tabular-nums" aria-hidden="true">{{
-                targetDigits(goal.target)
-              }}</span>
-            </span>
-            <span
-              v-if="goal.keyResultCount > 0"
-              class="flex shrink-0 items-center gap-1"
-              role="img"
-              :aria-label="keyResultAria(goal)"
-              :title="keyResultAria(goal)"
-              :data-testid="'goal-capsule-kr-' + goal.id"
-            >
-              <ListChecks class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span class="tabular-nums" aria-hidden="true">{{ goal.keyResultCount }}</span>
-            </span>
+              <div
+                v-if="goal.target || goal.keyResultCount > 0"
+                class="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground"
+              >
+                <span
+                  v-if="goal.target"
+                  class="flex items-center gap-1 whitespace-nowrap"
+                  role="img"
+                  :aria-label="targetAria(goal)"
+                  :title="targetAria(goal)"
+                  :data-testid="'goal-capsule-target-' + goal.id"
+                >
+                  <CalendarDays class="h-3 w-3 shrink-0 text-sky-400/80" aria-hidden="true" />
+                  <span class="tabular-nums" aria-hidden="true">{{
+                    targetDigits(goal.target)
+                  }}</span>
+                </span>
+                <span
+                  v-if="goal.keyResultCount > 0"
+                  class="flex items-center gap-1 whitespace-nowrap"
+                  role="img"
+                  :aria-label="keyResultAria(goal)"
+                  :title="keyResultAria(goal)"
+                  :data-testid="'goal-capsule-kr-' + goal.id"
+                >
+                  <ListChecks class="h-3 w-3 shrink-0 text-amber-400/80" aria-hidden="true" />
+                  <span class="font-mono tabular-nums" aria-hidden="true">{{
+                    keyResultRatioText(goal)
+                  }}</span>
+                </span>
+              </div>
+            </div>
+
+            <TooltipProvider v-if="goal.keyResults?.length" :delay-duration="250">
+              <ul
+                class="mt-1.5 grid grid-cols-4 gap-x-2 gap-y-1.5"
+                :data-testid="'goal-capsule-kr-list-' + goal.id"
+              >
+                <li
+                  v-for="kr in goal.keyResults.slice(0, DISPLAY_KR_LIMIT)"
+                  :key="kr.id"
+                  class="min-w-0"
+                >
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <div class="flex min-w-0 items-center gap-1 text-[11px] leading-4">
+                        <span
+                          v-if="kr.isCompleted"
+                          class="flex size-3 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow-[0_0_6px_rgba(16,185,129,0.45)]"
+                          aria-hidden="true"
+                        >
+                          <Check class="size-2 stroke-[3]" />
+                        </span>
+                        <span
+                          v-else
+                          class="relative h-3 w-3 shrink-0 overflow-hidden rounded-full border"
+                          :class="
+                            kr.progress > 0
+                              ? 'border-amber-400/75 bg-amber-500/10'
+                              : 'border-muted-foreground/45 bg-transparent'
+                          "
+                          aria-hidden="true"
+                        >
+                          <span
+                            v-if="kr.progress > 0"
+                            class="absolute inset-x-0 bottom-0 bg-amber-400/85 transition-[height] duration-300"
+                            :style="{ height: `${kr.progress}%` }"
+                          />
+                        </span>
+                        <span
+                          class="min-w-0 flex-1 truncate"
+                          :class="
+                            kr.isCompleted
+                              ? 'font-medium text-emerald-400/90'
+                              : 'text-muted-foreground'
+                          "
+                        >
+                          {{ kr.title }}
+                        </span>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" class="text-xs">
+                      {{ kr.title }} · {{ kr.progress }}%
+                    </TooltipContent>
+                  </Tooltip>
+                </li>
+                <li
+                  v-if="goal.keyResultCount > DISPLAY_KR_LIMIT"
+                  class="flex items-center text-[10px] text-muted-foreground/70"
+                  :data-testid="'goal-capsule-kr-more-' + goal.id"
+                >
+                  +{{ goal.keyResultCount - DISPLAY_KR_LIMIT }} …
+                </li>
+              </ul>
+            </TooltipProvider>
           </div>
         </Button>
       </li>

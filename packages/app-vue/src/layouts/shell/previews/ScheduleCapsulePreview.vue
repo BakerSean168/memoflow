@@ -147,6 +147,28 @@ function groupAria(group: { kind: ScheduleCapsuleGroupKind; rows: unknown[] }): 
   return `${t(GROUP_TITLE_KEYS[group.kind])} ${group.rows.length}`;
 }
 
+const GROUP_HEADER_CLASSES: Record<
+  ScheduleCapsuleGroupKind,
+  { icon: string; label: string; count: string }
+> = {
+  'all-day': {
+    icon: 'text-violet-400',
+    label: 'text-foreground/85 font-medium',
+    count: 'rounded-full bg-violet-500/12 px-1.5 py-0.5 text-[10px] font-medium text-violet-400',
+  },
+  'in-progress': {
+    icon: 'text-emerald-400',
+    label: 'text-emerald-400/95 font-medium',
+    count:
+      'rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400',
+  },
+  upcoming: {
+    icon: 'text-sky-400',
+    label: 'text-foreground/85 font-medium',
+    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+  },
+};
+
 interface RowMeta {
   key: string;
   icon: Component;
@@ -211,7 +233,7 @@ onMounted(() => {
   >
     <CapsulePreviewHeader :title="t('nav.schedule')" />
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="-mr-2.5 min-h-0 flex-1 overflow-y-auto pr-2.5">
       <CapsulePreviewState v-if="noIdentity" kind="info" data-testid="schedule-capsule-no-identity">
         <p class="text-xs text-muted-foreground">{{ t('shell.schedule.loginToView') }}</p>
       </CapsulePreviewState>
@@ -289,10 +311,11 @@ onMounted(() => {
           <section
             v-for="group in groups"
             :key="group.kind"
+            class="space-y-1 border-t border-[hsl(var(--border-subtle)/0.5)] pt-3 first:border-t-0 first:pt-0"
             :data-testid="`schedule-capsule-group-${group.kind}`"
           >
             <p
-              class="flex items-center gap-1 px-1 text-xs tabular-nums text-muted-foreground"
+              class="flex items-center gap-1.5 px-1.5 py-0.5 text-xs tabular-nums"
               role="img"
               :aria-label="groupAria(group)"
               :title="groupAria(group)"
@@ -300,10 +323,16 @@ onMounted(() => {
             >
               <component
                 :is="GROUP_ICONS[group.kind]"
-                class="h-3 w-3 shrink-0"
+                class="h-3.5 w-3.5 shrink-0"
+                :class="GROUP_HEADER_CLASSES[group.kind].icon"
                 aria-hidden="true"
               />
-              <span aria-hidden="true">{{ group.rows.length }}</span>
+              <span :class="GROUP_HEADER_CLASSES[group.kind].label" aria-hidden="true">{{
+                t(GROUP_TITLE_KEYS[group.kind])
+              }}</span>
+              <span :class="GROUP_HEADER_CLASSES[group.kind].count" aria-hidden="true">{{
+                group.rows.length
+              }}</span>
             </p>
             <button
               v-for="row in group.rows"
@@ -316,7 +345,8 @@ onMounted(() => {
               @click="emit('select', row.event)"
             >
               <span
-                class="flex w-20 shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+                class="flex w-20 shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums"
+                :class="group.kind === 'in-progress' ? 'text-emerald-400' : 'text-muted-foreground'"
                 data-testid="schedule-capsule-time"
                 role="img"
                 :aria-label="timeAria(row)"
@@ -338,7 +368,7 @@ onMounted(() => {
                   }}</span>
                 </span>
               </span>
-              <span class="min-w-0 flex-1 truncate text-sm text-foreground">
+              <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                 {{ row.event.title }}
               </span>
               <span class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
@@ -346,6 +376,13 @@ onMounted(() => {
                   v-for="meta in rowMeta(row, group.kind)"
                   :key="meta.key"
                   class="inline-flex"
+                  :class="
+                    meta.key === 'conflict'
+                      ? 'text-destructive'
+                      : meta.key === 'next'
+                        ? 'text-sky-400'
+                        : ''
+                  "
                   role="img"
                   :aria-label="meta.label"
                   :title="meta.label"

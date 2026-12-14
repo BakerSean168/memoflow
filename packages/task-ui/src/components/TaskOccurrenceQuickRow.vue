@@ -1,6 +1,6 @@
 <template>
   <article
-    class="group task-completion-shell rounded-lg transition-colors hover:bg-[hsl(var(--hover)/0.55)]"
+    class="group task-row task-completion-shell rounded-lg transition-colors hover:bg-[hsl(var(--hover)/0.55)] focus-within:bg-[hsl(var(--hover)/0.55)]"
     :class="{
       'opacity-60': terminal && occurrence.status !== 'Completed',
       'task-completion-shell--leaving': completionPhase === 'leaving',
@@ -11,14 +11,15 @@
     :data-completion-phase="completionPhase ?? undefined"
   >
     <div v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS" class="task-completion-shell__inner">
-      <div class="min-h-10 px-1.5 py-1.5">
+      <div class="min-h-10 px-2 py-1.5">
         <div class="flex min-w-0 items-center gap-2">
           <TooltipProvider :delay-duration="300">
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
                   type="button"
-                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  :class="checkButtonToneClass"
                   :disabled="mutationDisabled"
                   :aria-label="completeActionLabel"
                   :data-testid="`task-compact-complete-${occurrence.id}`"
@@ -39,13 +40,13 @@
 
           <button
             type="button"
-            class="min-w-0 flex-1 truncate rounded-sm text-left text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
+            class="flex h-6 min-w-0 flex-1 items-center rounded-sm text-left text-[13px] font-medium leading-none text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
             :aria-label="template.name"
             :data-keyboard-item="String(occurrence.id)"
             @click="emit('open-plan', String(template.id))"
           >
             <span
-              class="task-strike-text truncate"
+              class="task-strike-text truncate leading-5"
               :class="{
                 'task-strike-text--done': occurrence.status === 'Completed',
                 'task-strike-text--animate':
@@ -56,10 +57,14 @@
             </span>
           </button>
 
-          <div class="flex shrink-0 items-center gap-2">
+          <div class="grid shrink-0 items-center justify-items-end">
             <span
               v-if="compact"
-              class="flex w-12 shrink-0 items-center justify-end gap-1 font-mono text-[10px] tabular-nums text-muted-foreground"
+              class="task-row-time col-start-1 row-start-1 flex h-6 min-w-12 items-center justify-end gap-1 whitespace-nowrap font-mono text-[11px] leading-none tabular-nums"
+              :class="[
+                overdue && !terminal ? 'text-destructive/85' : 'text-muted-foreground',
+                { 'task-row-time--replaceable': !terminal },
+              ]"
               role="img"
               :aria-label="timeLabel"
               :title="timeLabel"
@@ -67,42 +72,61 @@
             >
               <CalendarDays v-if="allDay" class="h-3 w-3 shrink-0" aria-hidden="true" />
               <Clock v-else class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span v-if="!allDay" aria-hidden="true">{{ timeLabel }}</span>
+              <span aria-hidden="true">{{ timeLabel }}</span>
             </span>
             <span
               v-else
-              class="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground"
+              class="task-row-time col-start-1 row-start-1 flex h-6 min-w-12 items-center justify-end whitespace-nowrap font-mono text-[11px] leading-none tabular-nums"
+              :class="[
+                overdue && !terminal ? 'text-destructive/85' : 'text-muted-foreground',
+                { 'task-row-time--replaceable': !terminal },
+              ]"
               :data-testid="`task-compact-time-${occurrence.id}`"
             >
               {{ timeLabel }}
             </span>
 
             <div
-              class="flex h-6 w-6 shrink-0 items-center justify-center"
+              v-if="!terminal"
+              class="task-row-actions col-start-1 row-start-1 z-10 flex h-6 items-center justify-end gap-1"
               :data-testid="`task-compact-action-slot-${occurrence.id}`"
             >
-              <DropdownMenu v-if="!terminal">
-                <DropdownMenuTrigger as-child>
-                  <button
-                    type="button"
-                    class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
-                    :disabled="mutationDisabled"
-                    :aria-label="t('task.management.moreActions')"
-                  >
-                    <MoreHorizontal class="h-3.5 w-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    :disabled="mutationDisabled"
-                    @select="requestOutcome('missed')"
-                    >{{ t('task.occurrence.markMissed') }}</DropdownMenuItem
-                  >
-                  <DropdownMenuItem :disabled="mutationDisabled" @select="requestOutcome('skip')">{{
-                    t('task.action.skip')
-                  }}</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <TooltipProvider :delay-duration="300">
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      type="button"
+                      class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                      :disabled="mutationDisabled"
+                      :aria-label="t('task.occurrence.markMissed')"
+                      :data-testid="`task-compact-missed-${occurrence.id}`"
+                      @click.stop="requestOutcome('missed')"
+                    >
+                      <ClockAlert class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{{
+                    t('task.occurrence.tooltip.markMissed')
+                  }}</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      type="button"
+                      class="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                      :disabled="mutationDisabled"
+                      :aria-label="t('task.action.skip')"
+                      :data-testid="`task-compact-skip-${occurrence.id}`"
+                      @click.stop="requestOutcome('skip')"
+                    >
+                      <SkipForward class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{{
+                    t('task.occurrence.tooltip.skip')
+                  }}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           </div>
         </div>
@@ -200,10 +224,6 @@ import { useI18n } from 'vue-i18n';
 import {
   Checkbox,
   DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -218,10 +238,12 @@ import {
   CircleSlash,
   CircleX,
   Clock,
+  ClockAlert,
   ListChecks,
   Loader2,
-  MoreHorizontal,
+  SkipForward,
 } from '@lucide/vue';
+import { ImportanceLevel } from '@memoflow/shared-primitives';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { TaskCompletionAnimationPhase } from '../composables/useTaskCompletionTransition';
 import '../styles/task-completion-motion.css';
@@ -233,6 +255,7 @@ const props = defineProps<{
   disabled?: boolean;
   /** Capsule chrome: status and metadata render as icons with digits. */
   compact?: boolean;
+  overdue?: boolean;
   completionPhase?: TaskCompletionAnimationPhase | null;
 }>();
 
@@ -260,6 +283,23 @@ const terminal = computed(
     props.occurrence.status === 'Skipped' ||
     props.occurrence.status === 'Missed',
 );
+
+const checkButtonToneClass = computed(() => {
+  if (props.occurrence.status === 'Completed') {
+    return 'text-emerald-500 hover:bg-[hsl(var(--hover))]';
+  }
+  if (terminal.value) {
+    return 'text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground';
+  }
+  switch (props.template.importance) {
+    case ImportanceLevel.Vital:
+      return 'text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300';
+    case ImportanceLevel.Important:
+      return 'text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 hover:text-amber-300';
+    default:
+      return 'text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground';
+  }
+});
 
 const checklistCompleted = computed(
   () => props.occurrence.checklistState.filter((item) => item.completed).length,
@@ -306,3 +346,39 @@ function toggleComplete(): void {
   emit('complete', String(props.occurrence.id));
 }
 </script>
+
+<style scoped>
+/* Same grid cell and height for time metadata and quick actions; no reflow on hover. */
+.task-row-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.task-row-time--replaceable {
+  transition: opacity 120ms ease;
+}
+.task-row:hover .task-row-actions,
+.task-row:focus-within .task-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.task-row:hover .task-row-time--replaceable,
+.task-row:focus-within .task-row-time--replaceable {
+  opacity: 0;
+}
+@media (hover: none) {
+  .task-row-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .task-row-time--replaceable {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-row-actions,
+  .task-row-time--replaceable {
+    transition: none;
+  }
+}
+</style>
