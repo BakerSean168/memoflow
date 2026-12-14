@@ -443,11 +443,15 @@ async function projectPlan(
       ? taskGoalSettlement(planFact.snapshot, TaskGoalBindingTrigger.PlanCompletion)
       : null;
   const undo = facts.some((f) => f.status === TaskOccurrenceStatus.Pending && f.version > 1);
-  if (
-    planSettlement ||
-    undo ||
-    (plan.outcome === TaskPlanOutcome.Succeeded && outcome !== plan.outcome)
-  ) {
+  // Explicit abandonment is the user's revocation of any automatic plan
+  // success (ADR-128 revoke-first), so it always leaves an equivalent causal
+  // tombstone at the current settlement revision instead of depending on
+  // whether the stored outcome happened to read Succeeded before the abandon
+  // upload arrived. Completion uploads after an abandon therefore cannot
+  // resurrect a PlanCompletion contribution.
+  const retractPlanSettlement =
+    undo || outcome === TaskPlanOutcome.Abandoned || plan.outcome === TaskPlanOutcome.Succeeded;
+  if (planSettlement || retractPlanSettlement) {
     await materializeContribution(tx, identityId, scope, {
       sourceType: GoalRecordSourceType.TaskPlan,
       sourceId: planId,
