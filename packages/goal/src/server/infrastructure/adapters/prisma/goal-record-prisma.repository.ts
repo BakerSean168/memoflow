@@ -6,7 +6,11 @@
  */
 
 import type { PrismaClient, GoalRecord as PrismaGoalRecord, Prisma } from '@memoflow/database';
-import type { IGoalRecordRepository, GoalRecordQueryOptions } from '../../../domain';
+import type {
+  GoalContributionRetraction,
+  IGoalRecordRepository,
+  GoalRecordQueryOptions,
+} from '../../../domain';
 import { GoalRecord } from '../../../domain';
 import { PrismaGoalRecordMapper } from './mappers/prisma-goal-record-mapper';
 import type { GoalRecordSourceTypeValue } from '@memoflow/goal-contracts';
@@ -25,7 +29,8 @@ export class GoalRecordPrismaRepository implements IGoalRecordRepository {
    * Build Prisma where/orderBy/take from query options
    */
   private buildQueryOptions(options?: GoalRecordQueryOptions) {
-    const where: Prisma.GoalRecordWhereInput = {};
+    // History/projection reads only see effective facts (ADR-128).
+    const where: Prisma.GoalRecordWhereInput = { retractedAt: null };
     if (options?.startTime || options?.endTime) {
       const recordedAtFilter: Record<string, unknown> = {};
       if (options?.startTime) {
@@ -124,7 +129,7 @@ export class GoalRecordPrismaRepository implements IGoalRecordRepository {
    */
   async countByKeyResultId(identityId: string, keyResultId: string): Promise<number> {
     return this.prisma.goalRecord.count({
-      where: { identityId, keyResultId },
+      where: { identityId, keyResultId, retractedAt: null },
     });
   }
 
@@ -151,21 +156,28 @@ export class GoalRecordPrismaRepository implements IGoalRecordRepository {
         id: dto.id as string,
         keyResultId: dto.keyResultId as string,
         identityId: dto.identityId as string,
+        goalId: dto.goalId,
         value: dto.value,
         note: dto.note,
         authorship: dto.authorship,
         sourceType: dto.sourceType,
         sourceId: dto.sourceId,
+        sourceVersion: dto.sourceVersion,
+        retractedAt: dto.retractedAt ? new Date(dto.retractedAt) : null,
         recordedAt: new Date(dto.recordedAt),
         createdAt: new Date(dto.createdAt),
         updatedAt: new Date(dto.updatedAt),
       },
       update: {
+        keyResultId: dto.keyResultId as string,
+        goalId: dto.goalId,
         value: dto.value,
         note: dto.note,
         authorship: dto.authorship,
         sourceType: dto.sourceType,
         sourceId: dto.sourceId,
+        sourceVersion: dto.sourceVersion,
+        retractedAt: dto.retractedAt ? new Date(dto.retractedAt) : null,
         recordedAt: new Date(dto.recordedAt),
         updatedAt: new Date(dto.updatedAt),
       },
@@ -201,6 +213,60 @@ export class GoalRecordPrismaRepository implements IGoalRecordRepository {
     if (recordIds.length === 0) return;
     await this.prisma.goalRecord.deleteMany({
       where: { id: { in: recordIds }, identityId },
+    });
+  }
+
+  async findRetraction(
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+  ): Promise<GoalContributionRetraction | null> {
+    const row = await this.prisma.goalContributionRetraction.findFirst({
+      where: { identityId, sourceType, sourceId },
+    });
+    if (!row) return null;
+    return {
+      id: row.id,
+      identityId: row.identityId,
+      sourceType: row.sourceType as GoalRecordSourceTypeValue,
+      sourceId: row.sourceId,
+      sourceVersion: row.sourceVersion,
+      retractedAt: row.retractedAt.getTime(),
+    };
+  }
+
+  async saveRetraction(retraction: GoalContributionRetraction): Promise<void> {
+    const existing = await this.findRetraction(
+      retraction.identityId,
+      retraction.sourceType,
+      retraction.sourceId,
+    );
+    if (existing && existing.sourceVersion >= retraction.sourceVersion) return;
+    await this.prisma.goalContributionRetraction.upsert({
+      where: { id: retraction.id },
+      create: {
+        id: retraction.id,
+        identityId: retraction.identityId,
+        sourceType: retraction.sourceType,
+        sourceId: retraction.sourceId,
+        sourceVersion: retraction.sourceVersion,
+        retractedAt: new Date(retraction.retractedAt),
+      },
+      update: {
+        sourceVersion: retraction.sourceVersion,
+        retractedAt: new Date(retraction.retractedAt),
+      },
+    });
+  }
+
+  async updateKeyResultCurrentValueCache(
+    identityId: string,
+    keyResultId: string,
+    currentValue: number,
+  ): Promise<void> {
+    await this.prisma.keyResult.updateMany({
+      where: { id: keyResultId, identityId },
+      data: { currentValue },
     });
   }
 }

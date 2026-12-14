@@ -1,4 +1,5 @@
 import './runtime-init';
+import { NotificationChannelType } from '@memoflow/notification-contracts';
 import { DesktopProfileImportService } from './profile/desktop-profile-import-service';
 import { registerProfileImportIpc } from './profile/profile-import-ipc';
 /**
@@ -119,12 +120,13 @@ import { DesktopKnowledgeSourceAdapter } from './modules/ai/desktop-knowledge-so
 import { configureDesktopShellIdentity } from './utils/app-icon';
 import { getApiBaseUrl } from './utils/api-config';
 import { createLogger } from '@memoflow/utils/logger';
-import type {
-  AccountAvatarContent,
-  AccountAvatarMeta,
-  AccountAvatarUploadResult,
-  AccountClosureReceiptDTO,
-  UploadAccountAvatarReq,
+import {
+  AccountViewSchema,
+  type AccountAvatarContent,
+  type AccountAvatarMeta,
+  type AccountAvatarUploadResult,
+  type AccountClosureReceiptDTO,
+  type UploadAccountAvatarReq,
 } from '@memoflow/account-contracts';
 import { createRuntimeOwnership } from '@memoflow/shared-primitives';
 import { AIStreamChannels } from '@memoflow/desktop-contracts';
@@ -181,7 +183,9 @@ type StartStopRuntime = { start: () => void; stop: () => void };
 let activeReminderActivityRuntime: StartStopRuntime | null = null;
 let activeReminderElapsedRuntime: StartStopRuntime | null = null;
 let activeReminderUsageRuntime: StartStopRuntime | null = null;
-let activeReminderDurableLocalRuntime: StartStopRuntime | null = null;
+let activeReminderDurableLocalRuntime:
+  | ReturnType<typeof composeRoutine>['durableLocalRuntime']
+  | null = null;
 let activeReminderOccurrenceFlush: (() => Promise<void>) | null = null;
 /**
  * Per-Profile entry point for an immediate profile-sync flush after the cloud
@@ -200,6 +204,7 @@ async function registerBusinessModules(
   profilePaths: ProfilePathResolver,
   getCloudAccessToken: () => Promise<string | null>,
   closeCurrentCloudConnection: () => Promise<void>,
+  restoreCloudConnection: () => Promise<void>,
 ): Promise<void> {
   const startTime = performance.now();
 
@@ -208,6 +213,13 @@ async function registerBusinessModules(
   // 与 cloud API 分开记录，供双宿主对账。
   const ownership = createRuntimeOwnership('desktop-local', undefined, () => new Date());
   logger.info('[runtime-ownership] Desktop host ownership', ownership);
+
+  const profileIdentityId = mainRuntime?.profileRuntimeManager.getCurrentIdentityId();
+  if (!profileIdentityId) {
+    throw new Error(
+      'Reminder local Routine runtime requires an active or prepared profile identity',
+    );
+  }
 
   // Local Vault routes `openInObsidian` through the single registry-owned
   // ExternalEditorPort (CapabilityRegistry gates degradation), not through a
@@ -239,6 +251,8 @@ async function registerBusinessModules(
     noteCollectionSettingsFilePath: profilePaths.localVaultNoteCollectionSettingsPath,
     localProfileId: profilePaths.profileId,
     platform: localVaultPlatform,
+    beforeReleaseBinding: (bindingId): Promise<void> =>
+      aiComposed.releaseVaultIndex(profileIdentityId, bindingId),
   });
 
   // Step D：宿主 runtime 负责 feature 装配。通知/提醒 composer 先于 schedule
@@ -292,12 +306,6 @@ async function registerBusinessModules(
       { channelType: 'Desktop', status: 'available' },
     ],
   });
-  const profileIdentityId = mainRuntime?.profileRuntimeManager.getCurrentIdentityId();
-  if (!profileIdentityId) {
-    throw new Error(
-      'Reminder local Routine runtime requires an active or prepared profile identity',
-    );
-  }
   const routineComposed = composeRoutine({
     db,
     identityId: profileIdentityId,
@@ -350,7 +358,7 @@ async function registerBusinessModules(
         at,
       });
       // Elapsed/ActiveUsage lane re-arming is owned by the Routine command
-      // seam (onOccurrenceCompleted), shared with the desktop popup and in-app
+      // seam (onOccurrenceResponded), shared with the desktop popup and in-app
       // notification paths. Do not mark satisfied a second time here.
       if (command.action === 'snooze') {
         // Reload the durable override into runtime gates. The composer preserves
@@ -410,7 +418,11 @@ async function registerBusinessModules(
     },
   });
   scheduleOrchestrationModule.handlerRegistry.register(
-    createGoalPowerSyncReminderFireHandler(db, notificationComposed.requestedWriter),
+    createGoalPowerSyncReminderFireHandler(
+      db,
+      notificationComposed.requestedWriter,
+      NotificationChannelType.Desktop,
+    ),
   );
   const scheduleComposed = composeSchedule({
     calendarRepositories: calendarRepositorySet,
@@ -456,6 +468,7 @@ async function registerBusinessModules(
   // into the shared outbox consumed by the notification durable runtime.
   scheduleOrchestrationModule.handlerRegistry.register(
     createTaskReminderScheduledHandlerRegistration({
+      deliveryChannel: NotificationChannelType.Desktop,
       taskOccurrenceRepository: taskComposed.repositories.taskOccurrenceRepository,
       taskPlanRepository: taskComposed.repositories.taskPlanRepository,
       notificationRequestedWriter: notificationComposed.repositories.requestedWriter,
@@ -499,6 +512,15 @@ async function registerBusinessModules(
       resolve: async (identityId, goalId) => {
         const goal = await goalComposed.applicationPort.getGoal(goalId, identityId, false);
         return goal.ok ? { title: goal.data.name } : null;
+      },
+    },
+    {
+      resolve: async (identityId, taskPlanId) => {
+        const task = await taskComposed.repositories.taskPlanRepository.findByIdForIdentity(
+          identityId,
+          taskPlanId,
+        );
+        return task ? { title: task.title } : null;
       },
     },
   );
@@ -627,6 +649,7 @@ async function registerBusinessModules(
     clock: createSystemClock(),
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     cloudAvatar: {
+      getProfileId: () => mainRuntime?.profileRuntimeManager.getActiveProfileId() ?? null,
       getCloudAccountId: () =>
         mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
           ?.cloudAccountId ?? null,
@@ -639,9 +662,12 @@ async function registerBusinessModules(
         cloudAvatarRequest<AccountAvatarUploadResult>(token, 'PUT', '/accounts/me/avatar', request),
     },
     syncOptions: {
-      getCloudAccountId: () =>
-        mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
-          ?.cloudAccountId ?? null,
+      getCloudAccountId: () => {
+        const active = mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync();
+        return active?.profileId === profilePaths.profileId
+          ? (active.cloudBinding?.cloudAccountId ?? null)
+          : null;
+      },
       getCloudAccessToken,
       async updateLocalProfileMetadata(request) {
         // Nickname is the account-profile projection of the Profile display
@@ -652,15 +678,37 @@ async function registerBusinessModules(
         if (request.nickname === undefined) return;
         const descriptor =
           mainRuntime?.profileRuntimeManager.getActiveProfileDescriptorSync() ?? null;
-        if (!descriptor?.cloudBinding) return;
+        if (!descriptor?.cloudBinding || descriptor.profileId !== profilePaths.profileId) return;
         await mainRuntime?.profileRuntimeManager.updateProfileDisplayName(
           descriptor.profileId,
           request.nickname,
         );
       },
+      async pullCloudProfile(token) {
+        const response = await fetch(`${getApiBaseUrl()}/accounts/me`, {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(15_000),
+        });
+        const envelope = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          data?: unknown;
+        } | null;
+        if (!response.ok || envelope?.ok !== true) {
+          throw new ResultErrorException(
+            '云端账户资料读取失败',
+            'REMOTE_SYNC_FAILED',
+            undefined,
+            undefined,
+            response.status,
+          );
+        }
+        return AccountViewSchema.parse(envelope.data).account;
+      },
       async pushCloudProfile(token, request) {
         const response = await fetch(`${getApiBaseUrl()}/accounts/me`, {
           method: 'PUT',
+          signal: AbortSignal.timeout(15_000),
           headers: {
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
@@ -746,12 +794,17 @@ async function registerBusinessModules(
   const syncStatusModule = createDesktopSyncStatusModule({
     profile: {
       getState: () => profileSync.getState(),
-      flush: () => profileSync.flush(),
+      flush: () => profileSync.flush({ pull: true }),
       subscribe: (listener) => profileSync.subscribe(listener),
     },
     business: {
       getHealth: getCurrentSyncHealth,
-      refresh: refreshSyncHealth,
+      reconnect: restoreCloudConnection,
+      // An unreadable upload queue rejects the refresh; the status read fails
+      // explicitly instead of reporting an empty queue.
+      refresh: async () => {
+        await refreshSyncHealth();
+      },
       subscribe: subscribeSyncHealth,
     },
   });
@@ -973,10 +1026,14 @@ async function initializeShellRuntime(): Promise<void> {
   await profileRegistry.load();
   console.log('[Shell] ProfileRegistry initialized');
 
+  const autoEnterPreference = new ProfileAutoEnterPreference(
+    path.join(sharedResolver.configDir, 'profile-auto-enter.json'),
+  );
   const profileRuntimeManager = new DesktopProfileRuntimeManager(
     sharedResolver,
     profileRegistry,
     createSystemClock(),
+    autoEnterPreference,
   );
   const cloudSessionStore = new CloudSessionStore(sharedResolver.roots.dataRoot);
   const cloudConnectionManager = new DesktopCloudConnectionManager(
@@ -1028,6 +1085,7 @@ async function initializeShellRuntime(): Promise<void> {
       isPackaged: app.isPackaged,
       platform: process.platform,
       resourcesPath: process.resourcesPath,
+      execPath: process.execPath,
       isMacAppStore: electronProcess.mas === true,
       isWindowsStore: electronProcess.windowsStore === true,
       env: process.env,
@@ -1088,8 +1146,9 @@ async function initializeShellRuntime(): Promise<void> {
     profileRegistry,
     profileRuntimeManager,
     cloudConnectionManager,
+    windowManager,
     deviceAuthCoordinator,
-    new ProfileAutoEnterPreference(path.join(sharedResolver.configDir, 'profile-auto-enter.json')),
+    autoEnterPreference,
   );
   registerProfileAvatarIpc(profileRuntimeManager);
   registerCloudAuthIpc(
@@ -1100,6 +1159,7 @@ async function initializeShellRuntime(): Promise<void> {
     deviceAuthCoordinator,
     cloudSignInService,
     githubSignInCoordinator,
+    windowManager,
   );
   registerExternalAgentIpc({
     runtime: profileRuntimeManager,
@@ -1124,6 +1184,11 @@ async function initializeShellRuntime(): Promise<void> {
           await cloudConnectionManager.clearSession(profilePaths.profileId);
         });
       },
+      async () => {
+        const descriptor = profileRuntimeManager.getActiveProfileDescriptorSync();
+        if (descriptor?.profileId !== profilePaths.profileId) return;
+        await cloudConnectionManager.restore(descriptor);
+      },
     );
   });
   profileRuntimeManager.setAfterActivation(async (profile) => {
@@ -1141,38 +1206,39 @@ async function initializeShellRuntime(): Promise<void> {
       logger.warn('FocusWindow restore failed; ProtocolSession remains durable', { error });
     });
   });
-  profileRuntimeManager.setBeforeDeactivation(async () => {
-    const deactivatingProfileId = profileRuntimeManager.getActiveProfileId();
-    if (deactivatingProfileId) profileSyncFlushers.delete(deactivatingProfileId);
+  profileRuntimeManager.setBeforeDeactivation((profileId) => {
     const usageRuntime = activeReminderUsageRuntime;
     const elapsedRuntime = activeReminderElapsedRuntime;
     const activityRuntime = activeReminderActivityRuntime;
     const durableLocalRuntime = activeReminderDurableLocalRuntime;
-    usageRuntime?.stop();
-    elapsedRuntime?.stop();
-    activityRuntime?.stop();
-    durableLocalRuntime?.stop();
-    try {
-      await activeReminderOccurrenceFlush?.();
-    } catch (error) {
-      // Deactivation is fail-closed for Routine owner truth. Restore the local
-      // runtime in activation order so the current Profile remains usable and
-      // the re-armed occurrence can retry persistence.
-      activityRuntime?.start();
-      elapsedRuntime?.start();
-      usageRuntime?.start();
-      durableLocalRuntime?.start();
-      throw error;
-    }
-    activeReminderUsageRuntime = null;
-    activeReminderElapsedRuntime = null;
-    activeReminderActivityRuntime = null;
-    activeReminderDurableLocalRuntime = null;
-    activeReminderOccurrenceFlush = null;
-    await cloudConnectionManager.cancel();
-    mainRuntime?.notification?.clearPresentation();
-    activeInterventionWindowController = null;
-    activeFocusWindowController = null;
+    return {
+      async drain() {
+        usageRuntime?.stop();
+        elapsedRuntime?.stop();
+        activityRuntime?.stop();
+        await durableLocalRuntime?.stop();
+        await activeReminderOccurrenceFlush?.();
+      },
+      async resume() {
+        // A failed flush or a sign-out veto leaves every shell binding intact.
+        activityRuntime?.start();
+        elapsedRuntime?.start();
+        usageRuntime?.start();
+        await durableLocalRuntime?.start();
+      },
+      async commit() {
+        await cloudConnectionManager.cancel();
+        profileSyncFlushers.delete(profileId);
+        activeReminderUsageRuntime = null;
+        activeReminderElapsedRuntime = null;
+        activeReminderActivityRuntime = null;
+        activeReminderDurableLocalRuntime = null;
+        activeReminderOccurrenceFlush = null;
+        mainRuntime?.notification?.clearPresentation();
+        activeInterventionWindowController = null;
+        activeFocusWindowController = null;
+      },
+    };
   });
 
   // Cross-module event listeners (task→goal 联动) 现由 composeGoal 把

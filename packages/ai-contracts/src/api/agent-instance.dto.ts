@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   AgentInstanceSlugSchema,
+  LocalAgentAcpLaunchSchema,
   LocalAgentConnectionInputBaseSchema,
   LocalAgentDriverSchema,
 } from './local-agent.dto';
@@ -32,10 +33,20 @@ export const CreateAgentInstanceSchema = z
   })
   .strict();
 export type CreateAgentInstance = z.infer<typeof CreateAgentInstanceSchema>;
+/**
+ * Update-side native config. `acpLaunch` is tri-state: omitted preserves the
+ * saved launch (and its vault credential), an object replaces it, and `null`
+ * explicitly clears it (revoking the credential). A plain edit of another
+ * field must never silently erase the launch configuration.
+ */
+export const UpdateAgentNativeConfigSchema = AgentNativeConfigSchema.extend({
+  acpLaunch: LocalAgentAcpLaunchSchema.nullable().optional(),
+}).strict();
+export type UpdateAgentNativeConfig = z.infer<typeof UpdateAgentNativeConfigSchema>;
 export const UpdateAgentInstanceSchema = z
   .object({
     ...identity,
-    nativeConfig: AgentNativeConfigSchema,
+    nativeConfig: UpdateAgentNativeConfigSchema,
   })
   .partial()
   .strict();

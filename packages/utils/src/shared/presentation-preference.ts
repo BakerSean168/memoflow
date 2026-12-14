@@ -4,6 +4,7 @@
  */
 
 export type PresentationLocale = 'zh-CN' | 'en-US';
+export type PresentationLocalePreference = PresentationLocale | 'system';
 export type PresentationThemeMode = 'light' | 'dark' | 'auto';
 
 export function detectBrowserLocale(): PresentationLocale {
@@ -16,6 +17,25 @@ export function detectBrowserLocale(): PresentationLocale {
   );
 
   return candidates.some((value) => value.toLowerCase().startsWith('zh')) ? 'zh-CN' : 'en-US';
+}
+
+/**
+ * Resolves a stored locale preference. The 'system' marker maps to the
+ * browser-detected locale; fixed values pass through unchanged.
+ */
+export function resolvePresentationLocale(
+  preference: PresentationLocalePreference,
+): PresentationLocale {
+  return preference === 'system' ? detectBrowserLocale() : preference;
+}
+
+/**
+ * Normalizes an untrusted stored locale preference. Fixed values and the
+ * follow-system marker pass through; anything unrecognized falls back to the
+ * marker so an unreadable value still follows the device.
+ */
+export function normalizeLocalePreference(value: unknown): PresentationLocalePreference {
+  return value === 'system' || value === 'zh-CN' || value === 'en-US' ? value : 'system';
 }
 
 export function normalizeLocale(value: unknown): PresentationLocale {

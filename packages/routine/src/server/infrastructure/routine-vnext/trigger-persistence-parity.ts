@@ -102,8 +102,22 @@ export function deserializeRoutineTemporaryOverride(
   if (raw == null) return null;
   const parsed: unknown = JSON.parse(raw);
   if (!isRecord(parsed)) throw new TypeError('Invalid persisted RoutineTemporaryOverride');
+  const snoozeOccurrence =
+    parsed.snoozeOccurrence == null
+      ? null
+      : {
+          occurrenceKey: requireString(
+            requireRecord(parsed.snoozeOccurrence, 'snoozeOccurrence').occurrenceKey,
+            'snoozeOccurrence.occurrenceKey',
+          ),
+          dueAt: requireNumber(
+            requireRecord(parsed.snoozeOccurrence, 'snoozeOccurrence').dueAt,
+            'snoozeOccurrence.dueAt',
+          ) as Instant,
+        };
   return createTemporaryOverride({
     snoozeUntil: nullableInstant(parsed.snoozeUntil, 'snoozeUntil'),
+    snoozeOccurrence,
     suppressUntil: nullableInstant(parsed.suppressUntil, 'suppressUntil'),
     overrideIntervalMs:
       parsed.overrideIntervalMs == null

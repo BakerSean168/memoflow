@@ -4,9 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { createTestServerStateRuntime } from '@task-ui-test-host/platform/server-state';
-import { taskPlanQueryKeys } from '@task-ui-test-host/platform/server-state/query-keys';
+import {
+  taskOccurrenceQueryKeys,
+  taskPlanQueryKeys,
+} from '@task-ui-test-host/platform/server-state/query-keys';
 import { startOfDayMs, endOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
 import { mountTaskComposable } from './taskQueryTestUtils';
+import { taskUiHost } from '../task-ui-host';
+import { useTaskCapsuleCount } from './useTaskCapsuleCount';
+import { useTaskOccurrences } from './useTaskOccurrences';
 import { useTaskToday } from './useTaskToday';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
 installTaskUiHost();
@@ -37,6 +43,137 @@ function service() {
 
 describe('canonical Task Today projection', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('does not resurrect yesterday’s Pending after a Today refresh when Planner still owns its week', async () => {
+    const now = Date.now();
+    const yesterday = startOfDayMs(now) - 1;
+    const old = occurrence('old', 'older', yesterday);
+    const current = occurrence('current', 'active', now);
+    const owner = service();
+    owner.listOccurrencesByDateRange.mockResolvedValue(ok([old, current]));
+    const { api } = mountTaskComposable(
+      () => ({ week: useTaskOccurrences(), today: useTaskToday(), badge: useTaskCapsuleCount() }),
+      { service: owner },
+    );
+    await api.week.fetchInstancesByDateRange(
+      startOfDayMs(yesterday),
+      endOfDayMs(now + 5 * 86_400_000),
+    );
+    await api.today.load();
+    expect(api.badge.count.value).toBe(2);
+    expect(api.today.instances.value).toEqual([old, current]);
+
+    // The remote device completed yesterday’s row; no desktop invalidation on Web.
+    owner.listOccurrencesByDateRange.mockResolvedValueOnce(ok([current]));
+    await api.today.load(true);
+    expect(api.today.instances.value).toEqual([current]);
+    expect(api.today.templates.value.map((item) => item.id)).toEqual(['active']);
+    expect(api.badge.count.value).toBe(1);
+    expect(api.week.instances.value).toEqual([old, current]);
+  });
+
+  it('moves a stable occurrence across warm Today and tomorrow keys in both directions without a tick', async () => {
+    const now = Date.now();
+    const tomorrow = endOfDayMs(now) + 1;
+    const scheduled = (at: number): TaskOccurrenceClientDTO => ({
+      ...occurrence('same-id', 'active', at),
+      occurrenceKey: 'stable-key',
+      scheduleSnapshot: {
+        date: taskUiHost.getProductTime().calendar.toYmd(at),
+        timing: { kind: 'AllDay' },
+      },
+    });
+    const current = scheduled(now);
+    const moved = scheduled(tomorrow);
+    const owner = { ...service(), rescheduleOccurrence: vi.fn() };
+    owner.listOccurrencesByDateRange.mockImplementation((start: number) =>
+      Promise.resolve(ok(start === tomorrow ? [] : [current])),
+    );
+    const { api, runtime } = mountTaskComposable(
+      () => ({
+        week: useTaskOccurrences(),
+        next: useTaskOccurrences(),
+        today: useTaskToday(),
+        badge: useTaskCapsuleCount(),
+      }),
+      { service: owner },
+    );
+    await api.week.fetchInstancesByDateRange(startOfDayMs(now), endOfDayMs(now + 6 * 86_400_000));
+    await api.next.fetchInstancesByDateRange(tomorrow, endOfDayMs(tomorrow));
+    await api.today.load();
+    expect(api.badge.count.value).toBe(1);
+    const stale = taskOccurrenceQueryKeys.range('identity-1', startOfDayMs(now), endOfDayMs(now));
+    runtime.queryClient.setQueryData(stale, [current]);
+    await runtime.queryClient.invalidateQueries({
+      queryKey: stale,
+      exact: true,
+      refetchType: 'none',
+    });
+
+    async function drag(row: TaskOccurrenceClientDTO, expectedVersion: number) {
+      owner.rescheduleOccurrence.mockResolvedValueOnce(ok(row));
+      await api.week.rescheduleOccurrence(String(row.id), {
+        scheduleSnapshot: row.scheduleSnapshot,
+        expectedVersion,
+      });
+    }
+    await drag(moved, 1);
+    expect(api.badge.count.value).toBe(0);
+    expect(api.today.instances.value).toEqual([]);
+    expect(api.next.instances.value).toEqual([moved]);
+    expect(api.week.instances.value).toEqual([moved]);
+    expect(runtime.queryClient.getQueryState(stale)?.isInvalidated).toBe(true);
+    await drag(current, 2);
+    expect(api.badge.count.value).toBe(1);
+    expect(api.today.instances.value).toEqual([current]);
+    expect(api.next.instances.value).toEqual([]);
+    expect(api.week.instances.value).toEqual([current]);
+    expect(owner.listOccurrencesByDateRange).toHaveBeenCalledTimes(3);
+  });
+
+  it('switches mounted Today and badge together at the product-day boundary', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const midnight = endOfDayMs(Date.now()) + 1;
+    vi.setSystemTime(midnight - 30_000);
+    const owner = service();
+    owner.listOccurrencesByDateRange.mockResolvedValueOnce(ok([occurrence('old', 'past')]));
+    const { api } = mountTaskComposable(
+      () => ({ today: useTaskToday(), badge: useTaskCapsuleCount() }),
+      { service: owner },
+    );
+    await api.today.load();
+    expect(api.badge.count.value).toBe(1);
+    owner.listOccurrencesByDateRange.mockResolvedValue(
+      ok([occurrence('new', 'active', midnight), occurrence('next', 'active', midnight)]),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    await flushPromises();
+    expect(owner.listOccurrencesByDateRange).toHaveBeenLastCalledWith(
+      midnight,
+      endOfDayMs(midnight),
+      { includeOverdueOpen: true },
+    );
+    expect(api.today.instances.value.map((row) => row.id)).toEqual(['new', 'next']);
+    expect(api.today.templates.value.map((row) => row.id)).toEqual(['active']);
+    expect(api.badge.count.value).toBe(2);
+  });
+
+  it('refreshes occurrences and referenced plan details while the quick panel stays mounted', async () => {
+    const owner = service();
+    const runtime = createTestServerStateRuntime();
+    const { api } = mountTaskComposable(useTaskToday, { service: owner, runtime });
+    await api.load();
+    owner.listOccurrencesByDateRange.mockResolvedValueOnce(ok([occurrence('new', 'added')]));
+    await runtime.dispatcher.invalidate({
+      target: 'task-occurrence',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    await flushPromises();
+    expect(api.instances.value.map((item) => item.id)).toEqual(['new']);
+    expect(api.templates.value.map((item) => item.id)).toEqual(['added']);
+    expect(owner.listOccurrencesByDateRange).toHaveBeenCalledTimes(2);
+  });
 
   it('shares bounded day + overdue reads and distinct referenced details across quick hosts, never a Plan list', async () => {
     const owner = service();

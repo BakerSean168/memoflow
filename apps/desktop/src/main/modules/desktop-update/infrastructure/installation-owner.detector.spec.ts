@@ -13,9 +13,15 @@ describe('detectDesktopInstallationOwner', () => {
   }> = [
     {
       name: 'Windows packaged direct NSIS',
-      evidence: { isPackaged: true, platform: 'win32' },
+      evidence: { isPackaged: true, platform: 'win32', windowsNsisInstalled: true },
       owner: 'memoflow-direct',
       canSelfInstall: true,
+    },
+    {
+      name: 'Windows ZIP archive without installer evidence',
+      evidence: { isPackaged: true, platform: 'win32' },
+      owner: 'portable',
+      canSelfInstall: false,
     },
     {
       name: 'Windows Store',

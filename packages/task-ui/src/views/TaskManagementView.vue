@@ -243,7 +243,6 @@ import {
   ref,
   watch,
 } from 'vue';
-import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
@@ -269,7 +268,6 @@ import TaskPlanDialog from '../components/dialogs/TaskPlanDialog.vue';
 import QuickTaskDialog from '../components/dialogs/QuickTaskDialog.vue';
 import { buildQuickTaskRequest } from '../utils/quick-task-request';
 import type { TaskPlanStateFilter, TaskPlanViewModel, TaskSurface } from '../components/types';
-import { useTaskStore } from '../stores/task-store';
 import { useTaskToday } from '../composables/useTaskToday';
 import TaskCompletionMeasurementDialog from '../components/dialogs/TaskCompletionMeasurementDialog.vue';
 import { useTaskOccurrenceActionCoordinator } from '../composables/useTaskOccurrenceActionCoordinator';
@@ -283,7 +281,6 @@ import { useTaskPlanMutations } from '../composables/useTaskPlanMutations';
 import { mapTaskPlanDtoToViewModel } from '../utils/task-plan-presentation';
 import {
   groupTaskOccurrencesForToday,
-  isTaskOccurrenceOnTodaySurface,
   matchesTaskOccurrenceStatusFilter,
   sortTaskOccurrences,
   type TaskOccurrenceSort,
@@ -326,10 +323,6 @@ const planPage = ref(1);
 
 const activeSurface = ref<TaskSurface>('today');
 const occurrenceStatusFilter = ref<TaskOccurrenceStatusFilter>('all');
-// One shared clock for the whole surface: crossing a due time or midnight must
-// re-derive the overdue/Today split without per-row timers.
-const now = ref(Date.now());
-let nowTick: ReturnType<typeof setInterval> | null = null;
 const planStateFilter = ref<TaskPlanStateFilter>('all');
 const labelFilterIds = ref<string[]>([]);
 const occurrenceSort = ref<TaskOccurrenceSort>('time');
@@ -407,10 +400,12 @@ taskUiHost.usePanelSurfaceStatus(
 const {
   operations: occurrenceOperations,
   templates: occurrencePlanDetails,
-  detailsLoading: todayDetailsLoading,
-  detailsError: todayDetailsError,
+  instances,
+  now,
+  isLoading: todayLoading,
+  error: todayError,
   load: loadTodayOccurrences,
-} = useTaskToday();
+} = useTaskToday(() => activeSurface.value === 'today');
 const actionCoordinator = useTaskOccurrenceActionCoordinator({
   operations: occurrenceOperations,
   resolveGoalBinding: (id) => {
@@ -428,8 +423,6 @@ const {
   requestSkip: skipOccurrence,
   requestChecklistChange: setOccurrenceChecklistItem,
 } = actionCoordinator;
-const taskStore = useTaskStore();
-const { instances, isLoading: instancesLoading, error: instancesError } = storeToRefs(taskStore);
 
 const resolveTodayGroup = (occurrence: TaskOccurrenceClientDTO): 'overdue' | 'today' | 'hidden' => {
   if (!isTaskOccurrenceOnTodaySurface(occurrence, now.value)) return 'hidden';
@@ -500,14 +493,10 @@ const availableLabels = computed(() => {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 });
 const isLoading = computed(() =>
-  activeSurface.value === 'plans'
-    ? templatesLoading.value
-    : instancesLoading.value || todayDetailsLoading.value,
+  activeSurface.value === 'plans' ? templatesLoading.value : todayLoading.value,
 );
 const loadError = computed(() =>
-  activeSurface.value === 'plans'
-    ? templatesError.value
-    : Boolean(instancesError.value) || todayDetailsError.value,
+  activeSurface.value === 'plans' ? templatesError.value : Boolean(todayError.value),
 );
 
 function templateMatchesFilters(templateId: string): boolean {
@@ -524,16 +513,9 @@ function templateMatchesFilters(templateId: string): boolean {
   return true;
 }
 
-const todayOccurrences = computed(() =>
-  instances.value.filter(
-    (occurrence) =>
-      isTaskOccurrenceOnTodaySurface(occurrence, now.value) ||
-      completionTransition.isCompleting(String(occurrence.id)),
-  ),
-);
 const filteredOccurrences = computed(() =>
   sortTaskOccurrences(
-    todayOccurrences.value.filter(
+    instances.value.filter(
       (occurrence) =>
         templateMatchesFilters(String(occurrence.planId)) &&
         (matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value) ||
@@ -779,17 +761,5 @@ watch(
 
 onMounted(() => {
   if (activeSurface.value === 'today') void loadTodayOccurrences();
-  nowTick = setInterval(() => {
-    const previous = now.value;
-    now.value = Date.now();
-    // A new product day changes the bounded read window, not just the split.
-    if (taskUiHost.isSameDayMs(previous, now.value)) return;
-    if (activeSurface.value === 'today') void loadTodayOccurrences(true);
-  }, 60_000);
-});
-
-onBeforeUnmount(() => {
-  if (nowTick) clearInterval(nowTick);
-  nowTick = null;
 });
 </script>

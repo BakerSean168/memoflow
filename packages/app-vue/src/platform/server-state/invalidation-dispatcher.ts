@@ -49,7 +49,7 @@ export type ServerStateInvalidation =
       dedupeKey?: string;
     }
   | {
-      target: 'routine-upcoming';
+      target: 'routine-upcoming' | 'task-occurrence' | 'schedule-calendar';
       identityScope: string;
       source: 'mutation' | 'powersync' | 'reconnect';
       entityId?: string;
@@ -189,14 +189,23 @@ export function createServerStateInvalidationDispatcher(
 
   function intentKeys(intent: ServerStateInvalidation): QueryKey[] {
     if (intent.target === 'notification') return notificationIntentKeys(intent);
-    if (intent.target === 'goal-home') return [goalHomeQueryKeys.identity(intent.identityScope)];
-    if (intent.target === 'routine-upcoming') {
-      // Every cached range belongs to one owner projection; all become stale, active
-      // consumers re-read their current range through `subscribe`.
-      // 所有已缓存 range 同属一个 owner 投影：全部标 stale，活跃消费者经 `subscribe` 重读当前 range。
-      return [routineUpcomingQueryKeys.identity(intent.identityScope)];
+    if (intent.target === 'goal-home') {
+      // Goal date markers are a second copied projection of the same owner
+      // facts; the Planner goals cache must go stale with the summary.
+      return [
+        goalHomeQueryKeys.identity(intent.identityScope),
+        plannerOwnerQueryKeys.goals(intent.identityScope),
+      ];
     }
-    return taskPlanIntentKeys(intent);
+    if (intent.target === 'task-occurrence')
+      return [taskOccurrenceQueryKeys.identity(intent.identityScope)];
+    if (intent.target === 'schedule-calendar')
+      return [scheduleCalendarQueryKeys.identity(intent.identityScope)];
+    if (intent.target === 'task-plan') return taskPlanIntentKeys(intent);
+    // Every cached range belongs to one owner projection; all become stale, active
+    // consumers re-read their current range through `subscribe`.
+    // 所有已缓存 range 同属一个 owner 投影：全部标 stale，活跃消费者经 `subscribe` 重读当前 range。
+    return [routineUpcomingQueryKeys.identity(intent.identityScope)];
   }
 
   async function flush(): Promise<void> {
@@ -205,18 +214,31 @@ export function createServerStateInvalidationDispatcher(
     pendingBatch = [];
     if (batch.length === 0) return;
 
-    const merged = mergeBatch(batch.map((b) => b.intent));
+    // Plan writes may create, reschedule or retire occurrences. Expand here so
+    // local mutations, sync and reconnect share one read per changed projection.
+    const intents = batch.map(({ intent }) => intent);
+    for (const { intent } of batch) {
+      if (intent.target === 'task-plan' && (intent.projection ?? 'all') === 'all') {
+        intents.push({
+          target: 'task-occurrence',
+          identityScope: intent.identityScope,
+          source: intent.source,
+        });
+      }
+    }
+    const merged = mergeBatch(intents);
     const keys = new Set<string>();
     const events = new Map<string, ServerStateInvalidated>();
     for (const intent of merged) {
-      if (intent.target === 'goal-home') {
-        // Copied summary consumers use fetchQuery rather than active observers.
-        // A read started before the commit must not absorb the post-commit read.
-        await queryClient.cancelQueries({
-          queryKey: goalHomeQueryKeys.identity(intent.identityScope),
-        });
-      }
       for (const key of intentKeys(intent)) {
+        // Imperative fetchQuery readers must not join a pre-commit read.
+        if (
+          intent.target === 'goal-home' ||
+          intent.target === 'task-occurrence' ||
+          intent.target === 'schedule-calendar'
+        ) {
+          await queryClient.cancelQueries({ queryKey: key });
+        }
         keys.add(JSON.stringify(key));
       }
       events.set(`${intent.target}:${intent.identityScope}`, {

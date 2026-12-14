@@ -174,7 +174,7 @@ export const LocalAgentConnectionInputBaseSchema = z
     homePath: nativePath.optional(),
     enabled: z.boolean(),
     nativePermissionMode: z.enum(['supervised', 'auto-approve']).optional(),
-    writeScopes: z.array(LocalAgentWriteScopeSchema).max(6).default([]),
+    writeScopes: z.array(LocalAgentWriteScopeSchema).max(7).default([]),
     /** Present only for a user-added ACP Agent; built-in drivers reject it. */
     acpLaunch: LocalAgentAcpLaunchSchema.optional(),
   })
@@ -236,6 +236,10 @@ export const LocalAgentContextHandoffSchema = z
     fromConnectionId: id,
     fromDriver: LocalAgentDriverSchema,
     fromModelId: id,
+    /** Connection the handoff was written for; only its first turn consumes it. */
+    toConnectionId: id,
+    /** Native session the target Agent created for the handoff turn, once known. */
+    nativeSessionId: id.optional(),
     /** Last conversation item covered by this handoff; null for an empty thread. */
     throughItemId: id.nullable(),
     createdAt: z.number().int().nonnegative(),

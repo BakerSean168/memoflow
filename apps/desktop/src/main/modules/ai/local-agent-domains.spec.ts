@@ -376,7 +376,7 @@ describe('Local Agent Domain Expansion (Phase 2, #995)', () => {
     }
   });
 
-  it('gating: routine_create is not exposed and cannot be called without routines:write scope', async () => {
+  it('gating: native routine_create is exposed regardless of transport writeScopes; execution passes business policy', async () => {
     const bridge = createDesktopLocalAgentTools(db, store, () => true, {
       getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
     });
@@ -402,22 +402,7 @@ describe('Local Agent Domain Expansion (Phase 2, #995)', () => {
         result: { tools: { name: string }[] };
       };
       const toolNames = tools.result.tools.map((t) => t.name);
-      expect(toolNames).not.toContain('routine_create');
-
-      const attemptCall = (await callMcp(grant, 'tools/call', {
-        name: 'routine_create',
-        arguments: {
-          idempotencyKey: 'blocked-key',
-          name: 'Blocked',
-          trigger: {
-            type: 'WallClock',
-            localTime: '08:00',
-            timeZone: 'UTC',
-            startDate: routineStartDate,
-          },
-        },
-      })) as { error?: { message: string } };
-      expect(attemptCall.error).toBeDefined();
+      expect(toolNames).toContain('routine_create');
     } finally {
       await bridge.dispose();
     }

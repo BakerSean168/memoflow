@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'crypto';
+import { IdentityId } from '@memoflow/utils/domain';
 import { createTimeContext } from '@memoflow/time';
 import { FakeTimer } from '@memoflow/patterns/scheduler';
 import {
@@ -59,6 +60,8 @@ import {
 import { createScheduleOrchestrationModule } from '@memoflow/schedule-orchestration';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createGoalPrismaScheduleProjectionSource } from '@memoflow/goal/schedule-projection';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createTaskPrismaRepositories } from '@memoflow/task';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createTaskPrismaScheduleProjectionSource } from '@memoflow/task/schedule-projection';
 // eslint-disable-next-line @nx/enforce-module-boundaries
@@ -124,7 +127,7 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
   beforeEach(async () => {
     prisma = await getPrisma();
     await cleanAll();
-    identityId = `identity_${randomUUID()}`;
+    identityId = IdentityId.generate();
     await seedAccount({ id: identityId });
 
     reliableAdapter = new NotificationReliableOperationPrismaAdapter(prisma);
@@ -251,6 +254,7 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
       occurrenceKey: FIXTURE_D.occurrenceKey,
       taskTitle: 'Ship R07',
       reminderType: TaskReminderType.Relative,
+      wallClock: '2026-08-10:At:09:00',
       reminderValue: 1,
       reminderUnit: ReminderTimeUnit.Days,
       reminderAbsoluteTime: null,
@@ -280,12 +284,15 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
     registry.register(
       createTaskReminderScheduledHandlerRegistration({
         taskOccurrenceRepository: {
+          findByPlanId: async () => [],
           findByIdForIdentity: async () => ({
             id: occurrenceId,
             identityId,
             planId,
             occurrenceKey: FIXTURE_D.occurrenceKey,
             status: TaskOccurrenceStatus.Pending,
+            scheduleDate: '2026-08-10',
+            scheduleSnapshot: { timing: { kind: 'At', time: '09:00' } },
             deletedAt: null,
           }),
         },
@@ -338,6 +345,70 @@ describe('Wave 3 vertical: persisted projection -> Scheduler wake -> handler -> 
       await prisma.notification.count({
         where: { identityId, idempotencyKey: shared.idempotencyKey! },
       }),
+    ).toBe(1);
+  });
+
+  it('keeps an absolute Task reminder terminal when the earliest pending occurrence changes', async () => {
+    const at = Date.now() - 1000;
+    const planId = 'ITaskPlanId_' + randomUUID();
+    const plan = await prisma.taskPlan.create({
+      data: {
+        id: planId,
+        identityId,
+        name: 'Standup',
+        importance: 'Moderate',
+        status: 'Active',
+        schedule: {
+          kind: 'Recurring',
+          startDate: '2026-08-10',
+          timing: { kind: 'AllDay' },
+          recurrence: { frequency: 'Daily', interval: 1, byWeekday: [], end: { kind: 'Never' } },
+        },
+        reminderConfig: JSON.stringify({
+          enabled: true,
+          triggers: [
+            { type: 'Absolute', absoluteTime: at, relativeValue: null, relativeUnit: null },
+          ],
+        }),
+      },
+    });
+    const ids = ['ITaskOccurrenceId_' + randomUUID(), 'ITaskOccurrenceId_' + randomUUID()];
+    await prisma.taskOccurrence.createMany({
+      data: ids.map((id, index) => ({
+        id,
+        identityId,
+        planId,
+        status: 'Pending',
+        occurrenceKey: planId + ':2026-08-' + (10 + index),
+        scheduleDate: '2026-08-' + (10 + index),
+        scheduleTiming: '{"kind":"AllDay"}',
+      })),
+    });
+    const source = createTaskPrismaScheduleProjectionSource(prisma, TEST_USER_TIME_CONTEXT_PORT);
+    const before = await source.buildPlanProjection(plan.id, identityId);
+    const repo = await reconcileOwner(before.owner, before.desired);
+    const registry = new ScheduledHandlerRegistry();
+    const { taskPlanRepository, taskOccurrenceRepository } = createTaskPrismaRepositories(prisma);
+    registry.register(
+      createTaskReminderScheduledHandlerRegistration({
+        taskPlanRepository,
+        taskOccurrenceRepository,
+        notificationRequestedWriter: writer,
+      }),
+    );
+    await executeCanonicalInvocation(repo, registry);
+    const first = (await taskOccurrenceRepository.findByIdForIdentity(identityId, ids[0]!))!;
+    first.complete();
+    await taskOccurrenceRepository.save(first);
+    const after = await source.buildPlanProjection(plan.id, identityId);
+    await reconcileOwner(after.owner, after.desired);
+    expect(await repo.findByOwner(before.owner)).toMatchObject([
+      { status: 'succeeded', schedulingKey: before.desired[0]!.schedulingKey },
+    ]);
+    expect(await repo.findDue(Date.now())).toEqual([]);
+    await buildNotificationRuntime().tick();
+    expect(
+      await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
     ).toBe(1);
   });
 

@@ -45,6 +45,16 @@ const WEEKDAY_MAP: Record<RecurrenceWeekday, Weekday> = {
   6: RRule.SA,
 };
 
+/**
+ * Extra floating calendar window applied around timezone transition boundaries.
+ * A wall-clock time that falls inside a DST gap resolves to a later absolute
+ * instant, so its occurrence can land outside the naive floating window of a
+ * segmented sweep. One day comfortably covers any real-world zone transition
+ * while keeping the enumerated candidate set tiny; the absolute range filter
+ * below still enforces the product contract.
+ */
+const DST_BOUNDARY_CANDIDATE_PAD_MS = 24 * 60 * 60 * 1000;
+
 function floatingWallDate(schedule: RecurrenceSchedule): Date {
   const [year, month, day] = schedule.startDate.split('-').map(Number);
   const [hour, minute] = schedule.localTime.split(':').map(Number);
@@ -164,15 +174,32 @@ export function createRRuleRecurrenceEngine(): RecurrenceEnginePort {
       if (!Number.isFinite(range.from) || !Number.isFinite(range.to) || range.from > range.to) {
         throw new TypeError('Invalid recurrence range');
       }
+      const inclusive = range.inclusive ?? true;
       const rule = new RRule(toOptions(schedule));
+      const floatingFrom = instantToFloatingDate(range.from, schedule.timeZone);
+      const floatingTo = instantToFloatingDate(range.to, schedule.timeZone);
+      // Expand the floating candidate window around timezone transition
+      // boundaries. rrule enumerates candidates in floating calendar space; a
+      // wall time inside a DST gap (e.g. 02:30 on a spring-forward day) shifts
+      // forward when resolved to an instant, so it can fall after the naive
+      // window end. Without the pad a segmented sweep drops it in the segment
+      // that contains the gap and never sees it again, while a whole-day sweep
+      // would still find it. Resolve first, then filter/dedupe by absolute time
+      // so segmented and whole-day scans agree without changing the contract.
       const occurrences = rule.between(
-        instantToFloatingDate(range.from, schedule.timeZone),
-        instantToFloatingDate(range.to, schedule.timeZone),
-        range.inclusive ?? true,
+        new Date(floatingFrom.getTime() - DST_BOUNDARY_CANDIDATE_PAD_MS),
+        new Date(floatingTo.getTime() + DST_BOUNDARY_CANDIDATE_PAD_MS),
+        true,
       );
-      return occurrences
-        .map((date) => floatingDateToInstant(date, schedule.timeZone))
-        .filter((value) => value >= range.from && value <= range.to);
+      const resolved = occurrences.map((date) => floatingDateToInstant(date, schedule.timeZone));
+      // Overlaps (fall-back) can surface the same absolute instant from multiple
+      // floating candidates; emit each resolved instant at most once.
+      const unique = [...new Set(resolved)].sort((left, right) => left - right);
+      return unique.filter((value) =>
+        inclusive
+          ? value >= range.from && value <= range.to
+          : value > range.from && value < range.to,
+      );
     },
 
     next(schedule, after, inclusive = false) {
@@ -180,8 +207,36 @@ export function createRRuleRecurrenceEngine(): RecurrenceEnginePort {
         throw new TypeError(`Invalid recurrence boundary: ${String(after)}`);
       }
       const rule = new RRule(toOptions(schedule));
-      const next = rule.after(instantToFloatingDate(after, schedule.timeZone), inclusive);
-      return next == null ? null : floatingDateToInstant(next, schedule.timeZone);
+      const satisfies = (value: Instant): boolean => (inclusive ? value >= after : value > after);
+      const floatingAfter = instantToFloatingDate(after, schedule.timeZone);
+      // Gap/overlap resolution can move an occurrence by up to the transition
+      // jump relative to its floating wall time, so the next absolute occurrence
+      // may have a floating wall time before `after` (a gap shifted forward past
+      // the boundary) or after it (an overlap resolved to the earlier instant).
+      // Enumerate the floating window around the boundary, then apply the
+      // absolute ordering contract instead of trusting floating order.
+      const near = rule.between(
+        new Date(floatingAfter.getTime() - DST_BOUNDARY_CANDIDATE_PAD_MS),
+        new Date(floatingAfter.getTime() + DST_BOUNDARY_CANDIDATE_PAD_MS),
+        true,
+      );
+      const resolvedNear = near
+        .map((date) => floatingDateToInstant(date, schedule.timeZone))
+        .sort((left, right) => left - right);
+      const hit = resolvedNear.find(satisfies);
+      if (hit != null) return hit;
+
+      // No occurrence resolves into the padded window; continue in floating
+      // space strictly after it, re-checking the absolute bound per candidate.
+      let cursor = new Date(floatingAfter.getTime() + DST_BOUNDARY_CANDIDATE_PAD_MS);
+      let occurrence = rule.after(cursor, false);
+      while (occurrence != null) {
+        const candidate = floatingDateToInstant(occurrence, schedule.timeZone);
+        if (satisfies(candidate)) return candidate;
+        cursor = occurrence;
+        occurrence = rule.after(cursor, false);
+      }
+      return null;
     },
   };
 }

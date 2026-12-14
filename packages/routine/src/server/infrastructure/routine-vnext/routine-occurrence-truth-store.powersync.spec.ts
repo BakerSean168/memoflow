@@ -108,6 +108,34 @@ function createDb(): IElectronDatabase & { close(): void; exec(sql: string): voi
 }
 
 describe('PowerSyncRoutineOccurrenceTruthStore', () => {
+  it('uses the same occurrence id across independent offline databases', async () => {
+    const a = createDb();
+    const b = createDb();
+    try {
+      const input = {
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: 'due-1',
+        triggerKind: 'Elapsed' as const,
+        becameDueAt: asInstant(1000),
+      };
+      const first = await new PowerSyncRoutineOccurrenceTruthStore(a).ensureOpenOccurrence(input);
+      const second = await new PowerSyncRoutineOccurrenceTruthStore(b).ensureOpenOccurrence(input);
+      const other = await new PowerSyncRoutineOccurrenceTruthStore(b).ensureOpenOccurrence({
+        ...input,
+        occurrenceKey: 'due-2',
+      });
+      expect(second.id).toBe(first.id);
+      expect(other.id).not.toBe(first.id);
+      expect(first.id).toMatch(
+        /^RoutineOccurrence_[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+
   it('validates local-v2 definition ownership inside the write transaction', async () => {
     const db = createDb();
     try {
@@ -309,25 +337,34 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       });
       expect(replay.replayed).toBe(true);
       expect(replay.interaction.id).toBe(completed.interaction.id);
-      for (const changed of [
-        { actedAt: asInstant(Number(dueAt) + 16_000) },
-        { responseLatencyMs: 16_000 },
-        { metadata: { surface: 'Changed' } },
-      ]) {
-        await expect(
-          store.applyInteraction({
-            idempotencyKey: `${first.occurrenceKey}:v1:complete`,
-            identityId: 'identity-1',
-            routineId: 'routine-1',
-            occurrenceKey: first.occurrenceKey,
-            action: 'Completed',
-            actedAt: asInstant(Number(dueAt) + 15_000),
-            responseLatencyMs: 15_000,
-            metadata: { surface: 'InterventionWindow' },
-            ...changed,
-          }),
-        ).rejects.toThrow('was reused for a different command');
-      }
+      // Retry after a post-commit failure recomputes actedAt/latency/metadata;
+      // replay identity is the stable business input, and the original fact
+      // (with its first stamps) is returned instead of a permanent conflict.
+      const retried = await store.applyInteraction({
+        idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: first.occurrenceKey,
+        action: 'Completed',
+        actedAt: asInstant(Number(dueAt) + 90_000),
+        responseLatencyMs: 90_000,
+        metadata: { surface: 'Notification', actionKey: 'complete' },
+      });
+      expect(retried.replayed).toBe(true);
+      expect(retried.interaction.id).toBe(completed.interaction.id);
+      expect(Number(retried.interaction.actedAt)).toBe(Number(dueAt) + 15_000);
+      expect(retried.interaction.responseLatencyMs).toBe(15_000);
+      // A genuinely different command under the same key still conflicts.
+      await expect(
+        store.applyInteraction({
+          idempotencyKey: `${first.occurrenceKey}:v1:complete`,
+          identityId: 'identity-1',
+          routineId: 'routine-1',
+          occurrenceKey: first.occurrenceKey,
+          action: 'Skipped',
+          actedAt: asInstant(Number(dueAt) + 15_000),
+        }),
+      ).rejects.toThrow('was reused for a different command');
 
       expect(
         await store.listInteractions({
@@ -393,8 +430,12 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
           reason: 'retry must not extend snooze',
         }),
       });
-      const persistedOverride = await db.get<{ override_json: string; version: number }>(
-        `SELECT override_json, version FROM routine_temporary_overrides
+      const persistedOverride = await db.get<{
+        id: string;
+        override_json: string;
+        version: number;
+      }>(
+        `SELECT id, override_json, version FROM routine_temporary_overrides
           WHERE identity_id = ? AND routine_id = ?`,
         ['identity-1', 'routine-1'],
       );
@@ -403,6 +444,7 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
       expect(snoozed.interaction.snoozeDurationMs).toBe(300_000);
       expect(replayed.replayed).toBe(true);
       expect(replayed.interaction.id).toBe(snoozed.interaction.id);
+      expect(persistedOverride.id).toBe('identity-1:routine-1');
       expect(JSON.parse(persistedOverride.override_json)).toMatchObject({ snoozeUntil: 302_000 });
       expect(persistedOverride.version).toBe(1);
       expect(
@@ -412,6 +454,70 @@ describe('PowerSyncRoutineOccurrenceTruthStore', () => {
           occurrenceKey: occurrence.occurrenceKey,
         }),
       ).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('persists product-max 30-day snooze and response durations', async () => {
+    const db = createDb();
+    try {
+      const store = new PowerSyncRoutineOccurrenceTruthStore(db);
+      const dueAt = asInstant(1_000);
+      const occurrence = await store.ensureOpenOccurrence({
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: 'routine:routine-1:elapsed:long-duration',
+        triggerKind: 'Elapsed',
+        becameDueAt: dueAt,
+      });
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1_000;
+      const snoozedAt = dueAt + 1_000;
+      await store.applyInteraction({
+        idempotencyKey: 'snooze-30-days',
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+        action: 'Snoozed',
+        actedAt: snoozedAt,
+        snoozeDurationMs: thirtyDaysMs,
+        temporaryOverride: createSnoozeOverride({
+          now: snoozedAt,
+          durationMs: thirtyDaysMs,
+          reason: '30 day snooze',
+        }),
+      });
+      const completedAt = snoozedAt + thirtyDaysMs;
+      await store.applyInteraction({
+        idempotencyKey: 'complete-after-30-days',
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+        action: 'Completed',
+        actedAt: completedAt,
+        responseLatencyMs: thirtyDaysMs,
+      });
+
+      const interactions = await store.listInteractions({
+        identityId: 'identity-1',
+        routineId: 'routine-1',
+        occurrenceKey: occurrence.occurrenceKey,
+      });
+      expect(interactions).toHaveLength(2);
+      expect(interactions[0]).toMatchObject({ action: 'Snoozed', snoozeDurationMs: thirtyDaysMs });
+      expect(interactions[1]).toMatchObject({
+        action: 'Completed',
+        responseLatencyMs: thirtyDaysMs,
+      });
+      expect(
+        await db.getAll<{ response_latency_ms: number; snooze_duration_ms: number }>(
+          `SELECT response_latency_ms, snooze_duration_ms FROM routine_interactions
+            ORDER BY acted_at`,
+        ),
+      ).toEqual([
+        { response_latency_ms: null, snooze_duration_ms: thirtyDaysMs },
+        { response_latency_ms: thirtyDaysMs, snooze_duration_ms: null },
+      ]);
     } finally {
       db.close();
     }

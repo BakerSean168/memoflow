@@ -276,6 +276,7 @@ const naturalBreakMinutes = ref(5);
 const activeAnchor = ref<RoutineActiveAnchor>('last-satisfied');
 const selectedProfileIds = ref<string[]>([]);
 const formBaseline = ref('');
+let originalTrigger: RoutineTriggerDto | null = null;
 const nameLimitFeedback = useTransientFeedback();
 const descriptionLimitFeedback = useTransientFeedback();
 watch(
@@ -316,8 +317,8 @@ const requiresDesktopRuntime = computed(
       (triggerType.value === 'Elapsed' && elapsedAnchor.value === 'profile-activation')),
 );
 
-function snapshotForm(): string {
-  return JSON.stringify({
+function formValues() {
+  return {
     name: name.value,
     description: description.value,
     triggerType: triggerType.value,
@@ -333,7 +334,11 @@ function snapshotForm(): string {
     naturalBreakMinutes: naturalBreakMinutes.value,
     activeAnchor: activeAnchor.value,
     selectedProfileIds: [...selectedProfileIds.value],
-  });
+  };
+}
+
+function snapshotForm(): string {
+  return JSON.stringify(formValues());
 }
 
 const isDirty = computed(() => props.open && snapshotForm() !== formBaseline.value);
@@ -359,6 +364,7 @@ function resetForm(): void {
   descriptionLimitFeedback.hide();
 
   const trigger = source?.trigger ?? preset?.trigger ?? null;
+  originalTrigger = trigger;
   triggerType.value = trigger?.type ?? 'None';
   localTime.value = trigger?.type === 'WallClock' ? trigger.localTime : '09:00';
   timeZone.value = trigger?.type === 'WallClock' ? trigger.timeZone : productTimeZone();
@@ -426,6 +432,60 @@ function updateTriggerType(value: unknown): void {
 }
 
 function buildTrigger(): RoutineTriggerDto | null {
+  const edited = buildEditedTrigger();
+  const original = originalTrigger;
+  if (!original || !edited || original.type !== edited.type) return edited;
+
+  const current = formValues();
+  const baseline: ReturnType<typeof formValues> = JSON.parse(formBaseline.value);
+  function retain<T>(key: keyof typeof current, previous: T, next: T): T {
+    return JSON.stringify(current[key]) === JSON.stringify(baseline[key]) ? previous : next;
+  }
+
+  if (original.type === 'WallClock' && edited.type === 'WallClock') {
+    return {
+      ...original,
+      localTime: retain('localTime', original.localTime, edited.localTime),
+      timeZone: retain('timeZone', original.timeZone, edited.timeZone),
+      recurrence: {
+        ...original.recurrence,
+        startDate: retain('startDate', original.recurrence.startDate, edited.recurrence.startDate),
+        frequency: retain('frequency', original.recurrence.frequency, edited.recurrence.frequency),
+        interval: retain(
+          'recurrenceInterval',
+          original.recurrence.interval,
+          edited.recurrence.interval,
+        ),
+        byWeekday: retain(
+          'selectedWeekdays',
+          original.recurrence.byWeekday,
+          edited.recurrence.byWeekday,
+        ),
+      },
+    };
+  }
+  if (original.type === 'Elapsed' && edited.type === 'Elapsed') {
+    return {
+      ...edited,
+      durationMs: retain('durationMinutes', original.durationMs, edited.durationMs),
+    };
+  }
+  if (original.type === 'ActiveUsage' && edited.type === 'ActiveUsage') {
+    return {
+      ...original,
+      anchor: edited.anchor,
+      requiredActiveMs: retain('activeMinutes', original.requiredActiveMs, edited.requiredActiveMs),
+      naturalBreakCredit: retain(
+        'naturalBreakMinutes',
+        original.naturalBreakCredit,
+        edited.naturalBreakCredit,
+      ),
+    };
+  }
+  return edited;
+}
+
+function buildEditedTrigger(): RoutineTriggerDto | null {
   if (triggerType.value === 'None') return null;
 
   if (triggerType.value === 'WallClock') {

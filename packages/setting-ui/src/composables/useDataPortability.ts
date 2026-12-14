@@ -12,6 +12,7 @@ import { SystemChannels } from '@memoflow/desktop-contracts';
 import { useConfirm } from '@memoflow/ui-vue-shadcn';
 import { isOk, type Result } from '@memoflow/transport-contracts/result';
 import { settingUiHost } from '../setting-ui-host';
+import { dispatchPreferenceTablesChanged } from './preferenceChangeEvent';
 
 type PortableImportReceipt = {
   created?: Record<string, number>;
@@ -216,6 +217,8 @@ export function useDataPortability() {
         return;
       }
 
+      // Portable import may include preferences; rehydrate them in place.
+      dispatchPreferenceTablesChanged();
       const { created, updated, warnings } = result.data;
       const warningsText =
         warnings.length > 0

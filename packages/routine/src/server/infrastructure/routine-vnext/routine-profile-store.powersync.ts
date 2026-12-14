@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { decodeIsoInstant, decodeNullableIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -519,7 +518,7 @@ async function insertMembership(
       row.version,
       row.created_at,
       row.updated_at,
-      `RoutineMembership_${randomUUID()}`,
+      `${row.identity_id}:${row.profile_id}:${row.routine_id}`,
     ],
   );
 }

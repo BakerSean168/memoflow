@@ -38,15 +38,25 @@ export class PowerSyncTaskGoalOutboxDispatchStore implements TaskGoalOutboxDispa
     const nowIso = encodeIsoInstant(nowMs);
     const leaseUntilIso = encodeIsoInstant(nowMs + this.options.processingLeaseMs);
     const availableExpr = sqliteIsoInstantMsExpr('available_at');
-    const createdExpr = sqliteIsoInstantMsExpr('created_at');
 
     return this.db.writeTransaction(async (tx) => {
       const candidates = await tx.getAll<PowerSyncOutboxRow>(
         `SELECT id, payload, attempts, status
-           FROM task_goal_outbox
-          WHERE status IN ('PENDING', 'PROCESSING')
-            AND ${availableExpr} <= ?
-          ORDER BY ${availableExpr} ASC, ${createdExpr} ASC
+           FROM task_goal_outbox AS candidate
+          WHERE candidate.status IN ('PENDING', 'PROCESSING')
+            AND ${sqliteIsoInstantMsExpr('candidate.available_at')} <= ?
+            -- FIFO within one settlement source (see Prisma adapter).
+            AND NOT EXISTS (
+              SELECT 1
+                FROM task_goal_outbox AS earlier
+               WHERE earlier.settlement_key = candidate.settlement_key
+                 AND earlier.status IN ('PENDING', 'PROCESSING', 'DEAD_LETTER')
+                 AND (earlier.occurred_at_ms < candidate.occurred_at_ms
+                      OR (earlier.occurred_at_ms = candidate.occurred_at_ms
+                          AND earlier.id < candidate.id))
+            )
+          ORDER BY ${sqliteIsoInstantMsExpr('candidate.available_at')} ASC,
+                   ${sqliteIsoInstantMsExpr('candidate.created_at')} ASC
           LIMIT ?`,
         [nowMs, claimLimit],
       );

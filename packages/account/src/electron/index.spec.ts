@@ -129,6 +129,31 @@ describe('createAccountElectronModule lifecycle', () => {
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
+  it('binds cloud avatar delivery to the requested profile before and after acquiring a token', async () => {
+    let profileId = 'profile-a';
+    const cloudAvatar = {
+      getProfileId: () => profileId,
+      getCloudAccountId: () => 'identity-1',
+      getCloudAccessToken: vi.fn(async () => {
+        profileId = 'profile-b';
+        return 'token';
+      }),
+      upload: vi.fn(async () => ({ updatedAt: 5 })),
+      readMeta: vi.fn(),
+      download: vi.fn(),
+    };
+    moduleDef = createAccountElectronModule({ instance: fake.instance, cloudAvatar });
+    moduleDef.register(context);
+    const upload = registered(AccountChannels.AVATAR_UPLOAD);
+    const payload = { profileId, accountKey: 'identity-1', dataUrl: 'data:image/png;base64,AQID' };
+    expect(await upload({}, { ...payload, accountKey: 'identity-2' })).toMatchObject({ ok: false });
+    expect(cloudAvatar.getCloudAccessToken).not.toHaveBeenCalled();
+    expect(await upload({}, payload)).toMatchObject({ ok: false });
+    expect(cloudAvatar.upload).not.toHaveBeenCalled();
+    expect(await upload({}, { ...payload, profileId })).toMatchObject({ ok: true });
+    expect(cloudAvatar.upload).toHaveBeenCalledWith('token', { dataUrl: payload.dataUrl });
+  });
+
   it('throws on a second register() call (single registration per handle)', () => {
     moduleDef.register(context);
 
@@ -317,6 +342,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => null,
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
       },
@@ -355,6 +381,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => null,
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
       },
@@ -395,6 +422,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -439,6 +467,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -473,6 +502,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -521,6 +551,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       syncOptions: {
         getCloudAccountId: () => 'cloud-1',
         getCloudAccessToken: async () => 'token',
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn(),
         closeCloudAccount,
         markAccountClosing,
@@ -570,6 +601,7 @@ describe('AccountElectronModule cloud-close behavior', () => {
       {
         getCloudAccountId: () => 'identity-1',
         getCloudAccessToken: async () => null,
+        pullCloudProfile: vi.fn(),
         pushCloudProfile: vi.fn().mockRejectedValue(new Error('offline')),
         updateLocalProfileMetadata: vi.fn().mockRejectedValue(new Error('metadata unavailable')),
       },

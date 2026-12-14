@@ -4,7 +4,7 @@ import { LocalAgentRepository, PermissionLocalRepository } from '@memoflow/ai';
 import { createTimeContext } from '@memoflow/time';
 import { createDesktopLocalAgentTools } from './local-agent-tools';
 
-it('advertises only authorized writes, commits through owners and refuses revoked replay', async () => {
+it('advertises native writes (execution gated by business policy), commits through owners and refuses revoked replay', async () => {
   const f = createPowerSyncSqliteFixture();
   const store = new LocalAgentRepository(f.db);
   const bridge = createDesktopLocalAgentTools(f.db, store, () => true, {
@@ -44,8 +44,8 @@ it('advertises only authorized writes, commits through owners and refuses revoke
     expect(JSON.parse(permissionSettings.record_json)).toMatchObject({ preset: 'confirm_each' });
     const discovery = await (await call(readGrant, 'tools/list')).text();
     expect(discovery).toContain('goal_search');
-    expect(discovery).not.toContain('goal_create');
-    expect(discovery).not.toContain('task_plan_create');
+    expect(discovery).toContain('goal_create');
+    expect(discovery).toContain('task_plan_create');
     readGrant.revoke();
     // This owner explicitly selected automatic business writes. Native Agent
     // auto-approve alone no longer changes MemoFlow business permissions.
@@ -189,7 +189,11 @@ it('advertises only authorized writes, commits through owners and refuses revoke
       conversationId: 'test',
       runId: 'revoked',
     });
-    expect(await (await call(afterRevocation, 'tools/list')).text()).not.toContain('goal_create');
+    // Native writes stay advertised and a fresh grant is governed by the
+    // business policy alone; the config change only revoked the old grant.
+    // Replaying the same idempotency key returns the original receipt.
+    expect(await (await call(afterRevocation, 'tools/list')).text()).toContain('goal_create');
+    expect(await (await call(afterRevocation, 'tools/call', params)).text()).toBe(first);
     expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goal_operation_receipts').get()).toMatchObject({
       n: 3,
     });

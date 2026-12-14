@@ -674,8 +674,10 @@ export default {
     title: 'Language and region',
     language: 'Language',
     languagePlaceholder: 'Select language',
+    languageFollowSystem: 'System ({locale})',
     timezone: 'Timezone',
     timezonePlaceholder: 'Select timezone',
+    timezoneFollowSystem: 'System ({zone})',
     dateFormat: 'Date Format',
     dateFormatPlaceholder: 'Select date format',
     dateStyles: { short: 'Short', medium: 'Medium', long: 'Full (weekday)' },
@@ -965,6 +967,8 @@ export default {
     providerModelsRefreshed: 'Provider models refreshed',
     providerModelsRefreshFailed: 'Failed to refresh provider models',
     providerActionFailed: 'Provider action failed',
+    providerBaseUrlNeedsProbe:
+      'The Base URL or API key changed. Validate the connection before saving, otherwise the change would be discarded.',
     providerTestPassed: 'Connection test passed',
     providerTestFailed: 'Connection test failed',
     newSessionDefault: {

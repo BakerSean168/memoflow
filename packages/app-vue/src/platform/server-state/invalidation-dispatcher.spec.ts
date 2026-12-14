@@ -9,8 +9,11 @@ import {
 import {
   goalHomeQueryKeys,
   notificationQueryKeys,
+  plannerOwnerQueryKeys,
   routineUpcomingQueryKeys,
   taskPlanQueryKeys,
+  taskOccurrenceQueryKeys,
+  scheduleCalendarQueryKeys,
 } from './query-keys';
 
 /** Wait for the current microtask turn so dispatcher turn-batching flushes. */
@@ -52,13 +55,16 @@ describe('invalidation-dispatcher — key mapping', () => {
     return invalidateQueries.mock.calls.map((call) => call[0].queryKey as QueryKey);
   }
 
-  it('invalidates only the changed identity Goal summary and merges a turn of progress writes', async () => {
+  it('invalidates the changed identity Goal summary and Planner goal markers and merges a turn of progress writes', async () => {
     const dispatcher = createServerStateInvalidationDispatcher(queryClient);
     await Promise.all([
       dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'mutation' }),
       dispatcher.invalidate({ target: 'goal-home', identityScope: 'id-1', source: 'powersync' }),
     ]);
-    expect(calledQueryKeys()).toEqual([goalHomeQueryKeys.identity('id-1')]);
+    expect(calledQueryKeys()).toEqual([
+      goalHomeQueryKeys.identity('id-1'),
+      plannerOwnerQueryKeys.goals('id-1'),
+    ]);
   });
 
   it('notification event invalidates lists + unread', async () => {
@@ -394,6 +400,65 @@ describe('invalidation-dispatcher — post-flush subscribers', () => {
   afterEach(() => {
     queryClient.clear();
     vi.restoreAllMocks();
+  });
+
+  it('invalidates copied facts once when plan writes and synced occurrences overlap, isolating identities', async () => {
+    const dispatcher = createServerStateInvalidationDispatcher(queryClient);
+    const task = taskOccurrenceQueryKeys.range('id-1', 10, 20, true);
+    const calendar = scheduleCalendarQueryKeys.entries('id-1');
+    const other = taskOccurrenceQueryKeys.range('id-2', 10, 20);
+    for (const key of [task, calendar, other]) queryClient.setQueryData(key, []);
+    const listener = vi.fn();
+    dispatcher.subscribe(listener);
+    await Promise.all([
+      dispatcher.invalidate({ target: 'task-plan', identityScope: 'id-1', source: 'mutation' }),
+      dispatcher.invalidate({
+        target: 'task-occurrence',
+        identityScope: 'id-1',
+        source: 'powersync',
+      }),
+      dispatcher.invalidate({
+        target: 'schedule-calendar',
+        identityScope: 'id-1',
+        source: 'powersync',
+      }),
+    ]);
+    expect(queryClient.getQueryState(task)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(calendar)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+    expect(listener.mock.calls.map(([event]) => event.target).sort()).toEqual([
+      'schedule-calendar',
+      'task-occurrence',
+      'task-plan',
+    ]);
+  });
+
+  it('cancels in-flight owner reads before a subscriber can join the obsolete request', async () => {
+    const dispatcher = createServerStateInvalidationDispatcher(queryClient);
+    const queryKey = scheduleCalendarQueryKeys.entries('id-1');
+    let finish!: (rows: string[]) => void;
+    const before = queryClient
+      .fetchQuery({
+        queryKey,
+        queryFn: () =>
+          new Promise<string[]>((resolve) => {
+            finish = resolve;
+          }),
+      })
+      .catch(() => undefined);
+    let after!: Promise<string[]>;
+    dispatcher.subscribe(() => {
+      after = queryClient.fetchQuery({ queryKey, queryFn: async () => ['current'] });
+    });
+    await dispatcher.invalidate({
+      target: 'schedule-calendar',
+      identityScope: 'id-1',
+      source: 'powersync',
+    });
+    finish(['stale']);
+    await before;
+    await expect(after).resolves.toEqual(['current']);
+    expect(queryClient.getQueryData(queryKey)).toEqual(['current']);
   });
 
   it('notifies once per merged identity+target batch', async () => {

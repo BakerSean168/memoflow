@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createBrowserCloudAvatarSyncStore,
   dataUrlToPngBlob,
   planCloudAvatarSync,
-  readCloudAvatarSyncState,
-  writeCloudAvatarSyncState,
-  type AvatarSyncStorage,
   type CloudAvatarSyncPlanInput,
 } from './cloud-avatar-sync';
 
@@ -12,8 +10,10 @@ function plan(overrides: Partial<CloudAvatarSyncPlanInput>) {
   return planCloudAvatarSync({
     isCloudAccount: true,
     pending: false,
+    pendingRevision: 0,
     serverUpdatedAt: 1_000,
     lastSyncedAt: null,
+    lastAlignedAt: null,
     ...overrides,
   });
 }
@@ -44,37 +44,57 @@ describe('planCloudAvatarSync', () => {
   });
 });
 
-function memoryStorage(): AvatarSyncStorage {
+function memoryStorage() {
   const values = new Map<string, string>();
   return {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
   };
 }
 
 describe('cloud avatar sync state', () => {
-  it('round-trips the pending flag and timestamp per account', () => {
-    const storage = memoryStorage();
-    writeCloudAvatarSyncState('account-a', { lastSyncedAt: 42, pending: true }, storage);
-    writeCloudAvatarSyncState('account-b', { lastSyncedAt: null, pending: false }, storage);
+  it('round-trips the pending flag and timestamp per account', async () => {
+    const store = createBrowserCloudAvatarSyncStore(memoryStorage());
+    await store.write(
+      { accountKey: 'account-a', profileId: null },
+      {
+        lastSyncedAt: 42,
+        pending: true,
+        pendingRevision: 3,
+        lastAlignedAt: null,
+      },
+    );
+    await store.write(
+      { accountKey: 'account-b', profileId: null },
+      {
+        lastSyncedAt: null,
+        pending: false,
+        pendingRevision: 0,
+        lastAlignedAt: null,
+      },
+    );
 
-    expect(readCloudAvatarSyncState('account-a', storage)).toEqual({
+    await expect(store.read({ accountKey: 'account-a', profileId: null })).resolves.toEqual({
       lastSyncedAt: 42,
       pending: true,
+      pendingRevision: 3,
+      lastAlignedAt: null,
     });
-    expect(readCloudAvatarSyncState('account-b', storage)).toEqual({
+    await expect(store.read({ accountKey: 'account-b', profileId: null })).resolves.toEqual({
       lastSyncedAt: null,
       pending: false,
+      pendingRevision: 0,
+      lastAlignedAt: null,
     });
   });
 
-  it('treats malformed storage as never synced', () => {
+  it('treats malformed storage as never synced', async () => {
     const storage = memoryStorage();
     storage.setItem('memoflow:account-avatar-sync:account-a', '{not-json');
-    expect(readCloudAvatarSyncState('account-a', storage)).toEqual({
-      lastSyncedAt: null,
-      pending: false,
-    });
+    const store = createBrowserCloudAvatarSyncStore(storage);
+    await expect(store.read({ accountKey: 'account-a', profileId: null })).resolves.toBeNull();
   });
 });
 

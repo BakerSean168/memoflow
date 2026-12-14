@@ -267,19 +267,62 @@ export function useAssistantStream(input: {
     // legacy `answer` field so older projections stay unambiguous.
     const answers =
       answer !== null && typeof answer === 'object' && !Array.isArray(answer) ? answer : undefined;
+    // The continuation is a normal streamed turn: give it a generating item
+    // so approvals, deltas and the terminal outcome render live.
+    const assistantDraftId = `assistant-draft-${Date.now()}`;
+    const streamController = new AbortController();
+    let sawContinuation = false;
+    let continuationFinished = false;
+    const finishContinuation = () => {
+      if (continuationFinished) return;
+      continuationFinished = true;
+      flushPendingStreamDelta(assistantDraftId);
+      if (!sawContinuation)
+        chatTimeline.value = chatTimeline.value.filter((item) => item.id !== assistantDraftId);
+      else {
+        const draft = chatTimeline.value.find((item) => item.id === assistantDraftId);
+        if (draft?.status === 'generating') draft.status = 'interrupted';
+      }
+      if (activeStreamAbortController.value === streamController) {
+        activeStreamAbortController.value = null;
+        activeRuntimeRunId.value = null;
+        chatLoading.value = false;
+        refreshDeferredApprovalHistory();
+      }
+    };
+    chatTimeline.value.push({
+      id: assistantDraftId,
+      role: 'assistant',
+      content: '',
+      createdAt: Date.now(),
+      status: 'generating',
+    });
+    chatLoading.value = true;
+    activeStreamAbortController.value = streamController;
+    activeRuntimeRunId.value = null;
     try {
-      const accepted = await options.runtime.answerToolSuspension({
-        type: 'tool_answer',
-        ...(runtimeChoice.value.runtimeKind === 'local_agent'
-          ? { runtimeKind: 'local_agent' as const }
-          : {}),
-        action: 'answer',
-        conversationId: request.conversationId,
-        runId: request.runId,
-        toolCallId: request.toolCallId,
-        ...(answers ? { answers } : { answer: answer as string | string[] }),
-      });
-      if (!isVisibleAskUserRequest(request) || request.status !== 'sending') return;
+      const accepted = await options.runtime.answerToolSuspension(
+        {
+          type: 'tool_answer',
+          ...(runtimeChoice.value.runtimeKind === 'local_agent'
+            ? { runtimeKind: 'local_agent' as const }
+            : {}),
+          action: 'answer',
+          conversationId: request.conversationId,
+          runId: request.runId,
+          toolCallId: request.toolCallId,
+          ...(answers ? { answers } : { answer: answer as string | string[] }),
+        },
+        {
+          onEvent: (event) => {
+            if (activeStreamAbortController.value !== streamController) return;
+            sawContinuation = true;
+            applyRuntimeEvent(event, assistantDraftId);
+          },
+        },
+        streamController.signal,
+      );
+      if (request.status !== 'sending') return;
       if (!accepted) {
         request.status = 'expired';
         request.errorMessage = t('aiAssistant.chatPage.tools.stale');
@@ -288,12 +331,17 @@ export function useAssistantStream(input: {
       if (answers) request.answers = answers;
       request.status = 'answered';
       if (suspendedAskUserRunId.value === request.runId) suspendedAskUserRunId.value = null;
+      // The continuation stream has ended; release the composer before the
+      // history reconciliation so a new turn can start while it is in flight.
+      finishContinuation();
       await reconcileAskUserHistory(request.conversationId);
     } catch {
-      if (isVisibleAskUserRequest(request) && request.status === 'sending') {
+      if (request.status === 'sending') {
         request.status = 'pending';
         request.errorMessage = t('aiAssistant.chatPage.tools.transportError');
       }
+    } finally {
+      finishContinuation();
     }
   }
 

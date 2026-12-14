@@ -19,7 +19,11 @@ export interface KnowledgeNoteCollectionItem {
 }
 
 export interface ListKnowledgeNotesReq {
-  /** Case-insensitive title/path filter applied before pagination. */
+  /** Limit reference pickers to managed documents before ranking or slicing. */
+  stableOnly?: boolean;
+  /** A single page for pickers; must not replace the workspace's open cursor. */
+  preview?: boolean;
+  /** Case-insensitive title/path/alias filter applied before pagination. */
   query?: string;
   /** Opaque pagination cursor returned by the previous page. */
   cursor?: string;
@@ -157,6 +161,8 @@ export const UpdateKnowledgeNoteCollectionSettingsReqSchema = z
 
 export const ListKnowledgeNotesReqSchema = z
   .object({
+    stableOnly: z.boolean().optional(),
+    preview: z.boolean().optional(),
     query: z.string().max(200).optional(),
     cursor: z.string().max(512).optional(),
     limit: z.number().int().min(1).max(500).optional(),

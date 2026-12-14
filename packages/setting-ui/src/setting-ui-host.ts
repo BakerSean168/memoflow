@@ -79,6 +79,9 @@ import type { PlatformRendererHost } from '@memoflow/ui-host-contracts';
 /** Renderer locales owned by the host i18n platform. */
 export type SettingLocale = 'zh-CN' | 'en-US';
 
+/** Stored locale preference: a fixed locale or the follow-system marker. */
+export type SettingLocalePreference = SettingLocale | 'system';
+
 /** Shortcut scopes shared with the host keyboard runtime. */
 export type SettingShortcutScope = 'app' | 'workspace' | 'preview' | 'list';
 

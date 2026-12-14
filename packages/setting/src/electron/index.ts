@@ -253,9 +253,13 @@ export function createSettingElectronModule(
               fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference reset request' }),
             );
           }
-          return withAuthenticatedIdentity(ctx, (identityId) =>
-            mod.api.resetUserPreferences(identityId, body.data.expectedRevisions),
-          );
+          return withAuthenticatedIdentity(ctx, async (identityId) => {
+            const result = await mod.api.resetUserPreferences(
+              identityId,
+              body.data.expectedRevisions,
+            );
+            return isPreferenceConflict(result) ? preferenceConflictResult(result) : result;
+          });
         });
         installed.push(SettingChannels.PREFERENCES_RESET);
 

@@ -142,7 +142,9 @@ describe('Instance maintenance use-cases', () => {
 
       expect(result).toBeOkWith([{ id: 'i-1' }, { id: 'i-2' }] as any);
       expect(instanceRepo.saveMany).toHaveBeenCalledWith(generated);
-      expect(templateRepo.save).toHaveBeenCalledWith(plan);
+      // 计划无变更：只发布补事件，不重写计划行（issue #1360 发现 06）。
+      expect(templateRepo.publishPendingEvents).toHaveBeenCalledWith(plan);
+      expect(templateRepo.save).not.toHaveBeenCalled();
     });
 
     it('returns BAD_REQUEST when the plan cannot generate occurrences in its current state', async () => {
@@ -162,12 +164,12 @@ describe('Instance maintenance use-cases', () => {
       expect(instanceRepo.saveMany).not.toHaveBeenCalled();
     });
 
-    it('returns INTERNAL_ERROR when plan persistence fails after generating occurrences', async () => {
+    it('returns INTERNAL_ERROR when event publication fails after generating occurrences', async () => {
       const plan = aLoadedTaskPlan();
       const generated = [{ toClientDTOAt: vi.fn().mockReturnValue({ id: 'i-1' }) }];
       vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
       mockGenerateOccurrences.mockReturnValue(generated as any);
-      vi.mocked(templateRepo.save).mockRejectedValue(new Error('save failed'));
+      vi.mocked(templateRepo.publishPendingEvents).mockRejectedValue(new Error('publish failed'));
       const useCase = createGenerateUseCase();
 
       const result = await useCase.execute(plan.id, plan.identityId, {

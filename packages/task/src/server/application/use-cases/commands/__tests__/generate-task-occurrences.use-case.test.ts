@@ -72,5 +72,8 @@ describe('GenerateTaskOccurrencesUseCase (TASK-2204)', () => {
     }
     expect(instanceRepo.saveMany).toHaveBeenCalledTimes(1);
     expect(vi.mocked(instanceRepo.saveMany).mock.calls[0][0]).toHaveLength(1);
+    // 已存在计划补齐新实例只发事件，不重写计划行（issue #1360 发现 06）。
+    expect(templateRepo.publishPendingEvents).toHaveBeenCalledTimes(1);
+    expect(templateRepo.save).not.toHaveBeenCalled();
   });
 });

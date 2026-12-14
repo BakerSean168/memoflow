@@ -10,12 +10,9 @@ import {
   LocalConversationExternalReadSource,
   createAssistantConversationExternalReadPort,
   registerLocalConversationReadTools,
-  LocalKnowledgeDraftRepository,
-  LocalKnowledgeDraftService,
   PermissionLocalRepository,
   permissionOperationForTool,
   goalPanelSubmitOperationId,
-  type IKnowledgeNotePersistencePort,
   type IKnowledgeNoteWritePort,
   type LocalToolContext,
   type PlatformContextService,
@@ -100,7 +97,11 @@ import {
 } from '@memoflow/agent-gateway/server';
 import type { KnowledgeDocumentRefResolver, RelationService } from '@memoflow/relation';
 import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
-import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
+import { LocalVaultRuntimeError } from '@memoflow/repository/electron';
+import {
+  BindGoalKnowledgeNoteError,
+  type BindGoalKnowledgeNoteService,
+} from '../relation/bind-goal-knowledge-note';
 import type { SubjectRef } from '@memoflow/relation-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -114,13 +115,6 @@ import {
   GoalPanelFocusCommandSchema,
   GoalPanelSubmitCommandSchema,
   KnowledgeContextSourceSchema,
-  KnowledgeDraftCreateInputSchema,
-  KnowledgeDraftUpdateInputSchema,
-  KnowledgeDraftGetInputSchema,
-  KnowledgeDraftDeliverInputSchema,
-  KnowledgeDraftOutputSchema,
-  KnowledgeDraftGetOutputSchema,
-  KnowledgeDraftDeliverReceiptSchema,
   type GoalPanelCommand,
 } from '@memoflow/ai-contracts';
 import { registerGoalPanelPresentation } from './present-goal-panel';
@@ -148,7 +142,6 @@ export interface DesktopLocalAgentToolsDomains {
     readonly knowledge?: KnowledgeDocumentRefResolver;
   };
   /** Canonical confirmed-note write port; absent means drafts are unavailable. */
-  readonly knowledgeNotes?: IKnowledgeNotePersistencePort;
   /** Direct native write port; never advertised to external MCP clients. */
   readonly knowledgeNoteWrites?: IKnowledgeNoteWritePort;
 }
@@ -284,11 +277,55 @@ function ownerResult<T>(result: Result<T>): T {
   throw new GatewayReadError(parsed.success ? parsed.data : 'INTERNAL_ERROR');
 }
 
-/** Deterministic, UUID-shaped document identity so a retried tool call is stable. */
-function deterministicKnowledgeDocumentId(key: string): string {
-  const hex = createHash('sha256').update(key).digest('hex').slice(0, 32);
-  return `kdoc_${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+function localWriteFailureCode(error: unknown): string {
+  if (
+    error instanceof GoalAgentMutationError ||
+    error instanceof TaskAgentMutationError ||
+    error instanceof RoutineAgentMutationError ||
+    error instanceof BindGoalKnowledgeNoteError ||
+    error instanceof LocalVaultRuntimeError ||
+    error instanceof GatewayReadError ||
+    error instanceof GoalIntentCommitBlockedError
+  )
+    return error.code;
+  if (error instanceof z.ZodError) return 'VALIDATION_ERROR';
+  const failure = z
+    .object({ code: z.enum(['LOCAL_AGENT_PERMISSION_DENIED', 'PERMISSION_DENIED']) })
+    .safeParse(error);
+  if (!failure.success) return 'INTERNAL_ERROR';
+  return failure.data.code === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : 'FORBIDDEN';
 }
+
+export function createLocalWriteCall(
+  context: Pick<LocalToolContext, 'authorize' | 'executeAuthorized' | 'track'>,
+): ReadToolCall {
+  return async <T extends object>(
+    toolName: Parameters<ReadToolCall>[0],
+    scope: Parameters<ReadToolCall>[1],
+    work: () => Promise<T>,
+  ) => {
+    try {
+      const operationId = permissionOperationForTool(toolName)?.id ?? toolName;
+      const receipt = await context.executeAuthorized(operationId, toolName, async () => {
+        // Revalidate the caller's current grant at the execution boundary;
+        // the business policy check alone does not prove token scope.
+        await context.authorize(scope);
+        return context.track(work);
+      });
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(receipt) }],
+        structuredContent: receipt as Record<string, unknown>,
+      };
+    } catch (error) {
+      const code = localWriteFailureCode(error);
+      return {
+        isError: true,
+        content: [{ type: 'text' as const, text: code }],
+      };
+    }
+  };
+}
+
 /** Native-session authentication stays local; owner tool contracts match hosted MCP. */
 export function createDesktopLocalAgentTools(
   db: IElectronDatabase,
@@ -349,9 +386,6 @@ export function createDesktopLocalAgentTools(
         },
         visibility: relationVisibility,
       })
-    : undefined;
-  const knowledgeDrafts = domains?.knowledgeNotes
-    ? new LocalKnowledgeDraftService(new LocalKnowledgeDraftRepository(db), domains.knowledgeNotes)
     : undefined;
   const goalWrites = createGoalPowerSyncAgentMutations(db);
   const taskWrites = createTaskPowerSyncAgentMutations(
@@ -545,140 +579,7 @@ export function createDesktopLocalAgentTools(
             }),
         );
       }
-      if (knowledgeDrafts) {
-        type DraftCallResult = {
-          content: { type: 'text'; text: string }[];
-          structuredContent?: Record<string, unknown>;
-          isError?: boolean;
-        };
-        const draftCall = async (
-          toolName:
-            | 'knowledge_draft_get'
-            | 'knowledge_draft_create'
-            | 'knowledge_draft_update'
-            | 'knowledge_draft_deliver',
-          operationId: string,
-          scope: 'knowledge:read' | 'knowledge:write',
-          work: () => Promise<Record<string, unknown>>,
-        ): Promise<DraftCallResult> => {
-          try {
-            const value = await context.executeAuthorized(operationId, toolName, async () => {
-              await context.authorize(scope);
-              return context.track(work);
-            });
-            return {
-              content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-              structuredContent: value,
-            };
-          } catch (error) {
-            const rawCode = error instanceof Error && 'code' in error ? error.code : undefined;
-            const parsedCode = GatewayFailureCodeSchema.safeParse(rawCode);
-            const code =
-              rawCode === 'LOCAL_AGENT_PERMISSION_DENIED'
-                ? 'PERMISSION_DENIED'
-                : parsedCode.success
-                  ? parsedCode.data
-                  : error instanceof z.ZodError
-                    ? 'VALIDATION_ERROR'
-                    : 'INTERNAL_ERROR';
-            return {
-              isError: true,
-              content: [{ type: 'text' as const, text: code }],
-              structuredContent: { error: { code } },
-            };
-          }
-        };
-        const draftRead = {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        };
-        const draftWrite = {
-          readOnlyHint: false,
-          destructiveHint: false,
-          idempotentHint: false,
-          openWorldHint: false,
-        };
-        server.registerTool(
-          'knowledge_draft_get',
-          {
-            description:
-              'Read one owned knowledge draft by id, including its current revision and reviewed Markdown. Foreign and missing ids both answer a null draft.',
-            inputSchema: KnowledgeDraftGetInputSchema,
-            outputSchema: KnowledgeDraftGetOutputSchema,
-            annotations: draftRead,
-          },
-          (input) =>
-            draftCall('knowledge_draft_get', 'knowledge.get', 'knowledge:read', async () =>
-              KnowledgeDraftGetOutputSchema.parse({
-                draft: await knowledgeDrafts.get(context.identityId, input),
-              }),
-            ),
-        );
-        if (context.writeScopes.includes('knowledge:write')) {
-          server.registerTool(
-            'knowledge_draft_create',
-            {
-              description:
-                'Create an owned knowledge draft for later review. Nothing is written to the Vault until knowledge_draft_deliver is called with the reviewed revision.',
-              inputSchema: KnowledgeDraftCreateInputSchema,
-              outputSchema: KnowledgeDraftOutputSchema,
-              annotations: draftWrite,
-            },
-            (input) =>
-              draftCall(
-                'knowledge_draft_create',
-                'knowledge.note.create',
-                'knowledge:write',
-                async () =>
-                  KnowledgeDraftOutputSchema.parse({
-                    draft: await knowledgeDrafts.create(context.identityId, input),
-                  }) as unknown as Record<string, unknown>,
-              ),
-          );
-          server.registerTool(
-            'knowledge_draft_update',
-            {
-              description:
-                'Update a draft field set under an expectedRevision fence. A stale or already-delivered revision answers CONFLICT.',
-              inputSchema: KnowledgeDraftUpdateInputSchema,
-              outputSchema: KnowledgeDraftOutputSchema,
-              annotations: draftWrite,
-            },
-            (input) =>
-              draftCall(
-                'knowledge_draft_update',
-                'knowledge.note.update',
-                'knowledge:write',
-                async () =>
-                  KnowledgeDraftOutputSchema.parse({
-                    draft: await knowledgeDrafts.update(context.identityId, input),
-                  }) as unknown as Record<string, unknown>,
-              ),
-          );
-          server.registerTool(
-            'knowledge_draft_deliver',
-            {
-              description:
-                'Confirm one reviewed draft revision and create the note in the selected local Vault. The same revision is idempotent and never creates a duplicate note.',
-              inputSchema: KnowledgeDraftDeliverInputSchema,
-              outputSchema: KnowledgeDraftDeliverReceiptSchema,
-              annotations: draftWrite,
-            },
-            (input) =>
-              draftCall(
-                'knowledge_draft_deliver',
-                'knowledge.note.create',
-                'knowledge:write',
-                async () =>
-                  KnowledgeDraftDeliverReceiptSchema.parse(
-                    await knowledgeDrafts.deliver(context.identityId, input, context),
-                  ) as unknown as Record<string, unknown>,
-              ),
-          );
-        }
-      }
+      const writeCall = createLocalWriteCall(context);
       if (
         domains?.bindKnowledgeNote &&
         context.writeScopes.includes('knowledge:write') &&
@@ -692,60 +593,42 @@ export function createDesktopLocalAgentTools(
               'Reference an existing whole Vault note and bind it to a Goal. Writes only a stable frontmatter identity marker; preserves the body. Retry the same requestId and candidate idempotently; partial results require retry.',
             inputSchema: BindGoalKnowledgeNoteReqSchema.shape,
           },
-          async (input) => {
-            try {
-              const value = await context.executeAuthorized(
-                'knowledge.note.update',
-                'knowledge_note_bind',
-                async () => {
-                  await context.authorize('knowledge:write');
-                  await context.authorize('goals:write');
-                  return context.track(() =>
-                    binder.bind(context.identityId, BindGoalKnowledgeNoteReqSchema.parse(input)),
-                  );
-                },
-              );
-              return {
-                content: [{ type: 'text' as const, text: JSON.stringify(value) }],
-                structuredContent: value,
-              };
-            } catch (error) {
-              const code =
-                error instanceof Error && 'code' in error && typeof error.code === 'string'
-                  ? error.code
-                  : 'INTERNAL_ERROR';
-              return { isError: true, content: [{ type: 'text' as const, text: code }] };
-            }
-          },
+          (input) =>
+            writeCall('knowledge_note_bind', 'knowledge:write', async () => {
+              await context.authorize('goals:write');
+              return binder.bind(context.identityId, BindGoalKnowledgeNoteReqSchema.parse(input));
+            }),
         );
       }
-      // Direct Vault writes are a native-session capability. External MCP
-      // clients keep the draft/deliver contract, so this retirement does not
-      // grant them unattended write access.
-      if (
-        domains?.knowledgeNoteWrites &&
-        context.origin !== 'client' &&
-        context.writeScopes.includes('knowledge:write')
-      ) {
+      // Direct Vault writes for every authorized caller, external MCP
+      // included: there is no draft/deliver staging step.
+      if (domains?.knowledgeNoteWrites && context.writeScopes.includes('knowledge:write')) {
         const knowledgeNoteWrites = domains.knowledgeNoteWrites;
         const noteResult = z.object({
           created: z.boolean(),
           note: z.object({
+            bindingId: z.string(),
             documentId: z.string(),
             relativePath: z.string(),
-            title: z.string(),
             contentHash: z.string(),
           }),
         });
         const writeNote = async (
           toolName: 'knowledge_note_create' | 'knowledge_note_update',
           operationId: string,
-          input: {
-            relativePath: string;
-            contentMarkdown: string;
-            expectedContentHash?: string;
-          },
-          knowledgeDocumentId?: string,
+          input:
+            | { operation: 'create'; relativePath: string; contentMarkdown: string }
+            | {
+                operation: 'update';
+                source: {
+                  kind: 'local_vault' | 'github_projection';
+                  bindingId: string;
+                  relativePath: string;
+                  contentHash: string;
+                };
+                documentId: string | null;
+                contentMarkdown: string;
+              },
         ) => {
           try {
             const value = await context.executeAuthorized(operationId, toolName, async () => {
@@ -754,29 +637,43 @@ export function createDesktopLocalAgentTools(
               // The tool call request id is stable across transport retries, so
               // an identical retry replays the durable write instead of
               // appending a second note.
-              const requestId = `local-tool:${context.requestId}:${toolName}:${input.relativePath}:${contentHash}`;
+              const requestId =
+                input.operation === 'create'
+                  ? `local-tool:${context.requestId}:${toolName}:${input.relativePath}:${contentHash}`
+                  : `local-tool:${context.requestId}:${toolName}:${input.source.bindingId}:${input.source.relativePath}:${input.source.contentHash}:${input.documentId ?? 'unmanaged'}:${contentHash}`;
               const result = await context.track(() =>
-                knowledgeNoteWrites.writeKnowledgeNote({
-                  identityId: context.identityId,
-                  context,
-                  relativePath: input.relativePath,
-                  contentMarkdown: input.contentMarkdown,
-                  requestId,
-                  ...(input.expectedContentHash
-                    ? { expectedContentHash: input.expectedContentHash }
-                    : {}),
-                  ...(knowledgeDocumentId
-                    ? { knowledgeDocumentId: KnowledgeDocumentIdSchema.parse(knowledgeDocumentId) }
-                    : {}),
-                }),
+                knowledgeNoteWrites.writeKnowledgeNote(
+                  input.operation === 'create'
+                    ? {
+                        operation: 'create',
+                        identityId: context.identityId,
+                        context,
+                        relativePath: input.relativePath,
+                        contentMarkdown: input.contentMarkdown,
+                        requestId,
+                      }
+                    : {
+                        operation: 'update',
+                        identityId: context.identityId,
+                        context,
+                        source: input.source,
+                        documentId: input.documentId
+                          ? KnowledgeDocumentIdSchema.parse(input.documentId)
+                          : null,
+                        contentMarkdown: input.contentMarkdown,
+                        requestId,
+                      },
+                ),
               );
+              // Pass the owner receipt through verbatim: its hash covers the
+              // persisted bytes, not the Markdown the caller supplied.
               const output = noteResult.parse({
-                created: result.created,
+                created: result.receipt.created,
                 note: {
-                  documentId: result.note.id,
-                  relativePath: result.note.path,
-                  title: result.note.name,
-                  contentHash,
+                  bindingId: result.receipt.bindingId,
+                  documentId: result.receipt.documentId,
+                  relativePath: result.receipt.relativePath,
+                  contentHash: result.receipt.contentHash,
                 },
               });
               await context.authorize('knowledge:write');
@@ -812,7 +709,7 @@ export function createDesktopLocalAgentTools(
           'knowledge_note_create',
           {
             description:
-              'Create a Markdown note in the currently selected local Vault. The write happens immediately; an existing path or duplicate document identity is rejected instead of overwritten.',
+              'Create a Markdown note in the currently selected local Vault. The Repository owner assigns the stable document identity and returns the persisted binding, document id and content hash. An existing path is rejected instead of overwritten.',
             inputSchema: z
               .object({
                 relativePath: z.string().trim().min(1).max(1024),
@@ -822,77 +719,39 @@ export function createDesktopLocalAgentTools(
             outputSchema: noteResult,
             annotations: noteWriteAnnotations,
           },
-          (input) => {
-            const contentHash = createHash('sha256').update(input.contentMarkdown).digest('hex');
-            const documentId = deterministicKnowledgeDocumentId(
-              `local-tool:${context.requestId}:knowledge_note_create:${input.relativePath}:${contentHash}`,
-            );
-            return writeNote('knowledge_note_create', 'knowledge.note.create', input, documentId);
-          },
+          (input) =>
+            writeNote('knowledge_note_create', 'knowledge.note.create', {
+              operation: 'create',
+              ...input,
+            }),
         );
         server.registerTool(
           'knowledge_note_update',
           {
             description:
-              'Replace an existing local Vault note. Requires the sha256 returned by a prior read; a stale hash or changed path is rejected and the file is replaced atomically.',
+              'Replace an existing local Vault note. Pass the complete source and documentId returned by knowledge_search or knowledge_get: the owner rejects the write when the Vault, path, document identity or content hash changed. Body frontmatter must not set memoflow_id.',
             inputSchema: z
               .object({
-                relativePath: z.string().trim().min(1).max(1024),
+                source: KnowledgeContextSourceSchema,
+                documentId: KnowledgeDocumentIdWireSchema.nullable(),
                 contentMarkdown: z.string().min(1).max(400_000),
-                expectedContentHash: z.string().regex(/^[a-f0-9]{64}$/),
               })
               .strict(),
             outputSchema: noteResult,
             annotations: noteWriteAnnotations,
           },
-          (input) => writeNote('knowledge_note_update', 'knowledge.note.update', input),
+          (input) =>
+            writeNote('knowledge_note_update', 'knowledge.note.update', {
+              operation: 'update',
+              source: input.source,
+              documentId: input.documentId,
+              contentMarkdown: input.contentMarkdown,
+            }),
         );
       }
       // Local AI sessions are read through the bounded projection only; the
       // provider credential and permission tables have no tool surface.
       registerLocalConversationReadTools(server, assistantConversations, context);
-      const writeCall: ReadToolCall = async <T extends object>(
-        toolName: Parameters<ReadToolCall>[0],
-        _scope: Parameters<ReadToolCall>[1],
-        work: () => Promise<T>,
-      ) => {
-        try {
-          const operationId = permissionOperationForTool(toolName)?.id ?? toolName;
-          const receipt = await context.executeAuthorized(operationId, toolName, () =>
-            context.track(work),
-          );
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(receipt) }],
-            structuredContent: receipt as Record<string, unknown>,
-          };
-        } catch (error) {
-          const failure = z
-            .object({
-              code: z.enum(['LOCAL_AGENT_PERMISSION_DENIED', 'PERMISSION_DENIED']),
-            })
-            .safeParse(error);
-          const code =
-            error instanceof GoalAgentMutationError ||
-            error instanceof TaskAgentMutationError ||
-            error instanceof RoutineAgentMutationError
-              ? error.code
-              : failure.success
-                ? failure.data.code === 'PERMISSION_DENIED'
-                  ? 'PERMISSION_DENIED'
-                  : 'FORBIDDEN'
-                : error instanceof GatewayReadError
-                  ? error.code
-                  : error instanceof z.ZodError
-                    ? 'VALIDATION_ERROR'
-                    : error instanceof GoalIntentCommitBlockedError
-                      ? error.code
-                      : 'INTERNAL_ERROR';
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: code }],
-          };
-        }
-      };
       type OwnerMutationAuthority = {
         connectionId: string;
         goalWriteAllowed: boolean;
@@ -1026,7 +885,7 @@ export function createDesktopLocalAgentTools(
                 startedAt: Date.now(),
                 source: 'http',
               },
-              mutationAuthority('goals:write'),
+              goalCreationAuthority(),
             ),
           ),
       );
@@ -1094,7 +953,7 @@ export function createDesktopLocalAgentTools(
                 startedAt: Date.now(),
                 source: 'http',
               },
-              mutationAuthority('goals:write'),
+              goalCreationAuthority(),
             ),
           ),
       );
@@ -1115,12 +974,23 @@ export function createDesktopLocalAgentTools(
         goalWriteAllowed: context.writeScopes.includes('goals:write'),
         authorize: (tx) => context.authorize(scope, tx),
       });
+      // The same native-run policy covers direct writes, draft creation and
+      // application. Apply evaluates the stored Goal in its owner transaction.
+      const goalCreationAuthority = () => ({
+        ...mutationAuthority('goals:write'),
+        assertCreateAllowed(goal: unknown) {
+          if (context.origin !== 'run') return;
+          assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(goal));
+          if (panels) assertGoalDirectWriteAllowed(context.goalIntent);
+        },
+      });
       const writes: GatewayWritePort = {
         ...(domains?.relations
           ? {
               ...(domains.bindKnowledgeNote
                 ? {
                     knowledgeEnsureIdentity: async (raw: unknown) => {
+                      await context.authorize('knowledge:write');
                       const { candidate } = BindGoalKnowledgeNoteReqSchema.pick({
                         candidate: true,
                       }).parse(raw);
@@ -1144,14 +1014,11 @@ export function createDesktopLocalAgentTools(
             }
           : {}),
         goalCreate(input, cx) {
-          const parsed = GatewayGoalCreateSchema.parse(input);
-          // The run's user message cannot change mid-run, so one check before the owner write is enough.
-          if (context.origin === 'run') {
-            assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(parsed.goal));
-          }
-          // With the visible form available, a hidden write would leave the user nothing to review operations.
-          if (context.origin === 'run' && panels) assertGoalDirectWriteAllowed(context.goalIntent);
-          return goalWrites.create(parsed, cx, mutationAuthority('goals:write'));
+          return goalWrites.create(
+            GatewayGoalCreateSchema.parse(input),
+            cx,
+            goalCreationAuthority(),
+          );
         },
         goalUpdate(input, cx) {
           return goalWrites.update(

@@ -100,6 +100,7 @@ const populatedSnapshot: RoutineConfigurationSnapshot = {
     {
       routineId: 'routine-story-1',
       snoozeUntil: Date.now() + 30 * 60_000,
+      snoozeOccurrence: null,
       suppressUntil: null,
       overrideIntervalMs: null,
       expiresAt: Date.now() + 30 * 60_000,

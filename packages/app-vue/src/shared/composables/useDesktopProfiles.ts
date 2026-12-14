@@ -9,10 +9,7 @@ import {
   useDesktopProfileCatalog,
   type DesktopProfileCatalogCross,
 } from './useDesktopProfileCatalog';
-import {
-  useDesktopProfileCloudSignIn,
-  type DesktopProfileCloudSignInCross,
-} from './useDesktopProfileCloudSignIn';
+import { useDesktopProfileCloudSignIn } from './useDesktopProfileCloudSignIn';
 import {
   useDesktopProfileRegistration,
   type DesktopProfileRegistrationCross,
@@ -123,12 +120,11 @@ export function useDesktopProfiles(options: { accessWindow?: boolean } = {}) {
   // exact instances each group created.
   const catalogCross = {} as DesktopProfileCatalogCross;
   const unlockCross = {} as DesktopProfileUnlockCross;
-  const cloudCross = {} as DesktopProfileCloudSignInCross;
   const registrationCross = {} as DesktopProfileRegistrationCross;
 
   const catalog = useDesktopProfileCatalog(ctx, catalogCross);
   const unlock = useDesktopProfileUnlock(ctx, unlockCross);
-  const cloud = useDesktopProfileCloudSignIn(ctx, cloudCross);
+  const cloud = useDesktopProfileCloudSignIn(ctx);
   const registration = useDesktopProfileRegistration(ctx, registrationCross);
 
   Object.assign(catalogCross, {
@@ -137,9 +133,7 @@ export function useDesktopProfiles(options: { accessWindow?: boolean } = {}) {
     resetRegisterState: registration.resetRegisterState,
   });
   Object.assign(unlockCross, { selectAndEnter: catalog.selectAndEnter });
-  Object.assign(cloudCross, { enterOpenedProfile: catalog.enterOpenedProfile });
   Object.assign(registrationCross, {
-    enterOpenedProfile: catalog.enterOpenedProfile,
     refreshProfiles: catalog.refreshProfiles,
     selectAndEnter: catalog.selectAndEnter,
   });

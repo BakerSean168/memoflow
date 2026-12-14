@@ -17,6 +17,19 @@ import {
 
 // Residual 1261: formatDate dual retired onto shared formatDateNotSet sole (date-only + English 'Not set').
 import { formatDateNotSet as formatDate } from '../utils/format-date-not-set';
+import { getProductTime } from '../utils/product-time';
+
+/**
+ * Account is a read-only summary: it shows the concrete zone/locale the
+ * session resolved, so a stored follow-system marker never renders raw.
+ */
+function resolveDisplayTimeZone(): string {
+  return getProductTime().context.timeZone;
+}
+
+function resolveDisplayLocale(): string {
+  return getProductTime().presentation.locale;
+}
 
 export function AccountScreen() {
   const router = useRouter();
@@ -79,10 +92,7 @@ export function AccountScreen() {
                 <View style={styles.pillRow}>
                   <StatusPill label={account.status} tone="tint" />
                   {preferenceProfile ? (
-                    <StatusPill
-                      label={preferenceProfile.presentation.language}
-                      tone="textSecondary"
-                    />
+                    <StatusPill label={resolveDisplayLocale()} tone="textSecondary" />
                   ) : null}
                   {preferenceProfile ? (
                     <StatusPill label={preferenceProfile.presentation.theme} tone="success" />
@@ -100,8 +110,8 @@ export function AccountScreen() {
                   title="Preferences"
                   description="Canonical presentation/regional preferences; Account no longer owns this truth."
                 >
-                  <MetaRow label="Timezone" value={preferenceProfile.regional.timeZone} />
-                  <MetaRow label="Language" value={preferenceProfile.presentation.language} />
+                  <MetaRow label="Timezone" value={resolveDisplayTimeZone()} />
+                  <MetaRow label="Language" value={resolveDisplayLocale()} />
                   <MetaRow label="Theme" value={preferenceProfile.presentation.theme} />
                   <MetaRow label="Time style" value={preferenceProfile.regional.timeStyle} />
                 </SectionCard>

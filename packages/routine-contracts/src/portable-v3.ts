@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { PortableReferenceV3Schema } from '@memoflow/data-portability-contracts';
 import { TimeZoneIdSchema, YmdSchema } from '@memoflow/shared-primitives';
-import { ROUTINE_DESCRIPTION_MAX_LENGTH, ROUTINE_NAME_MAX_LENGTH } from './routine';
+import {
+  ROUTINE_DESCRIPTION_MAX_LENGTH,
+  ROUTINE_NAME_MAX_LENGTH,
+  routineRecurrenceViolation,
+} from './routine';
 import {
   ROUTINE_INTERACTION_ACTIONS,
   ROUTINE_OCCURRENCE_RESOLUTION_KINDS,
@@ -34,7 +38,13 @@ const RoutineTriggerPortableSchema = z.union([
           count: z.number().int().positive().nullable(),
           until: PortableInstantSchema.nullable(),
         })
-        .strict(),
+        .strict()
+        .superRefine((recurrence, context) => {
+          const violation = routineRecurrenceViolation(recurrence);
+          if (violation != null) {
+            context.addIssue({ code: 'custom', message: violation, path: ['byWeekday'] });
+          }
+        }),
     })
     .strict(),
   z.union([
@@ -83,6 +93,13 @@ const RoutineTemporaryOverridePortableSchema = z
   .object({
     routineRef: RoutinePortableReferenceV3Schema,
     snoozeUntil: PortableInstantSchema.nullable(),
+    snoozeOccurrence: z
+      .object({
+        occurrenceKey: z.string().trim().min(1),
+        dueAt: PortableInstantSchema,
+      })
+      .strict()
+      .nullable(),
     suppressUntil: PortableInstantSchema.nullable(),
     overrideIntervalMs: z.number().finite().positive().nullable(),
     expiresAt: PortableInstantSchema,

@@ -1,14 +1,25 @@
 import {
+  TASK_PAUSE_ACTION,
+  parseTaskPauseWindow,
+  type StoredTaskPauseWindow,
+} from '../../../domain/services/task-pause-window';
+import {
   TaskLabelOwnershipError,
   type ITaskPlanRepository,
   type TaskFilters,
   type TaskPlanPageQuery,
 } from '../../../domain/repositories/i-task-plan-repository';
 import { TaskPlan } from '../../../domain/aggregates/task-plan';
-import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
+import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
-import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
+import {
+  AggregateRepositoryBase,
+  createEventBusAdapter,
+  publishAggregateEvents,
+  type IEventBus,
+} from '@memoflow/patterns';
 import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { eventBus } from '@memoflow/utils/domain';
 import {
@@ -27,6 +38,31 @@ export class PowerSyncTaskPlanRepository
     eventBus: IEventBus = eventBusAdapter,
   ) {
     super(eventBus);
+  }
+
+  async findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]> {
+    const rows = await this.db.getAll<{ id: string; changes: string }>(
+      'SELECT id, changes FROM task_plan_history WHERE identity_id=? AND plan_id=? AND action=?',
+      [identityId, planId, TASK_PAUSE_ACTION],
+    );
+    return rows.map((row) => ({ id: row.id, ...parseTaskPauseWindow(row.changes) }));
+  }
+  async savePauseWindow(
+    identityId: string,
+    planId: string,
+    { id, from, resume }: StoredTaskPauseWindow,
+  ): Promise<void> {
+    const changes = JSON.stringify({ from, resume });
+    if (resume === null)
+      await this.db.execute(
+        'INSERT INTO task_plan_history (id,plan_id,identity_id,action,changes,created_at) VALUES (?,?,?,?,?,?)',
+        [id, planId, identityId, TASK_PAUSE_ACTION, changes, new Date().toISOString()],
+      );
+    else
+      await this.db.execute(
+        'UPDATE task_plan_history SET changes=? WHERE id=? AND plan_id=? AND identity_id=? AND action=?',
+        [changes, id, planId, identityId, TASK_PAUSE_ACTION],
+      );
   }
 
   private static labelDto(row: Record<string, unknown>): LabelClientDTO {
@@ -83,11 +119,35 @@ export class PowerSyncTaskPlanRepository
   }
 
   protected async persist(plan: TaskPlan): Promise<void> {
+    if ('writeTransaction' in this.db) {
+      await (this.db as IElectronDatabase).writeTransaction((tx) =>
+        new PowerSyncTaskPlanRepository(tx, this.eventBus).persist(plan),
+      );
+      return;
+    }
     const data = PowerSyncTaskPlanMapper.toPersistence(plan);
-    const existing = await this.db.getOptional<{ id: string }>(
-      'SELECT id FROM task_plans WHERE id = ? LIMIT 1',
-      [data.id],
-    );
+    // Outcome projection does not advance the definition version (ADR-128).
+    // Guard both in the write lock: INSTEAD OF triggers report zero changes.
+    const existing = await this.db.getOptional<{
+      identity_id: string;
+      version: number;
+      outcome: string;
+      deleted_at: string | null;
+    }>('SELECT identity_id, version, outcome, deleted_at FROM task_plans WHERE id = ? LIMIT 1', [
+      data.id,
+    ]);
+    const expected = data.version - 1;
+    const expectedOutcome = data.outcome === 'Abandoned' ? 'Open' : data.outcome;
+    if (
+      existing
+        ? existing.identity_id !== data.identityId ||
+          existing.version !== expected ||
+          (existing.outcome !== expectedOutcome && existing.outcome !== data.outcome) ||
+          existing.deleted_at !== null
+        : expected !== 0
+    ) {
+      throw new OptimisticConcurrencyError('TaskPlan', data.id, expected, existing?.version ?? 0);
+    }
     const mutableColumns: readonly (readonly [string, unknown])[] = [
       ['identity_id', data.identityId],
       ['name', data.name],
@@ -115,8 +175,8 @@ export class PowerSyncTaskPlanRepository
 
     if (existing) {
       await this.db.execute(
-        `UPDATE task_plans SET ${mutableColumns.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`,
-        [...mutableColumns.map(([, value]) => value), data.id],
+        `UPDATE task_plans SET ${mutableColumns.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ? AND identity_id = ? AND version = ? AND deleted_at IS NULL`,
+        [...mutableColumns.map(([, value]) => value), data.id, data.identityId, expected],
       );
       return;
     }
@@ -130,6 +190,53 @@ export class PowerSyncTaskPlanRepository
       `INSERT INTO task_plans (${insertColumns.map(([column]) => column).join(', ')}) VALUES (${insertColumns.map(() => '?').join(', ')})`,
       insertColumns.map(([, value]) => value),
     );
+  }
+
+  async saveOutcomeProjection(plan: TaskPlan): Promise<void> {
+    const data = PowerSyncTaskPlanMapper.toPersistence(plan);
+    // PowerSync view writes can report zero affected rows on success. Check
+    // the definition version in this same SQLite write transaction instead.
+    const current = await this.db.getOptional<{ version: number }>(
+      'SELECT version FROM task_plans WHERE id = ? AND identity_id = ? AND deleted_at IS NULL LIMIT 1',
+      [data.id, data.identityId],
+    );
+    if (!current || current.version !== data.version) {
+      throw new OptimisticConcurrencyError(
+        'TaskPlan',
+        data.id,
+        data.version,
+        current?.version ?? 0,
+      );
+    }
+    await this.db.execute(
+      `UPDATE task_plans
+       SET outcome = ?, status = ?, closed_at = ?, abandoned_reason = ?, updated_at = ?
+       WHERE identity_id = ? AND version = ? AND deleted_at IS NULL AND id = ?`,
+      [
+        data.outcome,
+        data.status,
+        data.closedAt,
+        data.abandonedReason,
+        data.updatedAt,
+        data.identityId,
+        data.version,
+        data.id,
+      ],
+    );
+    await this.publishPendingEvents(plan);
+  }
+
+  /**
+   * 只发布计划聚合累积的领域事件，不写入 task_plans 行。
+   *
+   * 实例补齐路径计划本身无变更，绝不能整行覆盖同步下来的计划（并发编辑会被
+   * 旧快照覆盖，issue #1360 发现 06）；这里只走事件边界。
+   */
+  async publishPendingEvents(plan: TaskPlan): Promise<void> {
+    await publishAggregateEvents(plan, {
+      eventBus: this.eventBus,
+      outboxWriter: this.outboxWriter,
+    });
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskPlan | null> {

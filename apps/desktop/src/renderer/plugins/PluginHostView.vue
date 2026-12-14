@@ -1,6 +1,11 @@
 <template>
   <section class="plugin-host" data-testid="plugin-host-view">
-    <p v-if="error" class="plugin-host__error" role="alert">{{ error }}</p>
+    <p v-if="error" class="plugin-host__error" role="alert">
+      {{ error }}
+      <Button type="button" variant="outline" size="sm" class="plugin-host__retry" @click="retry"
+        >Retry</Button
+      >
+    </p>
     <p v-else-if="initializing" class="plugin-host__status" role="status">Loading plugin…</p>
     <PluginSummaryCards :cards="cards" :loading="cardsLoading" />
     <iframe
@@ -34,6 +39,7 @@ import {
   PluginUiSessionClosedEventSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
+import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import { requireElectronBridge } from '../platform/electron-bridge';
 import { PluginUiFrameSession } from './plugin-ui-frame';
 import { pluginNavigation } from './plugin-navigation';
@@ -105,8 +111,9 @@ function stopInitializing(): void {
   initializing.value = false;
 }
 
-async function close(): Promise<void> {
-  mountSequence++;
+async function close(failure?: string): Promise<void> {
+  const sequence = ++mountSequence;
+  const sessionId = session?.session ?? descriptor.value?.session;
   descriptor.value = null;
   stopInitializing();
   cardsSequence++;
@@ -124,16 +131,18 @@ async function close(): Promise<void> {
     bridge.off(PluginChannels.SELECTION_CHANGED, selectionListener);
     selectionListener = undefined;
   }
-  const current = session;
   session?.dispose();
   session = undefined;
-  if (current) {
+  if (sessionId) {
     await Promise.resolve(
       bridge.invoke(PluginChannels.UI_CLOSE_SESSION, {
-        session: current.session,
+        session: sessionId,
       }),
     ).catch(() => undefined);
   }
+  // A close can finish after deactivation or a newer mount. Only the
+  // operation still owning this active view may present its retry error.
+  if (failure && active && sequence === mountSequence) error.value = failure;
 }
 
 /**
@@ -141,20 +150,21 @@ async function close(): Promise<void> {
  * through the same listing the shell navigation uses. The route parameter
  * stays the fallback for the plain `/plugins/:pluginId` host route.
  */
-async function resolvePluginId(): Promise<void> {
+async function resolvePluginId(): Promise<string> {
+  const fallback = String(route.params.pluginId ?? '');
   try {
-    const declared = await pluginNavigation().resolvePluginIdForPath(route.path);
-    if (declared) pluginId.value = declared;
+    return (await pluginNavigation().resolvePluginIdForPath(route.path)) ?? fallback;
   } catch {
-    /* Keep the route parameter when the listing is unavailable. */
+    return fallback;
   }
 }
 
 async function mount(): Promise<void> {
   const sequence = ++mountSequence;
   error.value = '';
-  await resolvePluginId();
+  const resolvedId = await resolvePluginId();
   if (sequence !== mountSequence) return;
+  pluginId.value = resolvedId;
   const response = (await bridge
     .invoke(PluginChannels.UI_OPEN_SESSION, {
       pluginId: pluginId.value,
@@ -179,17 +189,10 @@ async function mount(): Promise<void> {
   descriptor.value = opened;
   void loadCards(opened.generation);
   await nextTick();
-  if (sequence !== mountSequence) {
-    await bridge.invoke(PluginChannels.UI_CLOSE_SESSION, { session: opened.session });
-    return;
-  }
+  if (sequence !== mountSequence) return;
   const frameWindow = frame.value?.contentWindow;
   if (!frameWindow) {
-    stopInitializing();
-    error.value = 'PLUGIN_FRAME_UNAVAILABLE';
-    void bridge.invoke(PluginChannels.UI_CLOSE_SESSION, {
-      session: opened.session,
-    });
+    await close('PLUGIN_FRAME_UNAVAILABLE');
     return;
   }
   session = new PluginUiFrameSession({
@@ -202,14 +205,12 @@ async function mount(): Promise<void> {
     },
     onInitialize: () => {
       stopInitializing();
-      if (error.value === INITIALIZATION_ERROR) error.value = '';
     },
     onResize: (next) => {
       height.value = next;
     },
     onDispose: () => {
-      descriptor.value = null;
-      void close();
+      if (sequence === mountSequence) void close();
     },
   });
   listener = (event: MessageEvent) => {
@@ -230,8 +231,11 @@ async function mount(): Promise<void> {
   });
 
   initializationTimer = setTimeout(() => {
-    stopInitializing();
-    error.value = INITIALIZATION_ERROR;
+    // A frame that never initialized must not keep its bridge session or
+    // iframe alive behind the error: tear the session down first, then
+    // present the retryable error state. The close is async; a mount that
+    // started while it was pending owns the view now and keeps its state.
+    if (active && sequence === mountSequence) void close(INITIALIZATION_ERROR);
   }, INITIALIZATION_TIMEOUT_MS);
 
   // Disable/update/uninstall invalidates the nonce in Main; drop the frame here.
@@ -254,6 +258,10 @@ async function mount(): Promise<void> {
   bridge.on(PluginChannels.SELECTION_CHANGED, selectionListener);
 }
 
+function retry(): void {
+  if (!active) return;
+  void mount();
+}
 function activate(): void {
   if (active) return;
   active = true;

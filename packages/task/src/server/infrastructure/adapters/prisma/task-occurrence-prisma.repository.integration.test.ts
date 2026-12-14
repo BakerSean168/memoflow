@@ -178,6 +178,33 @@ describe('TaskOccurrencePrismaRepository canonical integration', () => {
     });
   });
 
+  it('retires pending schedule slots, never completed facts, and regenerates a matching slot once', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const { prisma, plan } = await seedPlan({ identityId });
+    const repo = new TaskOccurrencePrismaRepository(prisma);
+    const executed = createOccurrence({ planId: plan.id, identityId, date: '2026-09-14' });
+    const pending = createOccurrence({ planId: plan.id, identityId, date: '2026-09-15' });
+    await repo.saveMany([executed, pending]);
+    executed.complete(17, 'reviewed');
+    await repo.save(executed);
+    await repo.deleteMany(identityId, [executed.id, pending.id]);
+    expect((await repo.findByIdForIdentity(identityId, executed.id))?.result).toEqual(
+      executed.result,
+    );
+    expect(await repo.findByIdForIdentity(identityId, pending.id)).toBeNull();
+    expect(await prisma.taskOccurrence.findUnique({ where: { id: pending.id } })).toMatchObject({
+      status: 'Retired',
+      version: 1,
+    });
+    await repo.saveMany([pending, pending]);
+    expect(await repo.findByPlanId(plan.id, identityId)).toHaveLength(2);
+    expect(
+      await repo.deleteIncompleteOccurrencesFrom(plan.id, identityId, executed.scheduleDate),
+    ).toBe(1);
+    expect((await repo.findByIdForIdentity(identityId, executed.id))?.status).toBe('Completed');
+  });
+
   it('deletes only the owned occurrence', async () => {
     const identityId = IdentityId.generate();
     await seedAccount({ id: identityId });
@@ -186,7 +213,13 @@ describe('TaskOccurrencePrismaRepository canonical integration', () => {
     const occurrence = createOccurrence({ planId: plan.id, identityId, date: '2026-09-14' });
     await repository.save(occurrence);
 
-    await repository.delete(String(identityId), occurrence.id);
+    const pending = createOccurrence({ planId: plan.id, identityId, date: '2026-09-14' });
+    occurrence.remove();
+    await repository.save(occurrence);
+    await repository.saveMany([pending]);
+    expect(await repository.findByPlanId(plan.id, identityId, 'facts')).toMatchObject([
+      { id: occurrence.id, deletedAt: expect.any(Number), version: 2 },
+    ]);
 
     expect(await repository.findByIdForIdentity(identityId, occurrence.id)).toBeNull();
   });

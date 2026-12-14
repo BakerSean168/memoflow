@@ -63,7 +63,7 @@ import {
   type TaskRuntimeContributionsInput,
 } from '@memoflow/task';
 import { createTaskApiModule, type TaskApiModuleDef } from '@memoflow/task/api';
-import type { TaskGoalProgressHandler } from '@memoflow/goal';
+import { retractTaskContributionPrisma, type TaskGoalProgressHandler } from '@memoflow/goal';
 import type { UserTimeContextPort } from '@memoflow/time';
 
 /**
@@ -142,7 +142,7 @@ export interface ComposedTask {
  */
 export function composeTask(dependencies: ComposeTaskDependencies): ComposedTask {
   const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } =
-    createTaskPrismaRepositories(dependencies.db);
+    createTaskPrismaRepositories(dependencies.db, retractTaskContributionPrisma);
 
   const runtimeContributions = [
     createTaskRuntimeContribution(),

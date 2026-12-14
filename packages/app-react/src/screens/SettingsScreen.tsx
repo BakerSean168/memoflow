@@ -15,6 +15,7 @@ import {
   StatusPill,
   ThemedText,
 } from '@memoflow/ui-react-native';
+import { getProductTime } from '../utils/product-time';
 
 const THEME_SEQUENCE = ['auto', 'light', 'dark'] as const;
 const LANGUAGE_SEQUENCE = ['zh-CN', 'en-US'] as const;
@@ -62,8 +63,12 @@ export function SettingsScreen() {
 
   async function toggleLanguage() {
     if (!presentation) return;
+    // A stored 'system' marker means "follow the device": the first toggle
+    // pins the resolved locale, then toggles between fixed values. The
+    // session already resolved the marker, so no raw 'system' is persisted.
+    const resolved = getProductTime().presentation.locale;
     const nextLanguage =
-      presentation.language === LANGUAGE_SEQUENCE[0] ? LANGUAGE_SEQUENCE[1] : LANGUAGE_SEQUENCE[0];
+      resolved === LANGUAGE_SEQUENCE[0] ? LANGUAGE_SEQUENCE[1] : LANGUAGE_SEQUENCE[0];
     await patchPresentation({ language: nextLanguage });
   }
 
@@ -159,7 +164,14 @@ export function SettingsScreen() {
               >
                 <View style={styles.pillRow}>
                   <StatusPill label={`Theme ${presentation?.theme ?? 'auto'}`} tone="tint" />
-                  <StatusPill label={presentation?.language ?? '—'} tone="textSecondary" />
+                  <StatusPill
+                    label={
+                      presentation?.language === 'system' || !presentation?.language
+                        ? getProductTime().presentation.locale
+                        : presentation.language
+                    }
+                    tone="textSecondary"
+                  />
                 </View>
                 <View style={styles.actionRow}>
                   <PrimaryButton
@@ -184,7 +196,7 @@ export function SettingsScreen() {
 
               <SectionCard title="Regional" description="时区、日期密度、12/24 小时制与周起始日。">
                 <View style={styles.pillRow}>
-                  <StatusPill label={regional?.timeZone ?? '—'} tone="tint" />
+                  <StatusPill label={getProductTime().context.timeZone} tone="tint" />
                   <StatusPill label={`Date ${regional?.dateStyle ?? '—'}`} tone="textSecondary" />
                   <StatusPill label={regional?.timeStyle ?? '—'} tone="textSecondary" />
                   <StatusPill

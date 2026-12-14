@@ -240,7 +240,17 @@ export const AssistantRuntimeAskUserSuspensionsSchema = z
   .array(AssistantRuntimeAskUserSuspensionSchema)
   .max(100);
 
-export const AssistantRuntimeToolAnswerResultSchema = z.object({ accepted: z.boolean() }).strict();
+/**
+ * Answer claim result. `streamId` is the background continuation stream when the
+ * answer was accepted and resumed; null when nothing was resumed (built-in
+ * runtime, stale answer, or cancellation).
+ */
+export const AssistantRuntimeToolAnswerResultSchema = z
+  .object({
+    accepted: z.boolean(),
+    streamId: z.string().min(1).max(512).nullable(),
+  })
+  .strict();
 export type AssistantRuntimeToolAnswerResult = z.infer<
   typeof AssistantRuntimeToolAnswerResultSchema
 >;
@@ -557,7 +567,9 @@ export type AssistantApprovalReceipt = z.infer<typeof AssistantApprovalReceiptSc
 export const AssistantRunOutcomeSchema = z
   .object({
     runId: z.string().min(1).max(512),
-    status: z.enum(['failed', 'cancelled']),
+    // `interrupted`: the run left no terminal record (process exit, teardown),
+    // so history restore cannot honestly call it failed, cancelled or done.
+    status: z.enum(['failed', 'cancelled', 'interrupted']),
   })
   .strict();
 export type AssistantRunOutcome = z.infer<typeof AssistantRunOutcomeSchema>;
@@ -593,7 +605,18 @@ export const AssistantRuntimeMessageViewSchema = z
      * on legacy history, which keeps rendering `content` as one body.
      */
     items: z.array(AssistantRuntimeItemViewSchema).max(ASSISTANT_RUNTIME_ITEM_MAX_COUNT).optional(),
-    goalClarification: GoalIntentClarificationSchema.optional(),
+    goalClarification: GoalIntentClarificationSchema.extend({
+      /** Original turn execution parameters, replayed verbatim on continuation. */
+      execution: z
+        .object({
+          modelId: z.string().min(1).max(512),
+          permissionMode: AIChatPermissionModeSchema.optional(),
+          modelOptions: LocalAgentModelOptionsSchema.optional(),
+          selectedEntities: z.array(AssistantRuntimeSelectedEntitySchema).max(12).optional(),
+        })
+        .strict()
+        .optional(),
+    }).optional(),
     localAgentSource: z
       .object({
         connectionId: z.string().min(1).max(512),

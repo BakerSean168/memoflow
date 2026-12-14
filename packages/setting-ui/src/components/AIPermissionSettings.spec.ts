@@ -169,6 +169,84 @@ describe('AI permissions integrated under AI Provider settings', () => {
     wrapper.unmount();
   });
 
+  it.each(['settings', 'snapshot'] as const)(
+    'serializes refresh and write events in the same render turn (%s first)',
+    async (first) => {
+      const { wrapper, permissions } = setup();
+      await flushPromises();
+      let finish!: (snapshot: PermissionSnapshot) => void;
+      permissions.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const preset = wrapper.get<HTMLButtonElement>(
+        '[data-testid="ai-permission-preset-read_only"]',
+      );
+      const refresh = wrapper.get<HTMLButtonElement>('[data-testid="ai-permissions-refresh"]');
+
+      // Both events arrive before Vue has patched disabled attributes.
+      const [start, competing] = first === 'settings' ? [preset, refresh] : [refresh, preset];
+      start.element.click();
+      competing.element.click();
+      await flushPromises();
+      expect(permissions).toHaveBeenCalledTimes(2);
+      expect(permissions).toHaveBeenLastCalledWith(expect.objectContaining({ action: first }));
+      expect(refresh.element.disabled).toBe(true);
+      expect(preset.element.disabled).toBe(true);
+
+      finish({
+        settings: { preset: 'read_only', agentPresets: {}, revision: 2 },
+        rules: [],
+        audit: [],
+      });
+      await flushPromises();
+      expect(preset.attributes('aria-pressed')).toBe('true');
+      expect(refresh.element.disabled).toBe(false);
+      expect(preset.element.disabled).toBe(false);
+      await competing.trigger('click');
+      await flushPromises();
+      expect(permissions).toHaveBeenCalledTimes(3);
+      wrapper.unmount();
+    },
+  );
+
+  it('starts fresh on profile change and ignores late writes from the previous profile', async () => {
+    const { wrapper, permissions, identityScope } = setup();
+    await flushPromises();
+    let finish!: (snapshot: PermissionSnapshot) => void;
+    permissions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const preset = '[data-testid="ai-permission-preset-read_only"]';
+    await wrapper.get(preset).trigger('click');
+    identityScope.value = 'profile-b';
+    await flushPromises();
+    expect(permissions).toHaveBeenLastCalledWith({ action: 'snapshot' });
+    expect(wrapper.get<HTMLButtonElement>(preset).element.disabled).toBe(false);
+    finish({
+      settings: { preset: 'read_only', agentPresets: {}, revision: 2 },
+      rules: [],
+      audit: [],
+    });
+    await flushPromises();
+    expect(wrapper.get(preset).attributes('aria-pressed')).toBe('false');
+
+    permissions.mockRejectedValueOnce(new Error('write failed'));
+    await wrapper.get(preset).trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="ai-permissions-error"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="ai-permissions-refresh"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="ai-permissions-error"]').exists()).toBe(false);
+    expect(wrapper.get<HTMLButtonElement>(preset).element.disabled).toBe(false);
+    wrapper.unmount();
+  });
+
   it('discards stale snapshot responses after identity switches and shows error when snapshot fails', async () => {
     let resolveProfileA!: (snapshot: PermissionSnapshot) => void;
     const identityScope = ref('profile-a');

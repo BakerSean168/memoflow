@@ -569,6 +569,11 @@ it('makes legacy tools visible after settings changes without discarding migrate
     expect((await store.getConnection('owner', connection.id)).writeScopes).toEqual([
       'goals:write',
       'tasks:write',
+      'routines:write',
+      'notifications:write',
+      'schedules:write',
+      'relations:write',
+      'knowledge:write',
     ]);
     expect(changed.rules).toEqual(migrated.rules);
     const revoked = await bridge.permissions('owner', {

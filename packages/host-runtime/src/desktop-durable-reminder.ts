@@ -48,7 +48,10 @@ export interface DesktopDurableReminderConfig<TTime, T> {
     listOwnerIds(): Promise<readonly string[]>;
     build(ownerId: string): Promise<readonly DurableReminderIntent<T>[]>;
   };
-  readonly makeRequest: (intent: DurableReminderIntent<T>) => NotificationRequestedOutboxInput;
+  readonly makeRequest: (
+    intent: DurableReminderIntent<T>,
+    tx: IElectronDatabaseTransaction,
+  ) => NotificationRequestedOutboxInput | Promise<NotificationRequestedOutboxInput>;
   readonly notificationKey: (id: string) => string;
   readonly readOwnNotificationKey: (
     key: string,
@@ -183,7 +186,7 @@ export function createDesktopDurableReminderParticipant<TTime, T>(
           pending.sort((a, b) => b.dueAt - a.dueAt || a.key.localeCompare(b.key));
           const [latest, ...missed] = pending;
           if (!latest) continue;
-          await notifications.enqueueNotificationRequested(options.makeRequest(latest), {
+          await notifications.enqueueNotificationRequested(await options.makeRequest(latest, tx), {
             txClient: tx,
           });
           await options.consumption?.write(tx, latest);

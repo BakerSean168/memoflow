@@ -29,7 +29,7 @@ describe('CloudAuthHttpClient', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await createCloudAuthHttpClient(undefined, {
+    const result = await createCloudAuthHttpClient({
       baseUrl: 'https://memo.test',
     }).signIn({ email: 'user@example.com', password: 'secret-password' });
 
@@ -59,7 +59,7 @@ describe('CloudAuthHttpClient', () => {
       ),
     );
 
-    const result = await createCloudAuthHttpClient(undefined, {
+    const result = await createCloudAuthHttpClient({
       baseUrl: 'https://memo.test',
     }).signUp({ email: 'new@example.com', password: 'secret-password', name: 'New' });
 
@@ -75,7 +75,7 @@ describe('CloudAuthHttpClient', () => {
       .mockResolvedValueOnce(jsonResponse({ message: 'Invalid password' }, 401))
       .mockRejectedValueOnce(new Error('offline'));
     vi.stubGlobal('fetch', fetchMock);
-    const client = createCloudAuthHttpClient(undefined, { baseUrl: 'https://memo.test' });
+    const client = createCloudAuthHttpClient({ baseUrl: 'https://memo.test' });
 
     await expect(
       client.signIn({ email: 'user@example.com', password: 'bad-password' }),
@@ -130,7 +130,7 @@ describe('CloudAuthHttpClient', () => {
           ),
       );
 
-      const result = await createCloudAuthHttpClient(undefined, {
+      const result = await createCloudAuthHttpClient({
         baseUrl: 'https://memo.test',
       }).signIn({ email: 'user@example.com', password: 'wrong-or-unverified' });
 
@@ -150,7 +150,7 @@ describe('CloudAuthHttpClient', () => {
       .mockResolvedValueOnce(jsonResponse({ user_code: 'ABCD1234', status: 'pending' }))
       .mockResolvedValueOnce(jsonResponse({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
-    const client = createCloudAuthHttpClient(undefined, { baseUrl: 'https://memo.test' });
+    const client = createCloudAuthHttpClient({ baseUrl: 'https://memo.test' });
 
     await expect(client.getDeviceAuthorization('ABCD-1234')).resolves.toEqual({
       ok: true,
@@ -171,6 +171,44 @@ describe('CloudAuthHttpClient', () => {
       expect.objectContaining({ body: JSON.stringify({ userCode: 'ABCD1234' }) }),
     );
   });
+  it('binds account security to the acting identity and treats a conflict as a stale session', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ code: 'CONFLICT', message: 'switched' }, 409));
+    vi.stubGlobal('fetch', fetchMock);
+    const onUnauthorized = vi.fn();
+    const client = createCloudAuthHttpClient({
+      baseUrl: 'https://memo.test',
+      expectedIdentityProvider: () => 'user-a',
+      onUnauthorized,
+    });
+
+    const result = await client.changePassword({
+      currentPassword: 'old-password',
+      newPassword: 'new-password',
+      verificationToken: 'v'.repeat(43),
+    });
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      headers: expect.objectContaining({ 'x-memoflow-expected-identity': 'user-a' }),
+    });
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  it('binds sign-out to the acting identity', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await createCloudAuthHttpClient({
+      baseUrl: 'https://memo.test',
+      expectedIdentityProvider: () => 'user-a',
+    }).signOut();
+
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      headers: expect.objectContaining({ 'x-memoflow-expected-identity': 'user-a' }),
+    });
+  });
+
   it('routes verification and password mutation through the account security endpoints', async () => {
     const fetchMock = vi
       .fn()
@@ -184,7 +222,7 @@ describe('CloudAuthHttpClient', () => {
       .mockResolvedValueOnce(jsonResponse({ verificationToken: 'v'.repeat(43) }))
       .mockResolvedValueOnce(jsonResponse({ status: true }));
     vi.stubGlobal('fetch', fetchMock);
-    const client = createCloudAuthHttpClient(undefined, { baseUrl: 'https://memo.test' });
+    const client = createCloudAuthHttpClient({ baseUrl: 'https://memo.test' });
 
     await client.requestAccountVerification('change-email');
     await client.verifyAccountVerification({

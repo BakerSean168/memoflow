@@ -115,6 +115,10 @@ export function createRepositoryElectronModule(
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.getGitChanges())),
         );
         installed.push(RepositoryChannels.LOCAL_VAULT_GIT_CHANGES);
+        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_FOLDERS, (_) =>
+          withAuthenticatedValue(ctx, () => withLocalVault((port) => port.listVaultFolders())),
+        );
+        installed.push(RepositoryChannels.LOCAL_VAULT_FOLDERS);
         ipcMain.handle(RepositoryChannels.LOCAL_VAULT_SCAN, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.scanVault())),
         );

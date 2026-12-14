@@ -68,7 +68,7 @@ function createPlan(occurrenceCount = OCCURRENCE_COUNT): TaskPlan {
 
 function createCompletedOccurrences(count = OCCURRENCE_COUNT) {
   return Array.from({ length: count }, (_, index) => ({
-    scheduleDate: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10) as Ymd,
+    slotDate: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10) as Ymd,
     status: TaskOccurrenceStatus.Completed,
     deletedAt: null,
   }));

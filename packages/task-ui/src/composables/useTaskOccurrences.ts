@@ -1,7 +1,8 @@
 /**
  * Residual 975: taskUiHost.createComposableHandleError toast report path.
  */
-import { inject } from 'vue';
+import { hashKey, isCancelledError, QueryObserver } from '@tanstack/vue-query';
+import { computed, inject, onScopeDispose, shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { useI18n } from 'vue-i18n';
 import { useTaskStore } from '../stores/task-store';
@@ -16,22 +17,6 @@ import { taskUiHost } from '../task-ui-host';
 
 type TaskOccurrenceDTO = ReturnType<typeof useTaskStore>['instances'][number];
 
-/**
- * Union of two occurrence lists by id; the incoming copy wins on conflict.
- * The task store is shared by every Planner consumer, so a narrow range fetch
- * (e.g. the shell capsule's today-only read) merges into the facts a wide view
- * already loaded instead of replacing them. Each consumer filters the shared
- * store to its own window; see useCalendarView.
- */
-function mergeInstancesById(
-  current: TaskOccurrenceDTO[],
-  incoming: TaskOccurrenceDTO[],
-): TaskOccurrenceDTO[] {
-  const byId = new Map(current.map((item) => [String(item.id), item]));
-  for (const item of incoming) byId.set(String(item.id), item);
-  return [...byId.values()];
-}
-
 export function useTaskOccurrences() {
   const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
   const desktopApi = inject(taskUiHost.DESKTOP_AUTH_API_KEY, undefined);
@@ -39,6 +24,35 @@ export function useTaskOccurrences() {
   const runtime = taskUiHost.useServerStateRuntime();
   const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
   const { t } = useI18n();
+
+  // Each surface owns just its selected range. A calendar week must never
+  // contribute rows to Today, even while both cache entries are still fresh.
+  const rangeRows = shallowRef<TaskOccurrenceDTO[] | null>([]);
+  const instances = computed(() => rangeRows.value ?? store.instances);
+  let observer: QueryObserver<TaskOccurrenceDTO[]> | undefined;
+
+  function clearRange() {
+    observer?.destroy();
+    observer = undefined;
+    rangeRows.value = [];
+  }
+  watch(resolveIdentityScope, clearRange, { flush: 'sync' });
+  onScopeDispose(clearRange);
+
+  function observeRange(queryKey: readonly unknown[], identityScope: string) {
+    if (observer?.getCurrentQuery().queryHash === hashKey(queryKey)) return;
+    observer?.destroy();
+    // fetchQuery below and the invalidation dispatcher own reads. The observer
+    // only follows this key's successful snapshots, including mutation patches.
+    observer = new QueryObserver<TaskOccurrenceDTO[]>(runtime.queryClient, {
+      queryKey,
+      enabled: false,
+    });
+    rangeRows.value = observer.getCurrentResult().data ?? [];
+    observer.subscribe(({ data }) => {
+      if (identityScope === resolveIdentityScope()) rangeRows.value = data ?? [];
+    });
+  }
 
   const handleError = taskUiHost.createComposableHandleError({
     t,
@@ -67,33 +81,79 @@ export function useTaskOccurrences() {
     });
   }
 
-  async function refreshTemplateProjection(templateId: string): Promise<void> {
+  async function refreshTemplateProjection(
+    templateId: string,
+    identityScope: string,
+  ): Promise<void> {
     const result = await executeTaskOperation(
       () => service.getPlan(templateId),
       'task.error.loadTemplatesFailed',
     );
-    if (result.ok) {
+    if (result.ok && resolveIdentityScope() === identityScope) {
       // 模板投影现在属于 Query Cache authority；instance mutation 仍以本地 patch 收敛。
-      patchTaskPlanEverywhere(runtime.queryClient, resolveIdentityScope(), result.data);
+      patchTaskPlanEverywhere(runtime.queryClient, identityScope, result.data);
     }
   }
 
-  async function updateInstanceProjection(dto: TaskOccurrenceDTO): Promise<TaskOccurrenceDTO> {
+  function patchRanges(dto: TaskOccurrenceDTO, identityScope: string) {
+    const client = runtime.queryClient;
+    const prefix = taskUiHost.taskOccurrenceQueryKeys.ranges(identityScope);
+    const calendar = taskUiHost.getProductTime().calendar;
+    const date = dto.scheduleSnapshot.date;
+    const open = dto.status === 'Pending' || dto.status === 'InProgress';
+    let reading = false;
+    for (const query of client.getQueryCache().findAll({ queryKey: prefix })) {
+      if (query.state.fetchStatus === 'fetching') reading = true;
+      // A single mutation cannot certify an invalidated window as complete.
+      if (query.state.isInvalidated) continue;
+      const rows = client.getQueryData<TaskOccurrenceDTO[]>(query.queryKey);
+      if (!rows) continue;
+      const [start, end, options] = query.queryKey.slice(prefix.length);
+      if (typeof start !== 'number' || typeof end !== 'number') continue;
+      const includeOverdue =
+        typeof options === 'object' &&
+        options !== null &&
+        'includeOverdueOpen' in options &&
+        options.includeOverdueOpen === true;
+      // Match the owner read: inclusive product days, plus earlier open facts
+      // only when requested. A reschedule retains the occurrence id and key.
+      const first = calendar.toYmd(start);
+      const belongs = date < first ? includeOverdue && open : date <= calendar.toYmd(end);
+      const index = rows.findIndex((item) => item.id === dto.id);
+      if (!belongs && index === -1) continue;
+      const next = rows.slice();
+      if (!belongs) next.splice(index, 1);
+      else if (index < 0) next.push(dto);
+      else next[index] = dto;
+      client.setQueryData(query.queryKey, next, { updatedAt: query.state.dataUpdatedAt });
+    }
+    // Cancel a pre-commit owner read before it can overwrite the new membership.
+    if (reading)
+      void runtime.dispatcher.invalidate({
+        target: 'task-occurrence',
+        identityScope,
+        source: 'mutation',
+      });
+  }
+
+  async function updateInstanceProjection(
+    dto: TaskOccurrenceDTO,
+    identityScope: string,
+  ): Promise<TaskOccurrenceDTO> {
+    if (identityScope !== resolveIdentityScope()) return dto;
     store.updateInstance(dto);
     runtime.queryClient.setQueryData(
-      taskUiHost.taskOccurrenceQueryKeys.detail(resolveIdentityScope(), String(dto.id)),
+      taskUiHost.taskOccurrenceQueryKeys.detail(identityScope, String(dto.id)),
       dto,
     );
-    runtime.queryClient.setQueriesData<TaskOccurrenceDTO[]>(
-      { queryKey: taskUiHost.taskOccurrenceQueryKeys.ranges(resolveIdentityScope()) },
-      (current) =>
-        current?.map((item) => (String(item.id) === String(dto.id) ? dto : item)) ?? current,
-    );
-    await refreshTemplateProjection(String(dto.planId));
+    patchRanges(dto, identityScope);
+    await refreshTemplateProjection(String(dto.planId), identityScope);
     return dto;
   }
 
   async function fetchInstances(query?: Record<string, unknown>) {
+    clearRange();
+    rangeRows.value = null;
     store.setLoading(true);
     store.setError(null);
     try {
@@ -127,7 +187,8 @@ export function useTaskOccurrences() {
       includeOverdueOpen,
     );
     const cachedInstances = runtime.queryClient.getQueryData<TaskOccurrenceDTO[]>(queryKey);
-    if (cachedInstances) store.setInstances(mergeInstancesById(store.instances, cachedInstances));
+    observeRange(queryKey, identityScope);
+    const selected = observer;
     store.setLoading(cachedInstances === undefined);
     store.setError(null);
     try {
@@ -148,35 +209,41 @@ export function useTaskOccurrences() {
         },
       });
       if (identityScope !== resolveIdentityScope()) return [];
-      store.setInstances(mergeInstancesById(store.instances, instances));
       return instances;
     } catch (error) {
-      if (identityScope === resolveIdentityScope())
+      if (
+        !isCancelledError(error) &&
+        selected === observer &&
+        identityScope === resolveIdentityScope()
+      )
         handleError(error, 'task.error.loadInstancesFailed');
       return identityScope === resolveIdentityScope() ? (cachedInstances ?? []) : [];
     } finally {
-      if (identityScope === resolveIdentityScope()) store.setLoading(false);
+      if (selected === observer && identityScope === resolveIdentityScope())
+        store.setLoading(false);
     }
   }
 
   async function startOccurrence(id: string) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () => service.startOccurrence(id),
       'task.error.startFailed',
     );
     if (result.ok) {
-      return updateInstanceProjection(result.data);
+      return updateInstanceProjection(result.data, identityScope);
     }
     return null;
   }
 
   async function completeOccurrence(id: string, request?: CompleteTaskOccurrenceReq) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () => service.completeOccurrence(id, taskUiHost.sanitizeForIpc(request)),
       'task.error.completeFailed',
     );
     if (result.ok) {
-      const dto = await updateInstanceProjection(result.data);
+      const dto = await updateInstanceProjection(result.data, identityScope);
       toast.success(t('task.error.completeSuccess'));
       return dto;
     }
@@ -184,12 +251,13 @@ export function useTaskOccurrences() {
   }
 
   async function uncompleteOccurrence(id: string) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () => service.uncompleteOccurrence(id),
       'task.error.uncompleteFailed',
     );
     if (result.ok) {
-      const dto = await updateInstanceProjection(result.data);
+      const dto = await updateInstanceProjection(result.data, identityScope);
       toast.success(t('task.error.uncompleteSuccess'));
       return dto;
     }
@@ -197,12 +265,13 @@ export function useTaskOccurrences() {
   }
 
   async function markOccurrenceMissed(id: string) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () => service.markOccurrenceMissed(id),
       'task.error.markMissedFailed',
     );
     if (result.ok) {
-      const dto = await updateInstanceProjection(result.data);
+      const dto = await updateInstanceProjection(result.data, identityScope);
       toast.success(t('task.error.markMissedSuccess'));
       return dto;
     }
@@ -214,6 +283,7 @@ export function useTaskOccurrences() {
     request: RescheduleTaskInput,
     options: { suppressErrorReport?: boolean } = {},
   ) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () =>
         service.rescheduleOccurrence(id, taskUiHost.sanitizeForIpc(request) as RescheduleTaskInput),
@@ -221,7 +291,7 @@ export function useTaskOccurrences() {
       options,
     );
     if (result.ok) {
-      await updateInstanceProjection(result.data);
+      await updateInstanceProjection(result.data, identityScope);
     }
     return result;
   }
@@ -230,6 +300,7 @@ export function useTaskOccurrences() {
     id: string,
     request: SetTaskOccurrenceChecklistItemReq,
   ) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () =>
         service.setOccurrenceChecklistItem(
@@ -239,18 +310,19 @@ export function useTaskOccurrences() {
       'task.error.operationFailed',
     );
     if (result.ok) {
-      return updateInstanceProjection(result.data);
+      return updateInstanceProjection(result.data, identityScope);
     }
     return null;
   }
 
   async function skipOccurrence(id: string) {
+    const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () => service.skipOccurrence(id),
       'task.error.skipFailed',
     );
     if (result.ok) {
-      const dto = await updateInstanceProjection(result.data);
+      const dto = await updateInstanceProjection(result.data, identityScope);
       toast.success(t('task.error.skipSuccess'));
       return dto;
     }
@@ -258,6 +330,7 @@ export function useTaskOccurrences() {
   }
 
   return {
+    instances,
     fetchInstances,
     fetchInstancesByDateRange,
     startOccurrence,

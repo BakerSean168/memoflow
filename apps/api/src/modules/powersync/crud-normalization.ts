@@ -11,7 +11,7 @@
  * Soft residual 1095: data-portability parseJsonField keep-boundary (no force-merge).
  */
 
-import { parsePersistedTaskPlanSchedule } from '@memoflow/task-contracts';
+import { parsePersistedTaskPlanSchedule, TaskPlanOutcome } from '@memoflow/task-contracts';
 import {
   POWERSYNC_TIME_FIELDS_BY_TABLE,
   type PowerSyncTimeFieldSemantic,
@@ -37,10 +37,24 @@ function normalizeAccountNickname(value: unknown): string {
   return value;
 }
 
+/**
+ * JSON columns on tables that flow through the generic PowerSync CRUD upload.
+ * Desktop SQLite stores them as TEXT (JSON.stringify in the PowerSync mappers),
+ * so uploads arrive as JSON strings; without decoding, Prisma persists a JSON
+ * string into the Json column and cloud readers (e.g. scheduler handlers
+ * reading `payload`) see double-encoded text instead of the value (audit
+ * zone 3 finding 06). Every Json column that a PowerSync-writable table
+ * exposes must be listed here; keep this in sync with
+ * `packages/database/prisma/schema/*.prisma`. `source_revision` is excluded:
+ * the client stores it as a plain string and the Prisma mapper accepts the
+ * string form.
+ */
 export const JSON_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   accounts: new Set(['profile']),
   user_preference_records: new Set(['payload']),
   goals: new Set(['tags']),
+  scheduled_invocations: new Set(['payload', 'tags']),
+  invocation_attempts: new Set(['result']),
   ai_knowledge_index_entries: new Set(['keywords', 'embedding', 'chunks', 'metadata']),
 };
 
@@ -57,6 +71,7 @@ export const BOOLEAN_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   routine_preferences: new Set(['global_enabled']),
   routine_profiles: new Set(['enabled']),
   routine_profile_memberships: new Set(['enabled']),
+  scheduling_reconcile_operations: new Set(['failure_retryable']),
   notifications: new Set(['is_read']),
   scheduled_invocations: new Set(['retry_enabled']),
   invocation_attempts: new Set(['failure_retryable']),
@@ -64,6 +79,29 @@ export const BOOLEAN_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
 
 function snakeToCamel(key: string): string {
   return key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+/**
+ * 64-bit duration columns that Prisma exposes as BigInt. PowerSync/SQLite
+ * transport them as JSON numbers; the PostgreSQL write boundary must widen them
+ * without leaking BigInt into JSON responses.
+ */
+const BIGINT_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
+  routine_interactions: new Set(['response_latency_ms', 'snooze_duration_ms']),
+};
+
+function normalizeBigIntFieldValue(tableName: string, key: string, value: unknown): unknown {
+  if (!BIGINT_FIELDS_BY_TABLE[tableName]?.has(key) || value == null) return value;
+  const numeric =
+    typeof value === 'bigint'
+      ? Number(value)
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : value;
+  if (typeof numeric !== 'number' || !Number.isSafeInteger(numeric) || numeric < 0) {
+    throw new TypeError(`Invalid 64-bit duration for ${tableName}.${key}`);
+  }
+  return BigInt(numeric);
 }
 
 // Residual 1091 keep-boundary: JSON-looking strings only; non-JSON text stays string.
@@ -168,8 +206,20 @@ function normalizeCrudValue(tableName: string, key: string, value: unknown): unk
     return normalizeBooleanLikeValue(normalized);
   }
 
+  normalized = normalizeBigIntFieldValue(tableName, key, normalized);
+
   return normalizeTimeFieldValue(tableName, key, normalized);
 }
+
+/**
+ * Derived projection caches (ADR-128). Clients keep them locally for reads,
+ * but an uploaded absolute value is never authoritative: the server strips
+ * these columns and recomputes them from the merged fact set.
+ */
+const DERIVED_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
+  key_results: new Set(['current_value']),
+  task_plans: new Set(['outcome']),
+};
 
 export function normalizeCrudData(
   tableName: string,
@@ -180,9 +230,15 @@ export function normalizeCrudData(
   }
 
   return Object.fromEntries(
-    Object.entries(data).map(([key, value]) => [
-      snakeToCamel(key),
-      normalizeCrudValue(tableName, key, value),
-    ]),
+    Object.entries(data)
+      .filter(
+        ([key, value]) =>
+          // Explicit abandonment is a user decision, never an evaluator result.
+          (tableName === 'task_plans' &&
+            key === 'outcome' &&
+            value === TaskPlanOutcome.Abandoned) ||
+          !DERIVED_FIELDS_BY_TABLE[tableName]?.has(key),
+      )
+      .map(([key, value]) => [snakeToCamel(key), normalizeCrudValue(tableName, key, value)]),
   );
 }

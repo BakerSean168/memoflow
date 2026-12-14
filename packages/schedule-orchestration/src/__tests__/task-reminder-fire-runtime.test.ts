@@ -28,6 +28,7 @@ function payload(): TaskReminderScheduledPayload {
     occurrenceKey: OCCURRENCE_KEY,
     taskTitle: 'Exercise 30 minutes',
     reminderType: 'Relative',
+    wallClock: '2030-01-10:At:14:00',
     reminderValue: 30,
     reminderUnit: 'Minutes',
     reminderAbsoluteTime: null,
@@ -57,6 +58,8 @@ function createInstance(overrides: Record<string, unknown> = {}) {
     planId: TEMPLATE_ID,
     occurrenceKey: OCCURRENCE_KEY,
     status: 'Pending',
+    scheduleDate: '2030-01-10',
+    scheduleSnapshot: { timing: { kind: 'At', time: '14:00' } },
     deletedAt: null,
     ...overrides,
   };
@@ -120,6 +123,7 @@ function createHandler(writer: DurableWriterHarness, instance: unknown, template
   return createTaskReminderScheduledHandlerRegistration({
     taskOccurrenceRepository: {
       findByIdForIdentity: vi.fn().mockResolvedValue(instance),
+      findByPlanId: vi.fn().mockResolvedValue([instance]),
     },
     taskPlanRepository: {
       findByIdForIdentity: vi.fn().mockResolvedValue(template),
@@ -136,6 +140,54 @@ async function harnessFor(instance: unknown, template: unknown) {
 }
 
 describe('task.reminder.fire through the canonical handler registry', () => {
+  it('resolves absolute reminder targets at fire and deduplicates across target changes and scheduler reissues', async () => {
+    const writer = createDurableWriterHarness();
+    const registry = new ScheduledHandlerRegistry();
+    const at = REMINDER_AT;
+    const a = createInstance(),
+      b = createInstance({ id: 'TaskOccurrenceId_second', scheduleDate: '2030-01-11' });
+    const plan = createPlan({
+      name: 'Current title',
+      reminderConfig: {
+        enabled: true,
+        triggers: [{ type: 'Absolute', absoluteTime: at, relativeValue: null, relativeUnit: null }],
+      },
+    });
+    registry.register(
+      createTaskReminderScheduledHandlerRegistration({
+        taskOccurrenceRepository: {
+          findByIdForIdentity: vi.fn(),
+          findByPlanId: vi.fn().mockResolvedValue([b, a]),
+        },
+        taskPlanRepository: { findByIdForIdentity: vi.fn().mockResolvedValue(plan) },
+        notificationRequestedWriter: writer.writer,
+      }),
+    );
+    const key = buildSchedulingKey('task.reminder', TEMPLATE_ID, 'absolute:' + at);
+    const invocation = {
+      ...fixtureInvocation(),
+      schedulingKey: key,
+      payload: { planId: TEMPLATE_ID, reminderType: 'Absolute', reminderAbsoluteTime: at },
+    };
+    a.status = 'Completed';
+    expect(await registry.execute(invocation)).toMatchObject({
+      status: 'succeeded',
+      result: { occurrenceId: b.id },
+    });
+    expect(writer.enqueueNotificationRequested.mock.calls[0]![0].envelope).toMatchObject({
+      occurrenceKey: key,
+      relatedEntity: { id: b.id },
+      content: { title: '任务提醒：Current title' },
+    });
+    a.status = 'Pending';
+    expect(
+      (await registry.execute({ ...invocation, schedulingKey: key + ':reissue' })).status,
+    ).toBe('succeeded');
+    expect(writer.rows.size).toBe(1);
+    a.status = b.status = 'Completed';
+    expect((await registry.execute(invocation)).status).toBe('skipped');
+  });
+
   it('fires exactly one durable NotificationRequested for Fixture D', async () => {
     const { writer, registry, invocation } = await harnessFor(createInstance(), createPlan());
 

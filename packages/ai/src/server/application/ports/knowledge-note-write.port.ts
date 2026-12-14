@@ -1,29 +1,48 @@
-import type { KnowledgeNotePersistedRef } from '@memoflow/ai-contracts';
+import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
 import type { KnowledgeDocumentId } from '@memoflow/repository-contracts';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 
-/**
- * Authorized direct write into the host's selected knowledge source.
- *
- * Unlike the confirmed persistence port, this path is used by a Desktop agent
- * tool call that already holds the session grant; there is no per-note review
- * step. Owners still enforce their own filesystem and version fences.
- */
-export interface WriteKnowledgeNoteInput {
+/** Owner-issued receipt for one persisted note. */
+export interface KnowledgeNoteWriteReceipt {
+  bindingId: string;
+  documentId: KnowledgeDocumentId;
+  relativePath: string;
+  /** sha256 of the exact bytes the owner persisted, including its identity marker. */
+  contentHash: string;
+  created: boolean;
+}
+
+interface WriteKnowledgeNoteBaseInput {
   identityId: string;
   context: ExecutionContext;
-  relativePath: string;
   contentMarkdown: string;
   /** Stable idempotency key derived from the tool request, not a random value. */
   requestId: string;
-  /** sha256 the caller observed before editing an existing note. */
-  expectedContentHash?: string;
-  knowledgeDocumentId?: KnowledgeDocumentId;
 }
 
+/** A create never carries identity; the Repository owner mints it. */
+export interface CreateKnowledgeNoteInput extends WriteKnowledgeNoteBaseInput {
+  operation: 'create';
+  relativePath: string;
+}
+
+/**
+ * An update carries the complete source reference from the preceding read.
+ * The owner compares binding, path, content hash and document identity before
+ * replacing one byte, so a Vault switch or a concurrent identity change is a
+ * conflict instead of an edit to the wrong file.
+ */
+export interface UpdateKnowledgeNoteInput extends WriteKnowledgeNoteBaseInput {
+  operation: 'update';
+  source: KnowledgeContextSource;
+  /** Identity observed by that read; `null` for ordinary unmanaged Markdown. */
+  documentId: KnowledgeDocumentId | null;
+}
+
+export type WriteKnowledgeNoteInput = CreateKnowledgeNoteInput | UpdateKnowledgeNoteInput;
+
 export interface WriteKnowledgeNoteResult {
-  note: KnowledgeNotePersistedRef;
-  created: boolean;
+  receipt: KnowledgeNoteWriteReceipt;
 }
 
 export interface IKnowledgeNoteWritePort {

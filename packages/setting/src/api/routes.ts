@@ -118,6 +118,7 @@ export function registerSettingRoutes(
       responses: {
         200: successResponse(ResetUserPreferencesResponseSchema, '重置成功'),
         400: errorResponse('参数错误'),
+        409: errorResponse('偏好版本冲突'),
       },
     },
     [auth],

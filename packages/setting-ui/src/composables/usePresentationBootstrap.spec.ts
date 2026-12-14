@@ -93,7 +93,6 @@ describe('usePresentationBootstrap canonical preferences', () => {
     const { composable, service, pinia } = mountComposable();
     await composable.loadUserPreferences();
 
-    expect(service.getPreferenceNamespace).toHaveBeenCalledWith('regional');
     expect(service.patchPreferenceNamespace).not.toHaveBeenCalled();
     expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
     expect(usePresentationPreferenceStore(pinia).theme).toBe('dark');
@@ -107,45 +106,103 @@ describe('usePresentationBootstrap canonical preferences', () => {
     });
   });
 
-  it('uses device time only in memory while regional is a virtual revision-zero default', async () => {
+  it('resolves the follow-system marker against the device without any write', async () => {
     const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const initializedProfile: UserPreferenceProfile = {
-      ...profile,
-      regional: {
-        ...profile.regional,
-        timeZone: deviceTimeZone as UserPreferenceProfile['regional']['timeZone'],
-      },
+    const systemProfile: UserPreferenceProfile = {
+      presentation: { ...profile.presentation, language: 'system' },
+      regional: { ...profile.regional, timeZone: 'system' },
     };
-    const { composable, service } = mountComposable({
-      regionalResults: [regionalResponse(0, 'UTC')],
-      profileResult: ok({
-        ...initializedProfile,
-        regional: { ...profile.regional, timeZone: 'UTC' },
-      }),
+    const { composable, service, pinia } = mountComposable({
+      regionalResults: [regionalResponse(0, 'system')],
+      profileResult: ok(systemProfile),
     });
 
     await composable.loadUserPreferences();
 
     expect(service.patchPreferenceNamespace).not.toHaveBeenCalled();
+    // 'system' must never leak into a context that needs an IANA zone.
+    expect(getProductTime().context.timeZone).not.toBe('system');
     expect(getProductTime().context.timeZone).toBe(deviceTimeZone);
+    expect(getProductTime().presentation.locale).toBe('en-US');
+    const store = usePresentationPreferenceStore(pinia);
+    expect(store.locale).toBe('system');
+    expect(store.resolvedLocale).toBe('en-US');
   });
 
-  it('adopts the canonical timezone on a later load after hydration without ever writing', async () => {
-    const winnerProfile: UserPreferenceProfile = {
-      ...profile,
-      regional: { ...profile.regional, timeZone: 'Asia/Tokyo' },
-    };
-    const { composable, service } = mountComposable({
-      regionalResults: [regionalResponse(0, 'UTC'), regionalResponse(1, 'Asia/Tokyo')],
-      profileResult: ok(winnerProfile),
-    });
+  it('keeps fixed values intact when a later load repeats the same profile', async () => {
+    const { composable, service, pinia } = mountComposable();
     await composable.loadUserPreferences();
+    await composable.loadUserPreferences();
+
+    // Re-reading canonical state never rewrites a pinned preference.
     expect(service.patchPreferenceNamespace).not.toHaveBeenCalled();
+    expect(getProductTime().context.timeZone).toBe('Asia/Tokyo');
+    expect(usePresentationPreferenceStore(pinia).locale).toBe('en-US');
+  });
+
+  it('falls back to UTC when the device time zone cannot be resolved', async () => {
+    const systemProfile: UserPreferenceProfile = {
+      presentation: { ...profile.presentation, language: 'system' },
+      regional: { ...profile.regional, timeZone: 'system' },
+    };
+    const resolvedOptions = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: '' } as Intl.ResolvedDateTimeFormatOptions);
+    try {
+      const { composable } = mountComposable({ profileResult: ok(systemProfile) });
+      await composable.loadUserPreferences();
+      expect(getProductTime().context.timeZone).toBe('UTC');
+    } finally {
+      resolvedOptions.mockRestore();
+    }
+  });
+
+  it('pins a fixed stored timezone and language instead of resolving them', async () => {
+    const { composable, service } = mountComposable();
     await composable.loadUserPreferences();
 
     expect(service.patchPreferenceNamespace).not.toHaveBeenCalled();
-    expect(service.getPreferenceNamespace).toHaveBeenCalledTimes(2);
     expect(getProductTime().context.timeZone).toBe('Asia/Tokyo');
+    expect(getProductTime().presentation.locale).toBe('en-US');
+  });
+
+  it('rehydrates when user_preference_records changes via sync or import', async () => {
+    const { composable, service } = mountComposable();
+    await composable.loadUserPreferences();
+    expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new CustomEvent('db:tables-changed', { detail: { tables: ['goals'] } }));
+    await Promise.resolve();
+    expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(
+      new CustomEvent('db:tables-changed', {
+        detail: { tables: ['user_preference_records'] },
+      }),
+    );
+    await vi.waitFor(() => expect(service.getPreferenceProfile).toHaveBeenCalledTimes(2));
+  });
+
+  it('re-reads canonical preferences when a tables-changed event lands mid-load', async () => {
+    const { composable, service } = mountComposable();
+    let releaseProfile!: (value: unknown) => void;
+    service.getPreferenceProfile.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseProfile = resolve)),
+    );
+
+    const firstLoad = composable.loadUserPreferences();
+    // A sync/import write arrives while the first canonical read is in flight;
+    // its rehydration must not be dropped by the single-flight guard.
+    window.dispatchEvent(
+      new CustomEvent('db:tables-changed', {
+        detail: { tables: ['user_preference_records'] },
+      }),
+    );
+    await Promise.resolve();
+
+    releaseProfile(ok(profile));
+    await firstLoad;
+    await vi.waitFor(() => expect(service.getPreferenceProfile).toHaveBeenCalledTimes(2));
   });
 
   it('keeps device-local Product Time when canonical bootstrap fails', async () => {
@@ -156,7 +213,6 @@ describe('usePresentationBootstrap canonical preferences', () => {
 
     await composable.loadUserPreferences();
 
-    expect(service.getPreferenceNamespace).toHaveBeenCalledTimes(1);
     expect(service.getPreferenceProfile).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();

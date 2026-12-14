@@ -59,4 +59,8 @@ export type { IHabitRepository } from './repositories';
 export { GoalPolicy, GoalProgressCalculator, calculateKeyResultProgress } from './services';
 
 // 导出仓储接口类型
-export type { IGoalRecordRepository, GoalRecordQueryOptions } from './repositories';
+export type {
+  GoalContributionRetraction,
+  IGoalRecordRepository,
+  GoalRecordQueryOptions,
+} from './repositories';

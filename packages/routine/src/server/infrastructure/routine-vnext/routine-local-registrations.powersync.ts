@@ -8,7 +8,10 @@ import type {
 import { decodeIsoInstant, decodeNullableIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import type { RoutineRuntimeContext } from '../../domain/routine';
 import { computeRoutineScheduleRevision } from '../../domain/routine/durable-elapsed';
-import { requiresDurableScheduleProjection } from '../../domain/routine/trigger';
+import {
+  requiresDurableScheduleProjection,
+  type RoutineTrigger,
+} from '../../domain/routine/trigger';
 import type { AmbientBreakCreditRegistration } from '../../runtime/protocol-break-credit';
 import {
   deserializeRoutineTemporaryOverride,
@@ -65,6 +68,44 @@ interface RoutineMembershipPathRow {
 
 interface RoutinePreferenceRow {
   global_enabled: 0 | 1;
+}
+
+export interface RoutineDefinitionLoadFailure {
+  readonly identityId: string;
+  readonly routineId: string;
+  readonly error: unknown;
+}
+
+export interface RoutineRegistrationLoadOptions {
+  /**
+   * One unreadable persisted definition must never abort the whole snapshot.
+   * The host observes the failure and the remaining definitions still load.
+   */
+  readonly onDefinitionFailure?: (failure: RoutineDefinitionLoadFailure) => void;
+}
+
+function reportDefinitionFailure(
+  options: RoutineRegistrationLoadOptions,
+  row: RoutineDefinitionRow,
+  error: unknown,
+): void {
+  if (options.onDefinitionFailure) {
+    options.onDefinitionFailure({ identityId: row.identity_id, routineId: row.id, error });
+    return;
+  }
+  console.error(`[Routine] skipped definition '${row.id}' with an unreadable trigger`, error);
+}
+
+function readPersistedTrigger(
+  options: RoutineRegistrationLoadOptions,
+  row: RoutineDefinitionRow,
+): RoutineTrigger | null {
+  try {
+    return deserializeRoutineTrigger(row.trigger_json);
+  } catch (error) {
+    reportDefinitionFailure(options, row, error);
+    return null;
+  }
 }
 
 function activeUsageGeneration(row: RoutineLocalOccurrenceRow): number | null {
@@ -125,6 +166,7 @@ export async function loadPowerSyncRoutineLocalRegistrations(
   db: IElectronDatabase,
   identityId: string,
   runtimeContext: RoutineRuntimeContext,
+  options: RoutineRegistrationLoadOptions = {},
 ): Promise<RoutineLocalRegistrationsSnapshot> {
   const owner = identityId.trim();
   if (!owner) throw new TypeError('Routine local registration identityId must not be empty');
@@ -204,7 +246,7 @@ export async function loadPowerSyncRoutineLocalRegistrations(
     if (row.identity_id !== owner) {
       throw new TypeError(`Routine local registration ownership mismatch for '${row.id}'`);
     }
-    const trigger = deserializeRoutineTrigger(row.trigger_json);
+    const trigger = readPersistedTrigger(options, row);
     if (trigger?.type !== 'ActiveUsage' && trigger?.type !== 'Elapsed') continue;
 
     const paths = pathsByRoutine.get(row.id) ?? [];
@@ -287,6 +329,7 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
   db: IElectronDatabase,
   identityId: string,
   runtimeContext: RoutineRuntimeContext,
+  options: RoutineRegistrationLoadOptions = {},
 ): Promise<DurableLocalRoutineRegistration[]> {
   const owner = identityId.trim();
   if (!owner) throw new TypeError('Routine local registration identityId must not be empty');
@@ -371,7 +414,7 @@ export async function loadPowerSyncDurableLocalRoutineRegistrations(
     if (row.identity_id !== owner) {
       throw new TypeError(`Routine local registration ownership mismatch for '${row.id}'`);
     }
-    const trigger = deserializeRoutineTrigger(row.trigger_json);
+    const trigger = readPersistedTrigger(options, row);
     if (!trigger || !requiresDurableScheduleProjection(trigger)) continue;
 
     const activatedAt =

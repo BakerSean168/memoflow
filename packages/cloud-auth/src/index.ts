@@ -1,4 +1,4 @@
-export type { CloudAuthClientPort } from './client/index.js';
+export type { CloudAuthClientPort, CloudAuthHttpClientOptions } from './client/index.js';
 export {
   createCloudAuthHttpClient,
   createCloudAuthIpcClient,

@@ -467,6 +467,60 @@ describe('ROUTINE-3401 Prisma durable adapters integration', () => {
     expect(await prisma.routineInteraction.count()).toBe(1);
   });
 
+  it('persists product-max 30-day snooze and response durations as 64-bit integers', async () => {
+    const prisma = await getPrisma();
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    await seedRoutineDefinition(prisma, identityId);
+
+    const truth = new PrismaRoutineOccurrenceTruthStore(prisma);
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1_000;
+    const dueAt = Date.now();
+    const occurrence = await truth.ensureOpenOccurrence({
+      identityId,
+      routineId: FIXTURE_F.routineId,
+      occurrenceKey: `routine:${FIXTURE_F.routineId}:active-usage:long-duration`,
+      triggerKind: 'ActiveUsage',
+      becameDueAt: dueAt,
+    });
+    const snoozedAt = dueAt + 1_000;
+    const snoozed = await truth.applyInteraction({
+      idempotencyKey: `${occurrence.occurrenceKey}:v1:snooze:30-days`,
+      identityId,
+      routineId: FIXTURE_F.routineId,
+      occurrenceKey: occurrence.occurrenceKey,
+      action: 'Snoozed',
+      actedAt: snoozedAt,
+      snoozeDurationMs: thirtyDaysMs,
+      temporaryOverride: createSnoozeOverride({
+        now: snoozedAt,
+        durationMs: thirtyDaysMs,
+        reason: '30 day snooze',
+      }),
+    });
+    const completed = await truth.applyInteraction({
+      idempotencyKey: `${occurrence.occurrenceKey}:v1:complete-after-30-days`,
+      identityId,
+      routineId: FIXTURE_F.routineId,
+      occurrenceKey: occurrence.occurrenceKey,
+      action: 'Completed',
+      actedAt: snoozedAt + thirtyDaysMs,
+      responseLatencyMs: thirtyDaysMs,
+    });
+
+    expect(snoozed.interaction.snoozeDurationMs).toBe(thirtyDaysMs);
+    expect(completed.interaction.responseLatencyMs).toBe(thirtyDaysMs);
+    expect(
+      await prisma.routineInteraction.findMany({
+        orderBy: { actedAt: 'asc' },
+        select: { responseLatencyMs: true, snoozeDurationMs: true },
+      }),
+    ).toEqual([
+      { responseLatencyMs: null, snoozeDurationMs: BigInt(thirtyDaysMs) },
+      { responseLatencyMs: BigInt(thirtyDaysMs), snoozeDurationMs: null },
+    ]);
+  });
+
   it('reads the persisted wall-clock snapshot and enumerates all routine refs for stale-owner repair', async () => {
     const prisma = await getPrisma();
     const identityId = IdentityId.generate();

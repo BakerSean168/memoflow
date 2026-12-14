@@ -14,6 +14,7 @@ import {
 } from '@memoflow/ui-vue-shadcn';
 import {
   DEFAULT_BULK_THRESHOLD,
+  type PermissionCommand,
   type PermissionEffect,
   type PermissionObject,
   type PermissionSettings,
@@ -31,8 +32,10 @@ const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
 const identityScope = useSettingIdentityScope();
 
 const snapshot = ref<PermissionSnapshot>();
-const busy = ref(false);
-const loading = ref(false);
+// Snapshots and writes replace the same view; only one request may own it per scope.
+const pending = ref<PermissionCommand['action'] | null>(null);
+const busy = computed(() => pending.value !== null);
+const loading = computed(() => pending.value === 'snapshot');
 const error = ref('');
 let generation = 0;
 let disposed = false;
@@ -101,13 +104,11 @@ function summaryLabel(effect: PermissionEffect | 'mixed') {
   return effect === 'mixed' ? t('setting.permissions.varies') : effectLabel(effect);
 }
 
-async function execute(command: Parameters<NonNullable<typeof local>['permissions']>[0]) {
-  if (!local || typeof local.permissions !== 'function') return;
-  if (command.action !== 'snapshot' && busy.value) return;
+async function execute(command: PermissionCommand) {
+  if (disposed || !local || typeof local.permissions !== 'function' || busy.value) return;
   const current = ++generation;
   const expectedScope = identityScope.value;
-  if (command.action === 'snapshot') loading.value = true;
-  else busy.value = true;
+  pending.value = command.action;
   error.value = '';
   try {
     const next = await local.permissions(command);
@@ -118,8 +119,7 @@ async function execute(command: Parameters<NonNullable<typeof local>['permission
     error.value = t('setting.permissions.error');
   } finally {
     if (!disposed && current === generation && identityScope.value === expectedScope) {
-      if (command.action === 'snapshot') loading.value = false;
-      else busy.value = false;
+      pending.value = null;
     }
   }
 }
@@ -177,6 +177,7 @@ function selectAccess(object: PermissionObject, access: AccessKind, value: unkno
 
 watch(identityScope, () => {
   generation += 1;
+  pending.value = null;
   snapshot.value = undefined;
   error.value = '';
   if (local) void execute({ action: 'snapshot' });
@@ -213,7 +214,7 @@ onBeforeUnmount(() => {
         variant="ghost"
         size="icon"
         class="size-8 shrink-0"
-        :disabled="busy || loading"
+        :disabled="busy"
         :title="t('setting.permissions.refresh')"
         :aria-label="t('setting.permissions.refresh')"
         data-testid="ai-permissions-refresh"

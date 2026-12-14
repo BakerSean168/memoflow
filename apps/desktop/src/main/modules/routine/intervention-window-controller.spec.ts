@@ -74,13 +74,20 @@ describe('InterventionWindowController (ROUTINE-4104)', () => {
       ...noTimer(),
     });
 
-    expect(controller.restoreIdentity('identity-1')).toMatchObject({
+    const initial = controller.restoreIdentity('identity-1');
+    expect(initial).toMatchObject({
       occurrenceKey: 'routine:eyes:0',
       state: 'Guided',
     });
     expect(host.calls.filter((call) => call.type === 'show')).toHaveLength(1);
 
-    expect(await controller.execute({ action: 'complete' })).toMatchObject({
+    expect(
+      await controller.execute({
+        action: 'complete',
+        occurrenceKey: initial!.occurrenceKey,
+        version: initial!.version,
+      }),
+    ).toMatchObject({
       occurrenceKey: 'routine:stand:0',
       state: 'Gentle',
     });
@@ -114,6 +121,29 @@ describe('InterventionWindowController (ROUTINE-4104)', () => {
     controller.destroy();
   });
 
+  it('closes the empty state by hiding the host instead of ignoring the close request', () => {
+    const runtime = createInterventionRuntime();
+    const host = hostHarness();
+    const onCommand = vi.fn(async () => undefined);
+    const controller = createInterventionWindowController({
+      runtime,
+      host,
+      onCommand,
+      now: () => t0,
+      ...noTimer(),
+    });
+    controller.restoreIdentity('identity-1');
+    expect(controller.getProjection()).toBeNull();
+
+    // The native close is prevented by the host, so an empty surface must hide
+    // itself; returning early left the "Close window" control dead.
+    host.requestClose();
+
+    expect(host.calls[host.calls.length - 1]?.type).toBe('hide');
+    expect(onCommand).not.toHaveBeenCalled();
+    controller.destroy();
+  });
+
   it('persists the owner command before advancing the surface and fails closed on write error', async () => {
     const runtime = createInterventionRuntime();
     createDue(runtime, 'routine:eyes:durable');
@@ -126,23 +156,37 @@ describe('InterventionWindowController (ROUTINE-4104)', () => {
       now: () => t0,
       ...noTimer(),
     });
-    controller.restoreIdentity('identity-1');
+    const current = controller.restoreIdentity('identity-1')!;
 
-    await expect(controller.execute({ action: 'complete' })).rejects.toThrow(
-      /local db unavailable/,
-    );
+    await expect(
+      controller.execute({
+        action: 'complete',
+        occurrenceKey: current.occurrenceKey,
+        version: current.version,
+      }),
+    ).rejects.toThrow(/local db unavailable/);
     expect(runtime.getSnapshot('routine:eyes:durable')?.state).toBe('Gentle');
     expect(controller.getProjection()?.occurrenceKey).toBe('routine:eyes:durable');
     expect(onCommand).toHaveBeenCalledWith(
       expect.objectContaining({
         commandId: 'routine:eyes:durable:v2:complete',
-        command: { action: 'complete' },
+        command: {
+          action: 'complete',
+          occurrenceKey: 'routine:eyes:durable',
+          version: current.version,
+        },
         at: t0,
       }),
     );
 
     onCommand.mockResolvedValueOnce(undefined);
-    await expect(controller.execute({ action: 'complete' })).resolves.toBeNull();
+    await expect(
+      controller.execute({
+        action: 'complete',
+        occurrenceKey: current.occurrenceKey,
+        version: current.version,
+      }),
+    ).resolves.toBeNull();
     expect(runtime.getSnapshot('routine:eyes:durable')?.state).toBe('Completed');
     controller.destroy();
   });
@@ -221,6 +265,46 @@ describe('InterventionWindowController (ROUTINE-4104)', () => {
       version: snapshot.version,
     });
     expect(host.calls[0]?.type).toBe('show');
+    controller.destroy();
+  });
+
+  it('rejects a late command for the previous occurrence instead of acting on the new target', async () => {
+    const runtime = createInterventionRuntime();
+    createDue(runtime, 'routine:aaa:late', t0);
+    createDue(runtime, 'routine:zzz:late', t0);
+    const host = hostHarness();
+    const onCommand = vi.fn().mockResolvedValue(undefined);
+    const controller = createInterventionWindowController({
+      runtime,
+      host,
+      onCommand,
+      now: () => t0,
+      ...noTimer(),
+    });
+
+    const first = controller.restoreIdentity('identity-1');
+    expect(first).toMatchObject({ occurrenceKey: 'routine:aaa:late', state: 'Gentle' });
+
+    // The first occurrence ends naturally and Main Process promotes the next
+    // active occurrence before the renderer has refreshed to it.
+    runtime.execute('routine:aaa:late', { action: 'natural-stop', at: t0 });
+    expect(controller.getProjection()).toMatchObject({
+      occurrenceKey: 'routine:zzz:late',
+      state: 'Gentle',
+    });
+
+    // The click the user made against the first occurrence arrives late. It must
+    // be rejected and must not persist the newly-visible occurrence.
+    const result = await controller.execute({
+      action: 'complete',
+      occurrenceKey: first!.occurrenceKey,
+      version: first!.version,
+    });
+
+    expect(result).toMatchObject({ occurrenceKey: 'routine:zzz:late', state: 'Gentle' });
+    expect(onCommand).not.toHaveBeenCalled();
+    expect(runtime.getSnapshot('routine:zzz:late')?.state).toBe('Gentle');
+    expect(runtime.getSnapshot('routine:aaa:late')?.state).toBe('Completed');
     controller.destroy();
   });
 });

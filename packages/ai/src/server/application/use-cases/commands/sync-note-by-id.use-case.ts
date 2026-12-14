@@ -24,6 +24,7 @@ export class SyncNoteByIdUseCase {
     executionRecordPort?: IAIExecutionRecordPort,
   ) {
     this.syncNotes = new SyncKnowledgeNotesUseCase(
+      knowledgeSourcePort,
       knowledgeIndexRepository,
       knowledgeIngestionPort,
       executionRecordPort,

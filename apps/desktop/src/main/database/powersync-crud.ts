@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AbstractPowerSyncDatabase, CrudTransaction } from '@powersync/common';
 import { isRecord } from '@memoflow/utils/shared';
 
@@ -8,6 +9,7 @@ import { isRecord } from '@memoflow/utils/shared';
  */
 export const NON_SYNCABLE_LOCAL_CRUD_TABLES = [
   'accounts',
+  'ai_conversation_attention',
   'ai_provider_configs',
   'ai_provider_onboarding_sessions',
   'ai_provider_secrets',
@@ -32,7 +34,68 @@ export async function countPendingSyncableCrud(read: CrudQueueCountReader): Prom
      WHERE json_extract(data, '$.type') NOT IN (${placeholders})`,
     [...NON_SYNCABLE_LOCAL_CRUD_TABLES],
   );
-  return typeof row?.count === 'number' && Number.isFinite(row.count) ? row.count : 0;
+  return normalizeCount(row?.count);
+}
+
+/**
+ * Tables that hold offline work outside the CRUD upload queue. The profile
+ * outbox coalesces nickname/bio delivery and the avatar row records a local
+ * image edit that has not reached the cloud yet. Both are real unsynced data:
+ * deleting the Profile would drop them exactly like a queued CRUD row.
+ */
+const PENDING_SYNC_DEBT_TABLES = [
+  'ps_crud',
+  'account_profile_sync_outbox',
+  'account_profile_avatar_sync',
+  'desktop_sync_row_conflicts',
+] as const;
+
+/**
+ * Every local change that must reach the cloud before a Profile may be removed
+ * or signed out: syncable CRUD rows, the coalesced profile-sync outbox and a
+ * pending avatar, plus the original transactions rejected by the server.
+ *
+ * One implementation for the live database and for a closed Profile's SQLite
+ * file, so both guards count the same debt. A table that does not exist holds
+ * no rows — an unopened pre-upgrade Profile database is empty for that table,
+ * never a source of truth to migrate.
+ */
+export async function countPendingSyncChanges(read: CrudQueueCountReader): Promise<number> {
+  const placeholders = PENDING_SYNC_DEBT_TABLES.map(() => '?').join(', ');
+  const present = await read.get<{ names: string | null }>(
+    `SELECT group_concat(name) as names
+     FROM sqlite_master
+     WHERE name IN (${placeholders})`,
+    [...PENDING_SYNC_DEBT_TABLES],
+  );
+  const tables = new Set((present?.names ?? '').split(','));
+  let total = 0;
+  if (tables.has('ps_crud')) total += await countPendingSyncableCrud(read);
+  if (tables.has('account_profile_sync_outbox')) {
+    const row = await read.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM account_profile_sync_outbox',
+    );
+    total += normalizeCount(row?.count);
+  }
+  if (tables.has('account_profile_avatar_sync')) {
+    const row = await read.get<{ count: number }>(
+      'SELECT COUNT(*) as count FROM account_profile_avatar_sync WHERE pending = 1',
+    );
+    total += normalizeCount(row?.count);
+  }
+  if (tables.has('desktop_sync_row_conflicts')) {
+    // Unlike a stale revision resolved in favor of a downloaded winner, a
+    // rejected transaction survives only here. Queue completion is not sync.
+    const row = await read.get<{ count: number }>(
+      "SELECT COUNT(*) as count FROM desktop_sync_row_conflicts WHERE reason = 'permanent_rejection'",
+    );
+    total += normalizeCount(row?.count);
+  }
+  return total;
+}
+
+function normalizeCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
 export interface SerializedCrudOperation extends Record<string, unknown> {
@@ -86,6 +149,7 @@ export const UPLOAD_BATCH_MAX_BYTES = 512 * 1024;
 export interface CrudUploadTransaction {
   /** The SDK transaction, used as the acknowledgement boundary. */
   readonly transaction: CrudTransaction;
+  readonly transactionId: string;
   readonly ops: SerializedCrudOperation[];
 }
 
@@ -94,12 +158,6 @@ export interface CrudUploadBatch {
   readonly transactions: CrudUploadTransaction[];
   /** Every op of the batch flattened in upload order, for conflict resolution. */
   readonly ops: SerializedCrudOperation[];
-  /**
-   * The newest transaction of the batch. `complete()` acknowledges it and every
-   * earlier transaction emitted with it, so it is the only acknowledgement the
-   * upload needs after a successful request.
-   */
-  readonly last: CrudTransaction;
 }
 
 /**
@@ -116,24 +174,43 @@ export interface CrudUploadBatch {
  * row keeps its existing behaviour instead of becoming unuploadable.
  */
 export async function collectCrudUploadBatch(
-  database: Pick<AbstractPowerSyncDatabase, 'getCrudTransactions'>,
+  database: Pick<AbstractPowerSyncDatabase, 'getCrudTransactions' | 'getClientId'>,
   maxOps: number = UPLOAD_BATCH_MAX_OPS,
   maxBytes: number = UPLOAD_BATCH_MAX_BYTES,
 ): Promise<CrudUploadBatch | null> {
   const transactions: CrudUploadTransaction[] = [];
   const ops: SerializedCrudOperation[] = [];
-  let bytes = 0;
+  let bytes = Buffer.byteLength('{"transactions":[]}');
+  const databaseId = await database.getClientId();
   for await (const transaction of database.getCrudTransactions()) {
     const transactionOps = serializeCrudTransaction(transaction);
     if (transactionOps.length === 0) continue;
-    const transactionBytes = Buffer.byteLength(JSON.stringify(transactionOps), 'utf8');
-    if (transactions.length > 0 && bytes + transactionBytes > maxBytes) break;
-    transactions.push({ transaction, ops: transactionOps });
+    // The SDK persists the database ID and monotonically increasing CRUD row
+    // IDs across restarts. Neither the request boundary nor the current session
+    // participates. Include the original operations to bind the receipt to the
+    // exact queued edit, not just to a reusable business row ID.
+    const transactionId = createHash('sha256')
+      .update(
+        JSON.stringify([
+          databaseId,
+          transaction.transactionId,
+          transaction.crud[0]!.clientId,
+          transactionOps,
+        ]),
+      )
+      .digest('hex');
+    const transactionBytes = Buffer.byteLength(
+      JSON.stringify({ transactionId, ops: transactionOps }),
+      'utf8',
+    );
+    if (transactions.length > 0) {
+      bytes += 1; // JSON array separator
+      if (ops.length + transactionOps.length > maxOps || bytes + transactionBytes > maxBytes) break;
+    }
+    transactions.push({ transaction, transactionId, ops: transactionOps });
     ops.push(...transactionOps);
     bytes += transactionBytes;
     if (ops.length >= maxOps) break;
   }
-  const last = transactions[transactions.length - 1];
-  if (!last) return null;
-  return { transactions, ops, last: last.transaction };
+  return transactions.length ? { transactions, ops } : null;
 }

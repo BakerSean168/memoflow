@@ -244,6 +244,10 @@ export class RepositoryIpcAdapter implements IRepositoryApiClient {
     return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_GIT_CHANGES);
   }
 
+  async listLocalVaultFolders(): Promise<Result<string[]>> {
+    return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_FOLDERS);
+  }
+
   async scanLocalVault(): Promise<Result<ScanLocalVaultRes>> {
     return this.ipcClient.invoke(RepositoryChannels.LOCAL_VAULT_SCAN);
   }

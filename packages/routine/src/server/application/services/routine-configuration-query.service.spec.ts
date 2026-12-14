@@ -164,7 +164,7 @@ describe('RoutineConfigurationQueryService', () => {
         timeZone: 'UTC',
         recurrence: { startDate: '2026-09-21', frequency: 'daily', interval: 1 },
       }),
-      now,
+      now: new Date('2026-09-21T00:00:00Z'),
     });
     const query = createRoutineConfigurationQueryService({
       routineProfileStore: {
@@ -196,6 +196,52 @@ describe('RoutineConfigurationQueryService', () => {
       }),
     ]);
   });
+
+  it.each(['Satisfied', 'Skipped'] as const)(
+    'excludes %s WallClock facts and pre-activation history without includeElapsed',
+    async (resolutionState) => {
+      const routine = RoutineDefinition.create({
+        id: 'resolved',
+        identityId: 'identity-1',
+        name: 'Daily',
+        trigger: createWallClockTrigger({
+          localTime: '09:00',
+          timeZone: 'UTC',
+          recurrence: { startDate: '2026-09-20', frequency: 'daily', interval: 1 },
+        }),
+        now: new Date('2026-09-21T00:00:00Z'),
+      });
+      const query = createRoutineConfigurationQueryService({
+        routineProfileStore: {
+          listDefinitions: vi.fn().mockResolvedValue([routine]),
+          listMembershipsForRoutines: vi.fn().mockResolvedValue([]),
+          findProfilesByIds: vi.fn().mockResolvedValue([]),
+        } as unknown as RoutineProfileStore,
+        runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
+        temporaryOverrideStore: {
+          findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+        } as unknown as RoutineTemporaryOverrideStore,
+        occurrenceTruthStore: {
+          listOccurrences: vi.fn().mockResolvedValue([
+            {
+              routineId: 'resolved',
+              occurrenceKey: `routine:resolved:oc:${Date.parse('2026-09-21T09:00:00Z')}`,
+              resolutionState,
+            },
+          ]),
+        } as unknown as import('../../domain/ports').RoutineOccurrenceTruthStore,
+        now: () => Date.parse('2026-09-21T10:00:00Z'),
+      });
+      const result = await query.getUpcomingOccurrences('identity-1', {
+        start: Date.parse('2026-09-20T00:00:00Z'),
+        end: Date.parse('2026-09-22T23:59:59Z'),
+        limit: 1,
+      });
+      expect(result.occurrences).toEqual([
+        expect.objectContaining({ occurrenceAt: Date.parse('2026-09-22T09:00:00Z') }),
+      ]);
+    },
+  );
 
   it('previews the exact occurrence key and runAt the durable trigger will use', async () => {
     const now = new Date('2026-09-21T00:00:00.000Z');
@@ -320,6 +366,7 @@ describe('RoutineConfigurationQueryService', () => {
       {
         routineId: 'elapsed',
         occurrenceKey: key,
+        triggerKind: 'Elapsed',
         resolutionState: 'Open',
         scheduledFor: now.getTime() + 30_000,
         becameDueAt: now.getTime() + 60_000,
@@ -355,6 +402,65 @@ describe('RoutineConfigurationQueryService', () => {
       includeElapsed: false,
     });
     expect(planner.occurrences.map((item) => item.routineId)).toEqual(['wall']);
+  });
+
+  it('ignores Open facts from a previous trigger type or schedule revision in Elapsed preview', async () => {
+    const now = new Date('2026-09-21T00:00:00Z');
+    const elapsed = RoutineDefinition.create({
+      id: 'elapsed',
+      identityId: 'identity-1',
+      name: 'Stand',
+      trigger: createElapsedTrigger({ durationMs: 60_000, anchor: 'last-satisfied' }),
+      now,
+    });
+    const listOccurrences = vi.fn().mockResolvedValue([]);
+    const query = createRoutineConfigurationQueryService({
+      routineProfileStore: {
+        listDefinitions: vi.fn().mockResolvedValue([elapsed]),
+        listMembershipsForRoutines: vi.fn().mockResolvedValue([]),
+        findProfilesByIds: vi.fn().mockResolvedValue([]),
+      } as unknown as RoutineProfileStore,
+      runtimeContextStore: { get: vi.fn() } as unknown as RoutineRuntimeContextStore,
+      temporaryOverrideStore: {
+        findRoutineTemporaryOverride: vi.fn().mockResolvedValue(null),
+      } as unknown as RoutineTemporaryOverrideStore,
+      now: () => now.getTime(),
+      occurrenceTruthStore: {
+        listOccurrences,
+      } as unknown as import('../../domain/ports').RoutineOccurrenceTruthStore,
+    });
+    const range = {
+      start: now.getTime(),
+      end: now.getTime() + 86_400_000 - 1,
+      limit: 100,
+      includeElapsed: true,
+    };
+    const canonical = (await query.getUpcomingOccurrences('identity-1', range)).occurrences[0]!;
+
+    // History from before the trigger edit: a WallClock Open and an Elapsed
+    // Open minted under the old interval's schedule revision, both overdue.
+    listOccurrences.mockResolvedValue([
+      {
+        routineId: 'elapsed',
+        occurrenceKey: 'routine:elapsed:wall-clock:2026-09-20T09:30:00.000Z',
+        triggerKind: 'WallClock',
+        resolutionState: 'Open',
+        scheduledFor: now.getTime() - 86_400_000,
+        becameDueAt: now.getTime() - 86_400_000,
+      },
+      {
+        routineId: 'elapsed',
+        occurrenceKey: 'routine:elapsed:elapsed:revision-old-interval:activation-0:1',
+        triggerKind: 'Elapsed',
+        resolutionState: 'Open',
+        scheduledFor: null,
+        becameDueAt: now.getTime() - 3_600_000,
+      },
+    ]);
+    const preview = (await query.getUpcomingOccurrences('identity-1', range)).occurrences[0]!;
+    expect(preview.occurrenceKey).toBe(canonical.occurrenceKey);
+    expect(preview.timingStatus).toBe('scheduled');
+    expect(preview.occurrenceAt).toBe(now.getTime() + 60_000);
   });
 
   it('returns no upcoming occurrences when the global Routine gate is disabled', async () => {

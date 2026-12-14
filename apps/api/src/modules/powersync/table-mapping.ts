@@ -17,6 +17,7 @@ export const IDENTITY_ID_TABLES = new Set([
   'goals',
   'key_results',
   'goal_records',
+  'goal_contribution_retractions',
   'goal_reviews',
   'key_result_weight_snapshots',
   'relations',
@@ -35,7 +36,12 @@ export const IDENTITY_ID_TABLES = new Set([
   'routine_occurrences',
   'routine_local_occurrences',
   'routine_local_runtime_state',
+  'routine_protocol_definitions',
+  'routine_protocol_sessions',
+  'labels',
   'notifications',
+  'notification_delivery_decisions',
+  'notification_dispatch_outbox',
   'notification_preferences',
   'notification_interactions',
   'ai_conversations',
@@ -45,12 +51,13 @@ export const IDENTITY_ID_TABLES = new Set([
   'ai_permission_audit',
 ]);
 
-const TABLE_TO_MODEL: Record<string, string> = {
+export const TABLE_TO_MODEL: Record<string, string> = {
   accounts: 'account',
   user_preference_records: 'userPreferenceRecord',
   goals: 'goal',
   key_results: 'keyResult',
   goal_records: 'goalRecord',
+  goal_contribution_retractions: 'goalContributionRetraction',
   goal_reviews: 'goalReview',
   key_result_weight_snapshots: 'keyResultWeightSnapshot',
   relations: 'relation',
@@ -63,11 +70,16 @@ const TABLE_TO_MODEL: Record<string, string> = {
   routine_definitions: 'routineDefinition',
   routine_preferences: 'routinePreference',
   routine_profiles: 'routineProfile',
+  routine_protocol_definitions: 'routineProtocolDefinition',
+  routine_protocol_sessions: 'routineProtocolSession',
   routine_occurrences: 'routineOccurrence',
   routine_local_occurrences: 'routineLocalOccurrence',
   routine_local_runtime_state: 'routineLocalRuntimeState',
   routine_interactions: 'routineInteraction',
+  labels: 'label',
   notifications: 'notification',
+  notification_delivery_decisions: 'notificationDeliveryDecisionRecord',
+  notification_dispatch_outbox: 'notificationDispatchOutbox',
   notification_preferences: 'notificationPreference',
   notification_interactions: 'notificationInteraction',
   ai_conversations: 'aiConversation',
@@ -76,14 +88,6 @@ const TABLE_TO_MODEL: Record<string, string> = {
   ai_permission_rules: 'aiPermissionRule',
   ai_permission_audit: 'aiPermissionAudit',
 };
-
-/**
- * `task_goal_outbox` is intentionally absent: the desktop owns its own local
- * dispatch queue and the server outbox is keyed by `event_id`, not the
- * PowerSync row `id`. Stale clients that still upload it are skipped by the
- * unknown-table guard instead of failing the whole batch with a Prisma
- * validation error.
- */
 
 export interface CrudDelegate {
   upsert(args: {

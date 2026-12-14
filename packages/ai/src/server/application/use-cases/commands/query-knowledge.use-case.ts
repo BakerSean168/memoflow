@@ -1,5 +1,5 @@
 import { toAIPublicFailure } from '../../../../shared/ai-public-failure';
-import type { AgentInstanceRegistry } from '../../agent-instance/agent-instance.registry';
+import { AIExecutionError } from '../../../../shared/ai-execution-error';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok, error } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
@@ -9,21 +9,15 @@ import { createLogger } from '@memoflow/utils/logger';
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
 import type {
   IAIExecutionRecordPort,
-  IAIModelSelectionValidationPort,
   IAIProviderSecretVault,
   IKnowledgeQueryPort,
 } from '../../ports';
 import type { SyncRelevantKnowledgeUseCase } from './sync-relevant-knowledge.use-case';
+import { classifyAIExecutionError, withAICostEstimate } from './ai-observability';
 import {
-  attachRequestIdToError,
-  classifyAIExecutionError,
-  withAICostEstimate,
-} from './ai-observability';
-import {
-  assertKnowledgeAgentSelection,
-  resolveActiveProviderConfig,
-  resolveProviderCredential,
-  toChatExecutionProviderConfig,
+  resolveKnowledgeExecution,
+  type KnowledgeRegistry,
+  type DefaultKnowledgeChoice,
 } from './ai-provider-resolution';
 
 const logger = createLogger('QueryKnowledgeUseCase');
@@ -38,11 +32,8 @@ export class QueryKnowledgeUseCase {
     private readonly knowledgeQueryPort: IKnowledgeQueryPort,
     private readonly executionRecordPort?: IAIExecutionRecordPort,
     private readonly secretVault?: IAIProviderSecretVault,
-    private readonly agentRegistry?: Pick<
-      AgentInstanceRegistry,
-      'assertModelBinding' | 'assertTurnSelection'
-    >,
-    private readonly modelSelectionValidation?: IAIModelSelectionValidationPort,
+    private readonly agentRegistry?: KnowledgeRegistry,
+    private readonly defaultChoice?: DefaultKnowledgeChoice,
   ) {}
 
   async execute(
@@ -57,29 +48,17 @@ export class QueryKnowledgeUseCase {
     } = {};
 
     try {
-      await assertKnowledgeAgentSelection(
-        this.agentRegistry,
+      const { providerId, execution } = await resolveKnowledgeExecution(
         cx.identityId,
         request,
-        this.modelSelectionValidation,
-      );
-      const provider = await resolveActiveProviderConfig(
         this.providerConfigRepository,
-        cx.identityId,
-        request.providerId,
+        this.secretVault,
+        this.agentRegistry,
+        this.defaultChoice,
       );
-      const credential = await resolveProviderCredential(
-        this.requireSecretVault(),
-        cx.identityId,
-        provider,
-      );
-      const executionProviderConfig = toChatExecutionProviderConfig(provider, credential, {
-        modelOverride: request.modelId,
-        temperature: 0.2,
-      });
       providerMetadata = {
-        providerConnectionId: String(provider.id),
-        modelId: executionProviderConfig.model,
+        providerConnectionId: execution.kind === 'provider' ? providerId : execution.connectionId,
+        modelId: execution.kind === 'provider' ? execution.providerConfig.model : execution.modelId,
       };
       const sync = await this.knowledgeIndexService.execute(
         request.query,
@@ -87,15 +66,14 @@ export class QueryKnowledgeUseCase {
         cx,
         {
           requestId,
-          providerConfig: executionProviderConfig,
         },
       );
 
-      if (sync.resources.length === 0 || sync.sync.indexedNotes.length === 0) {
+      if (sync.resources.length === 0) {
         const emptyResult: QueryKnowledgeRes = {
           answer: 'No relevant knowledge notes were found for this question.',
           citations: [],
-          providerId: provider.id,
+          providerId,
           tokenUsage: {
             promptTokens: 0,
             completionTokens: 0,
@@ -119,17 +97,19 @@ export class QueryKnowledgeUseCase {
 
       const result = await this.knowledgeQueryPort.query({
         identityId: cx.identityId,
-        providerConfig: executionProviderConfig,
+        execution,
         question: request.query,
         indexedNotes: sync.sync.indexedNotes,
         maxCitations: 3,
         requestId,
       });
 
+      if (!result.answer.trim())
+        throw new AIExecutionError('structured_output', 'Empty knowledge response');
       const response: QueryKnowledgeRes = {
         answer: result.answer,
         citations: result.citations,
-        providerId: provider.id,
+        providerId,
         tokenUsage: result.usage,
         processingTimeMs: Date.now() - startedAt,
         matchedResourceCount: sync.resources.length,
@@ -157,12 +137,11 @@ export class QueryKnowledgeUseCase {
         latencyMs: Date.now() - startedAt,
       });
       logger.error('Knowledge query failed', {
-        error: err,
+        category: classifyAIExecutionError(err),
         identityId: cx.identityId,
         requestId,
       });
-      const enriched = attachRequestIdToError(err, requestId);
-      const failure = toAIPublicFailure(enriched, {
+      const failure = toAIPublicFailure(err, {
         fallbackCode: 'INTERNAL_ERROR',
         fallbackMessage: 'Knowledge operation failed',
       });
@@ -181,14 +160,9 @@ export class QueryKnowledgeUseCase {
       await this.executionRecordPort.record(withAICostEstimate(input));
     } catch (err) {
       logger.warn('Failed to record knowledge query execution log', {
-        error: err,
+        category: classifyAIExecutionError(err),
         identityId: input.identityId,
       });
     }
-  }
-
-  private requireSecretVault(): IAIProviderSecretVault {
-    if (!this.secretVault) throw new Error('AI provider SecretVault is unavailable');
-    return this.secretVault;
   }
 }

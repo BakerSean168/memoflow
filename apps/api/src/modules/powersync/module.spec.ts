@@ -11,6 +11,8 @@ import { PowerSyncRowVersionConflictError } from './row-version-guard.js';
 import { computeProfileSnapshotKey } from './snapshot-storage.js';
 import { PowerSyncPreferenceConflictError } from './user-preference-crud-executor.js';
 
+const transactionId = 'a'.repeat(64);
+const inboxReceipt = { createMany: async () => ({ count: 1 }) };
 const TEST_IDENTITY_ID = '7e92ca52-b331-4cbb-9ecc-2b1f1471c370';
 
 function binaryParser(
@@ -42,8 +44,8 @@ async function createTestApp(database?: DatabaseClient): Promise<ReturnType<type
   const db =
     database ??
     ({
-      $transaction: async (callback: (tx: Record<string, never>) => Promise<void>) =>
-        await callback({}),
+      $transaction: async (callback: (tx: Record<string, unknown>) => Promise<void>) =>
+        await callback({ inboxReceipt }),
     } as unknown as DatabaseClient);
 
   const context: IApiModuleContext = {
@@ -96,20 +98,41 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
     await request(app)
       .put('/api/v1/powersync/crud')
       .send({
-        transactions: [{ ops: [{ op, type, id: 'forged-event' }] }],
+        transactions: [{ transactionId, ops: [{ op, type, id: 'forged-event' }] }],
       })
       .expect(403);
   });
 
-  it('ignores a stale task_goal_outbox upload instead of failing the batch', async () => {
-    // Older desktops queued their local dispatch row. It must not reach the
-    // generic upsert-by-id path (the server model is keyed by event_id).
+  it('requires a unique durable ID per ordinary local transaction', async () => {
+    const app = await createTestApp();
+    const ops = [{ op: 'PUT', type: 'schedules', id: 'schedule-1' }];
+    await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({ transactions: [{ ops }] })
+      .expect(400);
+    await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [
+          { transactionId, ops },
+          { transactionId, ops },
+        ],
+      })
+      .expect(400);
+  });
+
+  it('quarantines an unmapped local-only upload instead of acknowledging a silent drop', async () => {
+    // `task_goal_outbox` is local-only; a stale client must not have its queue
+    // cleared by a success response for a row the server cannot store. The row
+    // can never apply, so the API quarantines its transaction (422) instead of
+    // returning a retryable 500 that wedges every later business edit.
     const app = await createTestApp();
     const response = await request(app)
       .put('/api/v1/powersync/crud')
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PUT',
@@ -121,8 +144,22 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
           },
         ],
       })
-      .expect(200);
-    expect(response.body.ok).toBe(true);
+      .expect(422);
+    expect(response.body).toMatchObject({
+      ok: false,
+      code: 422,
+      error: {
+        code: 'VALIDATION_ERROR',
+        context: {
+          code: 'sync_transaction_rejected',
+          operation: {
+            op: 'PUT',
+            type: 'task_goal_outbox',
+            id: 'task-goal-apply:TaskOccurrence:occurrence-1:1796870857769',
+          },
+        },
+      },
+    });
   });
 
   it.each(['desktop_historic', 'desktopHistoric'])(
@@ -133,7 +170,10 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
         .put('/api/v1/powersync/crud')
         .send({
           transactions: [
-            { ops: [{ op: 'PATCH', type: 'notifications', id: 'fact-1', data: { [key]: true } }] },
+            {
+              transactionId,
+              ops: [{ op: 'PATCH', type: 'notifications', id: 'fact-1', data: { [key]: true } }],
+            },
           ],
         })
         .expect(403);
@@ -162,6 +202,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PUT',
@@ -214,6 +255,7 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
       .send({
         transactions: [
           {
+            transactionId,
             ops: [
               {
                 op: 'PATCH',
@@ -239,6 +281,55 @@ describe('PowerSyncApiModule profile snapshot routes', () => {
           operation: 'PATCH',
           incomingVersion: 2,
           currentVersion: 3,
+        },
+      },
+    });
+  });
+
+  it('returns a machine-readable 422 rejection when an original transaction is permanently invalid', async () => {
+    const db = {
+      $transaction: async (work: (tx: Record<string, unknown>) => Promise<void>) =>
+        work({
+          inboxReceipt,
+          keyResult: {
+            upsert: async () => undefined,
+            update: async () => undefined,
+            deleteMany: async () => {
+              throw Object.assign(new Error('Foreign key constraint failed'), {
+                code: 'P2003',
+                meta: { modelName: 'KeyResult' },
+              });
+            },
+          },
+        }),
+    } as unknown as DatabaseClient;
+    const app = await createTestApp(db);
+
+    const response = await request(app)
+      .put('/api/v1/powersync/crud')
+      .send({
+        transactions: [
+          {
+            transactionId,
+            ops: [{ op: 'DELETE', type: 'key_results', id: 'kr-1' }],
+          },
+        ],
+      });
+
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      ok: false,
+      code: 422,
+      error: {
+        code: 'VALIDATION_ERROR',
+        context: {
+          code: 'sync_transaction_rejected',
+          identityId: TEST_IDENTITY_ID,
+          transactionIndex: 0,
+          transactionCount: 1,
+          operationIndex: 0,
+          operation: { op: 'DELETE', type: 'key_results', id: 'kr-1' },
+          prismaCode: 'P2003',
         },
       },
     });

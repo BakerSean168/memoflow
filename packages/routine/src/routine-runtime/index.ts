@@ -128,6 +128,7 @@ export {
   type DurableLocalOccurrenceSnapshot,
   type DurableLocalRoutineRegistration,
   type DurableLocalRoutineRuntime,
+  type DurableLocalRoutineScanFailure,
   type DurableLocalTrigger,
   type DurableLocalSweepParticipant,
 } from '../server/runtime/durable-local';

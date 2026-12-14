@@ -44,12 +44,16 @@ import { profileImportSyncReadbackKey } from './profile-import-staging';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
+  UPLOAD_BATCH_MAX_OPS,
   collectCrudUploadBatch,
-  countPendingSyncableCrud,
+  countPendingSyncChanges,
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
 } from './powersync-crud';
+import { recoverLabelCanonicalId } from './powersync-label-recovery';
 import { recoverPreferenceCanonicalId } from './powersync-preference-recovery';
+import { resolvePreferenceRevisionConflict } from './powersync-preference-revision-conflict';
 import { resolveRowVersionConflict } from './powersync-row-version-conflict';
+import { persistRejectedTransaction } from './powersync-transaction-rejection';
 import { normalizePowerSyncTableName, POWER_SYNC_CHANGE_TABLES } from './powersync-table-changes';
 import { resolvePackagedWorkerPath } from './packaged-worker-path';
 import {
@@ -66,11 +70,6 @@ import {
   type ProfileImportCheckpointObservation,
   type ProfileImportCheckpointScope,
 } from './profile-import-checkpoint';
-import {
-  readLegacyLocalAccounts,
-  restoreLegacyLocalAccounts,
-  type LegacyLocalAccountRow,
-} from './legacy-local-account-migration';
 
 const syncLogger = createLogger('DesktopPowerSync');
 
@@ -87,8 +86,6 @@ interface ProfileDatabaseInstance {
   path: string;
   phase: 'opening' | 'open' | 'closing' | 'close-failed';
   ready: Promise<void>;
-  /** Legacy synced Account rows captured before the local-only schema migration. */
-  legacyLocalAccounts: LegacyLocalAccountRow[] | null;
   syncConnected: boolean;
   importConnector?: DesktopPowerSyncConnector;
   importCheckpoint?: ReturnType<typeof createProfileImportCheckpointTracker>;
@@ -359,14 +356,15 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     if (!accessToken) {
       const error = new Error('[PowerSync] No cloud-eligible access token — cannot upload data');
       recordUploadFailure(error);
-      void refreshSyncHealth();
+      refreshSyncHealthInBackground();
       throw error;
     }
 
+    let maxOps = UPLOAD_BATCH_MAX_OPS;
     while (true) {
       try {
         this.signal.throwIfAborted();
-        const batch = await collectCrudUploadBatch(database);
+        const batch = await collectCrudUploadBatch(database, maxOps);
         if (!batch) return;
         const { ops } = batch;
 
@@ -392,15 +390,44 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            transactions: batch.transactions.map((entry) => ({ ops: entry.ops })),
+            transactions: batch.transactions.map(({ transactionId, ops }) => ({
+              transactionId,
+              ops,
+            })),
           }),
         });
 
+        // A gateway may impose a lower body limit. Retry a strictly shorter
+        // prefix without acknowledging anything. A single local transaction
+        // is indivisible: propagate its 413 and preserve the entire queue.
+        if (response.status === 413 && batch.transactions.length > 1) {
+          await response.body?.cancel();
+          maxOps = Math.floor(ops.length / 2);
+          continue;
+        }
         if (response.status === 409) {
           const conflict: unknown = await response.json().catch(() => null);
+          if (await recoverLabelCanonicalId(database, ops, conflict)) continue;
           if (await recoverPreferenceCanonicalId(database, ops, conflict)) {
             // Migration retains every queued operation. Reacquire the SDK
             // transaction and upload its canonical IDs; never complete a 409.
+            continue;
+          }
+          const preferenceConflict = await resolvePreferenceRevisionConflict(
+            database,
+            ops,
+            conflict,
+          );
+          if (preferenceConflict) {
+            // The stale preference chain has been journalled and the local
+            // intent rebased onto the latest server revision. Reacquire the
+            // rewritten head and keep draining the rest of the queue.
+            syncLogger.warn('Converged stale preference upload onto latest revision', {
+              namespace: preferenceConflict.namespace,
+              expectedRevision: preferenceConflict.expectedRevision,
+              latestRevision: preferenceConflict.latestRevision,
+              convergedRevision: preferenceConflict.convergedRevision,
+            });
             continue;
           }
           const rowConflict = await resolveRowVersionConflict(database, ops, conflict);
@@ -424,6 +451,24 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
             { name: 'PowerSyncError', status: 409 },
           );
         }
+        if (response.status === 422) {
+          const rejection: unknown = await response.json().catch(() => null);
+          const persisted = await persistRejectedTransaction(database, batch, rejection);
+          if (persisted) {
+            // The server rolled back this original local transaction because one
+            // op is permanently invalid. Its failure evidence is journalled and
+            // only that transaction is dropped; the rest keep uploading.
+            syncLogger.warn('Permanently rejected upload transaction quarantined', {
+              transactionIndex: persisted.transactionIndex,
+              transactionCount: persisted.transactionCount,
+              table: persisted.operation.type,
+              operation: persisted.operation.op,
+              rowId: persisted.operation.id,
+              prismaCode: persisted.prismaCode,
+            });
+            continue;
+          }
+        }
         if (!response.ok) {
           throw Object.assign(new Error(`[PowerSync] CRUD upload failed: ${response.status}`), {
             name: 'PowerSyncError',
@@ -431,21 +476,35 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           });
         }
 
+        // complete() also drops all preceding transactions. A lost response
+        // followed by new edits may yield a receipt for the old prefix only.
+        // Validate order and identity before advancing even a single SDK row.
+        const receipt = (await response.json()) as {
+          ok?: boolean;
+          data?: { transactionIds?: unknown };
+        };
+        const accepted = receipt?.data?.transactionIds;
+        if (
+          receipt?.ok !== true ||
+          !Array.isArray(accepted) ||
+          !accepted.length ||
+          accepted.some((id, index) => id !== batch.transactions[index]?.transactionId)
+        )
+          throw new Error('[PowerSync] Invalid CRUD transaction receipt; queued edits retained');
+
+        const prefix = batch.transactions.slice(0, accepted.length);
         syncLogger.info('CRUD batch uploaded successfully', {
-          opCount: ops.length,
-          txCount: batch.transactions.length,
+          opCount: prefix.reduce((n, tx) => n + tx.ops.length, 0),
+          txCount: prefix.length,
           includesGoals,
         });
-
-        // One acknowledgement for the whole batch: complete() also clears every
-        // earlier transaction emitted with it, and a 409 never reaches here.
-        await batch.last.complete();
+        await prefix[prefix.length - 1]!.transaction.complete();
         recordUploadSuccess();
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
       } catch (error) {
         console.error('[PowerSync] CRUD upload error:', error);
         recordUploadFailure(error);
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
         throw error;
       }
     }
@@ -479,9 +538,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
     );
   }
   if (!instance) {
-    // Capture synced Account rows before PowerSync opens and migrates the table
-    // to local-only (that migration does not copy rows across).
-    const legacyLocalAccounts = readLegacyLocalAccounts(resolvedDbPath);
     const db = createPowerSyncDatabase(ensureDbDirectory(resolvedDbPath));
     resetUploadTelemetry();
     instance = {
@@ -489,7 +545,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       path: resolvedDbPath,
       phase: 'opening',
       ready: Promise.resolve().then(() => db.waitForReady()),
-      legacyLocalAccounts,
       syncConnected: false,
       syncTail: Promise.resolve(),
       syncGeneration: 0,
@@ -507,10 +562,6 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       (instance.phase !== 'opening' && instance.phase !== 'open')
     ) {
       throw new Error('PowerSync database opening was cancelled by Profile shutdown');
-    }
-    if (instance.legacyLocalAccounts) {
-      await restoreLegacyLocalAccounts(instance.db, instance.legacyLocalAccounts);
-      instance.legacyLocalAccounts = null;
     }
     if (instance.phase === 'opening') {
       startChangeBroadcast(instance.db);
@@ -577,7 +628,6 @@ function closeProfileDatabase(instance: ProfileDatabaseInstance): Promise<void> 
       notifySyncHealth({
         phase: 'idle',
         hasSynced: false,
-        upload: { pendingCount: 0 },
       });
       console.log('[PowerSync] Profile database closed (data preserved)');
     } catch (error) {
@@ -658,9 +708,19 @@ export async function ensurePowerSyncSyncMode(
     // records that the connector was attached, NOT that the cloud is hydrated.
     instance.notificationSyncScope = options?.notificationScope;
     instance.syncConnected = true;
-    const health = await projectSyncHealth(instance.db);
-    syncLogger.info('Sync connector attached; first-download status', health);
-    notifySyncHealth(health);
+    // The connector is attached; an unreadable upload queue only leaves the
+    // status projection unknown, so it is reported instead of failing the
+    // promotion with a fabricated pending count.
+    const health = await projectSyncHealth(instance.db).catch((error) => {
+      syncLogger.warn('Sync health projection failed after connecting', {
+        errorType: error instanceof Error ? error.name : typeof error,
+      });
+      return null;
+    });
+    if (health) {
+      syncLogger.info('Sync connector attached; first-download status', health);
+      notifySyncHealth(health);
+    }
     console.log('[PowerSync] Promoted to sync mode');
     return instance.db;
   });
@@ -671,7 +731,15 @@ export async function disablePowerSyncSyncMode(): Promise<void> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') return;
   await stopSync(instance);
-  notifySyncHealth(await getCurrentSyncHealth());
+  // The cloud session is already gone; an unreadable upload queue only leaves
+  // the status projection unknown.
+  const health = await getCurrentSyncHealth().catch((error) => {
+    syncLogger.warn('Sync health projection failed after disconnecting', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+    return null;
+  });
+  if (health) notifySyncHealth(health);
   console.log('[PowerSync] Cloud sync disconnected; local Profile remains open');
 }
 
@@ -809,48 +877,58 @@ function notifySyncHealth(health: SafeSyncHealth): void {
 }
 
 /**
+ * Re-read the health projection in the background. An unreadable upload queue
+ * rejects the projection; the caller keeps its own work and the failure is
+ * reported instead of a status that claims an empty queue.
+ */
+function refreshSyncHealthInBackground(): void {
+  void refreshSyncHealth().catch((error) => {
+    syncLogger.warn('Sync health refresh failed', {
+      errorType: error instanceof Error ? error.name : typeof error,
+    });
+  });
+}
+
+/**
  * Project the SDK download status plus the upload queue and the last upload
  * observations into one sanitized health record. Callers that observe a status
  * event pass it through so each transition reports the status it carried, not
  * whatever `currentStatus` happens to be once the queue read resolves.
+ *
+ * An unreadable upload queue has an unknown pending count, not a count of
+ * zero: the projection rejects instead of reporting a Profile as fully synced.
  */
 async function projectSyncHealth(
   db: PowerSyncDatabase,
   status: PowerSyncStatusLike = db.currentStatus,
 ): Promise<SafeSyncHealth> {
-  let pendingCount = 0;
-  try {
-    pendingCount = await countPendingSyncableCrud(db);
-  } catch (error) {
-    syncLogger.warn('Upload queue count unavailable', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-  }
+  const pendingCount = await countPendingSyncChanges(db);
   return describePowerSyncStatus(status, uploadHealthProjection(pendingCount));
 }
 
 /**
- * Syncable CRUD rows still queued for upload on the active Profile. Returns 0
- * when no Profile database is open; used by deletion guards before teardown.
+ * Every local change still waiting for the cloud on the active Profile:
+ * syncable CRUD rows plus the profile-sync outbox and a pending avatar.
+ *
+ * A failed queue read is an unknown, never a count of zero: the removal and
+ * sign-out guards turn this rejection into a retryable failure instead of
+ * deleting a Profile whose offline edits are still queued. The same applies to
+ * a Profile whose database is not open — there is no queue to observe.
  */
 export async function getPendingUploadCount(): Promise<number> {
   const instance = powerSyncInstance;
-  if (!instance || instance.phase !== 'open') return 0;
-  try {
-    return await countPendingSyncableCrud(instance.db);
-  } catch (error) {
-    syncLogger.warn('Pending upload count unavailable', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-    return 0;
-  }
+  if (!instance || instance.phase !== 'open')
+    throw new Error('Pending upload count requires an open Profile database');
+  return countPendingSyncChanges(instance.db);
 }
 
 /** Sanitized snapshot of the active Profile's business sync state. */
 export async function getCurrentSyncHealth(): Promise<SafeSyncHealth> {
   const instance = powerSyncInstance;
   if (!instance || instance.phase !== 'open') {
-    return { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
+    // Without an open database the upload side is not observable at all, so
+    // the record omits it instead of claiming an empty queue.
+    return { phase: 'idle', hasSynced: false };
   }
   return projectSyncHealth(instance.db);
 }
@@ -878,17 +956,12 @@ export function subscribeSyncHealth(listener: (health: SafeSyncHealth) => void):
  * Re-read and broadcast the current health. The SDK owns retry timing; this
  * only gives "sync now" an immediate status projection without inventing a
  * second sync engine.
+ *
+ * An unreadable upload queue rejects: the caller must not broadcast a status
+ * that claims the Profile has nothing left to upload.
  */
 export async function refreshSyncHealth(): Promise<SafeSyncHealth> {
-  let health: SafeSyncHealth;
-  try {
-    health = await getCurrentSyncHealth();
-  } catch (error) {
-    syncLogger.warn('Sync health refresh failed', {
-      errorType: error instanceof Error ? error.name : typeof error,
-    });
-    health = { phase: 'idle', hasSynced: false, upload: { pendingCount: 0 } };
-  }
+  const health = await getCurrentSyncHealth();
   notifySyncHealth(health);
   return health;
 }
@@ -969,7 +1042,7 @@ function startChangeBroadcast(db: PowerSyncDatabase): void {
 
         // Local writes change the upload queue depth; keep the indicator honest
         // without waiting for the next SDK status event.
-        void refreshSyncHealth();
+        refreshSyncHealthInBackground();
       },
     },
     { tables: [...POWER_SYNC_CHANGE_TABLES] },

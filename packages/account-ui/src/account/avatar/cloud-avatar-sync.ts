@@ -6,16 +6,25 @@
  * (`pending`) always retries first so a stale cloud copy cannot erase it.
  */
 
+import type { CloudAvatarScope } from '@memoflow/account-contracts';
+
 export interface CloudAvatarSyncState {
   /** Server timestamp of the last avatar this device uploaded or downloaded. */
   lastSyncedAt: number | null;
   /** True while a local edit still needs to be pushed. */
   pending: boolean;
   /**
+   * Monotonic local-edit counter (audit zone 7 finding 05). Each local save
+   * bumps it; an upload receipt may only clear `pending` for the revision it
+   * actually pushed, so a second edit made while the first upload was in
+   * flight is never eaten by the first receipt.
+   */
+  pendingRevision: number;
+  /**
    * Epoch milliseconds of the last cloud-newer download that replaced a local
    * avatar. Kept until the user dismisses it or a later upload succeeds.
    */
-  lastAlignedAt?: number | null;
+  lastAlignedAt: number | null;
 }
 
 export type CloudAvatarSyncAction = 'none' | 'upload' | 'download';
@@ -37,53 +46,64 @@ export function planCloudAvatarSync(input: CloudAvatarSyncPlanInput): CloudAvata
   return 'none';
 }
 
-export interface AvatarSyncStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+export interface CloudAvatarSyncStateStore {
+  /** Persisted state for one cloud account, or null when the account never synced. */
+  read(scope: CloudAvatarScope): Promise<CloudAvatarSyncState | null>;
+  /** Persist the full state; the caller owns revision monotonicity. */
+  write(scope: CloudAvatarScope, state: CloudAvatarSyncState): Promise<void>;
 }
+
+export const EMPTY_CLOUD_AVATAR_SYNC_STATE: CloudAvatarSyncState = {
+  lastSyncedAt: null,
+  pending: false,
+  pendingRevision: 0,
+  lastAlignedAt: null,
+};
 
 const SYNC_STORAGE_PREFIX = 'memoflow:account-avatar-sync:';
-
-function defaultStorage(): AvatarSyncStorage | null {
-  if (typeof localStorage === 'undefined') return null;
-  return localStorage;
-}
 
 function storageKey(accountKey: string): string {
   return `${SYNC_STORAGE_PREFIX}${accountKey}`;
 }
 
-export function readCloudAvatarSyncState(
-  accountKey: string,
-  storage: AvatarSyncStorage | null = defaultStorage(),
-): CloudAvatarSyncState {
-  if (!storage) return { lastSyncedAt: null, pending: false };
-  try {
-    const raw = storage.getItem(storageKey(accountKey));
-    if (!raw) return { lastSyncedAt: null, pending: false };
-    const parsed = JSON.parse(raw) as Partial<CloudAvatarSyncState>;
-    const lastAlignedAt = typeof parsed.lastAlignedAt === 'number' ? parsed.lastAlignedAt : null;
-    return {
-      lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : null,
-      pending: parsed.pending === true,
-      ...(lastAlignedAt === null ? {} : { lastAlignedAt }),
-    };
-  } catch {
-    return { lastSyncedAt: null, pending: false };
-  }
-}
-
-export function writeCloudAvatarSyncState(
-  accountKey: string,
-  state: CloudAvatarSyncState,
-  storage: AvatarSyncStorage | null = defaultStorage(),
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(storageKey(accountKey), JSON.stringify(state));
-  } catch {
-    // Storage is best-effort: a failed write only means an extra sync later.
-  }
+/**
+ * Browser persistence for hosts without a Profile database (web shell). Desktop
+ * keeps the same state in the Profile database so the offline-change guard can
+ * read it after a restart.
+ */
+export function createBrowserCloudAvatarSyncStore(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage === 'undefined'
+    ? null
+    : localStorage,
+): CloudAvatarSyncStateStore {
+  return {
+    async read({ accountKey }) {
+      if (!storage) return null;
+      try {
+        const raw = storage.getItem(storageKey(accountKey));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<CloudAvatarSyncState>;
+        const lastAlignedAt =
+          typeof parsed.lastAlignedAt === 'number' ? parsed.lastAlignedAt : null;
+        return {
+          lastSyncedAt: typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : null,
+          pending: parsed.pending === true,
+          pendingRevision: typeof parsed.pendingRevision === 'number' ? parsed.pendingRevision : 0,
+          lastAlignedAt,
+        };
+      } catch {
+        return null;
+      }
+    },
+    async write({ accountKey }, state) {
+      if (!storage) return;
+      try {
+        storage.setItem(storageKey(accountKey), JSON.stringify(state));
+      } catch {
+        // Storage is best-effort: a failed write only means an extra sync later.
+      }
+    },
+  };
 }
 
 /** Convert a `data:image/png;base64,...` URL into a Blob for the avatar store. */

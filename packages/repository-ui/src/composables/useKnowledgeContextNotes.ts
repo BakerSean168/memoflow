@@ -1,7 +1,7 @@
 import { inject, onScopeDispose, ref } from 'vue';
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
-import type { ScanLocalVaultRes } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
+import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
 import { repositoryUiHost } from '../repository-ui-host';
 
 export interface KnowledgeContextNote {
@@ -25,7 +25,6 @@ export function useKnowledgeContextNotes() {
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: AbortController | undefined;
-  let localCatalog: Promise<ScanLocalVaultRes> | undefined;
 
   async function identify(note: Omit<KnowledgeContextNote, 'id'>): Promise<KnowledgeContextNote> {
     const bytes = new TextEncoder().encode(`${note.source.bindingId}\n${note.path}`);
@@ -39,30 +38,20 @@ export function useKnowledgeContextNotes() {
     try {
       let candidates: Array<Omit<KnowledgeContextNote, 'id'>>;
       if (desktop) {
-        localCatalog ??= service.scanLocalVault().then(unwrapOrThrowError);
-        const catalog = await localCatalog;
-        const needle = query.normalize('NFKC').toLocaleLowerCase();
-        candidates = catalog.notes
-          .filter(
-            (note) =>
-              !needle ||
-              [note.title, note.relativePath, ...note.aliases].some((value) =>
-                value.normalize('NFKC').toLocaleLowerCase().includes(needle),
-              ),
-          )
-          .sort((a, b) => b.updatedAt - a.updatedAt)
-          .slice(0, 12)
-          .map((note) => ({
-            title: note.title,
-            path: note.relativePath,
-            updatedAt: note.updatedAt,
-            source: {
-              kind: 'local_vault',
-              bindingId: catalog.binding.id,
-              relativePath: note.relativePath,
-              contentHash: note.contentHash,
-            },
-          }));
+        const page = unwrapOrThrowError(
+          await service.listKnowledgeNotes({ query, limit: 12, preview: true }),
+        );
+        candidates = page.items.map((note) => ({
+          title: note.title,
+          path: note.relativePath,
+          updatedAt: note.updatedAt,
+          source: {
+            kind: 'local_vault',
+            bindingId: note.bindingId,
+            relativePath: note.relativePath,
+            contentHash: note.contentHash,
+          },
+        }));
       } else {
         abort = new AbortController();
         const result = await service.listKnowledgeNoteProjections(
@@ -87,7 +76,6 @@ export function useKnowledgeContextNotes() {
     } catch (failure) {
       if (epoch !== generation) return;
       notes.value = [];
-      localCatalog = undefined;
       error.value = repositoryUiHost.translateResultError(failure, (key) => key, {
         fallbackKey: 'common.operationFailed',
       });
@@ -103,7 +91,6 @@ export function useKnowledgeContextNotes() {
     error.value = null;
     isLoading.value = query !== null;
     if (query === null) {
-      localCatalog = undefined;
       return;
     }
     timer = setTimeout(() => {
@@ -113,6 +100,7 @@ export function useKnowledgeContextNotes() {
   function cancel() {
     search(null);
   }
+  if (desktop) onKnowledgeCollectionRefresh(cancel);
   onScopeDispose(cancel);
   return { notes, isLoading, error, search, cancel };
 }

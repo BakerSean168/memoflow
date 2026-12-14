@@ -7,6 +7,8 @@ import type {
   IUserPreferenceRepository,
   PreferenceCompareAndSwapResult,
   PreferenceCreateResult,
+  PreferenceResetManyResult,
+  PreferenceResetRequest,
 } from './user-preference-repository';
 import { createUserPreferenceService } from './user-preference-service';
 
@@ -17,6 +19,7 @@ class MemoryPreferenceRepository implements IUserPreferenceRepository {
     document: UserPreferenceDocument,
     expectedRevision: number,
   ) => PreferenceCompareAndSwapResult | undefined;
+  resetHook?: (index: number, repository: MemoryPreferenceRepository) => void;
 
   private key(identityId: string, namespace: PreferenceNamespace): string {
     return `${identityId}:${namespace}`;
@@ -53,6 +56,47 @@ class MemoryPreferenceRepository implements IUserPreferenceRepository {
     this.rows.set(key, document);
     return { kind: 'updated', document };
   }
+
+  async resetMany(requests: readonly PreferenceResetRequest[]): Promise<PreferenceResetManyResult> {
+    requests.forEach((_, index) => this.resetHook?.(index, this));
+    const snapshot = new Map(this.rows);
+    const restore = () => {
+      this.rows.clear();
+      for (const [key, value] of snapshot) this.rows.set(key, value);
+    };
+    const documents: UserPreferenceDocument[] = [];
+    for (const request of requests) {
+      const namespace = request.document.namespace;
+      const identityId = request.document.identityId;
+      const key = this.key(identityId, namespace);
+      const current = this.rows.get(key) ?? null;
+      if (request.expectedRevision === 0) {
+        if (current) {
+          restore();
+          return { kind: 'conflict', namespace, expectedRevision: 0, latest: current };
+        }
+        this.rows.set(key, request.document);
+        documents.push(request.document);
+        continue;
+      }
+      if (!current || current.revision !== request.expectedRevision) {
+        restore();
+        return {
+          kind: 'conflict',
+          namespace,
+          expectedRevision: request.expectedRevision,
+          latest: current,
+        };
+      }
+      if (!request.write) {
+        documents.push(current);
+        continue;
+      }
+      this.rows.set(key, request.document);
+      documents.push(request.document);
+    }
+    return { kind: 'reset', documents };
+  }
 }
 
 function createHarness() {
@@ -72,7 +116,7 @@ describe('UserPreferenceService canonical seam', () => {
     await expect(service.getPreferenceNamespace('u1', 'regional')).resolves.toEqual({
       namespace: 'regional',
       preferences: {
-        timeZone: 'UTC',
+        timeZone: 'system',
         dateStyle: 'medium',
         timeStyle: '24h',
         weekStartsOn: 1,
@@ -88,13 +132,13 @@ describe('UserPreferenceService canonical seam', () => {
     await expect(service.getPreferenceProfile('u1')).resolves.toEqual({
       presentation: {
         theme: 'dark',
-        language: 'zh-CN',
+        language: 'system',
         accent: 'brand-gold',
         lightAccent: 'brand-gold',
         darkAccent: 'brand-gold',
       },
       regional: {
-        timeZone: 'UTC',
+        timeZone: 'system',
         dateStyle: 'medium',
         timeStyle: '24h',
         weekStartsOn: 1,
@@ -233,8 +277,92 @@ describe('UserPreferenceService canonical seam', () => {
     });
 
     const all = await service.resetUserPreferences('u1');
-    expect(all.presentation).toMatchObject({ namespace: 'presentation' });
-    expect(all.regional).toMatchObject({ namespace: 'regional', revision: 2 });
+    expect(all).toMatchObject({
+      presentation: { namespace: 'presentation' },
+      regional: { namespace: 'regional', revision: 2 },
+    });
+  });
+
+  it('rolls the whole reset back when a later namespace loses its revision race', async () => {
+    const { repository, service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { theme: 'dark' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'Asia/Tokyo' });
+    repository.resetHook = (index) => {
+      if (index !== 1) return;
+      const concurrent = repository.rows.get('u1:regional')!;
+      repository.rows.set(
+        'u1:regional',
+        UserPreferenceDocument.load({
+          ...concurrent.snapshot(),
+          revision: concurrent.revision + 1,
+          updatedAt: concurrent.updatedAt + 1,
+        }),
+      );
+    };
+
+    await expect(
+      service.resetUserPreferences('u1', { presentation: 1, regional: 1 }),
+    ).resolves.toMatchObject({
+      code: 'preference_revision_conflict',
+      namespace: 'regional',
+      expectedRevision: 1,
+    });
+
+    // The presentation reset was written first inside the batch, then rolled
+    // back when regional lost; only the concurrent regional writer survives.
+    expect(repository.rows.get('u1:presentation')).toMatchObject({
+      revision: 1,
+      payload: { theme: 'dark' },
+    });
+    expect(repository.rows.get('u1:regional')).toMatchObject({ revision: 2 });
+  });
+
+  it('returns a conflict and leaves both namespaces unchanged when either reset revision is stale', async () => {
+    const { repository, service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { theme: 'dark' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'Asia/Tokyo' });
+
+    await expect(
+      service.resetUserPreferences('u1', { presentation: 1, regional: 99 }),
+    ).resolves.toMatchObject({
+      code: 'preference_revision_conflict',
+      namespace: 'regional',
+      expectedRevision: 99,
+      latest: { namespace: 'regional', revision: 1 },
+    });
+
+    expect(repository.rows.get('u1:presentation')).toMatchObject({
+      revision: 1,
+      payload: { theme: 'dark' },
+    });
+    expect(repository.rows.get('u1:regional')).toMatchObject({
+      revision: 1,
+      payload: { timeZone: 'Asia/Tokyo' },
+    });
+  });
+
+  it('persists and returns the follow-system marker without resolving it server-side', async () => {
+    const { service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { language: 'system' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'system' });
+
+    await expect(service.getPreferenceProfile('u1')).resolves.toMatchObject({
+      presentation: { language: 'system' },
+      regional: { timeZone: 'system' },
+    });
+  });
+
+  it('keeps a previously pinned value when the stored preference is not follow-system', async () => {
+    const { service } = createHarness();
+    await service.patchPreferenceNamespace('u1', 'presentation', { language: 'zh-CN' });
+    await service.patchPreferenceNamespace('u1', 'regional', { timeZone: 'Asia/Tokyo' });
+    await service.patchPreferenceNamespace('u1', 'presentation', { theme: 'dark' });
+
+    // A non-locale edit must not overwrite the already pinned fixed values.
+    await expect(service.getPreferenceProfile('u1')).resolves.toMatchObject({
+      presentation: { theme: 'dark', language: 'zh-CN' },
+      regional: { timeZone: 'Asia/Tokyo' },
+    });
   });
 
   it('keeps the new canonical source free of legacy setting/account persistence references', () => {

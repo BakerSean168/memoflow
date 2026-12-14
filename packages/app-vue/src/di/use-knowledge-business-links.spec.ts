@@ -10,7 +10,7 @@ type LinkEdge = {
   relationId: string;
   knowledgeDocument: KnowledgeDocumentRef;
   subject:
-    | { type: 'goal'; id: string }
+    | { type: 'goal' | 'task'; id: string }
     | {
         type: 'external';
         pluginId: string;
@@ -20,7 +20,7 @@ type LinkEdge = {
       };
   state: 'resolved' | 'missing';
   title: string | null;
-  reason: 'goal-not-found' | null;
+  reason: 'goal-not-found' | 'task-not-found' | null;
   createdAt: number;
 };
 
@@ -90,6 +90,25 @@ const second = {
   documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440102',
 } as KnowledgeDocumentRef;
 describe('Knowledge business labels', () => {
+  it('maps Task titles and preserves an unavailable Task as a typed reference', async () => {
+    const f = fixture();
+    f.relations.listKnowledgeSubjectLinks.mockResolvedValueOnce(
+      ok([
+        goalEdge({ subject: { type: 'task', id: 'task-1' }, title: 'Review' }),
+        goalEdge({
+          subject: { type: 'task', id: 'task-2' },
+          state: 'missing',
+          title: null,
+          reason: 'task-not-found',
+        }),
+      ]),
+    );
+    expect((await f.read([document])).links).toMatchObject([
+      { subjectType: 'task', subjectId: 'task-1', title: 'Review' },
+      { subjectType: 'task', subjectId: 'task-2', title: 'task-2', reason: 'task-not-found' },
+    ]);
+    f.wrapper.unmount();
+  });
   it('uses stable document refs, deduplicates documents and reads one edge set per note', async () => {
     const f = fixture();
     const links = await f.read([document, second, document]);

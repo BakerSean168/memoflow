@@ -196,7 +196,7 @@ describe('AssistantRuntimeHttpClient', () => {
   });
 
   it('answers native Ask User suspensions through the authenticated runtime endpoint', async () => {
-    const post = vi.fn().mockResolvedValue(ok({ accepted: true }));
+    const post = vi.fn().mockResolvedValue(ok({ accepted: true, streamId: null }));
     const client = new AssistantRuntimeHttpClient(httpStub({ post }));
     const command = {
       type: 'tool_answer' as const,
@@ -357,6 +357,84 @@ describe('AssistantRuntimeIpcClient', () => {
       AIStreamChannels.RUNTIME_ASSISTANT_EVENT,
       expect.any(Function),
     );
+  });
+
+  it('claims the answer over IPC and follows its background stream to the terminal event', async () => {
+    const { bridge, emit } = bridgeHarness();
+    let answerStreamId: string | undefined;
+    const invoke = vi.fn(
+      async (channel: string, payload: { streamId?: string; command?: unknown }) => {
+        if (channel === AIChannels.RUNTIME_ASSISTANT_ANSWER) {
+          expect(JSON.stringify(payload.command)).not.toContain('identityId');
+          answerStreamId = payload.streamId;
+          void Promise.resolve().then(() =>
+            emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
+              streamId: payload.streamId,
+              event: started,
+            }),
+          );
+          return ok({ accepted: true, streamId: payload.streamId });
+        }
+        return ok(null);
+      },
+    );
+    const client = new AssistantRuntimeIpcClient({
+      invoke,
+      getBridge: () => bridge,
+    } as never);
+    const events: unknown[] = [];
+    const answered = client.answerToolSuspension(
+      {
+        type: 'tool_answer',
+        runtimeKind: 'local_agent',
+        conversationId: 'conversation-1',
+        runId: 'run-1',
+        toolCallId: 'tool-1',
+        answer: 'A',
+      },
+      { onEvent: (event) => events.push(event) },
+    );
+    await vi.waitFor(() => expect(events).toEqual([started]));
+    let settled = false;
+    void answered.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    // The answer invoke has returned, but the continuation stream is pending.
+    expect(settled).toBe(false);
+    emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
+      streamId: answerStreamId,
+      event: completed,
+    });
+    await expect(answered).resolves.toBe(true);
+    expect(events).toEqual([started, completed]);
+    expect(bridge.off).toHaveBeenCalledWith(
+      AIStreamChannels.RUNTIME_ASSISTANT_EVENT,
+      expect.any(Function),
+    );
+  });
+
+  it('returns false without waiting for a stream when the answer did not claim the suspension', async () => {
+    const { bridge } = bridgeHarness();
+    const invoke = vi.fn(async () => ok({ accepted: false, streamId: null }));
+    const client = new AssistantRuntimeIpcClient({
+      invoke,
+      getBridge: () => bridge,
+    } as never);
+    await expect(
+      client.answerToolSuspension({
+        type: 'tool_answer',
+        runtimeKind: 'local_agent',
+        conversationId: 'conversation-1',
+        runId: 'run-1',
+        toolCallId: 'tool-1',
+        answer: 'A',
+      }),
+    ).resolves.toBe(false);
+    expect(invoke).toHaveBeenCalledWith(AIChannels.RUNTIME_ASSISTANT_ANSWER, {
+      streamId: expect.any(String),
+      command: expect.objectContaining({ type: 'tool_answer' }),
+    });
   });
 
   it('cancels by canonical runId command without exposing transport/session internals', async () => {

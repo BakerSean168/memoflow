@@ -1,17 +1,38 @@
 import { vi, describe, it, expect } from 'vitest';
 import { createMockRepo } from '@memoflow/test-utils/mocks';
 import type { IGoalRepository } from '../../../../domain/repositories/i-goal-repository';
+import type { GoalPolicy, IGoalRecordRepository } from '../../../../domain';
+import { createInlineGoalWriteTransactionRunner } from '../goal-write-support';
 import { UpdateGoalKeyResultUseCase } from '../update-goal-key-result.use-case';
 
 // ============================================================
 // Helpers
 // ============================================================
 
+function createUseCase(
+  goalRepository: IGoalRepository,
+  policy: GoalPolicy,
+  goalRecordRepository: IGoalRecordRepository,
+) {
+  return new UpdateGoalKeyResultUseCase(
+    policy,
+    createInlineGoalWriteTransactionRunner({ goalRepository, goalRecordRepository }, {} as never),
+  );
+}
+
 function createGoalFixture(overrides?: Record<string, any>) {
   const keyResult1 = {
     id: 'kr-1',
     title: 'Key Result 1',
     weight: 3,
+    progress: {
+      initialValue: 0,
+      currentValue: 100,
+      targetValue: 100,
+      trackingBaseValue: 0,
+      aggregationMethod: 'Sum',
+      unit: null,
+    },
     toClientDTO: vi.fn().mockReturnValue({ id: 'kr-1', title: 'Updated KR', weight: 5 }),
   };
   const keyResult2 = {
@@ -45,9 +66,13 @@ describe('UpdateGoalKeyResultUseCase', () => {
     const goalRepo = createMockRepo<IGoalRepository>({
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, {
-      ensureGoalCanBeModified: vi.fn(),
-    } as any);
+    const useCase = createUseCase(
+      goalRepo,
+      { ensureGoalCanBeModified: vi.fn() } as any,
+      {
+        findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+      } as any,
+    );
 
     const result = await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
       title: 'Stale update',
@@ -67,7 +92,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       saveRootWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     const result = await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
       title: 'Updated KR',
@@ -87,7 +114,6 @@ describe('UpdateGoalKeyResultUseCase', () => {
       initialValue: undefined,
       target: undefined,
       aggregationMethod: undefined,
-      currentValue: undefined,
       targetValue: undefined,
       unit: undefined,
     });
@@ -100,7 +126,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(null),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     const result = await useCase.execute('non-existent', 'identity-1', 'kr-1', {
       title: 'New',
@@ -121,7 +149,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     const result = await useCase.execute('goal-id-1', 'identity-1', 'kr-non-existent', {
       title: 'New',
@@ -148,7 +178,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     await expect(
       useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
@@ -166,7 +198,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
       description: 'New desc',
@@ -181,23 +215,23 @@ describe('UpdateGoalKeyResultUseCase', () => {
       initialValue: undefined,
       target: undefined,
       aggregationMethod: undefined,
-      currentValue: undefined,
       targetValue: undefined,
       unit: 'books',
     });
   });
 
-  it('passes Initial and Current updates without exposing tracking-base control', async () => {
+  it('passes Initial without writing Current or tracking base', async () => {
     const goal = createGoalFixture();
     const goalPolicy = { ensureGoalCanBeModified: vi.fn() } as any;
     const goalRepo = createMockRepo<IGoalRepository>({
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
-      currentValue: 11,
       initialValue: 5,
       expectedVersion: 1,
     });
@@ -208,7 +242,6 @@ describe('UpdateGoalKeyResultUseCase', () => {
       weight: undefined,
       initialValue: 5,
       target: undefined,
-      currentValue: 11,
       targetValue: undefined,
       unit: undefined,
     });
@@ -221,7 +254,9 @@ describe('UpdateGoalKeyResultUseCase', () => {
       findByIdForIdentity: vi.fn().mockResolvedValue(goal),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    const useCase = new UpdateGoalKeyResultUseCase(goalRepo, goalPolicy);
+    const useCase = createUseCase(goalRepo, goalPolicy, {
+      findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
+    } as any);
 
     await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
       title: 'Updated',
@@ -229,5 +264,37 @@ describe('UpdateGoalKeyResultUseCase', () => {
     });
 
     expect(goal.toClientDTO).toHaveBeenCalledWith(true);
+  });
+  it('passes ordered record history to the aggregate when the method changes', async () => {
+    const goal = createGoalFixture();
+    const goalRepo = createMockRepo<IGoalRepository>({
+      findByIdForIdentity: vi.fn().mockResolvedValue(goal),
+      saveRootWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
+    });
+    const recordRepo = {
+      findByKeyResultIds: vi
+        .fn()
+        .mockResolvedValue(new Map([['kr-1', [{ value: 40 }, { value: 60 }]]])),
+    } as any;
+    const useCase = createUseCase(
+      goalRepo,
+      { ensureGoalCanBeModified: vi.fn() } as any,
+      recordRepo,
+    );
+
+    const result = await useCase.execute('goal-id-1', 'identity-1', 'kr-1', {
+      aggregationMethod: 'Average' as any,
+      expectedVersion: 1,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(recordRepo.findByKeyResultIds).toHaveBeenCalledWith('identity-1', ['kr-1'], {
+      orderBy: 'asc',
+    });
+    expect(goal.updateKeyResult).toHaveBeenCalledWith(
+      'kr-1',
+      expect.objectContaining({ aggregationMethod: 'Average' }),
+      [40, 60],
+    );
   });
 });

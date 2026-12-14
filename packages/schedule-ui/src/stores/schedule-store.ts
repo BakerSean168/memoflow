@@ -6,7 +6,6 @@ export interface ScheduleState {
   calendarEntries: CalendarEntryClientDTO[];
   isLoading: boolean;
   error: string | null;
-  isInitialized: boolean;
 }
 
 export const useScheduleStore = defineStore('schedule', {
@@ -14,7 +13,6 @@ export const useScheduleStore = defineStore('schedule', {
     calendarEntries: [],
     isLoading: false,
     error: null,
-    isInitialized: false,
   }),
   actions: {
     setCalendarEntries(items: CalendarEntryClientDTO[]) {
@@ -25,9 +23,6 @@ export const useScheduleStore = defineStore('schedule', {
     },
     setError(e: string | null) {
       this.error = e;
-    },
-    setInitialized(v: boolean) {
-      this.isInitialized = v;
     },
     reset() {
       this.$reset();

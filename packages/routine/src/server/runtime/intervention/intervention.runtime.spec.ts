@@ -185,6 +185,34 @@ describe('InterventionRuntime (ROUTINE-4103)', () => {
     expect(beforeDue.runtime.getSnapshot(beforeDue.key)?.state).toBe('Due');
   });
 
+  it('revokes every session of a deleted routine so a snoozed window cannot resurrect', () => {
+    const { runtime, key } = due();
+    const otherKey = 'routine:water:active-usage:0';
+    runtime.createDue({
+      identityId: 'identity-1',
+      routineId: 'water',
+      occurrenceKey: otherKey,
+      dueAt: t0,
+      policy: gentlePolicy,
+    });
+    runtime.advance(key, t0);
+    runtime.execute(key, { action: 'snooze', durationMs: 10 * minute, at: Number(t0) + minute });
+    expect(runtime.getSnapshot(key)?.state).toBe('Snoozed');
+
+    const changed = vi.fn();
+    runtime.onChanged(changed);
+    const removed = runtime.revokeRoutine({ identityId: 'identity-1', routineId: 'stand' });
+
+    expect(removed).toBe(1);
+    expect(runtime.getSnapshot(key)).toBeNull();
+    expect(runtime.listActive().map((snapshot) => snapshot.occurrenceKey)).not.toContain(key);
+    expect(changed).toHaveBeenCalledTimes(1);
+    // The other routine's sessions are untouched.
+    expect(runtime.getSnapshot(otherKey)).not.toBeNull();
+    // Advancing past the snooze deadline cannot bring the session back.
+    expect(() => runtime.advance(key, Number(t0) + 30 * minute)).toThrow('was not found');
+  });
+
   it('restores a runtime snapshot and emits changes only for applied transitions', () => {
     const first = due(createInterventionRuntime(), strictPolicy);
     first.runtime.advance(first.key, Number(t0) + 4 * minute);

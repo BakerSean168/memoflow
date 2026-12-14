@@ -170,6 +170,43 @@ describe('Desktop Update state machine', () => {
     });
   });
 
+  it.each(['download', 'prepare'] as const)(
+    'maps a non-retryable %s failure to idle so metadata can be fetched again',
+    (operation) => {
+      const available = completeDesktopUpdateCheckWithRelease(checking(), release, true);
+      const downloading = startDesktopUpdateDownload(available);
+      const operationState =
+        operation === 'download'
+          ? downloading
+          : startDesktopUpdatePreparation(completeDesktopUpdateDownload(downloading));
+
+      const failed = failDesktopUpdate(operationState, operation, {
+        code: operation === 'download' ? 'checksum-mismatch' : 'signature-invalid',
+        message: 'integrity failure',
+        retryable: false,
+      });
+
+      expect(failed).toMatchObject({
+        type: 'failed',
+        operation,
+        recoverableTo: 'idle',
+      });
+
+      expect(
+        recoverDesktopUpdateFailure(failed, {
+          currentVersion: '1.2.2',
+          recoveredAt: '2026-09-30T01:05:00.000Z',
+          intent: 'explicit',
+        }),
+      ).toEqual({
+        type: 'idle',
+        currentVersion: '1.2.2',
+        lastCheckedAt: '2026-09-30T01:05:00.000Z',
+        lastOutcome: 'failed',
+      });
+    },
+  );
+
   it('maps install/shutdown failure back to ready', () => {
     const ready = markDesktopUpdateReady(
       startDesktopUpdatePreparation(

@@ -195,6 +195,7 @@ export const GatewayGoalPlanResultSchema = z.object({
         'goal_create',
         'goal_key_result_create',
         'task_plan_create',
+        'knowledge_note_bind',
         'relation_create',
       ]),
       code: z.string(),

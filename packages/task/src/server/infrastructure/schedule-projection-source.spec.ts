@@ -8,7 +8,9 @@ import type { ITaskPlanRepository } from '../domain/repositories/i-task-plan-rep
 import {
   aLoadedTaskPlan,
   canonicalTaskPlanScheduleForTest,
+  aDailyRecurrence,
   aRelativeReminder,
+  anAbsoluteReminder,
   aTaskOccurrence,
   aTimePointTiming,
   aTimeRangeTiming,
@@ -107,9 +109,70 @@ describe('task schedule projection source -> ScheduledIntent', () => {
           'relative:30:Minutes',
         ),
       );
+      vi.setSystemTime(new Date('2030-01-11T00:00:00Z'));
+      const repaired = await source.buildPlanProjection(plan.id, String(identityId));
+      expect(repaired.desired).toEqual(projection.desired);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('emits one plan-level intent for an absolute trigger across many occurrences (audit 10)', async () => {
+    const identityId = anIdentityId();
+    const absoluteTime = Date.parse('2030-01-11T09:00:00.000Z');
+    const timing = aTimePointTiming(9 * 60);
+    const plan = aLoadedTaskPlan({
+      identityId,
+      title: 'Daily standup prep',
+      schedule: canonicalTaskPlanScheduleForTest(
+        TaskPlanScheduleKind.Recurring,
+        new Date('2030-01-10T00:00:00.000Z'),
+        timing,
+        aDailyRecurrence(),
+      ),
+      reminderConfig: anAbsoluteReminder(absoluteTime),
+    });
+    const occurrences = await Promise.all(
+      [10, 11, 12].map((day) =>
+        aTaskOccurrence({
+          identityId,
+          planId: plan.id,
+          occurrenceDate: Date.parse(`2030-01-${day}T00:00:00.000Z`),
+          timing,
+        }),
+      ),
+    );
+    const source = createTaskScheduleProjectionSource(repos({ plan, occurrences }));
+
+    const projection = await source.buildPlanProjection(plan.id, String(identityId));
+
+    expect(projection.desired).toHaveLength(1);
+    expect(projection.desired[0]).toMatchObject({
+      runAt: absoluteTime,
+      payload: { reminderType: 'Absolute', reminderAbsoluteTime: absoluteTime },
+    });
+    expect(projection.desired[0]?.schedulingKey).toBe(
+      buildSchedulingKey('task.reminder', plan.id, `absolute:${absoluteTime}`),
+    );
+    const local = createTaskScheduleProjectionSource({
+      ...repos({ plan, occurrences }),
+      localCutoverAt: absoluteTime - 1,
+    });
+    const localBefore = await local.buildPlanProjection(plan.id, identityId);
+    expect(projection.desired[0]!.payload).toEqual({
+      planId: plan.id,
+      reminderType: 'Absolute',
+      reminderAbsoluteTime: absoluteTime,
+    });
+    occurrences[0]!.complete();
+    plan.updateTitle('Revised title');
+    plan.advanceVersion();
+    expect(await source.buildPlanProjection(plan.id, identityId)).toEqual(projection);
+    expect(await local.buildPlanProjection(plan.id, identityId)).toEqual(localBefore);
+    plan.updateReminderConfig(anAbsoluteReminder(absoluteTime + 1000));
+    expect(
+      (await source.buildPlanProjection(plan.id, identityId)).desired[0]!.schedulingKey,
+    ).not.toBe(projection.desired[0]!.schedulingKey);
   });
 
   it('uses canonical wall-clock and calendar-day semantics across spring DST', async () => {
@@ -158,15 +221,15 @@ describe('task schedule projection source -> ScheduledIntent', () => {
           reminderTime: Date.parse('2030-03-09T14:00:00.000Z'),
         },
       });
-      expect(
-        projection.desired[0]!.payload.anchorTime - projection.desired[0]!.payload.reminderTime,
-      ).toBe(23 * 60 * 60 * 1000);
+      const payload = projection.desired[0]!.payload;
+      if (payload.reminderType !== 'Relative') throw new Error('expected a relative reminder');
+      expect(payload.anchorTime - payload.reminderTime).toBe(23 * 60 * 60 * 1000);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('includes missed local deadlines after cutover without changing the cloud future-only projection', async () => {
+  it('keeps missed deadlines desired while preserving local cutover and stable identities', async () => {
     const identityId = anIdentityId();
     const day = new Date('2030-01-10T00:00:00Z');
     const timing = aTimePointTiming(14 * 60);
@@ -205,7 +268,7 @@ describe('task schedule projection source -> ScheduledIntent', () => {
     const renamedIntent = (await second.buildPlanProjection(plan.id, String(identityId)))
       .desired[0]!;
     expect(renamedIntent.schedulingKey).toBe(original.schedulingKey);
-    expect(renamedIntent.payload.taskTitle).toBe('New name');
+    expect(renamedIntent.payload).toMatchObject({ taskTitle: 'New name' });
     const localAfter = createTaskScheduleProjectionSource({
       ...repos({ plan, occurrences: [occurrence] }),
       localCutoverAt: original.runAt + 1,
@@ -218,7 +281,7 @@ describe('task schedule projection source -> ScheduledIntent', () => {
       vi.setSystemTime(original.runAt + 60_000);
       const cloud = createTaskScheduleProjectionSource(repos({ plan, occurrences: [occurrence] }));
       expect((await cloud.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
-        0,
+        1,
       );
       expect((await first.buildPlanProjection(plan.id, String(identityId))).desired).toHaveLength(
         1,

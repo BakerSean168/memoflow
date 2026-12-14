@@ -1,6 +1,6 @@
 import type { PrismaClient, TaskOccurrence as PrismaTaskOccurrence } from '@memoflow/database';
 import type { Ymd } from '@memoflow/shared-primitives';
-import type { TaskOccurrenceStatus } from '@memoflow/task-contracts';
+import { RETIRED_TASK_SLOT, type TaskOccurrenceStatus } from '@memoflow/task-contracts';
 import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
 import { eventBus } from '@memoflow/utils/domain';
 import { TaskOccurrence } from '../../../domain/aggregates/task-occurrence';
@@ -39,7 +39,12 @@ export class TaskOccurrencePrismaRepository
   protected async persist(occurrence: TaskOccurrence): Promise<void> {
     const data = PrismaTaskOccurrenceMapper.toPersistence(occurrence);
     const updated = await this.db.taskOccurrence.updateMany({
-      where: { id: String(occurrence.id), version: occurrence.version - 1 },
+      where: {
+        id: String(occurrence.id),
+        identityId: String(occurrence.identityId),
+        deletedAt: null,
+        version: occurrence.version - 1,
+      },
       data,
     });
     if (updated.count !== 0) return;
@@ -65,6 +70,21 @@ export class TaskOccurrencePrismaRepository
     });
   }
 
+  async savePlanSchedule(occurrence: TaskOccurrence): Promise<void> {
+    const { scheduleDate, scheduleTiming, importanceSnapshot, updatedAt } =
+      PrismaTaskOccurrenceMapper.toPersistence(occurrence);
+    await this.db.taskOccurrence.updateMany({
+      where: {
+        id: occurrence.id,
+        identityId: occurrence.identityId,
+        version: occurrence.version,
+        status: occurrence.status,
+        deletedAt: null,
+      },
+      data: { scheduleDate, scheduleTiming, importanceSnapshot, updatedAt },
+    });
+  }
+
   async saveMany(occurrences: TaskOccurrence[]): Promise<void> {
     for (const occurrence of occurrences) {
       const existing = await this.db.taskOccurrence.findFirst({
@@ -72,8 +92,30 @@ export class TaskOccurrencePrismaRepository
           planId: String(occurrence.planId),
           occurrenceKey: occurrence.occurrenceKey,
         },
-        select: { id: true },
+        select: { id: true, status: true },
       });
+      if (existing?.status === RETIRED_TASK_SLOT && occurrence.version === 1) {
+        const data = PrismaTaskOccurrenceMapper.toPersistence(occurrence);
+        await this.db.taskOccurrence.updateMany({
+          where: {
+            id: existing.id,
+            identityId: data.identityId,
+            status: RETIRED_TASK_SLOT,
+            deletedAt: { not: null },
+          },
+          data: {
+            status: 'Pending',
+            deletedAt: null,
+            scheduleDate: data.scheduleDate,
+            scheduleTiming: data.scheduleTiming,
+            importanceSnapshot: data.importanceSnapshot,
+            actualStartAt: null,
+            checklistState: data.checklistState,
+            updatedAt: data.updatedAt,
+          },
+        });
+        continue;
+      }
       // A newly projected occurrence must not overwrite persisted execution truth,
       // even when deterministic allocation now produces the same primary key.
       if (existing && (occurrence.version === 1 || String(existing.id) !== String(occurrence.id)))
@@ -83,13 +125,22 @@ export class TaskOccurrencePrismaRepository
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskOccurrence | null> {
-    const row = await this.db.taskOccurrence.findFirst({ where: { id, identityId } });
+    const row = await this.db.taskOccurrence.findFirst({
+      where: { id, identityId, deletedAt: null },
+    });
     return row ? this.mapToEntity(row) : null;
   }
 
-  async findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]> {
+  async findByPlanId(
+    planId: string,
+    identityId: string,
+    scope: 'visible' | 'facts' = 'visible',
+  ): Promise<TaskOccurrence[]> {
     const rows = await this.db.taskOccurrence.findMany({
-      where: { planId: planId, identityId, deletedAt: null },
+      where:
+        scope === 'facts'
+          ? { planId, identityId, status: { not: RETIRED_TASK_SLOT } }
+          : { planId: planId, identityId, deletedAt: null },
       orderBy: { scheduleDate: 'desc' },
     });
     return rows.map((row) => this.mapToEntity(row));
@@ -140,14 +191,12 @@ export class TaskOccurrencePrismaRepository
     return rows.map((row) => this.mapToEntity(row));
   }
 
-  async delete(identityId: string, id: string): Promise<void> {
-    const result = await this.db.taskOccurrence.deleteMany({ where: { id, identityId } });
-    if (result.count !== 1) throw new Error('Task occurrence not found for the current identity.');
-  }
-
   async deleteMany(identityId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
-    await this.db.taskOccurrence.deleteMany({ where: { id: { in: ids }, identityId } });
+    await this.db.taskOccurrence.updateMany({
+      where: { id: { in: ids }, identityId, status: 'Pending', deletedAt: null },
+      data: { status: RETIRED_TASK_SLOT, deletedAt: new Date() },
+    });
   }
 
   async deleteByPlanId(planId: string, identityId: string): Promise<void> {
@@ -321,8 +370,10 @@ export class TaskOccurrencePrismaRepository
     identityId: string,
     fromDate: Ymd,
   ): Promise<number> {
-    const result = await this.db.taskOccurrence.deleteMany({
+    const result = await this.db.taskOccurrence.updateMany({
+      data: { status: RETIRED_TASK_SLOT, deletedAt: new Date() },
       where: {
+        deletedAt: null,
         planId: planId,
         identityId,
         scheduleDate: { gte: fromDate },

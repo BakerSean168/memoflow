@@ -6,6 +6,8 @@ export { accountRoutes } from './router';
 // Avatar (Issue #858)
 export { useAccountAvatar } from './avatar/useAccountAvatar';
 export type { AccountAvatarStore } from './avatar/account-avatar-store';
+export type { CloudAvatarSyncState, CloudAvatarSyncStateStore } from './avatar/cloud-avatar-sync';
+export { createBrowserCloudAvatarSyncStore } from './avatar/cloud-avatar-sync';
 export {
   AvatarImageError,
   processAvatarFile,

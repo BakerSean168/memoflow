@@ -167,32 +167,23 @@ describe('useRecentKnowledgeNotes', () => {
     provideMap.set(DESKTOP_BRIDGE_KEY, {});
     provideMap.set(REPOSITORY_SERVICE_KEY, {
       listKnowledgeNoteProjections: vi.fn(),
-      scanLocalVault: vi.fn(async () =>
+      listKnowledgeNotes: vi.fn(async () =>
         ok({
-          binding: { ownerId: 'owner', vaultPath: '/vault', selectedAt: 1 },
-          notes: [
-            {
-              relativePath: 'older.md',
-              knowledgeDocumentId: 'kdoc_11111111-1111-4111-8111-111111111111',
-              title: 'Older',
-              excerpt: '',
-              tags: [],
-              outgoingLinks: [],
-              size: 1,
-              updatedAt: 5,
-            },
+          items: [
             {
               relativePath: 'newer.md',
-              knowledgeDocumentId: 'kdoc_22222222-2222-4222-8222-222222222222',
+              documentId: 'kdoc_22222222-2222-4222-8222-222222222222',
               title: 'Newer',
-              excerpt: '',
-              tags: [],
-              outgoingLinks: [],
-              size: 1,
               updatedAt: 50,
             },
+            {
+              relativePath: 'older.md',
+              documentId: 'kdoc_11111111-1111-4111-8111-111111111111',
+              title: 'Older',
+              updatedAt: 5,
+            },
           ],
-          scannedAt: 100,
+          complete: true,
         }),
       ),
     });

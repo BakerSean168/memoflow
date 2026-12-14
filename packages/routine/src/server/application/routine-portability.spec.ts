@@ -200,7 +200,7 @@ function makeStores() {
             item.routineId === input.routineId && item.occurrenceKey === input.occurrenceKey,
         );
         if (!occurrence) throw new Error('missing interaction occurrence');
-        return { interaction: existing, occurrence, replayed: true };
+        return { interaction: existing, occurrence, replayed: true, occurrenceTransitioned: false };
       }
       const interaction: RoutineInteractionFact = {
         id: `interaction-${interactions.length + 1}`,
@@ -219,7 +219,7 @@ function makeStores() {
         (item) => item.routineId === input.routineId && item.occurrenceKey === input.occurrenceKey,
       );
       if (!occurrence) throw new Error('missing interaction occurrence');
-      return { interaction, occurrence, replayed: false };
+      return { interaction, occurrence, replayed: false, occurrenceTransitioned: true };
     }),
     listInteractions: vi.fn(async ({ routineId, occurrenceKey }) =>
       interactions.filter(

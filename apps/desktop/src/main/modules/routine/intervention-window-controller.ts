@@ -194,6 +194,16 @@ export function createInterventionWindowController(
     async execute(command) {
       if (destroyed) throw new Error('InterventionWindowController is destroyed');
       if (!projection) throw new Error('InterventionWindow has no active occurrence');
+      // The command must act on the occurrence/version the user actually saw.
+      // When the surface has moved on (the occurrence ended, another candidate
+      // outranked it, or the phase advanced) the old intent is stale: refuse to
+      // persist it and return the current projection so the renderer refreshes.
+      if (
+        command.occurrenceKey !== projection.occurrenceKey ||
+        command.version !== projection.version
+      ) {
+        return { ...projection };
+      }
       const snapshot = options.runtime.getSnapshot(projection.occurrenceKey);
       if (!snapshot) throw new Error(`Intervention '${projection.occurrenceKey}' is not available`);
       const at = now();
@@ -231,10 +241,18 @@ export function createInterventionWindowController(
     sync(controller);
   });
   const unsubscribeClose = options.host.onCloseRequested(() => {
-    if (destroyed || !projection) return;
+    if (destroyed) return;
+    // The empty state has no occurrence to dismiss. The host prevents the native
+    // close, so hiding is the close: without it the "Close window" control is a
+    // no-op that leaves the surface on screen.
+    if (!projection) {
+      options.host.hide();
+      return;
+    }
     // Electron host prevents native close. If persistence fails, leave the
     // surface visible and the runtime unchanged so the user can retry.
-    void controller.execute({ action: 'dismiss' }).catch(() => undefined);
+    const target = { occurrenceKey: projection.occurrenceKey, version: projection.version };
+    void controller.execute({ action: 'dismiss', ...target }).catch(() => undefined);
   });
 
   return controller;

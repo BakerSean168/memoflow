@@ -142,7 +142,8 @@ export type OpenLocalVaultInObsidianReq = z.infer<typeof OpenLocalVaultInObsidia
 
 // Residual 795: confirmed write req dual retired — sole ReqSchema + z.infer.
 export const ConfirmedLocalVaultWriteReqSchema = z.object({
-  expectedBindingId: z.string().min(1).optional(),
+  /** Binding the user approved; a reviewed create never lands in another Vault. */
+  expectedBindingId: z.string().min(1),
   relativePath: z.string(),
   knowledgeDocumentId: KnowledgeDocumentIdSchema,
   contentMarkdown: z.string(),
@@ -154,34 +155,54 @@ export type ConfirmedLocalVaultWriteReq = z.infer<typeof ConfirmedLocalVaultWrit
 
 // Residual 793: confirmed write Res dual retired — sole ResSchema + z.infer.
 export const ConfirmedLocalVaultWriteResSchema = z.object({
+  bindingId: z.string().min(1),
   note: LocalVaultNoteDTOSchema,
   created: z.boolean(),
 });
 export type ConfirmedLocalVaultWriteRes = z.infer<typeof ConfirmedLocalVaultWriteResSchema>;
 
-/**
- * Direct agent write into the currently selected Vault.
- *
- * `expectedContentHash` is mandatory when a note already exists; without it a
- * write never overwrites user content. New notes must not exist yet, which keeps
- * create/overwrite conflicts explicit instead of silently replacing a file.
- */
-export const LocalVaultNoteWriteReqSchema = z.object({
-  expectedBindingId: z.string().min(1).optional(),
+const directWriteBase = {
+  /** Binding captured when the write was authorized; never an implicit current one. */
+  expectedBindingId: z.string().min(1),
   relativePath: z.string(),
   contentMarkdown: z.string(),
   /** Stable idempotency key; a replay with the same content is a no-op. */
   requestId: z.string().min(1),
-  /** sha256 of the exact file bytes the writer observed before editing. */
-  expectedContentHash: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
-  knowledgeDocumentId: KnowledgeDocumentIdSchema.optional(),
-});
+};
+
+/**
+ * Direct agent write into the currently selected Vault.
+ *
+ * A create carries the authorization-time binding and never an identity: the
+ * Repository owner mints a whole-Vault-unique `memoflow_id`.
+ *
+ * An update carries the complete reference observed by the preceding read —
+ * binding, path, document identity and content hash. The owner rejects the
+ * write when any part moved, and the body may not introduce or rewrite the
+ * stable identity; `memoflow_id` belongs to the owner alone.
+ */
+export const LocalVaultNoteWriteReqSchema = z.discriminatedUnion('operation', [
+  z
+    .object({
+      operation: z.literal('create'),
+      ...directWriteBase,
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal('update'),
+      ...directWriteBase,
+      /** sha256 of the exact file bytes the writer observed before editing. */
+      expectedContentHash: z.string().regex(/^[a-f0-9]{64}$/),
+      /** Identity returned by that same read; `null` for an unmanaged Markdown file. */
+      expectedDocumentId: KnowledgeDocumentIdSchema.nullable(),
+    })
+    .strict(),
+]);
 export type LocalVaultNoteWriteReq = z.infer<typeof LocalVaultNoteWriteReqSchema>;
 
 export const LocalVaultNoteWriteResSchema = z.object({
+  bindingId: z.string().min(1),
   note: LocalVaultNoteDTOSchema,
   created: z.boolean(),
 });

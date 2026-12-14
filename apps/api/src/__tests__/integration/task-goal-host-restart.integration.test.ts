@@ -7,7 +7,11 @@ import { TaskGoalBindingTrigger } from '@memoflow/task-contracts';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { prisma } from '@memoflow/database';
 import { IdentityId } from '@memoflow/utils/domain';
-import { createGoalPrismaModule, createGoalTaskProgressPrismaHandler } from '@memoflow/goal';
+import {
+  retractTaskContributionPrisma,
+  createGoalPrismaModule,
+  createGoalTaskProgressPrismaHandler,
+} from '@memoflow/goal';
 import { PrismaGoalRelationCleanupCapability } from '@memoflow/relation';
 import {
   PrismaTaskBindingReadPort,
@@ -98,6 +102,7 @@ describe('API host Task -> Goal restart recovery', () => {
     const taskModule = createTaskPrismaModule(prisma, {
       userTimeContextPort: TASK_TEST_USER_TIME_CONTEXT_PORT,
       goalReadPort: goalModule.api,
+      retractTaskContribution: retractTaskContributionPrisma,
     });
     const taskDate = createTimeFacade({ context: TASK_TEST_TIME_CONTEXT }).calendar.toYmd(
       Date.now(),
@@ -192,5 +197,24 @@ describe('API host Task -> Goal restart recovery', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expect(prisma.goalRecord.count({ where: { keyResultId } })).resolves.toBe(1);
     await secondRestart.destroy?.();
+
+    // No dispatcher: the contribution is already retracted on command return.
+    const result = await taskModule.api.deleteTaskOccurrence(taskOccurrence.id, identityId);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    await expect(
+      prisma.taskOccurrence.findUniqueOrThrow({ where: { id: taskOccurrence.id } }),
+    ).resolves.toMatchObject({ deletedAt: expect.any(Date), status: 'Completed' });
+    await expect(
+      prisma.goalRecord.findFirstOrThrow({ where: { keyResultId } }),
+    ).resolves.toMatchObject({ retractedAt: expect.any(Date) });
+    await expect(
+      prisma.keyResult.findUniqueOrThrow({ where: { id: keyResultId } }),
+    ).resolves.toMatchObject({ currentValue: 0 });
+    await expect(
+      prisma.taskPlan.findUniqueOrThrow({ where: { id: createdTask.data.plan.id } }),
+    ).resolves.toMatchObject({ outcome: 'Open' });
+    expect((await taskModule.api.deleteTaskOccurrence(taskOccurrence.id, identityId)).ok).toBe(
+      true,
+    );
   });
 });

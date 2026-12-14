@@ -57,6 +57,7 @@ const i18n = createI18n({
         },
         toast: {
           profileUpdated: 'Profile updated',
+          profileSavedAvatarFailed: 'Text saved, avatar pending',
           updateProfileFailed: 'Failed to update profile',
           updateFailed: 'Update failed',
           loadFailed: 'Load failed',
@@ -373,6 +374,47 @@ describe('AccountProfileEditorDialog', () => {
     expect(wrapper.find('[data-testid="profile-editor-footer"]').exists()).toBe(false);
   });
 
+  it('saves text first, leaves only a failed avatar dirty and retries without resending text', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:draft');
+    const avatarSave = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('disk unavailable'))
+      .mockResolvedValue('data:image/png;base64,stored');
+    const service = accountService();
+    vi.mocked(service.updateMyProfile).mockResolvedValueOnce(
+      fail({ code: 'SERVER_ERROR', message: 'offline' }),
+    );
+    const { wrapper } = mountDialog(service, { realAvatar: true, avatarSave });
+    await flushPromises();
+    const input = wrapper.get('[data-testid="profile-editor-avatar-input"]');
+    Object.defineProperty(input.element, 'files', {
+      value: [new File(['image'], 'avatar.png', { type: 'image/png' })],
+    });
+    await input.trigger('change');
+    await flushPromises();
+    const nickname = wrapper.get('[data-testid="profile-editor-nickname"]');
+    await nickname.setValue('Renamed');
+    await nickname.trigger('keydown', { key: 'Enter' });
+    const save = async () => {
+      await wrapper.get('[data-testid="profile-editor-save"]').trigger('click');
+      await flushPromises();
+    };
+    await save();
+    expect(avatarSave).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="profile-editor-status"]').text()).toContain(
+      'Failed to update profile',
+    );
+    await save();
+    expect(avatarSave).toHaveBeenCalledOnce();
+    expect(wrapper.get('[data-testid="profile-editor-status"]').text()).toContain(
+      'Text saved, avatar pending',
+    );
+    await save();
+    expect(avatarSave).toHaveBeenCalledTimes(2);
+    expect(service.updateMyProfile).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="profile-editor-footer"]').exists()).toBe(false);
+  });
+
   it('caps bio input and paste at 500 characters and reports only rejected excess', async () => {
     const { wrapper } = mountDialog(accountService());
     await flushPromises();
@@ -437,10 +479,7 @@ describe('AccountProfileEditorDialog', () => {
     await wrapper.get('[data-testid="profile-editor-save"]').trigger('click');
     await flushPromises();
 
-    expect(service.updateMyProfile).toHaveBeenCalledWith({
-      nickname: 'Renamed',
-      bio: 'Existing bio',
-    });
+    expect(service.updateMyProfile).toHaveBeenCalledWith({ nickname: 'Renamed' });
     // Saved: the bar disappears while the dialog stays open.
     expect(wrapper.find('[data-testid="profile-editor-prompt"]').exists()).toBe(false);
     expect(open.value).toBe(true);
@@ -663,6 +702,6 @@ describe('AccountProfileEditorDialog', () => {
     await save.trigger('click');
     await flushPromises();
 
-    expect(service.updateMyProfile).toHaveBeenCalledWith({ nickname, bio: 'Existing bio' });
+    expect(service.updateMyProfile).toHaveBeenCalledWith({ nickname });
   });
 });

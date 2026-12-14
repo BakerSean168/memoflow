@@ -6,7 +6,9 @@ import { IdentityId } from '@memoflow/utils/domain';
 import { createTimeContext } from '@memoflow/time';
 import { requireYmd } from '@memoflow/shared-primitives';
 import { Goal } from '../../../domain/aggregates/goal';
-import { GoalLabelOwnershipError, GoalReminderConfig } from '../../../domain';
+import { GoalLabelOwnershipError, GoalPolicy, GoalReminderConfig } from '../../../domain';
+import { DeleteGoalKeyResultUseCase } from '../../../application/use-cases/commands/delete-goal-key-result.use-case';
+import { DeleteGoalReviewUseCase } from '../../../application/use-cases/commands/delete-goal-review.use-case';
 import { GoalPrismaRepository } from './goal-prisma.repository';
 import { PrismaGoalDeletionTransactionRunner } from './prisma-goal-deletion-transaction-runner';
 import {
@@ -334,6 +336,102 @@ describe('GoalPrismaRepository integration', () => {
       expect.arrayContaining(['Harden AI Oracle', 'Keep default E2E small']),
     );
     expect(goals.every((goal) => goal.identityId === identityId)).toBe(true);
+  });
+
+  it('does not erase a linked plan or its occurrences when removing a key result through the normal goal command', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const db = await getPrisma();
+    const repository = new GoalPrismaRepository(db);
+    const goal = createIntegrationGoal(identityId);
+    await repository.save(goal);
+    const goalId = String(goal.id);
+    const keyResultId = String(goal.keyResults[0]!.id);
+    const planId = 'linked-plan';
+    const owner = String(identityId);
+    await db.taskPlan.create({
+      data: {
+        id: planId,
+        identityId: owner,
+        goalId,
+        keyResultId,
+        name: 'Retain this plan',
+        status: 'Active',
+        schedule: {},
+      },
+    });
+    await db.taskOccurrence.create({
+      data: {
+        id: 'linked-occurrence',
+        identityId: owner,
+        planId,
+        occurrenceKey: '2026-12-01',
+        scheduleDate: '2026-12-01',
+        scheduleTiming: '{}',
+        status: 'Pending',
+      },
+    });
+
+    const remove = new DeleteGoalKeyResultUseCase(repository, new GoalPolicy());
+    await expect(remove.execute(goalId, owner, keyResultId, goal.version)).rejects.toThrow();
+    expect(await db.goal.findUnique({ where: { id: goalId } })).toMatchObject({
+      version: goal.version,
+    });
+    expect(
+      await db.keyResult.count({ where: { id: keyResultId, goalId, identityId: owner } }),
+    ).toBe(1);
+    expect(
+      await db.taskPlan.count({ where: { id: planId, identityId: owner, goalId, keyResultId } }),
+    ).toBe(1);
+    expect(
+      await db.taskOccurrence.count({
+        where: { id: 'linked-occurrence', identityId: owner, planId },
+      }),
+    ).toBe(1);
+  });
+
+  it('clears the last key result from persistence when the aggregate deletes it', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const prisma = await getPrisma();
+    const repository = new GoalPrismaRepository(prisma);
+    const goal = createIntegrationGoal(identityId);
+    await repository.save(goal);
+    expect(await prisma.keyResult.count({ where: { goalId: String(goal.id) } })).toBe(1);
+
+    const useCase = new DeleteGoalKeyResultUseCase(repository, new GoalPolicy());
+    const result = await useCase.execute(
+      String(goal.id),
+      String(identityId),
+      String(goal.keyResults[0]!.id),
+      goal.version,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(await prisma.keyResult.count({ where: { goalId: String(goal.id) } })).toBe(0);
+    expect(await prisma.goal.count({ where: { id: String(goal.id) } })).toBe(1);
+  });
+
+  it('clears the last goal review from persistence when the aggregate deletes it', async () => {
+    const identityId = IdentityId.generate();
+    await seedAccount({ id: identityId });
+    const prisma = await getPrisma();
+    const repository = new GoalPrismaRepository(prisma);
+    const goal = createIntegrationGoal(identityId);
+    await repository.save(goal);
+    expect(await prisma.goalReview.count({ where: { goalId: String(goal.id) } })).toBe(1);
+
+    const useCase = new DeleteGoalReviewUseCase(repository, new GoalPolicy());
+    const result = await useCase.execute(
+      String(goal.id),
+      String(identityId),
+      String(goal.goalReviews[0]!.id),
+      goal.version,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(await prisma.goalReview.count({ where: { goalId: String(goal.id) } })).toBe(0);
+    expect(await prisma.goal.count({ where: { id: String(goal.id) } })).toBe(1);
   });
 });
 

@@ -16,14 +16,14 @@ export type { PanelWidthContext, PanelWidthTier } from '@memoflow/ui-host-contra
  */
 export interface KnowledgeBusinessLink {
   documentId: string;
-  subjectType: 'goal' | 'external';
-  /** Goal id, or `pluginId/datasetId/objectType/objectId` for a plugin object. */
+  subjectType: 'goal' | 'task' | 'external';
+  /** Goal/Task id, or `pluginId/datasetId/objectType/objectId` for a plugin object. */
   subjectId: string;
   /** Current title, or the original reference for a tombstone. */
   title: string;
-  /** `missing` keeps a Goal edge visible after its owner can no longer be read. */
+  /** `missing` keeps a Goal/Task edge visible after its owner can no longer be read. */
   state: 'resolved' | 'missing';
-  reason: 'goal-not-found' | null;
+  reason: 'goal-not-found' | 'task-not-found' | null;
 }
 
 /**

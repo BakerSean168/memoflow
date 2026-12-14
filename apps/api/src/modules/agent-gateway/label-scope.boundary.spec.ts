@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@memoflow/database';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
 import { createReadGateway } from '@memoflow/agent-gateway/server';
-import type { GatewayCredentialPort, GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayCredentialPort,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 import type { UserTimeContextPort } from '@memoflow/time';
 import { bindGatewayWrites } from './write.port';
 
@@ -110,6 +114,7 @@ function call(secret: string, name: string, args: Record<string, unknown> = {}) 
 describe('PAT scope → hosted label tools boundary (#993)', () => {
   it('allows label reads and explicitly rejects label writes on one labels:read PAT', async () => {
     const pats = createScopedPatService({
+      scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true }),
       database: patDatabase(),
       audience,
       accountIsActive: async () => true,
@@ -180,8 +185,12 @@ describe('PAT scope → hosted label tools boundary (#993)', () => {
     );
   });
 
-  it('accepts the ten-scope ceiling and rejects an eleventh scope at issuance', async () => {
+  it('accepts a hosted selection including label reads and rejects duplicate scopes at issuance', async () => {
     const pats = createScopedPatService({
+      scopePolicy: createExternalAgentScopePolicy({
+        writeEnabled: true,
+        routineWriteEnabled: true,
+      }),
       database: patDatabase(),
       audience,
       accountIsActive: async () => true,

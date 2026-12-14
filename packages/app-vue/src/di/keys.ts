@@ -14,7 +14,11 @@ import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/ipc-client';
 import type { LocalAgentClient, AgentRegistryClient } from '@memoflow/ai-client';
 import type { AIRuntimeSurface } from '@memoflow/ai-contracts';
-import type { AccountAvatarStore, ProfileEditorIntent } from '@memoflow/account-ui';
+import type {
+  AccountAvatarStore,
+  CloudAvatarSyncStateStore,
+  ProfileEditorIntent,
+} from '@memoflow/account-ui';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { DesktopAuthApi } from '../shared/utils/desktop-auth-recovery';
 import type {
@@ -116,6 +120,15 @@ export const DESKTOP_BRIDGE_KEY: InjectionKey<ElectronBridge> = Symbol('DesktopB
  */
 export const ACCOUNT_AVATAR_STORE_KEY: InjectionKey<AccountAvatarStore> =
   Symbol('AccountAvatarStore');
+
+/**
+ * Cloud-avatar delivery state (Issue #1368 finding 06). Desktop persists it in
+ * the active Profile database; the web shell uses account-scoped browser
+ * storage. Both replace the old renderer-only localStorage lookup so the
+ * offline-change guard can count an unsynced avatar after a restart.
+ */
+export const CLOUD_AVATAR_SYNC_STORE_KEY: InjectionKey<CloudAvatarSyncStateStore> =
+  Symbol('CloudAvatarSyncStore');
 
 /**
  * Profile editor intent (Issue #856). The sidebar account card requests it;

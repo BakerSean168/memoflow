@@ -1,3 +1,6 @@
+import { LabelService, PrismaLabelRepository } from '@memoflow/label';
+import { createSchedulerPrismaRepositories, deriveInvocationAttemptId } from '@memoflow/scheduler';
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Client } from 'pg';
 import { getTestDatabaseUrl } from '@memoflow/test-utils/setup/database';
@@ -15,6 +18,7 @@ import {
   createNotificationDurableRuntime,
   createNotificationPrismaRepositories,
 } from '@memoflow/notification';
+import { absoluteTaskReminderIdentity } from '@memoflow/task/schedule-projection';
 import { buildTaskReminderNotificationRequest } from '@memoflow/task/schedule-execution';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import {
@@ -22,7 +26,10 @@ import {
   createTaskReminderCloudFence,
 } from '../../runtime/task-reminder-cutover';
 import { createTaskReminderConsumptionUpload } from '../../runtime/task-reminder-consumption-upload';
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type GatewayToolCheckpoint,
+} from '@memoflow/agent-gateway';
 import { createReadGateway } from '@memoflow/agent-gateway/server';
 import { createAccountPrismaActiveQuery } from '@memoflow/account';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
@@ -91,6 +98,7 @@ async function createFixture() {
   const identityId = String(IdentityId.generate());
   await seedAccount({ id: identityId });
   const pats = createScopedPatService({
+    scopePolicy: createExternalAgentScopePolicy({ writeEnabled: true }),
     database: prisma,
     audience,
     accountIsActive: createAccountPrismaActiveQuery(prisma),
@@ -160,16 +168,135 @@ function createUplinkApp(
   return app;
 }
 
-function upload(app: Express, ops: unknown[]) {
+function upload(app: Express, ops: unknown[], transactionId = randomBytes(32).toString('hex')) {
   return request(app)
     .put('/api/v1/powersync/crud')
-    .send({ transactions: [{ ops }] });
+    .send({ transactions: [{ transactionId, ops }] });
 }
 
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
 
-it('rejects the stale local goal upload and keeps the winning cloud MCP write', async () => {
+it('checks schedule deletion and both Routine business keys atomically on reconnect', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const schedule = { type: 'schedules', id: 'calendar' };
+  const membership = { type: 'routine_profile_memberships', id: identityId + ':work:r' };
+  const override = { type: 'routine_temporary_overrides', id: identityId + ':r' };
+  const keys = { routine_id: 'r', profile_id: 'work' };
+  await upload(app, [
+    {
+      ...schedule,
+      op: 'PUT',
+      data: { title: 'Base', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+    { type: 'routine_definitions', id: 'r', op: 'PUT', data: { name: 'Walk', version: 1 } },
+    { type: 'routine_profiles', id: 'work', op: 'PUT', data: { name: 'Work', version: 1 } },
+    { ...membership, op: 'PUT', data: { ...keys, enabled: 1, version: 1 } },
+    { ...override, op: 'PUT', data: { routine_id: 'r', override_json: '{}', version: 1 } },
+  ]).expect(200);
+  await upload(app, [
+    { ...schedule, op: 'PATCH', data: { title: 'Updated', version: 2 } },
+    { ...membership, op: 'PATCH', old: { ...keys, version: 1 }, data: { enabled: 0, version: 2 } },
+    {
+      ...override,
+      op: 'PATCH',
+      old: { routine_id: 'r', version: 1 },
+      data: { override_json: '{"a":2}', version: 2 },
+    },
+  ]).expect(200);
+  const remove = { ...schedule, op: 'DELETE', old: { identity_id: identityId, version: 2 } };
+  for (const stale of [
+    { ...remove, old: { identity_id: identityId, version: 1 } },
+    { ...membership, op: 'PATCH', old: { ...keys, version: 1 }, data: { enabled: 1, version: 2 } },
+    { ...override, op: 'DELETE', old: { routine_id: 'r', version: 1 } },
+  ]) {
+    const result = await upload(app, stale.type === 'schedules' ? [stale] : [remove, stale]).expect(
+      409,
+    );
+    expect(result.body.error.context).toMatchObject({
+      code: 'row_version_conflict',
+      table: stale.type,
+      rowId: stale.id,
+      operation: stale.op,
+      currentVersion: 2,
+    });
+    expect(await prisma.schedule.findUnique({ where: { id: schedule.id } })).toMatchObject({
+      title: 'Updated',
+      version: 2,
+    });
+  }
+  await upload(app, [
+    remove,
+    { ...membership, op: 'DELETE', old: { ...keys, version: 2 } },
+    { ...override, op: 'DELETE', old: { routine_id: 'r', version: 2 } },
+  ]).expect(200);
+  expect(await prisma.schedule.findUnique({ where: { id: schedule.id } })).toBeNull();
+  expect(await prisma.routineProfileMembership.count({ where: { identityId } })).toBe(0);
+  expect(await prisma.routineTemporaryOverride.count({ where: { identityId } })).toBe(0);
+});
+
+it('replays a committed calendar create after response loss without reviving a later deletion', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const transactionId = randomBytes(32).toString('hex');
+  const id = 'deleted-calendar';
+  const ops = [
+    {
+      op: 'PUT',
+      type: 'schedules',
+      id,
+      data: { title: 'Monday', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+  ];
+  const first = await upload(app, ops, transactionId).expect(200);
+  expect(first.body.data.transactionIds).toEqual([transactionId]);
+  await prisma.schedule.delete({ where: { id, identityId } });
+  const retry = await upload(createUplinkApp(identityId), ops, transactionId).expect(200);
+  expect(retry.body.data).toEqual(first.body.data);
+  expect(await prisma.schedule.findUnique({ where: { id } })).toBeNull();
+});
+
+it('acknowledges the original preference revision before processing new edits after reconnect', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const id = 'presentation-reconnect';
+  const payload = (theme: string) => ({ theme, language: 'zh-CN', accent: 'brand-gold' });
+  const patch = (theme: string) => [
+    {
+      op: 'PATCH',
+      type: 'user_preference_records',
+      id,
+      data: { payload: JSON.stringify(payload(theme)), revision: 2 },
+    },
+  ];
+  await prisma.userPreferenceRecord.create({
+    data: { id, identityId, namespace: 'presentation', payload: payload('auto'), revision: 1 },
+  });
+  const original = { transactionId: randomBytes(32).toString('hex'), ops: patch('dark') };
+  const first = await upload(app, original.ops, original.transactionId).expect(200);
+  await prisma.userPreferenceRecord.update({
+    where: { id, identityId },
+    data: { payload: payload('light'), revision: 3 },
+  });
+  const newEdit = { transactionId: randomBytes(32).toString('hex'), ops: patch('auto') };
+  const reconnect = await request(createUplinkApp(identityId))
+    .put('/api/v1/powersync/crud')
+    .send({ transactions: [original, newEdit] })
+    .expect(200);
+  expect(reconnect.body.data).toEqual(first.body.data);
+  expect(reconnect.body.data.transactionIds).toEqual([original.transactionId]);
+  // An uncommitted revision conflict rolls the receipt back with the batch.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await upload(app, newEdit.ops, newEdit.transactionId).expect(409);
+  }
+  expect(await prisma.userPreferenceRecord.findUnique({ where: { id } })).toMatchObject({
+    revision: 3,
+    payload: payload('light'),
+  });
+});
+
+it('merges a stale local goal upload by server-order LWW (ADR-128)', async () => {
   const { identityId, call } = await createFixture();
   const created = await call('goal_create', {
     idempotencyKey: 'goal-create',
@@ -197,31 +324,17 @@ it('rejects the stale local goal upload and keeps the winning cloud MCP write', 
   });
   expect(cloud.result?.isError).toBeUndefined();
 
-  const rejected = await upload(app, localOps);
-  expect(rejected.status).toBe(409);
-  expect(rejected.body).toMatchObject({
-    ok: false,
-    error: {
-      code: 'CONFLICT',
-      context: {
-        code: 'row_version_conflict',
-        reason: 'stale_version',
-        identityId,
-        table: 'goals',
-        rowId: goal.id,
-        operation: 'PATCH',
-        incomingVersion: goal.version + 1,
-        currentVersion: goal.version + 1,
-      },
-    },
-  });
+  // ADR-128: goals merge by field-level LWW in server acceptance order; the
+  // late local upload is accepted instead of discarding the batch with 409.
+  const merged = await upload(app, localOps);
+  expect(merged.status).toBe(200);
 
   const stored = await prisma.goal.findFirstOrThrow({ where: { id: goal.id } });
-  expect(stored.name).toBe('Cloud edit');
+  expect(stored.name).toBe('Local offline edit');
   expect(stored.version).toBe(goal.version + 1);
 });
 
-it('applies a local upload that is current and rolls back mixed batches atomically', async () => {
+it('applies a local upload that is current and merges mixed batches without discarding siblings', async () => {
   const { identityId, call } = await createFixture();
   await call('goal_create', { idempotencyKey: 'g1', goal: { name: 'Shared goal' } });
   const goal = await prisma.goal.findFirstOrThrow({ where: { identityId } });
@@ -248,7 +361,7 @@ it('applies a local upload that is current and rolls back mixed batches atomical
   const current = await prisma.goal.findFirstOrThrow({ where: { id: goal.id } });
   expect(current).toMatchObject({ name: 'Local wins', version: goal.version + 1 });
 
-  // A batch whose stale goal op fails must not apply its valid sibling op.
+  // ADR-128: a stale goal op merges by LWW and never discards its sibling.
   const sibling = await prisma.goal.create({
     data: { id: String(IdentityId.generate()), identityId, name: 'Sibling goal', version: 1 },
   });
@@ -266,14 +379,53 @@ it('applies a local upload that is current and rolls back mixed batches atomical
       data: { name: 'Sibling local edit', version: 2 },
     },
   ]);
-  expect(mixed.status).toBe(409);
-  expect((await prisma.goal.findFirstOrThrow({ where: { id: goal.id } })).name).toBe('Local wins');
+  expect(mixed.status).toBe(200);
+  expect((await prisma.goal.findFirstOrThrow({ where: { id: goal.id } })).name).toBe('Stale again');
   expect((await prisma.goal.findFirstOrThrow({ where: { id: sibling.id } })).name).toBe(
-    'Sibling goal',
+    'Sibling local edit',
   );
 });
 
-it('guards task plan uplink with the same version contract', async () => {
+it('commits a Goal tombstone with its sibling, acknowledges retries and ignores late edits', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const goal = await prisma.goal.create({
+    data: { id: String(IdentityId.generate()), identityId, name: 'Updated', version: 2 },
+  });
+  const id = randomBytes(32).toString('hex');
+  const ops = [
+    { id: goal.id, type: 'goals', op: 'DELETE', old: { identity_id: identityId, version: 1 } },
+    {
+      id: 'sibling-calendar',
+      type: 'schedules',
+      op: 'PUT',
+      data: { title: 'Meeting', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+  ];
+  await upload(app, ops, id).expect(200);
+  await upload(app, [
+    {
+      id: 'sibling-calendar',
+      type: 'schedules',
+      op: 'PATCH',
+      data: { title: 'Later', version: 2 },
+    },
+    { id: goal.id, type: 'goals', op: 'PATCH', data: { name: 'Late edit', version: 3 } },
+  ]).expect(200);
+  const retry = await upload(app, ops, id).expect(200);
+  expect(retry.body.data.transactionIds).toEqual([id]);
+  expect(await prisma.goal.findUnique({ where: { id: goal.id } })).toMatchObject({
+    name: 'Updated',
+    version: 3,
+    deletedAt: expect.any(Date),
+  });
+  expect(await prisma.schedule.findUnique({ where: { id: 'sibling-calendar' } })).toMatchObject({
+    title: 'Later',
+    version: 2,
+  });
+});
+
+it('merges task plan uplink with the same LWW contract (ADR-128)', async () => {
   const { identityId, call } = await createFixture();
   const created = await call('task_plan_create', {
     idempotencyKey: 'plan-create',
@@ -298,7 +450,7 @@ it('guards task plan uplink with the same version contract', async () => {
   });
   expect(cloud.result?.isError).toBeUndefined();
 
-  const rejected = await upload(app, [
+  const merged = await upload(app, [
     {
       op: 'PATCH',
       type: 'task_plans',
@@ -306,15 +458,9 @@ it('guards task plan uplink with the same version contract', async () => {
       data: { name: 'Stale local plan', version: plan.version + 1 },
     },
   ]);
-  expect(rejected.status).toBe(409);
-  expect(rejected.body.error.context).toMatchObject({
-    code: 'row_version_conflict',
-    table: 'task_plans',
-    rowId: plan.id,
-    reason: 'stale_version',
-  });
+  expect(merged.status).toBe(200);
   const stored = await prisma.taskPlan.findFirstOrThrow({ where: { id: plan.id } });
-  expect(stored).toMatchObject({ name: 'Cloud plan', version: plan.version + 1 });
+  expect(stored).toMatchObject({ name: 'Stale local plan', version: plan.version + 1 });
 });
 
 it('retires only cloud Task reminders, converges desktop receipts, and keeps a single Web InApp result', async () => {
@@ -518,9 +664,58 @@ it('retires only cloud Task reminders, converges desktop receipts, and keeps a s
   expect(
     await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
   ).toBe(1);
+  const instant = due + 20;
+  await prisma.taskPlan.update({
+    where: { id: plan.id },
+    data: {
+      reminderConfig: JSON.stringify({
+        enabled: true,
+        triggers: [
+          { type: 'Absolute', absoluteTime: instant, relativeValue: null, relativeUnit: null },
+        ],
+      }),
+    },
+  });
+  await prisma.taskOccurrence.createMany({
+    data: ['A', 'B'].map((id, index) => ({
+      id,
+      identityId,
+      planId: plan.id,
+      occurrenceKey: plan.id + ':' + id,
+      scheduleDate: '2026-11-0' + (index + 3),
+      scheduleTiming: '{"kind":"AllDay"}',
+      status: 'Pending',
+    })),
+  });
+  const absolute = absoluteTaskReminderIdentity(identityId, plan.id, instant);
+  const once = {
+    type: 'task_reminder_consumptions',
+    op: 'PUT',
+    id: absolute.consumptionId,
+    data: {
+      identity_id: identityId,
+      plan_id: plan.id,
+      occurrence_id: null,
+      occurrence_key: null,
+      schedule_revision: absolute.revision,
+      due_at: instant,
+    },
+  };
+  await upload(app, [once]).expect(200);
+  await worker.tick();
+  await worker.tick();
+  await prisma.taskOccurrence.update({ where: { id: 'A' }, data: { status: 'Completed' } });
+  await upload(app, [once]).expect(200);
+  await worker.tick();
+  expect(
+    await prisma.taskReminderConsumption.findUnique({ where: { id: absolute.consumptionId } }),
+  ).toMatchObject({ planId: plan.id, occurrenceId: null, occurrenceKey: null });
+  expect(
+    await prisma.notification.count({ where: { identityId, workflowKey: 'task.reminder' } }),
+  ).toBe(2);
   now = new Date(due + 1000);
   await cutover.rollback(identityId);
-  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(2);
+  expect(await prisma.taskReminderConsumption.count({ where: { identityId } })).toBe(3);
   expect(await fence.runCloudReminder(identityId, async () => 'legacy restored')).toBe(
     'legacy restored',
   );
@@ -1093,6 +1288,7 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
           title: 'Calendar entry',
           range_kind: 'AllDay',
           all_day_start: '2026-12-05',
+          version: 1,
         }),
       ]),
     ),
@@ -1106,4 +1302,196 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
     accepted,
   );
   expect(await prisma.profileImportSyncReceipt.count()).toBe(accepted ? 3 : 2);
+});
+
+it('keeps an executed cloud occurrence and its attempt while accepting a reissued key and paired local execution', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const runAt = '2026-11-29T00:00:00.000Z';
+  const initial = {
+    owner_type: 'task.plan',
+    owner_id: 'plan',
+    scheduling_key: 'reminder',
+    handler_key: 'task.reminder.fire',
+    payload_version: 1,
+    payload: '{}',
+    run_at: runAt,
+    source_revision: '1',
+    max_retries: 2,
+    initial_delay_ms: 500,
+    max_delay_ms: 1000,
+    backoff_multiplier: 2,
+    priority: 'normal',
+    tags: '[]',
+    status: 'pending',
+    attempt_count: 0,
+    fencing_token: 0,
+  };
+  const type = 'scheduled_invocations';
+  const cloud = { type, id: 'cloud' };
+  await upload(app, [{ ...cloud, op: 'PUT', data: initial }]).expect(200);
+  const scheduler = createSchedulerPrismaRepositories(prisma).scheduledInvocationRepository;
+  const claim = { identityId, invocationId: cloud.id, claimToken: 'worker' };
+  const now = Date.parse(runAt);
+  const started = await scheduler.claimAndStart({ ...claim, now, claimExpiresAt: now + 30000 });
+  expect(started?.attempt.attemptNumber).toBe(1);
+  await scheduler.completeAttempt({
+    ...claim,
+    fencingToken: 1,
+    attemptNumber: 1,
+    finishedAt: now + 1000,
+    outcome: 'succeeded',
+    status: 'succeeded',
+    nextAttemptAt: null,
+  });
+  const old = {
+    status: 'pending',
+    run_at: runAt,
+    source_revision: '1',
+    attempt_count: 0,
+    fencing_token: 0,
+  };
+  const local = { type, id: 'local' };
+  await upload(app, [
+    { ...cloud, op: 'PATCH', old, data: { status: 'superseded', fencing_token: 1 } },
+    { ...cloud, op: 'PUT', data: initial },
+    { op: 'DELETE', type: 'invocation_attempts', id: started!.attempt.id },
+    {
+      ...local,
+      op: 'PUT',
+      data: {
+        ...initial,
+        scheduling_key: 'reminder:rev2',
+        source_revision: '2',
+        tags: '["execution-domain:local"]',
+      },
+    },
+  ]).expect(200);
+  expect(
+    await prisma.scheduledInvocation.findUnique({
+      where: { id: cloud.id },
+      include: { attempts: true },
+    }),
+  ).toMatchObject({
+    status: 'succeeded',
+    attempts: [{ outcome: 'succeeded', claimToken: 'worker' }],
+  });
+
+  const lease = { claim_token: 'desktop', fencing_token: 1 };
+  const running = {
+    ...lease,
+    status: 'running',
+    attempt_count: 1,
+    claim_expires_at: new Date(now + 30000).toISOString(),
+  };
+  const attempt = { id: deriveInvocationAttemptId(local.id, 1), type: 'invocation_attempts' };
+  const base = { ...old, source_revision: '2' };
+  await upload(app, [
+    { ...local, op: 'PATCH', old: base, data: running },
+    {
+      ...attempt,
+      op: 'PUT',
+      data: {
+        ...lease,
+        invocation_id: local.id,
+        attempt_number: 1,
+        started_at: runAt,
+        outcome: 'timeout',
+      },
+    },
+  ]).expect(200);
+  await upload(app, [
+    {
+      ...local,
+      op: 'PATCH',
+      old: { ...base, ...running },
+      data: { status: 'succeeded', claim_token: null, claim_expires_at: null },
+    },
+    {
+      ...attempt,
+      op: 'PATCH',
+      data: { finished_at: new Date(now + 2000).toISOString(), outcome: 'succeeded' },
+    },
+  ]).expect(200);
+  expect(
+    await prisma.scheduledInvocation.findUnique({
+      where: { id: local.id },
+      include: { attempts: true },
+    }),
+  ).toMatchObject({
+    status: 'succeeded',
+    attemptCount: 1,
+    fencingToken: 1,
+    attempts: [{ outcome: 'succeeded', claimToken: 'desktop' }],
+  });
+});
+
+it('rolls back both label links and the inbox receipt until the offline owner adopts the winning id', async () => {
+  const { identityId } = await createFixture();
+  const app = createUplinkApp(identityId);
+  const labels = new LabelService(new PrismaLabelRepository(prisma), {
+    clock: { now: () => Date.now() },
+  });
+  const existing = await labels.create({ identityId, name: 'Office', color: '#aabbcc' });
+  await labels.update({ identityId, labelId: existing.id, name: 'Work' });
+  await prisma.goal.create({ data: { id: 'g', identityId, name: 'Goal', status: 'InProgress' } });
+  await prisma.taskPlan.create({
+    data: { id: 't', identityId, name: 'Task', status: 'Active', schedule: {} },
+  });
+  const pending = (labelId: string) => [
+    {
+      op: 'PUT',
+      type: 'schedules',
+      id: 'calendar',
+      data: { title: 'Sibling', range_kind: 'AllDay', all_day_start: '2026-12-07', version: 1 },
+    },
+    {
+      op: 'PUT',
+      type: 'labels',
+      id: labelId,
+      data: { identity_id: identityId, name: 'WORK', normalized_name: 'work' },
+    },
+    {
+      op: 'PUT',
+      type: 'goal_labels',
+      id: identityId + ':g:' + labelId,
+      data: { identity_id: identityId, goal_id: 'g', label_id: labelId },
+    },
+    {
+      op: 'PUT',
+      type: 'task_labels',
+      id: identityId + ':t:' + labelId,
+      data: { identity_id: identityId, task_plan_id: 't', label_id: labelId },
+    },
+  ];
+  const transactionId = randomBytes(32).toString('hex');
+  const conflict = await upload(app, pending('offline'), transactionId).expect(409);
+  expect(conflict.body.error.context).toMatchObject({
+    code: 'label_identity_conflict',
+    identityId,
+    rowId: 'offline',
+    canonicalId: existing.id,
+    normalizedName: 'work',
+  });
+  expect(await prisma.schedule.count({ where: { identityId } })).toBe(0);
+  expect(await prisma.inboxReceipt.count({ where: { consumer: 'powersync-crud' } })).toBe(0);
+  const retryId = randomBytes(32).toString('hex');
+  await upload(app, pending(existing.id), retryId).expect(200);
+  await upload(app, pending(existing.id), retryId).expect(200);
+  expect(
+    await prisma.label.findMany({
+      where: { identityId },
+      include: { goalLinks: true, taskLinks: true },
+    }),
+  ).toMatchObject([
+    {
+      id: existing.id,
+      name: 'Work',
+      color: '#aabbcc',
+      goalLinks: [{ goalId: 'g' }],
+      taskLinks: [{ taskPlanId: 't' }],
+    },
+  ]);
+  expect(await prisma.schedule.count({ where: { identityId } })).toBe(1);
+  expect(await prisma.inboxReceipt.count({ where: { consumer: 'powersync-crud' } })).toBe(1);
 });

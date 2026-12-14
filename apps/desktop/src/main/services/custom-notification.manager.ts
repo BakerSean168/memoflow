@@ -410,8 +410,19 @@ export class CustomNotificationManager {
             this.notificationWindow.showInactive();
           }
 
-          // Note: we don't automatically make it clickable here anymore.
-          // We let the mouse-enter/leave events handle it to prevent dead-zones.
+          // Only the renderer can distinguish a live card from a transparent
+          // gap. Return a window-local point after re-anchoring, never global
+          // coordinates or pointer data from outside the notification window.
+          const bounds = this.notificationWindow.getBounds();
+          try {
+            const cursor = screen.getCursorScreenPoint();
+            const x = cursor.x - bounds.x;
+            const y = cursor.y - bounds.y;
+            if (x >= 0 && y >= 0 && x < bounds.width && y < bounds.height) return ok({ x, y });
+          } catch {
+            // A platform without cursor queries must still acknowledge presentation.
+            return ok(null);
+          }
         }
       }
       return ok(null);

@@ -460,6 +460,10 @@ describe('permanent cloud account deletion', () => {
       'walletTransaction',
       'taskOccurrence',
       'taskPlanHistory',
+      'taskPlan',
+      'routineProtocolSession',
+      'aiAgentConversationBinding',
+      'aiAgentInstanceBinding',
       'notificationDispatchOutbox',
       'routineOccurrence',
       'outboxMessage',
@@ -494,6 +498,17 @@ describe('permanent cloud account deletion', () => {
     expect(database.$transaction).toHaveBeenCalledOnce();
     expect(order.at(-1)).toBe('cloudAuthUser');
     expect(tx.taskOccurrence!.deleteMany).toHaveBeenCalledWith({ where: { identityId: 'user-1' } });
+    expect(order.indexOf('taskPlan')).toBeGreaterThan(order.indexOf('taskOccurrence'));
+    expect(order.indexOf('taskPlan')).toBeGreaterThan(order.indexOf('taskPlanHistory'));
+    for (const model of [
+      'taskPlan',
+      'routineProtocolSession',
+      'aiAgentConversationBinding',
+      'aiAgentInstanceBinding',
+    ]) {
+      expect(tx[model]!.deleteMany).toHaveBeenCalledOnce();
+      expect(tx[model]!.deleteMany).toHaveBeenCalledWith({ where: { identityId: 'user-1' } });
+    }
     expect(tx.operationAuditLog!.deleteMany).toHaveBeenCalledWith({
       where: { actorIdentityId: 'user-1' },
     });

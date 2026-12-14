@@ -503,7 +503,7 @@ it.each([false, true])(
       expect(
         (await f.call('task_draft_list', {})).body.result.structuredContent.drafts,
       ).toHaveLength(1);
-      const input = { draftId: draft.draftId, expectedRevision: 1 };
+      const input = { draftId: draft.draftId, expectedRevision: draft.revision };
       const receipt = (await f.call('task_draft_apply', input)).body.result.structuredContent;
       expect(receipt.receiptId).toEqual(expect.any(String));
       expect(f.sql.prepare('SELECT id FROM task_plans').get()).toEqual({
@@ -515,9 +515,7 @@ it.each([false, true])(
       expect(
         (await f.call('task_draft_discard', { ...input, expectedRevision: 2 })).body.result.isError,
       ).toBe(true);
-      expect((await f.call('task_draft_discard', input)).body.result.structuredContent).toEqual({
-        discarded: true,
-      });
+      expect((await f.call('task_draft_discard', input)).body.result.isError).toBe(true);
       expect((await f.call('task_draft_list', {})).body.result.structuredContent).toEqual({
         drafts: [],
       });
@@ -571,12 +569,7 @@ it.each([false, true])(
           expectedRevision: draft.revision,
         }),
       ).toEqual(receipt);
-      await vi.waitFor(() =>
-        expect(
-          wrapper!.get('[data-testid="task-owner-discard"]').attributes('disabled'),
-        ).toBeUndefined(),
-      );
-      await wrapper.get('[data-testid="task-owner-discard"]').trigger('click');
+      // Applied reviews leave the pending list without a second discard.
       await vi.waitFor(() =>
         expect(wrapper!.findAll('[data-testid="task-owner-draft"]')).toHaveLength(0),
       );
@@ -602,11 +595,11 @@ it.each([false, true])(
       const draft = await call('goal_draft_create', input);
       expect(await call('goal_draft_list', {})).toEqual({ drafts: [{ ...draft, input }] });
       expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 0 });
-      const review = { draftId: draft.draftId, expectedRevision: 1 };
+      const review = { draftId: draft.draftId, expectedRevision: draft.revision };
       const receipt = await call('goal_draft_apply', review);
       expect(await call('goal_draft_apply', review)).toEqual(receipt);
       expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual({ n: 1 });
-      await call('goal_draft_discard', review);
+      expect((await f.call('goal_draft_discard', review)).body.result.isError).toBe(true);
       expect(await call('goal_draft_list', {})).toEqual({ drafts: [] });
     } finally {
       await f.close();
@@ -670,12 +663,7 @@ it.each([false, true])(
           expectedRevision: draft.revision,
         }),
       ).toEqual(receipt);
-      await vi.waitFor(() =>
-        expect(
-          wrapper!.get('[data-testid="goal-owner-discard"]').attributes('disabled'),
-        ).toBeUndefined(),
-      );
-      await wrapper.get('[data-testid="goal-owner-discard"]').trigger('click');
+      // Applied reviews leave the pending list without a second discard.
       await vi.waitFor(() =>
         expect(wrapper!.findAll('[data-testid="goal-owner-draft"]')).toHaveLength(0),
       );

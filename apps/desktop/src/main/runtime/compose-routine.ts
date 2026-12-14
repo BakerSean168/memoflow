@@ -40,6 +40,7 @@ import {
   type AmbientBreakCreditRegistration,
   type ElapsedRuntime,
   type ActiveUsageRuntime,
+  type ActiveUsageAccumulatorSnapshot,
   type ActiveUsageRoutineRegistration,
   type RoutineActivitySensorRuntime,
   createRoutineCoachCommandService,
@@ -169,22 +170,28 @@ export function composeRoutine(
   });
   let refreshLocalRoutineRegistrations: () => Promise<void> = async () => {};
   let occurrencePersistenceTail: Promise<void> = Promise.resolve();
-  let occurrencePersistenceFailure: unknown = null;
+  /**
+   * Failed writes are retained, not just reported. A quit that a failed flush
+   * vetoed leaves the Profile active; the next flush must re-run the actual
+   * write, otherwise draining the empty tail would silently drop the due fact.
+   */
+  const pendingOccurrencePersistence: Array<() => Promise<void>> = [];
   const enqueueOccurrencePersistence = (
     work: () => Promise<void>,
     onFailure?: () => void,
   ): void => {
-    occurrencePersistenceTail = occurrencePersistenceTail.then(work).catch((error) => {
-      occurrencePersistenceFailure = error;
+    occurrencePersistenceTail = occurrencePersistenceTail.then(work).catch(() => {
+      pendingOccurrencePersistence.push(work);
       onFailure?.();
     });
   };
   const flushRoutineOccurrencePersistence = async (): Promise<void> => {
     await occurrencePersistenceTail;
-    if (occurrencePersistenceFailure != null) {
-      const error = occurrencePersistenceFailure;
-      occurrencePersistenceFailure = null;
-      throw error;
+    while (pendingOccurrencePersistence.length > 0) {
+      // Keep the item at the head until it succeeds so a later flush can retry
+      // the exact same write (the sensor may have been stopped and restarted).
+      await pendingOccurrencePersistence[0]!();
+      pendingOccurrencePersistence.shift();
     }
   };
 
@@ -202,6 +209,45 @@ export function composeRoutine(
   const interventionPolicy = {
     ...DEFAULT_DESKTOP_INTERVENTION_POLICY,
     ...(dependencies.interventionPolicy ?? {}),
+  };
+  const runtimeNow = (): number =>
+    Number(dependencies.durableLocalExecution?.now?.() ?? Date.now());
+  /**
+   * A fact completed on another host is authoritative. The owner window must
+   * stop presenting that generation even though this device never executed the
+   * completion command itself.
+   */
+  const withdrawIntervention = (occurrenceKey: string): void => {
+    const current = interventionRuntime.getSnapshot(occurrenceKey);
+    if (!current) return;
+    if (
+      current.state === 'Completed' ||
+      current.state === 'Dismissed' ||
+      current.state === 'Escaped'
+    ) {
+      return;
+    }
+    interventionRuntime.execute(occurrenceKey, {
+      action: 'dismiss',
+      at: Math.max(runtimeNow(), Number(current.dueAt), Number(current.snoozeUntil ?? 0)),
+    });
+  };
+  /**
+   * Persisted occurrence facts own generation advancement. A local in-memory
+   * snapshot may only retain accumulated progress while it is on the same
+   * generation; a remote terminal fact advances the lane and withdraws the
+   * stale presentation instead of pinning this desktop to the old generation.
+   */
+  const reconcileActiveUsageSnapshot = (
+    routineId: string,
+    live: ActiveUsageAccumulatorSnapshot | null,
+    persisted: ActiveUsageAccumulatorSnapshot | null | undefined,
+  ): ActiveUsageAccumulatorSnapshot | null | undefined => {
+    if (persisted == null) return live;
+    if (live == null) return persisted;
+    if (persisted.generation <= live.generation) return live;
+    withdrawIntervention(`routine:${routineId}:active-usage:${live.generation}`);
+    return persisted;
   };
   const completeInterventionNaturally = (occurrenceKey: string, at: number): void => {
     if (!interventionRuntime.getSnapshot(occurrenceKey)) return;
@@ -226,7 +272,19 @@ export function composeRoutine(
             becameDueAt: event.dueAt,
             sourceRevision: event.generation,
           });
-          if (occurrence.resolutionState !== 'Open') return;
+          if (occurrence.resolutionState !== 'Open') {
+            // Another host already completed this generation. The threshold hit
+            // must advance the local lane instead of only latching the marker,
+            // otherwise this desktop stays pinned to the completed generation.
+            activeUsageRuntime.markSatisfied({
+              identityId: event.identityId,
+              routineId: event.routineId,
+              occurrenceKey: event.occurrenceKey,
+              at: Number(occurrence.resolvedAt ?? event.dueAt),
+            });
+            withdrawIntervention(event.occurrenceKey);
+            return;
+          }
           const routine = await repositories.routineProfileStore.findDefinition({
             identityId: event.identityId,
             routineId: event.routineId,
@@ -241,6 +299,9 @@ export function composeRoutine(
               identityId: event.identityId,
               routineId: event.routineId,
               occurrenceKey: event.occurrenceKey,
+              ...(event.notificationOccurrenceKey
+                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+                : {}),
               scheduledFor: Number(occurrence.becameDueAt),
               sourceRevision: event.generation,
               routineName: routine.name,
@@ -306,6 +367,9 @@ export function composeRoutine(
               identityId: event.identityId,
               routineId: event.routineId,
               occurrenceKey: event.occurrenceKey,
+              ...(event.notificationOccurrenceKey
+                ? { notificationOccurrenceKey: event.notificationOccurrenceKey }
+                : {}),
               scheduledFor: Number(occurrence.becameDueAt),
               sourceRevision: event.anchorRevision,
               routineName: routine.name,
@@ -330,7 +394,12 @@ export function composeRoutine(
   const overrideChangedNotifier = createRoutineOverrideChangedNotifier();
   const scheduleChangedNotifier = createRoutineScheduleChangedNotifier();
   const routineCommandPort = createRoutineCoachCommandService({
-    onRoutineDeleted: dependencies.onRoutineDeleted,
+    onRoutineDeleted: async ({ identityId, routineId }) => {
+      // A deleted routine must not resurrect its intervention window at
+      // snooze expiry: revoke its sessions before orphan cleanup.
+      interventionRuntime.revokeRoutine({ identityId, routineId });
+      await dependencies.onRoutineDeleted?.({ identityId, routineId });
+    },
     routineProfileStore: repositories.routineProfileStore,
     routinePreferencesStore: repositories.routinePreferencesStore,
     runtimeContextStore,
@@ -345,11 +414,41 @@ export function composeRoutine(
       scheduleChangedNotifier(input);
       await refreshLocalRoutineRegistrations();
     },
-    onOccurrenceCompleted: async ({ identityId, routineId, triggerKind, at }) => {
+    onOccurrenceResponded: async (event) => {
+      const { identityId, routineId, occurrenceKey, triggerKind, at } = event;
+      // One unified path for every response surface. Snooze re-arms the same
+      // generation so the local runtime re-presents the occurrence once its
+      // override expires; complete/skip advance the next generation and restart
+      // timing. The occurrenceKey guard makes a stale/duplicate response a no-op
+      // instead of advancing an already-advanced generation.
       if (triggerKind === 'ActiveUsage') {
-        activeUsageRuntime.markSatisfied({ identityId, routineId, at });
+        if (event.action === 'snooze') {
+          activeUsageRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
+        } else {
+          activeUsageRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
+        }
       } else if (triggerKind === 'Elapsed') {
-        elapsedRuntime.markSatisfied({ identityId, routineId, at });
+        if (event.action === 'snooze') {
+          elapsedRuntime.rearmOccurrence(identityId, routineId, occurrenceKey);
+        } else {
+          elapsedRuntime.markSatisfied({ identityId, routineId, occurrenceKey, at });
+        }
+      }
+      // Converge the already-presented intervention window with the business
+      // response: completing/skipping/snoozing from the notification card or
+      // in-app notification must withdraw it instead of letting it escalate.
+      if (interventionRuntime.getSnapshot(occurrenceKey)) {
+        if (event.action === 'complete') {
+          interventionRuntime.execute(occurrenceKey, { action: 'complete', at });
+        } else if (event.action === 'skip') {
+          interventionRuntime.execute(occurrenceKey, { action: 'dismiss', at });
+        } else if (event.action === 'snooze') {
+          interventionRuntime.execute(occurrenceKey, {
+            action: 'snooze',
+            durationMs: event.snoozeDurationMs,
+            at,
+          });
+        }
       }
       await refreshLocalRoutineRegistrations();
     },
@@ -462,15 +561,38 @@ export function composeRoutine(
       snapshot.protocolBreakCredits.map((credit) => [credit.routineId, credit] as const),
     );
     for (const activeUsage of snapshot.activeUsage) {
+      const reconciledSnapshot = reconcileActiveUsageSnapshot(
+        activeUsage.routineId,
+        restoredActiveUsageSnapshots.get(activeUsage.routineId) ?? null,
+        activeUsage.restoredSnapshot,
+      );
       registerActiveUsageRoutine({
         activeUsage: {
           ...activeUsage,
-          restoredSnapshot:
-            restoredActiveUsageSnapshots.get(activeUsage.routineId) ?? activeUsage.restoredSnapshot,
+          ...(reconciledSnapshot ? { restoredSnapshot: reconciledSnapshot } : {}),
         },
         credit: credits.get(activeUsage.routineId) ?? null,
       });
       locallyRegisteredActiveUsageRoutineIds.add(activeUsage.routineId);
+    }
+
+    // Intervention sessions converge with the registered plan set: a routine
+    // deleted (or whose plan became invalid) on any surface loses its
+    // sessions here, so a snoozed window cannot resurrect at expiry.
+    const interventionRoutineIds = new Set([
+      ...locallyRegisteredElapsedRoutineIds,
+      ...locallyRegisteredActiveUsageRoutineIds,
+    ]);
+    for (const session of interventionRuntime.listActive()) {
+      if (
+        session.identityId === dependencies.identityId &&
+        !interventionRoutineIds.has(session.routineId)
+      ) {
+        interventionRuntime.revokeRoutine({
+          identityId: session.identityId,
+          routineId: session.routineId,
+        });
+      }
     }
 
     durableLocalRuntime.replaceRegistrations(durableRegistrations);

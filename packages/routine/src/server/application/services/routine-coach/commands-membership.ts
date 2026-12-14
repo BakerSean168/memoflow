@@ -124,6 +124,7 @@ export function createMembershipCommands(
       if (!routine) throw routineNotFound(`Routine '${input.routineId}' was not found`);
       const override = createTemporaryOverride({
         snoozeUntil: input.snoozeUntil,
+        snoozeOccurrence: input.snoozeOccurrence ?? null,
         suppressUntil: input.suppressUntil,
         overrideIntervalMs: input.overrideIntervalMs,
         expiresAt: input.expiresAt,
@@ -175,18 +176,24 @@ export function createMembershipCommands(
       const responseLatencyMs =
         input.responseLatencyMs ?? Math.max(0, actedAt - Number(occurrence.becameDueAt));
 
-      const snoozeDurationMs =
+      const snooze =
         input.action === 'snooze'
-          ? positiveInteger(input.snoozeDurationMs ?? 0, 'snoozeDurationMs')
+          ? {
+              durationMs: positiveInteger(input.snoozeDurationMs ?? 0, 'snoozeDurationMs'),
+            }
           : null;
       const temporaryOverride =
-        snoozeDurationMs == null
+        snooze == null
           ? null
           : createSnoozeOverride({
               now: actedAt,
-              durationMs: snoozeDurationMs,
+              durationMs: snooze.durationMs,
               reason: 'Routine occurrence snoozed',
               source: 'user',
+              snoozeOccurrence: {
+                occurrenceKey: input.occurrenceKey,
+                dueAt: Number(occurrence.becameDueAt),
+              },
             });
 
       // Interaction + snooze product state are one owner-domain commit. This is
@@ -200,25 +207,44 @@ export function createMembershipCommands(
         action,
         actedAt,
         responseLatencyMs,
-        snoozeDurationMs,
+        snoozeDurationMs: snooze?.durationMs ?? null,
         temporaryOverride,
         requireOpenOccurrence: input.action === 'snooze',
         metadata: input.metadata,
       });
-      if (input.action === 'snooze') {
-        await notifyOverrideChanged(input.identityId, input.routineId);
-      }
-      // Completion must reach the local runtime BEFORE any schedule
-      // reconciliation: a refresh triggered below snapshots the lane, and a
-      // stale thresholdSignaled=true would keep it silent until restart.
-      if (input.action === 'complete' && !receipt.replayed) {
-        await options.onOccurrenceCompleted?.({
+      // Both runtimes latch thresholdSignaled on first fire; a refresh then
+      // restores that in-memory snapshot. Tell the local runtime exactly once
+      // how its lane must move BEFORE any refresh snapshots it: snooze re-arms
+      // the same generation so the occurrence re-presents at override expiry;
+      // complete/skip advance the next generation and restart timing. A
+      // duplicate terminal response (different commandId) is a replay and never
+      // re-fires this seam, so the current generation is not advanced twice.
+      const runtimeAction =
+        snooze != null
+          ? ({ action: 'snooze', snoozeDurationMs: snooze.durationMs } as const)
+          : input.action === 'complete'
+            ? ({ action: 'complete' } as const)
+            : input.action === 'skip'
+              ? ({ action: 'skip' } as const)
+              : null;
+      const shouldNotifyRuntime =
+        runtimeAction == null
+          ? false
+          : runtimeAction.action === 'snooze'
+            ? !receipt.replayed
+            : receipt.occurrenceTransitioned;
+      if (runtimeAction != null && shouldNotifyRuntime) {
+        await options.onOccurrenceResponded?.({
           identityId: input.identityId,
           routineId: input.routineId,
           occurrenceKey: input.occurrenceKey,
           triggerKind: receipt.occurrence.triggerKind,
           at: actedAt,
+          ...runtimeAction,
         });
+      }
+      if (input.action === 'snooze') {
+        await notifyOverrideChanged(input.identityId, input.routineId);
       }
       if (input.action === 'complete' || input.action === 'skip') {
         // Durable Elapsed ownership depends on business resolution truth. A

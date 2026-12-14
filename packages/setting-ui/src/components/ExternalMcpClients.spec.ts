@@ -220,6 +220,14 @@ describe('ExternalMcpClients', () => {
     });
   });
 
+  it('labels relations:write as Relation writes, not Routines (audit 12)', async () => {
+    const { wrapper } = mountSection({
+      clients: [{ ...existingClient, writeScopes: ['relations:write', 'routines:write'] }],
+    });
+    await settle();
+    expect(wrapper.text()).toContain('Relation writes · Routine writes');
+  });
+
   it('shows loading instead of the empty state until the client list settles', async () => {
     let resolveList!: (clients: LocalMcpClient[]) => void;
     const pending = new Promise<LocalMcpClient[]>((resolve) => {

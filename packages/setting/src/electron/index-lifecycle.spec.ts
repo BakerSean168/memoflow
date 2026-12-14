@@ -19,6 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
+import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { SettingModuleInstance } from '../server/infrastructure';
 
 const mocks = vi.hoisted(() => {
@@ -151,6 +152,39 @@ describe('createSettingElectronModule lifecycle', () => {
     expect(fake.api.getPreferenceProfile).toHaveBeenCalledWith('identity-1');
   });
 
+  it('maps a reset-all revision conflict to the same 409 envelope as HTTP', async () => {
+    fake.api.resetUserPreferences.mockResolvedValue({
+      code: 'preference_revision_conflict',
+      namespace: 'presentation',
+      expectedRevision: 1,
+      latest: {
+        namespace: 'presentation',
+        revision: 2,
+        preferences: {
+          theme: 'dark',
+          language: 'zh-CN',
+          accent: 'brand-gold',
+          lightAccent: 'brand-gold',
+          darkAccent: 'brand-gold',
+        },
+      },
+    });
+    moduleDef.register(context);
+
+    const result = await registered(SettingChannels.PREFERENCES_RESET)(undefined, {
+      expectedRevisions: { presentation: 1, regional: 1 },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'CONFLICT', message: 'Preference presentation changed on another writer' },
+    });
+    expect(fake.api.resetUserPreferences).toHaveBeenCalledWith('identity-1', {
+      presentation: 1,
+      regional: 1,
+    });
+  });
+
   it('imports only JSON-text V3 payloads with the host-owned identity', async () => {
     const document = {
       schemaVersion: 3,
@@ -166,7 +200,7 @@ describe('createSettingElectronModule lifecycle', () => {
       },
     };
     const receipt = { schemaVersion: 3, imported: 2, skipped: 0, warnings: [] };
-    fake.api.importSettings.mockResolvedValue(receipt as never);
+    fake.api.importSettings.mockResolvedValue(ok(receipt) as never);
     moduleDef.register(context);
 
     const result = await registered(SettingChannels.IMPORT)(undefined, {
@@ -190,6 +224,17 @@ describe('createSettingElectronModule lifecycle', () => {
       error: { code: 'VALIDATION_ERROR' },
     });
     expect(fake.api.importSettings).not.toHaveBeenCalled();
+  });
+
+  it('propagates typed import validation failures instead of INTERNAL_ERROR', async () => {
+    fake.api.importSettings.mockResolvedValue(
+      fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference V3 import' }) as never,
+    );
+    moduleDef.register(context);
+
+    await expect(
+      registered(SettingChannels.IMPORT)(undefined, { data: '{"schemaVersion":2}' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
   });
 
   it('returns the V3 export artifact without a second JSON encoding layer', async () => {

@@ -97,10 +97,41 @@ describe('computeDurableElapsedNextOccurrence', () => {
     });
 
     expect(next).toMatchObject({
-      occurrenceKey: 'routine:move:elapsed:satisfied-' + resolvedAt + ':1',
       dueAt: resolvedAt + 50 * 60_000,
       generation: 1,
     });
+    expect(next?.occurrenceKey).toMatch(
+      /^routine:move:elapsed:satisfied-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:1$/,
+    );
+    expect(next?.occurrenceKey).not.toContain(String(resolvedAt));
+  });
+
+  it('derives the next occurrence key from the completed occurrence instead of its completion time', () => {
+    const trigger = createElapsedTrigger({
+      durationMs: 50 * 60_000,
+      anchor: 'last-satisfied',
+    });
+    if (trigger.timingOwner !== 'scheduler') throw new Error('expected scheduler trigger');
+    const completed = {
+      occurrenceKey: 'routine:move:elapsed:activation-' + activatedAt + ':1',
+      sourceRevision: '1',
+      resolutionState: 'Satisfied' as const,
+    };
+    const earlier = computeDurableElapsedNextOccurrence({
+      routineId: 'move',
+      trigger,
+      activatedAt,
+      occurrences: [{ ...completed, resolvedAt: activatedAt + 55 * 60_000 }],
+    });
+    const later = computeDurableElapsedNextOccurrence({
+      routineId: 'move',
+      trigger,
+      activatedAt,
+      occurrences: [{ ...completed, resolvedAt: activatedAt + 80 * 60_000 }],
+    });
+
+    expect(earlier?.occurrenceKey).toBe(later?.occurrenceKey);
+    expect(earlier?.dueAt).not.toBe(later?.dueAt);
   });
 
   it('does not arm another generation while the current occurrence remains open', () => {
@@ -161,9 +192,18 @@ describe('computeDurableElapsedNextOccurrence', () => {
           occurrences: [{ ...open, resolutionState: 'Expired', resolvedAt }, satisfied],
         }),
       ).toMatchObject({
-        occurrenceKey: `routine:move:elapsed:satisfied-${resolvedAt}:1`,
         dueAt: resolvedAt + 60_000,
       });
+      expect(
+        computeDurableElapsedNextOccurrence({
+          routineId: 'move',
+          trigger,
+          activatedAt,
+          occurrences: [{ ...open, resolutionState: 'Expired', resolvedAt }, satisfied],
+        })?.occurrenceKey,
+      ).toMatch(
+        /^routine:move:elapsed:satisfied-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:1$/,
+      );
     },
   );
 

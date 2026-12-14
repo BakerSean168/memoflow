@@ -10,12 +10,13 @@ import {
 } from '../task-write-buffered-event-bus';
 import { PowerSyncTaskOccurrenceRepository } from './task-occurrence-powersync.repository';
 import { PowerSyncTaskPlanRepository } from './task-plan-powersync.repository';
-import { toTaskGoalOutboxRecord } from '../../task-goal-outbox';
+import { prepareTaskGoalRecords, type TaskGoalRetraction } from '../../task-goal-outbox';
 
 export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransactionRunner {
   constructor(
     private readonly db: IElectronDatabase,
     private readonly eventPublisher: IEventBus = committedTaskWriteEventBus,
+    private readonly retract?: TaskGoalRetraction<IElectronDatabaseTransaction>,
   ) {}
 
   async run<T>(work: (repositories: TaskWriteRepositories) => Promise<T>): Promise<T> {
@@ -28,31 +29,29 @@ export class PowerSyncTaskWriteTransactionRunner implements TaskWriteTransaction
         occurrenceRepository: new PowerSyncTaskOccurrenceRepository(tx, bufferedEventBus),
       });
       const events = bufferedEventBus.drain();
-      const eventsToPublish = [];
-      for (const event of events) {
-        const record = toTaskGoalOutboxRecord(event);
-        if (record) {
-          await tx.execute(
-            `INSERT OR IGNORE INTO task_goal_outbox (id, identity_id, task_occurrence_id, task_plan_id, goal_id, key_result_id, payload, status, attempts, available_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?)`,
-            [
-              record.eventId,
-              record.identityId,
-              record.taskOccurrenceId,
-              record.taskPlanId,
-              record.goalId,
-              record.keyResultId,
-              record.payload,
-              record.occurredAt.toISOString(),
-              record.occurredAt.toISOString(),
-              record.occurredAt.toISOString(),
-            ],
-          );
-        } else {
-          eventsToPublish.push(event);
-        }
+      // Goal settlement and post-commit domain events are independent paths
+      // (audit 08): every event is published after commit.
+      for (const record of await prepareTaskGoalRecords(events, tx, this.retract)) {
+        await tx.execute(
+          `INSERT OR IGNORE INTO task_goal_outbox (id, identity_id, task_occurrence_id, task_plan_id, goal_id, key_result_id, settlement_key, occurred_at_ms, payload, status, attempts, available_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?)`,
+          [
+            record.eventId,
+            record.identityId,
+            record.taskOccurrenceId,
+            record.taskPlanId,
+            record.goalId,
+            record.keyResultId,
+            record.settlementKey,
+            record.occurredAtMs,
+            record.payload,
+            record.occurredAt.toISOString(),
+            record.occurredAt.toISOString(),
+            record.occurredAt.toISOString(),
+          ],
+        );
       }
-      postCommitEvents = eventsToPublish;
+      postCommitEvents = events;
       return result;
     });
 

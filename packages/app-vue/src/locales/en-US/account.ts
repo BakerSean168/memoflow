@@ -96,6 +96,10 @@ export default {
       offlineAccess: 'Stay connected',
     },
     writeWarning: 'Any program holding this token can write directly within the granted scopes.',
+    writeScopesUnavailable:
+      'Write permissions are disabled on this deployment, so they cannot be granted.',
+    writeScopesInactive:
+      'Write permissions on this credential are currently disabled on this deployment.',
     createReplayed:
       'This token was already created by an earlier submission, so its secret cannot be shown again. Revoke it and create a new one if you did not save it.',
   },
@@ -240,7 +244,7 @@ export default {
   },
   avatar: {
     saved: 'Avatar updated',
-    cloudSyncFailed: 'Avatar saved; cloud sync will retry shortly',
+    cloudSyncFailed: 'Avatar sync failed; retrying when online',
     uploading: 'Processing avatar...',
     failed: 'Could not update avatar',
     invalidType: 'Choose an image file',
@@ -258,6 +262,8 @@ export default {
     loadProfileFailed: 'Failed to load profile',
     loadFailed: 'Load failed',
     profileUpdated: 'Profile updated',
+    profileSavedAvatarFailed:
+      'Profile text saved. Your avatar could not be saved. Retry the avatar or reset it.',
     updateProfileFailed: 'Failed to update profile',
     updateFailed: 'Update failed',
     accountClosed: 'Account closed',

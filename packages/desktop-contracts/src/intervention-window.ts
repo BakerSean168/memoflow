@@ -14,15 +14,21 @@ export interface InterventionWindowProjection {
   readonly remainingMs: number | null;
 }
 
+const interventionCommandTarget = {
+  occurrenceKey: z.string().min(1),
+  version: z.number().int().positive(),
+} as const;
+
 export const InterventionWindowCommandSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('complete') }).strict(),
+  z.object({ action: z.literal('complete'), ...interventionCommandTarget }).strict(),
   z
     .object({
       action: z.literal('snooze'),
       durationMs: z.number().finite().positive(),
+      ...interventionCommandTarget,
     })
     .strict(),
-  z.object({ action: z.literal('dismiss') }).strict(),
+  z.object({ action: z.literal('dismiss'), ...interventionCommandTarget }).strict(),
 ]);
 
 export type InterventionWindowCommand = z.infer<typeof InterventionWindowCommandSchema>;

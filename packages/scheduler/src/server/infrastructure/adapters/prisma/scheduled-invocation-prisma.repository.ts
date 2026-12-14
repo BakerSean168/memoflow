@@ -135,7 +135,9 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
         identityId: owner.identityId,
         ownerType: owner.type,
         ownerId: owner.id,
-        status: { not: 'superseded' },
+        // Only unfinished deliveries can be cancelled; terminal history is
+        // immutable (audit 09).
+        status: { in: ['pending', 'running', 'retry_wait'] },
         ...(keepSchedulingKeys.length > 0
           ? { schedulingKey: { notIn: [...keepSchedulingKeys] } }
           : {}),
@@ -145,6 +147,8 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
         claimToken: null,
         claimExpiresAt: null,
         nextAttemptAt: null,
+        // Revoke any in-flight claim so its completion CAS is rejected.
+        fencingToken: { increment: 1 },
       },
     });
     return result.count;
@@ -157,6 +161,8 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
     claimExpiresAt: number;
     now: number;
     workerId?: string | null;
+    /** A replicated local claim must still target the observed lease and intent. */
+    expected?: { status: string; attemptCount: number; fencingToken: number; updatedAt: Date };
   }): Promise<ScheduledInvocationClaim | null> {
     if (this.rootClient) {
       return this.withTransaction((repository) => repository.claimAndStart(input));
@@ -167,6 +173,7 @@ export class ScheduledInvocationPrismaRepository implements IScheduledInvocation
       where: {
         id: input.invocationId,
         identityId: input.identityId,
+        ...input.expected,
         OR: [
           { status: 'pending', runAt: { lte: now } },
           { status: 'retry_wait', nextAttemptAt: { lte: now } },

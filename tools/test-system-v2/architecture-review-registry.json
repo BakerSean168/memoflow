@@ -26,7 +26,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "745dece2bd760052cffb69d6ba6e2f3b48180b899eb6441871ff4d7fdc3f4599"
+      "sourceSha256": "f6f48b70c3372330fc73933b116e9da9105953cd8661b449578b6e4a8089990f"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
@@ -101,7 +101,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "774320a556905c12d92248f25d6fa41568a4c2a5e48cc3048c06eb582158da80"
+      "sourceSha256": "c659734ea5c71cfe8d5ddbf7597786a7b2c1190648f0e701976582f3271ecce3"
     },
     {
       "path": "apps/migrator/src/main.test.ts",
@@ -529,7 +529,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d092760a59d1ea193143d542a6a923de4ab502d580e58dde0ed461868655f962"
+      "sourceSha256": "203da4436459204f54a8fb0fe31486e842d427b1d1f567e06fd4d4d33927be6d"
     },
     {
       "path": "packages/cloud-auth/src/index.spec.ts",
@@ -1134,7 +1134,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "a914f48cacc2238e724a80c95caf641723b1018ff0bdef96c6f6429461f9ac35"
+      "sourceSha256": "bb9e9ad8a65b890635ef33fa717d488c860bf718e56ed7edb55b69aa59986267"
     },
     {
       "path": "apps/api/src/__tests__/smoke/task/task-plan.smoke.test.ts",
@@ -1152,7 +1152,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "60426f8de63d39185f40f8ee4fe19a0cfa8bd7588c83cca5bb26467ab4720055"
+      "sourceSha256": "9d64d1f44d5e57fc9be8f21f362ca9ff9f88c3fd63fff4b11e0d6994f16b3c20"
     },
     {
       "path": "apps/api/src/modules/agent-gateway/pilot-admission.integration.test.ts",
@@ -1368,7 +1368,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d53166e3a00d0f466dd749ea54115af6bc2093786d2406fa727542fa09bcc981"
+      "sourceSha256": "03a8f78dc86723c7f6cafd92cb7ae29ca7f9b3ee1b5df2e5c6614fe72ec5afbf"
     },
     {
       "path": "apps/api/src/shared/infrastructure/config/env.schema.spec.ts",
@@ -1402,7 +1402,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "c178b3d25d2fbc93197ae95896f64e58f3474b46cae9242f3f62fad7290be0e6"
+      "sourceSha256": "c6e5fcf8de62b4d2487f6052ba55c850dd079c8b753e9eed5d376b3a845c2961"
     },
     {
       "path": "packages/desktop-contracts/src/ipc-channels.account-surface.spec.ts",
@@ -1678,7 +1678,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9adfe62b08b15e3fc3e0d739c6074e6e8f0f862a53e43e0f0d03bf5fa63efc2c"
+      "sourceSha256": "0f29d8047364242cfdbeca2b1190acec1f2d93a2b7deca080935194476afcee5"
     },
     {
       "path": "packages/goal-contracts/src/portable-v3.spec.ts",
@@ -1729,7 +1729,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5be307087b816cb8dd4afe1990f2f3ad9640d69f2601c062847f321a7af9143d"
+      "sourceSha256": "8dc91c36e9db15dc1cd186e37e63eaeca5329db8d9d92ffbdd3047908fe59b14"
     },
     {
       "path": "packages/repository-contracts/src/api/knowledge-document-identity.spec.ts",
@@ -1814,7 +1814,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "b2c7859f430db7d9f84f2362ae60dd491eef084b1b3d60f30fe8d1e8210b56c9"
+      "sourceSha256": "80fb4208846dc3efeed34fd62a50e49f2100fa6e61b3ad241b7923c549193376"
     },
     {
       "path": "packages/setting-contracts/src/preferences/portable-v3.spec.ts",
@@ -1882,7 +1882,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5841a443ca25e6942a0632dee6673eef684b8d06696929b996e38f963160e84a"
+      "sourceSha256": "d8d76294d3c8af9b31a6b8bb5583df210404cfc34d42eb62cef11c2d5ceeca4e"
     },
     {
       "path": "packages/task-contracts/src/portable-v3.spec.ts",
@@ -2208,7 +2208,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "d85842ca6176a4a510db2975364c424f42a61607caa98b59ac7b318b8450b090"
+      "sourceSha256": "2e4d12f25a3d9eaef914784dc1ba74451c6341e961516e6a148272644493ebf0"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",
@@ -2242,7 +2242,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7f724c233f94a88063ce3e26a16f779d83583682e373d9c10c92988f060bd658"
+      "sourceSha256": "0224eea7e62d7c878a8c8a1db41f2260edee2e38aec7b4a7e93548e7f1e4bab4"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-preference-recovery.spec.ts",
@@ -2259,7 +2259,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "a817655e67ce1d71a6f981024b7ba5592154b6f6fff61c2fda1b87cbb7e10cfa"
+      "sourceSha256": "1a88f73e6c16ba6d62f312d18c0a33bc3693069d342f746a3da904c99838a94f"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-public-surface.spec.ts",
@@ -2361,7 +2361,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "8032f31edb54fdb02a07e40a4387f9b3612f9b1c01c61d7941d5d80b092293ce"
+      "sourceSha256": "d642a418b3108d2e1c724e50a33731cefa71d86ffaf8331c79aa4a4901c60366"
     },
     {
       "path": "apps/desktop/src/main/lifecycle/desktop-shutdown-coordinator.spec.ts",
@@ -2378,7 +2378,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "659b5d8f3e5792c1e10fb19c8d66ab411847bbe6a85c72507194d53f73777463"
+      "sourceSha256": "e9b7c6053a4156e1b18f80ebd69a8bb05e22a39345afd7f73fcab6add093fd99"
     },
     {
       "path": "apps/api/src/modules/powersync/user-preference-sync.surface.spec.ts",
@@ -2550,7 +2550,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "adc5873a2e1831a32c0bca50829161e8155706cce1b543c39800209b09a5f2f0"
+      "sourceSha256": "379d5e9088d21d23c9a41429b20937d8b98cc1471699888c23123f420e0be227"
     },
     {
       "path": "packages/notification/src/server/infrastructure/adapters/prisma/__tests__/notification-ownership.surface.spec.ts",

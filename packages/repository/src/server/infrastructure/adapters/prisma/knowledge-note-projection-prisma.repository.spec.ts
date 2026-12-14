@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { KnowledgeAttachmentProjectionPrismaRepository } from './knowledge-attachment-projection-prisma.repository';
 import { KnowledgeNoteProjectionPrismaRepository } from './knowledge-note-projection-prisma.repository';
 
 function row(overrides: Record<string, unknown> = {}) {
@@ -376,5 +377,108 @@ describe('KnowledgeNoteProjectionPrismaRepository catalog/search', () => {
       where: { OR?: unknown[] };
     };
     expect(secondRequest.where.OR).toHaveLength(2);
+  });
+});
+
+function noteUpsert(relativePath: string) {
+  return {
+    id: `knowledge-note-${relativePath}`,
+    connectionId: 'binding-1',
+    knowledgeDocumentId: null,
+    relativePath,
+    commitSha: 'commit-sha',
+    blobSha: 'blob-sha',
+    contentHash: 'content-hash',
+    frontmatter: {},
+    markdownContent: '# note',
+  };
+}
+
+function attachmentUpsert(relativePath: string) {
+  return {
+    id: `knowledge-attachment-${relativePath}`,
+    connectionId: 'binding-1',
+    relativePath,
+    commitSha: 'commit-sha',
+    blobSha: 'blob-sha',
+    byteSize: 1,
+    mediaType: 'image/png',
+  };
+}
+
+function transactionRecorder(
+  modelName: 'knowledgeNoteProjection' | 'knowledgeAttachmentProjection',
+) {
+  const order: string[] = [];
+  const updateMany = vi.fn(async () => {
+    order.push('delete');
+    return { count: 1 };
+  });
+  const upsert = vi.fn(async (args: { create: { relativePath: string } }) => {
+    order.push(`upsert:${args.create.relativePath}`);
+    return {};
+  });
+  const model = { updateMany, upsert };
+  const transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => {
+    order.push('begin');
+    return work({ [modelName]: model });
+  });
+  return { order, updateMany, upsert, transaction };
+}
+
+describe('Knowledge projection note applyChanges', () => {
+  it('soft-deletes only net removals before upserting notes in one transaction', async () => {
+    const recorder = transactionRecorder('knowledgeNoteProjection');
+    const db = {
+      knowledgeNoteProjection: { upsert: recorder.upsert },
+      $transaction: recorder.transaction,
+    };
+    const repository = new KnowledgeNoteProjectionPrismaRepository(db as never);
+
+    await repository.applyChanges(
+      'binding-1',
+      'commit-sha',
+      [noteUpsert('notes/a.md'), noteUpsert('notes/b.md')],
+      ['notes/a.md', 'notes/gone.md'],
+    );
+
+    expect(recorder.transaction).toHaveBeenCalledOnce();
+    expect(recorder.updateMany).toHaveBeenCalledWith({
+      where: { bindingId: 'binding-1', relativePath: { in: ['notes/gone.md'] } },
+      data: { deletedAt: expect.any(Date), commitSha: 'commit-sha' },
+    });
+    expect(recorder.upsert).toHaveBeenCalledTimes(2);
+    expect(recorder.order).toEqual(['begin', 'delete', 'upsert:notes/a.md', 'upsert:notes/b.md']);
+  });
+});
+
+describe('Knowledge projection attachment applyChanges', () => {
+  it('soft-deletes only net removals before upserting attachments in one transaction', async () => {
+    const recorder = transactionRecorder('knowledgeAttachmentProjection');
+    const db = {
+      knowledgeAttachmentProjection: { upsert: recorder.upsert },
+      $transaction: recorder.transaction,
+    };
+    const repository = new KnowledgeAttachmentProjectionPrismaRepository(db as never);
+
+    await repository.applyChanges(
+      'binding-1',
+      'commit-sha',
+      [attachmentUpsert('assets/a.png'), attachmentUpsert('assets/b.png')],
+      ['assets/a.png', 'assets/gone.png'],
+    );
+
+    expect(recorder.transaction).toHaveBeenCalledOnce();
+    expect(recorder.updateMany).toHaveBeenCalledWith({
+      where: { bindingId: 'binding-1', relativePath: { in: ['assets/gone.png'] } },
+      data: { deletedAt: expect.any(Date), commitSha: 'commit-sha' },
+    });
+    expect(recorder.upsert).toHaveBeenCalledTimes(2);
+    expect(recorder.order).toEqual([
+      'begin',
+      'delete',
+      'upsert:assets/a.png',
+      'upsert:assets/b.png',
+    ]);
   });
 });

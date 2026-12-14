@@ -1,91 +1,15 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
-import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
+import type {
+  IAIProviderConfigRepository,
+  UpdateEditableProviderInput,
+  UpdateEditableProviderOutcome,
+} from '../../../domain/repositories/i-ai-provider-config-repository';
 import { encodeIsoInstant } from '@memoflow/time';
 import { PowerSyncAIProviderConfigMapper, type PowerSyncAIProviderConfigRow } from './mappers';
 
 export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRepository {
   constructor(private readonly db: IElectronDatabase) {}
-
-  async save(config: AIProviderConfigServerDTO) {
-    const d = PowerSyncAIProviderConfigMapper.toPersistence(config);
-    return this.db.writeTransaction(async (tx) => {
-      const existing = await tx.getOptional<{
-        id: string;
-        identity_id: string;
-      }>(`SELECT id, identity_id FROM ai_provider_configs WHERE id = ? LIMIT 1`, [d.id]);
-      if (existing && existing.identity_id !== d.identity_id) {
-        throw new Error('Provider config not found for the current identity.');
-      }
-
-      if (d.is_default) {
-        await tx.execute(
-          `UPDATE ai_provider_configs SET is_default = 0
-           WHERE identity_id = ? AND id <> ? AND deleted_at IS NULL`,
-          [d.identity_id, d.id],
-        );
-      }
-
-      if (existing) {
-        await tx.execute(
-          `UPDATE ai_provider_configs
-         SET identity_id = ?,
-             name = ?,
-             provider_definition_id = ?,
-             base_url = ?,
-             credential_ref = ?,
-             default_model = ?,
-             is_active = ?,
-             is_default = ?,
-             priority = ?,
-             version = ?,
-             updated_at = ?,
-             deleted_at = ?
-         WHERE id = ?`,
-          [
-            d.identity_id,
-            d.name,
-            d.provider_definition_id,
-            d.base_url,
-            d.credential_ref,
-            d.default_model,
-            d.is_active,
-            d.is_default,
-            d.priority,
-            d.version,
-            d.updated_at,
-            d.deleted_at,
-            d.id,
-          ],
-        );
-      } else {
-        await tx.execute(
-          `INSERT INTO ai_provider_configs (
-           id, identity_id, name, provider_definition_id, base_url, credential_ref,
-           default_model, is_active, is_default, priority,
-           version, created_at, updated_at, deleted_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            d.id,
-            d.identity_id,
-            d.name,
-            d.provider_definition_id,
-            d.base_url,
-            d.credential_ref,
-            d.default_model,
-            d.is_active,
-            d.is_default,
-            d.priority,
-            d.version,
-            d.created_at,
-            d.updated_at,
-            d.deleted_at,
-          ],
-        );
-      }
-      return 'SAVED' as const;
-    });
-  }
 
   async findByIdForIdentity(
     identityId: string,
@@ -96,6 +20,55 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
       [id, identityId],
     );
     return row ? PowerSyncAIProviderConfigMapper.toDTO(row) : null;
+  }
+
+  /**
+   * Ordinary metadata edit: editable fields only, under the observed version,
+   * never on a deleted Provider.
+   */
+  async updateEditableFields(
+    input: UpdateEditableProviderInput,
+  ): Promise<UpdateEditableProviderOutcome> {
+    const updatedAt = encodeIsoInstant(input.updatedAt);
+    return this.db.writeTransaction(async (tx) => {
+      // PowerSync view writes report zero rowsAffected even when they land, so
+      // the outcome comes from the row read inside this write transaction.
+      const current = await tx.getOptional<{ version: number; deleted_at: string | null }>(
+        `SELECT COALESCE(version, 1) AS version, deleted_at
+         FROM ai_provider_configs WHERE id = ? AND identity_id = ? LIMIT 1`,
+        [input.id, input.identityId],
+      );
+      if (!current || current.deleted_at != null) return 'NOT_FOUND' as const;
+      if (current.version !== input.expectedVersion) return 'CONFLICT' as const;
+
+      if (input.fields.isDefault) {
+        await tx.execute(
+          `UPDATE ai_provider_configs SET is_default = 0, version = COALESCE(version, 1) + 1, updated_at = ?
+           WHERE identity_id = ? AND id <> ? AND is_default = 1 AND deleted_at IS NULL`,
+          [updatedAt, input.identityId, input.id],
+        );
+      }
+
+      await tx.execute(
+        `UPDATE ai_provider_configs
+         SET name = ?,
+             is_active = ?,
+             is_default = COALESCE(?, is_default),
+             version = COALESCE(version, 1) + 1,
+             updated_at = ?
+         WHERE id = ? AND identity_id = ? AND COALESCE(version, 1) = ? AND deleted_at IS NULL`,
+        [
+          input.fields.name,
+          input.fields.isActive ? 1 : 0,
+          input.fields.isDefault === undefined ? null : Number(input.fields.isDefault),
+          updatedAt,
+          input.id,
+          input.identityId,
+          input.expectedVersion,
+        ],
+      );
+      return 'UPDATED' as const;
+    });
   }
 
   async findByIdentityId(identityId: string): Promise<AIProviderConfigServerDTO[]> {
@@ -144,13 +117,13 @@ export class PowerSyncAIProviderConfigRepository implements IAIProviderConfigRep
 
       const now = encodeIsoInstant(Date.now());
       await tx.execute(
-        `UPDATE ai_provider_configs SET is_default = 0, updated_at = ?
-         WHERE identity_id = ? AND id <> ? AND deleted_at IS NULL`,
+        `UPDATE ai_provider_configs SET is_default = 0, version = COALESCE(version, 1) + 1, updated_at = ?
+         WHERE identity_id = ? AND id <> ? AND is_default = 1 AND deleted_at IS NULL`,
         [now, identityId, id],
       );
       await tx.execute(
         `UPDATE ai_provider_configs
-         SET is_default = 1, version = version + 1, updated_at = ?
+         SET is_default = 1, version = COALESCE(version, 1) + 1, updated_at = ?
          WHERE id = ? AND identity_id = ? AND is_active = 1 AND deleted_at IS NULL`,
         [now, id, identityId],
       );

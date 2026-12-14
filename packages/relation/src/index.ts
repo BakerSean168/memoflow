@@ -13,6 +13,7 @@ export {
 export {
   KnowledgeSubjectLinkService,
   type KnowledgeGoalLabelPort,
+  type KnowledgeTaskLabelPort,
 } from './application/knowledge-subject-link-service';
 export { TaskKnowledgeService } from './application/task-knowledge-service';
 export type { TaskKnowledgeEdgeListReq, TaskKnowledgeEdgePage } from '@memoflow/relation-contracts';

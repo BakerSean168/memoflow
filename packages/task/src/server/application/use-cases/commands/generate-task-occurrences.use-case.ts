@@ -50,7 +50,11 @@ export class GenerateTaskOccurrencesUseCase {
           return error('NOT_FOUND', `TaskPlan ${planId} not found`);
         }
 
-        const existingOccurrences = await occurrenceRepository.findByPlanId(planId, identityId);
+        const existingOccurrences = await occurrenceRepository.findByPlanId(
+          planId,
+          identityId,
+          'facts',
+        );
         const occurrences = this.generationService.generateOccurrences(plan, timeContext, {
           targetDate: request.toDate,
           // R2-2：force 路径不再忽略请求区间——从 fromDate 生成到 toDate。
@@ -60,7 +64,9 @@ export class GenerateTaskOccurrencesUseCase {
 
         if (occurrences.length > 0) {
           await occurrenceRepository.saveMany(occurrences);
-          await planRepository!.save(plan);
+          // 补齐不改计划本身：只发布 task:occurrence-generated 事件（触发日程投影），
+          // 不重写计划行。否则未推进版本的计划保存会命中乐观锁冲突（issue #1360 发现 06）。
+          await planRepository!.publishPendingEvents(plan);
         }
 
         return ok(occurrences.map((occurrence) => occurrence.toClientDTOAt(timeContext)));

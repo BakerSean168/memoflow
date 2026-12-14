@@ -31,4 +31,30 @@ describe('web authentication presentation', () => {
 
     expect(readPresentationPreferenceState()).toEqual({ locale: 'zh-CN', theme: 'light' });
   });
+
+  it('keeps a stored follow-system marker when only the theme changes', () => {
+    localStorage.setItem(
+      'presentation-preference',
+      JSON.stringify({ locale: 'system', theme: 'light' }),
+    );
+
+    writePresentationPreferenceState({ theme: 'dark' });
+
+    expect(JSON.parse(localStorage.getItem('presentation-preference') ?? '{}')).toEqual({
+      locale: 'system',
+      theme: 'dark',
+    });
+  });
+
+  it('resolves a stored follow-system marker for the auth screen without rewriting it', () => {
+    localStorage.setItem(
+      'presentation-preference',
+      JSON.stringify({ locale: 'system', theme: 'dark' }),
+    );
+
+    expect(readPresentationPreferenceState().locale).not.toBe('system');
+    expect(JSON.parse(localStorage.getItem('presentation-preference') ?? '{}').locale).toBe(
+      'system',
+    );
+  });
 });

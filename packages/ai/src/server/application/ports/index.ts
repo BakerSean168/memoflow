@@ -45,8 +45,6 @@ export type {
   ProviderModelCatalogInput,
 } from './provider-model-catalog.port';
 export type {
-  AIModelSelectionInput,
-  IAIModelSelectionValidationPort,
   AIModelCapabilitySnapshotInput,
   AIModelCatalogSnapshotInput,
   IAIModelCapabilitySnapshotPort,
@@ -88,11 +86,15 @@ export type {
   IKnowledgeNotePersistencePort,
 } from './knowledge-note-persistence.port';
 export type {
+  CreateKnowledgeNoteInput,
   IKnowledgeNoteWritePort,
+  KnowledgeNoteWriteReceipt,
+  UpdateKnowledgeNoteInput,
   WriteKnowledgeNoteInput,
   WriteKnowledgeNoteResult,
 } from './knowledge-note-write.port';
 export type {
+  KnowledgeExecution,
   KnowledgeExpansionInput,
   KnowledgeExpansionResult,
   IKnowledgeQueryPort,

@@ -4,15 +4,10 @@ import { executeCrudBatch } from './crud-executor.js';
 function simpleDelegate() {
   return {
     upsert: vi.fn().mockResolvedValue(undefined),
-    update: vi.fn().mockResolvedValue(undefined),
-    deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
-  };
-}
-
-function compoundDelegate() {
-  return {
-    upsert: vi.fn().mockResolvedValue(undefined),
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findFirst: vi.fn().mockResolvedValue(null),
     updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    update: vi.fn().mockResolvedValue(undefined),
     deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
   };
 }
@@ -24,8 +19,8 @@ describe('PowerSync Routine schedule dirty-owner convergence', () => {
       routineDefinition: simpleDelegate(),
       routinePreference: simpleDelegate(),
       routineProfile: simpleDelegate(),
-      routineProfileMembership: compoundDelegate(),
-      routineTemporaryOverride: compoundDelegate(),
+      routineProfileMembership: simpleDelegate(),
+      routineTemporaryOverride: simpleDelegate(),
     };
     const db = {
       async $transaction<T>(callback: (value: typeof tx) => Promise<T>): Promise<T> {
@@ -72,8 +67,8 @@ describe('PowerSync Routine schedule dirty-owner convergence', () => {
               op: 'PATCH',
               type: 'routine_profile_memberships',
               id: 'local-membership-row',
-              data: { routine_id: 'routine-membership', enabled: 0 },
-              old: { routine_id: 'routine-membership', profile_id: 'profile-1' },
+              data: { enabled: 0, version: 2 },
+              old: { routine_id: 'routine-membership', profile_id: 'profile-1', version: 1 },
             },
             {
               op: 'PATCH',
@@ -88,6 +83,7 @@ describe('PowerSync Routine schedule dirty-owner convergence', () => {
               data: {
                 routine_id: 'routine-definition',
                 override_json: '{}',
+                version: 1,
                 created_at: '2026-09-21T00:00:00.000Z',
                 updated_at: '2026-09-21T00:00:00.000Z',
               },
@@ -98,10 +94,9 @@ describe('PowerSync Routine schedule dirty-owner convergence', () => {
       { onRoutineScheduleChanged: changed },
     );
 
-    expect(tx.routineDefinition.update).toHaveBeenCalledWith({
-      where: { id: 'routine-definition' },
+    expect(tx.routineDefinition.updateMany).toHaveBeenCalledWith({
+      where: { id: 'routine-definition', identityId: 'identity-1' },
       data: {
-        identityId: 'identity-1',
         enabled: true,
         activatedAt: '2026-09-28T08:00:00.000Z',
       },

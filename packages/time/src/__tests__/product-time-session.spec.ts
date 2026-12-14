@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFixedClock } from '../clock/fixed-clock';
 import { createProductTimeSession } from '../product-time-session';
 import { requireTimeZoneId } from '../timezone/time-zone';
@@ -74,6 +74,59 @@ describe('createProductTimeSession', () => {
     session.reset();
 
     expect(session.getLocale()).toBe('en-US');
+  });
+
+  it('resolves the follow-system marker against the device before any computation', () => {
+    const session = createProductTimeSession({
+      locale: 'en-US',
+      clock: createFixedClock(NOW),
+    });
+    const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const supported = requireTimeZoneId(deviceZone);
+
+    session.setPreferences({
+      presentation: { language: 'system' },
+      regional: {
+        timeZone: 'system',
+        weekStartsOn: 1,
+        dateStyle: 'medium',
+        timeStyle: '24h',
+      },
+    });
+
+    // The facade must expose a concrete IANA zone, never the marker itself.
+    expect(session.getFacade().context.timeZone).not.toBe('system');
+    expect(session.getFacade().context.timeZone).toBe(supported);
+    expect(session.getLocale()).not.toBe('system');
+    expect(session.getLocale().length).toBeGreaterThan(0);
+  });
+
+  it('falls back to UTC when the device zone cannot be resolved', () => {
+    const session = createProductTimeSession({
+      locale: 'en-US',
+      clock: createFixedClock(NOW),
+    });
+    // Host resolvedOptions returning an empty zone is the realistic
+    // detection failure; formatting itself still works, so the UTC
+    // fallback passes context validation.
+    const spy = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: '' } as Intl.ResolvedDateTimeFormatOptions);
+
+    try {
+      session.setPreferences({
+        presentation: { language: 'system' },
+        regional: {
+          timeZone: 'system',
+          weekStartsOn: 1,
+          dateStyle: 'medium',
+          timeStyle: '24h',
+        },
+      });
+      expect(session.getFacade().context.timeZone).toBe('UTC');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('round-trips native date input values on the product day', () => {

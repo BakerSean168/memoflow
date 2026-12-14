@@ -247,4 +247,53 @@ describe('ActiveUsage local runtime (ROUTINE-4102)', () => {
       generation: 1,
     });
   });
+  it('only satisfies and re-arms the occurrence the lane is currently on', () => {
+    const h = createHarness();
+    h.runtime.advance(asInstant(base + 40 * minute));
+    expect(h.due).toHaveBeenCalledTimes(1);
+    const currentKey = 'routine:stand-40m:active-usage:1';
+
+    // A stale completion for a generation the lane already left is a no-op.
+    expect(
+      h.runtime.markSatisfied({
+        identityId: 'identity-1',
+        routineId: 'stand-40m',
+        occurrenceKey: 'routine:stand-40m:active-usage:99',
+        at: base + 41 * minute,
+      }),
+    ).toBeNull();
+    expect(h.runtime.getSnapshot('identity-1', 'stand-40m')).toMatchObject({
+      generation: 1,
+      thresholdSignaled: true,
+    });
+
+    // A re-arm for the wrong occurrence cannot resurrect a stale presentation.
+    h.runtime.rearmOccurrence('identity-1', 'stand-40m', 'routine:stand-40m:active-usage:99');
+    h.runtime.advance(asInstant(base + 40 * minute + 1_000));
+    expect(h.due).toHaveBeenCalledTimes(1);
+
+    // The matching key re-arms the same generation and re-fires.
+    h.runtime.rearmOccurrence('identity-1', 'stand-40m', currentKey);
+    h.runtime.advance(asInstant(base + 40 * minute + 2_000));
+    expect(h.due).toHaveBeenCalledTimes(2);
+    expect(h.due.mock.calls[1]?.[0]).toMatchObject({
+      occurrenceKey: currentKey,
+      generation: 1,
+    });
+
+    // And the matching completion advances exactly one generation.
+    expect(
+      h.runtime.markSatisfied({
+        identityId: 'identity-1',
+        routineId: 'stand-40m',
+        occurrenceKey: currentKey,
+        at: base + 40 * minute + 3_000,
+      }),
+    ).toMatchObject({ completedGeneration: 1, nextGeneration: 2 });
+    expect(h.runtime.getSnapshot('identity-1', 'stand-40m')).toMatchObject({
+      generation: 2,
+      thresholdSignaled: false,
+    });
+    h.runtime.stop();
+  });
 });

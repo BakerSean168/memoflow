@@ -15,6 +15,10 @@ export {
   type IAggregateRepository,
 } from './repository/aggregate-repository.base';
 export type { IRepository, IQuery } from './repository';
+export {
+  createPowerSyncAgentDraftStore,
+  type AgentDraftReview,
+} from './repository/powersync-agent-drafts';
 
 // ── Event patterns ──
 export { createEventBusAdapter } from './events';

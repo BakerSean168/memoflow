@@ -69,18 +69,40 @@ describe('createBeforeQuitHandler', () => {
     expect(quit).not.toHaveBeenCalled();
   });
 
-  it('still terminates a normal quit after failed cleanup, matching the bounded shutdown policy', async () => {
+  it('aborts a normal quit when durable cleanup fails and keeps the app alive for recovery', async () => {
     const coordinator = new DesktopShutdownCoordinator({
       cleanup: vi.fn(async () => {
-        throw new Error('cleanup failed');
+        throw new Error('routine occurrence flush failed');
       }),
     });
     const quit = vi.fn();
-    const handler = createBeforeQuitHandler(coordinator, quit);
+    const requestRetry = vi.fn(async () => false);
+    const handler = createBeforeQuitHandler(coordinator, quit, { requestRetry });
+    const event = createEvent();
+
+    await handler(event);
+
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(requestRetry).toHaveBeenCalledOnce();
+    expect(coordinator.shouldAllowProcessExit).toBe(false);
+    expect(coordinator.currentPhase).toBe('settled');
+    expect(quit).not.toHaveBeenCalled();
+  });
+
+  it('retries the failed cleanup when the user asks to retry, then quits once it succeeds', async () => {
+    const cleanup = vi
+      .fn(async () => undefined)
+      .mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    const coordinator = new DesktopShutdownCoordinator({ cleanup });
+    const quit = vi.fn();
+    const requestRetry = vi.fn(async () => true);
+    const handler = createBeforeQuitHandler(coordinator, quit, { requestRetry });
 
     await handler(createEvent());
 
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(requestRetry).toHaveBeenCalledOnce();
     expect(coordinator.shouldAllowProcessExit).toBe(true);
-    expect(quit).toHaveBeenCalledTimes(1);
+    expect(quit).toHaveBeenCalledOnce();
   });
 });

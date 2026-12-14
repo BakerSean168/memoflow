@@ -225,6 +225,7 @@ describe('KeyResultDialog submission lifecycle', () => {
     wrapper.vm.openForUpdateKeyResult('goal-1', keyResult);
     await nextTick();
 
+    expect((dom('draft-kr-current-input').element as HTMLInputElement).readOnly).toBe(true);
     expect(document.body.textContent).toContain('2027 Q4');
     expect(wrapper.getComponent(GoalTimeframePicker).props('modelValue')).toEqual({
       kind: 'quarter',
@@ -233,6 +234,7 @@ describe('KeyResultDialog submission lifecycle', () => {
     });
     await dom('save-key-result-button').trigger('click');
     await flushPromises();
+    expect(onSubmit.mock.calls[0]?.[0].keyResult).not.toHaveProperty('currentValue');
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({
         keyResult: expect.objectContaining({ target: { kind: 'quarter', year: 2027, quarter: 4 } }),

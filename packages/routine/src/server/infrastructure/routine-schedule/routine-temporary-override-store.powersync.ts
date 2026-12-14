@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { encodeIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from '../routine-vnext/powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -64,7 +63,7 @@ export class PowerSyncRoutineTemporaryOverrideStore implements RoutineTemporaryO
             1,
             timestamp,
             timestamp,
-            `RoutineOverride_${randomUUID()}`,
+            `${input.identityId}:${input.routineId}`,
           ],
         );
         return;

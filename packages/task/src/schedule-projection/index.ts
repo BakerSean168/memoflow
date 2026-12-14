@@ -1,4 +1,5 @@
 export {
+  absoluteTaskReminderIdentity,
   createTaskScheduleProjectionEventHandlers,
   createTaskScheduleProjectionSource,
   taskScheduleProjectionEventNames,

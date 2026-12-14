@@ -2,15 +2,16 @@ import { computed, onScopeDispose, ref, watch } from 'vue';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import { routineUiHost } from '../routine-ui-host';
 import { fetchRoutineUpcomingCached } from './routineUpcomingCache';
+import { isRoutinePending } from './routinePending';
 import { useRoutineUpcomingInvalidation } from './useRoutineUpcomingInvalidation';
 
 /**
  * Shell capsule badge count derived from the same owner read the Routine capsule uses.
  *
- * "待处理" is the count of today's occurrences whose timingStatus is
- * `awaiting-completion` — exactly the number the panel previously showed in its
- * header chip. Reads through the shared identity/range query cache and refreshes
- * on the routine invalidation channel, like every other Routine surface.
+ * "待处理" uses the shared isRoutinePending projection — the same predicate
+ * the expanded panel groups by — so badge and panel always agree. Reads
+ * through the shared identity/range query cache and refreshes on the
+ * routine invalidation channel, like every other Routine surface.
  */
 export function useRoutinePendingCount() {
   const service = routineUiHost.useStrictInject(
@@ -22,9 +23,7 @@ export function useRoutinePendingCount() {
   const occurrences = ref<RoutineUpcomingOccurrence[]>([]);
   let request = 0;
 
-  const count = computed(
-    () => occurrences.value.filter((row) => row.timingStatus === 'awaiting-completion').length,
-  );
+  const count = computed(() => occurrences.value.filter(isRoutinePending).length);
 
   async function load(force = false): Promise<void> {
     const identityScope = resolveIdentityScope();

@@ -45,6 +45,9 @@ describe('Windows shell lifecycle', () => {
     getProfileAccessWindow: vi.fn(),
     setDesktopFeaturesRuntime: vi.fn(),
     focusActiveWindow: vi.fn(() => true),
+    // The wake path folds a mid-transition wake into a post-transition focus.
+    restoreActiveWindow: vi.fn(() => manager.focusActiveWindow()),
+    recoverIdentityEntry: vi.fn(() => window),
   };
   const runtime = {
     profileRuntimeManager: {
@@ -62,6 +65,7 @@ describe('Windows shell lifecycle', () => {
     vi.clearAllMocks();
     state.tray = {};
     manager.focusActiveWindow.mockReturnValue(true);
+    manager.restoreActiveWindow.mockImplementation(() => manager.focusActiveWindow());
     runtime.profileRuntimeManager.getStartupProfile.mockResolvedValue({
       profileId: 'a',
       profileKind: 'registered',
@@ -106,6 +110,9 @@ describe('Windows shell lifecycle', () => {
   it('keeps an explicitly hidden startup in tray and never enables auto-launch', async () => {
     await register();
     expect(manager.setStartupHidden).toHaveBeenNthCalledWith(1, true);
+    // Hidden intent must survive capability initialization so a later
+    // auto-enter main window stays in the tray (audit zone 5 finding 05).
+    expect(manager.setStartupHidden).not.toHaveBeenCalledWith(false);
     expect(manager.focusActiveWindow).not.toHaveBeenCalled();
     expect(app.setLoginItemSettings).not.toHaveBeenCalled();
   });
@@ -232,6 +239,24 @@ describe('Windows shell lifecycle', () => {
       preserveSelection: true,
     });
     expect(manager.transitionToMainWindow).not.toHaveBeenCalled();
+  });
+
+  it('never deactivates the account a gate/session transition is opening', async () => {
+    await register();
+    // A tray click, shortcut or second launch lands while the login gate swaps to
+    // the freshly opened session. Recovering the identity gate there would tear
+    // that session down and throw the user back to the login screen.
+    manager.restoreActiveWindow.mockReturnValue(true);
+
+    app.emit('second-instance');
+    app.emit('activate');
+    await Promise.resolve();
+
+    // Both wake paths report the wake as consumed by the pending transition.
+    expect(manager.restoreActiveWindow).toHaveBeenCalledTimes(2);
+    expect(manager.focusActiveWindow).not.toHaveBeenCalled();
+    expect(runtime.profileRuntimeManager.deactivateProfile).not.toHaveBeenCalled();
+    expect(manager.recoverIdentityEntry).not.toHaveBeenCalled();
   });
 
   it('starts on the identity gate even when a registered Profile is the startup candidate', async () => {

@@ -33,6 +33,7 @@ import {
   getGithubOAuthConfig,
   getGithubAppConfig,
 } from './shared/infrastructure/config/env.js';
+import { createExternalAgentScopePolicy } from '@memoflow/agent-gateway';
 import { createScopedPatService } from '@memoflow/cloud-auth/server';
 import { createGoalPrismaPageQuery } from '@memoflow/goal';
 import { bindGatewayWrites } from './modules/agent-gateway/write.port';
@@ -203,6 +204,11 @@ async function bootstrap(): Promise<void> {
     onDrop: (count) => logger.warn('External agent audit rows dropped', { count }),
   });
   const externalAgentAudit = createGatewayAudit(createLogger('ExternalAgentAudit'), auditStore);
+  const scopePolicy = createExternalAgentScopePolicy({
+    writeEnabled: env.EAG_WRITE_ENABLED,
+    routineWriteEnabled: env.EAG_ROUTINE_WRITE_ENABLED,
+    oauthWriteEnabled: env.EAG_OAUTH_ENABLED && env.EAG_OAUTH_WRITE_ENABLED,
+  });
   const cloudAuth = createCloudAuth({
     externalAgents: env.EAG_OAUTH_ENABLED
       ? {
@@ -211,7 +217,7 @@ async function bootstrap(): Promise<void> {
           allowedClientIds: env.EAG_OAUTH_CLIENT_IDS,
           accountIsActive: createAccountPrismaActiveQuery(prisma),
           readQuotaPerMinute: env.EAG_RATE_LIMIT_CREDENTIAL_PER_MIN,
-          writeEnabled: env.EAG_OAUTH_WRITE_ENABLED,
+          scopePolicy,
           audit: externalAgentAudit,
         }
       : undefined,
@@ -505,26 +511,28 @@ async function bootstrap(): Promise<void> {
       ownerPerMinute: env.EAG_RATE_LIMIT_OWNER_PER_MIN,
     }),
     enabled: env.EAG_READ_PILOT_ENABLED,
-    writes: env.EAG_WRITE_ENABLED
-      ? {
-          ...bindGatewayWrites(prisma, settingApiModule.userTimeContextPort, {
-            routineWriteEnabled: env.EAG_ROUTINE_WRITE_ENABLED,
-            oauthWriteEnabled: env.EAG_OAUTH_WRITE_ENABLED,
-          }),
-          notificationMarkRead: bindNotificationMarkRead(notificationApiModule.inbox),
-          notificationMarkUnread: bindNotificationMarkUnread(notificationApiModule.inbox),
-          notificationPreferencesUpdate: bindNotificationPreferencesUpdate(
-            notificationApiModule.inbox,
-          ),
-          ...bindScheduleWrites(scheduleApiModule.eventApi),
-        }
-      : undefined,
-    oauthWrites: env.EAG_OAUTH_WRITE_ENABLED,
+    writes:
+      scopePolicy.patWriteScopes.length > 0
+        ? {
+            ...bindGatewayWrites(prisma, settingApiModule.userTimeContextPort, {
+              routineWriteEnabled: scopePolicy.patWriteScopes.includes('routines:write'),
+              oauthWriteEnabled: scopePolicy.oauthWriteScopes.length > 0,
+            }),
+            notificationMarkRead: bindNotificationMarkRead(notificationApiModule.inbox),
+            notificationMarkUnread: bindNotificationMarkUnread(notificationApiModule.inbox),
+            notificationPreferencesUpdate: bindNotificationPreferencesUpdate(
+              notificationApiModule.inbox,
+            ),
+            ...bindScheduleWrites(scheduleApiModule.eventApi),
+          }
+        : undefined,
+    scopePolicy,
     audience: env.EAG_AUDIENCE ?? 'http://localhost:3000/mcp',
     cursorSecret: env.EAG_CURSOR_SECRET ?? '',
     oauth: cloudAuth.externalAgents,
     trustedOrigins: getTrustedWebOrigins(getCorsOrigins(), env.MEMOFLOW_WEB_URL),
     pats: createScopedPatService({
+      scopePolicy,
       database: prisma,
       audience: env.EAG_AUDIENCE ?? 'http://localhost:3000/mcp',
       accountIsActive: createAccountPrismaActiveQuery(prisma),

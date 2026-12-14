@@ -7,6 +7,7 @@
  */
 import { inject, ref } from 'vue';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
+import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
 import { repositoryUiHost } from '../repository-ui-host';
 
 export type ReferenceableKnowledgeNote = {
@@ -34,8 +35,15 @@ export function useReferenceableKnowledgeNotes() {
   const error = ref<string | null>(null);
   let activeAbortController: AbortController | null = null;
   let loadGeneration = 0;
+  let lastRequest: ReferenceableKnowledgeNoteQuery | undefined;
+  if (desktopBridge)
+    onKnowledgeCollectionRefresh(() => {
+      notes.value = [];
+      if (lastRequest) void load(lastRequest);
+    });
 
   async function load(options: ReferenceableKnowledgeNoteQuery = {}): Promise<void> {
+    lastRequest = options;
     const generation = ++loadGeneration;
     activeAbortController?.abort();
     activeAbortController = desktopBridge ? null : new AbortController();
@@ -88,32 +96,26 @@ export function useReferenceableKnowledgeNotes() {
     query: string | undefined,
     limit: number,
   ): Promise<ReferenceableKnowledgeNote[]> {
-    if (typeof service.scanLocalVault !== 'function') return [];
-    const result = await service.scanLocalVault();
+    const result = await service.listKnowledgeNotes({
+      ...(query ? { query: query.slice(0, 200) } : {}),
+      limit,
+      stableOnly: true,
+      preview: true,
+    });
     if (!result.ok) throw unwrapOrThrowError(result);
-
-    const needle = query?.toLocaleLowerCase();
-    return result.data.notes
-      .filter(
-        (note: any): note is typeof note & { knowledgeDocumentId: string } =>
-          typeof note.knowledgeDocumentId === 'string' && note.knowledgeDocumentId.length > 0,
-      )
-      .filter((note: any) => {
-        if (!needle) return true;
-        return (
-          note.title.toLocaleLowerCase().includes(needle) ||
-          note.relativePath.toLocaleLowerCase().includes(needle)
-        );
-      })
-      .sort((left: any, right: any) => Number(right.updatedAt) - Number(left.updatedAt))
-      .slice(0, limit)
-      .map((note: any) => ({
-        documentId: note.knowledgeDocumentId,
-        knowledgeSpaceId: String(result.data.binding.knowledgeSpaceId),
-        title: note.title,
-        path: note.relativePath,
-        updatedAt: Number(note.updatedAt),
-      }));
+    return result.data.items.flatMap((note) =>
+      note.documentId
+        ? [
+            {
+              documentId: note.documentId,
+              knowledgeSpaceId: note.knowledgeSpaceId,
+              title: note.title,
+              path: note.relativePath,
+              updatedAt: note.updatedAt,
+            },
+          ]
+        : [],
+    );
   }
 
   function isAbortError(value: unknown): boolean {
@@ -121,6 +123,7 @@ export function useReferenceableKnowledgeNotes() {
   }
 
   function cancel(): void {
+    lastRequest = undefined;
     loadGeneration += 1;
     activeAbortController?.abort();
     activeAbortController = null;

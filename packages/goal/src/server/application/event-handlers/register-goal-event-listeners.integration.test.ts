@@ -85,7 +85,7 @@ describe('GoalTaskProgressHandler V2 integration', () => {
       goalId: goal.id as never,
       keyResultId: keyResult.id as never,
       value: 3,
-      source: { type: 'TaskOccurrence', id: 'ti-int-1' },
+      source: { type: 'TaskOccurrence', id: 'ti-int-1', sourceVersion: 1 },
       taskTitle: 'Finish integration test',
       occurredAt,
     });
@@ -98,8 +98,8 @@ describe('GoalTaskProgressHandler V2 integration', () => {
       taskOccurrenceId: 'ti-int-1' as never,
       taskPlanId: 'tt-int-1' as never,
       sources: [
-        { type: 'TaskOccurrence', id: 'ti-int-1' },
-        { type: 'TaskPlan', id: 'tt-int-1' },
+        { type: 'TaskOccurrence', id: 'ti-int-1', sourceVersion: 2 },
+        { type: 'TaskPlan', id: 'tt-int-1', sourceVersion: 2 },
       ],
       occurredAt,
     });

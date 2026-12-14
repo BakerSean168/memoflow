@@ -1,10 +1,14 @@
-import type { GatewayToolCheckpoint } from '@memoflow/agent-gateway';
 import { z } from 'zod';
-import { CreateScopedPatSchema } from '@memoflow/agent-gateway';
+import {
+  createExternalAgentScopePolicy,
+  type ExternalAgentScopePolicy,
+  CreateScopedPatSchema,
+} from '@memoflow/agent-gateway';
 import { ExternalMutationError } from '@memoflow/database/transaction';
 import type { PilotAdmission } from './pilot-admission';
 import { createReadGateway, toNodeHandler } from '@memoflow/agent-gateway/server';
 import type {
+  GatewayToolCheckpoint,
   GoalReadPort,
   GatewayWritePort,
   GatewayAssistedPort,
@@ -20,7 +24,10 @@ import type {
 } from '@memoflow/agent-gateway';
 import type { createScopedPatService, createCloudAuth } from '@memoflow/cloud-auth/server';
 import type { IApiModule } from '../../shared/contracts/api-module';
-import type { AuthenticatedRequest } from '../../shared/infrastructure/http/middlewares/auth-middleware';
+import {
+  createExpectedIdentityMiddleware,
+  type AuthenticatedRequest,
+} from '../../shared/infrastructure/http/middlewares/auth-middleware';
 import type { RequestContextCarrierRequest } from '../../shared/infrastructure/http/middlewares/request-context.middleware';
 import { ExternalAgentAuditQuerySchema, type ExternalAgentAuditQueryPort } from './audit-query';
 
@@ -29,8 +36,7 @@ interface Options {
   readonly toolCheckpoint: GatewayToolCheckpoint;
   readonly writes?: GatewayWritePort;
   readonly assisted?: GatewayAssistedPort;
-  /** OAuth write/assisted calls; `EAG_OAUTH_WRITE_ENABLED=1` only. */
-  readonly oauthWrites?: boolean;
+  readonly scopePolicy?: ExternalAgentScopePolicy;
   readonly admission: PilotAdmission;
   readonly audience: string;
   readonly cursorSecret: string;
@@ -55,11 +61,13 @@ interface Options {
  * @returns A transport-only module handle; default-off pilots mount no routes.
  */
 export function composeAgentGatewayModule(options: Options): IApiModule {
+  const policy = options.scopePolicy ?? createExternalAgentScopePolicy();
   const resourceMetadataUrl = options.oauth
     ? new URL('/.well-known/oauth-protected-resource/mcp', options.audience).href
     : undefined;
   const gateway = createReadGateway({
     ...options,
+    oauthWrites: policy.oauthWriteScopes.length > 0,
     resourceMetadataUrl,
     credentials: {
       authenticate: (authorization, context) =>
@@ -177,6 +185,7 @@ export function composeAgentGatewayModule(options: Options): IApiModule {
           next();
         },
         middleware.auth,
+        createExpectedIdentityMiddleware(),
         requireEmailVerified,
         (req, res, next) => {
           res.setHeader('Cache-Control', 'no-store');
@@ -225,7 +234,11 @@ export function composeAgentGatewayModule(options: Options): IApiModule {
         res.status(201).json({ data: result });
       });
       router.get('/agent-connections/capabilities', (_req, res) => {
-        res.json({ oauth: Boolean(options.oauth) });
+        res.json({
+          oauth: Boolean(options.oauth),
+          patWriteScopes: options.writes ? policy.patWriteScopes : [],
+          oauthWriteScopes: options.oauth && options.writes ? policy.oauthWriteScopes : [],
+        });
       });
       router.get(path, async (req, res) => {
         const identityId = (req as AuthenticatedRequest).user?.identityId;

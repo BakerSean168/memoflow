@@ -1,5 +1,6 @@
 import { type RoutineOccurrenceResolutionState } from '@memoflow/routine-contracts';
 import { asInstant, type Instant } from '@memoflow/time';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 
 import type { ElapsedTrigger, RoutineTemporaryOverride, RoutineTrigger } from './trigger';
 
@@ -23,6 +24,59 @@ function generationFromKey(occurrenceKey: string): number | null {
   const suffix = occurrenceKey.slice(occurrenceKey.lastIndexOf(':') + 1);
   const generation = Number(suffix);
   return Number.isInteger(generation) && generation > 0 ? generation : null;
+}
+
+/**
+ * The next epoch's identity is derived from the occurrence that was completed,
+ * never from the moment it was completed. Two devices that finish the same
+ * offline occurrence at different times must mint the same next occurrence key.
+ */
+function satisfiedAnchorRevision(satisfied: DurableElapsedOccurrenceSnapshot): string {
+  const stableId = derivePrefixedId('ElapsedSatisfied', [satisfied.occurrenceKey]);
+  return `satisfied-${stableId.slice('ElapsedSatisfied_'.length)}`;
+}
+
+/** Occurrence-key namespace owned by one Elapsed schedule revision. */
+export function elapsedOccurrenceNamespace(
+  routineId: string,
+  scheduleRevision?: string | null,
+): string {
+  return (
+    'routine:' +
+    routineId +
+    ':elapsed:' +
+    (scheduleRevision == null ? '' : 'revision-' + encodeURIComponent(scheduleRevision) + ':')
+  );
+}
+
+/**
+ * The one Open occurrence belonging to the current Elapsed plan. Runtime and
+ * preview projections must select through here: an Open left behind by a
+ * previous trigger type or schedule revision is history, never the current
+ * reminder, even though it still exists as a fact.
+ */
+export function selectCurrentElapsedOpenOccurrence<
+  T extends {
+    readonly occurrenceKey: string;
+    readonly triggerKind: string;
+    readonly resolutionState: RoutineOccurrenceResolutionState;
+  },
+>(
+  occurrences: readonly T[],
+  input: { readonly routineId: string; readonly scheduleRevision: string | null },
+): T | null {
+  const namespace =
+    input.scheduleRevision == null
+      ? null
+      : elapsedOccurrenceNamespace(input.routineId, input.scheduleRevision);
+  return (
+    occurrences.find(
+      (occurrence) =>
+        occurrence.resolutionState === 'Open' &&
+        occurrence.triggerKind === 'Elapsed' &&
+        (namespace == null || occurrence.occurrenceKey.startsWith(namespace)),
+    ) ?? null
+  );
 }
 
 function delayedRunAt(dueAt: Instant, override: RoutineTemporaryOverride | null): Instant {
@@ -57,13 +111,7 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.activatedAt instanceof Date ? input.activatedAt.getTime() : Number(input.activatedAt);
   if (!Number.isFinite(activatedAtMs)) return null;
 
-  const namespace =
-    'routine:' +
-    input.routineId +
-    ':elapsed:' +
-    (input.scheduleRevision == null
-      ? ''
-      : 'revision-' + encodeURIComponent(input.scheduleRevision) + ':');
+  const namespace = elapsedOccurrenceNamespace(input.routineId, input.scheduleRevision);
   const occurrences =
     input.scheduleRevision == null
       ? input.occurrences
@@ -89,7 +137,7 @@ export function computeDurableElapsedNextOccurrence(input: {
     input.trigger.anchor === 'last-satisfied' && satisfied?.resolvedAt != null;
   const anchorAt = asInstant(useSatisfiedAnchor ? Number(satisfied!.resolvedAt) : activatedAtMs);
   const anchorRevision = useSatisfiedAnchor
-    ? 'satisfied-' + Number(anchorAt)
+    ? satisfiedAnchorRevision(satisfied!)
     : 'activation-' + Number(anchorAt);
 
   const prefix = namespace + anchorRevision + ':';

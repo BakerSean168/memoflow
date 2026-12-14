@@ -31,6 +31,7 @@ function intent(key = 'intent-1'): ScheduledIntent<TaskReminderScheduledPayload>
       occurrenceKey: 'TaskPlanId_template:2030-01-10',
       taskTitle: 'Task',
       reminderType: 'Relative',
+      wallClock: '2030-01-10:At:14:00',
       reminderValue: 30,
       reminderUnit: 'Minutes',
       reminderAbsoluteTime: null,

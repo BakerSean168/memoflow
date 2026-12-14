@@ -139,6 +139,35 @@ describe('DesktopShutdownCoordinator', () => {
     expect(coordinator.currentPhase).toBe('terminal-exit');
   });
 
+  it('never authorizes terminal exit after a failed cleanup', async () => {
+    const coordinator = new DesktopShutdownCoordinator({
+      cleanup: vi.fn(async () => {
+        throw new Error('routine occurrence flush failed');
+      }),
+    });
+
+    await expect(coordinator.request('normal-quit')).resolves.toMatchObject({ status: 'failed' });
+
+    expect(() => coordinator.beginTerminalExit('normal-quit')).toThrow(/failed cleanup/u);
+    expect(coordinator.shouldAllowProcessExit).toBe(false);
+  });
+
+  it('lets a later quit request retry a failed cleanup attempt', async () => {
+    const cleanup = vi
+      .fn(async () => undefined)
+      .mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    const coordinator = new DesktopShutdownCoordinator({ cleanup });
+
+    await expect(coordinator.request('normal-quit')).resolves.toMatchObject({ status: 'failed' });
+    await expect(coordinator.request('normal-quit')).resolves.toMatchObject({
+      status: 'completed',
+    });
+
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    coordinator.beginTerminalExit('normal-quit');
+    expect(coordinator.shouldAllowProcessExit).toBe(true);
+  });
+
   it('rejects a terminal exit from a caller that did not own shutdown', async () => {
     const coordinator = new DesktopShutdownCoordinator({
       cleanup: vi.fn(async () => undefined),

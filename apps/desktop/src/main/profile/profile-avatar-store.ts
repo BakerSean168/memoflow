@@ -3,7 +3,7 @@ import path from 'node:path';
 import {
   PROFILE_AVATAR_DATA_URL_PREFIX,
   PROFILE_AVATAR_MAX_BYTES,
-  SaveProfileAvatarRequestSchema,
+  ProfileAvatarDataUrlSchema,
 } from '@memoflow/desktop-contracts';
 import { createLogger } from '@memoflow/utils/logger';
 import {
@@ -21,7 +21,7 @@ function toDataUrl(png: Buffer): string {
 }
 
 function decodePng(dataUrl: string): Buffer {
-  const parsed = SaveProfileAvatarRequestSchema.safeParse(dataUrl);
+  const parsed = ProfileAvatarDataUrlSchema.safeParse(dataUrl);
   if (!parsed.success) throw new Error('头像图片格式无效');
   const bytes = Buffer.from(parsed.data.slice(PROFILE_AVATAR_DATA_URL_PREFIX.length), 'base64');
   if (bytes.byteLength === 0 || bytes.byteLength > PROFILE_AVATAR_MAX_BYTES) {

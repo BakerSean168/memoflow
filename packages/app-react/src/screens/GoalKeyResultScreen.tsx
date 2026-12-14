@@ -51,7 +51,6 @@ export function GoalKeyResultScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [initialValue, setInitialValue] = useState('0');
-  const [currentValue, setCurrentValue] = useState('');
   const [targetValue, setTargetValue] = useState('');
   const [targetInput, setTargetInput] = useState('');
   const [unit, setUnit] = useState('');
@@ -98,7 +97,6 @@ export function GoalKeyResultScreen() {
     setTitle(found.title);
     setDescription(found.description ?? '');
     setInitialValue(String(found.progress.initialValue));
-    setCurrentValue(String(found.progress.currentValue));
     setTargetValue(String(found.progress.targetValue));
     setTargetInput(goalTimeframeInputValue(found.target));
     setUnit(found.progress.unit ?? '');
@@ -118,14 +116,9 @@ export function GoalKeyResultScreen() {
     }
 
     const nextInitialValue = Number.parseFloat(initialValue);
-    const nextCurrentValue = Number.parseFloat(currentValue);
     const nextTargetValue = Number.parseFloat(targetValue);
-    if (
-      !Number.isFinite(nextInitialValue) ||
-      !Number.isFinite(nextCurrentValue) ||
-      !Number.isFinite(nextTargetValue)
-    ) {
-      setError('Initial, current, and target values must be valid numbers.');
+    if (!Number.isFinite(nextInitialValue) || !Number.isFinite(nextTargetValue)) {
+      setError('Initial and target values must be valid numbers.');
       return;
     }
     if (nextInitialValue === nextTargetValue) {
@@ -145,7 +138,6 @@ export function GoalKeyResultScreen() {
       title: title.trim(),
       description: description.trim() || null,
       initialValue: nextInitialValue,
-      currentValue: nextCurrentValue,
       targetValue: nextTargetValue,
       target,
       unit: unit.trim() || null,
@@ -250,12 +242,6 @@ export function GoalKeyResultScreen() {
               label="Initial value"
               value={initialValue}
               onChangeText={setInitialValue}
-              keyboardType="numeric"
-            />
-            <PrimaryTextField
-              label="Current value"
-              value={currentValue}
-              onChangeText={setCurrentValue}
               keyboardType="numeric"
             />
             <PrimaryTextField

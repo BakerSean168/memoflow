@@ -30,9 +30,9 @@ export type SafeSyncPhase =
   | 'upload_error';
 
 /**
- * Upload-side health. `pendingCount` is syncable CRUD rows still queued for the
- * server; the timestamps and failure summary are the last observed upload
- * attempt. Failure text is categorical only — never a message or URL.
+ * Upload-side health. `pendingCount` includes queued changes and rejected
+ * transactions that have not reached the server. The timestamps and failure
+ * summary describe the last attempt, never a message or URL.
  */
 export interface SafeSyncUploadHealth {
   readonly pendingCount: number;

@@ -32,7 +32,12 @@ import type { LabelDto } from '@memoflow/label-contracts';
 import { AggregateRoot } from '@memoflow/utils/domain';
 import { IdentityId } from '@memoflow/utils/domain';
 import { addYmdDays } from '@memoflow/time';
-import { GoalId, KeyResultWeightSnapshotId, KeyResultId } from '../value-objects';
+import {
+  GoalId,
+  KeyResultWeightSnapshotId,
+  KeyResultId,
+  KeyResultProgress,
+} from '../value-objects';
 import type { GoalEventMap } from '@memoflow/goal-contracts';
 import {
   GoalStatus,
@@ -656,20 +661,35 @@ export class Goal extends AggregateRoot<GoalId> {
       description?: string | null;
       weight?: number;
       initialValue?: number;
-      currentValue?: number;
       targetValue?: number;
       target?: GoalTimeframe | null;
       unit?: string | null;
       aggregationMethod?: KeyResultServerDTO['progress']['aggregationMethod'];
     },
+    historyValues?: readonly number[],
   ): void {
     this.ensureModifiable();
     const keyResult = this._props.keyResults.find((kr) => kr.id === keyResultId);
     if (!keyResult) throw new GoalKeyResultNotFoundError(keyResultId);
 
-    const previousValue =
-      updates.currentValue === undefined ? null : keyResult.progress.currentValue;
+    // Definition edits never assign an absolute progress value. An empty history is
+    // meaningful (use the tracking base); an omitted history on a method change is not.
+    let currentValue: number | undefined;
+    if (
+      updates.aggregationMethod !== undefined &&
+      updates.aggregationMethod !== keyResult.progress.aggregationMethod
+    ) {
+      if (!historyValues) throw new Error('Changing KR aggregation requires record history');
+      currentValue = KeyResultProgress.fromDTO({
+        ...keyResult.progress,
+        aggregationMethod: updates.aggregationMethod,
+        initialValue: updates.initialValue ?? keyResult.progress.initialValue,
+        targetValue: updates.targetValue ?? keyResult.progress.targetValue,
+      }).recalculateFromHistory(historyValues).currentValue;
+    }
+    const previousValue = currentValue === undefined ? null : keyResult.progress.currentValue;
     const changeKeys = Object.keys(updates);
+    if (currentValue !== undefined) changeKeys.push('currentValue');
     if (updates.title !== undefined) keyResult.updateTitle(updates.title);
     if (updates.description !== undefined) keyResult.updateDescription(updates.description || '');
     if (updates.weight !== undefined) {
@@ -678,7 +698,7 @@ export class Goal extends AggregateRoot<GoalId> {
     }
     const measurementPatch = {
       ...(updates.initialValue !== undefined ? { initialValue: updates.initialValue } : {}),
-      ...(updates.currentValue !== undefined ? { currentValue: updates.currentValue } : {}),
+      ...(currentValue !== undefined ? { currentValue } : {}),
       ...(updates.targetValue !== undefined ? { targetValue: updates.targetValue } : {}),
       ...(updates.aggregationMethod !== undefined
         ? { aggregationMethod: updates.aggregationMethod }
@@ -695,7 +715,7 @@ export class Goal extends AggregateRoot<GoalId> {
       keyResult: keyResult.toServerDTO(),
       changes: changeKeys,
       previousValue,
-      newValue: updates.currentValue ?? null,
+      newValue: currentValue ?? null,
       goalProgress: this.calculateProgress(),
     });
   }
@@ -1001,18 +1021,12 @@ export class Goal extends AggregateRoot<GoalId> {
       createdAt: this._props.createdAt,
       updatedAt: this._props.updatedAt,
       deletedAt: this._props.deletedAt,
-      keyResults:
-        includeChildren && this._props.keyResults.length > 0
-          ? this._props.keyResults.map((kr) => kr.toServerDTO())
-          : null,
-      weightSnapshots:
-        includeChildren && this._props.weightSnapshots.length > 0
-          ? this._props.weightSnapshots.map((ws) => ws.toDTO())
-          : null,
-      goalReviews:
-        includeChildren && this._props.goalReviews.length > 0
-          ? this._props.goalReviews.map((r) => r.toServerDTO())
-          : null,
+      // `null` means the child collection was not loaded; a loaded aggregate
+      // always exposes an array (possibly empty) so persistence can distinguish
+      // "not loaded, leave untouched" from "loaded empty, clear persisted rows".
+      keyResults: includeChildren ? this._props.keyResults.map((kr) => kr.toServerDTO()) : null,
+      weightSnapshots: includeChildren ? this._props.weightSnapshots.map((ws) => ws.toDTO()) : null,
+      goalReviews: includeChildren ? this._props.goalReviews.map((r) => r.toServerDTO()) : null,
       version: this._props.version,
     };
   }

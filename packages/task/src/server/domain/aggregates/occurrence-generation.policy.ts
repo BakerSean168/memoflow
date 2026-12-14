@@ -7,12 +7,14 @@ import {
   type ChecklistItemDefinitionDTO,
   type TaskPlanSchedule,
 } from '@memoflow/task-contracts';
+import { isPausedSlot, type TaskPauseWindow } from '../services/task-pause-window';
 import { TaskPlanStatus } from '../../domain/value-objects/task-plan-status';
 import { InvalidDateRangeError, InvalidTaskPlanStateError } from '../value-objects/task-errors';
 import { TaskOccurrenceScheduleSnapshot } from '../value-objects';
 import type { ImportanceLevel } from '@memoflow/shared-primitives';
 import type { IdentityId } from '@memoflow/utils/domain';
 import type { TaskPlanId } from '../../domain/value-objects/task-plan-id';
+import { oneTimeOccurrenceKey } from '../value-objects/task-occurrence-occurrence-key';
 import { TaskOccurrence } from './task-occurrence';
 import {
   nextRecurrenceDate,
@@ -27,8 +29,13 @@ export interface OccurrenceGenerationContext {
   schedule: TaskPlanSchedule;
   importance: ImportanceLevel;
   checklistDefinition: readonly ChecklistItemDefinitionDTO[];
-  existingOccurrences: readonly { scheduleDate: Ymd; deletedAt: number | null }[];
+  existingOccurrences: readonly {
+    occurrenceKey: string;
+    slotDate: Ymd;
+    deletedAt: number | null;
+  }[];
   timeContext: TimeContext;
+  pauses?: readonly TaskPauseWindow[];
 }
 
 export interface OccurrenceGenerationResult {
@@ -49,9 +56,7 @@ function ymdStart(date: Ymd, timeContext: TimeContext): number {
 
 function hasOccurrenceOnDate(ctx: OccurrenceGenerationContext, date: number): boolean {
   const ymd = createTimeFacade({ context: ctx.timeContext }).calendar.toYmd(date);
-  return ctx.existingOccurrences.some(
-    (occurrence) => !occurrence.deletedAt && occurrence.scheduleDate === ymd,
-  );
+  return ctx.existingOccurrences.some((occurrence) => occurrence.slotDate === ymd);
 }
 
 export function createOccurrenceFromPlan(
@@ -75,6 +80,7 @@ export function createOccurrenceFromPlan(
 
   const time = createTimeFacade({ context: ctx.timeContext });
   return TaskOccurrence.create({
+    oneTime: ctx.schedule.kind === TaskPlanScheduleKind.OneTime,
     planId: ctx.planId,
     identityId: ctx.identityId,
     scheduleSnapshot: TaskOccurrenceScheduleSnapshot.create({
@@ -97,6 +103,14 @@ function passesBusinessGenerationGuards(
     return false;
   }
   if (hasOccurrenceOnDate(ctx, candidateDay)) return false;
+  if (
+    ctx.pauses?.length &&
+    isPausedSlot(
+      createTimeFacade({ context: ctx.timeContext }).calendar.toYmd(candidateDay),
+      ctx.pauses,
+    )
+  )
+    return false;
   if (candidateDay < ymdStart(ctx.schedule.startDate, ctx.timeContext)) return false;
   if (
     ctx.schedule.recurrence.end.kind === 'Until' &&
@@ -133,12 +147,18 @@ export function generateOccurrences(
   const rangeEnd = time.calendar.endOfDay(startOfLocalDay(toDate, ctx.timeContext));
   if (ctx.schedule.kind === TaskPlanScheduleKind.OneTime) {
     const targetDay = ymdStart(ctx.schedule.date, ctx.timeContext);
-    if (targetDay < fromDay || targetDay > rangeEnd || hasOccurrenceOnDate(ctx, targetDay)) {
+    if (
+      targetDay < fromDay ||
+      targetDay > rangeEnd ||
+      hasOccurrenceOnDate(ctx, targetDay) ||
+      ctx.existingOccurrences.some((row) => row.occurrenceKey === oneTimeOccurrenceKey(ctx.planId))
+    ) {
       return { occurrences: [] };
     }
     return {
       occurrences: [
         TaskOccurrence.create({
+          oneTime: true,
           planId: ctx.planId,
           identityId: ctx.identityId,
           scheduleSnapshot: TaskOccurrenceScheduleSnapshot.create({

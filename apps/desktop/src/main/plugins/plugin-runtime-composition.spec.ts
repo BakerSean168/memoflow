@@ -27,6 +27,7 @@ import { PluginLocalToolProviderRegistry } from './plugin-local-tool-provider';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { DesktopPluginHost } from './plugin-host';
 import { composePlugins } from '../runtime/compose-plugins';
+import { PluginSelectionStore } from './plugin-selection-store';
 
 function manifest(overrides: Partial<Record<string, unknown>> = {}): PluginManifest {
   return PluginManifestSchema.parse({
@@ -121,6 +122,8 @@ describe('plugin composition and capability proxy skeleton', () => {
         knowledge: {
           readNote: async () => note as never,
           getBinding: async () => ({ binding: { knowledgeSpaceId } }) as never,
+          findNoteById: async (id: string) =>
+            id === knowledgeDocumentId ? ({ binding: { knowledgeSpaceId }, note } as never) : null,
         },
       },
     });
@@ -129,7 +132,7 @@ describe('plugin composition and capability proxy skeleton', () => {
     const capabilities = composed.createCapabilityProxy(record, {
       identityId: 'profile-1',
       selectedGoalIds: new Set(['goal-1']),
-      selectedKnowledgePaths: new Set(['training.md']),
+      selectedKnowledgeDocumentIds: new Set([knowledgeDocumentId]),
     });
     expect(await capabilities.require('memoflow.goal.read:selected')('goal-1')).toEqual(goal);
     await expect(
@@ -160,6 +163,90 @@ describe('plugin composition and capability proxy skeleton', () => {
     expect(() => capabilities.require('memoflow.task.propose')).toThrow(
       expect.objectContaining({ code: 'STALE_HANDLE' }),
     );
+  });
+
+  it('export revocation blocks tool, card and UI execution faces at once', async () => {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record = installation();
+    record.manifest = manifest({
+      capabilities: {
+        imports: [],
+        exports: ['plugin.demo.body.summary', 'plugin.demo.body.ui.panel'],
+      },
+    });
+    registry.installations.set('demo.body', record);
+    const tools = new PluginToolRegistry();
+    composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools,
+    });
+    const execute = vi.fn(async () => ({ ok: true }));
+    const tool = (name: string): PluginTool => ({
+      name,
+      description: name,
+      inputSchema: z.object({}),
+      outputSchema: z.object({ ok: z.boolean() }),
+      effect: 'read',
+      requiredScope: 'plugin:read',
+      timeoutMs: 1000,
+      idempotency: 'none',
+      execute,
+    });
+    tools.register(record.manifest, 1, () => record.generation, [
+      tool('plugin.demo.body.summary'),
+      tool('plugin.demo.body.ui.panel'),
+    ]);
+    await expect(tools.invokeRead('plugin.demo.body.summary', {})).resolves.toEqual({ ok: true });
+    await expect(tools.invokeOwned('demo.body', 'plugin.demo.body.ui.panel', {})).resolves.toEqual({
+      ok: true,
+    });
+
+    await registry.saveGrants('demo.body', { imports: [], exports: [] });
+    await expect(tools.invokeRead('plugin.demo.body.summary', {})).rejects.toThrow('UNAVAILABLE');
+    await expect(tools.invokeOwned('demo.body', 'plugin.demo.body.ui.panel', {})).rejects.toThrow(
+      'UNAVAILABLE',
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('live knowledge selection authorizes by document id and removal revokes it', async () => {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record = installation();
+    registry.installations.set('demo.body', record);
+    const selection = new PluginSelectionStore('profile-1');
+    selection.update({
+      composer: [{ kind: 'knowledge_document', id: knowledgeDocumentId }],
+      panel: null,
+    });
+    const composed = composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools: new PluginToolRegistry(),
+      capabilitySources: {
+        knowledge: {
+          readNote: async () => note as never,
+          getBinding: async () => ({ binding: { knowledgeSpaceId } }) as never,
+          findNoteById: async (id: string) =>
+            id === knowledgeDocumentId ? ({ binding: { knowledgeSpaceId }, note } as never) : null,
+        },
+      },
+      pluginUi: { ports: {} as never, selectionStore: selection },
+    });
+    const read = () =>
+      composed
+        .createCapabilityProxy(record, {
+          identityId: 'profile-1',
+          selectedKnowledgeDocumentIds: selection.selectedKnowledgeDocumentIds(),
+        })
+        .require('memoflow.knowledge.read:selected')({ relativePath: 'training.md' });
+    await expect(read()).resolves.toMatchObject({ relativePath: 'training.md' });
+    selection.remove({ kind: 'knowledge_document', id: knowledgeDocumentId });
+    await expect(read()).rejects.toMatchObject({ code: 'NOT_AUTHORIZED' });
   });
 
   it('rejects an import that the plugin never declared', () => {
@@ -293,10 +380,11 @@ describe('knowledge capability owner-write boundary', () => {
 
       // The same input through the existing owner port replays the same note.
       const replay = await runtime.writeNote({
+        operation: 'create',
+        expectedBindingId: (await runtime.getBinding())!.binding.id,
         relativePath: input.relativePath,
         contentMarkdown: input.contentMarkdown,
         requestId: input.requestId,
-        knowledgeDocumentId: ref.documentId,
       });
       expect(replay.created).toBe(false);
       expect(replay.note.knowledgeDocumentId).toBe(ref.documentId);
@@ -361,7 +449,7 @@ describe('knowledge capability owner-write boundary', () => {
       // A reader cannot widen its own host selection to a path owned by another plugin.
       const readerProxy = composed.createCapabilityProxy(reader, {
         identityId: 'profile-1',
-        selectedKnowledgePaths: new Set(['shared.md']),
+        selectedKnowledgeDocumentIds: new Set(),
       });
       const outside = { relativePath: 'other-plugin.md' };
       await expect(

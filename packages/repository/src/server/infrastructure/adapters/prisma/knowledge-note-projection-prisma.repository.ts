@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@memoflow/database';
+import { withPrismaTransaction } from '@memoflow/database/transaction';
 import type { KnowledgeDocumentId } from '@memoflow/repository-contracts';
 import type {
   KnowledgeNoteProjectionClientDTO,
@@ -195,7 +196,7 @@ export class KnowledgeNoteProjectionPrismaRepository implements IKnowledgeNotePr
       },
       select: { id: true, knowledgeDocumentId: true, relativePath: true },
     });
-    await this.upsertMany(notes);
+    await this.upsertMany(this.db, notes);
     await this.db.knowledgeNoteProjection.updateMany({
       where: {
         bindingId: connectionId,
@@ -217,13 +218,19 @@ export class KnowledgeNoteProjectionPrismaRepository implements IKnowledgeNotePr
     notes: KnowledgeNoteProjectionUpsert[],
     deletedPaths: string[],
   ): Promise<void> {
-    await this.upsertMany(notes);
-    if (deletedPaths.length) {
-      await this.db.knowledgeNoteProjection.updateMany({
-        where: { bindingId: connectionId, relativePath: { in: [...new Set(deletedPaths)] } },
-        data: { deletedAt: new Date(), commitSha },
-      });
-    }
+    const upsertPaths = new Set(notes.map((note) => note.relativePath));
+    const removedPaths = [...new Set(deletedPaths)].filter(
+      (relativePath) => !upsertPaths.has(relativePath),
+    );
+    await withPrismaTransaction(this.db, async (tx) => {
+      if (removedPaths.length) {
+        await tx.knowledgeNoteProjection.updateMany({
+          where: { bindingId: connectionId, relativePath: { in: removedPaths } },
+          data: { deletedAt: new Date(), commitSha },
+        });
+      }
+      await this.upsertMany(tx, notes);
+    });
   }
 
   async listByIdentity(
@@ -664,9 +671,12 @@ export class KnowledgeNoteProjectionPrismaRepository implements IKnowledgeNotePr
     };
   }
 
-  private async upsertMany(notes: KnowledgeNoteProjectionUpsert[]): Promise<void> {
+  private async upsertMany(
+    db: Pick<PrismaClient, 'knowledgeNoteProjection'>,
+    notes: KnowledgeNoteProjectionUpsert[],
+  ): Promise<void> {
     for (const note of notes) {
-      await this.db.knowledgeNoteProjection.upsert({
+      await db.knowledgeNoteProjection.upsert({
         where: {
           bindingId_relativePath: {
             bindingId: note.connectionId,
