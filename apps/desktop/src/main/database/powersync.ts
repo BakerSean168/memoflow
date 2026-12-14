@@ -44,6 +44,7 @@ import { profileImportSyncReadbackKey } from './profile-import-staging';
 import { createLogger } from '@memoflow/utils/logger';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
+  UPLOAD_BATCH_MAX_OPS,
   collectCrudUploadBatch,
   countPendingSyncChanges,
   NON_SYNCABLE_LOCAL_CRUD_TABLES,
@@ -359,10 +360,11 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
       throw error;
     }
 
+    let maxOps = UPLOAD_BATCH_MAX_OPS;
     while (true) {
       try {
         this.signal.throwIfAborted();
-        const batch = await collectCrudUploadBatch(database);
+        const batch = await collectCrudUploadBatch(database, maxOps);
         if (!batch) return;
         const { ops } = batch;
 
@@ -395,6 +397,14 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           }),
         });
 
+        // A gateway may impose a lower body limit. Retry a strictly shorter
+        // prefix without acknowledging anything. A single local transaction
+        // is indivisible: propagate its 413 and preserve the entire queue.
+        if (response.status === 413 && batch.transactions.length > 1) {
+          await response.body?.cancel();
+          maxOps = Math.floor(ops.length / 2);
+          continue;
+        }
         if (response.status === 409) {
           const conflict: unknown = await response.json().catch(() => null);
           if (await recoverLabelCanonicalId(database, ops, conflict)) continue;

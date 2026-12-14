@@ -584,6 +584,44 @@ describe('batched PowerSync CRUD uplink', () => {
     expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
   });
 
+  it('retries a 413 with a shorter whole prefix and retains an indivisible rejected head', async () => {
+    for (const id of ['a', 'b', 'c']) {
+      await db.execute(
+        "INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'test')",
+        [id],
+      );
+    }
+    const requests: string[][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(record(init).ops.map((op) => String(op.id)));
+        return requests.length === 2 ? acceptedUpload(init) : new Response(null, { status: 413 });
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 413/);
+    expect(requests).toEqual([['a', 'b', 'c'], ['a'], ['b']]);
+    expect(await queueSize()).toEqual({ rows: 2, transactions: 2 });
+  });
+
+  it('defers a later transaction crossing either the operation or serialized request limit', async () => {
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('a', 'owner', 'test')",
+    );
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('b', 'owner', '中文'), ('c', 'owner', 'test')",
+    );
+    const batch = await collectCrudUploadBatch(db);
+    const size = Buffer.byteLength(
+      JSON.stringify({
+        transactions: batch!.transactions.map(({ transactionId, ops }) => ({ transactionId, ops })),
+      }),
+    );
+    expect((await collectCrudUploadBatch(db, 2))?.ops).toHaveLength(1);
+    expect((await collectCrudUploadBatch(db, 3, size - 1))?.ops).toHaveLength(1);
+    expect((await collectCrudUploadBatch(db, 3, size))?.ops).toHaveLength(3);
+  });
+
   it('stops collecting at the op cap and never splits the transaction that crosses it', async () => {
     await db.writeTransaction(async (tx) => {
       for (let index = 0; index < 4; index++) {

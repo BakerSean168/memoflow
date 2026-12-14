@@ -180,7 +180,7 @@ export async function collectCrudUploadBatch(
 ): Promise<CrudUploadBatch | null> {
   const transactions: CrudUploadTransaction[] = [];
   const ops: SerializedCrudOperation[] = [];
-  let bytes = 0;
+  let bytes = Buffer.byteLength('{"transactions":[]}');
   const databaseId = await database.getClientId();
   for await (const transaction of database.getCrudTransactions()) {
     const transactionOps = serializeCrudTransaction(transaction);
@@ -203,7 +203,10 @@ export async function collectCrudUploadBatch(
       JSON.stringify({ transactionId, ops: transactionOps }),
       'utf8',
     );
-    if (transactions.length > 0 && bytes + transactionBytes > maxBytes) break;
+    if (transactions.length > 0) {
+      bytes += 1; // JSON array separator
+      if (ops.length + transactionOps.length > maxOps || bytes + transactionBytes > maxBytes) break;
+    }
     transactions.push({ transaction, transactionId, ops: transactionOps });
     ops.push(...transactionOps);
     bytes += transactionBytes;
