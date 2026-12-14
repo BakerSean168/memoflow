@@ -28,7 +28,7 @@ async function launchDesktop(
   apiOrigin?: string,
 ): Promise<ElectronApplication> {
   const mainEntry = path.resolve('dist-electron/main.cjs');
-  const args = ['--disable-gpu', '--disable-dev-shm-usage'];
+  const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=zh-CN'];
   if (process.platform === 'linux' && process.env.MEMOFLOW_E2E_USE_GNOME_KEYRING === '1') {
     args.push('-r', path.resolve('e2e/support/real-keyring-playwright-loader.cjs'));
   }

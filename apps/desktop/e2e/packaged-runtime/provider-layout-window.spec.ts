@@ -31,7 +31,7 @@ test('packaged Windows Providers maintain 80px rows and responsive details at 84
   try {
     app = await electron.launch({
       executablePath: packagedExe!,
-      args: ['--disable-gpu', '--disable-dev-shm-usage'],
+      args: ['--disable-gpu', '--disable-dev-shm-usage', '--lang=zh-CN'],
       env: {
         ...sanitizedEnvironment,
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(fixtureRoot, 'profile'),

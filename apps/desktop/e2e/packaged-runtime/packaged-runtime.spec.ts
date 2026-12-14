@@ -80,7 +80,7 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
   let closeFailure: unknown = null;
 
   try {
-    const args = ['--disable-gpu', '--disable-dev-shm-usage'];
+    const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=zh-CN'];
     if (process.platform === 'linux') {
       // `electron-builder --dir` produces an unpacked tree owned by the CI user,
       // so chrome-sandbox cannot have the root:root / 4755 permissions it gets
