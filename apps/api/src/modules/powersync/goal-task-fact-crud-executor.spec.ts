@@ -750,6 +750,74 @@ describe('goal/task fact sync (ADR-128)', () => {
     });
   });
 
+  it.each(['device-a-first', 'device-b-first'] as const)(
+    'converges occurrence measurement and contribution for concurrent same-version completions (%s)',
+    async (order) => {
+      const db = singlePlan();
+      const devices = [
+        {
+          value: 5,
+          ops: [completed(completionFact('Prompt', recordedAt, 'kr-1', 5)), contributionPut(2, 5)],
+        },
+        {
+          value: 7,
+          ops: [
+            completed(completionFact('Prompt', recordedAt + 100, 'kr-1', 7)),
+            contributionPut(2, 7),
+          ],
+        },
+      ];
+      // Both devices completed the same occurrence offline from version 1, so
+      // both upload version 2. The first accepted completion owns the causal
+      // fact for both the occurrence and its contribution.
+      const winner = order === 'device-a-first' ? devices[0] : devices[1];
+      for (const device of order === 'device-a-first' ? devices : [...devices].reverse()) {
+        await db.upload(device.ops);
+      }
+      expect(db.tx.taskOccurrence.rows[0]).toMatchObject({ status: 'Completed', version: 2 });
+      const result = JSON.parse(String(db.tx.taskOccurrence.rows[0].result)) as {
+        goalSnapshot: { goalMeasurement: { value: number } };
+      };
+      expect(db.tx.goalRecord.rows).toHaveLength(1);
+      expect(result.goalSnapshot.goalMeasurement.value).toBe(winner.value);
+      expect(db.tx.goalRecord.rows[0]).toMatchObject({ value: winner.value, sourceVersion: 2 });
+      expect(db.tx.keyResult.rows[0].currentValue).toBe(winner.value);
+    },
+  );
+
+  it.each(['completion-first', 'abandon-first'] as const)(
+    'explicit abandonment retracts PlanCompletion whichever uploads first (%s)',
+    async (order) => {
+      const db = singlePlan();
+      Object.assign(db.tx.taskPlan.rows[0], {
+        goalProgressMode: 'Fixed',
+        goalProgressTrigger: 'PlanCompletion',
+        goalRecordValue: 3,
+      });
+      const completion = completed(completionFact('PlanCompletion', recordedAt, 'kr-1', 3));
+      const abandon: CrudOperation = {
+        op: 'PATCH',
+        type: 'task_plans',
+        id: 'plan-1',
+        data: {
+          status: 'Closed',
+          outcome: 'Abandoned',
+          abandoned_reason: 'End plan',
+          closed_at: '2026-12-13T01:00:00.000Z',
+          version: 2,
+        },
+      };
+      for (const op of order === 'completion-first'
+        ? [completion, abandon]
+        : [abandon, completion]) {
+        await db.upload([op]);
+      }
+      expect(db.tx.taskPlan.rows[0]).toMatchObject({ outcome: 'Abandoned', status: 'Closed' });
+      expect(db.tx.goalRecord.rows.filter((row) => row.retractedAt == null)).toEqual([]);
+      expect(db.tx.keyResult.rows[0].currentValue).toBe(0);
+    },
+  );
+
   it('offline completion syncing late loses to an online uncomplete, no ghost contribution', async () => {
     const db = createDb();
     db.tx.taskPlan.rows.push({

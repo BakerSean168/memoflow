@@ -312,12 +312,24 @@ async function applySimpleMerge(
     }
     if (occurrence) {
       if (incomingVersion < currentVersion) return;
-      if (
-        incomingVersion === currentVersion &&
-        current.row.status === TaskOccurrenceStatus.Pending &&
-        data.status === TaskOccurrenceStatus.Completed
-      )
-        return; // concurrent undo wins
+      if (incomingVersion === currentVersion) {
+        if (
+          current.row.status === TaskOccurrenceStatus.Pending &&
+          data.status === TaskOccurrenceStatus.Completed
+        )
+          return; // concurrent undo wins
+        if (
+          current.row.status === TaskOccurrenceStatus.Completed &&
+          data.status === TaskOccurrenceStatus.Completed
+        )
+          // Two devices completed the same occurrence from the same revision:
+          // the completion is one causal fact, so the first accepted one owns
+          // it. That is exactly how the contribution fact merges (a causal tie
+          // never overrides), keeping the execution evidence and its
+          // measurement consistent regardless of upload order. A replay of the
+          // losing completion stays a no-op; it can never flip the winner.
+          return;
+      }
     }
     const applied = await delegate.updateMany({
       where: {
