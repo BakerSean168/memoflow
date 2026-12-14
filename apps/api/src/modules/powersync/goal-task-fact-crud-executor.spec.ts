@@ -224,6 +224,73 @@ const regenerate: CrudOperation = {
 };
 
 describe('goal/task fact sync (ADR-128)', () => {
+  it.each(['EachCompletion', 'PlanCompletion'] as const)(
+    'accepts late completion after permanent deletion and skips stale %s projections',
+    async (trigger) => {
+      const db = singlePlan();
+      const { goal, keyResult, taskPlan, taskOccurrence, goalRecord } = db.tx;
+      Object.assign(taskPlan.rows[0], { goalId: null, keyResultId: null });
+      goal.rows[0].id = 'live-goal';
+      keyResult.rows.splice(0, 1);
+      keyResult.rows[0].goalId = 'live-goal';
+      const create = goalRecord.create;
+      goalRecord.create = async ({ data }) => {
+        if (!keyResult.rows.some((row) => row.id === data.keyResultId)) {
+          throw Object.assign(new Error('GoalRecord foreign key'), { code: 'P2003' });
+        }
+        return create({ data });
+      };
+      const sibling = contributionPut(2, 7);
+      sibling.id = GoalRecord.contributionId(IDENTITY_ID, 'TASK_INSTANCE', 'occ-2');
+      Object.assign(sibling.data!, {
+        source_id: 'occ-2',
+        goal_id: 'live-goal',
+        key_result_id: 'kr-2',
+      });
+      const result = completionFact(trigger);
+      await db.upload([
+        completed(result),
+        ...(trigger === 'EachCompletion' ? [contributionPut(2)] : []),
+        sibling,
+      ]);
+      expect(taskOccurrence.rows[0]).toMatchObject({ status: 'Completed', result });
+      expect(taskPlan.rows[0]).toMatchObject({ status: 'Closed', outcome: 'Succeeded' });
+      for (const version of [2, 3]) {
+        await db.upload([
+          {
+            op: 'PATCH',
+            type: 'task_plans',
+            id: 'plan-1',
+            data: { version, name: `edit-${version}` },
+          },
+        ]);
+        expect(taskPlan.rows[0].name).toBe(`edit-${version}`);
+        expect(goalRecord.rows).toMatchObject([{ sourceId: 'occ-2', value: 7 }]);
+        expect(keyResult.rows[0].currentValue).toBe(7);
+      }
+    },
+  );
+
+  it('ignores missing, mismatched and foreign targets without retracting a newer live binding', async () => {
+    const db = singlePlan();
+    await db.upload([contributionPut(4)]);
+    db.tx.goal.rows.push({ id: 'other', identityId: IDENTITY_ID });
+    db.tx.keyResult.rows[1].identityId = 'foreign';
+    for (const [goalId, keyResultId] of [
+      ['goal-1', 'gone'],
+      ['other', 'kr-1'],
+      ['goal-1', 'kr-2'],
+    ]) {
+      for (const version of [3, 5]) {
+        const stale = contributionPut(version);
+        Object.assign(stale.data!, { goal_id: goalId, key_result_id: keyResultId });
+        await db.upload([stale]);
+      }
+    }
+    expect(db.tx.goalRecord.rows).toMatchObject([{ sourceVersion: 4, retractedAt: null }]);
+    expect(db.tx.goalContributionRetraction.rows).toEqual([]);
+  });
+
   it.each(['completion-first', 'pause-first', 'reschedule-first'] as const)(
     'keeps execution evidence and sibling edits across offline schedule retirement (%s)',
     async (order) => {

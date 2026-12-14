@@ -10,6 +10,7 @@ import {
   committedGoalWriteEventBus,
 } from '../goal-write-buffered-event-bus';
 import { GoalPowerSyncRepository } from './goal-powersync.repository';
+import { PowerSyncGoalTaskBindingCleanupCapability } from './powersync-goal-task-binding-cleanup';
 
 export type PowerSyncGoalRelationCleanupFactory = (
   tx: IElectronDatabaseTransaction,
@@ -28,6 +29,7 @@ export class PowerSyncGoalDeletionTransactionRunner implements GoalDeletionTrans
       work({
         goalRepository: new GoalPowerSyncRepository(tx, bufferedEventBus, true),
         relationCleanup: this.relationCleanupFactory(tx),
+        taskBindingCleanup: new PowerSyncGoalTaskBindingCleanupCapability(tx),
       }),
     );
     await bufferedEventBus.flush(this.eventPublisher);

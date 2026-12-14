@@ -212,6 +212,18 @@ async function executeGoalRecordOperation(
 
   const sourceType = data.sourceType ?? existing?.sourceType;
   const sourceId = data.sourceId ?? existing?.sourceId;
+  // Both direct uploads and historical settlement projections enter here.
+  // KeyResult's required (goalId, identityId) FK proves the parent exists.
+  // Discard stale targets without retracting a newer binding of the same source.
+  if (typeof sourceType === 'string' && typeof sourceId === 'string') {
+    const keyResultId = data.keyResultId ?? existing?.keyResultId;
+    const goalId = data.goalId ?? existing?.goalId;
+    if (typeof keyResultId !== 'string') return;
+    const target = await delegate(tx, 'keyResult').findFirst({
+      where: { id: keyResultId, identityId, ...(typeof goalId === 'string' ? { goalId } : {}) },
+    });
+    if (!target) return;
+  }
   if (
     sourceType === GoalRecordSourceType.TaskOccurrence &&
     typeof sourceId === 'string' &&

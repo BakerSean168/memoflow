@@ -82,6 +82,7 @@ export type {
 export { GoalReviewContextBuilder } from './services/goal-review-context-builder';
 
 export type { GoalRelationCleanupPort } from './ports/goal-relation-cleanup.port';
+export type { GoalTaskBindingCleanupPort } from './ports/goal-task-binding-cleanup.port';
 
 export type {
   GoalDeletionTransactionContext,
