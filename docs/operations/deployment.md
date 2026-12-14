@@ -401,6 +401,21 @@ canonical V3 rollback 依赖 watcher 保存的上一版 exact runtime、`product
 
 先检查 ACR 登录状态、repository/tag 是否真实存在、目标 digest 是否可拉取。若 registry 返回 OCI manifest compatibility 错误，检查是否误推了包含 attestation 的 multi-arch index；MemoFlow runtime mirror 使用明确的 `linux/amd64` platform manifest digest，避免把未知 attestation manifest 推入 ACR。
 
+#### 生产机 ACR 只读拉取登录（换版前一次性准备）
+
+发布管线已经双推：candidate 构建一次，同时推 GHCR（global）与阿里云 ACR（china），并校验两边 digest 一致；stable promotion 只做 digest-preserving 打标。生产机拉取慢的根因不在推送侧，而在生产机没有 ACR 拉取凭据时只能跨境拉 GHCR（实测 19-35KB/s）。换版前在生产机完成一次只读登录，之后所有换版都从 ACR 国内直拉：
+
+1. 在阿里云 RAM 中建一个只读子账号，仅授予目标 ACR 命名空间的拉取权限（不要用主账号或推送账号登录生产机）；凭据只存生产机，不进 Git、不进聊天。
+2. 在生产机执行登录（密码经 stdin 传入，不进 shell 历史）：
+
+   ```bash
+   printf '%s' '<只读凭据>' | docker login <ACR_REGISTRY> -u <只读账号> --password-stdin
+   chmod 600 ~/.docker/config.json
+   ```
+
+3. 把 `/opt/memoflow/runtime/release-images.env` 与 `runtime-images.env` 中的 api/migrator/web 镜像地址切换为 ACR 仓库的 `@sha256:<digest>` 形式（digest 与 GHCR 侧完全一致，取自 release evidence 的 china distribution），infra 四项保持 ACR digest mirror 形式。
+4. 停任何业务服务之前，对全部目标 ref 先执行 `docker pull` 预检并核对 digest；任一 ref 拉取或认证失败就在此处停止，不要退回 GHCR 跨境拉取，也不要在生产机重新构建。WSL 中转 tar 包只保留为应急兜底，不是常规换版路径。
+
 ### 10.2 Migrator 非 0
 
 停止 rollout，保留当前 API/Web。检查 migrator 日志、schema/data invariant 和目标 release SHA；禁止 reset production DB 或接受未审查的数据损失。
