@@ -58,50 +58,51 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="h-full min-h-0 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--background))]"
+    class="@container/home h-full min-h-0 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--background))]"
     data-testid="today-overview-panel"
     data-scroll-host="home"
   >
     <header
-      class="sticky top-0 z-10 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.92)] px-4 py-3 backdrop-blur-sm"
+      class="sticky top-0 z-10 flex min-h-11 items-center justify-between gap-3 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.82)] px-3 py-1.5 shadow-[0_1px_0_hsl(var(--border)/0.04)] backdrop-blur-sm @2xl/home:px-4"
     >
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 class="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-            {{ t('shell.home.title') }}
-          </h2>
-          <p
-            class="mt-0.5 text-[11px] text-[hsl(var(--foreground-subtle))]"
-            data-testid="today-overview-date"
-          >
-            {{ todayLabel }}
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5" :aria-label="t('shell.home.directActions')">
-          <Button
-            variant="ghost"
-            size="sm"
-            class="h-7 rounded-md px-2 text-[12px] text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
-            data-testid="today-overview-create-goal"
-            @click="emit('open-route', 'goal', '/goals?dialog=goal')"
-          >
-            <Target class="mr-1.5 h-3.5 w-3.5" />
-            {{ t('shell.home.newGoal') }}
-          </Button>
-          <Button
-            size="sm"
-            class="h-7 rounded-md px-2 text-[12px] shadow-none"
-            data-testid="today-overview-create-task"
-            @click="emit('open-route', 'task', '/tasks?dialog=quick-task')"
-          >
-            <Plus class="mr-1.5 h-3.5 w-3.5" />
-            {{ t('shell.home.quickTask') }}
-          </Button>
-        </div>
+      <div class="flex min-w-0 items-baseline gap-2.5">
+        <h2 class="shrink-0 text-[14px] font-semibold tracking-[-0.01em] text-foreground">
+          {{ t('shell.home.title') }}
+        </h2>
+        <p
+          class="truncate text-[12px] text-[hsl(var(--foreground-subtle))]"
+          data-testid="today-overview-date"
+        >
+          {{ todayLabel }}
+        </p>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5" :aria-label="t('shell.home.directActions')">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-7 rounded-md px-2 text-[12px] text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
+          data-testid="today-overview-create-goal"
+          @click="emit('open-route', 'goal', '/goals?dialog=goal')"
+        >
+          <Target class="mr-1.5 h-3.5 w-3.5" />
+          {{ t('shell.home.newGoal') }}
+        </Button>
+        <Button
+          size="sm"
+          class="h-7 rounded-md px-2 text-[12px] shadow-none"
+          data-testid="today-overview-create-task"
+          @click="emit('open-route', 'task', '/tasks?dialog=quick-task')"
+        >
+          <Plus class="mr-1.5 h-3.5 w-3.5" />
+          {{ t('shell.home.quickTask') }}
+        </Button>
       </div>
     </header>
 
-    <div class="grid gap-2 p-3" data-testid="today-overview-widgets">
+    <div
+      class="grid gap-3 p-3 @2xl/home:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl/home:items-start"
+      data-testid="today-overview-widgets"
+    >
       <DailyTodoWidget
         class="min-h-[9rem]"
         :active="active"
@@ -109,20 +110,22 @@ onBeforeUnmount(() => {
         @open-plan="emit('open-route', 'task', `/tasks/${$event}`)"
         @completed="refreshAfterTaskCompletion"
       />
-      <RoutineUpcomingWidget
-        class="min-h-[9rem]"
-        :active="active"
-        @view-all="emit('open-route', 'routine', '/routines')"
-      />
-      <GoalProgressWidget
-        class="min-h-[9rem]"
-        :goals="goalProgress"
-        :loading="isLoading"
-        :error="goalProgressError"
-        @retry="refreshGoalSummary"
-        @view-all="emit('open-route', 'goal', '/goals')"
-        @select="(id) => emit('open-route', 'goal', `/goals/${id}`)"
-      />
+      <div class="grid gap-3">
+        <RoutineUpcomingWidget
+          class="min-h-[9rem]"
+          :active="active"
+          @view-all="emit('open-route', 'routine', '/routines')"
+        />
+        <GoalProgressWidget
+          class="min-h-[9rem]"
+          :goals="goalProgress"
+          :loading="isLoading"
+          :error="goalProgressError"
+          @retry="refreshGoalSummary"
+          @view-all="emit('open-route', 'goal', '/goals')"
+          @select="(id) => emit('open-route', 'goal', `/goals/${id}`)"
+        />
+      </div>
     </div>
   </section>
 </template>

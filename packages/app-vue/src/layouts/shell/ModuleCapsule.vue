@@ -4,7 +4,7 @@ import type { Component } from 'vue';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { displayChord } from '../../shared/keyboard/keymap';
 import { useI18n } from 'vue-i18n';
-import { Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
+import { AnimatedNumber, Popover, PopoverAnchor, PopoverContent } from '@memoflow/ui-vue-shadcn';
 import CapsuleCountBadge from './CapsuleCountBadge.vue';
 
 const props = withDefaults(
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
             :data-testid="`capsule-badge-${id}`"
             :aria-label="t('shell.moduleWithCount', { name: label, count: badge })"
           >
-            {{ badge! > 99 ? '99+' : badge }}
+            <template v-if="badge! > 99">99+</template><AnimatedNumber v-else :value="badge!" />
           </span>
           <CapsuleCountBadge
             v-if="trailingBadge"

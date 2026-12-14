@@ -916,6 +916,7 @@ onBeforeUnmount(() => {
             data-testid="shell-ai-column"
             class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
             :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
+            :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
             :inert="aiControlsAvailable && shellState === 'focus'"
             :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
           >
@@ -1011,6 +1012,7 @@ onBeforeUnmount(() => {
             :inert="!showPanel"
             data-testid="shell-business-pane-host"
             :aria-hidden="showPanel ? undefined : 'true'"
+            :data-shell-hidden="showPanel ? undefined : 'true'"
             :class="{
               'workspace-business-host--resizing': isPanelResizing,
               'flex-1': !aiControlsAvailable && shellState === 'focus',
@@ -1176,7 +1178,7 @@ onBeforeUnmount(() => {
     visibility 0s;
 }
 
-.workspace-business-host[aria-hidden='true'] {
+.workspace-business-host[data-shell-hidden='true'] {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1191,7 +1193,7 @@ onBeforeUnmount(() => {
   transition: opacity 180ms ease;
 }
 
-.workspace-primary-surface[aria-hidden='true'] {
+.workspace-primary-surface[data-shell-hidden='true'] {
   opacity: 0;
   pointer-events: none;
 }
@@ -1203,7 +1205,7 @@ onBeforeUnmount(() => {
   }
 }
 
-.workspace-content-well.flex-row .workspace-business-host:not([aria-hidden='true']) {
+.workspace-content-well.flex-row .workspace-business-host:not([data-shell-hidden='true']) {
   box-shadow: -1px 0 0 hsl(var(--border-subtle));
 }
 

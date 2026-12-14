@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   Plus,
@@ -13,9 +14,11 @@ import {
 import {
   AnimatedNumber,
   Button,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   Input,
   progressFillStyle,
   progressGlowStyle,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import {
@@ -84,6 +87,7 @@ const {
 const { createPlanSafe, isSaving: isCreatingQuickTask } = useTaskPlanMutations();
 const quickTaskOpen = ref(false);
 const quickTaskTitle = ref('');
+const doneExpanded = ref(false);
 const completedCount = computed(
   () => props.occurrences.filter((item) => item.status === 'Completed').length,
 );
@@ -176,17 +180,18 @@ async function createQuickTask() {
   <CapsulePreviewShell max-height="38rem" data-testid="task-quick-preview">
     <CapsulePreviewHeader
       :title="title"
-      :subtitle="compactSummary ? undefined : subtitle || '今日与逾期'"
+      :subtitle="compactSummary ? undefined : subtitle || undefined"
     >
       <template v-if="!compactSummary && summary" #summary>
-        <span v-if="!loading || occurrences.length"
-          >逾期 <AnimatedNumber :value="overdueCount" /> ·
-        </span>
+        <span
+          v-if="(!loading || occurrences.length) && overdueCount > 0"
+          class="mr-1.5 font-medium text-destructive"
+          ><AnimatedNumber :value="overdueCount" /> 逾期</span
+        >
         <span data-testid="task-quick-count">
           <template v-if="loading && !occurrences.length">—</template>
           <template v-else
-            >完成 <AnimatedNumber :value="completedCount" /> / 可执行
-            <AnimatedNumber :value="actionableCount"
+            ><AnimatedNumber :value="completedCount" /> / <AnimatedNumber :value="actionableCount"
           /></template>
         </span>
       </template>
@@ -285,9 +290,40 @@ async function createQuickTask() {
         <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
       </CapsulePreviewState>
       <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
-      <section v-for="group in groups" :key="group.kind" class="mb-3 space-y-1">
+      <section
+        v-for="group in groups"
+        :key="group.kind"
+        v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+        class="mb-3 space-y-1 last:mb-0"
+      >
+        <Button
+          v-if="group.kind === 'done'"
+          type="button"
+          variant="ghost"
+          size="xs"
+          class="flex h-auto w-full justify-start gap-1 rounded px-1 py-0.5 text-left text-xs font-normal tabular-nums text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.55)] hover:text-foreground"
+          :aria-expanded="doneExpanded"
+          :aria-label="compactSummary ? groupAria(group) : undefined"
+          :title="compactSummary ? groupAria(group) : undefined"
+          :data-testid="`task-quick-group-${group.kind}`"
+          @click="doneExpanded = !doneExpanded"
+        >
+          <ChevronRight
+            class="h-3 w-3 shrink-0 transition-transform duration-200"
+            :class="{ 'rotate-90': doneExpanded }"
+            aria-hidden="true"
+          />
+          <template v-if="compactSummary">
+            <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
+          </template>
+          <template v-else>
+            <span>{{ group.title }}</span>
+            <AnimatedNumber :value="group.rows.length" />
+          </template>
+        </Button>
         <p
-          v-if="compactSummary"
+          v-else-if="compactSummary"
           class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
           role="img"
           :aria-label="groupAria(group)"
@@ -297,10 +333,11 @@ async function createQuickTask() {
           <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
           <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
         </p>
-        <p v-else class="text-xs text-muted-foreground">
+        <p v-else class="px-1 text-xs text-muted-foreground">
           {{ group.title }} <AnimatedNumber :value="group.rows.length" />
         </p>
         <TaskOccurrenceCompactList
+          v-if="group.kind !== 'done' || doneExpanded"
           :rows="group.rows"
           :busy-occurrence-id="busyOccurrenceId"
           :compact="compactSummary"

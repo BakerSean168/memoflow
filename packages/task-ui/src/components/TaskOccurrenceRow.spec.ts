@@ -103,7 +103,7 @@ describe('TaskOccurrenceRow', () => {
     expect(wrapper.text()).toContain('Morning review');
     expect(wrapper.text()).toContain('Overdue');
     expect(wrapper.text()).toContain('Occurrence 3 of 10');
-    expect(wrapper.text()).toContain('Goal linked');
+    expect(wrapper.get('[aria-label="Goal linked"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="task-occurrence-complete"]')).toBeTruthy();
     expect(wrapper.get('[data-testid="task-occurrence-missed"]')).toBeTruthy();
     expect(wrapper.get('[data-testid="task-occurrence-skip"]')).toBeTruthy();

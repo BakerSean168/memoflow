@@ -25,19 +25,36 @@
         >
           <div class="min-w-0">
             <div class="flex min-w-0 items-center gap-2">
+              <span
+                v-if="importanceDotClass"
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="importanceDotClass"
+                :title="plan.importanceText"
+                :aria-label="plan.importanceText"
+              />
               <h3 class="min-w-0 truncate text-sm font-medium text-foreground">
                 {{ plan.title }}
               </h3>
-              <Badge variant="secondary" class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal">
+              <span
+                v-if="plan.outcome === 'Succeeded'"
+                class="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success"
+              >
+                <CheckCircle2 class="h-3 w-3" aria-hidden="true" />
+                {{ plan.stateText ?? plan.statusText }}
+              </span>
+              <Badge
+                v-else-if="!plan.isActive || plan.isArchived"
+                variant="secondary"
+                class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
+              >
                 {{ plan.stateText ?? plan.statusText }}
               </Badge>
             </div>
             <div
-              v-if="plan.description || plan.labels?.length || plan.importanceText"
+              v-if="plan.description || plan.labels?.length"
               class="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground"
             >
               <span v-if="plan.description" class="min-w-0 truncate">{{ plan.description }}</span>
-              <span v-if="plan.importanceText" class="shrink-0">{{ plan.importanceText }}</span>
               <span
                 v-for="label in visibleLabels"
                 :key="label.id"
@@ -57,18 +74,30 @@
 
           <div class="min-w-0">
             <p class="truncate text-sm text-foreground/90">{{ scheduleText }}</p>
-            <p class="mt-0.5 truncate text-[11px] text-muted-foreground">
+            <p
+              v-if="isRecurringPlan && plan.recurrenceText"
+              class="mt-0.5 truncate text-[11px] text-muted-foreground"
+            >
               {{ plan.recurrenceText }}
             </p>
           </div>
 
-          <div class="truncate text-sm text-muted-foreground">
-            {{ plan.goalBinding ? t('task.occurrence.goalLinked') : '—' }}
+          <div class="flex min-w-0 items-center text-sm text-muted-foreground">
+            <span
+              v-if="plan.goalBinding"
+              class="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              :title="goalName || t('task.occurrence.goalLinked')"
+              :aria-label="goalName || t('task.occurrence.goalLinked')"
+            >
+              <Target class="h-3.5 w-3.5 shrink-0 text-primary/75" aria-hidden="true" />
+              <span class="truncate">{{ goalName || t('task.occurrence.goalLinked') }}</span>
+            </span>
+            <span v-else aria-hidden="true">—</span>
           </div>
 
           <div class="grid min-w-0 grid-cols-[2.5rem_5rem] items-center gap-2">
             <span class="text-right text-sm font-medium tabular-nums text-foreground">
-              {{ progress }}%
+              <AnimatedNumber :value="progress" suffix="%" />
             </span>
             <Progress :model-value="progress" class="h-1 w-full" />
           </div>
@@ -78,8 +107,26 @@
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
               <div class="flex min-w-0 items-center gap-2">
+                <span
+                  v-if="importanceDotClass"
+                  class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  :class="importanceDotClass"
+                  :title="plan.importanceText"
+                  :aria-label="plan.importanceText"
+                />
                 <h3 class="truncate text-sm font-medium text-foreground">{{ plan.title }}</h3>
-                <Badge variant="secondary" class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal">
+                <span
+                  v-if="plan.outcome === 'Succeeded'"
+                  class="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-success"
+                >
+                  <CheckCircle2 class="h-3 w-3" aria-hidden="true" />
+                  {{ plan.stateText ?? plan.statusText }}
+                </span>
+                <Badge
+                  v-else-if="!plan.isActive || plan.isArchived"
+                  variant="secondary"
+                  class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
+                >
                   {{ plan.stateText ?? plan.statusText }}
                 </Badge>
               </div>
@@ -87,13 +134,17 @@
                 {{ plan.description }}
               </p>
             </div>
-            <span class="shrink-0 text-sm font-semibold tabular-nums">{{ progress }}%</span>
+            <span class="shrink-0 text-sm font-semibold tabular-nums">
+              <AnimatedNumber :value="progress" suffix="%" />
+            </span>
           </div>
           <Progress :model-value="progress" class="mt-3 h-1.5" />
           <div class="mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
             <span class="truncate">{{ scheduleText }}</span>
-            <span aria-hidden="true">·</span>
-            <span class="truncate">{{ plan.recurrenceText }}</span>
+            <template v-if="isRecurringPlan && plan.recurrenceText">
+              <span aria-hidden="true">·</span>
+              <span class="truncate">{{ plan.recurrenceText }}</span>
+            </template>
           </div>
         </div>
       </button>
@@ -104,8 +155,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CircleStop, Trash2 } from '@lucide/vue';
-import { Badge, Progress } from '@memoflow/ui-vue-shadcn';
+import { CheckCircle2, CircleStop, Target, Trash2 } from '@lucide/vue';
+import { AnimatedNumber, Badge, Progress } from '@memoflow/ui-vue-shadcn';
 import type { TaskPlanViewModel } from './types';
 import {
   getTaskPlanScheduleDate,
@@ -115,9 +166,17 @@ import { taskUiHost } from '../task-ui-host';
 import type { MenuAction } from '../task-ui-host';
 const ActionableWrapper = taskUiHost.components['ActionableWrapper'];
 
-const props = defineProps<{ plan: TaskPlanViewModel }>();
+const props = defineProps<{ plan: TaskPlanViewModel; goalName?: string }>();
 const emit = defineEmits<{ view: []; abandon: []; delete: [] }>();
 const { t } = useI18n();
+
+const isRecurringPlan = computed(() => props.plan.schedule.kind === 'Recurring');
+const importanceDotClass = computed(() => {
+  const level = props.plan.importance;
+  if (level === 'Vital' || level === 'Urgent') return 'bg-destructive';
+  if (level === 'Important' || level === 'High') return 'bg-warning';
+  return '';
+});
 
 const progress = computed(() =>
   Math.max(0, Math.min(100, Math.round(props.plan.completionRate ?? 0))),

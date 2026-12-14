@@ -44,7 +44,7 @@ it('renders summary, progress and sorted rows, with optional summary/footer', as
     const w = surface();
     expect(w.text()).toContain('Tasks');
     expect(w.text()).toContain('Today');
-    expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 0 / 可执行 1');
+    expect(w.get('[data-testid="task-quick-count"]').text()).toBe('0 / 1');
     const progress = w.get('[data-testid="task-quick-progress"]');
     expect(progress.attributes('data-progress')).toBe('0');
     expect(progress.attributes('style')).toContain('clip-path: inset(0 100% 0 0)');
@@ -97,7 +97,7 @@ it.each([
       }),
     ),
   });
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe(`完成 ${completed} / 可执行 3`);
+  expect(w.get('[data-testid="task-quick-count"]').text()).toBe(`${completed} / 3`);
   const progressElement = w.get('[data-testid="task-quick-progress"]');
   expect(progressElement.attributes('data-progress')).toBe(progress);
   const style = progressElement.attributes('style') ?? '';
@@ -121,7 +121,7 @@ it('measures progress against actionable occurrences only, excluding Missed and 
       instance({ id: 'o-skipped' as ReturnType<typeof instance>['id'], status: 'Skipped' }),
     ],
   });
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 1 / 可执行 2');
+  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('1 / 2');
   expect(w.get('[data-testid="task-quick-progress"]').attributes('data-progress')).toBe('50');
 });
 it('counts the #910 observation scenario as 2/6 instead of 2/7 when one occurrence is Missed', () => {
@@ -136,7 +136,7 @@ it('counts the #910 observation scenario as 2/6 instead of 2/7 when one occurren
       instance({ id: 's-7' as ReturnType<typeof instance>['id'], status: 'Missed' }),
     ],
   });
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 2 / 可执行 6');
+  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('2 / 6');
   expect(w.get('[data-testid="task-quick-progress"]').attributes('data-progress')).toBe('33');
 });
 it('reaches 100% when every actionable occurrence is completed and only a Missed one remains', () => {
@@ -147,7 +147,7 @@ it('reaches 100% when every actionable occurrence is completed and only a Missed
       instance({ id: 'f-3' as ReturnType<typeof instance>['id'], status: 'Missed' }),
     ],
   });
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 2 / 可执行 2');
+  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('2 / 2');
   const progressElement = w.get('[data-testid="task-quick-progress"]');
   expect(progressElement.attributes('data-progress')).toBe('100');
   const trackStyle = w.get('[data-testid="task-quick-progress-track"]').attributes('style') ?? '';
@@ -160,7 +160,7 @@ it('pins the zero-actionable boundary: all Missed renders 0/0 and 0% with no NaN
       instance({ id: 'z-2' as ReturnType<typeof instance>['id'], status: 'Skipped' }),
     ],
   });
-  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('完成 0 / 可执行 0');
+  expect(w.get('[data-testid="task-quick-count"]').text()).toBe('0 / 0');
   const progressElement = w.get('[data-testid="task-quick-progress"]');
   expect(progressElement.attributes('data-progress')).toBe('0');
   expect(w.text()).not.toContain('NaN');

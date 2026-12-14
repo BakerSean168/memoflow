@@ -141,7 +141,6 @@ describe('notification semantic controls', () => {
     });
 
     expect(wrapper.text()).toContain('Task');
-    expect(wrapper.text()).toContain('Open related item');
     for (const internalValue of [
       'task.reminder',
       'task-42',

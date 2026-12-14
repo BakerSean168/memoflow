@@ -77,19 +77,29 @@
               </span>
             </h3>
             <Badge
-              v-if="isOverdue || occurrence.status !== 'Pending'"
+              v-if="
+                isOverdue || (occurrence.status !== 'Pending' && occurrence.status !== 'Completed')
+              "
               :variant="isOverdue ? 'destructive' : statusVariant"
               class="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
             >
               {{ statusLabel }}
             </Badge>
-            <Badge
-              v-if="template.goalBinding"
-              variant="outline"
-              class="hidden h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal @xl/panel:inline-flex"
-            >
-              {{ t('task.occurrence.goalLinked') }}
-            </Badge>
+            <TooltipProvider v-if="template.goalBinding" :delay-duration="200">
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <span
+                    class="hidden shrink-0 items-center text-primary/75 @xl/panel:inline-flex"
+                    :aria-label="goalName || t('task.occurrence.goalLinked')"
+                  >
+                    <Target class="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top">{{
+                  goalName || t('task.occurrence.goalLinked')
+                }}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
           <div class="mt-1 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
             <span class="shrink-0">{{ scheduleLabel }}</span>
@@ -214,7 +224,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@memoflow/ui-vue-shadcn';
-import { Circle, CircleCheck, ClockAlert, SkipForward } from '@lucide/vue';
+import { Circle, CircleCheck, ClockAlert, SkipForward, Target } from '@lucide/vue';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { TaskCompletionAnimationPhase } from '../composables/useTaskCompletionTransition';
 import '../styles/task-completion-motion.css';
@@ -228,13 +238,21 @@ const props = withDefaults(
   defineProps<{
     occurrence: TaskOccurrenceClientDTO;
     template: TaskPlanClientDTO;
+    goalName?: string;
     position?: { position: number; total: number } | null;
     busy?: boolean;
     inspect?: boolean;
     now?: number;
     completionPhase?: TaskCompletionAnimationPhase | null;
   }>(),
-  { position: null, busy: false, inspect: false, now: undefined, completionPhase: null },
+  {
+    goalName: undefined,
+    position: null,
+    busy: false,
+    inspect: false,
+    now: undefined,
+    completionPhase: null,
+  },
 );
 
 const emit = defineEmits<{

@@ -55,36 +55,33 @@
           <time
             data-testid="notification-time"
             :class="[
-              'notification-time ml-auto max-w-36 shrink-0 truncate text-right text-[11px] tabular-nums text-[hsl(var(--foreground-subtle))]',
+              'notification-time ml-auto max-w-44 shrink-0 truncate text-right text-[11px] tabular-nums text-[hsl(var(--foreground-subtle))]',
               hasHeaderActions ? 'notification-time--replaceable min-w-16' : '',
             ]"
             :datetime="new Date(notification.createdAt).toISOString()"
-            >{{ timeDisplay }}</time
+            >{{ density !== 'compact' ? `${sourceLabel} · ${timeDisplay}` : timeDisplay }}</time
           >
         </div>
         <p
           :class="[
-            'mt-0.5 line-clamp-2 text-[12px] leading-5',
-            emphasized ? 'text-muted-foreground' : 'text-[hsl(var(--foreground-subtle))]',
+            'mt-0.5 text-[12px] leading-5',
+            emphasized
+              ? 'line-clamp-2 text-muted-foreground'
+              : 'truncate text-[hsl(var(--foreground-subtle))]',
           ]"
         >
           {{ notification.content }}
         </p>
         <div
+          v-if="waiting || pending"
           class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground"
         >
-          <span v-if="density !== 'compact'">{{ sourceLabel }}</span>
           <span v-if="waiting" class="text-[hsl(var(--foreground-muted))]">{{
             t('notification.item.remindAt', { time: reminderTime })
           }}</span>
           <span v-else-if="pending" class="text-primary">{{
             notification.isRead ? '已读仍待处理' : t('notification.filter.attention')
           }}</span>
-          <span
-            v-if="hasExternalDestination && density !== 'compact'"
-            class="inline-flex items-center gap-0.5"
-            >{{ t('notification.action.openRelated') }}<ArrowUpRight class="size-3"
-          /></span>
         </div>
       </div>
     </button>
@@ -121,20 +118,10 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Badge, Button } from '@memoflow/ui-vue-shadcn';
 import NotificationQuickActions from './NotificationQuickActions.vue';
-import {
-  Info,
-  CheckCircle2,
-  Target,
-  BellRing,
-  CalendarClock,
-  Bell,
-  Eye,
-  ArrowUpRight,
-} from '@lucide/vue';
+import { Info, CheckCircle2, Target, BellRing, CalendarClock, Bell, Eye } from '@lucide/vue';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { presentNotification } from '../presentation/notification-presentation';
-import { hasNotificationExternalDestination } from '../notification-destination';
 import { notificationUiHost, type NotificationSemanticTone } from '../notification-ui-host';
 
 const formatProductRelative = (value: number | null | undefined): string =>
@@ -153,9 +140,6 @@ const props = withDefaults(defineProps<Props>(), { density: 'normal' });
 
 const { t } = useI18n();
 const presentation = computed(() => presentNotification(props.notification, t));
-const hasExternalDestination = computed(() =>
-  hasNotificationExternalDestination(props.notification),
-);
 
 const emit = defineEmits<{
   click: [notification: NotificationClientDTO];
