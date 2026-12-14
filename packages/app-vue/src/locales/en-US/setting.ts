@@ -117,6 +117,17 @@ export default {
     description: 'Manage plugins, install official plugins and adjust access.',
   },
   agentInstances: {
+    importTitle: 'Import an existing T3 agent',
+    importHint:
+      'Paste one provider object for codex, claudeAgent, pi or opencode. Include only driver, displayName, accentColor, enabled and config (binaryPath, homePath or Codex setupMode: existing). Never paste credentials or your full settings.',
+    importReview: 'Review import',
+    importNotice:
+      'Check the executable and home before enabling. This instance starts disabled without MemoFlow write scopes. A shared home can use the same account.',
+    importSave: 'Save disabled instance',
+    importInvalid: 'Invalid JSON or field value. Check the name, six-digit hex color and paths.',
+    importFields: 'Unsupported fields or managed setup. Remove environment, secrets and arguments.',
+    importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
+    configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
     antigravityDownloadTitle: 'Official Antigravity ACP Server',
     antigravityDownloadHint:
       'Download the Google ZIP, extract both executables into the same folder, then set the server path above. Downloading does not install or sign you in. The agy CLI and desktop IDE are separate.',

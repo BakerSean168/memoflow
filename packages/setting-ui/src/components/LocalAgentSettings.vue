@@ -38,7 +38,7 @@ const props = defineProps<{
   isDefault?: boolean;
   revision?: number;
   busy: boolean;
-  error: boolean;
+  error: boolean | string;
 }>();
 const emit = defineEmits<{
   save: [input: LocalAgentConnectionInput, credential?: string];
@@ -875,13 +875,16 @@ onBeforeUnmount(stopPolling);
         </div>
       </div>
     </section>
+    <p v-if="!validated.success" role="alert" class="px-3 text-xs text-destructive">
+      {{ t('setting.agentInstances.configInvalid') }}
+    </p>
     <p
       v-if="error"
       role="alert"
       class="min-w-0 truncate whitespace-nowrap px-3 text-xs leading-5 text-muted-foreground"
-      :title="t('aiAssistant.local.actionFailed')"
+      :title="typeof error === 'string' ? error : t('aiAssistant.local.actionFailed')"
     >
-      {{ t('aiAssistant.local.actionFailed') }}
+      {{ typeof error === 'string' ? error : t('aiAssistant.local.actionFailed') }}
     </p>
     <footer class="flex items-center justify-end gap-3 px-3">
       <div class="flex gap-2">

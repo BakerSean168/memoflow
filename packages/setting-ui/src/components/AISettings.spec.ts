@@ -455,6 +455,133 @@ describe('T3-style Agent settings and native instance configuration', () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="ai-provider-select-agent:codex-work"]').exists()).toBe(true);
   });
+  it('reviews a T3 instance, isolates its draft and edits/removes only its new ID', async () => {
+    const { wrapper, registry, localClient } = await setup({ native: true });
+    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+    await field('ai-provider-add').trigger('click');
+    await flushPromises();
+    await field('ai-import-toggle').trigger('click');
+    await field('ai-import-text').setValue(
+      JSON.stringify({
+        driver: 'codex',
+        displayName: 'Work',
+        enabled: true,
+        accentColor: '#123456',
+        config: { setupMode: 'existing', binaryPath: '/fixture/codex', homePath: '/fixture/work' },
+      }),
+    );
+    await field('ai-import-review').trigger('click');
+    expect(field('ai-instance-slug').element).toHaveProperty('value', 'codex-2');
+    expect(field('ai-instance-name').element).toHaveProperty('value', 'Work');
+    await field('ai-instance-continue').trigger('click');
+    expect(field('ai-instance-home').element).toHaveProperty('value', '/fixture/work');
+    expect(registry.execute).not.toHaveBeenCalled();
+    await field('ai-agent-instance-save').trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenCalledWith({
+      action: 'create',
+      instance: {
+        driver: 'codex',
+        instanceId: 'codex-2',
+        name: 'Work',
+        enabled: false,
+        accentColor: '#123456',
+        nativeConfig: {
+          executablePath: '/fixture/codex',
+          homePath: '/fixture/work',
+          writeScopes: [],
+        },
+      },
+    });
+    expect(localClient.probeConnection).not.toHaveBeenCalled();
+    expect(localClient.cachedCatalogConnection).not.toHaveBeenCalledWith('native-codex-2');
+    await field('ai-native-name').setValue('Work edited');
+    await field('ai-provider-detail').trigger('submit');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        instanceId: 'codex-2',
+        expectedRevision: 1,
+        patch: expect.objectContaining({ name: 'Work edited', enabled: false }),
+      }),
+    );
+    await field('ai-agent-delete').trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenLastCalledWith({
+      action: 'remove',
+      instanceId: 'codex-2',
+      expectedRevision: 2,
+    });
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex-2"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
+  });
+  it.each(['pi', 'opencode'])(
+    'keeps a disabled %s import editable after a failed registry write',
+    async (driver) => {
+      const { wrapper, registry } = await setup({ native: true });
+      const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+      await field('ai-provider-add').trigger('click');
+      await flushPromises();
+      await field('ai-import-toggle').trigger('click');
+      await field('ai-import-text').setValue(JSON.stringify({ driver }));
+      expect(field('ai-instance-continue').attributes('disabled')).toBeDefined();
+      await field('ai-import-review').trigger('click');
+      await field('ai-instance-slug').setValue(driver + '-fixture');
+      await field('ai-instance-continue').trigger('click');
+      registry.execute.mockRejectedValueOnce(new Error('fixture-private-error'));
+      await field('ai-agent-instance-save').trigger('click');
+      await flushPromises();
+      expect(field('ai-agent-wizard-config').get('[role="alert"]').text()).not.toContain(
+        'fixture-private-error',
+      );
+      expect(field('ai-instance-executable').element).toHaveProperty('value', driver);
+      await field('ai-agent-instance-save').trigger('click');
+      await flushPromises();
+      expect(field('ai-provider-toggle-' + driver + '-fixture').attributes('data-state')).toBe(
+        'unchecked',
+      );
+    },
+  );
+  it('rejects unsafe fragments without saving, echoing credentials or reusing an ACP draft', async () => {
+    const { wrapper, registry, localClient } = await setup({ native: true });
+    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+    await openIdentity(wrapper, 'custom-acp');
+    await field('ai-instance-continue').trigger('click');
+    await field('ai-instance-acp-credential-env').setValue('FIXTURE_KEY');
+    await field('ai-instance-acp-credential').setValue('fixture-private');
+    await field('ai-agent-wizard-steps').findAll('button')[0]!.trigger('click');
+    await field('ai-import-toggle').trigger('click');
+    for (const input of [
+      '{',
+      '{"driver":"unknown"}',
+      '{"driver":"codex","config":{"setupMode":"managed"}}',
+      '{"driver":"pi","environment":{"key":"fixture-private"}}',
+      '{"driver":"opencode","config":{"launchArgs":"fixture"}}',
+    ]) {
+      await field('ai-import-text').setValue(input);
+      await field('ai-import-review').trigger('click');
+      expect(field('ai-agent-wizard').find('[role="alert"]').exists()).toBe(true);
+      expect(field('ai-import-text').element).toHaveProperty('value', '');
+      expect(wrapper.text()).not.toContain('fixture-private');
+    }
+    expect(registry.execute).not.toHaveBeenCalled();
+    await field('ai-import-text').setValue('{"driver":"claudeAgent"}');
+    await field('ai-import-review').trigger('click');
+    await field('ai-instance-continue').trigger('click');
+    await field('ai-agent-instance-save').trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenCalledWith({
+      action: 'create',
+      instance: expect.objectContaining({
+        driver: 'claude',
+        instanceId: 'claude-2',
+        enabled: false,
+      }),
+    });
+    expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
+    expect(localClient.probeConnection).not.toHaveBeenCalled();
+  });
   it('rejects duplicate IDs, keeps identity/config drafts when going back and uses one footer', async () => {
     const { wrapper, registry } = await setup({ native: true });
     await openIdentity(wrapper, 'codex');
