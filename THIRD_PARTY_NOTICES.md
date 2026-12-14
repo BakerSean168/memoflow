@@ -2,6 +2,12 @@
 
 MemoFlow is open source under the [MIT License](LICENSE). This file records third-party software and brand assets adopted or studied by MemoFlow. Third-party components retain their upstream licenses, and brand marks remain trademarks of their respective owners.
 
+## Inter
+
+- Source: [The Inter Project](https://github.com/rsms/inter), via `@fontsource-variable/inter` 5.3.0.
+- Use: The project showcase serves the unmodified variable Latin webfont locally.
+- License: [SIL Open Font License 1.1](./showcase/assets/fonts/Inter-OFL.txt), distributed with the font.
+
 ## Better Auth
 
 - Project: Better Auth
