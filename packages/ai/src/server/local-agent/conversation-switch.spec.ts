@@ -28,6 +28,7 @@ afterEach(async () => {
 
 async function home() {
   const directory = await mkdtemp(join(tmpdir(), 'mf-switch-'));
+  await writeFile(join(directory, 'claude'), 'fixture', { mode: 0o755 });
   homes.push(directory);
   return directory;
 }
@@ -83,7 +84,6 @@ describe('in-thread Agent switch', () => {
     const store = new LocalAgentRepository(db);
     const directory = await home();
     await writeFile(join(directory, 'codex'), 'fixture', { mode: 0o755 });
-    await writeFile(join(directory, 'claude'), 'fixture', { mode: 0o755 });
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
@@ -94,6 +94,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],
@@ -209,6 +210,67 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
+  it.each(['permissions', 'binary'] as const)(
+    'drops a pending grant on %s drift across restart',
+    async (drift) => {
+      const db = createLocalAgentSqlite();
+      databases.push(db);
+      const store = new LocalAgentRepository(db);
+      const directory = await home();
+      const source = await store.createConnection('owner', {
+        driver: 'codex',
+        name: 'Codex',
+        executablePath: join(directory, 'codex'),
+        homePath: directory,
+        enabled: true,
+        writeScopes: [],
+      });
+      const config = {
+        driver: 'claude' as const,
+        name: 'Claude',
+        executablePath: join(directory, 'claude'),
+        homePath: directory,
+        enabled: true,
+        writeScopes: [],
+      };
+      const target = await store.createConnection('owner', config);
+      const thread = await store.createConversation('owner', {
+        connectionId: source.id,
+        modelId: 'model',
+        name: 'Grant',
+      });
+      const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+      const reopen = () =>
+        new LocalAgentRuntime({
+          store: new LocalAgentRepository(db),
+          cwd: directory,
+          createDriver: scriptedDriver(log),
+        });
+      const runtime = reopen();
+      const input = { identityId: 'owner', conversationId: thread.id };
+      await drain(runtime.dispatchMessage({ ...input, content: 'reviewed text' }));
+      const switched = await runtime.switchConversation('owner', thread.id, {
+        connectionId: target.id,
+        modelId: 'model',
+        selection: await visibleSelection(store, thread.id),
+      });
+      expect(switched.pendingHandoff?.targetProof).toHaveLength(64);
+      await runtime.dispose();
+      if (drift === 'permissions')
+        await store.updateConnection('owner', target.id, target.revision, {
+          ...config,
+          writeScopes: ['goals:write'],
+        });
+      else await writeFile(config.executablePath, 'changed executable fixture');
+      const fresh = reopen();
+      await drain(fresh.dispatchMessage({ ...input, content: 'new question' }));
+      expect(log[1]?.connectionId).toBe(target.id);
+      expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+      expect((await store.getConversation('owner', thread.id)).pendingHandoff).toBeUndefined();
+      await fresh.dispose();
+    },
+  );
+
   it('keeps this turn explicit selections when a long handoff shares the one budget', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);
@@ -224,6 +286,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],
@@ -288,6 +351,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],
@@ -408,6 +472,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],
@@ -503,6 +568,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],
@@ -577,6 +643,7 @@ describe('in-thread Agent switch', () => {
     const second = await store.createConnection('owner', {
       driver: 'claude',
       name: 'Claude',
+      homePath: directory,
       executablePath: join(directory, 'claude'),
       enabled: true,
       writeScopes: [],

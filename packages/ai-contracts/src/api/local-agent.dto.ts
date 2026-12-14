@@ -274,6 +274,8 @@ export const LocalAgentContextHandoffSchema = z
     nativeSessionId: id.optional(),
     /** Last conversation item covered by this handoff; null for an empty thread. */
     throughItemId: id.nullable(),
+    /** Opaque target proof; never includes native credentials or paths in cleartext. */
+    targetProof: z.string().length(64).optional(),
     /** No selection on an older pending record means no permission to share. */
     selection: z
       .array(z.object({ id, digest: z.string().length(64) }).strict())
