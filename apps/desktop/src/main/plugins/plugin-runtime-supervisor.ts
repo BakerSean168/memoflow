@@ -156,12 +156,15 @@ export class PluginRuntimeSupervisor {
     if (this.closing) throw new Error('CONFLICT');
     const record = this.registry.installations.get(id);
     if (!record) throw new Error('NOT_INSTALLED');
-    if (record.state === 'enabled') return;
-    if (record.state !== 'installed' && record.state !== 'disabled')
+    // An `enabled` record with a live handle is the only true no-op. A stop
+    // whose persistence failed can leave a stale `enabled` snapshot behind no
+    // handle; the fast path must never silently claim success for it.
+    if (record.state === 'enabled' && this.handles.has(id)) return;
+    if (record.state !== 'installed' && record.state !== 'disabled' && record.state !== 'enabled')
       throw new Error('INVALID_STATE');
-    const previous = record.state;
-    // Never mutate the live record before persistence succeeds: a failed
-    // `enabling` write must leave memory and the registry on the previous state.
+    const previous = record.state === 'enabled' ? 'disabled' : record.state;
+    // An enabling transition never mutates the live record before its write
+    // succeeds: a failed `enabling` write leaves memory on the previous state.
     const enabling: PluginInstallation = {
       ...record,
       generation: record.generation + 1,
@@ -209,11 +212,16 @@ export class PluginRuntimeSupervisor {
       desiredEnabled: preserveIntent ? pluginDesiredEnabled(current) : false,
       startFailed: preserveIntent ? current.startFailed : false,
     };
+    // Tear down the runtime and retire the live generation before persisting.
+    // The handle is released unconditionally, so a failed `disabled` write must
+    // leave a recoverable `disabled` record whose advanced generation can never
+    // match the retired tools — never the stale `enabled` snapshot.
     const handle = this.handles.get(id);
     this.handles.delete(id);
+    this.tools.unregister(id);
+    this.onInvalidated?.(id);
+    this.registry.installations.set(id, stopping);
     try {
-      this.tools.unregister(id);
-      this.onInvalidated?.(id);
       await this.registry.save(stopping);
       await this.host.setSourceDisabled(id, true);
     } finally {
