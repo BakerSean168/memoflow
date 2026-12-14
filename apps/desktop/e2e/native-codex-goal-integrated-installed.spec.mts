@@ -272,14 +272,18 @@ test('real Windows Codex invokes MemoFlow MCP to fill and save the installed Goa
       format: 'esm',
       target: 'node24',
       outfile: runtimePath,
-      // The tool registry graph reaches Electron-only modules (vault IPC);
-      // this bundle runs in plain Node, so resolve electron to the stub.
-      // A plugin is required: packages:'external' bypasses alias for
-      // node_modules packages such as electron.
+      // The tool registry graph reaches Electron-only modules (vault IPC)
+      // through the external @memoflow/repository/electron entry, whose own
+      // electron import would only fail at Node runtime. Inline that entry
+      // from source so its electron import enters this graph, then resolve
+      // electron to the stub. This bundle runs in plain Node.
       plugins: [
         {
           name: 'electron-stub',
           setup(build) {
+            build.onResolve({ filter: /^@memoflow\/repository\/electron$/ }, () => ({
+              path: path.resolve(process.cwd(), '../../packages/repository/src/electron/index.ts'),
+            }));
             build.onResolve({ filter: /^electron$/ }, () => ({
               path: path.resolve(process.cwd(), 'test-support/electron.stub.ts'),
             }));
