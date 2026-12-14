@@ -145,7 +145,11 @@ async function mergeIntoNaturalKeyRow(
 
   const data = { ...record };
   delete data.id;
-  await delegate.update({ where: { id: existing.id }, data });
+  // The lookup is already tenant scoped; keep the write scoped as well so a
+  // future refactor cannot turn this merge into a cross-identity update.
+  const updateWhere: Record<string, unknown> = { id: existing.id };
+  if (IDENTITY_ID_TABLES.has(tableName)) updateWhere.identityId = record.identityId;
+  await delegate.update({ where: updateWhere, data });
   logger.warn('PowerSync CRUD natural-key conflict merged into existing row', {
     table: tableName,
     uploadedId,
@@ -153,6 +157,70 @@ async function mergeIntoNaturalKeyRow(
     naturalKey: where,
   });
   return true;
+}
+
+interface TenantScopedWriter {
+  createMany(args: {
+    data: Record<string, unknown>;
+    skipDuplicates: true;
+  }): Promise<{ count: number }>;
+  updateMany(args: {
+    where: Record<string, unknown>;
+    data: Record<string, unknown>;
+  }): Promise<{ count: number }>;
+}
+
+function genericWriteWhere(
+  tableName: string,
+  id: string,
+  identityId: string,
+): Record<string, unknown> {
+  if (IDENTITY_ID_TABLES.has(tableName)) return { id, identityId };
+  // `accounts` has no identity_id column: its id IS the authenticated identity.
+  if (tableName === 'accounts') return { id: identityId };
+  return { id };
+}
+
+/**
+ * Generic PUT must never become an id-only upsert: `update: record` would let
+ * any authenticated caller rewrite `identity_id` on another tenant's row.
+ * Insert once, then apply the upload only inside the caller's ownership scope.
+ * A row whose id is already owned elsewhere is reported as a conflict.
+ */
+async function executeGenericPut(
+  delegate: CrudDelegate,
+  tableName: string,
+  identityId: string,
+  operation: CrudOperation,
+): Promise<void> {
+  const record = buildPutRecord(tableName, identityId, operation);
+  if (await mergeIntoNaturalKeyRow(delegate, tableName, operation.id, record)) return;
+  if (!IDENTITY_ID_TABLES.has(tableName)) {
+    if (tableName === 'accounts' && operation.id !== identityId) {
+      throw new PowerSyncRowIdentityConflictError(tableName, operation.id);
+    }
+    await delegate.upsert({
+      where: { id: operation.id },
+      create: record,
+      update: record,
+    });
+    return;
+  }
+
+  const writer = delegate as unknown as TenantScopedWriter;
+  if (typeof writer.createMany !== 'function' || typeof writer.updateMany !== 'function') {
+    throw new Error(`Tenant-scoped PowerSync write unavailable for ${tableName}`);
+  }
+  await writer.createMany({ data: record, skipDuplicates: true });
+  const data = { ...record };
+  delete data.id;
+  const updated = await writer.updateMany({
+    where: genericWriteWhere(tableName, operation.id, identityId),
+    data,
+  });
+  if (updated.count !== 1) {
+    throw new PowerSyncRowIdentityConflictError(tableName, operation.id);
+  }
 }
 
 /**
@@ -181,6 +249,23 @@ export const POWERSYNC_UPLOAD_TABLES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * A PowerSync row id already belongs to another identity. The upload must not
+ * rewrite ownership (PUT/PATCH) or delete the row (DELETE); the client needs an
+ * explicit conflict instead of a silent acknowledgement.
+ */
+export class PowerSyncRowIdentityConflictError extends Error {
+  readonly code = 'row_identity_conflict';
+
+  constructor(
+    readonly table: string,
+    readonly rowId: string,
+  ) {
+    super(`PowerSync row ${table}/${rowId} is owned by another identity`);
+    this.name = 'PowerSyncRowIdentityConflictError';
+  }
+}
+
+/**
  * A permanently invalid row (constraint or validation failure) rejects its
  * whole original local transaction. Connection/pool/transaction failures stay
  * fatal too, but keep their existing retry semantics: the client retries the
@@ -193,6 +278,7 @@ function isPermanentBatchFailure(error: unknown): boolean {
   if (error instanceof PowerSyncRowVersionConflictError) return false;
   if (error instanceof PowerSyncPreferenceConflictError) return false;
   if (error instanceof PowerSyncLabelIdentityConflictError) return false;
+  if (error instanceof PowerSyncRowIdentityConflictError) return false;
   // A row the API can never apply (unmapped table, incomplete business key)
   // fails on every retry: quarantine it instead of wedging the whole queue.
   if (error instanceof PowerSyncPermanentUploadError) return true;
@@ -688,21 +774,18 @@ export async function executeCrudBatch(
 
     switch (opType) {
       case 'PUT': {
-        const record = buildPutRecord(tableName, identityId, op);
-        if (await mergeIntoNaturalKeyRow(delegate, tableName, id, record)) break;
-        await delegate.upsert({
-          where: { id },
-          create: record,
-          update: record,
-        });
+        await executeGenericPut(delegate, tableName, identityId, op);
         break;
       }
 
       case 'PATCH': {
         const patchData = normalizeCrudData(tableName, data);
         if (IDENTITY_ID_TABLES.has(tableName)) {
-          patchData.identityId = identityId;
+          // Ownership is never editable through a sync patch, even when the
+          // client sends the caller's own identity_id back.
+          delete patchData.identityId;
         }
+        if (Object.keys(patchData).length === 0) break;
         if (
           tableName === 'ai_conversations' &&
           patchData.status !== undefined &&
@@ -724,6 +807,17 @@ export async function executeCrudBatch(
           });
           break;
         }
+        if (IDENTITY_ID_TABLES.has(tableName)) {
+          const writer = delegate as unknown as TenantScopedWriter;
+          if (typeof writer.updateMany !== 'function') {
+            throw new Error(`Tenant-scoped PowerSync write unavailable for ${tableName}`);
+          }
+          await writer.updateMany({
+            where: genericWriteWhere(tableName, id, identityId),
+            data: patchData,
+          });
+          break;
+        }
         await delegate.update({
           where: { id },
           data: patchData,
@@ -733,7 +827,7 @@ export async function executeCrudBatch(
 
       case 'DELETE': {
         await delegate.deleteMany({
-          where: { id },
+          where: genericWriteWhere(tableName, id, identityId),
         });
         break;
       }

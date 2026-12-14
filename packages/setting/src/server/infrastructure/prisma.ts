@@ -32,6 +32,7 @@ export function createSettingPrismaModule(
 ): SettingModuleInstance {
   const repositories = createSettingPrismaRepositories(db);
   return createSettingModule({
+    systemTimeZone: 'UTC',
     userPreferenceRepository: repositories.userPreferenceRepository,
     runtimeContributions: options.runtimeContributions,
   });
@@ -55,9 +56,10 @@ export function createSettingPrismaTimeQuery(
         async (tx) => {
           await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(Math.max(1, Math.min(remaining, deadlineAt - Date.now())))}, true)`;
           const preferences = createUserPreferenceService(new UserPreferencePrismaRepository(tx));
-          const result = await new PreferenceUserTimeContextAdapter(preferences).getUserTimeContext(
-            identityId,
-          );
+          const result = await new PreferenceUserTimeContextAdapter(
+            preferences,
+            'UTC',
+          ).getUserTimeContext(identityId);
           if (budget?.signal.aborted || Date.now() >= deadlineAt)
             throw new Error('Time read deadline exceeded');
           return result;

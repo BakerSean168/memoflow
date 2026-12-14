@@ -82,6 +82,7 @@ export function composeSetting(dependencies: ComposeSettingDependencies): Settin
   const { userPreferenceRepository } = createSettingPrismaRepositories(dependencies.db);
 
   const instance = createSettingModule({
+    systemTimeZone: 'UTC',
     userPreferenceRepository,
     runtimeContributions: [createSettingRuntimeContribution()],
   });

@@ -437,12 +437,14 @@ describe('PowerSync CRUD upload coverage for every locally writable synced table
       },
     ]);
 
-    expect(tx[testCase.delegate].upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'row-1' },
-        create: expect.objectContaining({ id: 'row-1', identityId: IDENTITY_ID }),
-      }),
-    );
+    expect(tx[testCase.delegate].createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({ id: 'row-1', identityId: IDENTITY_ID }),
+      skipDuplicates: true,
+    });
+    expect(tx[testCase.delegate].updateMany).toHaveBeenCalledWith({
+      where: { id: 'row-1', identityId: IDENTITY_ID },
+      data: expect.objectContaining({ identityId: IDENTITY_ID }),
+    });
   });
 
   it('quarantines an unmapped synced table instead of acknowledging a silent drop', async () => {
@@ -653,4 +655,200 @@ describe('PowerSync sync rules derive deterministic ids for composite-key downlo
       db.close();
     }
   });
+});
+
+describe('generic PowerSync writes stay inside the authenticated identity', () => {
+  const OWNER = '11111111-1111-4111-8111-111111111111';
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  type Row = Record<string, unknown>;
+
+  function rowMatches(row: Row, where: Row): boolean {
+    return Object.entries(where).every(([key, value]) => {
+      if (value && typeof value === 'object' && 'lt' in value) {
+        return Number(row[key]) < Number((value as { lt: unknown }).lt);
+      }
+      return row[key] === value;
+    });
+  }
+
+  function tenantTable(initial: Row[] = []) {
+    const rows = initial.map((row) => ({ ...row }));
+    return {
+      rows,
+      findFirst: vi.fn(
+        async ({ where }: { where: Row }) => rows.find((row) => rowMatches(row, where)) ?? null,
+      ),
+      findMany: vi.fn(async ({ where }: { where?: Row } = {}) =>
+        rows.filter((row) => rowMatches(row, where ?? {})).map((row) => ({ ...row })),
+      ),
+      createMany: vi.fn(
+        async ({ data, skipDuplicates }: { data: Row | Row[]; skipDuplicates?: boolean }) => {
+          const items = Array.isArray(data) ? data : [data];
+          let count = 0;
+          for (const item of items) {
+            if (rows.some((row) => row.id === item.id)) {
+              if (!skipDuplicates) throw Object.assign(new Error('unique'), { code: 'P2002' });
+              continue;
+            }
+            rows.push({ ...item });
+            count += 1;
+          }
+          return { count };
+        },
+      ),
+      updateMany: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
+        const matched = rows.filter((row) => rowMatches(row, where));
+        for (const row of matched) Object.assign(row, data);
+        return { count: matched.length };
+      }),
+      update: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
+        const row = rows.find((candidate) => rowMatches(candidate, where));
+        if (!row) throw Object.assign(new Error('not found'), { code: 'P2025' });
+        Object.assign(row, data);
+        return { ...row };
+      }),
+      upsert: vi.fn(async ({ where, create, update }: { where: Row; create: Row; update: Row }) => {
+        const row = rows.find((candidate) => candidate.id === where.id);
+        if (row) {
+          Object.assign(row, update);
+          return { ...row };
+        }
+        rows.push({ ...create });
+        return { ...create };
+      }),
+      deleteMany: vi.fn(async ({ where }: { where: Row }) => {
+        const matched = rows.filter((row) => rowMatches(row, where));
+        for (const row of matched) {
+          const index = rows.indexOf(row);
+          if (index >= 0) rows.splice(index, 1);
+        }
+        return { count: matched.length };
+      }),
+    };
+  }
+
+  const tables = [
+    {
+      table: 'key_results',
+      delegate: 'keyResult' as const,
+      data: { goal_id: 'goal-1', title: 'Owner result', aggregation_method: 'Sum' },
+      stored: { goalId: 'goal-1', title: 'Owner result', aggregationMethod: 'Sum' },
+      patch: { title: 'Stolen' },
+    },
+    {
+      table: 'task_plan_history',
+      delegate: 'taskPlanHistory' as const,
+      data: { plan_id: 'plan-1', action: 'Created', changes: '{}' },
+      stored: { planId: 'plan-1', action: 'Created', changes: '{}' },
+      patch: { action: 'Stolen' },
+    },
+  ];
+
+  it.each(tables)(
+    'rejects a cross-identity $table PUT without rewriting its owner',
+    async ({ table, delegate, data, stored }) => {
+      const tableDelegate = tenantTable();
+      const tx = { [delegate]: tableDelegate, taskPlanHistory: tableDelegate };
+      tableDelegate.rows.push({ id: 'row-1', identityId: OWNER, ...stored });
+
+      await expect(
+        executeCrudBatch(
+          {
+            async $transaction<T>(callback: (value: typeof tx) => Promise<T>) {
+              return callback(tx);
+            },
+          } as never,
+          OTHER,
+          [
+            {
+              ops: [{ op: 'PUT', type: table, id: 'row-1', data: { ...data, identity_id: OTHER } }],
+            },
+          ],
+        ),
+      ).rejects.toMatchObject({ code: 'row_identity_conflict', table, rowId: 'row-1' });
+
+      expect(tableDelegate.rows).toEqual([{ id: 'row-1', identityId: OWNER, ...stored }]);
+    },
+  );
+
+  it.each(tables)(
+    'ignores a cross-identity $table PATCH, including its identity_id payload',
+    async ({ table, delegate, stored, patch }) => {
+      const tableDelegate = tenantTable();
+      const tx = { [delegate]: tableDelegate, taskPlanHistory: tableDelegate };
+      tableDelegate.rows.push({ id: 'row-1', identityId: OWNER, ...stored });
+
+      await executeCrudBatch(
+        {
+          async $transaction<T>(callback: (value: typeof tx) => Promise<T>) {
+            return callback(tx);
+          },
+        } as never,
+        OTHER,
+        [
+          {
+            ops: [
+              { op: 'PATCH', type: table, id: 'row-1', data: { ...patch, identity_id: OTHER } },
+            ],
+          },
+        ],
+      );
+
+      expect(tableDelegate.rows).toEqual([{ id: 'row-1', identityId: OWNER, ...stored }]);
+    },
+  );
+
+  it.each(tables)('ignores a cross-identity $table DELETE', async ({ table, delegate, stored }) => {
+    const tableDelegate = tenantTable();
+    const tx = { [delegate]: tableDelegate, taskPlanHistory: tableDelegate };
+    tableDelegate.rows.push({ id: 'row-1', identityId: OWNER, ...stored });
+
+    await executeCrudBatch(
+      {
+        async $transaction<T>(callback: (value: typeof tx) => Promise<T>) {
+          return callback(tx);
+        },
+      } as never,
+      OTHER,
+      [{ ops: [{ op: 'DELETE', type: table, id: 'row-1' }] }],
+    );
+
+    expect(tableDelegate.rows).toEqual([{ id: 'row-1', identityId: OWNER, ...stored }]);
+  });
+
+  it.each(tables)(
+    'still creates, updates and deletes an owned $table row',
+    async ({ table, delegate, data, stored, patch }) => {
+      const tableDelegate = tenantTable();
+      const tx = { [delegate]: tableDelegate, taskPlanHistory: tableDelegate };
+      const db = {
+        async $transaction<T>(callback: (value: typeof tx) => Promise<T>) {
+          return callback(tx);
+        },
+      } as never;
+
+      await executeCrudBatch(db, OWNER, [
+        { ops: [{ op: 'PUT', type: table, id: 'row-1', data: { ...data, identity_id: OWNER } }] },
+      ]);
+      expect(tableDelegate.rows).toEqual([{ id: 'row-1', identityId: OWNER, ...stored }]);
+
+      await executeCrudBatch(db, OWNER, [
+        {
+          ops: [
+            {
+              op: 'PATCH',
+              type: table,
+              id: 'row-1',
+              data: { ...patch, identity_id: OTHER },
+            },
+          ],
+        },
+      ]);
+      expect(tableDelegate.rows).toEqual([{ id: 'row-1', identityId: OWNER, ...stored, ...patch }]);
+
+      await executeCrudBatch(db, OWNER, [{ ops: [{ op: 'DELETE', type: table, id: 'row-1' }] }]);
+      expect(tableDelegate.rows).toEqual([]);
+    },
+  );
 });
