@@ -6,7 +6,7 @@
   >
     <CapsulePreviewHeader :title="t('routine.title')" />
     <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
-    <div v-else class="min-h-0 flex-1 overflow-y-auto">
+    <div v-else class="-mr-2.5 min-h-0 flex-1 overflow-y-auto pr-2.5">
       <CapsulePreviewState
         v-if="error"
         kind="error"
@@ -24,17 +24,29 @@
         v-for="group in groups"
         :key="group.kind"
         v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-        class="mb-3 space-y-1"
+        class="mb-3 space-y-1 border-t border-[hsl(var(--border-subtle)/0.5)] pt-3 first:border-t-0 first:pt-0 last:mb-0"
         :data-testid="`routine-capsule-group-${group.kind}`"
       >
         <p
-          class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground"
+          class="flex items-center gap-1.5 px-1.5 py-0.5 text-xs tabular-nums"
           role="img"
           :aria-label="groupAria(group)"
           :title="groupAria(group)"
         >
-          <component :is="GROUP_ICONS[group.kind]" class="h-3 w-3 shrink-0" aria-hidden="true" />
-          <AnimatedNumber :value="group.rows.length" aria-hidden="true" />
+          <component
+            :is="GROUP_ICONS[group.kind]"
+            class="h-3.5 w-3.5 shrink-0"
+            :class="GROUP_HEADER_CLASSES[group.kind].icon"
+            aria-hidden="true"
+          />
+          <span :class="GROUP_HEADER_CLASSES[group.kind].label" aria-hidden="true">{{
+            t(group.ariaKey)
+          }}</span>
+          <AnimatedNumber
+            :value="group.rows.length"
+            :class="GROUP_HEADER_CLASSES[group.kind].count"
+            aria-hidden="true"
+          />
         </p>
         <div
           v-for="occurrence in group.rows"
@@ -53,6 +65,7 @@
           >
             <span
               class="flex w-20 min-w-0 shrink items-center gap-1 text-xs tabular-nums"
+              :class="leftToneClass(occurrence)"
               role="img"
               :aria-label="leftLabel(occurrence)"
               :title="leftLabel(occurrence)"
@@ -62,7 +75,9 @@
                 leftDigits(occurrence)
               }}</span>
             </span>
-            <span class="min-w-0 flex-1 truncate text-sm">{{ occurrence.title }}</span>
+            <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{{
+              occurrence.title
+            }}</span>
           </Button>
           <div class="grid shrink-0 place-items-center">
             <span
@@ -176,6 +191,34 @@ const nextKey = computed(
 );
 function groupAria(group: { ariaKey: string; rows: unknown[] }): string {
   return `${t(group.ariaKey)} ${group.rows.length}`;
+}
+const GROUP_HEADER_CLASSES: Record<
+  'pending' | 'upcoming',
+  { icon: string; label: string; count: string }
+> = {
+  pending: {
+    icon: 'text-amber-400',
+    label: 'text-amber-400/95 font-medium',
+    count: 'rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400',
+  },
+  upcoming: {
+    icon: 'text-sky-400',
+    label: 'text-foreground/85 font-medium',
+    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+  },
+};
+function leftToneClass(occurrence: RoutineUpcomingOccurrence): string {
+  switch (occurrence.timingStatus) {
+    case 'overdue':
+      return 'text-destructive';
+    case 'awaiting-completion':
+    case 'due':
+      return 'text-amber-400';
+    case 'local-runtime':
+      return 'text-emerald-400';
+    default:
+      return 'text-muted-foreground';
+  }
 }
 function leftIcon(occurrence: RoutineUpcomingOccurrence): Component {
   switch (occurrence.timingStatus) {

@@ -2,9 +2,10 @@
 import type { GoalHomeProgressSummary } from '@memoflow/goal-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok } from '@memoflow/transport-contracts/result';
-import type { IGoalRepository } from '../../../domain';
+import { calculateKeyResultProgress, type IGoalRepository } from '../../../domain';
 
 const HOME_GOAL_LIMIT = 5;
+const HOME_KEY_RESULT_LIMIT = 8;
 
 function normalizePercentage(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -31,14 +32,33 @@ export class GetGoalHomeSummaryUseCase {
 
     return ok({
       activeCount: activeGoals.length,
-      goals: ordered.slice(0, HOME_GOAL_LIMIT).map((goal) => ({
-        id: goal.id,
-        name: goal.name,
-        progress: normalizePercentage(goal.progress),
-        status: goal.status,
-        target: goal.target,
-        keyResultCount: goal.keyResults.length,
-      })),
+      goals: ordered.slice(0, HOME_GOAL_LIMIT).map((goal) => {
+        const sortedKeyResults = goal.keyResults
+          .slice()
+          .sort(
+            (left, right) =>
+              left.sortOrder - right.sortOrder || String(left.id).localeCompare(String(right.id)),
+          );
+        const computedKeyResults = sortedKeyResults.map((kr) => {
+          const calc = calculateKeyResultProgress(kr.progress);
+          return {
+            id: kr.id,
+            title: kr.title,
+            progress: normalizePercentage(calc.percentage),
+            isCompleted: calc.isCompleted,
+          };
+        });
+        return {
+          id: goal.id,
+          name: goal.name,
+          progress: normalizePercentage(goal.progress),
+          status: goal.status,
+          target: goal.target,
+          keyResultCount: computedKeyResults.length,
+          completedKeyResultCount: computedKeyResults.filter((kr) => kr.isCompleted).length,
+          keyResults: computedKeyResults.slice(0, HOME_KEY_RESULT_LIMIT),
+        };
+      }),
     });
   }
 }

@@ -237,13 +237,16 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.get('[data-capsule-preview-header]').text()).toContain('Schedule');
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
     const allDayHeader = wrapper.get('[data-testid="schedule-capsule-group-all-day"] p');
-    expect(allDayHeader.text()).toBe('1');
+    expect(allDayHeader.text()).toContain('All day');
+    expect(allDayHeader.text()).toContain('1');
     expect(allDayHeader.attributes('aria-label')).toBe('All day 1');
     const progressHeader = wrapper.get('[data-testid="schedule-capsule-group-in-progress"] p');
-    expect(progressHeader.text()).toBe('1');
+    expect(progressHeader.text()).toContain('In progress');
+    expect(progressHeader.text()).toContain('1');
     expect(progressHeader.attributes('aria-label')).toBe('In progress 1');
     const upcomingHeader = wrapper.get('[data-testid="schedule-capsule-group-upcoming"] p');
-    expect(upcomingHeader.text()).toBe('2');
+    expect(upcomingHeader.text()).toContain('Upcoming');
+    expect(upcomingHeader.text()).toContain('2');
     expect(upcomingHeader.attributes('aria-label')).toBe('Upcoming 2');
     expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-ended"]').exists()).toBe(
       false,

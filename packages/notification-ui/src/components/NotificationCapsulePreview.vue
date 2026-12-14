@@ -42,7 +42,7 @@
       <ul
         v-else-if="recentItems.length > 0"
         v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-        class="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+        class="-mr-2.5 min-h-0 flex-1 space-y-1 overflow-y-auto pr-2.5"
         data-testid="notification-capsule-list"
       >
         <li

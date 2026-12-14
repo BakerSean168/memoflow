@@ -83,7 +83,18 @@ describe('GoalCapsulePreview', () => {
         progress: 40,
         status: 'InProgress',
         target: { kind: 'day', date: '2026-10-02' },
-        keyResultCount: 3,
+        keyResultCount: 10,
+        completedKeyResultCount: 1,
+        keyResults: [
+          { id: 'kr-1', title: 'Ship API', progress: 100, isCompleted: true },
+          { id: 'kr-2', title: 'Finish UI polish', progress: 40, isCompleted: false },
+          { id: 'kr-3', title: 'Write docs', progress: 0, isCompleted: false },
+          { id: 'kr-4', title: 'Add tests', progress: 20, isCompleted: false },
+          { id: 'kr-5', title: 'QA pass', progress: 0, isCompleted: false },
+          { id: 'kr-6', title: 'Perf check', progress: 0, isCompleted: false },
+          { id: 'kr-7', title: 'Release notes', progress: 0, isCompleted: false },
+          { id: 'kr-8', title: 'Announce', progress: 0, isCompleted: false },
+        ],
       },
       {
         id: 'g2',
@@ -118,11 +129,17 @@ describe('GoalCapsulePreview', () => {
     expect(target.text()).toBe('10/02');
     expect(target.attributes('aria-label')).toBe('Target 2026-10-02');
     const keyResults = wrapper.get('[data-testid="goal-capsule-kr-g1"]');
-    expect(keyResults.text()).toBe('3');
-    expect(keyResults.attributes('aria-label')).toBe('Key results 3');
+    expect(keyResults.text()).toBe('1/10');
+    expect(keyResults.attributes('aria-label')).toBe('Key results 10');
+    const krList = wrapper.get('[data-testid="goal-capsule-kr-list-g1"]');
+    expect(krList.text()).toContain('Ship API');
+    expect(krList.text()).toContain('Finish UI polish');
+    expect(krList.text()).toContain('Write docs');
+    expect(krList.text()).not.toContain('40%');
+    expect(wrapper.get('[data-testid="goal-capsule-kr-more-g1"]').text()).toBe('+2 …');
     expect(wrapper.get('[data-testid="goal-capsule-item-g1"]').text()).not.toContain('key results');
-    expect(wrapper.get('[data-testid="goal-capsule-item-g3"]').text()).toBe('Someday');
-    expect(wrapper.find('[data-testid="goal-capsule-progress-g3"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="goal-capsule-item-g3"]').text()).toContain('Someday');
+    expect(wrapper.get('[data-testid="goal-capsule-progress-g3"]').text()).toBe('0%');
     expect(wrapper.find('[data-testid="goal-capsule-target-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-kr-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-view-all"]').exists()).toBe(false);

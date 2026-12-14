@@ -58,6 +58,7 @@ const i18n = createI18n({
       common: { retry: 'Retry', operationFailed: 'failed', add: 'Add' },
       task: {
         action: { complete: 'Complete', undoComplete: 'Undo complete', skip: 'Skip' },
+        timeConfig: { allDay: 'All day' },
         checklist: { title: 'Checklist' },
         quickTask: { placeholder: 'What needs doing?' },
         capsule: {
@@ -116,8 +117,10 @@ describe('TaskCapsulePreview quick workspace', () => {
     const time = wrapper.get('[data-testid="task-compact-time-i1"]');
     expect(time.attributes('aria-label')).toBe('09:00');
     expect(time.find('svg').exists()).toBe(true);
+    expect(time.text()).toContain('09:00');
     const todayGroup = wrapper.get('[data-testid="task-quick-group-today"]');
-    expect(todayGroup.text()).toBe('1');
+    expect(todayGroup.text()).toContain('Today');
+    expect(todayGroup.text()).toContain('1');
     expect(todayGroup.attributes('aria-label')).toBe('Today 1');
     expect(wrapper.find('[data-testid="task-quick-progress"]').exists()).toBe(false);
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);
