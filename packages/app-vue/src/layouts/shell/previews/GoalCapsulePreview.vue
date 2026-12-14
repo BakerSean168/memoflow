@@ -175,9 +175,9 @@ onMounted(() => {
       data-testid="goal-capsule-list"
     >
       <li v-for="goal in items" :key="goal.id" class="py-1 first:pt-0 last:pb-0">
-        <button
-          type="button"
-          class="flex w-full items-center gap-3.5 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-accent/55 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
+        <Button
+          variant="ghost"
+          class="flex h-auto w-full items-center justify-start gap-3.5 whitespace-normal rounded-lg px-2 py-2.5 text-left font-normal hover:bg-accent/55 focus-visible:ring-ring/60 active:scale-100"
           :data-testid="'goal-capsule-item-' + goal.id"
           :data-keyboard-item="String(goal.id)"
           @click="$emit('select', String(goal.id))"
@@ -318,7 +318,7 @@ onMounted(() => {
               </ul>
             </TooltipProvider>
           </div>
-        </button>
+        </Button>
       </li>
     </ul>
   </CapsulePreviewShell>
