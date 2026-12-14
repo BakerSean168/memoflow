@@ -7,13 +7,23 @@ MemoFlow is a desktop-first workspace where you and an AI agent can work on the 
 [Try the web app](https://memoflow.bakersean.top) · [Download desktop](https://github.com/BakerSean168/memoflow/releases) · [Explore the showcase](https://bakersean168.github.io/memoflow/) · [Product docs](./docs/internals/product/README.md) · [Architecture](#architecture)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="showcase/assets/shots/goal-dark-en.webp" />
-  <img src="showcase/assets/shots/goal-light-en.webp" alt="A conversation about shipping MemoFlow 1.0 next to the release goal, its linked tasks and measurable key results" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/assets/shots/dashboard-progress-dark-en.webp" />
+  <img src="showcase/assets/shots/dashboard-progress-light-en.webp" alt="A coding conversation next to the expense dashboard task list, with local import complete and categorization in progress" width="100%" />
 </picture>
+
+_MemoFlow desktop with a staged conversation and sample data. [Explore the plan, progress and notes](https://bakersean168.github.io/memoflow/#product)._
 
 ## What shared cognition means
 
-Imagine asking an agent to help you ship a release by the weekend. It suggests writing release notes, reviewing interviews and preparing a planning deck. You meant **ship the release**, not prepare for next quarter. Seeing those tasks beside the goal makes the misunderstanding easy to catch. You can change the plan before you follow it.
+“Build a small dashboard from my bank CSV.” A coding agent like Codex proposes sign-in and file uploads, then starts work. In a long thread, checking the plan means scrolling back. Finding out where the agent is now can mean interrupting it.
+
+In MemoFlow, ask the agent to use the tools you authorize to keep a record beside the conversation:
+
+- **Plan.** “Keep the CSV on my device. No accounts.” The agent revises the goal and links four tasks. You can edit the plan directly.
+- **Progress.** The agent marks local import complete. The checklist shows merchant mapping is done, but refunds and category totals still need checking.
+- **Knowledge.** Refunds reduce spending in the original category. They don’t count as income. Have the agent save this rule in your notes so you can reference it next time.
+
+You see the latest update you or the agent recorded, not a live feed of terminal activity or the model’s private reasoning.
 
 That two-way exchange is the idea behind the name **MemoFlow**: thoughts, memory and intelligence flow between people and machines and converge in work they can revisit together. Our ambition is a shared cognitive space where people and agents can make their interpretations visible, align their intentions and learn from corrections over time.
 
