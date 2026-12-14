@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
+import type { TaskCompletionAnimationPhase } from '../composables/useTaskCompletionTransition';
 import TaskOccurrenceQuickRow from './TaskOccurrenceQuickRow.vue';
 withDefaults(
   defineProps<{
@@ -7,8 +8,9 @@ withDefaults(
     busyOccurrenceId?: string | null;
     /** Capsule chrome: status and metadata render as icons with digits. */
     compact?: boolean;
+    getCompletionPhase?: (occurrenceId: string) => TaskCompletionAnimationPhase | null;
   }>(),
-  { busyOccurrenceId: null, compact: false },
+  { busyOccurrenceId: null, compact: false, getCompletionPhase: undefined },
 );
 const emit = defineEmits<{
   'open-plan': [id: string];
@@ -33,6 +35,7 @@ const emit = defineEmits<{
     :busy="busyOccurrenceId === String(row.occurrence.id)"
     :disabled="busyOccurrenceId !== null"
     :compact="compact"
+    :completion-phase="getCompletionPhase?.(String(row.occurrence.id)) ?? null"
     @open-plan="emit('open-plan', $event)"
     @complete="emit('complete', $event)"
     @uncomplete="emit('uncomplete', $event)"

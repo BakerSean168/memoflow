@@ -14,6 +14,7 @@ import {
   Wrench,
 } from '@lucide/vue';
 import type { WorkLogEntry } from '../t3-parity/types';
+import { DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
 import { useAIFormatters } from '../composables/useAIFormatters';
 import AIMessageContent from './AIMessageContent.vue';
 
@@ -142,6 +143,7 @@ const timestamp = computed(() => {
 
 <template>
   <div
+    v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
     class="group/work min-w-0 rounded-md text-xs leading-relaxed"
     :class="failed ? 'border border-destructive/30 bg-destructive/5' : ''"
     :data-failed="failed || undefined"
@@ -181,7 +183,7 @@ const timestamp = computed(() => {
       >
       <ChevronRight
         v-if="hasDetail"
-        class="size-3 shrink-0"
+        class="size-3 shrink-0 transition-transform duration-200"
         :class="{ 'rotate-90': expanded }"
         aria-hidden="true"
       />

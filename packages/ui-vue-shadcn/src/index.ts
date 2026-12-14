@@ -164,3 +164,11 @@ export * from './components/custom/linear';
 // have been migrated to @memoflow/app-vue.
 
 export { default as SnoozeMenu } from './components/custom/snooze-menu/SnoozeMenu.vue';
+export { default as AnimatedNumber } from './components/custom/AnimatedNumber.vue';
+export { AnimatePresence, Motion, MotionConfig } from 'motion-v';
+export {
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  useAutoAnimate,
+  useListAutoAnimate,
+  vAutoAnimate,
+} from './composables/useListAutoAnimate';

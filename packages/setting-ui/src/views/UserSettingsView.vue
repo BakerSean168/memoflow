@@ -339,26 +339,28 @@ onBeforeUnmount(() => {
           class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
           :class="activeTab === 'ai' ? 'max-w-[1064px]' : 'max-w-4xl'"
         >
-          <div class="min-w-0 space-y-8">
-            <UserPreferenceSettingsSection v-if="activeTab === 'appearance'" />
-            <KeyboardSettings v-else-if="activeTab === 'shortcuts'" />
-            <AISettings
-              v-else-if="activeTab === 'ai'"
-              v-model:page="aiPage"
-              v-model:activity-tab="aiActivityTab"
-            />
-            <NotificationSettings v-else-if="activeTab === 'notifications'" />
-            <AccountSettingsSection
-              v-else-if="activeTab === 'account'"
-              v-model:page="accountPage"
-            />
-            <KnowledgeSettingsSection v-if="activeTab === 'knowledge' && desktopStartupService" />
-            <KnowledgeDesktopOnlySection v-else-if="activeTab === 'knowledge'" />
-            <DataSettingsSection v-else-if="activeTab === 'data'" />
-            <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
-            <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
-            <PluginSettingsSection v-else-if="activeTab === 'plugins'" />
-          </div>
+          <Transition name="content-fade-slide">
+            <div :key="activeTab" class="min-w-0 space-y-8">
+              <UserPreferenceSettingsSection v-if="activeTab === 'appearance'" />
+              <KeyboardSettings v-else-if="activeTab === 'shortcuts'" />
+              <AISettings
+                v-else-if="activeTab === 'ai'"
+                v-model:page="aiPage"
+                v-model:activity-tab="aiActivityTab"
+              />
+              <NotificationSettings v-else-if="activeTab === 'notifications'" />
+              <AccountSettingsSection
+                v-else-if="activeTab === 'account'"
+                v-model:page="accountPage"
+              />
+              <KnowledgeSettingsSection v-if="activeTab === 'knowledge' && desktopStartupService" />
+              <KnowledgeDesktopOnlySection v-else-if="activeTab === 'knowledge'" />
+              <DataSettingsSection v-else-if="activeTab === 'data'" />
+              <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
+              <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
+              <PluginSettingsSection v-else-if="activeTab === 'plugins'" />
+            </div>
+          </Transition>
         </div>
       </main>
     </div>

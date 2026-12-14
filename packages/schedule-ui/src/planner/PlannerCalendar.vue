@@ -30,14 +30,16 @@
       </template>
     </FullCalendar>
 
-    <div
-      v-if="loading"
-      class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-background/55 backdrop-blur-[1px]"
-      data-testid="schedule-calendar-loading"
-    >
-      <Loader2 class="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
-      <span class="sr-only">{{ loadingLabel }}</span>
-    </div>
+    <Transition name="content-fade">
+      <div
+        v-if="loading"
+        class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-background/55 backdrop-blur-[1px]"
+        data-testid="schedule-calendar-loading"
+      >
+        <Loader2 class="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
+        <span class="sr-only">{{ loadingLabel }}</span>
+      </div>
+    </Transition>
   </section>
 </template>
 

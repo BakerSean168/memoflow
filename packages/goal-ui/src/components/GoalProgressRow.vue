@@ -91,7 +91,7 @@
             data-testid="goal-row-progress"
           >
             <span class="text-right text-sm font-medium tabular-nums text-foreground">
-              {{ progress }}%
+              <AnimatedNumber :value="progress" suffix="%" />
             </span>
             <Progress :model-value="progress" class="h-1 w-full" />
           </div>
@@ -114,7 +114,9 @@
                 {{ goal.summary }}
               </p>
             </div>
-            <span class="shrink-0 text-sm font-semibold tabular-nums">{{ progress }}%</span>
+            <span class="shrink-0 text-sm font-semibold tabular-nums">
+              <AnimatedNumber :value="progress" suffix="%" />
+            </span>
           </div>
 
           <Progress :model-value="progress" class="mt-3 h-1.5" />
@@ -153,7 +155,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Pencil, Trash2 } from '@lucide/vue';
 import { goalTimeframeLabel, isPastGoalTarget, type GoalClientDTO } from '@memoflow/goal-contracts';
-import { Badge, Progress } from '@memoflow/ui-vue-shadcn';
+import { AnimatedNumber, Badge, Progress } from '@memoflow/ui-vue-shadcn';
 import type { GoalMenuAction as MenuAction } from '../goal-ui-host';
 
 import { getGoalOverallProgress } from '../utils/progress';

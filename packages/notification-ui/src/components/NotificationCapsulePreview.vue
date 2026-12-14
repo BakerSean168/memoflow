@@ -41,6 +41,7 @@
 
       <ul
         v-else-if="recentItems.length > 0"
+        v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
         class="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
         data-testid="notification-capsule-list"
       >
@@ -77,7 +78,7 @@
  * 不再覆盖共享 list；unread 与 Shell/页面共享同一 key。组件不做 imperative mount refresh，
  * mutation 成功后由 invalidation 收敛。
  */
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { Button, DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
 import NotificationItem from './NotificationItem.vue';
 import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch, nextTick } from 'vue';

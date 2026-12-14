@@ -8,3 +8,27 @@
  */
 @import './fonts.css';
 @import './theme.css';
+
+/* Shared content-fade transitions for loading -> content and panel switches */
+.content-fade-enter-active,
+.content-fade-slide-enter-active {
+  transition:
+    opacity var(--duration-normal, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--duration-normal, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.content-fade-enter-from {
+  opacity: 0;
+}
+
+.content-fade-slide-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-fade-enter-active,
+  .content-fade-slide-enter-active {
+    transition: none;
+  }
+}

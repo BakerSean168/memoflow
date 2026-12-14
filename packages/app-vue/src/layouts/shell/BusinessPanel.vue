@@ -35,6 +35,7 @@ import {
   ContextMenuTrigger,
   ContextMenuContent,
   ContextMenuItem,
+  Motion,
 } from '@memoflow/ui-vue-shadcn';
 import type { Component } from 'vue';
 import {
@@ -281,6 +282,13 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
                     {{ tabTitle(tab) }}
                   </span>
                 </button>
+                <Motion
+                  v-if="isActiveTab(tab)"
+                  layout-id="business-panel-active-tab-indicator"
+                  :transition="{ type: 'spring', stiffness: 350, damping: 28 }"
+                  class="pointer-events-none absolute right-2 bottom-px left-2 h-0.5 rounded-full bg-primary/85"
+                  aria-hidden="true"
+                />
 
                 <button
                   type="button"
@@ -338,20 +346,24 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
          Phase 2 单一滚动责任：surface wrapper 只负责尺寸与裁剪（overflow-hidden），
          滚动由每个 surface 内部唯一的主滚动宿主（data-scroll-host）承担。 -->
     <div ref="contentEl" class="@container/panel min-h-0 flex-1 overflow-hidden">
-      <div
-        v-show="panelSurface === 'home'"
-        class="h-full overflow-hidden"
-        data-surface-scroll-root="home"
-      >
-        <slot name="home" />
-      </div>
-      <div
-        v-show="panelSurface === 'business'"
-        class="h-full overflow-hidden"
-        data-surface-scroll-root="business"
-      >
-        <slot />
-      </div>
+      <Transition name="surface-enter">
+        <div
+          v-show="panelSurface === 'home'"
+          class="h-full overflow-hidden"
+          data-surface-scroll-root="home"
+        >
+          <slot name="home" />
+        </div>
+      </Transition>
+      <Transition name="surface-enter">
+        <div
+          v-show="panelSurface === 'business'"
+          class="h-full overflow-hidden"
+          data-surface-scroll-root="business"
+        >
+          <slot />
+        </div>
+      </Transition>
     </div>
   </section>
 </template>
@@ -388,5 +400,22 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
   height: 1px;
   background: hsl(var(--workspace-business));
   content: '';
+}
+
+.surface-enter-enter-active {
+  transition:
+    opacity var(--duration-normal, 220ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--duration-normal, 220ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.surface-enter-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-enter-enter-active {
+    transition: none;
+  }
 }
 </style>

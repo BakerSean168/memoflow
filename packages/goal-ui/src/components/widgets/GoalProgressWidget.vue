@@ -7,13 +7,16 @@
  */
 import { useI18n } from 'vue-i18n';
 import {
+  AnimatedNumber,
+  Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   Progress,
   Skeleton,
-  Button,
+  vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import { Target, ArrowRight } from '@lucide/vue';
 import type { GoalHomeProgressItem } from '@memoflow/goal-contracts';
@@ -57,16 +60,18 @@ const { t } = useI18n();
       </Button>
     </CardHeader>
     <CardContent class="px-3 pb-3">
-      <template v-if="loading">
-        <div class="space-y-4">
+      <Transition name="content-fade">
+        <div v-if="loading" class="space-y-4">
           <div v-for="i in 4" :key="i" class="space-y-1.5">
             <Skeleton class="h-3 w-32" />
             <Skeleton class="h-2 w-full" />
           </div>
         </div>
-      </template>
-      <template v-else-if="goals.length">
-        <div class="space-y-3">
+        <div
+          v-else-if="goals.length"
+          v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+          class="space-y-3"
+        >
           <button
             v-for="goal in goals"
             :key="goal.id"
@@ -83,16 +88,16 @@ const { t } = useI18n();
               <span
                 class="text-[11px] text-muted-foreground font-mono"
                 data-testid="goal-progress-value"
-                >{{ goal.progress }}%</span
-              >
+                ><AnimatedNumber :value="goal.progress" suffix="%"
+              /></span>
             </div>
             <Progress :model-value="goal.progress" class="h-1.5" />
           </button>
         </div>
-      </template>
-      <p v-else-if="!error" class="py-6 text-center text-xs text-muted-foreground">
-        {{ t('goal.homeProgress.empty') }}
-      </p>
+        <p v-else-if="!error" class="py-6 text-center text-xs text-muted-foreground">
+          {{ t('goal.homeProgress.empty') }}
+        </p>
+      </Transition>
       <div
         v-if="!loading && error"
         class="flex min-h-8 items-center gap-2"

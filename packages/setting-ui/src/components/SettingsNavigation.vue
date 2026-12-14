@@ -9,7 +9,12 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Search, X } from '@lucide/vue';
-import { LinearSidebarItem } from '@memoflow/ui-vue-shadcn';
+import {
+  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
+  LinearSidebarItem,
+  Motion,
+  vAutoAnimate,
+} from '@memoflow/ui-vue-shadcn';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 
@@ -78,19 +83,27 @@ function select(value: string): void {
     </div>
 
     <nav
+      v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
       class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2"
       :aria-label="t('setting.title')"
     >
-      <LinearSidebarItem
-        v-for="item in visibleItems"
-        :key="item.value"
-        :label="item.label"
-        :active="props.active === item.value"
-        :data-testid="`settings-tab-${item.value}`"
-        :aria-current="props.active === item.value ? 'page' : undefined"
-        class="h-8"
-        @click="select(item.value)"
-      />
+      <div v-for="item in visibleItems" :key="item.value" class="relative">
+        <Motion
+          v-if="props.active === item.value"
+          layout-id="settings-nav-active-indicator"
+          :transition="{ type: 'spring', stiffness: 380, damping: 30 }"
+          class="pointer-events-none absolute top-1.5 bottom-1.5 left-0 z-10 w-0.5 rounded-full bg-primary"
+          aria-hidden="true"
+        />
+        <LinearSidebarItem
+          :label="item.label"
+          :active="props.active === item.value"
+          :data-testid="`settings-tab-${item.value}`"
+          :aria-current="props.active === item.value ? 'page' : undefined"
+          class="h-8"
+          @click="select(item.value)"
+        />
+      </div>
       <p
         v-if="visibleItems.length === 0"
         role="status"

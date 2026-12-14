@@ -180,7 +180,11 @@
         class="rounded-md"
         :class="row.isExpandedToolGroup ? 'max-h-56 overflow-y-auto pl-2 pt-0.5' : 'pl-1'"
       >
-        <ol class="space-y-0.5" :aria-label="t('aiAssistant.activity.history')">
+        <ol
+          v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+          class="space-y-0.5"
+          :aria-label="t('aiAssistant.activity.history')"
+        >
           <li v-for="entry in row.groupedEntries" :key="entry.id" data-testid="ai-tool-history">
             <AIApprovalCard
               v-if="approvalOf(entry)"
@@ -229,7 +233,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AIWorkEntryRow from './AIWorkEntryRow.vue';
 import AIApprovalCard from './AIApprovalCard.vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { Button, DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
 import AITickText from './AITickText.vue';
 import {
   ChevronDown,

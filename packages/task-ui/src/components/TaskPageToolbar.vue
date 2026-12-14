@@ -77,7 +77,7 @@
                 v-if="activeFilterCount > 0"
                 class="min-w-4 rounded-full bg-[hsl(var(--selected))] px-1 text-center text-[10px] tabular-nums text-[hsl(var(--foreground-muted))]"
               >
-                {{ activeFilterCount }}
+                <AnimatedNumber :value="activeFilterCount" />
               </span>
               <ChevronDown class="h-3.5 w-3.5 opacity-60" />
             </Button>
@@ -228,6 +228,7 @@ import {
   X,
 } from '@lucide/vue';
 import {
+  AnimatedNumber,
   Button,
   DropdownMenu,
   DropdownMenuCheckboxItem,
