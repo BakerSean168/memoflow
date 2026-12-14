@@ -245,6 +245,13 @@ export const HandoffSelectionSchema = z
   .max(HANDOFF_SELECTION_LIMIT);
 export type HandoffSelection = z.infer<typeof HandoffSelectionSchema>;
 
+/** Scan only user-visible text, never failure metadata or a provider error. */
+function containsHandoffCredential(text: string): boolean {
+  return /(?:\b(?:bearer|basic)\s+\S+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|eyJ)[\w.-]{6,}|-----BEGIN [^\n]*PRIVATE KEY|(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|密码|密钥|令牌)["']?\s*[:=：])/i.test(
+    text,
+  );
+}
+
 /** Only message bodies may be selected. Never flatten reasoning, activities or attachment metadata. */
 export function selectableHandoffText(
   message: import('./assistant-runtime.dto').AssistantRuntimeMessageView,
@@ -257,9 +264,7 @@ export function selectableHandoffText(
     !message.attachments?.length &&
     message.content.length <= 32768 &&
     !!message.content.trim() &&
-    !/(?:\b(?:bearer|basic)\s+\S+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|eyJ)[\w.-]{6,}|-----BEGIN [^\n]*PRIVATE KEY|(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|密码|密钥|令牌)["']?\s*[:=：])/i.test(
-      message.content,
-    )
+    !containsHandoffCredential(message.content)
   );
 }
 

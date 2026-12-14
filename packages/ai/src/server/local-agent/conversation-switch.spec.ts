@@ -29,6 +29,15 @@ afterEach(async () => {
 async function home() {
   const directory = await mkdtemp(join(tmpdir(), 'mf-switch-'));
   await writeFile(join(directory, 'claude'), 'fixture', { mode: 0o755 });
+  // Synthetic cached identities keep both directions independent of the runner's login.
+  await writeFile(
+    join(directory, 'auth.json'),
+    JSON.stringify({ tokens: { account_id: 'fixture-owner' } }),
+  );
+  await writeFile(
+    join(directory, '.credentials.json'),
+    JSON.stringify({ claudeAiOauth: { expiresAt: 0 } }),
+  );
   homes.push(directory);
   return directory;
 }
@@ -87,6 +96,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -279,6 +289,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -344,6 +355,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -414,6 +426,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -465,6 +478,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -561,6 +575,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
@@ -636,6 +651,7 @@ describe('in-thread Agent switch', () => {
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
+      homePath: directory,
       executablePath: join(directory, 'codex'),
       enabled: true,
       writeScopes: [],
