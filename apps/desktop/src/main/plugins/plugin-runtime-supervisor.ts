@@ -42,6 +42,12 @@ export class PluginRuntimeSupervisor {
     /** Called after generation++ so sandboxed UI frames can be torn down. */
     private readonly onInvalidated?: (pluginId: string) => void,
   ) {}
+  private requireInstallation(id: string): PluginInstallation {
+    const record = this.registry.installations.get(id);
+    if (!record) throw new Error('NOT_INSTALLED');
+    return record;
+  }
+
   private async exclusive<T>(id: string, action: () => Promise<T>) {
     // Shutdown owns every plugin; a new lifecycle request must not start a
     // runtime that its drain has already passed.
@@ -113,14 +119,12 @@ export class PluginRuntimeSupervisor {
    */
   async update(id: string) {
     return this.serialized(async () => {
-      const existing = this.registry.installations.get(id);
-      if (!existing) throw new Error('NOT_INSTALLED');
+      const existing = this.requireInstallation(id);
       const staged = await this.installer.stage(existing.repository, this.stopController.signal);
       try {
         if (staged.manifest.id !== id) throw new Error('UPDATE_ID_MISMATCH');
         return await this.exclusive(id, async () => {
-          const current = this.registry.installations.get(id);
-          if (!current) throw new Error('NOT_INSTALLED');
+          const current = this.requireInstallation(id);
           // A development update may have completed while the download was pending.
           if (!gt(staged.manifest.version, current.manifest.version))
             throw new Error('ALREADY_UP_TO_DATE');
@@ -159,8 +163,7 @@ export class PluginRuntimeSupervisor {
   }
   private async enableLocked(id: string) {
     if (this.closing) throw new Error('CONFLICT');
-    const record = this.registry.installations.get(id);
-    if (!record) throw new Error('NOT_INSTALLED');
+    const record = this.requireInstallation(id);
     // An `enabled` record with a live handle is the only true no-op. A stop
     // whose persistence failed can leave a stale `enabled` snapshot behind no
     // handle; the fast path must never silently claim success for it.
@@ -254,8 +257,7 @@ export class PluginRuntimeSupervisor {
   /** Only the host's explicit development startup option may call this before restore. */
   async stageDevelopmentUpdate(id: string, archive: string): Promise<void> {
     await this.exclusive(id, async () => {
-      const record = this.registry.installations.get(id);
-      if (!record) throw new Error('NOT_INSTALLED');
+      const record = this.requireInstallation(id);
       if (record.state === 'enabled' || record.state === 'enabling')
         throw new Error('INVALID_STATE');
       const staged = await this.installer.stageDevelopmentUpdate(
