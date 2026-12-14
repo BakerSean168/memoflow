@@ -27,6 +27,11 @@ export class PluginRuntimeSupervisor {
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private closing = false;
   private shutdown: Promise<void> | null = null;
+  /**
+   * Shutdown signal for downloads and staging. Destroy aborts it before draining,
+   * so a stalled GitHub response can never hold the module teardown open.
+   */
+  private readonly stopController = new AbortController();
   /** Installs and updates publish code directories; they never run concurrently. */
   private installTail: Promise<unknown> = Promise.resolve();
   constructor(
@@ -71,7 +76,7 @@ export class PluginRuntimeSupervisor {
         throw new Error('ALREADY_INSTALLED');
       // Download and verify into staging; nothing under the installation root
       // is replaced until identity and duplicate checks below pass.
-      const staged = await this.installer.stage(source);
+      const staged = await this.installer.stage(source, this.stopController.signal);
       try {
         return await this.exclusive(staged.manifest.id, async () => {
           if (this.registry.installations.has(staged.manifest.id))
@@ -110,7 +115,7 @@ export class PluginRuntimeSupervisor {
     return this.serialized(async () => {
       const existing = this.registry.installations.get(id);
       if (!existing) throw new Error('NOT_INSTALLED');
-      const staged = await this.installer.stage(existing.repository);
+      const staged = await this.installer.stage(existing.repository, this.stopController.signal);
       try {
         if (staged.manifest.id !== id) throw new Error('UPDATE_ID_MISMATCH');
         return await this.exclusive(id, async () => {
@@ -257,6 +262,7 @@ export class PluginRuntimeSupervisor {
         archive,
         record.manifest,
         record.repository,
+        this.stopController.signal,
       );
       if (!staged) return;
       try {
@@ -286,9 +292,10 @@ export class PluginRuntimeSupervisor {
     }
   }
   /**
-   * Close the supervisor for good: stop accepting lifecycle work, let every
-   * operation already running finish, then stop each plugin independently.
-   * A busy plugin must never abort the loop and leave later sidecars alive.
+   * Close the supervisor for good: stop accepting lifecycle work, cancel any
+   * pending download, let every operation already running finish, then stop each
+   * plugin independently. A busy plugin must never abort the loop and leave
+   * later sidecars alive, and a stalled download must never delay that loop.
    */
   destroy(): Promise<void> {
     this.shutdown ??= this.shutdownAll();
@@ -296,8 +303,12 @@ export class PluginRuntimeSupervisor {
   }
   private async shutdownAll(): Promise<void> {
     this.closing = true;
-    // An install/update can still be downloading or discarding outside the
-    // plugin lock. Do not let a previous profile touch the next one's files.
+    // Signal first, drain second. A download that never ends is canceled here,
+    // so the drain below observes an aborted request instead of a live socket,
+    // and no plugin can fall back to a second download after the Profile closed.
+    this.stopController.abort();
+    // A publish that already started still finishes and is awaited: staging and
+    // a half-written code directory must never be abandoned for the next Profile.
     await Promise.allSettled([this.installTail, ...this.inFlight.values()]);
     for (const id of [...this.registry.installations.keys()]) {
       try {

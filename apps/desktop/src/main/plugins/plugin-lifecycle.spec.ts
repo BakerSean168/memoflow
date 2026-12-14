@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { createPluginElectronModule } from './plugin.electron-module';
 import { createPluginManagementService } from './plugin-management';
+import { PluginInstaller } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 import { PluginToolRegistry } from './plugin-tool-registry';
@@ -718,6 +722,84 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
         state: 'disabled',
         desiredEnabled: true,
       });
+    }
+  });
+
+  it('cancels a stalled install download on destroy, releasing other sidecars without fallback', async () => {
+    const codeRoot = await fs.mkdtemp(join(tmpdir(), 'plugin-cancel-'));
+    try {
+      const registry = new PluginRegistry(memoryDb() as never);
+      // Plugin A is already running; plugin B is mid-download when the Profile closes.
+      await registry.save({
+        manifest: { ...demoManifest(), id: 'demo.body' },
+        repository: 'https://github.com/demo/body',
+        codeDirectory: '/code/demo.body/1.0.0',
+        state: 'disabled',
+        desiredEnabled: true,
+        generation: 2,
+      });
+      const runningDispose = vi.fn(async () => {});
+      const h = host();
+      h.start.mockResolvedValueOnce({ tools: [], dispose: runningDispose });
+
+      let stalled = false;
+      let bodyCanceled = false;
+      const signals: AbortSignal[] = [];
+      const calls: string[] = [];
+      // A body that never ends: the reported P2 download state.
+      const request = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        calls.push(url);
+        if (init?.signal) signals.push(init.signal);
+        stalled = true;
+        const body = new ReadableStream({
+          cancel() {
+            bodyCanceled = true;
+          },
+        });
+        return new Response(body, { status: 200 });
+      });
+      const installer = new PluginInstaller(codeRoot, request as never);
+      const supervisor = new PluginRuntimeSupervisor(
+        registry,
+        new PluginToolRegistry(),
+        installer,
+        h as never,
+      );
+      await supervisor.restoreEnabled();
+      expect(runningDispose).not.toHaveBeenCalled();
+
+      // A pinned tag makes the old metadata fallback path reachable: canceling
+      // must never be swallowed into a second (tarball) download.
+      const installing = supervisor.install('demo/other@1.0.0');
+      installing.catch(() => {});
+      await vi.waitFor(() => expect(stalled).toBe(true));
+
+      const shutdown = supervisor.destroy();
+      const outcome = await Promise.race([
+        shutdown.then(() => 'done'),
+        new Promise((resolve) => setTimeout(() => resolve('HUNG'), 2_000)),
+      ]);
+      // The stalled body must not hold the module teardown open.
+      expect(outcome).toBe('done');
+      await expect(installing).rejects.toThrow('CANCELED');
+
+      // The signal crossed the boundary: the request layer saw it aborted and
+      // the stalled body was actively canceled rather than merely abandoned.
+      expect(signals[0]?.aborted).toBe(true);
+      expect(bodyCanceled).toBe(true);
+      // No fallback download and no publish after cancellation.
+      expect(calls).toHaveLength(1);
+      expect(registry.installations.has('demo.other')).toBe(false);
+      expect(await fs.readdir(codeRoot)).toEqual([]);
+      // The unrelated running plugin still released its sidecar.
+      expect(runningDispose).toHaveBeenCalledOnce();
+      expect(registry.installations.get('demo.body')).toMatchObject({
+        state: 'disabled',
+        desiredEnabled: true,
+      });
+    } finally {
+      await fs.rm(codeRoot, { recursive: true, force: true });
     }
   });
 

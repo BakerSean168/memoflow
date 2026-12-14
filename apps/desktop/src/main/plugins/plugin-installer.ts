@@ -14,6 +14,12 @@ import { isUiOnlyPluginCapability } from './plugin-tool-registry';
 
 const MAX_BYTES = 64 * 1024 * 1024;
 /**
+ * One budget for a whole download phase (release metadata plus package). A
+ * stalled GitHub response must never outlive the Profile that asked for it,
+ * even when nobody cancels explicitly.
+ */
+const DEFAULT_DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+/**
  * Release archives are compressed once and expand to every platform binary; a
  * real multi-platform package is well above the compressed budget. The bound
  * still caps a decompression bomb, just at the unpacked size.
@@ -143,6 +149,50 @@ export interface InstalledPluginPackage {
   codeDirectory: string;
 }
 
+/** The caller stopped waiting (Profile shutdown); never a package failure. */
+export class PluginDownloadCanceledError extends Error {
+  constructor() {
+    super('CANCELED');
+    this.name = 'PluginDownloadCanceledError';
+  }
+}
+
+function canceled(): never {
+  throw new PluginDownloadCanceledError();
+}
+
+/**
+ * Settle with `work` unless `signal` aborts first. `release` runs on abort so a
+ * stalled body stops holding its stream; both inputs stay observed by `race`,
+ * so the loser can never surface as an unhandled rejection.
+ */
+async function untilAborted<T>(
+  signal: AbortSignal,
+  work: Promise<T>,
+  release?: () => void,
+): Promise<T> {
+  if (signal.aborted) {
+    release?.();
+    canceled();
+  }
+  let detach = () => {};
+  // The aborted branch may win the race, so the loser must stay observed.
+  void work.catch(() => {});
+  const aborted = new Promise<never>((_, reject) => {
+    const listener = () => {
+      release?.();
+      reject(new PluginDownloadCanceledError());
+    };
+    signal.addEventListener('abort', listener, { once: true });
+    detach = () => signal.removeEventListener('abort', listener);
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    detach();
+  }
+}
+
 /**
  * Downloads into staging and publishes verified code only. Installation executes
  * no plugin code. The caller verifies identity/version against its registry
@@ -153,30 +203,70 @@ export class PluginInstaller {
   constructor(
     private readonly codeRoot: string,
     private readonly request: typeof fetch = fetch,
+    private readonly downloadTimeoutMs: number = DEFAULT_DOWNLOAD_TIMEOUT_MS,
   ) {}
-  private async download(url: string): Promise<Buffer> {
-    const response = await this.request(url, {
-      headers: { accept: 'application/vnd.github+json' },
-    });
+  /**
+   * One bounded download inside the caller's total budget. The shared scope is
+   * the Profile shutdown signal composed with that deadline, so both a closing
+   * Profile and a response that never ends release the stream instead of pinning
+   * the whole module teardown behind a live socket.
+   */
+  private async download(url: string, scope: AbortSignal, caller: AbortSignal): Promise<Buffer> {
+    if (scope.aborted) throw this.downloadFailure(undefined, scope, caller);
+    let response: Response;
+    try {
+      response = await untilAborted(
+        scope,
+        this.request(url, { headers: { accept: 'application/vnd.github+json' }, signal: scope }),
+      );
+    } catch (error) {
+      throw this.downloadFailure(error, scope, caller);
+    }
     if (!response.ok || !response.body) throw new Error('DOWNLOAD_FAILED');
     const reader = response.body.getReader();
+    // A stalled body is the reported P2: aborting must cancel the stream, not
+    // merely race it, or the underlying socket keeps the read pending forever.
     const chunks: Buffer[] = [];
     let size = 0;
     try {
       for (;;) {
-        const next = await reader.read();
+        let next: ReadableStreamReadResult<Uint8Array>;
+        try {
+          next = await untilAborted(
+            scope,
+            reader.read(),
+            () => void reader.cancel().catch(() => {}),
+          );
+        } catch (error) {
+          throw this.downloadFailure(error, scope, caller);
+        }
+        // Cancelling a stalled read can also surface as `done`; never let that
+        // pass for a complete body, which would hand back a truncated archive.
+        if (scope.aborted) throw this.downloadFailure(undefined, scope, caller);
         if (next.done) break;
         size += next.value.length;
         if (size > MAX_BYTES) throw new Error('PACKAGE_TOO_LARGE');
         chunks.push(Buffer.from(next.value));
       }
     } finally {
-      await reader.cancel();
+      await reader.cancel().catch(() => {});
     }
     return Buffer.concat(chunks);
   }
+  /** Only an explicit caller abort is `CANCELED`; an expired budget is a real failure. */
+  private downloadFailure(error: unknown, scope: AbortSignal, caller: AbortSignal): unknown {
+    if (caller.aborted) return new PluginDownloadCanceledError();
+    if (scope.aborted) return new Error('DOWNLOAD_TIMEOUT');
+    return error;
+  }
   /** Download, verify and extract to staging; the caller owns commit or discard. */
-  async stage(source: string): Promise<StagedPluginPackage> {
+  async stage(
+    source: string,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<StagedPluginPackage> {
+    // One budget for the whole phase: metadata, package and extraction. A
+    // Profile that closed cancels it at once; a stalled peer expires it.
+    const scope = AbortSignal.any([signal, AbortSignal.timeout(this.downloadTimeoutMs)]);
     const parsed = parsePluginSource(source);
     const api = `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/releases/${parsed.tag ? 'tags/' + encodeURIComponent(parsed.tag) : 'latest'}`;
     let release: {
@@ -184,9 +274,11 @@ export class PluginInstaller {
       assets: Array<{ name: string; browser_download_url: string }>;
     };
     try {
-      release = JSON.parse((await this.download(api)).toString('utf8'));
+      release = JSON.parse((await this.download(api, scope, signal)).toString('utf8'));
     } catch (error) {
-      if (!parsed.tag) throw error;
+      // A canceled Profile must never fall back to a second download, and a
+      // real failure only falls back for an explicitly pinned tag.
+      if (error instanceof PluginDownloadCanceledError || !parsed.tag) throw error;
       release = { tag_name: parsed.tag, assets: [] };
     }
     const tag = parsed.tag ?? release.tag_name;
@@ -198,9 +290,10 @@ export class PluginInstaller {
       `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/tarball/${encodeURIComponent(tag)}`;
     if (!/^https:\/\/(?:github\.com|api\.github\.com)\//.test(url))
       throw new Error('INVALID_SOURCE');
-    const files = unpackPluginArchive(await this.download(url));
+    const files = unpackPluginArchive(await this.download(url, scope, signal));
+    if (scope.aborted) throw this.downloadFailure(undefined, scope, signal);
     const manifest = validatePluginPackage(files, tag);
-    return this.stageFiles(files, manifest, parsed.repository, tag);
+    return this.stageFiles(files, manifest, parsed.repository, tag, signal);
   }
 
   /** Move verified staging to its final directory once the caller approved it. */
@@ -225,7 +318,13 @@ export class PluginInstaller {
   }
 
   /** Explicit development-only package upgrade; never expands the installed contract. */
-  async stageDevelopmentUpdate(archive: string, current: PluginManifest, repository: string) {
+  async stageDevelopmentUpdate(
+    archive: string,
+    current: PluginManifest,
+    repository: string,
+    signal: AbortSignal = new AbortController().signal,
+  ) {
+    if (signal.aborted) canceled();
     const stat = await fs.stat(archive);
     if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('INVALID_LOCAL_PACKAGE');
     const files = unpackPluginArchive(await fs.readFile(archive));
@@ -253,7 +352,7 @@ export class PluginInstaller {
     if (manifest.version === current.version) return undefined;
     if (!/-dev\./.test(manifest.version) || !gt(manifest.version, current.version))
       throw new Error('INVALID_LOCAL_PACKAGE_VERSION');
-    return this.stageFiles(files, manifest, repository, manifest.version);
+    return this.stageFiles(files, manifest, repository, manifest.version, signal);
   }
 
   private async stageFiles(
@@ -261,17 +360,22 @@ export class PluginInstaller {
     manifest: PluginManifest,
     repository: string,
     tag: string,
+    signal: AbortSignal,
   ): Promise<StagedPluginPackage> {
+    // A Profile that stopped waiting must not create staging it will never own.
+    if (signal.aborted) canceled();
     const stagingDirectory = join(resolve(this.codeRoot), '.staging-' + randomUUID());
     await fs.mkdir(stagingDirectory, { recursive: true });
     try {
       const binaries = new Set(Object.values(manifest.sidecar?.binaries ?? {}));
       for (const [path, bytes] of files) {
+        if (signal.aborted) canceled();
         const target = join(stagingDirectory, path);
         await fs.mkdir(dirname(target), { recursive: true });
         await fs.writeFile(target, bytes, { flag: 'wx', mode: binaries.has(path) ? 0o755 : 0o644 });
       }
     } catch (error) {
+      // Cancellation included: staging never outlives a stopped stage.
       await fs.rm(stagingDirectory, { recursive: true, force: true });
       throw error;
     }
