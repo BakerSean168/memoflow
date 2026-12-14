@@ -13,7 +13,10 @@ import {
   SERVER_STATE_RUNTIME_KEY,
 } from '@task-ui-test-host/platform/server-state';
 import { TASK_OCCURRENCE_STALE_TIME_MS } from '@task-ui-test-host/platform/server-state/query-policy';
-import { taskPlanQueryKeys } from '@task-ui-test-host/platform/server-state/query-keys';
+import {
+  taskOccurrenceQueryKeys,
+  taskPlanQueryKeys,
+} from '@task-ui-test-host/platform/server-state/query-keys';
 import { useTaskStore } from '../stores/task-store';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
@@ -315,9 +318,8 @@ describe('useTaskOccurrences template projection refresh', () => {
     });
   });
 
-  it('keeps occurrences from a wider range after a narrower range fetch', async () => {
-    const { composable, service } = mountComposable();
-    const store = useTaskStore();
+  it('selects only the narrower range without evicting the week from the query cache', async () => {
+    const { composable, service, runtime } = mountComposable();
     const weekInstance = instance('Pending', {
       id: 'instance-week' as TaskOccurrenceClientDTO['id'],
       occurrenceKey: 'template-a:2026-09-28',
@@ -348,15 +350,18 @@ describe('useTaskOccurrences template projection refresh', () => {
     expect(week.map((item) => item.id)).toEqual(['instance-week']);
     const today = await composable.fetchInstancesByDateRange(todayStart, todayEnd);
     expect(today.map((item) => item.id)).toEqual(['instance-today']);
-    // The pre-seeded instance-a stays too: the store is the union of fetched ranges.
-    expect(store.instances.map((item) => String(item.id)).sort()).toEqual([
-      'instance-a',
-      'instance-today',
-      'instance-week',
-    ]);
+    expect(composable.instances.value).toEqual([todayInstance]);
+    const weekKey = taskOccurrenceQueryKeys.range('identity-1', weekStart, weekEnd);
+    expect(runtime.queryClient.getQueryData(weekKey)).toEqual([weekInstance]);
+    expect(
+      runtime.queryClient.getQueryCache().find({ queryKey: weekKey })?.getObserversCount(),
+    ).toBe(0);
+    await composable.fetchInstancesByDateRange(weekStart, weekEnd);
+    expect(composable.instances.value).toEqual([weekInstance]);
+    expect(service.listOccurrencesByDateRange).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps historical open facts returned by an includeOverdueOpen read in the shared store', async () => {
+  it('keeps historical open facts returned by an includeOverdueOpen read in that range', async () => {
     const { composable, service } = mountComposable();
     const history = instance('Pending', {
       id: 'instance-history' as TaskOccurrenceClientDTO['id'],
@@ -377,7 +382,7 @@ describe('useTaskOccurrences template projection refresh', () => {
     });
 
     expect(rows?.map((item) => String(item.id))).toEqual(['instance-history', 'instance-today']);
-    expect(useTaskStore().instances.map((item) => String(item.id))).toEqual(
+    expect(composable.instances.value.map((item) => String(item.id))).toEqual(
       expect.arrayContaining(['instance-history', 'instance-today']),
     );
   });
@@ -401,7 +406,70 @@ describe('useTaskOccurrences template projection refresh', () => {
     });
 
     expect(failed.map((item) => String(item.id))).toContain('instance-history');
-    expect(store.instances.map((item) => String(item.id))).toContain('instance-history');
+    expect(composable.instances.value.map((item) => String(item.id))).toContain('instance-history');
     expect(store.error).toBeTruthy();
+  });
+
+  it('drops a removed occurrence even if an inactive invalidated window once referenced it', async () => {
+    const { composable, service, runtime } = mountComposable();
+    const start = Date.UTC(2026, 8, 13);
+    const end = start + 86400000;
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    await composable.fetchInstancesByDateRange(start, end + 86400000);
+    expect(composable.instances.value).toHaveLength(1);
+    await runtime.dispatcher.invalidate({
+      target: 'task-occurrence',
+      identityScope: 'identity-1',
+      source: 'powersync',
+    });
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([]));
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    expect(composable.instances.value).toEqual([]);
+  });
+
+  it('drops occurrences absent from a refreshed window, keeps other windows (audit 12)', async () => {
+    const { composable, service, runtime } = mountComposable();
+    const yesterday = instance('Pending', {
+      id: 'instance-yesterday' as TaskOccurrenceClientDTO['id'],
+      occurrenceKey: 'template-a:2026-09-12',
+    });
+    const today = instance('Pending');
+    const start = Date.UTC(2026, 8, 13);
+    const end = Date.UTC(2026, 8, 13, 23, 59, 59, 999);
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([yesterday, today]));
+    await composable.fetchInstancesByDateRange(start, end, { includeOverdueOpen: true });
+    expect(composable.instances.value.map((item) => String(item.id)).sort()).toEqual([
+      'instance-a',
+      'instance-yesterday',
+    ]);
+
+    // Another window still references yesterday.
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([yesterday]));
+    await composable.fetchInstancesByDateRange(start - 86_400_000, end - 86_400_000);
+
+    // Yesterday completed on another device: authoritative refresh omits it.
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([today]));
+    await composable.fetchInstancesByDateRange(start, end, {
+      includeOverdueOpen: true,
+      force: true,
+    });
+    expect(composable.instances.value).toEqual([today]);
+    const lastDay = taskOccurrenceQueryKeys.range(
+      'identity-1',
+      start - 86_400_000,
+      end - 86_400_000,
+    );
+    expect(runtime.queryClient.getQueryData(lastDay)).toEqual([yesterday]);
+
+    service.listOccurrencesByDateRange.mockResolvedValueOnce(ok([]));
+    await composable.fetchInstancesByDateRange(start - 86_400_000, end - 86_400_000, {
+      force: true,
+    });
+    expect(composable.instances.value).toEqual([]);
+    expect(
+      runtime.queryClient.getQueryData(
+        taskOccurrenceQueryKeys.range('identity-1', start, end, true),
+      ),
+    ).toEqual([today]);
   });
 });

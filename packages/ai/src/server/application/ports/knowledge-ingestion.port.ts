@@ -1,5 +1,3 @@
-import type { ChatExecutionProviderConfig } from './chat-execution.port';
-
 export interface KnowledgeSourceNote {
   identityId: string;
   repositoryId: string;
@@ -44,7 +42,6 @@ export interface KnowledgeIndexedNote {
 
 export interface KnowledgeIngestionInput {
   note: KnowledgeSourceNote;
-  providerConfig?: ChatExecutionProviderConfig;
   maxChunkChars?: number;
   overlapChars?: number;
 }

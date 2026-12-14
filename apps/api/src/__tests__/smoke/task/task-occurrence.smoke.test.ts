@@ -506,7 +506,7 @@ describe('Task Instance API Smoke Tests', () => {
       expect(res.body.ok).toBe(false);
     });
 
-    it('should return 200 (idempotent delete, no findById check)', async () => {
+    it('should return 200 for an already missing occurrence', async () => {
       const res = await request(ctx.app)
         .delete(`/api/v1/task-occurrences/${NON_EXISTENT_ID}`)
         .set('Authorization', `Bearer ${ctx.token}`);
@@ -515,8 +515,10 @@ describe('Task Instance API Smoke Tests', () => {
       expect(res.body.ok).toBe(true);
     });
 
-    it('should call instanceRepository.delete', async () => {
-      const instance = await makeFakeInstance();
+    it('persists an owned exception without losing the completed fact', async () => {
+      const instance = await makeFakeInstance({ status: 'Completed' });
+      const version = instance.version;
+      const fact = instance.result;
       vi.mocked(ctx.instanceRepo.findByIdForIdentity).mockResolvedValue(instance);
 
       const res = await request(ctx.app)
@@ -524,10 +526,17 @@ describe('Task Instance API Smoke Tests', () => {
         .set('Authorization', `Bearer ${ctx.token}`);
 
       expect(res.status).toBe(200);
-      expect(ctx.instanceRepo.delete).toHaveBeenCalledWith(
+      expect(ctx.instanceRepo.findByIdForIdentity).toHaveBeenCalledWith(
         TEST_IDENTITY_ID,
         instance.id.toString(),
       );
+      expect(ctx.instanceRepo.save).toHaveBeenCalledExactlyOnceWith(instance);
+      expect(instance).toMatchObject({
+        deletedAt: expect.any(Number),
+        version: version + 1,
+        result: fact,
+        status: 'Completed',
+      });
     });
   });
 });

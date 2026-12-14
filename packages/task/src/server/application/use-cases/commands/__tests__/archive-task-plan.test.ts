@@ -7,6 +7,8 @@ import {
   TASK_TEST_USER_TIME_CONTEXT_PORT,
 } from '../../../../../testing';
 import type { ITaskPlanRepository } from '../../../../domain/repositories/i-task-plan-repository';
+import type { ITaskOccurrenceRepository } from '../../../../domain/repositories/i-task-occurrence-repository';
+import { createInlineTaskWriteTransactionRunner } from '../task-write-support';
 import { ArchiveTaskPlanUseCase } from '../archive-task-plan.use-case';
 import { TaskPlanStatus } from '@memoflow/task-contracts';
 
@@ -19,7 +21,13 @@ describe('ArchiveTaskPlanUseCase', () => {
       findByIdForIdentity: vi.fn(),
       save: vi.fn().mockResolvedValue(undefined),
     });
-    useCase = new ArchiveTaskPlanUseCase(templateRepo, TASK_TEST_USER_TIME_CONTEXT_PORT);
+    useCase = new ArchiveTaskPlanUseCase(
+      createInlineTaskWriteTransactionRunner({
+        planRepository: templateRepo,
+        occurrenceRepository: createMockRepo<ITaskOccurrenceRepository>({}),
+      }),
+      TASK_TEST_USER_TIME_CONTEXT_PORT,
+    );
   });
 
   it('should return NOT_FOUND when plan does not exist', async () => {

@@ -3,6 +3,9 @@ import '@memoflow/test-utils/helpers/result-matchers';
 import { createMockRepo } from '@memoflow/test-utils/mocks';
 import type { IGoalRepository } from '../../../../domain/repositories/i-goal-repository';
 import { Goal, GoalLabelOwnershipError, GoalPolicy } from '../../../../domain';
+import type { IGoalRecordRepository } from '../../../../domain';
+import { createInlineGoalWriteTransactionRunner } from '../goal-write-support';
+import { UpdateGoalKeyResultUseCase } from '../update-goal-key-result.use-case';
 import { UpdateGoalUseCase } from '../update-goal.use-case';
 
 // ============================================================
@@ -23,6 +26,8 @@ function createTestGoal(name = 'Original Goal'): Goal {
 describe('UpdateGoalUseCase', () => {
   let goalRepo: ReturnType<typeof createMockRepo<IGoalRepository>>;
   let useCase: UpdateGoalUseCase;
+  let updateKr: UpdateGoalKeyResultUseCase;
+  const history = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -31,7 +36,18 @@ describe('UpdateGoalUseCase', () => {
       save: vi.fn().mockResolvedValue(undefined),
       saveRootWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
     });
-    useCase = new UpdateGoalUseCase(goalRepo, new GoalPolicy());
+    history.mockReset().mockResolvedValue(new Map());
+    const runner = createInlineGoalWriteTransactionRunner(
+      {
+        goalRepository: goalRepo,
+        goalRecordRepository: createMockRepo<IGoalRecordRepository>({
+          findByKeyResultIds: history,
+        }),
+      },
+      {} as never,
+    );
+    useCase = new UpdateGoalUseCase(new GoalPolicy(), runner);
+    updateKr = new UpdateGoalKeyResultUseCase(new GoalPolicy(), runner);
   });
 
   it('should return NOT_FOUND when goal does not exist', async () => {
@@ -111,6 +127,85 @@ describe('UpdateGoalUseCase', () => {
     expect(result).toBeErrorWithCode('VALIDATION_ERROR');
   });
 
+  it.each(['whole goal', 'individual KR'])(
+    'rebuilds Sum → Average from facts in the %s edit and receipt',
+    async (entry) => {
+      const goal = createTestGoal();
+      const kr = goal.createAndAddKeyResult({
+        title: 'KR',
+        aggregationMethod: 'Sum',
+        targetValue: 20,
+        weight: 3,
+      });
+      goal.updateKeyResultProgress(kr.id, 30);
+      vi.mocked(goalRepo.findByIdForIdentity).mockResolvedValue(goal);
+      history.mockResolvedValue(new Map([[kr.id, [{ value: 10 }, { value: 20 }]]]));
+      const result =
+        entry === 'whole goal'
+          ? await useCase.execute(goal.id, 'identity-1', {
+              expectedVersion: 1,
+              keyResults: [
+                {
+                  id: kr.id,
+                  title: 'KR',
+                  calculationMethod: 'Average',
+                  initialValue: 0,
+                  targetValue: 20,
+                  weight: 3,
+                },
+              ],
+            })
+          : await updateKr.execute(goal.id, 'identity-1', kr.id, {
+              expectedVersion: 1,
+              aggregationMethod: 'Average',
+            });
+      expect(result).toBeOk();
+      expect(history).toHaveBeenCalledExactlyOnceWith('identity-1', [kr.id], { orderBy: 'asc' });
+      expect(kr.progress).toMatchObject({
+        aggregationMethod: 'Average',
+        currentValue: 15,
+        trackingBaseValue: 0,
+      });
+      if (result.ok)
+        expect(result.data.readModel.keyResults?.[0]).toMatchObject({
+          progress: { currentValue: 15 },
+          progressPercentage: 75,
+          isCompleted: false,
+        });
+      expect(goalRepo.saveRootWithExpectedVersion).toHaveBeenCalledExactlyOnceWith(goal, 1);
+    },
+  );
+
+  it('requires history on method changes and distinguishes an empty history from a missing read', async () => {
+    const goal = createTestGoal();
+    const kr = goal.createAndAddKeyResult({
+      title: 'KR',
+      currentValue: 7,
+      targetValue: 100,
+      weight: 3,
+    });
+    goal.updateKeyResultProgress(kr.id, 30);
+    expect(() => goal.updateKeyResult(kr.id, { aggregationMethod: 'Last' })).toThrow(
+      'requires record history',
+    );
+    vi.mocked(goalRepo.findByIdForIdentity).mockResolvedValue(goal);
+    expect(
+      await updateKr.execute(goal.id, 'identity-1', kr.id, {
+        expectedVersion: 1,
+        aggregationMethod: 'Last',
+        initialValue: 3,
+      }),
+    ).toBeOk();
+    expect(kr.progress).toMatchObject({ initialValue: 3, currentValue: 7, trackingBaseValue: 7 });
+    expect(
+      await updateKr.execute(goal.id, 'identity-1', kr.id, {
+        expectedVersion: 2,
+        title: 'Renamed',
+      }),
+    ).toBeOk();
+    expect(history).toHaveBeenCalledOnce();
+  });
+
   it('reconciles root and key-result edits in one aggregate save', async () => {
     const goal = createTestGoal();
     const existing = goal.createAndAddKeyResult({
@@ -122,6 +217,7 @@ describe('UpdateGoalUseCase', () => {
     goal.advanceVersion();
     vi.mocked(goalRepo.findByIdForIdentity).mockResolvedValue(goal);
 
+    history.mockResolvedValue(new Map([[existing.id, [{ value: 15 }, { value: 25 }]]]));
     const result = await useCase.execute(goal.id, 'identity-1', {
       expectedVersion: 2,
       name: 'Updated goal and KRs',
@@ -131,7 +227,6 @@ describe('UpdateGoalUseCase', () => {
           title: 'Updated KR',
           calculationMethod: 'Last',
           initialValue: 0,
-          currentValue: 25,
           targetValue: 100,
           weight: 3,
         },

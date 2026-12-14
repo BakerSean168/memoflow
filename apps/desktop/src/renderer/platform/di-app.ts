@@ -8,6 +8,7 @@ import {
   installRoutineUiHost,
   installTaskUiHost,
   createDesktopAccountAvatarStore,
+  createDesktopCloudAvatarSyncStore,
 } from '@memoflow/app-vue/di';
 /**
  * Desktop Platform DI — IPC Adapter Injection
@@ -40,6 +41,7 @@ import { createDataPortabilityIpcClient } from '@memoflow/data-portability/clien
 import {
   ACCOUNT_SERVICE_KEY,
   ACCOUNT_AVATAR_STORE_KEY,
+  CLOUD_AVATAR_SYNC_STORE_KEY,
   DESKTOP_CLOUD_AUTH_SERVICE_KEY,
   EXTERNAL_AGENT_SERVICE_KEY,
   GOAL_SERVICE_KEY,
@@ -121,6 +123,7 @@ export function installDesktopAppServices(
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));
+  app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createDesktopCloudAvatarSyncStore(resultIpcClient));
 
   const cloudAuth = createCloudAuthIpcClient(resultIpcClient);
   app.provide(DESKTOP_CLOUD_AUTH_SERVICE_KEY, cloudAuth);

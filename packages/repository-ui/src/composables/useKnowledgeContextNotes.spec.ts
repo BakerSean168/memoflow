@@ -42,24 +42,22 @@ afterEach(() => {
 
 describe('knowledge context candidates', () => {
   it('finds ordinary Markdown outside the recent twenty by path and alias, without writes', async () => {
-    const notes = Array.from({ length: 30 }, (_, i) => ({
-      title: `Recent ${i}`,
-      relativePath: `recent/${i}.md`,
-      aliases: [],
-      updatedAt: 1000 + i,
-      knowledgeDocumentId: null,
-      contentHash: 'a'.repeat(64),
-    }));
-    notes.push({
-      title: 'Older ordinary note',
-      relativePath: 'archive/rare-subject.md',
-      aliases: ['独特别名'],
-      updatedAt: 1,
-      knowledgeDocumentId: null,
-      contentHash: 'b'.repeat(64),
-    });
     const service = {
-      scanLocalVault: vi.fn(async () => ok({ binding: { id: 'local-1' }, notes })),
+      listKnowledgeNotes: vi.fn(async () =>
+        ok({
+          items: [
+            {
+              bindingId: 'local-1',
+              title: 'Older ordinary note',
+              relativePath: 'archive/rare-subject.md',
+              updatedAt: 1,
+              documentId: null,
+              contentHash: 'b'.repeat(64),
+            },
+          ],
+          complete: true,
+        }),
+      ),
     };
     const { context, wrapper } = host(service, true);
     await search(context, 'rare-subject');
@@ -76,10 +74,15 @@ describe('knowledge context candidates', () => {
     ]);
     await search(context, '独特别名');
     expect(context.notes.value).toHaveLength(1);
-    expect(service.scanLocalVault).toHaveBeenCalledTimes(1);
+    expect(service.listKnowledgeNotes).toHaveBeenCalledTimes(2);
+    expect(service.listKnowledgeNotes).toHaveBeenLastCalledWith({
+      query: '独特别名',
+      limit: 12,
+      preview: true,
+    });
     context.cancel();
     await search(context, 'rare-subject');
-    expect(service.scanLocalVault).toHaveBeenCalledTimes(2);
+    expect(service.listKnowledgeNotes).toHaveBeenCalledTimes(3);
     wrapper.unmount();
   });
   it('queries Web at the source and ignores a late response from a previous query', async () => {

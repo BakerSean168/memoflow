@@ -130,7 +130,11 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
         throw new Error('PowerSync outbox write failure simulation');
       }
       const id = String(parameters?.[0]);
-      state.outbox.set(id, { id, payload: String(parameters?.[6]) });
+      const columns = sql
+        .slice(sql.indexOf('(') + 1, sql.indexOf(')'))
+        .split(',')
+        .map((column) => column.trim());
+      state.outbox.set(id, { id, payload: String(parameters?.[columns.indexOf('payload')]) });
       return { rowsAffected: 1 };
     }
 
@@ -236,12 +240,7 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
     sql: string,
     parameters?: unknown[],
   ): Promise<T | null> {
-    if (sql.includes('SELECT id FROM task_plans WHERE id = ?')) {
-      const id = String(parameters?.[0]);
-      return (state.plans.has(id) ? { id } : null) as T | null;
-    }
-
-    if (sql.includes('FROM task_plans WHERE id = ? AND identity_id = ?')) {
+    if (sql.includes('FROM task_plans WHERE id = ?')) {
       const id = String(parameters?.[0]);
       const row = state.plans.get(id);
       if (row) {
@@ -280,7 +279,7 @@ class FakePowerSyncTaskDb implements IElectronDatabase {
 
     if (
       sql.includes(
-        'SELECT id FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ?',
+        'FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ?',
       )
     ) {
       const [planId, identityId, occurrenceKey] = (parameters ?? []).map(String);
@@ -440,14 +439,24 @@ describe('PowerSyncTaskWriteTransactionRunner', () => {
         contribution: { value: 1, trigger: TaskGoalBindingTrigger.PlanCompletion },
       },
     });
-    await module.taskPlanRepository.save(plan);
-
     const runner = new PowerSyncTaskWriteTransactionRunner(db);
+    await expect(
+      runner.run(({ planRepository }) => planRepository!.saveOutcomeProjection(plan)),
+    ).rejects.toMatchObject({ name: 'OptimisticConcurrencyError' });
+    expect(db.templateCount).toBe(0);
+    expect(db.outboxCount).toBe(0);
+
+    await module.taskPlanRepository.save(plan);
     await runner.run(async ({ planRepository }) => {
       plan.applyPlanOutcome(TaskPlanOutcome.Succeeded, {
         triggeringTaskOccurrenceId: TaskOccurrenceId.generate(),
+        settlement: {
+          version: 1,
+          recordedAt: 1000,
+          snapshot: { taskTitle: plan.title, goalBinding: plan.goalBinding!.toDTO() },
+        },
       });
-      await planRepository.save(plan);
+      await planRepository!.saveOutcomeProjection(plan);
     });
 
     expect(db.outboxCount).toBe(1);

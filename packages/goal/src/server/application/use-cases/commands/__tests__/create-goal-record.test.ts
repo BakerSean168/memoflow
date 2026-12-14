@@ -27,6 +27,8 @@ describe('CreateGoalRecordUseCase', () => {
   let goalRepository: ReturnType<typeof createMockRepo<IGoalRepository>>;
   let goalRecordRepository: ReturnType<typeof createMockRepo<IGoalRecordRepository>>;
   let useCase: CreateGoalRecordUseCase;
+  let savedRecords: GoalRecord[];
+  let historyRecords: GoalRecord[];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -35,9 +37,19 @@ describe('CreateGoalRecordUseCase', () => {
       save: vi.fn().mockResolvedValue(undefined),
       saveRootWithExpectedVersion: vi.fn().mockResolvedValue(undefined),
     });
+    savedRecords = [];
+    historyRecords = [];
     goalRecordRepository = createMockRepo<IGoalRecordRepository>({
-      findByKeyResultId: vi.fn().mockResolvedValue([]),
-      save: vi.fn().mockResolvedValue(undefined),
+      findByKeyResultId: vi.fn(async () => [
+        ...historyRecords,
+        ...savedRecords.filter((record) => !record.isRetracted),
+      ]),
+      save: vi.fn(async (record: GoalRecord) => {
+        if (!savedRecords.includes(record)) savedRecords.push(record);
+      }),
+      findRetraction: vi.fn().mockResolvedValue(null),
+      saveRetraction: vi.fn().mockResolvedValue(undefined),
+      updateKeyResultCurrentValueCache: vi.fn().mockResolvedValue(undefined),
       findByGoalId: vi.fn().mockResolvedValue([]),
       findByKeyResultIds: vi.fn().mockResolvedValue(new Map()),
       countByKeyResultId: vi.fn().mockResolvedValue(0),
@@ -55,7 +67,7 @@ describe('CreateGoalRecordUseCase', () => {
     );
   });
 
-  it('rejects a manual record created from a stale Goal version', async () => {
+  it('appends a manual fact even when the Goal version moved on (ADR-128)', async () => {
     const goal = createTestGoal();
     const keyResult = goal.createAndAddKeyResult({
       title: 'Concurrent progress',
@@ -75,9 +87,10 @@ describe('CreateGoalRecordUseCase', () => {
       'identity-1',
     );
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
-    expect(goalRecordRepository.save).not.toHaveBeenCalled();
+    expect(result).toBeOk();
+    expect(goalRecordRepository.save).toHaveBeenCalledTimes(1);
     expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
+    if (result.ok) expect(result.data.goalVersion).toBe(goal.version);
   });
 
   it('uses the create-time current value as the hidden tracking seed when creating a record', async () => {
@@ -93,7 +106,6 @@ describe('CreateGoalRecordUseCase', () => {
     });
 
     vi.mocked(goalRepository.findByIdForIdentity).mockResolvedValue(goal);
-    vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue([]);
 
     const result = await useCase.execute(
       goal.id,
@@ -104,11 +116,16 @@ describe('CreateGoalRecordUseCase', () => {
 
     expect(result).toBeOk();
     expect(goal.getKeyResult(keyResult.id)?.progress.currentValue).toBe(42);
-    expect(goalRepository.saveRootWithExpectedVersion).toHaveBeenCalledWith(goal, 1);
+    expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
+    expect(goalRecordRepository.updateKeyResultCurrentValueCache).toHaveBeenCalledWith(
+      'identity-1',
+      keyResult.id,
+      42,
+    );
     expect(goalRecordRepository.save).toHaveBeenCalledTimes(1);
 
     if (result.ok) {
-      expect(result.data.goalVersion).toBe(2);
+      expect(result.data.goalVersion).toBe(1);
       expect(result.data.readModel.keyResults?.[0]?.progress.currentValue).toBe(42);
       expect(result.data.recordChanges?.upserted[0]).toMatchObject({
         value: 1,
@@ -138,7 +155,7 @@ describe('CreateGoalRecordUseCase', () => {
     });
 
     vi.mocked(goalRepository.findByIdForIdentity).mockResolvedValue(goal);
-    vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue([existingRecord]);
+    historyRecords = [existingRecord];
 
     const result = await useCase.execute(
       goal.id,
@@ -179,7 +196,7 @@ describe('CreateGoalRecordUseCase', () => {
       }),
     );
     vi.mocked(goalRepository.findByIdForIdentity).mockResolvedValue(goal);
-    vi.mocked(goalRecordRepository.findByKeyResultId).mockResolvedValue(history);
+    historyRecords = history;
     const result = await useCase.execute(
       goal.id,
       keyResult.id,
@@ -217,6 +234,8 @@ describe('CreateGoalRecordUseCase', () => {
         value: 1,
         authorship: 'TaskAutomatic' as const,
         source: { type: 'TASK_INSTANCE' as const, id: 'task-occurrence-1' },
+        sourceVersion: 2,
+        recordedAt: 1000,
       },
       'identity-1',
     );
@@ -239,26 +258,27 @@ describe('CreateGoalRecordUseCase', () => {
         weight: 1,
         unit: 'tasks',
       });
-      let savedRecord: GoalRecord | null = null;
       vi.mocked(goalRepository.findByIdForIdentity).mockResolvedValue(goal);
-      vi.mocked(goalRecordRepository.findBySource).mockImplementation(async () => savedRecord);
-      vi.mocked(goalRecordRepository.save).mockImplementation(async (record) => {
-        savedRecord = record;
-      });
+      vi.mocked(goalRecordRepository.findBySource).mockImplementation(
+        async () => savedRecords[0] ?? null,
+      );
 
       const params = {
         value: 2,
         note: 'Task completed',
         authorship,
         source: { type: 'TASK_INSTANCE' as const, id: 'task-occurrence-1' },
+        sourceVersion: 2,
+        recordedAt: 1000,
       };
       const first = await useCase.execute(goal.id, keyResult.id, params, 'identity-1');
       const duplicate = await useCase.execute(goal.id, keyResult.id, params, 'identity-1');
 
       expect(first).toBeOk();
       expect(duplicate).toBeOk();
-      expect(goalRecordRepository.save).toHaveBeenCalledTimes(1);
-      expect(goalRepository.saveRootWithExpectedVersion).toHaveBeenCalledTimes(1);
+      // One fact row; the replay only touches its causal version.
+      expect(savedRecords).toHaveLength(1);
+      expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
       expect(goal.getKeyResult(keyResult.id)?.progress.currentValue).toBe(2);
     },
   );
@@ -322,6 +342,8 @@ describe('CreateGoalRecordUseCase', () => {
           value,
           authorship: 'TaskUserMeasurement',
           source: { type: 'TASK_INSTANCE', id: 'occurrence-1' },
+          sourceVersion: 2,
+          recordedAt: 1000,
         },
         'identity-1',
       );
@@ -377,12 +399,10 @@ describe('CreateGoalRecordUseCase', () => {
         weight: 1,
         unit: 'points',
       });
-      let savedRecord: GoalRecord | null = null;
       vi.mocked(goalRepository.findByIdForIdentity).mockResolvedValue(goal);
-      vi.mocked(goalRecordRepository.findBySource).mockImplementation(async () => savedRecord);
-      vi.mocked(goalRecordRepository.save).mockImplementation(async (record) => {
-        savedRecord = record;
-      });
+      vi.mocked(goalRecordRepository.findBySource).mockImplementation(
+        async () => savedRecords[0] ?? null,
+      );
       const handler = new GoalTaskProgressHandler(useCase, { execute: vi.fn() });
       const event: TaskGoalProgressOutboxEventV2 = {
         eventId: 'prompt-replay',
@@ -395,7 +415,7 @@ describe('CreateGoalRecordUseCase', () => {
         taskPlanId: 'plan-1' as never,
         goalId: goal.id,
         keyResultId: kr.id,
-        source: { type: 'TaskOccurrence', id: 'occurrence-1' },
+        source: { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 2 },
         value,
         note: 'User measurement',
         taskTitle: 'Measure',
@@ -403,8 +423,8 @@ describe('CreateGoalRecordUseCase', () => {
       };
       await handler.handle(event);
       await handler.handle(event);
-      expect(goalRecordRepository.save).toHaveBeenCalledTimes(1);
-      expect(goalRepository.saveRootWithExpectedVersion).toHaveBeenCalledTimes(1);
+      expect(savedRecords).toHaveLength(1);
+      expect(goalRepository.saveRootWithExpectedVersion).not.toHaveBeenCalled();
       expect(goalRecordRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({
           authorship: 'TaskUserMeasurement',
@@ -433,7 +453,7 @@ describe('CreateGoalRecordUseCase', () => {
     vi.mocked(goalRepository.findByKeyResultIdForIdentity).mockResolvedValue(goal);
     vi.mocked(goalRecordRepository.findBySource).mockImplementation(async () => active);
     vi.mocked(goalRecordRepository.findByKeyResultId).mockImplementation(async () =>
-      active ? [active] : [],
+      active && !active.isRetracted ? [active] : [],
     );
     vi.mocked(goalRecordRepository.save).mockImplementation(async (record) => {
       active = record;
@@ -461,7 +481,7 @@ describe('CreateGoalRecordUseCase', () => {
       taskPlanId: 'plan-1' as never,
       goalId: goal.id,
       keyResultId: kr.id,
-      source: { type: 'TaskOccurrence', id: 'occurrence-1' },
+      source: { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 2 },
       value: -2,
       note: 'first',
       taskTitle: 'Measure',
@@ -479,15 +499,18 @@ describe('CreateGoalRecordUseCase', () => {
       identityId: 'identity-1' as never,
       taskOccurrenceId: 'occurrence-1' as never,
       taskPlanId: 'plan-1' as never,
-      sources: [{ type: 'TaskOccurrence', id: 'occurrence-1' }],
+      sources: [{ type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 3 }],
       occurredAt: 2000,
     };
     await handler.handle(revert);
     await handler.handle(revert);
-    expect(kr.progress.currentValue).toBe(10);
-    expect(goalRecordRepository.delete).toHaveBeenCalledExactlyOnceWith(
+    // Tombstone, not hard delete; cache returns to the tracking seed.
+    expect(goalRecordRepository.delete).not.toHaveBeenCalled();
+    expect(active?.isRetracted).toBe(true);
+    expect(goalRecordRepository.updateKeyResultCurrentValueCache).toHaveBeenCalledWith(
       'identity-1',
-      String(firstId),
+      kr.id,
+      10,
     );
     const replacement = {
       ...apply,
@@ -495,17 +518,18 @@ describe('CreateGoalRecordUseCase', () => {
       value: 0,
       note: 'replacement',
       occurredAt: 3000,
+      source: { type: 'TaskOccurrence' as const, id: 'occurrence-1', sourceVersion: 4 },
     };
     await handler.handle(replacement);
     await handler.handle(replacement);
-    expect(goalRecordRepository.save).toHaveBeenCalledTimes(2);
-    const saved = goalRecordRepository.save.mock.calls[1][0];
+    const saved = active!;
     // The replacement has the same natural source identity on every writer.
     expect(saved.id).toBe(firstId);
     expect(saved.authorship).toBe('TaskUserMeasurement');
     expect(saved.sourceId).toBe('occurrence-1');
     expect(saved.value).toBe(0);
     expect(saved.note).toBe('replacement');
+    expect(saved.recordedAt).toBe(3000);
     expect(kr.progress.currentValue).toBe(0);
   });
 });

@@ -280,6 +280,7 @@ export const RepositoryChannels = {
   LOCAL_VAULT_GET: 'repository:local-vault:get',
   LOCAL_VAULT_SELECT: 'repository:local-vault:select',
   LOCAL_VAULT_DETACH: 'repository:local-vault:detach',
+  LOCAL_VAULT_FOLDERS: 'repository:local-vault:folders',
   LOCAL_VAULT_SCAN: 'repository:local-vault:scan',
   LOCAL_VAULT_GIT_CHANGES: 'repository:local-vault:git-changes',
   LOCAL_VAULT_WRITES: 'repository:local-vault:writes',
@@ -382,7 +383,6 @@ export const DataPortabilityChannels = {
 } as const;
 
 export const WindowChannels = {
-  TRANSITION_TO_MAIN: 'window:transition-to-main',
   TRANSITION_TO_PROFILE_ACCESS: 'window:transition-to-profile-access',
   /**
    * Layout-only height for the identity window. The registration state is
@@ -454,6 +454,7 @@ export const PluginChannels = {
   MANAGEMENT_ENABLE: 'plugin:management:enable',
   MANAGEMENT_DISABLE: 'plugin:management:disable',
   MANAGEMENT_UNINSTALL: 'plugin:management:uninstall',
+  MANAGEMENT_UPDATE: 'plugin:management:update',
   /** Renderer → Main: write the explicit grant subset for one plugin. */
   MANAGEMENT_GRANTS_WRITE: 'plugin:management:grants:write',
 } as const;

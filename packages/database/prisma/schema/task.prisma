@@ -104,6 +104,8 @@ model TaskGoalOutbox {
   taskPlanId String    @map("task_plan_id")
   goalId         String    @map("goal_id")
   keyResultId    String    @map("key_result_id")
+  settlementKey  String    @map("settlement_key")
+  occurredAtMs   BigInt    @map("occurred_at_ms")
   payload        String
   action         String    @default("complete")
   status         String    @default("PENDING")
@@ -117,6 +119,7 @@ model TaskGoalOutbox {
   @@index([identityId, status, availableAt])
   @@index([status, availableAt])
   @@index([taskOccurrenceId])
+  @@index([settlementKey, occurredAtMs])
   @@map("task_goal_outbox")
 }
 
@@ -141,8 +144,9 @@ model TaskReminderConsumption {
   id               String   @id
   identityId       String   @map("identity_id")
   planId           String   @map("plan_id")
-  occurrenceId     String   @map("occurrence_id")
-  occurrenceKey    String   @map("occurrence_key")
+  /// Null pair for a plan-level absolute reminder; populated only for relative reminders.
+  occurrenceId     String?  @map("occurrence_id")
+  occurrenceKey    String?  @map("occurrence_key")
   scheduleRevision String   @map("schedule_revision")
   dueAt            BigInt   @map("due_at")
 

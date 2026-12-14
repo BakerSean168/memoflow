@@ -234,7 +234,7 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       dependencies.userTimeContextPort,
     ),
     archiveTaskPlan: new ArchiveTaskPlanUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
     ),
     abandonTaskPlan: new AbandonTaskPlanUseCase(
@@ -256,12 +256,12 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       dependencies.userTimeContextPort,
     ),
     bindTaskToGoal: new BindTaskToGoalUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
       dependencies.goalReadPort,
     ),
     unbindTaskFromGoal: new UnbindTaskFromGoalUseCase(
-      taskPlanRepository,
+      taskWriteTransactionRunner,
       dependencies.userTimeContextPort,
     ),
 
@@ -300,7 +300,8 @@ export function createTaskUseCases(dependencies: TaskModuleDependencies): TaskMo
       occurrenceProjection,
     ),
     deleteTaskOccurrence: new DeleteTaskOccurrenceUseCase(
-      taskOccurrenceRepository,
+      taskWriteTransactionRunner,
+      dependencies.userTimeContextPort,
       dependencies.onTaskDeleted,
     ),
     rescheduleTaskOccurrence: new RescheduleTaskOccurrenceUseCase(
@@ -354,13 +355,14 @@ export function createTaskModule(dependencies: TaskModuleDependencies): TaskModu
     );
   }
 
-  const { taskPlanRepository, taskOccurrenceRepository } = dependencies;
+  const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } = dependencies;
 
   const runtimeContributions = [
     // R2-3：实例补充 maintenance worker（列表查询保持纯读）。
     createTaskOccurrenceMaintenanceRuntime({
       taskPlanRepository: dependencies.taskPlanRepository,
       taskOccurrenceRepository: dependencies.taskOccurrenceRepository,
+      taskWriteTransactionRunner,
       userTimeContextPort: dependencies.userTimeContextPort,
     }),
     ...normalizeRuntimeContributions(dependencies.runtimeContributions),

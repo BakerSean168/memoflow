@@ -114,6 +114,17 @@ describe('Shared Relation contracts', () => {
         reason: null,
       }),
     ).toMatchObject({ state: 'resolved' });
+    const missingTask = {
+      ...base,
+      subject: { type: 'task', id: 'ITaskPlanId_00000000-0000-4000-8000-000000000042' },
+      state: 'missing',
+      title: null,
+      reason: 'task-not-found',
+    };
+    expect(KnowledgeSubjectLinkSchema.parse(missingTask)).toMatchObject(missingTask);
+    expect(
+      KnowledgeSubjectLinkSchema.safeParse({ ...missingTask, reason: 'goal-not-found' }).success,
+    ).toBe(false);
     // A resolved link must carry a title and a tombstone must carry a reason.
     expect(
       KnowledgeSubjectLinkSchema.safeParse({

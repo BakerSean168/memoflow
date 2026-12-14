@@ -25,6 +25,7 @@ function completionEvent(
       taskOccurrenceId: 'occurrence-1' as TaskOccurrenceCompletedEvent['taskOccurrenceId'],
       taskPlanId: 'plan-1' as TaskOccurrenceCompletedEvent['taskPlanId'],
       completedAt: 1_000,
+      occurrenceVersion: 2,
       taskTitle: 'Ship reliable progress',
       goalBinding: {
         goalId: 'goal-1' as NonNullable<TaskOccurrenceCompletedEvent['goalBinding']>['goalId'],
@@ -40,7 +41,7 @@ function completionEvent(
 function planOutcomeEvent(
   previousOutcome: TaskPlanOutcomeChangedEvent['previousOutcome'],
   nextOutcome: TaskPlanOutcomeChangedEvent['nextOutcome'],
-  planVersion = 8,
+  settlementVersion = 8,
   contribution: NonNullable<
     NonNullable<TaskPlanOutcomeChangedEvent['goalBinding']>['contribution']
   > | null = {
@@ -67,7 +68,7 @@ function planOutcomeEvent(
       },
       previousOutcome,
       nextOutcome,
-      planVersion,
+      settlementVersion,
       changedAt: 2_000,
     },
   };
@@ -81,6 +82,8 @@ describe('toTaskGoalOutboxRecord V2', () => {
 
     expect(first?.eventId).toBe('task-goal-apply:TaskOccurrence:occurrence-1:1000');
     expect(retry?.eventId).toBe(first?.eventId);
+    expect(first?.settlementKey).toBe('TaskOccurrence:occurrence-1');
+    expect(first?.occurredAtMs).toBe(1000);
     expect(JSON.parse(first!.payload)).toMatchObject({
       schemaVersion: 2,
       action: 'apply',
@@ -130,6 +133,7 @@ describe('toTaskGoalOutboxRecord V2', () => {
 
     expect(first?.eventId).toBe('task-goal-plan-apply:plan-1:v8');
     expect(retry?.eventId).toBe(first?.eventId);
+    expect(first?.settlementKey).toBe('TaskPlan:plan-1');
     expect(JSON.parse(first!.payload)).toMatchObject({
       action: 'apply',
       recordingMode: 'FixedAutomatic',
@@ -177,6 +181,7 @@ describe('toTaskGoalOutboxRecord V2', () => {
         taskOccurrenceId: 'occurrence-1',
         taskPlanId: 'plan-1',
         uncompletedAt: 2_000,
+        occurrenceVersion: 3,
       },
     };
 

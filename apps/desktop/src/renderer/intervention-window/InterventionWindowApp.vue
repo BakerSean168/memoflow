@@ -16,6 +16,14 @@
         {{ phaseMessage }}
       </p>
       <p
+        v-if="commandError"
+        class="intervention-window__error"
+        data-testid="intervention-command-error"
+        role="alert"
+      >
+        {{ commandError }}
+      </p>
+      <p
         v-if="projection.phaseDeadline != null"
         class="intervention-window__countdown"
         data-testid="intervention-countdown"
@@ -73,6 +81,7 @@ import WindowActionButton from '../components/WindowActionButton.vue';
 const { t } = useI18n();
 
 const projection = ref<InterventionWindowProjection | null>(null);
+const commandError = ref<string | null>(null);
 const now = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -121,13 +130,36 @@ function unwrapProjection(value: unknown): InterventionWindowProjection | null {
   return result.data;
 }
 
-async function sendCommand(command: InterventionWindowCommand): Promise<void> {
+// The renderer only chooses an action; the command is bound to the occurrence
+// and version the user is actually looking at when the click happens.
+type InterventionWindowCommandIntent =
+  | { readonly action: 'complete' }
+  | { readonly action: 'snooze'; readonly durationMs: number }
+  | { readonly action: 'dismiss' };
+
+async function sendCommand(intent: InterventionWindowCommandIntent): Promise<void> {
   const bridge = getElectronBridge();
-  if (!bridge) return;
-  projection.value = unwrapProjection(
-    await bridge.invoke(RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND, command),
-  );
+  const current = projection.value;
+  if (!bridge || !current) return;
+  const command: InterventionWindowCommand = {
+    ...intent,
+    occurrenceKey: current.occurrenceKey,
+    version: current.version,
+  };
+  const result = (await bridge.invoke(
+    RoutineWindowChannels.INTERVENTION_WINDOW_COMMAND,
+    command,
+  )) as Result<InterventionWindowProjection | null>;
   now.value = Date.now();
+  if (result?.ok === true) {
+    // Success, including the empty projection, replaces the card.
+    projection.value = result.data;
+    commandError.value = null;
+    return;
+  }
+  // A failed write keeps the current card so the user can retry the same intent
+  // in place instead of being dropped into a phantom empty state.
+  commandError.value = t('routine.intervention.commandFailed');
 }
 
 // The empty state has no occurrence to dismiss, so it uses the shared window
@@ -138,6 +170,7 @@ function closeWindow(): void {
 
 const onProjection = (value: unknown): void => {
   projection.value = value as InterventionWindowProjection;
+  commandError.value = null;
   now.value = Date.now();
 };
 
@@ -228,6 +261,13 @@ onBeforeUnmount(() => {
   border: 1px solid #365f4e;
   border-radius: 10px;
   background: #10241c;
+}
+
+.intervention-window__error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .intervention-window__countdown {

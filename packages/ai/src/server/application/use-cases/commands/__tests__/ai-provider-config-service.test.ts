@@ -45,9 +45,6 @@ class StubProviderConfigRepository {
     return this.provider;
   }
 
-  async save() {
-    return 'SAVED' as const;
-  }
   async delete(): Promise<void> {}
   async setDefaultForIdentity() {
     return 'NOT_FOUND' as const;

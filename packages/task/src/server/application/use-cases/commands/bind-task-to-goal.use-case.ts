@@ -7,15 +7,14 @@
 import { validateTaskGoalProgress } from './task-goal-progress-validation';
 import type { TaskGoalMeasurementReadPort } from '../../ports';
 import { TaskGoalBinding } from '../../../domain/value-objects/task-goal-binding';
-import type { ITaskPlanRepository } from '../../../domain/repositories/i-task-plan-repository';
+import { editTaskPlan, type TaskWriteTransactionRunner } from './task-write-support';
 import type { TaskPlanClientDTO, BindToGoalReq } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import { ok, error } from '@memoflow/transport-contracts/result';
 import type { UserTimeContextPort } from '@memoflow/time';
 
 export class BindTaskToGoalUseCase {
   constructor(
-    private readonly planRepository: ITaskPlanRepository,
+    private readonly transactionRunner: TaskWriteTransactionRunner,
     private readonly userTimeContextPort: UserTimeContextPort,
     private readonly goalReadPort?: TaskGoalMeasurementReadPort,
   ) {}
@@ -25,18 +24,18 @@ export class BindTaskToGoalUseCase {
     identityId: string,
     request: BindToGoalReq,
   ): Promise<Result<TaskPlanClientDTO>> {
-    const plan = await this.planRepository.findByIdForIdentity(identityId, planId);
-    if (!plan) {
-      return error('NOT_FOUND', `TaskPlan ${planId} not found`);
-    }
-
     const invalidProgress = await validateTaskGoalProgress(identityId, request, this.goalReadPort);
     if (invalidProgress) return invalidProgress;
     const binding = TaskGoalBinding.create(request);
-    const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
-    plan.bindToGoal(request.goalId, request.keyResultId, binding.progressRule);
-    await this.planRepository.save(plan);
-
-    return ok(plan.toClientDTOAt(timeContext));
+    return editTaskPlan(
+      this.transactionRunner,
+      this.userTimeContextPort,
+      identityId,
+      planId,
+      (plan) => {
+        plan.bindToGoal(request.goalId, request.keyResultId, binding.progressRule);
+        plan.advanceVersion();
+      },
+    );
   }
 }

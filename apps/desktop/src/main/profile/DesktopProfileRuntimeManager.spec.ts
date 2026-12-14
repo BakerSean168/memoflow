@@ -1,3 +1,4 @@
+import { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import Database from 'better-sqlite3';
 import {
   createProfilePathResolver,
@@ -76,6 +77,7 @@ function sharedResolver(rootDir: string): SharedPathResolver {
 const LOCAL_PASSWORD = 'local-account-password';
 
 describe('DesktopProfileRuntimeManager', () => {
+  let autoEnterPreference: ProfileAutoEnterPreference;
   let rootDir: string;
   let registry: ProfileRegistry;
   let runtime: DesktopProfileRuntimeManager;
@@ -84,6 +86,12 @@ describe('DesktopProfileRuntimeManager', () => {
   const seedRegistered = (id = 'IdentityId_seed') => registry.register(id, 'Seed');
   const openSeeded = async (id = 'IdentityId_seed') =>
     runtime.openProfile((await seedRegistered(id)).profileId);
+
+  const teardown = () => ({
+    drain: vi.fn(async () => {}),
+    resume: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+  });
 
   const createLocal = (displayName: string) =>
     runtime.createLocalAccount(displayName, LOCAL_PASSWORD);
@@ -121,10 +129,12 @@ describe('DesktopProfileRuntimeManager', () => {
   beforeEach(async () => {
     rootDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'profile-runtime-'));
     registry = new ProfileRegistry(sharedResolver(rootDir));
+    autoEnterPreference = new ProfileAutoEnterPreference(path.join(rootDir, 'auto-enter.json'));
     runtime = new DesktopProfileRuntimeManager(
       sharedResolver(rootDir),
       registry,
       createFixedClock(1_700_000_000_000),
+      autoEnterPreference,
     );
     runtime.setModuleRegistration(mocks.moduleRegistration);
     vi.clearAllMocks();
@@ -268,17 +278,21 @@ describe('DesktopProfileRuntimeManager', () => {
     ];
     const sessions = new CloudSessionStore(path.join(rootDir, 'data'));
     for (const profile of profiles.filter((item) => item.cloudBinding)) {
-      await sessions.save(profile.profileId, {
-        token: 'token-' + profile.profileId,
-        sessionId: 'session-' + profile.profileId,
-        account: {
-          id: profile.localOwnerId,
-          email: profile.identifier!,
-          name: profile.displayName,
-          emailVerified: true,
+      await sessions.save(
+        profile.profileId,
+        {
+          token: 'token-' + profile.profileId,
+          sessionId: 'session-' + profile.profileId,
+          account: {
+            id: profile.localOwnerId,
+            email: profile.identifier!,
+            name: profile.displayName,
+            emailVerified: true,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
         },
-        expiresAt: '2099-01-01T00:00:00.000Z',
-      });
+        { persist: true },
+      );
     }
     const cloud = new DesktopCloudConnectionManager(sessions, runtime, async (_url, init) => {
       const active = runtime.getActiveProfileDescriptorSync()!;
@@ -300,7 +314,7 @@ describe('DesktopProfileRuntimeManager', () => {
         }),
       );
     });
-    runtime.setBeforeDeactivation(() => cloud.cancel());
+    runtime.setBeforeDeactivation(() => ({ ...teardown(), commit: () => cloud.cancel() }));
     runtime.setAfterActivation(async (profile) => {
       await cloud.restore(profile);
     });
@@ -374,6 +388,33 @@ describe('DesktopProfileRuntimeManager', () => {
         expect.stringContaining(`\"nickname\":\"${prepared.descriptor.displayName}\"`),
       ]),
     );
+  });
+
+  it('seeds a missing local Account only once and keeps edited profile data on reopen', async () => {
+    const { descriptor } = await openSeeded();
+    const [id, status, profile, created_at, updated_at, closed_at] =
+      mocks.execute.mock.calls[0]![1];
+    await runtime.deactivateProfile();
+    mocks.execute.mockClear();
+    mocks.getOptional.mockResolvedValue({
+      id,
+      status,
+      created_at,
+      updated_at,
+      closed_at,
+      profile: JSON.stringify({ ...JSON.parse(profile), nickname: 'Updated', bio: 'Not the seed' }),
+    });
+
+    await runtime.openProfile(descriptor.profileId);
+    expect((await runtime.getCurrentLocalAccount()).profile).toMatchObject({
+      nickname: 'Updated',
+      bio: 'Not the seed',
+    });
+    expect(mocks.getOptional).toHaveBeenLastCalledWith(
+      expect.stringContaining('SELECT * FROM accounts'),
+      [descriptor.localOwnerId],
+    );
+    expect(mocks.execute).not.toHaveBeenCalled();
   });
 
   it('locks the Profile without deleting its directory or registry entry', async () => {
@@ -592,8 +633,37 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(nextStop).toHaveBeenCalledOnce();
   });
 
+  it('discards an activation whose owning window closed before activation settled', async () => {
+    const controller = new AbortController();
+    mocks.moduleRegistration.mockImplementationOnce(async () => {
+      // The login window is destroyed while modules initialize.
+      controller.abort();
+    });
+    const late = await seedRegistered('IdentityId_late');
+
+    await expect(
+      runtime.openProfile(late.profileId, undefined, { signal: controller.signal }),
+    ).rejects.toThrow();
+    // A late result must never become a background account.
+    expect(runtime.getActiveProfileId()).toBeNull();
+    expect(mocks.bootstrapDestroy).toHaveBeenCalled();
+  });
+
+  it('refuses an activation whose owning Profile generation already changed', async () => {
+    const first = await seedRegistered('IdentityId_first');
+    await runtime.openProfile(first.profileId);
+    const generation = runtime.getProfileGeneration();
+    await runtime.deactivateProfile();
+    const next = await seedRegistered('IdentityId_next');
+
+    await expect(
+      runtime.openProfile(next.profileId, undefined, { expectedProfileGeneration: generation }),
+    ).rejects.toMatchObject({ code: 'PROFILE_CHANGED' });
+    expect(runtime.getActiveProfileId()).toBeNull();
+  });
+
   it('clears shell-held references before the bootstrapper destroys modules', async () => {
-    const beforeDeactivation = vi.fn();
+    const beforeDeactivation = vi.fn(teardown);
     runtime.setBeforeDeactivation(beforeDeactivation);
 
     await openSeeded();
@@ -606,10 +676,9 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   it('keeps the active Profile intact when the deactivation durability hook fails', async () => {
-    const beforeDeactivation = vi.fn(async () => {
-      throw new Error('routine occurrence flush failed');
-    });
-    runtime.setBeforeDeactivation(beforeDeactivation);
+    const hooks = teardown();
+    hooks.drain.mockRejectedValueOnce(new Error('routine occurrence flush failed'));
+    runtime.setBeforeDeactivation(() => hooks);
 
     const prepared = await openSeeded();
 
@@ -622,7 +691,7 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   it('fires the deactivation hook when activation fails so stale repositories are cleared', async () => {
-    const beforeDeactivation = vi.fn();
+    const beforeDeactivation = vi.fn(teardown);
     runtime.setBeforeDeactivation(beforeDeactivation);
     mocks.bootstrapInit.mockRejectedValueOnce(new Error('init failed'));
     await expect(openSeeded()).rejects.toThrow('init failed');
@@ -880,6 +949,88 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(runtime.getActiveProfileId()).toBeNull();
   });
 
+  it('drains producers before checking debt and restores the same Profile on veto', async () => {
+    const scheduler = { start: vi.fn(async () => {}), stop: vi.fn(async () => {}) };
+    runtime.setScheduleRuntimeController(scheduler);
+    const { descriptor, profileAccessContext } = await openSeeded();
+    const generation = runtime.getProfileGeneration();
+    const hooks = teardown();
+    let pending = 0;
+    hooks.drain.mockImplementation(async () => {
+      expect(scheduler.stop).toHaveBeenCalled();
+      expect(runtime.getCurrentIdentityId()).toBeNull();
+      expect(await profileAccessContext.getRequestContext()).toBeNull();
+      pending = 1;
+    });
+    runtime.setBeforeDeactivation(() => hooks);
+    mocks.getPendingUploadCount.mockImplementation(async () => pending);
+    const invalidate = vi.fn(async () => {});
+
+    await expect(runtime.signOutActiveProfile(invalidate)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(hooks.commit).not.toHaveBeenCalled();
+    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(mocks.shutdownPowerSync).not.toHaveBeenCalled();
+    expect(mocks.bootstrapDestroy).not.toHaveBeenCalled();
+    expect(scheduler.start).toHaveBeenCalledTimes(2);
+    expect(runtime.getProfileGeneration()).toBe(generation);
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+    expect(await profileAccessContext.requireIdentityId()).toBe(descriptor.localOwnerId);
+
+    await runtime.signOutActiveProfile(invalidate, { confirmPendingUploads: true });
+    expect(hooks.drain).toHaveBeenCalledTimes(2);
+    expect(scheduler.stop).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(hooks.commit).toHaveBeenCalledOnce();
+    expect(hooks.resume).toHaveBeenCalledOnce();
+    expect(await profileAccessContext.getIdentityId()).toBeNull();
+  });
+
+  it('never disconnects on a failed drain or an unreadable final queue, even with confirmation', async () => {
+    const { descriptor } = await openSeeded();
+    const hooks = teardown();
+    hooks.drain.mockRejectedValueOnce(new Error('flush failed'));
+    runtime.setBeforeDeactivation(() => hooks);
+    const invalidate = vi.fn(async () => {});
+    const signOut = () => runtime.signOutActiveProfile(invalidate, { confirmPendingUploads: true });
+    await expect(signOut()).rejects.toThrow('flush failed');
+    expect(mocks.getPendingUploadCount).not.toHaveBeenCalled();
+    mocks.getPendingUploadCount.mockRejectedValueOnce(new Error('queue failure'));
+    await expect(signOut()).rejects.toMatchObject({ code: 'PROFILE_SYNC_CHECK_FAILED' });
+    expect(hooks.resume).toHaveBeenCalledTimes(2);
+    expect(hooks.commit).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+  });
+
+  it('keeps a recoverable Profile if an admitted write commits during disposal', async () => {
+    const { descriptor, profileResolver } = await openSeeded();
+    mocks.bootstrapDestroy.mockImplementationOnce(async () => {
+      const queue = new Database(profileResolver.dbPath);
+      try {
+        queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)');
+        queue
+          .prepare('INSERT INTO ps_crud (data) VALUES (?)')
+          .run(JSON.stringify({ type: 'goals', op: 'PUT', id: 'goal-late' }));
+      } finally {
+        queue.close();
+      }
+    });
+    await expect(runtime.signOutActiveProfile(async () => {})).rejects.toMatchObject({
+      code: 'SIGN_OUT_PARTIAL',
+    });
+    expect(runtime.getActiveProfileId()).toBeNull();
+    expect((await registry.list()).some((p) => p.profileId === descriptor.profileId)).toBe(true);
+    expect(fs.existsSync(profileResolver.dbPath)).toBe(true);
+    await expect(runtime.removeProfile(descriptor.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+  });
+
   it('blocks sign-out while uploads are pending and proceeds only after explicit confirmation', async () => {
     const descriptor = await seedRegistered('cloud-pending-sign-out');
     await runtime.openProfile(descriptor.profileId);
@@ -902,6 +1053,7 @@ describe('DesktopProfileRuntimeManager', () => {
 
   it('blocks deleting an inactive Profile with syncable queued rows and proceeds after confirmation', async () => {
     const doomed = await createLocal('Unsynced');
+    autoEnterPreference.set(doomed.profileId);
     const current = await createLocal('Current');
     await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
     const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
@@ -923,10 +1075,138 @@ describe('DesktopProfileRuntimeManager', () => {
     });
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
 
+    expect(autoEnterPreference.get()).toBe(doomed.profileId);
     await runtime.removeProfile(doomed.profileId, {
       confirmPendingUploads: true,
     });
+    expect(autoEnterPreference.get()).toBeNull();
+    expect(new ProfileAutoEnterPreference(path.join(rootDir, 'auto-enter.json')).get()).toBeNull();
     expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('deletes an inactive Profile whose upload queue holds no syncable row', async () => {
+    const doomed = await createLocal('Empty queue');
+    const current = await createLocal('Current');
+    autoEnterPreference.set(current.profileId);
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT)');
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).resolves.toEqual({
+      partitionRemoved: true,
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(false);
+    expect(autoEnterPreference.get()).toBe(current.profileId);
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('blocks deleting an inactive Profile whose only debt is the profile-sync outbox', async () => {
+    const doomed = await createLocal('Offline profile edit');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec(`
+      CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT);
+      CREATE TABLE account_profile_sync_outbox (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT,
+        revision INTEGER,
+        requested_at INTEGER
+      );
+    `);
+    queue
+      .prepare(
+        `INSERT INTO account_profile_sync_outbox (id, owner_id, revision, requested_at)
+         VALUES ('current', 'cloud-1', 1, 1)`,
+      )
+      .run();
+    queue.close();
+
+    // A nickname/bio edit only lives in the outbox; the CRUD queue is empty.
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    await runtime.removeProfile(doomed.profileId, { confirmPendingUploads: true });
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('blocks deleting an inactive Profile whose only debt is an unsynced avatar', async () => {
+    const doomed = await createLocal('Offline avatar edit');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    const queue = new Database(dbPath);
+    queue.exec(`
+      CREATE TABLE ps_crud (id INTEGER PRIMARY KEY, data TEXT);
+      CREATE TABLE account_profile_avatar_sync (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT,
+        pending INTEGER,
+        pending_revision INTEGER,
+        last_synced_at INTEGER,
+        last_aligned_at INTEGER
+      );
+    `);
+    queue
+      .prepare(
+        `INSERT INTO account_profile_avatar_sync
+           (id, owner_id, pending, pending_revision, last_synced_at, last_aligned_at)
+         VALUES ('current', 'cloud-1', 1, 1, NULL, NULL)`,
+      )
+      .run();
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_PENDING',
+      context: { pendingCount: 1 },
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    await runtime.removeProfile(doomed.profileId, { confirmPendingUploads: true });
+    expect(runtime.getActiveProfileId()).toBe(current.profileId);
+  }, 15_000);
+
+  it('aborts sign-out when the upload queue cannot be read and keeps the Profile', async () => {
+    const descriptor = await seedRegistered('cloud-queue-unreadable');
+    await runtime.openProfile(descriptor.profileId);
+    const profileDir = path.join(rootDir, 'data', 'profiles', descriptor.profileId);
+    const invalidate = vi.fn(async () => undefined);
+    mocks.getPendingUploadCount.mockRejectedValueOnce(new Error('upload queue read failed'));
+
+    await expect(runtime.signOutActiveProfile(invalidate)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_CHECK_FAILED',
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(runtime.getActiveProfileId()).toBe(descriptor.profileId);
+    expect((await registry.list()).some((p) => p.profileId === descriptor.profileId)).toBe(true);
+    expect(fs.existsSync(profileDir)).toBe(true);
+  }, 15_000);
+
+  it('aborts deleting an inactive Profile when its upload queue cannot be read', async () => {
+    const doomed = await createLocal('Unreadable queue');
+    const current = await createLocal('Current');
+    await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
+    const { dbPath } = createProfilePathResolver(sharedResolver(rootDir).roots, doomed.profileId);
+    await fs.promises.mkdir(path.dirname(dbPath), { recursive: true });
+    // The queue table exists but its payload column does not, so reading the
+    // upload debt fails: the pending count is unknown, never zero.
+    const queue = new Database(dbPath);
+    queue.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY)');
+    queue.close();
+
+    await expect(runtime.removeProfile(doomed.profileId)).rejects.toMatchObject({
+      code: 'PROFILE_SYNC_CHECK_FAILED',
+    });
+    expect((await registry.list()).some((p) => p.profileId === doomed.profileId)).toBe(true);
+    expect(fs.existsSync(dbPath)).toBe(true);
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
 });

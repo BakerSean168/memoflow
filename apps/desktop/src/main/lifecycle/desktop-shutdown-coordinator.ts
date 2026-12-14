@@ -28,6 +28,11 @@ type DesktopShutdownPhase = 'idle' | 'cleaning' | 'settled' | 'terminal-exit';
  * itself. A terminal process exit is a separate, explicit transition:
  * - normal quit marks it immediately before calling app.quit();
  * - update install marks it immediately before updater handoff.
+ *
+ * A failed cleanup is a durability veto: no destructive teardown is allowed to
+ * have run before the Profile's persistence check, so the process keeps its
+ * in-memory truth and a later quit request may retry. A timed-out cleanup has
+ * an unknown partial state and keeps the bounded terminal policy instead.
  */
 export class DesktopShutdownCoordinator {
   private readonly cleanup: (reason: DesktopShutdownReason) => Promise<void>;
@@ -63,7 +68,14 @@ export class DesktopShutdownCoordinator {
 
   request(reason: DesktopShutdownReason): Promise<DesktopShutdownSettlement> {
     if (this.inFlight) return this.inFlight;
-    if (this.settlement) return Promise.resolve(this.settlement);
+    if (this.settlement) {
+      if (this.settlement.status !== 'failed') return Promise.resolve(this.settlement);
+      // A failed attempt performed no terminal transition. Reset ownership so a
+      // later user-initiated quit can retry instead of pinning a dead state.
+      this.settlement = null;
+      this.phase = 'idle';
+      this.ownerReason = null;
+    }
 
     this.ownerReason = reason;
     this.phase = 'cleaning';
@@ -102,6 +114,9 @@ export class DesktopShutdownCoordinator {
   beginTerminalExit(reason: DesktopShutdownReason): void {
     if (!this.settlement || this.phase !== 'settled') {
       throw new Error('Desktop shutdown cannot enter terminal exit before cleanup settles');
+    }
+    if (this.settlement.status === 'failed') {
+      throw new Error('Desktop shutdown cannot enter terminal exit after failed cleanup');
     }
     if (this.settlement.reason !== reason || this.ownerReason !== reason) {
       throw new Error(

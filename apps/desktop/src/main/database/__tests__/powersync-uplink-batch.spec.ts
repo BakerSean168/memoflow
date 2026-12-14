@@ -1,3 +1,6 @@
+import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { recoverLabelCanonicalId } from '../powersync-label-recovery';
+import { acceptedUpload } from '../../../../test-support/crud-upload-receipt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -5,13 +8,17 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { Schema, Table, column } from '@powersync/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DesktopPowerSyncConnector } from '../powersync';
-import { collectCrudUploadBatch, UPLOAD_BATCH_MAX_OPS } from '../powersync-crud';
+import {
+  collectCrudUploadBatch,
+  countPendingSyncChanges,
+  UPLOAD_BATCH_MAX_OPS,
+} from '../powersync-crud';
 
 const sdk = vi.hoisted(() => ({ logs: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('../../utils/api-config', () => ({ getApiBaseUrl: () => 'http://test.invalid' }));
 vi.mock('@memoflow/utils/logger', () => ({ createLogger: () => sdk.logs }));
 
-const schema = new Schema({
+const fixture = new Schema({
   goals: new Table({
     identity_id: column.text,
     name: column.text,
@@ -23,7 +30,14 @@ const schema = new Schema({
   routine_definitions: new Table({ identity_id: column.text, name: column.text }),
 });
 
-type UploadBody = { transactions: { ops: Record<string, unknown>[] }[] };
+const schema = new Schema([
+  ...fixture.tables,
+  ...PowerSyncAppSchema.tables.filter(({ name }) =>
+    ['labels', 'goal_labels', 'task_labels'].includes(name),
+  ),
+]);
+
+type UploadBody = { transactions: { transactionId: string; ops: Record<string, unknown>[] }[] };
 type UploadRequest = { ops: Record<string, unknown>[]; transactionCount: number };
 
 const staleGoalConflict = () => ({
@@ -66,11 +80,7 @@ function record(init: RequestInit): UploadRequest {
 describe('batched PowerSync CRUD uplink', () => {
   let root: string;
   let db: PowerSyncDatabase;
-  beforeEach(async () => {
-    sdk.logs.info.mockReset();
-    sdk.logs.warn.mockReset();
-    sdk.logs.error.mockReset();
-    root = await mkdtemp(`${tmpdir()}/uplink-batch-`);
+  const open = async () => {
     db = new PowerSyncDatabase({
       schema,
       database: {
@@ -79,6 +89,13 @@ describe('batched PowerSync CRUD uplink', () => {
       },
     });
     await db.waitForReady();
+  };
+  beforeEach(async () => {
+    sdk.logs.info.mockReset();
+    sdk.logs.warn.mockReset();
+    sdk.logs.error.mockReset();
+    root = await mkdtemp(`${tmpdir()}/uplink-batch-`);
+    await open();
   });
   afterEach(async () => {
     vi.unstubAllGlobals();
@@ -90,6 +107,113 @@ describe('batched PowerSync CRUD uplink', () => {
     (await db.get<{ rows: number; transactions: number }>(
       'SELECT COUNT(*) AS rows, COUNT(DISTINCT tx_id) AS transactions FROM ps_crud',
     ))!;
+
+  it('atomically rebinds a winning label, later edits and both link keys before retrying the original transactions', async () => {
+    const identityId = 'owner';
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        "INSERT INTO labels(id,identity_id,name,normalized_name) VALUES ('local','owner','Work','work')",
+      );
+      await tx.execute(
+        "INSERT INTO goal_labels(id,identity_id,goal_id,label_id) VALUES ('owner:g:local','owner','g','local')",
+      );
+      await tx.execute(
+        "INSERT INTO task_plans(id,identity_id,title) VALUES ('plan','owner','sibling')",
+      );
+    });
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        "INSERT INTO task_labels(id,identity_id,task_plan_id,label_id) VALUES ('owner:t:local','owner','t','local')",
+      );
+      await tx.execute(
+        "INSERT INTO task_labels(id,identity_id,task_plan_id,label_id) VALUES ('owner:old:local','owner','old','local')",
+      );
+    });
+    await db.execute("DELETE FROM task_labels WHERE task_plan_id='old'");
+    await db.execute("UPDATE labels SET color='#aabbcc' WHERE id='local'");
+    const before = await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id');
+    const conflict = {
+      ok: false,
+      code: 409,
+      error: {
+        code: 'CONFLICT',
+        context: {
+          code: 'label_identity_conflict',
+          identityId,
+          rowId: 'local',
+          canonicalId: 'web',
+          normalizedName: 'work',
+        },
+      },
+    };
+    const head = (await collectCrudUploadBatch(db, 3))!;
+    expect(head.transactions).toHaveLength(1);
+    expect(
+      await recoverLabelCanonicalId(db, head.ops, {
+        ...conflict,
+        error: { ...conflict.error, context: { ...conflict.error.context, identityId: 'other' } },
+      }),
+    ).toBe(false);
+    expect(await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id')).toEqual(before);
+    const requests: UploadBody[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(bodyOf(init));
+        if (requests.length === 1) {
+          // The canonical label also arrived on the download stream.
+          await db.execute("INSERT INTO ps_data__labels(id,data) VALUES ('web',?)", [
+            JSON.stringify({
+              identity_id: 'owner',
+              name: 'WORK',
+              normalized_name: 'work',
+              color: '#cccccc',
+            }),
+          ]);
+          // A new association entered the queue after the request left.
+          await db.execute(
+            "INSERT INTO goal_labels(id,identity_id,goal_id,label_id) VALUES ('owner:late:local','owner','late','local')",
+          );
+          return Response.json(conflict, { status: 409 });
+        }
+        if (requests.length === 2) return Response.json({ ok: false }, { status: 503 });
+        return acceptedUpload(init);
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 503/);
+    expect(
+      (await db.getAll('SELECT id,tx_id FROM ps_crud ORDER BY id')).slice(0, before.length),
+    ).toEqual(before);
+    expect(requests[1]!.transactions.map((tx) => tx.ops.length)).toEqual([3, 2, 1, 1, 1]);
+    expect(requests[1]!.transactions[0]!.transactionId).not.toBe(
+      head.transactions[0]!.transactionId,
+    );
+    expect(requests[1]!.transactions.flatMap((tx) => tx.ops)).toMatchObject([
+      { id: 'web', type: 'labels', op: 'PUT' },
+      { id: 'owner:g:web', type: 'goal_labels', data: { label_id: 'web' } },
+      { id: 'plan', type: 'task_plans', data: { title: 'sibling' } },
+      { id: 'owner:t:web', type: 'task_labels', data: { label_id: 'web' } },
+      { id: 'owner:old:web', type: 'task_labels', data: { label_id: 'web' } },
+      { id: 'owner:old:web', op: 'DELETE', old: { task_plan_id: 'old', label_id: 'web' } },
+      { id: 'web', op: 'PATCH', data: { color: '#aabbcc' } },
+      { id: 'owner:late:web', data: { label_id: 'web' } },
+    ]);
+    await db.close();
+    await open();
+    expect(await db.getAll('SELECT id,name,color FROM labels')).toEqual([
+      { id: 'web', name: 'WORK', color: '#aabbcc' },
+    ]);
+    expect(await db.getAll('SELECT id,label_id FROM goal_labels ORDER BY id')).toEqual([
+      { id: 'owner:g:web', label_id: 'web' },
+      { id: 'owner:late:web', label_id: 'web' },
+    ]);
+    expect(await db.getAll('SELECT id,label_id FROM task_labels')).toEqual([
+      { id: 'owner:t:web', label_id: 'web' },
+    ]);
+    await connector().uploadData(db);
+    expect(requests[2]).toEqual(requests[1]);
+    expect(await countPendingSyncChanges(db)).toBe(0);
+  });
 
   it('uploads several whole local transactions in one request and clears them all', async () => {
     await db.writeTransaction(async (tx) => {
@@ -116,7 +240,7 @@ describe('batched PowerSync CRUD uplink', () => {
       vi.fn(async (_url: unknown, init: RequestInit) => {
         requests.push(record(init));
         expect(await queueSize()).toEqual({ rows: 4, transactions: 3 });
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -152,7 +276,7 @@ describe('batched PowerSync CRUD uplink', () => {
     );
     const fetchSpy = vi.fn(async (_url: unknown, init: RequestInit) => {
       expect(record(init).transactionCount).toBe(1);
-      return Response.json({ ok: true });
+      return acceptedUpload(init);
     });
     vi.stubGlobal('fetch', fetchSpy);
 
@@ -183,7 +307,7 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         requests.push(record(init));
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -234,7 +358,7 @@ describe('batched PowerSync CRUD uplink', () => {
           expect(await queueSize()).toEqual({ rows: 3, transactions: 3 });
           return Response.json(staleGoalConflict(), { status: 409 });
         }
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
 
@@ -255,6 +379,175 @@ describe('batched PowerSync CRUD uplink', () => {
         current_version: 2,
       },
     ]);
+  });
+
+  it('journals a permanently rejected local transaction and retries the rest', async () => {
+    await db.writeTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'rejected-a')`,
+      );
+      await tx.execute(
+        `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-2', 'owner', 'rejected-b')`,
+      );
+    });
+    await db.execute(
+      `INSERT INTO routine_definitions(id, identity_id, name) VALUES ('routine-1', 'owner', 'survivor')`,
+    );
+    expect(await queueSize()).toEqual({ rows: 3, transactions: 2 });
+
+    const requests: UploadRequest[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const request = record(init);
+        requests.push(request);
+        if (requests.length === 1) {
+          expect(request.transactionCount).toBe(2);
+          // The whole original SQLite transaction is refused; none of its rows
+          // was acknowledged server-side.
+          expect(await queueSize()).toEqual({ rows: 3, transactions: 2 });
+          return Response.json(
+            {
+              ok: false,
+              code: 422,
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Sync transaction 1 of 2 rejected',
+                context: {
+                  code: 'sync_transaction_rejected',
+                  identityId: 'owner',
+                  transactionIndex: 0,
+                  transactionCount: 2,
+                  operationIndex: 1,
+                  operation: { op: 'PUT', type: 'task_plans', id: 'plan-2' },
+                  prismaCode: 'P2003',
+                },
+              },
+            },
+            { status: 422 },
+          );
+        }
+        return acceptedUpload(init);
+      }),
+    );
+
+    await connector().uploadData(db);
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.ops.map((op) => op.id)).toEqual(['routine-1']);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+    const journal = await db.getAll<{
+      table_name: string;
+      row_id: string;
+      reason: string;
+      payload: string;
+    }>('SELECT table_name, row_id, reason, payload FROM desktop_sync_row_conflicts');
+    expect(journal).toHaveLength(1);
+    expect(await countPendingSyncChanges(db)).toBe(1);
+    expect(journal[0]).toMatchObject({
+      table_name: '*',
+      row_id: expect.stringMatching(/^tx:\d+$/),
+      reason: 'permanent_rejection',
+    });
+    expect(JSON.parse(journal[0]!.payload)).toMatchObject({
+      code: 'sync_transaction_rejected',
+      prismaCode: 'P2003',
+      transactionIndex: 0,
+      transactionCount: 2,
+      operationIndex: 1,
+      operation: { op: 'PUT', type: 'task_plans', id: 'plan-2' },
+      ops: [
+        expect.objectContaining({ id: 'plan-1', type: 'task_plans' }),
+        expect.objectContaining({ id: 'plan-2', type: 'task_plans' }),
+      ],
+    });
+  });
+
+  it('keeps the queue when a rejection does not prove the local transaction', async () => {
+    await db.execute(
+      `INSERT INTO task_plans(id, identity_id, title) VALUES ('plan-1', 'owner', 'kept')`,
+    );
+    const before = await db.getAll('SELECT * FROM ps_crud ORDER BY id');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          {
+            ok: false,
+            code: 422,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Sync transaction 9 of 9 rejected',
+              context: {
+                code: 'sync_transaction_rejected',
+                identityId: 'owner',
+                transactionIndex: 8,
+                transactionCount: 9,
+                operationIndex: 0,
+                operation: { op: 'PUT', type: 'task_plans', id: 'plan-1' },
+              },
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 422/);
+
+    expect(await db.getAll('SELECT * FROM ps_crud ORDER BY id')).toEqual(before);
+    expect(
+      await db.getAll(`SELECT name FROM sqlite_master WHERE name = 'desktop_sync_row_conflicts'`),
+    ).toEqual([]);
+  });
+
+  it('retains original transaction identities across response loss, restart and a longer batch', async () => {
+    const add = (id: string) =>
+      db.execute("INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'plan')", [
+        id,
+      ]);
+    await add('before');
+    let committed = '';
+    const requests: string[][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        const ids = bodyOf(init).transactions.map((tx) => tx.transactionId);
+        requests.push(ids);
+        if (requests.length === 1) {
+          committed = ids[0]!;
+          throw new Error('response lost');
+        }
+        if (requests.length === 2) {
+          expect(ids[0]).toBe(committed);
+          expect(ids[1]).not.toBe(committed);
+          return acceptedUpload(init, 1);
+        }
+        expect(await queueSize()).toEqual({ rows: 1, transactions: 1 });
+        return acceptedUpload(init);
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow('response lost');
+    await db.close();
+    await open();
+    await add('after');
+    await connector().uploadData(db);
+    expect(requests).toEqual([[committed], [committed, requests[1]![1]], [requests[1]![1]]]);
+    expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('never clears the queue on an absent or mismatched transaction receipt', async () => {
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('unconfirmed', 'owner', 'plan')",
+    );
+    for (const data of [{}, { transactionIds: [] }, { transactionIds: ['wrong'] }]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ ok: true, data })),
+      );
+      await expect(connector().uploadData(db)).rejects.toThrow('Invalid CRUD transaction receipt');
+      expect(await queueSize()).toEqual({ rows: 1, transactions: 1 });
+    }
   });
 
   it('keeps every queued transaction after a failed batch so the retry can resend them', async () => {
@@ -284,11 +577,49 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         expect(record(init).transactionCount).toBe(2);
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
     await connector().uploadData(db);
     expect(await queueSize()).toEqual({ rows: 0, transactions: 0 });
+  });
+
+  it('retries a 413 with a shorter whole prefix and retains an indivisible rejected head', async () => {
+    for (const id of ['a', 'b', 'c']) {
+      await db.execute(
+        "INSERT INTO task_plans(id, identity_id, title) VALUES (?, 'owner', 'test')",
+        [id],
+      );
+    }
+    const requests: string[][] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        requests.push(record(init).ops.map((op) => String(op.id)));
+        return requests.length === 2 ? acceptedUpload(init) : new Response(null, { status: 413 });
+      }),
+    );
+    await expect(connector().uploadData(db)).rejects.toThrow(/CRUD upload failed: 413/);
+    expect(requests).toEqual([['a', 'b', 'c'], ['a'], ['b']]);
+    expect(await queueSize()).toEqual({ rows: 2, transactions: 2 });
+  });
+
+  it('defers a later transaction crossing either the operation or serialized request limit', async () => {
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('a', 'owner', 'test')",
+    );
+    await db.execute(
+      "INSERT INTO task_plans(id, identity_id, title) VALUES ('b', 'owner', '中文'), ('c', 'owner', 'test')",
+    );
+    const batch = await collectCrudUploadBatch(db);
+    const size = Buffer.byteLength(
+      JSON.stringify({
+        transactions: batch!.transactions.map(({ transactionId, ops }) => ({ transactionId, ops })),
+      }),
+    );
+    expect((await collectCrudUploadBatch(db, 2))?.ops).toHaveLength(1);
+    expect((await collectCrudUploadBatch(db, 3, size - 1))?.ops).toHaveLength(1);
+    expect((await collectCrudUploadBatch(db, 3, size))?.ops).toHaveLength(3);
   });
 
   it('stops collecting at the op cap and never splits the transaction that crosses it', async () => {
@@ -308,7 +639,7 @@ describe('batched PowerSync CRUD uplink', () => {
     expect(first?.transactions).toHaveLength(1);
     expect(first?.ops).toHaveLength(4);
     expect(first?.transactions[0]!.ops).toHaveLength(4);
-    expect(first?.last).toBe(first?.transactions[0]!.transaction);
+    expect(first?.transactions[0]?.transactionId).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('stops collecting at the byte budget so a wide batch cannot exceed the body limit', async () => {
@@ -344,7 +675,7 @@ describe('batched PowerSync CRUD uplink', () => {
       'fetch',
       vi.fn(async (_url: unknown, init: RequestInit) => {
         expect(record(init).transactionCount).toBe(1);
-        return Response.json({ ok: true });
+        return acceptedUpload(init);
       }),
     );
     await connector().uploadData(db);

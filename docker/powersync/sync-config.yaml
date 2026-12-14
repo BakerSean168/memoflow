@@ -8,6 +8,9 @@ streams:
     auto_subscribe: true
     priority: 1
     queries:
+      # Every table exposes a stable PowerSync `id`. Composite-key tables use
+      # the same ':'-joined business key that the desktop writes locally, so a
+      # re-download updates the existing row instead of creating a duplicate.
       - SELECT * FROM profile_import_sync_receipts WHERE identity_id = auth.user_id()
       - SELECT id, revision, coverage_version FROM profile_import_account_revisions WHERE id = auth.user_id()
       - SELECT id, identity_id, owner, coverage_version, present FROM profile_import_owner_presence WHERE identity_id = auth.user_id()
@@ -15,23 +18,24 @@ streams:
       - SELECT * FROM goals WHERE identity_id = auth.user_id()
       - SELECT * FROM key_results WHERE identity_id = auth.user_id()
       - SELECT * FROM goal_records WHERE identity_id = auth.user_id()
+      - SELECT * FROM goal_contribution_retractions WHERE identity_id = auth.user_id()
       - SELECT * FROM goal_reviews WHERE identity_id = auth.user_id()
       - SELECT * FROM key_result_weight_snapshots WHERE identity_id = auth.user_id()
       - SELECT * FROM labels WHERE identity_id = auth.user_id()
-      - SELECT * FROM goal_labels WHERE identity_id = auth.user_id()
-      - SELECT * FROM task_labels WHERE identity_id = auth.user_id()
+      - SELECT *, identity_id || ':' || goal_id || ':' || label_id AS id FROM goal_labels WHERE identity_id = auth.user_id()
+      - SELECT *, identity_id || ':' || task_plan_id || ':' || label_id AS id FROM task_labels WHERE identity_id = auth.user_id()
       - SELECT * FROM relations WHERE identity_id = auth.user_id()
       - SELECT * FROM task_plans WHERE identity_id = auth.user_id()
       - SELECT * FROM task_occurrences WHERE identity_id = auth.user_id()
       - SELECT * FROM task_plan_history WHERE identity_id = auth.user_id()
       - SELECT * FROM schedules WHERE identity_id = auth.user_id()
-      - SELECT * FROM scheduling_reconcile_operations WHERE identity_id = auth.user_id()
+      - SELECT identity_id, owner_type, owner_id, status, desired_count, created_count, updated_count, deleted_count, unchanged_count, failure_code, failure_message, failure_retryable, started_at, finished_at, created_at, operation_id AS id FROM scheduling_reconcile_operations WHERE identity_id = auth.user_id()
       - SELECT * FROM scheduled_invocations WHERE identity_id = auth.user_id()
       - SELECT * FROM invocation_attempts WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_definitions WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_preferences WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_profiles WHERE identity_id = auth.user_id()
-      - SELECT * FROM routine_profile_memberships WHERE identity_id = auth.user_id()
+      - SELECT *, identity_id || ':' || profile_id || ':' || routine_id AS id FROM routine_profile_memberships WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_occurrences WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_interactions WHERE identity_id = auth.user_id()
       # Routine local-v2 business occurrence/runtime state (slice 6): synced so a
@@ -39,7 +43,7 @@ streams:
       # generate it locally. The cloud stores these rows and computes nothing.
       - SELECT * FROM routine_local_occurrences WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_local_runtime_state WHERE identity_id = auth.user_id()
-      - SELECT * FROM routine_temporary_overrides WHERE identity_id = auth.user_id()
+      - SELECT *, identity_id || ':' || routine_id AS id FROM routine_temporary_overrides WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_protocol_definitions WHERE identity_id = auth.user_id()
       - SELECT * FROM routine_protocol_sessions WHERE identity_id = auth.user_id()
       - SELECT * FROM notifications WHERE identity_id = auth.user_id()

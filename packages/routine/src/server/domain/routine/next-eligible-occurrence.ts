@@ -21,11 +21,20 @@ export function buildRoutineOccurrenceKey(routineId: string, occurrenceAt: Insta
 
 const MAX_OCCURRENCE_SCAN = 10_000;
 
-function blockedByOverride(override: RoutineTemporaryOverride | null, at: Instant): boolean {
+function blockedByOverride(
+  override: RoutineTemporaryOverride | null,
+  at: Instant,
+  occurrenceKey?: string,
+): boolean {
   if (!override) return false;
   const atMs = Number(at);
   if (atMs >= Number(override.expiresAt)) return false;
-  if (override.snoozeUntil != null && atMs < Number(override.snoozeUntil)) return true;
+  if (override.snoozeUntil != null && atMs < Number(override.snoozeUntil)) {
+    // A bound snooze delays only its own occurrence (projected at
+    // snoozeUntil by the caller); an unbound snooze pauses the routine.
+    if (override.snoozeOccurrence == null) return true;
+    if (occurrenceKey === override.snoozeOccurrence.occurrenceKey) return true;
+  }
   if (override.suppressUntil != null && atMs < Number(override.suppressUntil)) return true;
   return false;
 }
@@ -52,13 +61,26 @@ export function computeRoutineNextEligibleOccurrence(input: {
   for (let i = 0; i < MAX_OCCURRENCE_SCAN; i += 1) {
     const candidate = nextWallClockOccurrence(engine, trigger, cursor, false);
     if (candidate === null) return null;
-    if (blockedByOverride(override, candidate)) {
+    const occurrenceKey = buildRoutineOccurrenceKey(routineId, candidate);
+    if (
+      override?.snoozeOccurrence?.occurrenceKey === occurrenceKey &&
+      override.snoozeUntil != null &&
+      Number(candidate) < Number(override.snoozeUntil)
+    ) {
+      // The bound occurrence is delayed, not dropped: it becomes eligible at
+      // snoozeUntil under its original identity.
+      return {
+        occurrenceAt: asInstant(Number(override.snoozeUntil)),
+        occurrenceKey,
+      };
+    }
+    if (blockedByOverride(override, candidate, occurrenceKey)) {
       cursor = candidate;
       continue;
     }
     return {
       occurrenceAt: asInstant(Number(candidate)),
-      occurrenceKey: buildRoutineOccurrenceKey(routineId, candidate),
+      occurrenceKey,
     };
   }
   return null;

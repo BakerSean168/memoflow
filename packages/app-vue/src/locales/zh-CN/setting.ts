@@ -614,8 +614,10 @@ export default {
     title: '语言与地区',
     language: '语言',
     languagePlaceholder: '选择语言',
+    languageFollowSystem: '跟随系统（{locale}）',
     timezone: '时区',
     timezonePlaceholder: '选择时区',
+    timezoneFollowSystem: '跟随系统（{zone}）',
     dateFormat: '日期格式',
     dateFormatPlaceholder: '选择日期格式',
     dateStyles: { short: '简短', medium: '标准', long: '完整（含星期）' },
@@ -888,6 +890,7 @@ export default {
     providerModelsRefreshed: '模型列表已刷新',
     providerModelsRefreshFailed: '刷新模型列表失败',
     providerActionFailed: '操作失败，请重试',
+    providerBaseUrlNeedsProbe: 'Base URL 或 API Key 已修改，请先验证连接再保存，否则修改会被丢弃。',
     providerTestPassed: '连接测试通过',
     providerTestFailed: '连接测试失败',
     newSessionDefault: {

@@ -22,9 +22,11 @@ export {
   LOGOUT_HANDLER_KEY,
   ASSISTANT_SURFACE_KEY,
   ACCOUNT_AVATAR_STORE_KEY,
+  CLOUD_AVATAR_SYNC_STORE_KEY,
 } from './di/keys';
 
 export { createWebAccountAvatarStore } from './di/account-avatar-store';
+export { createWebCloudAvatarSyncStore } from './di/cloud-avatar-sync-store';
 
 export { defaultModuleCapsules } from './di/navigation';
 

@@ -53,7 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { upload, isUploading, hasStore, cloudSyncFailed } = useAccountAvatar();
+const { upload, isUploading, hasStore, cloudSyncFailed, owner } = useAccountAvatar();
 const fileInput = ref<InstanceType<typeof Input> | null>(null);
 const pendingImage = ref<Blob | null>(null);
 const previewUrl = ref<string | null>(null);
@@ -73,6 +73,7 @@ function reset(): void {
 }
 
 const uploadFailure = ref<string | null>(null);
+watch(owner, reset, { flush: 'sync' });
 
 const errorKeys: Record<AvatarImageErrorCode, string> = {
   'invalid-type': 'account.avatar.invalidType',
@@ -113,6 +114,7 @@ async function save(): Promise<boolean> {
     if (!url) return false;
     // Keep the preview until the parent adopts the new persisted profile.
     pendingImage.value = null;
+    emit('draft-change', false);
     emit('updated', url);
     return true;
   } catch (error) {
@@ -131,7 +133,9 @@ async function handleFile(event: Event): Promise<void> {
   try {
     if (props.deferred) {
       preparing.value = true;
+      const selection = owner.value;
       const image = await processAvatarFile(file);
+      if (selection !== owner.value) return;
       clearPreview();
       pendingImage.value = image;
       previewUrl.value = URL.createObjectURL(image);

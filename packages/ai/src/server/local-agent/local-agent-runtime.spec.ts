@@ -695,6 +695,12 @@ describe('local Agent conversation execution', () => {
     const history = await store.listMessages('owner', conversation.id);
     expect(history.incomplete).toBe(true);
     expect(history.messages.at(-1)?.content).toBe('Accepted partial answer');
+    // The cancel path persists its terminal outcome, so a reload shows the
+    // reply as cancelled rather than success or interrupted.
+    expect(history.messages.at(-1)?.runOutcome).toEqual({
+      runId: started.value.runId,
+      status: 'cancelled',
+    });
     await runtime.dispose();
   });
   it('waits for an in-flight Profile database read and rejects its stale result during teardown', async () => {
@@ -1750,6 +1756,54 @@ it('fails with LOCAL_AGENT_TOOLS_UNAVAILABLE when business tools are missing on 
 });
 
 describe('Native activity terminal replay', () => {
+  it('records a rejected bridge startup as failed without an interrupted placeholder', async () => {
+    const { db, store, conversation } = await setup();
+    let rolesAtOpen: string[] = [];
+    const run = vi.fn();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: {
+        async open() {
+          const history = await store.listMessages('owner', conversation.id);
+          rolesAtOpen = history.messages.map((message) => message.role);
+          throw new LocalAgentError('LOCAL_AGENT_TOOLS_UNAVAILABLE');
+        },
+        dispose: vi.fn(),
+      },
+      createDriver: () => ({
+        run,
+        respond: vi.fn(),
+        cancel: vi.fn(),
+        close: vi.fn(),
+        probe: vi.fn(),
+      }),
+    });
+    try {
+      const events: AssistantRuntimeEvent[] = [];
+      for await (const event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Hello',
+      }))
+        events.push(event);
+      const terminal = events.at(-1)!;
+      expect(terminal).toMatchObject({
+        type: 'assistant.run.failed',
+        data: { code: 'LOCAL_AGENT_TOOLS_UNAVAILABLE' },
+      });
+      expect(rolesAtOpen).toEqual(['user']);
+      expect(run).not.toHaveBeenCalled();
+      const history = await new LocalAgentRepository(db).listMessages('owner', conversation.id);
+      expect(history.messages).toMatchObject([
+        { role: 'user', content: 'Hello' },
+        { role: 'assistant', runOutcome: { runId: terminal.runId, status: 'failed' } },
+      ]);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   it.each(['failed', 'cancelled'] as const)(
     'persists the %s run outcome beside tool history',
     async (outcome) => {
@@ -1812,7 +1866,7 @@ describe('Native activity terminal replay', () => {
   );
 });
 
-it('deduplicates identical native permission prompts and does not re-ask a declined capability in the same run', async () => {
+it('shows every native permission request separately and answers only the chosen one (audit 05+09)', async () => {
   const { store, conversation } = await setup();
   const respond = vi.fn((requestId: string) => {
     if (requestId === 'permission-1') releaseFirst();
@@ -1838,7 +1892,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
           },
         });
         yield permission('permission-1', 'Run npm test');
-        // Provider repeats the same capability before the user answered.
+        // Same display text, different native request: still its own card.
         yield permission('permission-2', 'Run npm test');
         await firstAnswered;
         yield {
@@ -1851,7 +1905,7 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
           requestId: 'permission-2',
           resolution: 'answered',
         };
-        // And asks for it again after the decline: no new card, a readable denial instead.
+        // Asked again after a decline: asked again, one request one approval.
         yield permission('permission-3', 'Run npm test');
         // A different capability is still asked normally.
         yield permission('permission-4', 'Write README.md');
@@ -1875,6 +1929,16 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
     content: 'Run the tests',
   })) {
     events.push(event);
+    if (event.type === 'assistant.request.required' && event.data.requestId === 'permission-2') {
+      expect(
+        runtime.respond('owner', {
+          conversationId: conversation.id,
+          runId: event.runId,
+          requestId: 'permission-2',
+          response: { type: 'permission', decision: 'approve_once' },
+        }),
+      ).toBe(true);
+    }
     if (event.type === 'assistant.request.required' && event.data.requestId === 'permission-1') {
       expect(event.data).toMatchObject({
         reason: 'The Agent wants to run tests',
@@ -1893,27 +1957,16 @@ it('deduplicates identical native permission prompts and does not re-ask a decli
   const prompted = events
     .filter((event) => event.type === 'assistant.request.required')
     .map((event) => event.data.requestId);
-  expect(prompted).toEqual(['permission-1', 'permission-4']);
+  expect(prompted).toEqual(['permission-1', 'permission-2', 'permission-3', 'permission-4']);
   expect(respond.mock.calls).toEqual([
     ['permission-1', { type: 'permission', decision: 'decline' }],
-    ['permission-2', { type: 'permission', decision: 'decline' }],
-    ['permission-3', { type: 'permission', decision: 'decline' }],
+    ['permission-2', { type: 'permission', decision: 'approve_once' }],
   ]);
   expect(
     events
       .filter((event) => event.type === 'assistant.request.resolved')
       .map((event) => event.data.requestId),
-  ).toEqual(['permission-1']);
-  expect(events).toContainEqual(
-    expect.objectContaining({
-      type: 'assistant.activity',
-      data: expect.objectContaining({
-        toolCallId: 'permission:permission-3',
-        label: 'Run npm test',
-        state: 'denied',
-      }),
-    }),
-  );
+  ).toEqual(['permission-1', 'permission-2']);
   await runtime.dispose();
 });
 
@@ -2014,6 +2067,65 @@ it('keeps the user turn verbatim and sends host policy as application context wh
   await runtime.dispose();
 });
 
+it('aborts a turn from its transport signal, revoking the grant and freeing the conversation', async () => {
+  const { store, conversation } = await setup();
+  const revoked = vi.fn();
+  const run = vi.fn(async function* (input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+    yield { type: 'session' as const, nativeSessionId: 'session-1', accountFingerprint: 'fp' };
+    if (input.content === 'wait') {
+      await new Promise<void>((resolve) => {
+        input.signal.addEventListener('abort', resolve, { once: true });
+      });
+      return;
+    }
+    yield { type: 'completed' as const };
+  });
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: tmpdir(),
+    bridge: {
+      async open() {
+        return { url: 'memoflow-test://mcp', token: 'transport-signal', revoke: revoked };
+      },
+      dispose: vi.fn(),
+    },
+    createDriver: () => ({
+      run,
+      respond: () => false,
+      cancel() {},
+      close: vi.fn(),
+      probe: async () => ({ status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] }),
+    }),
+  });
+  const controller = new AbortController();
+  const stream = runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'wait',
+    signal: controller.signal,
+  });
+  expect((await stream.next()).value).toMatchObject({ type: 'assistant.run.started' });
+  const pending = stream.next();
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  controller.abort();
+  const rest: AssistantRuntimeEvent[] = [];
+  const cancelled = await pending;
+  if (cancelled.value) rest.push(cancelled.value);
+  for await (const event of stream) rest.push(event);
+  expect(rest.map((event) => event.type)).toContain('assistant.run.cancelled');
+  expect(revoked).toHaveBeenCalled();
+  // The run slot and grant are both released: a new turn is admitted.
+  const next = runtime.dispatchMessage({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    content: 'again',
+  });
+  const started = await next.next();
+  expect(started.value).toMatchObject({ type: 'assistant.run.started' });
+  await next.return(undefined);
+  await runtime.dispose();
+});
+
 it('trims dynamic selected context before the user turn and host application guidance', async () => {
   const { store, conversation } = await setup();
   const noteContent = 'x'.repeat(24_000);
@@ -2095,6 +2207,18 @@ it('trims dynamic selected context before the user turn and host application gui
   await runtime.dispose();
 });
 
+async function drainAnswer(
+  runtime: LocalAgentRuntime,
+  input: Parameters<LocalAgentRuntime['answerToolSuspension']>[0],
+) {
+  const events: AssistantRuntimeEvent[] = [];
+  const claim = await runtime.answerToolSuspension(input);
+  if (claim.continuation) {
+    for await (const event of claim.continuation) events.push(event);
+  }
+  return { accepted: claim.accepted, events };
+}
+
 describe('Goal clarification before native tools', () => {
   it('parks a durable ask-user card before granting tools, restores it and accepts an answer only once', async () => {
     const { store, conversation } = await setup();
@@ -2150,16 +2274,21 @@ describe('Goal clarification before native tools', () => {
       answer: '2026 年参加初试，2027 年入学',
     };
     expect(
-      await restarted.answerToolSuspension({
-        identityId: 'owner',
-        command: { ...command, runId: 'foreign' },
-      }),
+      (
+        await drainAnswer(restarted, {
+          identityId: 'owner',
+          command: { ...command, runId: 'foreign' },
+        })
+      ).accepted,
     ).toBe(false);
     const results = await Promise.all([
-      restarted.answerToolSuspension({ identityId: 'owner', command }),
-      restarted.answerToolSuspension({ identityId: 'owner', command }),
+      drainAnswer(restarted, { identityId: 'owner', command }),
+      drainAnswer(restarted, { identityId: 'owner', command }),
     ]);
-    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.filter((result) => result.accepted)).toHaveLength(1);
+    // The continuation streams as a normal turn instead of being swallowed.
+    const streamed = results.find((result) => result.accepted)!;
+    expect(streamed.events.map((event) => event.type)).toContain('assistant.run.completed');
     expect(open).toHaveBeenCalledTimes(1);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('2026 年参加初试，2027 年入学');
@@ -2170,6 +2299,139 @@ describe('Goal clarification before native tools', () => {
       }),
     ).toEqual([]);
     await restarted.dispose();
+  });
+
+  it('claims the clarification and admits its continuation in one conversation lock against switch and send', async () => {
+    const { store, conversation } = await setup();
+    const first = await store.getConnection('owner', conversation.connectionId);
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Second Agent',
+      executablePath: first.executablePath,
+      homePath: first.homePath,
+      enabled: true,
+      writeScopes: [],
+    });
+    const opened: string[] = [];
+    const runInputs: NativeAgentRunInput[] = [];
+    let releaseContinuation!: () => void;
+    const continuationGate = new Promise<void>((resolve) => {
+      releaseContinuation = resolve;
+    });
+    const continuationStarted = vi.fn();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: {
+        async open(input) {
+          opened.push(input.connectionId);
+          return { url: 'memoflow-test://mcp', token: 'test', revoke: vi.fn() };
+        },
+        dispose: vi.fn(),
+      },
+      createDriver: () => ({
+        probe: async () => ({
+          status: 'ready' as const,
+          models: [
+            { id: 'model', name: 'Model' },
+            { id: 'model-b', name: 'Model B' },
+          ],
+        }),
+        respond: () => false,
+        cancel() {
+          releaseContinuation();
+        },
+        close: vi.fn(),
+        async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+          runInputs.push(input);
+          continuationStarted();
+          await continuationGate;
+          yield { type: 'completed' };
+        },
+      }),
+    });
+    for await (const _event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '备战 2027 年考研，目标北京大学',
+    })) {
+      /* park */
+    }
+    const [pending] = await runtime.listAskUserSuspensions({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const originalSettle = store.settleGoalClarification.bind(store);
+    let releaseSettle!: () => void;
+    const settleGate = new Promise<void>((resolve) => {
+      releaseSettle = resolve;
+    });
+    let settleClaimed!: () => void;
+    const settleDone = new Promise<void>((resolve) => {
+      settleClaimed = resolve;
+    });
+    vi.spyOn(store, 'settleGoalClarification').mockImplementation(async (...args) => {
+      const claimed = await originalSettle(...args);
+      if (claimed) {
+        settleClaimed();
+        await settleGate;
+      }
+      return claimed;
+    });
+    const command = {
+      type: 'tool_answer' as const,
+      runtimeKind: 'local_agent' as const,
+      action: 'answer' as const,
+      conversationId: conversation.id,
+      runId: pending.runId,
+      toolCallId: pending.toolCallId,
+      answer: '2026 年参加初试，2027 年入学',
+    };
+    const claimPromise = runtime.answerToolSuspension({ identityId: 'owner', command });
+    await settleDone;
+    const switched = runtime
+      .switchConversation('owner', conversation.id, {
+        connectionId: second.id,
+        modelId: 'model-b',
+      })
+      .then(
+        () => ({ switched: true as const }),
+        (error: unknown) => ({ switched: false as const, error }),
+      );
+    const sent = (async () => {
+      for await (const _event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: '另一个请求',
+      })) {
+        /* the answer must own the conversation */
+      }
+    })().then(
+      () => ({ sent: true as const }),
+      (error: unknown) => ({ sent: false as const, error }),
+    );
+    releaseSettle();
+    const claim = await claimPromise;
+    expect(claim.accepted).toBe(true);
+    expect(claim.continuation).toBeDefined();
+    expect(await switched).toMatchObject({ switched: false, error: { code: 'CONFLICT' } });
+    expect(await sent).toMatchObject({ sent: false, error: { code: 'CONFLICT' } });
+    const events: AssistantRuntimeEvent[] = [];
+    const drain = (async () => {
+      for await (const event of claim.continuation!) events.push(event);
+    })();
+    await vi.waitFor(() => expect(continuationStarted).toHaveBeenCalledOnce());
+    releaseContinuation();
+    await drain;
+    // The continuation kept the answered turn's Agent and model.
+    expect(opened).toEqual([first.id]);
+    expect(runInputs[0]?.modelId).toBe('model');
+    expect(runInputs[0]?.content).toContain('用户已澄清：2026 年参加初试');
+    const current = await store.getConversation('owner', conversation.id);
+    expect(current.connectionId).toBe(first.id);
+    expect(current.modelId).toBe('model');
+    expect(events.map((event) => event.type)).toContain('assistant.run.completed');
+    await runtime.dispose();
   });
 
   it.each(['cancel', 'unsure'] as const)(
@@ -2208,12 +2470,70 @@ describe('Goal clarification before native tools', () => {
         toolCallId: pending.toolCallId,
         answer: '我还不确定',
       };
-      expect(await runtime.answerToolSuspension({ identityId: 'owner', command })).toBe(true);
-      expect(await runtime.answerToolSuspension({ identityId: 'owner', command })).toBe(false);
+      expect((await drainAnswer(runtime, { identityId: 'owner', command })).accepted).toBe(true);
+      expect((await drainAnswer(runtime, { identityId: 'owner', command })).accepted).toBe(false);
       expect(open).not.toHaveBeenCalled();
       await runtime.dispose();
     },
   );
+
+  it('streams continuation failure and replays the original execution parameters', async () => {
+    const { store, conversation } = await setup();
+    const open = vi.fn(async (input: { permissionMode?: string }) => ({
+      url: 'fake://mcp',
+      token: 'test',
+      revoke: vi.fn(),
+      permissionMode: input.permissionMode,
+    }));
+    const inputs: NativeAgentRunInput[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: tmpdir(),
+      bridge: { open, dispose: vi.fn() },
+      createDriver: () => ({
+        probe: vi.fn(),
+        respond: vi.fn(),
+        cancel: vi.fn(),
+        close: vi.fn(),
+        async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+          inputs.push(input);
+          throw new Error('boom');
+        },
+      }),
+    });
+    for await (const _event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: '备战 2027 年考研，目标北京大学',
+      permissionMode: 'full-access',
+      selectedEntities: [{ entityType: 'goal', id: 'goal-1', label: '北大' }],
+    })) {
+      /* park */
+    }
+    const [pending] = await runtime.listAskUserSuspensions({
+      identityId: 'owner',
+      conversationId: conversation.id,
+    });
+    const { accepted, events } = await drainAnswer(runtime, {
+      identityId: 'owner',
+      command: {
+        type: 'tool_answer',
+        runtimeKind: 'local_agent',
+        action: 'answer',
+        conversationId: conversation.id,
+        runId: pending.runId,
+        toolCallId: pending.toolCallId,
+        answer: '2026 年参加初试，2027 年入学',
+      },
+    });
+    // Acceptance and run outcome are reported separately.
+    expect(accepted).toBe(true);
+    expect(events.map((event) => event.type)).toContain('assistant.run.failed');
+    expect(open.mock.calls[0]?.[0].permissionMode).toBe('full-access');
+    expect(inputs[0]?.runtimeMode).toBe('full-access');
+    expect(inputs[0]?.additionalContext?.memoflow_selected_references?.value).toContain('goal-1');
+    await runtime.dispose();
+  });
 });
 
 it.each(['approve_once', 'decline'] as const)(

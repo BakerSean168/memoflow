@@ -81,6 +81,13 @@ export interface InterventionRuntime {
   restore(snapshot: InterventionSnapshot): InterventionSnapshot;
   getSnapshot(occurrenceKey: string): InterventionSnapshot | null;
   listActive(): InterventionSnapshot[];
+  /**
+   * Revoke every session owned by a routine (deleted or plan invalidated):
+   * sessions are removed, listeners are notified per removed snapshot so
+   * surfaces hide and deadline timers are re-armed without them. Returns the
+   * number of sessions removed.
+   */
+  revokeRoutine(input: { readonly identityId: string; readonly routineId: string }): number;
   advance(occurrenceKey: string, at?: Instant | number): InterventionTransitionReceipt;
   execute(occurrenceKey: string, command: InterventionCommand): InterventionTransitionReceipt;
   onChanged(listener: (snapshot: InterventionSnapshot) => void): () => void;
@@ -355,6 +362,18 @@ export function createInterventionRuntime(
       return [...sessions.values()]
         .filter((session) => !isTerminal(session.state) || session.state === 'Snoozed')
         .map(cloneSnapshot);
+    },
+
+    revokeRoutine(input) {
+      const removed: MutableSession[] = [];
+      for (const session of sessions.values()) {
+        if (session.identityId === input.identityId && session.routineId === input.routineId) {
+          removed.push(session);
+        }
+      }
+      for (const session of removed) sessions.delete(session.occurrenceKey);
+      for (const session of removed) notify(session);
+      return removed.length;
     },
 
     advance(occurrenceKey, value) {

@@ -104,12 +104,14 @@ describe('useWebAuth GitHub popup sign-in', () => {
     service.beginGithubSignIn.mockResolvedValue(
       ok({ url: 'https://github.com/login/oauth/authorize?client_id=test' }),
     );
-    service.getSession.mockResolvedValue(
-      ok({
-        account: { id: 'account-1', email: 'person@example.com' },
-        session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000).toISOString() },
-      }),
-    );
+    service.getSession
+      .mockResolvedValueOnce(ok({ account: null, session: null }))
+      .mockResolvedValue(
+        ok({
+          account: { id: 'account-1', email: 'person@example.com' },
+          session: { id: 'session-1', expiresAt: new Date(Date.now() + 60_000).toISOString() },
+        }),
+      );
     const auth = useWebAuth();
 
     const outcome = auth.startGithubLogin('/repository');

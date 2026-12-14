@@ -24,6 +24,7 @@ function createApiClient(overrides: Partial<IRepositoryApiClient> = {}): IReposi
     getLocalVaultBinding: vi.fn(),
     selectLocalVault: vi.fn(),
     detachLocalVault: vi.fn(),
+    listLocalVaultFolders: vi.fn(),
     scanLocalVault: vi.fn(),
     readLocalVaultNote: vi.fn(),
     searchLocalVault: vi.fn(),

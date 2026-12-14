@@ -45,6 +45,42 @@ function document(revision = 1): UserPreferenceDocument {
   });
 }
 
+function presentationRow(revision = 1): PowerSyncUserPreferenceRow {
+  return {
+    id: 'pref-presentation',
+    identity_id: 'identity-1',
+    namespace: 'presentation',
+    payload: JSON.stringify({
+      theme: 'dark',
+      language: 'zh-CN',
+      accent: 'brand-gold',
+      lightAccent: 'brand-gold',
+      darkAccent: 'brand-gold',
+    }),
+    revision,
+    created_at: '2026-09-09T00:00:00.000Z',
+    updated_at: '2026-09-09T00:00:00.000Z',
+  };
+}
+
+function presentationDocument(revision = 2): UserPreferenceDocument {
+  return UserPreferenceDocument.load({
+    id: 'pref-presentation',
+    identityId: 'identity-1',
+    namespace: 'presentation',
+    payload: {
+      theme: 'light',
+      language: 'zh-CN',
+      accent: 'brand-gold',
+      lightAccent: 'brand-gold',
+      darkAccent: 'brand-gold',
+    },
+    revision,
+    createdAt: Date.parse('2026-09-09T00:00:00.000Z'),
+    updatedAt: Date.parse('2026-09-09T00:00:02.000Z'),
+  });
+}
+
 class FakeDb implements IElectronDatabaseTransaction {
   rows = new Map<string, PowerSyncUserPreferenceRow>();
   matchingCount: number | null = null;
@@ -119,6 +155,21 @@ class FakeDb implements IElectronDatabaseTransaction {
     const value = await this.getOptional<T>(sql, parameters);
     if (value == null) throw new Error('row not found');
     return value;
+  }
+}
+
+class TransactionalFakeDb extends FakeDb {
+  async writeTransaction<T>(
+    callback: (tx: IElectronDatabaseTransaction) => Promise<T>,
+  ): Promise<T> {
+    const snapshot = new Map(this.rows);
+    try {
+      return await callback(this);
+    } catch (error) {
+      this.rows.clear();
+      for (const [key, value] of snapshot) this.rows.set(key, value);
+      throw error;
+    }
   }
 }
 
@@ -249,5 +300,45 @@ describe('UserPreferencePowerSyncRepository', () => {
     db.insertError = failure;
     const repository = new UserPreferencePowerSyncRepository(db);
     await expect(repository.create(document())).rejects.toBe(failure);
+  });
+
+  it('resets both namespaces inside one local transaction', async () => {
+    const db = new TransactionalFakeDb();
+    db.rows.set('identity-1:presentation', presentationRow());
+    db.rows.set('identity-1:regional', row());
+    const repository = new UserPreferencePowerSyncRepository(db);
+
+    await expect(
+      repository.resetMany([
+        { document: presentationDocument(2), expectedRevision: 1, write: true },
+        { document: document(2), expectedRevision: 1, write: true },
+      ]),
+    ).resolves.toMatchObject({
+      kind: 'reset',
+      documents: [{ revision: 2 }, { revision: 2 }],
+    });
+    expect(db.rows.get('identity-1:presentation')?.revision).toBe(2);
+    expect(db.rows.get('identity-1:regional')?.revision).toBe(2);
+  });
+
+  it('rolls back the first namespace write when the second namespace conflicts', async () => {
+    const db = new TransactionalFakeDb();
+    db.rows.set('identity-1:presentation', presentationRow());
+    db.rows.set('identity-1:regional', row({ revision: 2 }));
+    const repository = new UserPreferencePowerSyncRepository(db);
+
+    await expect(
+      repository.resetMany([
+        { document: presentationDocument(2), expectedRevision: 1, write: true },
+        { document: document(2), expectedRevision: 1, write: true },
+      ]),
+    ).resolves.toMatchObject({
+      kind: 'conflict',
+      namespace: 'regional',
+      expectedRevision: 1,
+      latest: { revision: 2 },
+    });
+    expect(db.rows.get('identity-1:presentation')?.revision).toBe(1);
+    expect(db.rows.get('identity-1:regional')?.revision).toBe(2);
   });
 });

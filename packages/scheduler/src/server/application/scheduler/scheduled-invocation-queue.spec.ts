@@ -165,6 +165,55 @@ describe('ScheduledInvocationQueue canonical runtime', () => {
     queue.stop();
   });
 
+  it.each(['succeeded', 'skipped', 'retryable'] as const)(
+    'reloads the replacement after a revoked handler returns %s',
+    async (status) => {
+      const timer = new FakeTimer(1_000);
+      const original = invocation({ runAt: 1_000 as ScheduledInvocation['runAt'] });
+      const replacement = invocation({
+        runAt: 2_000 as ScheduledInvocation['runAt'],
+        sourceRevision: '2',
+      });
+      const repo = repository([original]);
+      let finish!: (value: { status: typeof status }) => void;
+      const handler = {
+        execute: vi
+          .fn()
+          .mockImplementationOnce(
+            () =>
+              new Promise<{ status: typeof status }>((resolve) => {
+                finish = resolve;
+              }),
+          )
+          .mockResolvedValue({ status: 'succeeded' as const }),
+      };
+      const queue = new ScheduledInvocationQueue({
+        repository: repo,
+        handlerRegistry: handler,
+        timer,
+      });
+      try {
+        await queue.start();
+        timer.tick(0);
+        await vi.waitFor(() => expect(handler.execute).toHaveBeenCalledTimes(1));
+        repo.findRunnable.mockResolvedValue([replacement]);
+        repo.claimAndStart.mockResolvedValue(claim(replacement, 2));
+        repo.completeAttempt.mockResolvedValueOnce(false);
+        finish({ status });
+        await vi.waitFor(() => expect(repo.findRunnable).toHaveBeenCalledTimes(2));
+        timer.tick(999);
+        expect(handler.execute).toHaveBeenCalledTimes(1);
+        timer.tick(1);
+        await vi.waitFor(() => expect(repo.completeAttempt).toHaveBeenCalledTimes(2));
+        expect(handler.execute).toHaveBeenLastCalledWith(
+          expect.objectContaining({ runAt: 2_000, sourceRevision: '2' }),
+        );
+      } finally {
+        queue.stop();
+      }
+    },
+  );
+
   it('honors the desktop identity guard before claiming work', async () => {
     const timer = new FakeTimer(1_000);
     const item = invocation({ runAt: 1_000 as ScheduledInvocation['runAt'] });

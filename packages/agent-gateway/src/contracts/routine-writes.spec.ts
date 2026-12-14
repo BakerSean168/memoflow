@@ -244,6 +244,7 @@ describe('hosted Routine write contracts', () => {
         override: {
           routineId,
           snoozeUntil: 1792458000000,
+          snoozeOccurrence: null,
           suppressUntil: null,
           overrideIntervalMs: null,
           expiresAt: 1792458000000,

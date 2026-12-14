@@ -1,3 +1,4 @@
+import { planSettlementFacts } from './task-goal-settlement';
 import { describe, expect, it } from 'vitest';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import {
@@ -76,7 +77,7 @@ function countPlan(count = 3, interval = 1) {
 
 function completedFact(date: string, deletedAt: number | null = null) {
   return {
-    scheduleDate: asYmd(date),
+    slotDate: asYmd(date),
     status: TaskOccurrenceStatus.Completed,
     deletedAt,
   };
@@ -85,14 +86,71 @@ function completedFact(date: string, deletedAt: number | null = null) {
 describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
   const evaluator = new TaskPlanOutcomeEvaluator();
 
+  it('waives only dates covered by a completed pause, not arbitrary missing dates', () => {
+    const plan = countPlan();
+    const facts = [completedFact('2026-03-01'), completedFact('2026-03-03')];
+    const from = asYmd('2026-03-02');
+    const resume = asYmd('2026-03-03');
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume }])).toBe(
+      TaskPlanOutcome.Succeeded,
+    );
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume: from }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT, [{ from, resume: null }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+    expect(evaluator.evaluate(plan, [facts[0]!], TASK_TEST_TIME_CONTEXT, [{ from, resume }])).toBe(
+      TaskPlanOutcome.Open,
+    );
+  });
+
+  it('treats a persisted deletion as an exception without inventing success for an empty plan', () => {
+    const plan = countPlan();
+    const facts = [
+      completedFact('2026-03-01'),
+      completedFact('2026-03-02', 1),
+      completedFact('2026-03-03'),
+    ];
+    expect(evaluator.evaluate(plan, facts, TASK_TEST_TIME_CONTEXT)).toBe(TaskPlanOutcome.Succeeded);
+    expect(
+      evaluator.evaluate(
+        plan,
+        facts.map((fact) => ({ ...fact, deletedAt: 1 })),
+        TASK_TEST_TIME_CONTEXT,
+      ),
+    ).toBe(TaskPlanOutcome.Open);
+  });
+
   it('15/15 completed => Succeeded and closes the finite plan', () => {
     const { plan, occurrences } = fifteenDayPlan();
     occurrences.forEach((occurrence) => occurrence.complete());
     const outcome = evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT);
     expect(outcome).toBe(TaskPlanOutcome.Succeeded);
-    plan.applyPlanOutcome(outcome, { triggeringTaskOccurrenceId: occurrences[14].id });
+    plan.applyPlanOutcome(outcome, {
+      triggeringTaskOccurrenceId: occurrences[14].id,
+      settlement: planSettlementFacts(occurrences),
+    });
     expect(plan.status).toBe(TaskPlanStatus.Closed);
     expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
+  });
+
+  it('settles Succeeded when a finite occurrence was rescheduled across days (audit 07)', () => {
+    const { plan, occurrences } = fifteenDayPlan();
+    const last = occurrences[14];
+    last.reschedule(
+      TaskOccurrenceScheduleSnapshot.create({
+        date: asYmd('2026-03-20'),
+        timing: { kind: TaskTimingKind.AllDay },
+      }),
+      TASK_TEST_TIME_CONTEXT,
+    );
+    expect(last.scheduleDate).toBe('2026-03-20');
+    expect(last.slotDate).toBe('2026-03-15');
+    occurrences.forEach((occurrence) => occurrence.complete());
+    expect(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT)).toBe(
+      TaskPlanOutcome.Succeeded,
+    );
   });
 
   it('unresolved finite scope remains Open rather than guessing Failed', () => {
@@ -144,12 +202,14 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
       occurrences[14].markMissed();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Failed);
 
       occurrences[14].complete();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Succeeded);
       expect(plan.status).toBe(TaskPlanStatus.Closed);
@@ -157,6 +217,7 @@ describe('TaskPlanOutcomeEvaluator (TASK-2202)', () => {
       occurrences[14].uncomplete();
       plan.applyPlanOutcome(evaluator.evaluate(plan, occurrences, TASK_TEST_TIME_CONTEXT), {
         triggeringTaskOccurrenceId: occurrences[14].id,
+        settlement: planSettlementFacts(occurrences),
       });
       expect(plan.outcome).toBe(TaskPlanOutcome.Open);
       expect(plan.status).toBe(TaskPlanStatus.Active);

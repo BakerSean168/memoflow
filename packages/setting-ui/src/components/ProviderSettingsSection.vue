@@ -13,7 +13,7 @@
  * vault. Settings never receive a plaintext credential, so the list can only show
  * a mask.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Check, Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -50,14 +50,13 @@ const catalog = ref<AIProviderCatalogEntryDTO[]>([]);
 const catalogError = ref(false);
 const catalogLoading = ref(false);
 
-interface ModelChoice {
-  id: string;
-  name: string;
-}
-
+// Compare edits against the dialog's opening values, never a refreshed list.
+const editingProvider = ref<Pick<
+  AIProviderConfigClientDTO,
+  'id' | 'name' | 'isDefault' | 'baseUrl'
+> | null>(null);
 const dialogOpen = ref(false);
 const mode = ref<'create' | 'edit'>('create');
-const editingId = ref<string | null>(null);
 const saving = ref(false);
 const verifying = ref(false);
 const formError = ref('');
@@ -67,21 +66,31 @@ const formCatalogId = ref('');
 const formBaseUrl = ref('');
 const formApiKey = ref('');
 const formIsDefault = ref(false);
-const models = ref<ModelChoice[]>([]);
 const selectedModelId = ref('');
-const onboardingId = ref<string | null>(null);
-const replacementReady = ref(false);
+const probe = ref<ProbeAIProviderConnectionRes | null>(null);
+const testingModel = ref(false);
+const testedModel = ref('');
+let connectionRevision = 0;
+let modelRevision = 0;
 
-const editingProvider = computed(
-  () => providers.value.find((item) => item.id === editingId.value) ?? null,
-);
 const catalogById = computed(
   () => new Map(catalog.value.map((entry) => [entry.id as string, entry])),
 );
 const selectedCatalog = computed(() => catalogById.value.get(formCatalogId.value));
 const baseUrlEditable = computed(() => selectedCatalog.value?.baseUrlEditable ?? true);
-const needsApiKey = computed(() => mode.value === 'create' || !replacementReady.value);
-const verified = computed(() => onboardingId.value !== null);
+const models = computed(() => probe.value?.models ?? []);
+const requiresModelTest = computed(
+  () =>
+    probe.value !== null &&
+    (probe.value.credential.status === 'requires_model_test' || !models.value.length),
+);
+const modelId = computed(() => selectedModelId.value.trim());
+const verified = computed(
+  () =>
+    probe.value !== null &&
+    modelId.value.length > 0 &&
+    (!requiresModelTest.value || testedModel.value === modelId.value),
+);
 const canVerify = computed(
   () =>
     formName.value.trim().length > 0 &&
@@ -89,12 +98,49 @@ const canVerify = computed(
     formApiKey.value.trim().length > 0 &&
     (!baseUrlEditable.value || isHttpsUrl(formBaseUrl.value)),
 );
+const baseUrlChanged = computed(
+  () =>
+    mode.value === 'edit' &&
+    baseUrlEditable.value &&
+    formBaseUrl.value.trim() !== (editingProvider.value?.baseUrl ?? ''),
+);
+// A changed Base URL (or a freshly entered API key) only takes effect through
+// a probed replacement; saving without one would silently drop the edit.
+const connectionChangeUnprobed = computed(
+  () =>
+    mode.value === 'edit' &&
+    !probe.value &&
+    (baseUrlChanged.value || formApiKey.value.trim().length > 0),
+);
 const canSave = computed(
   () =>
     !saving.value &&
+    !verifying.value &&
+    !testingModel.value &&
     formName.value.trim().length > 0 &&
-    (mode.value === 'create' ? verified.value : true),
+    (mode.value === 'create' || probe.value ? verified.value : !connectionChangeUnprobed.value),
 );
+
+function invalidateModel(): void {
+  modelRevision++;
+  testingModel.value = false;
+  testedModel.value = '';
+  formError.value = '';
+}
+
+function invalidateConnection(): void {
+  connectionRevision++;
+  verifying.value = false;
+  probe.value = null;
+  selectedModelId.value = '';
+  invalidateModel();
+}
+
+// Invalidate synchronously, including A → B → A edits, without retaining a
+// second copy of the secret. Closing/reopening also advances the revision.
+watch([formBaseUrl, formApiKey, formCatalogId], invalidateConnection, { flush: 'sync' });
+watch(selectedModelId, invalidateModel, { flush: 'sync' });
+onUnmounted(invalidateConnection);
 
 function isHttpsUrl(value: string): boolean {
   try {
@@ -126,8 +172,9 @@ async function refreshList(): Promise<void> {
   }
 }
 
-async function ensureCatalog(): Promise<void> {
-  if (catalog.value.length > 0 || catalogLoading.value) return;
+let catalogRequest: Promise<void> | null = null;
+
+async function loadCatalog(): Promise<void> {
   catalogLoading.value = true;
   catalogError.value = false;
   try {
@@ -139,157 +186,163 @@ async function ensureCatalog(): Promise<void> {
   }
 }
 
+async function ensureCatalog(): Promise<void> {
+  if (catalog.value.length > 0) return;
+  catalogRequest ??= loadCatalog().finally(() => {
+    catalogRequest = null;
+  });
+  await catalogRequest;
+}
+
 function resetForm(): void {
+  invalidateConnection();
+  editingProvider.value = null;
   formName.value = '';
+  formCatalogId.value = '';
   formBaseUrl.value = '';
   formApiKey.value = '';
   formIsDefault.value = false;
-  models.value = [];
-  selectedModelId.value = '';
-  onboardingId.value = null;
-  replacementReady.value = false;
-  formError.value = '';
-  saving.value = false;
-  verifying.value = false;
 }
 
 async function openCreate(): Promise<void> {
+  if (saving.value) return;
   resetForm();
   mode.value = 'create';
-  editingId.value = null;
   dialogOpen.value = true;
+  const revision = connectionRevision;
   await ensureCatalog();
+  if (
+    revision !== connectionRevision ||
+    !dialogOpen.value ||
+    mode.value !== 'create' ||
+    formCatalogId.value
+  )
+    return;
   const first = catalog.value[0];
   if (first) selectCatalog(first);
 }
 
 async function openEdit(provider: AIProviderConfigClientDTO): Promise<void> {
+  if (saving.value) return;
   resetForm();
   mode.value = 'edit';
-  editingId.value = provider.id;
-  formName.value = provider.name;
+  const { id, name, isDefault, baseUrl } = provider;
+  editingProvider.value = { id, name, isDefault, baseUrl };
+  formName.value = name;
   formCatalogId.value = provider.providerDefinitionId;
-  formBaseUrl.value = provider.baseUrl;
-  formIsDefault.value = provider.isDefault;
+  formBaseUrl.value = baseUrl;
+  formIsDefault.value = isDefault;
   dialogOpen.value = true;
   await ensureCatalog();
 }
 
 function selectCatalog(entry: AIProviderCatalogEntryDTO): void {
+  if (entry.id === formCatalogId.value) return;
+  formApiKey.value = '';
   formCatalogId.value = entry.id;
   formBaseUrl.value = entry.defaultBaseUrl;
-  onboardingId.value = null;
-  replacementReady.value = false;
-  models.value = [];
-  selectedModelId.value = '';
-  formError.value = '';
-  if (!mode.value) return;
-}
-
-function chooseModel(modelId: string): void {
-  selectedModelId.value = modelId;
-}
-
-function applyProbe(result: ProbeAIProviderConnectionRes): void {
-  onboardingId.value = result.onboardingId;
-  replacementReady.value = true;
-  models.value = result.models.map((model) => ({ id: model.id, name: model.name || model.id }));
-  selectedModelId.value = result.models[0]?.id ?? '';
 }
 
 async function verify(): Promise<void> {
-  formError.value = '';
-  if (formName.value.trim().length === 0) {
-    formError.value = t('setting.ai.providerNamePlaceholder');
-    return;
-  }
-  if (formApiKey.value.trim().length === 0) {
-    formError.value = t('setting.ai.providerApiKeyPlaceholder');
-    return;
-  }
-  if (baseUrlEditable.value && !isHttpsUrl(formBaseUrl.value)) {
-    formError.value = t('setting.agentInstances.endpointHint');
-    return;
-  }
+  if (saving.value || verifying.value || !canVerify.value) return;
+  invalidateConnection();
+  const revision = connectionRevision;
+  const catalogId = formCatalogId.value as AIProviderCatalogId;
+  const baseUrl = formBaseUrl.value.trim().replace(/\/+$/, '');
+  const target = editingProvider.value?.id;
   verifying.value = true;
   try {
-    const baseUrl = baseUrlEditable.value ? formBaseUrl.value.trim() : undefined;
-    if (mode.value === 'edit' && editingId.value) {
-      const result = await ai.probeProviderReplacement(editingId.value, {
-        catalogId: formCatalogId.value as AIProviderCatalogId,
-        ...(baseUrl ? { baseUrl } : {}),
-        apiKey: formApiKey.value.trim(),
-      });
-      applyProbe(result);
-    } else {
-      const result = await ai.probeProviderConnection({
-        catalogId: formCatalogId.value as AIProviderCatalogId,
-        ...(baseUrl ? { baseUrl } : {}),
-        apiKey: formApiKey.value.trim(),
-      });
-      applyProbe(result);
+    const request = {
+      catalogId,
+      ...(baseUrlEditable.value ? { baseUrl } : {}),
+      apiKey: formApiKey.value.trim(),
+    };
+    const result = target
+      ? await ai.probeProviderReplacement(target, request)
+      : await ai.probeProviderConnection(request);
+    if (revision !== connectionRevision) return;
+    if (result.catalogId !== catalogId || result.baseUrl !== baseUrl) {
+      formError.value = t('setting.ai.providerProbeFailed');
+      return;
     }
+    probe.value = result;
+    selectedModelId.value = result.models[0]?.id ?? '';
   } catch {
+    if (revision !== connectionRevision) return;
     formError.value = t('setting.ai.providerProbeFailed');
-    toast.error(t('setting.ai.providerProbeFailed'));
+    toast.error(formError.value);
   } finally {
-    verifying.value = false;
+    if (revision === connectionRevision) verifying.value = false;
+  }
+}
+
+async function testModel(): Promise<void> {
+  const onboardingId = probe.value?.onboardingId;
+  const selected = modelId.value;
+  if (!onboardingId || !requiresModelTest.value || !selected || testingModel.value || saving.value)
+    return;
+  invalidateModel();
+  const revision = modelRevision;
+  testingModel.value = true;
+  try {
+    const result = await ai.testProviderOnboardingModel({ onboardingId, modelId: selected });
+    if (revision !== modelRevision) return;
+    // The host normalizes OpenAI-compatible "models/" prefixes.
+    if (!result.ok || !result.modelId || result.modelId !== selected.replace(/^models\//, '')) {
+      formError.value = t('setting.ai.modelTestFailed');
+      return;
+    }
+    testedModel.value = selected;
+  } catch {
+    if (revision === modelRevision) formError.value = t('setting.ai.modelTestFailed');
+  } finally {
+    if (revision === modelRevision) testingModel.value = false;
   }
 }
 
 async function save(): Promise<void> {
+  if (!canSave.value) return;
   formError.value = '';
-  if (formName.value.trim().length === 0) {
-    formError.value = t('setting.ai.providerNamePlaceholder');
-    return;
-  }
+  const name = formName.value.trim();
+  const isDefault = formIsDefault.value;
+  const current = editingProvider.value;
+  const connection = probe.value;
+  const defaultModelId = modelId.value;
   saving.value = true;
   try {
-    if (mode.value === 'create') {
-      if (!onboardingId.value) {
-        formError.value = t('setting.ai.providerProbeFailed');
-        return;
-      }
-      if (!selectedModelId.value) {
-        formError.value = t('setting.ai.modelTitle');
-        return;
-      }
+    if (!current && connection) {
       await ai.commitProviderOnboarding({
-        onboardingId: onboardingId.value,
-        name: formName.value.trim(),
-        defaultModelId: selectedModelId.value,
-        isDefault: formIsDefault.value,
+        onboardingId: connection.onboardingId,
+        name,
+        defaultModelId,
+        isDefault,
       });
       toast.success(t('setting.ai.providerCreated'));
-    } else if (editingId.value) {
-      if (replacementReady.value && onboardingId.value) {
-        if (!selectedModelId.value) {
-          formError.value = t('setting.ai.modelTitle');
-          return;
-        }
-        await ai.commitProviderReplacement(editingId.value, {
-          onboardingId: onboardingId.value,
-          defaultModelId: selectedModelId.value,
+    } else if (current) {
+      const patch: UpdateAIProviderConfigReq = {};
+      if (name !== current.name) patch.name = name;
+      if (isDefault !== current.isDefault) patch.isDefault = isDefault;
+      // A rejected replacement must not leave unrelated metadata behind. Once
+      // consumed, do not replay the handle if only the metadata needs a retry.
+      if (connection) {
+        await ai.commitProviderReplacement(current.id, {
+          onboardingId: connection.onboardingId,
+          defaultModelId,
         });
+        current.baseUrl = connection.baseUrl;
+        formBaseUrl.value = connection.baseUrl;
+        formApiKey.value = '';
+        invalidateConnection();
         toast.success(t('setting.ai.providerConnectionReplaced'));
-      } else {
-        const patch: UpdateAIProviderConfigReq = {};
-        if (formName.value.trim() !== (editingProvider.value?.name ?? '')) {
-          patch.name = formName.value.trim();
-        }
-        if (formIsDefault.value !== (editingProvider.value?.isDefault ?? false)) {
-          patch.isDefault = formIsDefault.value;
-        }
-        if (Object.keys(patch).length > 0) {
-          await ai.updateProvider(editingId.value, patch);
-          toast.success(t('setting.ai.providerUpdated'));
-        }
+      }
+      if (Object.keys(patch).length > 0) {
+        await ai.updateProvider(current.id, patch);
+        if (!connection) toast.success(t('setting.ai.providerUpdated'));
       }
     }
-    formApiKey.value = '';
+    resetForm();
     dialogOpen.value = false;
   } catch {
-    // Transient failure: keep the dialog open so the user can retry; never a sticky banner.
     toast.error(t('setting.ai.providerActionFailed'));
   } finally {
     saving.value = false;
@@ -346,7 +399,7 @@ function closeDialog(): void {
   if (saving.value) return;
   // Drop the one-time secret as soon as the form closes; it was only ever
   // exchanged for a short-lived onboarding handle.
-  formApiKey.value = '';
+  resetForm();
   dialogOpen.value = false;
 }
 
@@ -509,7 +562,10 @@ onMounted(() => {
           </DialogDescription>
         </header>
 
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <fieldset
+          :disabled="saving"
+          class="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 py-4"
+        >
           <div v-if="mode === 'create'" class="space-y-2">
             <Label class="text-xs font-medium">{{ t('setting.ai.pickerTitle') }}</Label>
             <p v-if="catalogLoading" class="text-xs text-muted-foreground">
@@ -566,6 +622,13 @@ onMounted(() => {
             <p class="text-[11px] text-muted-foreground">
               {{ t('setting.agentInstances.endpointHint') }}
             </p>
+            <p
+              v-if="connectionChangeUnprobed"
+              class="text-[11px] text-destructive"
+              data-testid="ai-provider-config-base-url-needs-probe"
+            >
+              {{ t('setting.ai.providerBaseUrlNeedsProbe') }}
+            </p>
           </div>
 
           <div class="space-y-1.5">
@@ -578,7 +641,7 @@ onMounted(() => {
               type="password"
               autocomplete="off"
               :placeholder="
-                mode === 'edit' && !needsApiKey
+                mode === 'edit' && probe
                   ? maskCredential()
                   : t('setting.ai.providerApiKeyPlaceholder')
               "
@@ -617,7 +680,7 @@ onMounted(() => {
             >
           </div>
 
-          <div v-if="verified" class="space-y-2">
+          <div v-if="probe" class="space-y-2">
             <Label class="text-xs font-medium">{{ t('setting.ai.modelTitle') }}</Label>
             <p class="text-[11px] text-muted-foreground">{{ t('setting.ai.modelDescription') }}</p>
             <div
@@ -637,9 +700,9 @@ onMounted(() => {
                 role="radio"
                 :aria-checked="selectedModelId === model.id"
                 :data-testid="`ai-provider-config-model-${model.id}`"
-                @click="chooseModel(model.id)"
+                @click="selectedModelId = model.id"
               >
-                <span class="truncate">{{ model.name }}</span>
+                <span class="truncate">{{ model.name || model.id }}</span>
                 <Check
                   v-if="selectedModelId === model.id"
                   class="size-3.5 shrink-0"
@@ -653,6 +716,27 @@ onMounted(() => {
               :placeholder="t('setting.ai.manualModelPlaceholder')"
               data-testid="ai-provider-config-manual-model"
             />
+            <template v-if="requiresModelTest">
+              <p class="text-[11px] text-muted-foreground">
+                {{ t('setting.ai.modelTestCostHint') }}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="h-8 text-xs"
+                :disabled="testingModel || saving || !modelId"
+                data-testid="ai-provider-config-test-model"
+                @click="testModel"
+              >
+                {{
+                  testingModel ? t('setting.ai.testingModel') : t('setting.ai.testSelectedModel')
+                }}
+              </Button>
+              <span v-if="verified" class="text-xs text-muted-foreground" role="status">
+                {{ t('setting.ai.modelTestPassed') }}
+              </span>
+            </template>
           </div>
 
           <p
@@ -662,7 +746,7 @@ onMounted(() => {
           >
             {{ formError }}
           </p>
-        </div>
+        </fieldset>
 
         <footer
           class="flex items-center justify-end gap-2 border-t border-[hsl(var(--border-subtle))] px-5 py-3"

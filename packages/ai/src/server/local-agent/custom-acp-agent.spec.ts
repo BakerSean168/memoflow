@@ -373,6 +373,87 @@ describe('custom ACP Agent persistence and credential boundary', () => {
     expect([...vault.values.values()]).toEqual(['sk-second']);
   });
 
+  it('preserves acpLaunch and credential when an edit omits them, clears only explicitly', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const vault = memoryVault();
+    const registry = new AgentInstanceRegistry(
+      new AgentInstancePowerSyncRepository(db),
+      'desktop',
+      undefined,
+      vault,
+    );
+    const created = (await registry.execute('owner', {
+      action: 'create',
+      instance: {
+        instanceId: 'my-acp-agent',
+        driver: 'custom-acp',
+        name: 'My ACP Agent',
+        accentColor: '#6469da',
+        enabled: true,
+        nativeConfig: {
+          executablePath: 'my-acp-agent',
+          writeScopes: [],
+          acpLaunch: { args: ['--acp'], credentialEnvName: 'MY_AGENT_API_KEY' },
+        },
+      },
+      credentialValue: 'sk-live-secret',
+    })) as { instanceId: string; revision: number };
+    // Editing another field with a nativeConfig that omits acpLaunch (the old
+    // settings form shape) must not erase the launch or orphan the credential.
+    const renamed = (await registry.execute('owner', {
+      action: 'update',
+      instanceId: created.instanceId,
+      expectedRevision: created.revision,
+      patch: {
+        name: 'Renamed',
+        nativeConfig: { executablePath: 'my-acp-agent-v2', writeScopes: [] },
+      },
+    })) as { revision: number; nativeConfig?: { acpLaunch?: unknown } };
+    expect(renamed.nativeConfig?.acpLaunch).toEqual({
+      args: ['--acp'],
+      credentialEnvName: 'MY_AGENT_API_KEY',
+      credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_custom_1' },
+    });
+    expect(vault.revoke).not.toHaveBeenCalled();
+    // Renaming the variable keeps the same handle under the new name.
+    const repointed = (await registry.execute('owner', {
+      action: 'update',
+      instanceId: created.instanceId,
+      expectedRevision: renamed.revision,
+      patch: {
+        nativeConfig: {
+          acpLaunch: { args: ['--acp', '--verbose'], credentialEnvName: 'OTHER_API_KEY' },
+        },
+      },
+    })) as { revision: number; nativeConfig?: { acpLaunch?: unknown } };
+    expect(repointed.nativeConfig?.acpLaunch).toEqual({
+      args: ['--acp', '--verbose'],
+      credentialEnvName: 'OTHER_API_KEY',
+      credential: { envName: 'OTHER_API_KEY', credentialRef: 'credential_custom_1' },
+    });
+    expect(vault.revoke).not.toHaveBeenCalled();
+    // Dropping the variable name removes and revokes the credential.
+    const unbound = (await registry.execute('owner', {
+      action: 'update',
+      instanceId: created.instanceId,
+      expectedRevision: repointed.revision,
+      patch: { nativeConfig: { acpLaunch: { args: ['--acp'] } } },
+    })) as { revision: number; nativeConfig?: { acpLaunch?: unknown } };
+    expect(unbound.nativeConfig?.acpLaunch).toEqual({ args: ['--acp'] });
+    expect(vault.revoke).toHaveBeenCalledWith(
+      expect.objectContaining({ credentialRef: 'credential_custom_1' }),
+    );
+    // Explicit null clears the whole launch.
+    const cleared = (await registry.execute('owner', {
+      action: 'update',
+      instanceId: created.instanceId,
+      expectedRevision: unbound.revision,
+      patch: { nativeConfig: { acpLaunch: null } },
+    })) as { nativeConfig?: { acpLaunch?: unknown } };
+    expect(cleared.nativeConfig?.acpLaunch).toBeUndefined();
+  });
+
   it('revokes the credential when the instance is removed', async () => {
     const db = createLocalAgentSqlite();
     databases.push(db);

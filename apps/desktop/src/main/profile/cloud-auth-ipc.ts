@@ -20,6 +20,12 @@ import type { DesktopCloudConnectionManager } from './desktop-cloud-connection-m
 import type { CloudSessionStore } from './cloud-session-store';
 import type { DesktopCloudSignInService } from './desktop-cloud-sign-in-service';
 import { suppressProfileAutoEnterForLaunch } from './profile-auto-enter-suppression';
+import {
+  bindSenderLifetime,
+  commitOpenedProfile,
+  discardOpenedProfile,
+  type IdentityWindowManager,
+} from './identity-window-commit';
 
 function authOrigin(): string {
   return new URL(getApiBaseUrl()).origin;
@@ -58,14 +64,20 @@ export function registerCloudAuthIpc(
   runtime: DesktopProfileRuntimeManager,
   sessions: CloudSessionStore,
   cloudChecks: Pick<DesktopCloudConnectionManager, 'clearSession'>,
-  cloudConnection?: DeviceAuthCoordinator,
-  signIn?: DesktopCloudSignInService,
-  githubSignIn?: GithubSignInCoordinator,
+  cloudConnection: DeviceAuthCoordinator | undefined,
+  signIn: DesktopCloudSignInService | undefined,
+  githubSignIn: GithubSignInCoordinator | undefined,
+  windowManager: IdentityWindowManager,
 ): void {
-  ipcMain.handle(CloudAuthChannels.ACCOUNT_SECURITY, async (_event, input: unknown) => {
+  ipcMain.handle(CloudAuthChannels.ACCOUNT_SECURITY, async (event, input: unknown) => {
     const parsed = AccountSecurityRequestSchema.safeParse(input);
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '账户安全请求无效' });
     const origin = runtime.getActiveProfileDescriptorSync()?.profileId;
+    if (origin && !windowManager.isActiveProfileWindow(event.sender))
+      return fail({
+        code: 'PROFILE_CHANGED',
+        message: 'Profile 已切换，请在当前 Profile 重试',
+      });
     const request = parsed.data;
     async function send(profileId: string) {
       const stored = await sessions.load(profileId);
@@ -102,10 +114,15 @@ export function registerCloudAuthIpc(
             if (profile.profileId !== origin || profile.profileKind !== 'registered')
               throw new ResultErrorException('云账户已切换', 'PROFILE_CHANGED');
             await send(profile.profileId);
+            // The remote deletion is final even if local teardown still needs recovery.
+            suppressProfileAutoEnterForLaunch();
             cloudConnection?.cancelForProfile(profile.profileId);
             await cloudChecks.clearSession(profile.profileId);
           },
-          { confirmPendingUploads: true },
+          {
+            confirmPendingUploads: true,
+            ...(origin ? { expectedProfileId: origin } : {}),
+          },
         );
         return ok(null);
       }
@@ -180,18 +197,34 @@ export function registerCloudAuthIpc(
     });
   });
 
-  ipcMain.handle(CloudAuthChannels.SIGN_OUT_ACCOUNT, async (_event, input: unknown) => {
+  ipcMain.handle(CloudAuthChannels.SIGN_OUT_ACCOUNT, async (event, input: unknown) => {
     const parsed = SignOutAccountRequestSchema.safeParse(input ?? {});
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '退出账号请求无效' });
+    const origin = runtime.getActiveProfileDescriptorSync()?.profileId;
+    // A renderer that no longer owns the active runtime (for example a stale
+    // window left over from a cancelled login) must never remove another account.
+    if (origin && !windowManager.isActiveProfileWindow(event.sender))
+      return fail({
+        code: 'PROFILE_CHANGED',
+        message: 'Profile 已切换，请在当前 Profile 重试',
+      });
     try {
       await runtime.signOutActiveProfile(
         async (descriptor) => {
+          if (origin && descriptor.profileId !== origin)
+            throw new ResultErrorException(
+              'Profile 已切换，请在当前 Profile 重试',
+              'PROFILE_CHANGED',
+            );
           // A pending device-code attempt belongs to the account being removed.
           cloudConnection?.cancelForProfile(descriptor.profileId);
           if (descriptor.profileKind === 'registered')
             await disconnectCloudSession(descriptor.profileId);
         },
-        { confirmPendingUploads: parsed.data.confirmPendingUploads },
+        {
+          confirmPendingUploads: parsed.data.confirmPendingUploads,
+          ...(origin ? { expectedProfileId: origin } : {}),
+        },
       );
       // Issue #926: signing out returns to the identity gate, and this launch
       // must not answer that return by entering an account again. The marker is
@@ -202,7 +235,8 @@ export function registerCloudAuthIpc(
       const code = error instanceof ResultErrorException ? error.code : 'SIGN_OUT_FAILED';
       // A blocked sign-out leaves the Profile active and the user in place;
       // suppressing auto-enter for that cancel would be a false side effect.
-      if (code !== 'PROFILE_SYNC_PENDING') suppressProfileAutoEnterForLaunch();
+      if (code !== 'PROFILE_SYNC_PENDING' && code !== 'PROFILE_SYNC_CHECK_FAILED')
+        suppressProfileAutoEnterForLaunch();
       return fail({
         code,
         message: error instanceof Error ? error.message : '退出账号失败',
@@ -213,20 +247,64 @@ export function registerCloudAuthIpc(
     }
   });
 
-  ipcMain.handle(CloudAuthChannels.SIGN_IN, async (_event, input: unknown) => {
+  ipcMain.handle(CloudAuthChannels.SIGN_IN, async (event, input: unknown) => {
     const parsed = DesktopCloudCredentialSignInSchema.safeParse(input);
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '登录信息无效' });
-    return signIn
-      ? signIn.signIn(parsed.data)
-      : fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
+    if (!windowManager.isProfileAccessWindow(event.sender))
+      return fail({ code: 'UNAVAILABLE', message: '登录窗口不可用' });
+    if (!signIn) return fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
+    const lifetime = bindSenderLifetime(event.sender);
+    try {
+      const result = await signIn.signIn(
+        parsed.data,
+        lifetime.signal,
+        runtime.getProfileGeneration(),
+      );
+      if (!result.ok) return result;
+      if (lifetime.signal.aborted || event.sender.isDestroyed()) {
+        await discardOpenedProfile(runtime, result.data.profileId);
+        return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+      }
+      if (
+        !(await commitOpenedProfile(windowManager, runtime, event.sender, result.data.profileId))
+      ) {
+        await discardOpenedProfile(runtime, result.data.profileId);
+        return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+      }
+      return result;
+    } finally {
+      lifetime.dispose();
+    }
   });
 
-  ipcMain.handle(CloudAuthChannels.SIGN_UP, async (_event, input: unknown) => {
+  ipcMain.handle(CloudAuthChannels.SIGN_UP, async (event, input: unknown) => {
     const parsed = DesktopCloudRegistrationSchema.safeParse(input);
     if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '注册信息无效' });
-    return signIn
-      ? signIn.signUp(parsed.data)
-      : fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
+    if (!windowManager.isProfileAccessWindow(event.sender))
+      return fail({ code: 'UNAVAILABLE', message: '登录窗口不可用' });
+    if (!signIn) return fail({ code: 'CLOUD_AUTH_UNAVAILABLE', message: '云端登录尚未初始化' });
+    const lifetime = bindSenderLifetime(event.sender);
+    try {
+      const result = await signIn.signUp(
+        parsed.data,
+        lifetime.signal,
+        runtime.getProfileGeneration(),
+      );
+      if (!result.ok) return result;
+      if (lifetime.signal.aborted || event.sender.isDestroyed()) {
+        await discardOpenedProfile(runtime, result.data.profileId);
+        return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+      }
+      if (
+        !(await commitOpenedProfile(windowManager, runtime, event.sender, result.data.profileId))
+      ) {
+        await discardOpenedProfile(runtime, result.data.profileId);
+        return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+      }
+      return result;
+    } finally {
+      lifetime.dispose();
+    }
   });
 
   ipcMain.handle(CloudAuthChannels.FORGOT_PASSWORD, async () =>
@@ -244,15 +322,12 @@ export function registerCloudAuthIpc(
         code: 'CLOUD_CONNECTION_UNAVAILABLE',
         message: '云端登录尚未初始化',
       });
-    const started = await githubSignIn.begin(parsed.data);
+    const started = await githubSignIn.begin(parsed.data, runtime.getProfileGeneration());
     if (started.ok && event.sender) {
-      const id = started.data.attemptId;
       detachGithubOwner?.();
-      const abandon = () => {
-        const current = githubSignIn.getStatus(id);
-        // Opening the signed-in Profile closes the identity window itself.
-        if (current.ok && current.data.status === 'awaiting_authorization') githubSignIn.dispose();
-      };
+      // The attempt is owned by its identity window. Losing that window aborts
+      // the exchange/adoption even when the browser callback already arrived.
+      const abandon = () => githubSignIn.dispose();
       detachGithubOwner = () => event.sender.removeListener('destroyed', abandon);
       if (event.sender.isDestroyed()) abandon();
       else event.sender.once('destroyed', abandon);
@@ -266,7 +341,7 @@ export function registerCloudAuthIpc(
     CloudAuthChannels.GITHUB_SIGN_IN_REOPEN,
     CloudAuthChannels.GITHUB_SIGN_IN_COPY_LINK,
   ]) {
-    ipcMain.handle(channel, async (_event, input: unknown) => {
+    ipcMain.handle(channel, async (event, input: unknown) => {
       const parsed = DesktopCloudAttemptRequestSchema.safeParse(input);
       if (!parsed.success) return fail({ code: 'INVALID_REQUEST', message: '登录请求 ID 无效' });
       if (!githubSignIn)
@@ -275,7 +350,25 @@ export function registerCloudAuthIpc(
           message: '云端登录尚未初始化',
         });
       const id = parsed.data.attemptId;
-      if (channel === CloudAuthChannels.GITHUB_SIGN_IN_STATUS) return githubSignIn.getStatus(id);
+      if (channel === CloudAuthChannels.GITHUB_SIGN_IN_STATUS) {
+        const status = githubSignIn.getStatus(id);
+        if (status.ok && status.data.status === 'connected' && status.data.result) {
+          // The coordinator has already adopted and activated the Profile; the
+          // main process commits the transition before the renderer sees success.
+          if (
+            !(await commitOpenedProfile(
+              windowManager,
+              runtime,
+              event.sender,
+              status.data.result.profileId,
+            ))
+          ) {
+            await discardOpenedProfile(runtime, status.data.result.profileId);
+            return fail({ code: 'SIGN_IN_CANCELLED', message: '登录已取消' });
+          }
+        }
+        return status;
+      }
       if (channel === CloudAuthChannels.GITHUB_SIGN_IN_CANCEL) return githubSignIn.cancel(id);
       if (channel === CloudAuthChannels.GITHUB_SIGN_IN_REOPEN) return githubSignIn.reopen(id);
       return githubSignIn.copyLink(id);

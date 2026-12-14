@@ -93,6 +93,7 @@ export interface ComposeAIElectronDependencies {
  */
 export interface ComposedAIElectron {
   readonly module: AIElectronModuleDef;
+  readonly releaseVaultIndex: (owner: string, bindingId: string) => Promise<void>;
   /** AI-owned Conversation shell portability capability for host registration. */
   readonly portableCapability: AIModuleInstance['portableCapability'];
   /** Shared with the plugin runtime for dataset-scoped context tools. */
@@ -147,7 +148,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
           service: dependencies.relationService,
           knowledge: dependencies.knowledgeDocumentRefResolver,
         },
-        knowledgeNotes: dependencies.knowledgeNotePersistence,
         knowledgeNoteWrites: dependencies.knowledgeNoteWrite,
       },
     ),
@@ -189,8 +189,10 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   });
 
   const module = createAIElectronModule({ instance });
+  const releaseVaultIndex = (owner: string, bindingId: string) =>
+    knowledgeIndexRepository.removeByBinding(owner, bindingId);
   if (!contextService) {
-    return { module, portableCapability: instance.portableCapability };
+    return { module, releaseVaultIndex, portableCapability: instance.portableCapability };
   }
   // The context index owns a libsql handle; closing it with the module avoids
   // leaking one writer per Profile switch.
@@ -204,6 +206,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       },
     },
     portableCapability: instance.portableCapability,
+    releaseVaultIndex,
     contextService,
   };
 }

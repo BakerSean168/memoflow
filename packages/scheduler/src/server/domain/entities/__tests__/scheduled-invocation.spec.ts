@@ -227,10 +227,9 @@ describe('ScheduledInvocation', () => {
     },
   );
 
-  it('preserves a live claim while applying desired changes to a running invocation', () => {
+  it('revokes a live claim while applying desired changes to a running invocation', () => {
     const invocation = runningInvocation();
-    const claimToken = invocation.claimToken;
-    const claimExpiresAt = invocation.claimExpiresAt;
+    const fencingToken = invocation.fencingToken;
 
     invocation.applyDesired({
       handlerKey: 'routine.execute.v2',
@@ -242,9 +241,14 @@ describe('ScheduledInvocation', () => {
       now: 1_100,
     });
 
-    expect(invocation.status).toBe('running');
-    expect(invocation.claimToken).toBe(claimToken);
-    expect(invocation.claimExpiresAt).toBe(claimExpiresAt);
+    expect(invocation.status).toBe('pending');
+    expect(invocation.claimToken).toBeNull();
+    expect(invocation.claimExpiresAt).toBeNull();
+    expect(invocation.fencingToken).toBe(fencingToken + 1);
+    expect(() => invocation.claim('new-claim', 5_000, 3_999)).toThrow('is not due');
+    invocation.claim('new-claim', 5_000, 4_000);
+    invocation.complete('succeeded', null, 4_001);
+    expect(invocation.status).toBe('succeeded');
     expect(invocation.sourceRevision).toBeNull();
     expect(invocation.timeoutMs).toBeNull();
   });

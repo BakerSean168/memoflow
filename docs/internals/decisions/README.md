@@ -153,3 +153,4 @@ updated: 2026-10-07T00:00:00Z
 - 文档与代码冲突时，以当前代码、配置和测试为准；ADR 负责保留决策背景，不替代实现事实。
 
 | [ADR-127](./ADR-127-byoa-only-runtime-authority.md) | BYOA-only Runtime Authority | 已采纳 | 2026-12-03 |
+| [ADR-128](./ADR-128-local-first-fact-based-sync-and-deterministic-projection.md) | Local-first Fact-based Sync and Deterministic Projection | 已采纳 | 2026-12-13 |

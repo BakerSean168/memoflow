@@ -50,6 +50,9 @@ export interface ITaskOccurrenceRepository {
    */
   save(occurrence: TaskOccurrence): Promise<void>;
 
+  /** Conditional schedule-only projection. Does not advance execution version. */
+  savePlanSchedule(occurrence: TaskOccurrence): Promise<void>;
+
   /**
    * 批量保存任务实例
    */
@@ -63,7 +66,11 @@ export interface ITaskOccurrenceRepository {
   /**
    * 根据模板 ID + identity 查找任务实例
    */
-  findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]>;
+  findByPlanId(
+    planId: string,
+    identityId: string,
+    scope?: 'visible' | 'facts',
+  ): Promise<TaskOccurrence[]>;
 
   /**
    * 根据用户 ID 查找任务实例
@@ -82,11 +89,6 @@ export interface ITaskOccurrenceRepository {
 
   /** Open occurrences strictly before one Product Time calendar date. */
   findOpenBeforeDate(identityId: string, beforeDate: Ymd): Promise<TaskOccurrence[]>;
-
-  /**
-   * 删除任务实例（identity-scoped）
-   */
-  delete(identityId: string, id: string): Promise<void>;
 
   /**
    * 批量删除任务实例

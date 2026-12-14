@@ -24,18 +24,38 @@ import {
   executeUserPreferenceCrudOperation,
 } from './user-preference-crud-executor.js';
 import { executeRelationCrudOperation } from './relation-crud-executor.js';
+import { executeRoutineCompoundCrudOperation } from './routine-compound-crud-executor.js';
 import {
-  executeRoutineCompoundCrudOperation,
-  isRoutineCompoundCrudTable,
-} from './routine-compound-crud-executor.js';
+  executeLabelCrudOperation,
+  PowerSyncLabelIdentityConflictError,
+} from './label-crud-executor.js';
+import { executeLabelLinkCrudOperation, isLabelLinkCrudTable } from './label-link-crud-executor.js';
+import {
+  executeSchedulingReconcileCrudOperation,
+  isSchedulingReconcileCrudTable,
+} from './scheduling-reconcile-crud-executor.js';
+import {
+  collectFactProjectionScope,
+  createFactProjectionScope,
+  executeGoalTaskFactCrudOperation,
+  isGoalTaskFactTable,
+  projectFactDerivedState,
+} from './goal-task-fact-crud-executor.js';
 import {
   IDENTITY_ID_TABLES,
+  TABLE_TO_MODEL,
   getPrismaDelegate,
   type CrudDelegate,
   type CrudDelegateContainer,
 } from './table-mapping.js';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 
 const logger = createLogger('PowerSyncCrudExecutor');
+
+/** JSON.stringify cannot represent BigInt; keep replay comparisons structural. */
+function comparableCrudValue(value: unknown): unknown {
+  return typeof value === 'bigint' ? value.toString() : value;
+}
 
 /**
  * Natural (business) unique keys that exist on tables flowing through the
@@ -44,17 +64,16 @@ const logger = createLogger('PowerSyncCrudExecutor');
  * ids, and a raw upsert-by-id collides on the natural key (P2002). See #1125.
  *
  * Keep this list in sync with `@@unique` constraints (excluding those that
- * include `id`) in packages/database/prisma/schema.
+ * include `id`) in packages/database/prisma/schema. Version-guarded tables own
+ * their natural-key convergence in `row-version-guard.ts`; `task_occurrences`
+ * is intentionally absent here because it is handled there with its
+ * generation-vs-execution merge rule.
  */
 const NATURAL_KEY_BY_TABLE: Readonly<Record<string, readonly string[]>> = {
-  invocation_attempts: ['invocationId', 'attemptNumber'],
-  scheduled_invocations: ['identityId', 'ownerType', 'ownerId', 'schedulingKey'],
-  task_occurrences: ['planId', 'occurrenceKey'],
   goal_records: ['identityId', 'sourceType', 'sourceId'],
-  notifications: ['identityId', 'idempotencyKey'],
+  notification_delivery_decisions: ['identityId', 'notificationId', 'channel'],
+  notification_dispatch_outbox: ['identityId', 'idempotencyKey'],
   notification_interactions: ['identityId', 'idempotencyKey'],
-  notification_preferences: ['identityId'],
-  routine_preferences: ['identityId'],
   routine_interactions: ['identityId', 'idempotencyKey'],
   routine_local_occurrences: ['identityId', 'routineId', 'occurrenceKey', 'scheduleRevision'],
   routine_local_runtime_state: ['identityId', 'deviceId', 'routineId'],
@@ -137,17 +156,46 @@ async function mergeIntoNaturalKeyRow(
 }
 
 /**
- * A poisoned operation is a permanently invalid client row (constraint or
- * validation failure). Only these are isolated per operation so one bad row
- * cannot block the rest of the upload batch (#1125). Connection/pool/
- * transaction failures stay fatal: the client must retry the whole batch.
- * The Prisma code vocabulary lives in the shared error mapper (ADR-049).
+ * Tables the upload path handles outside the generic Prisma delegate route:
+ * composite-key link rows, compound Routine rows, scheduling receipts, reminder
+ * consumptions and the read-only import/event surfaces.
+ *
+ * Every synced table of the shared PowerSync schema must be handled here; a
+ * table the API cannot accept must be declared local-only by the client
+ * instead of entering the upload queue.
  */
-function isPoisonOperationError(error: unknown): boolean {
+export const POWERSYNC_UPLOAD_TABLES: ReadonlySet<string> = new Set([
+  ...Object.keys(TABLE_TO_MODEL),
+  'goal_labels',
+  'task_labels',
+  'routine_profile_memberships',
+  'routine_temporary_overrides',
+  'scheduling_reconcile_operations',
+  'goal_reminder_consumptions',
+  'task_reminder_consumptions',
+  'profile_import_sync_receipts',
+  'profile_import_account_revisions',
+  'profile_import_owner_presence',
+  'notification_sync_events',
+  'notification_desktop_cutovers',
+]);
+
+/**
+ * A permanently invalid row (constraint or validation failure) rejects its
+ * whole original local transaction. Connection/pool/transaction failures stay
+ * fatal too, but keep their existing retry semantics: the client retries the
+ * whole request without quarantining anything. The Prisma code vocabulary
+ * lives in the shared error mapper (ADR-049).
+ */
+function isPermanentBatchFailure(error: unknown): boolean {
   // ADR-125 conflicts and preference CAS conflicts are deliberate signals that
-  // must reach the client as 409; they are never silenced by batch isolation.
+  // must reach the client as 409; they are never reported as permanent data.
   if (error instanceof PowerSyncRowVersionConflictError) return false;
   if (error instanceof PowerSyncPreferenceConflictError) return false;
+  if (error instanceof PowerSyncLabelIdentityConflictError) return false;
+  // A row the API can never apply (unmapped table, incomplete business key)
+  // fails on every retry: quarantine it instead of wedging the whole queue.
+  if (error instanceof PowerSyncPermanentUploadError) return true;
   return isPermanentDataError(error);
 }
 
@@ -160,8 +208,7 @@ export class PowerSyncNotificationEventWriteForbidden extends Error {
 }
 
 export interface CrudTransaction {
-  ops?: CrudOperation[];
-  crud?: CrudOperation[];
+  ops: CrudOperation[];
 }
 
 export interface CrudOperation {
@@ -175,6 +222,31 @@ export interface CrudOperation {
 export interface CrudBatchResult {
   transactionCount: number;
   operationCount: number;
+}
+
+/**
+ * The server refused a whole original local SQLite transaction because one of
+ * its operations is permanently invalid. Nothing from that transaction was
+ * committed. The client must durably record this rejection, discard only this
+ * transaction's queued ops, and retry the remaining local transactions.
+ */
+export class PowerSyncTransactionRejectedError extends Error {
+  readonly code = 'sync_transaction_rejected';
+
+  constructor(
+    readonly transactionIndex: number,
+    readonly transactionCount: number,
+    readonly operationIndex: number,
+    readonly operation: CrudOperation,
+    readonly prismaCode?: string,
+  ) {
+    super(
+      `Sync transaction ${transactionIndex + 1} of ${transactionCount} rejected: ` +
+        `${operation.type} ${operation.op} ${operation.id} is permanently invalid` +
+        (prismaCode ? ` (${prismaCode})` : ''),
+    );
+    this.name = 'PowerSyncTransactionRejectedError';
+  }
 }
 
 interface CrudTransactionDatabase {
@@ -194,6 +266,8 @@ interface CrudTransactionDatabase {
 }
 
 export interface CrudBatchHooks {
+  /** Gate business mutations inside the same Prisma transaction. */
+  readonly claimUpload?: (tx: CrudDelegateContainer) => Promise<number>;
   readonly onTaskReminderConsumption?: (
     tx: CrudDelegateContainer,
     identityId: string,
@@ -206,11 +280,103 @@ export interface CrudBatchHooks {
   }) => void | Promise<void>;
 }
 
+export interface CrudUploadTransaction extends CrudTransaction {
+  transactionId: string;
+}
+
+export function isCrudUpload(value: unknown): value is CrudUploadTransaction[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (
+      typeof item?.transactionId !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(item.transactionId) ||
+      ids.has(item.transactionId) ||
+      !Array.isArray(item.ops) ||
+      !item.ops.length ||
+      !item.ops.every(
+        (op: CrudOperation) =>
+          ['PUT', 'PATCH', 'DELETE'].includes(op?.op) &&
+          typeof op.type === 'string' &&
+          typeof op.id === 'string',
+      )
+    )
+      return false;
+    ids.add(item.transactionId);
+  }
+  return true;
+}
+
+interface UploadInbox {
+  createMany(args: {
+    data: { id: string; consumer: string; outcome: string }[];
+    skipDuplicates: true;
+  }): Promise<{ count: number }>;
+  findMany(args: {
+    where: { consumer: string; id: { in: string[] }; outcome: string };
+    select: { id: true };
+  }): Promise<{ id: string }[]>;
+}
+
 /**
- * Apply a batch of CRUD transactions. The batch commits atomically unless a
- * permanently bad row is detected; that row is then isolated so the remaining
- * operations still land (#1125). The `onRoutineScheduleChanged` hooks fire
- * after the write phase.
+ * PowerSync's queue is ordered. Claim the head first: a concurrent uploader
+ * waits for the unique InboxReceipt key and either takes over after rollback
+ * or reads the committed prefix. Never mix that prefix with a later conflict:
+ * Desktop must retire it before calculating intent from a remaining edit.
+ */
+export async function executeCrudUpload(
+  db: CrudTransactionDatabase,
+  identityId: string,
+  transactions: CrudUploadTransaction[],
+  hooks: Omit<CrudBatchHooks, 'claimUpload'> = {},
+) {
+  const consumer = 'powersync-crud';
+  const ids = transactions.map(({ transactionId }) =>
+    createHash('sha256')
+      .update(JSON.stringify([identityId, transactionId]))
+      .digest('hex'),
+  );
+  const result = await executeCrudBatch(db, identityId, transactions, {
+    ...hooks,
+    async claimUpload(tx) {
+      const inbox = tx.inboxReceipt as UploadInbox;
+      const claim = (keys: string[]) =>
+        inbox.createMany({
+          data: keys.map((id) => ({ id, consumer, outcome: 'ok' })),
+          skipDuplicates: true,
+        });
+      // Insert before executing any operation. A rejection or a transient failure
+      // rolls every receipt back with the business writes.
+      if ((await claim([ids[0]!])).count === 1) {
+        if (ids.length > 1 && (await claim(ids.slice(1))).count !== ids.length - 1)
+          throw new Error('PowerSync upload has a non-contiguous receipt history');
+        return 0;
+      }
+      const seen = new Set(
+        (
+          await inbox.findMany({
+            where: { consumer, id: { in: ids }, outcome: 'ok' },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+      );
+      if (!seen.size || ids.slice(0, seen.size).some((id) => !seen.has(id)))
+        throw new Error('PowerSync upload has a non-contiguous receipt history');
+      return seen.size;
+    },
+  });
+  return {
+    ...result,
+    transactionIds: transactions.slice(0, result.transactionCount).map((tx) => tx.transactionId),
+  };
+}
+
+/**
+ * Apply a batch of CRUD transactions. The batch commits atomically. A
+ * permanently invalid row rejects the request (`PowerSyncTransactionRejectedError`)
+ * and no operation of its original local transaction is committed; the client
+ * quarantines that one transaction and retries the rest. The
+ * `onRoutineScheduleChanged` hooks fire after the write phase.
  */
 export async function executeCrudBatch(
   db: CrudTransactionDatabase,
@@ -219,17 +385,14 @@ export async function executeCrudBatch(
   hooks: CrudBatchHooks = {},
 ): Promise<CrudBatchResult> {
   const txCount = transactions.length;
-  const opCount = transactions.reduce(
-    (count, tx) => count + (tx.ops?.length ?? tx.crud?.length ?? 0),
-    0,
-  );
+  const opCount = transactions.reduce((count, tx) => count + tx.ops.length, 0);
 
   const dirtyRoutineIds = new Set<string>();
   const dirtyProfileIds = new Set<string>();
   let dirtyAllRoutines = false;
 
   for (const transaction of transactions) {
-    for (const operation of transaction.ops || transaction.crud || []) {
+    for (const operation of transaction.ops) {
       // This slice enables an owner-scoped download, not arbitrary client authorship.
       // Reject before opening a transaction so an unsupported batch cannot partly apply.
       if (operation.type === 'profile_import_sync_receipts') {
@@ -277,11 +440,19 @@ export async function executeCrudBatch(
     operationCount: opCount,
   });
 
+  const factScope = createFactProjectionScope();
   const executeCrudOperation = async (
     tx: CrudDelegateContainer,
     op: CrudOperation,
+    next: CrudOperation | undefined,
   ): Promise<void> => {
     const { op: opType, type: tableName, id, data } = op;
+    if (isGoalTaskFactTable(tableName)) {
+      // ADR-128: contribution facts merge by causal version, outside the
+      // Goal aggregate version guard.
+      await executeGoalTaskFactCrudOperation(tx, identityId, op, factScope);
+      return;
+    }
     if (tableName === 'goal_reminder_consumptions') {
       if (opType !== 'PUT' || !hooks?.onGoalReminderConsumption)
         throw new PowerSyncNotificationEventWriteForbidden();
@@ -302,8 +473,20 @@ export async function executeCrudBatch(
       await executeRelationCrudOperation(tx as never, identityId, op);
       return;
     }
-    if (isRoutineCompoundCrudTable(tableName)) {
+    if (tableName === 'routine_occurrences') {
       await executeRoutineCompoundCrudOperation(tx as never, identityId, op);
+      return;
+    }
+    if (tableName === 'labels') {
+      await executeLabelCrudOperation(tx as never, identityId, op);
+      return;
+    }
+    if (isLabelLinkCrudTable(tableName)) {
+      await executeLabelLinkCrudOperation(tx as never, identityId, op);
+      return;
+    }
+    if (isSchedulingReconcileCrudTable(tableName)) {
+      await executeSchedulingReconcileCrudOperation(tx as never, identityId, op);
       return;
     }
     if (tableName === 'ai_permission_settings' || tableName === 'ai_permission_rules') {
@@ -397,11 +580,26 @@ export async function executeCrudBatch(
       });
       return;
     }
+    // Attempts are execution facts, not independent edits. The Scheduler writes
+    // them with their preceding claim/finish in this same SQLite transaction.
+    if (tableName === 'invocation_attempts') return;
+    if (
+      ROW_VERSION_GUARDED_TABLES.has(tableName) &&
+      (opType === 'DELETE' || tableName !== 'ai_conversations')
+    ) {
+      await executeRowVersionGuardedCrudOperation(tx, identityId, op, next);
+      return;
+    }
     const delegate = getPrismaDelegate(tx, tableName);
 
     if (!delegate) {
-      logger.warn(`Unknown table in CRUD operation: ${tableName}`);
-      return;
+      // An unmapped synced table is a contract violation, never a no-op: acking
+      // it would clear the client queue without persisting the user's edit.
+      // The row can never be applied, so it is quarantined as a permanent
+      // upload error instead of retrying forever and blocking every later
+      // transaction behind it.
+      logger.error(`Unsupported table in CRUD operation: ${tableName}`);
+      throw new PowerSyncPermanentUploadError(`Unsupported PowerSync CRUD table: ${tableName}`);
     }
 
     if (tableName === 'routine_interactions') {
@@ -425,19 +623,15 @@ export async function executeCrudBatch(
         });
         for (const [key, value] of Object.entries(record)) {
           if (key === 'id') continue;
-          if (JSON.stringify(canonical[key]) !== JSON.stringify(value)) {
+          if (
+            JSON.stringify(comparableCrudValue(canonical[key])) !==
+            JSON.stringify(comparableCrudValue(value))
+          ) {
             throw new Error('Local-v2 routine interaction replay conflicts with immutable fact');
           }
         }
         return;
       }
-    }
-
-    if (ROW_VERSION_GUARDED_TABLES.has(tableName) && (opType === 'PUT' || opType === 'PATCH')) {
-      // ADR-125: a stale cloud/local double write must fail loudly instead
-      // of overwriting the winning aggregate revision.
-      await executeRowVersionGuardedCrudOperation(tx, identityId, op);
-      return;
     }
 
     if (
@@ -549,10 +743,27 @@ export async function executeCrudBatch(
     }
   };
 
-  const operations = transactions.flatMap(
-    (transaction) => transaction.ops || transaction.crud || [],
+  const replayed = await executeBatchAtomically(
+    db,
+    identityId,
+    transactions,
+    async (tx, operation, next) => {
+      await executeCrudOperation(tx, operation, next);
+      await collectFactProjectionScope(tx, identityId, operation, factScope);
+    },
+    hooks.claimUpload,
+    async (tx) => {
+      // ADR-128: derived caches are recomputed from the merged fact set in
+      // the same transaction; uploaded absolute values were stripped.
+      await projectFactDerivedState(tx, identityId, factScope);
+    },
   );
-  await executeBatchAtomically(db, identityId, operations, executeCrudOperation);
+  if (replayed) {
+    return {
+      transactionCount: replayed,
+      operationCount: transactions.slice(0, replayed).reduce((n, tx) => n + tx.ops.length, 0),
+    };
+  }
 
   if (dirtyAllRoutines && db.routineDefinition) {
     const rows = await db.routineDefinition.findMany({
@@ -571,100 +782,87 @@ export async function executeCrudBatch(
   return { transactionCount: txCount, operationCount: opCount };
 }
 
-type OperationExecutor = (tx: CrudDelegateContainer, operation: CrudOperation) => Promise<void>;
+type OperationExecutor = (
+  tx: CrudDelegateContainer,
+  operation: CrudOperation,
+  next: CrudOperation | undefined,
+) => Promise<void>;
+
+interface OperationPosition {
+  readonly transactionIndex: number;
+  readonly operationIndex: number;
+  readonly operation: CrudOperation;
+}
 
 /**
- * Applies the whole upload in one transaction first, so a deliberate conflict
- * (ADR-125 row version, preference revision/canonical CAS) or a transient
- * infrastructure failure rolls back every sibling operation and reaches the
- * client as a single 409/5xx. Only when the batch fails because of a
- * permanently invalid row do we replay each operation in its own transaction,
- * isolating the poison row so the rest of the batch still lands (#1125).
+ * Applies the whole upload in one Prisma transaction. Transient faults and
+ * deliberate conflicts roll back everything and keep their existing 409/5xx
+ * semantics. A permanent data failure also rolls back everything, then throws
+ * `PowerSyncTransactionRejectedError` naming the original local transaction;
+ * the client quarantines only that transaction and retries the rest.
+ *
+ * The pre-flight natural-key lookup can still race a concurrent insert. A
+ * P2002 on a natural-key PUT retries the whole local transaction once with a
+ * fresh lookup, so the retry keeps the same all-or-nothing boundary.
  */
 async function executeBatchAtomically(
   db: CrudTransactionDatabase,
   identityId: string,
-  operations: CrudOperation[],
+  transactions: CrudTransaction[],
   execute: OperationExecutor,
-): Promise<void> {
-  if (operations.length === 0) return;
-  try {
-    await db.$transaction(async (tx) => {
-      for (const operation of operations) await execute(tx, operation);
-    });
-    return;
-  } catch (error) {
-    // Conflicts and transient faults fail the batch as a unit; nothing was
-    // committed, so there is no partial upload to reconcile.
-    if (!isPoisonOperationError(error)) throw error;
-  }
-  for (const operation of operations) {
-    await executeCrudOperationWithIsolation(db, identityId, operation, execute);
-  }
-}
+  claimUpload: CrudBatchHooks['claimUpload'],
+  afterOperations: (tx: CrudDelegateContainer) => Promise<void>,
+): Promise<number> {
+  const transactionOperations = transactions.map((transaction) => transaction.ops);
+  const operationCount = transactionOperations.reduce(
+    (count, operations) => count + operations.length,
+    0,
+  );
+  if (operationCount === 0) return 0;
 
-/**
- * Applies one upload operation in its own transaction so that a poisoned row
- * (a permanent constraint/validation failure) cannot roll back the rest of the
- * batch. Transient failures and deliberate ADR-125 conflicts still fail the
- * batch so the client retries or surfaces a 409.
- */
-async function executeCrudOperationWithIsolation(
-  db: CrudTransactionDatabase,
-  identityId: string,
-  operation: CrudOperation,
-  execute: OperationExecutor,
-): Promise<void> {
-  try {
-    await db.$transaction((tx) => execute(tx, operation));
-    return;
-  } catch (error) {
-    // The pre-flight natural-key lookup can still race a concurrent insert.
-    // The failed transaction is aborted, so resolve the conflict in a fresh one.
-    if (isUniqueConstraintError(error)) {
-      const merged = await retryNaturalKeyMerge(db, identityId, operation);
-      if (merged) return;
+  let naturalKeyRetryAvailable = true;
+  while (true) {
+    let failedPosition: OperationPosition | undefined;
+    try {
+      return await db.$transaction(async (tx) => {
+        const replayed = await claimUpload?.(tx);
+        if (replayed) return replayed;
+        for (const [transactionIndex, operations] of transactionOperations.entries()) {
+          for (const [operationIndex, operation] of operations.entries()) {
+            failedPosition = { transactionIndex, operationIndex, operation };
+            await execute(tx, operation, operations[operationIndex + 1]);
+          }
+        }
+        await afterOperations(tx);
+        return 0;
+      });
+    } catch (error) {
+      if (
+        naturalKeyRetryAvailable &&
+        failedPosition &&
+        isUniqueConstraintError(error) &&
+        failedPosition.operation.op === 'PUT' &&
+        NATURAL_KEY_BY_TABLE[failedPosition.operation.type]
+      ) {
+        naturalKeyRetryAvailable = false;
+        logger.warn('PowerSync CRUD natural-key race, retrying the original transaction', {
+          identityId,
+          transactionIndex: failedPosition.transactionIndex,
+          table: failedPosition.operation.type,
+          rowId: failedPosition.operation.id,
+        });
+        continue;
+      }
+      if (!isPermanentBatchFailure(error)) throw error;
+      if (!failedPosition) throw error;
+      throw new PowerSyncTransactionRejectedError(
+        failedPosition.transactionIndex,
+        transactions.length,
+        failedPosition.operationIndex,
+        failedPosition.operation,
+        isPrismaError(error) ? error.code : undefined,
+      );
     }
-    if (!isPoisonOperationError(error)) throw error;
-
-    const prismaError = isPrismaError(error) ? error : null;
-    logger.warn('PowerSync CRUD poison operation isolated', {
-      identityId,
-      table: operation.type,
-      op: operation.op,
-      rowId: operation.id,
-      errorCode: prismaError?.code ?? 'unknown',
-      errorMessage: error instanceof Error ? error.message : String(error),
-      errorMeta: prismaError?.meta,
-    });
-  }
-}
-
-async function retryNaturalKeyMerge(
-  db: CrudTransactionDatabase,
-  identityId: string,
-  operation: CrudOperation,
-): Promise<boolean> {
-  if (operation.op !== 'PUT' || !NATURAL_KEY_BY_TABLE[operation.type]) return false;
-  const record = buildPutRecord(operation.type, identityId, operation);
-  try {
-    return await db.$transaction(async (tx) => {
-      const delegate = getPrismaDelegate(tx, operation.type);
-      if (!delegate) return false;
-      return mergeIntoNaturalKeyRow(delegate, operation.type, operation.id, record);
-    });
-  } catch (error) {
-    // A transient failure while retrying must still reach the client.
-    if (!isPoisonOperationError(error)) throw error;
-    logger.warn('PowerSync CRUD natural-key merge retry failed', {
-      identityId,
-      table: operation.type,
-      op: operation.op,
-      rowId: operation.id,
-      errorCode: isPrismaError(error) ? error.code : 'unknown',
-      errorMessage: error instanceof Error ? error.message : String(error),
-    });
-    return false;
   }
 }
 

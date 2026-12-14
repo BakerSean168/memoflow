@@ -140,6 +140,16 @@ describe('AIKnowledgeIndexPowerSyncRepository', () => {
       knowledgeDocumentId: DOCUMENT_ID,
     });
 
+    await repository.removeByBinding('identity-1', 'retired-vault');
+    expect(db.execute.mock.calls[2]).toEqual([
+      expect.stringContaining('WHERE identity_id = ? AND repository_id = ?'),
+      ['identity-1', 'retired-vault'],
+    ]);
+    await repository.listDocumentRefs('identity-1');
+    expect(db.getAll.mock.calls[0]).toEqual([
+      expect.stringContaining('WHERE identity_id = ?'),
+      ['identity-1'],
+    ]);
     expect(db.execute.mock.calls[0]![0]).toContain('UPDATE ai_knowledge_index_entries_local');
     expect(db.execute.mock.calls[1]![0]).toContain('DELETE FROM ai_knowledge_index_entries_local');
     expect(db.execute.mock.calls.flatMap((call) => [call[0]]).join('\n')).not.toContain(

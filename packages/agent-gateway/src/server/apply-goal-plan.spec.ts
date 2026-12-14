@@ -65,9 +65,11 @@ function fixture() {
   }));
   const writes = { goalCreate, keyResultCreate, taskCreate } as unknown as GatewayWritePort;
   const calls: string[] = [];
+  const scopes: string[] = [];
   let denied: string | undefined;
-  const call: ReadToolCall = async (name, _scope, work) => {
+  const call: ReadToolCall = async (name, scope, work) => {
     calls.push(name);
+    scopes.push(scope);
     if (name === denied)
       return { isError: true, content: [{ type: 'text', text: 'PERMISSION_DENIED: denied' }] };
     try {
@@ -104,6 +106,7 @@ function fixture() {
     keyResultCreate,
     taskCreate,
     calls,
+    scopes,
     deny: (tool: string) => {
       denied = tool;
     },
@@ -397,7 +400,7 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
     return { ...request, id: 'edge', createdAt: 1 };
   });
   f.options.writes.relationCreate = create;
-  f.options.authority.scopes.push('relations:write');
+  f.options.authority.scopes.push('relations:write', 'knowledge:write');
   const request = input();
   request.plan.relations = [
     {
@@ -411,6 +414,8 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
   const result = await applyGoalPlan(request, f.options);
   expect(result.status).toBe('success');
   expect(order).toEqual(['identity', 'edge']);
+  expect(f.calls.slice(-2)).toEqual(['knowledge_note_bind', 'relation_create']);
+  expect(f.scopes.slice(-2)).toEqual(['knowledge:write', 'relations:write']);
   expect(create).toHaveBeenCalledTimes(1);
   expect(create.mock.calls[0][0]).toMatchObject({
     subject: { type: fromRef === 'goal' ? 'goal' : 'task', id: result.referenceMap[fromRef] },
@@ -424,7 +429,37 @@ it.each(['goal', 'task:a'])('establishes candidate identity before linking %s', 
   expect(failed.status).toBe('partial');
   expect(failed.receipts).toHaveLength(3);
   expect(failed.failures).toEqual([
-    expect.objectContaining({ ref: 'relation:0', code: 'CONFLICT' }),
+    expect.objectContaining({ ref: 'relation:0', tool: 'knowledge_note_bind', code: 'CONFLICT' }),
   ]);
   expect(create).not.toHaveBeenCalled();
+});
+
+it('refuses a note candidate without knowledge:write before any owner write', async () => {
+  const f = fixture();
+  const ensureIdentity = vi.fn(async () => ({
+    type: 'note' as const,
+    id: 'kdoc_00000000-0000-4000-8000-000000000001',
+  }));
+  f.options.writes.knowledgeEnsureIdentity = ensureIdentity;
+  f.options.writes.relationCreate = vi.fn(async (request) => ({
+    ...request,
+    id: 'edge',
+    createdAt: 1,
+  }));
+  f.options.authority.scopes.push('relations:write');
+  const request = input();
+  request.plan.relations = [
+    {
+      fromRef: 'goal',
+      type: 'related',
+      to: {
+        candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+      },
+    },
+  ];
+  const result = await applyGoalPlan(request, f.options);
+  expect(result.status).toBe('failed');
+  expect(result.failures).toEqual([expect.objectContaining({ code: 'INSUFFICIENT_SCOPE' })]);
+  expect(ensureIdentity).not.toHaveBeenCalled();
+  expect(f.options.writes.relationCreate).not.toHaveBeenCalled();
 });

@@ -107,6 +107,7 @@
               v-model:title="form.title"
               v-model:description="form.description"
               v-model:initial-value="form.initialValue"
+              :current-readonly="!!form.id"
               v-model:current-value="currentValueModel"
               v-model:target-value="form.targetValue"
               v-model:target="form.target"

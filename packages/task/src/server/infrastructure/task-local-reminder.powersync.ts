@@ -17,6 +17,7 @@ import {
 } from './adapters/powersync';
 import {
   createTaskScheduleProjectionSource,
+  taskReminderTarget,
   type TaskReminderScheduledPayload,
 } from './schedule-projection-source';
 import {
@@ -75,8 +76,8 @@ export function createTaskLocalReminderPowerSync(
             intent.key,
             identityId,
             intent.ownerId,
-            intent.payload.occurrenceId,
-            intent.occurrenceKey,
+            intent.payload.reminderType === 'Absolute' ? null : intent.payload.occurrenceId,
+            intent.payload.reminderType === 'Absolute' ? null : intent.occurrenceKey,
             intent.sourceRevision,
             intent.dueAt,
           ],
@@ -100,21 +101,49 @@ export function createTaskLocalReminderPowerSync(
           (await source.buildPlanProjection(planId, identityId)).desired.map((intent) => ({
             key: intent.schedulingKey,
             ownerId: planId,
-            occurrenceKey: intent.payload.occurrenceKey ?? intent.payload.occurrenceId,
+            occurrenceKey:
+              intent.payload.reminderType === 'Absolute'
+                ? intent.schedulingKey
+                : (intent.payload.occurrenceKey ?? intent.payload.occurrenceId),
             sourceRevision: String(intent.sourceRevision),
             dueAt: intent.runAt,
             payload: intent.payload,
           })),
       };
     },
-    makeRequest: ({ key, payload }) =>
-      buildTaskReminderNotificationRequest(
+    async makeRequest({ key, payload }, tx) {
+      if (payload.reminderType === 'Absolute') {
+        // Resolve the display target inside the same sweep transaction as
+        // consumption. It is never part of the schedule or the receipt.
+        const plan = await new PowerSyncTaskPlanRepository(tx).findByIdForIdentity(
+          identityId,
+          payload.planId,
+        );
+        const target = taskReminderTarget(
+          await new PowerSyncTaskOccurrenceRepository(tx).findByPlanId(payload.planId, identityId),
+        );
+        if (!plan || !target) throw new Error('Task reminder lost its target during the sweep');
+        return buildTaskReminderNotificationRequest(
+          identityId,
+          key,
+          target.id,
+          {
+            taskTitle: plan.title,
+            reminderType: 'Absolute',
+            reminderUnit: null,
+            reminderValue: null,
+          },
+          NotificationChannelType.Desktop,
+        );
+      }
+      return buildTaskReminderNotificationRequest(
         identityId,
         key,
         payload.occurrenceId,
         payload,
         NotificationChannelType.Desktop,
-      ),
+      );
+    },
     notificationKey: (id) =>
       buildIdempotencyKeyString({
         identityId,

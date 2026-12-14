@@ -43,8 +43,16 @@ const settingService = {
     ok({ namespace, revision: revision + 1, changedKeys: [] }),
   resetUserPreferences: async () =>
     ok({
-      presentation: { revision: presentation.revision + 1, changedKeys: [] },
-      regional: { revision: regional.revision + 1, changedKeys: [] },
+      presentation: {
+        namespace: 'presentation' as const,
+        revision: presentation.revision + 1,
+        changedKeys: [],
+      },
+      regional: {
+        namespace: 'regional' as const,
+        revision: regional.revision + 1,
+        changedKeys: [],
+      },
     }),
 };
 

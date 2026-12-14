@@ -1,3 +1,4 @@
+import type { TaskGoalRetraction } from './task-goal-outbox';
 import type { TaskGoalMeasurementReadPort } from '../application/ports';
 /**
  * Task Prisma Composition Helpers
@@ -6,7 +7,7 @@ import type { TaskGoalMeasurementReadPort } from '../application/ports';
  * with Prisma-backed repositories.
  */
 
-import type { PrismaClient } from '@memoflow/database';
+import type { Prisma, PrismaClient } from '@memoflow/database';
 import type { UserTimeContextPort } from '@memoflow/time';
 import {
   createTaskModule,
@@ -30,6 +31,7 @@ import type { TaskWriteTransactionRunner } from '../application/use-cases/comman
 export interface CreateTaskPrismaModuleOptions {
   readonly userTimeContextPort: UserTimeContextPort;
   readonly goalReadPort?: TaskGoalMeasurementReadPort;
+  readonly retractTaskContribution?: TaskGoalRetraction<Prisma.TransactionClient>;
   readonly runtimeContributions?:
     | TaskModuleRuntimeContribution
     | readonly TaskModuleRuntimeContribution[];
@@ -73,7 +75,7 @@ export function createTaskPrismaModule(
   options: CreateTaskPrismaModuleOptions,
 ): TaskModuleInstance {
   const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } =
-    createTaskPrismaRepositories(db);
+    createTaskPrismaRepositories(db, options.retractTaskContribution);
 
   return createTaskModule({
     taskPlanRepository,
@@ -99,11 +101,14 @@ export function createTaskPrismaModule(
  * @param db - Prisma client owned by the host runtime. 宿主运行时持有的 Prisma client。
  * @returns Repository set backed by the Prisma adapters. 基于 Prisma 适配器的仓储集合。
  */
-export function createTaskPrismaRepositories(db: PrismaClient): TaskRepositorySet {
+export function createTaskPrismaRepositories(
+  db: PrismaClient,
+  retract?: TaskGoalRetraction<Prisma.TransactionClient>,
+): TaskRepositorySet {
   return {
     taskPlanRepository: new TaskPlanPrismaRepository(db),
     taskOccurrenceRepository: new TaskOccurrencePrismaRepository(db),
-    taskWriteTransactionRunner: new PrismaTaskWriteTransactionRunner(db),
+    taskWriteTransactionRunner: new PrismaTaskWriteTransactionRunner(db, undefined, retract),
   };
 }
 

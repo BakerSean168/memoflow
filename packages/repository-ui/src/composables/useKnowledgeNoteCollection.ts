@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, watch } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, watch } from 'vue';
 import type {
   KnowledgeNoteCollectionItem,
   ListKnowledgeNotesReq,
@@ -9,6 +9,10 @@ import { repositoryUiHost } from '../repository-ui-host';
 const revision = ref(0);
 export function refreshKnowledgeNoteCollection() {
   revision.value++;
+}
+
+export function onKnowledgeCollectionRefresh(refresh: () => void) {
+  if (getCurrentScope()) watch(revision, refresh, { flush: 'sync' });
 }
 
 export function useKnowledgeNoteCollection() {

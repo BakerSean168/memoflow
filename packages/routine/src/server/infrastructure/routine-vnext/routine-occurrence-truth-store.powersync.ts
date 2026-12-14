@@ -10,8 +10,6 @@ import {
   ROUTINE_OCCURRENCE_RESOLUTION_STATES,
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
-import { randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { decodeIsoInstant, encodeIsoInstant, encodeNullableIsoInstant } from '@memoflow/time';
@@ -132,18 +130,16 @@ function assertInteractionReplayMatches(
   input: ApplyRoutineInteractionInput,
   snoozeDurationMs: number | null,
 ): void {
+  // Replay identity is the stable business input only. actedAt, response
+  // latency and metadata are stamped by the first commit; a retry of the
+  // same command recomputes them, so requiring equality would permanently
+  // wedge the command after any post-commit failure. The stored fact (with
+  // its original stamps) is what the replay returns.
   if (
     row.identity_id !== input.identityId ||
     row.routine_id !== input.routineId ||
     row.occurrence_key !== input.occurrenceKey ||
     row.action !== input.action ||
-    ((input.action === 'Completed' || input.action === 'Skipped') &&
-      (decodeIsoInstant(row.acted_at) !== Number(input.actedAt) ||
-        row.response_latency_ms !== (input.responseLatencyMs ?? null) ||
-        !isDeepStrictEqual(
-          row.metadata_json == null ? null : JSON.parse(row.metadata_json),
-          input.metadata ?? null,
-        ))) ||
     row.snooze_duration_ms !== snoozeDurationMs
   ) {
     throw new Error(
@@ -182,7 +178,7 @@ async function requireOccurrenceRow(
 async function resolveOnDb(
   db: Db,
   input: ResolveRoutineOccurrenceInput,
-): Promise<RoutineOccurrenceRow> {
+): Promise<{ row: RoutineOccurrenceRow; transitioned: boolean }> {
   const current = await requireOccurrenceRow(db, input);
   const state = assertEnum(
     current.resolution_state,
@@ -190,7 +186,8 @@ async function resolveOnDb(
     'resolutionState',
   );
   if (state !== 'Open') {
-    if (state === input.state && current.resolution_kind === input.resolutionKind) return current;
+    if (state === input.state && current.resolution_kind === input.resolutionKind)
+      return { row: current, transitioned: false };
     throw new Error(`Routine occurrence '${input.occurrenceKey}' is already resolved as ${state}`);
   }
   const matching = await db.getOptional<{ id: string }>(
@@ -202,7 +199,7 @@ async function resolveOnDb(
   if (!matching) {
     const raced = await requireOccurrenceRow(db, input);
     if (raced.resolution_state === input.state && raced.resolution_kind === input.resolutionKind)
-      return raced;
+      return { row: raced, transitioned: false };
     throw new Error(`Routine occurrence '${input.occurrenceKey}' resolution conflict`);
   }
   const resolvedIso = encodeIsoInstant(input.resolvedAt);
@@ -221,7 +218,7 @@ async function resolveOnDb(
       input.routineId,
     ],
   );
-  return requireOccurrenceRow(db, input);
+  return { row: await requireOccurrenceRow(db, input), transitioned: true };
 }
 
 function resolutionForInteraction(
@@ -252,8 +249,10 @@ function normalizeOptionalNumber(
   positiveOnly: boolean,
 ): number | null {
   if (value == null) return null;
-  if (!Number.isFinite(value) || (positiveOnly ? value <= 0 : value < 0)) {
-    throw new TypeError(`${field} must be ${positiveOnly ? 'positive' : 'non-negative'}`);
+  if (!Number.isSafeInteger(value) || (positiveOnly ? value <= 0 : value < 0)) {
+    throw new TypeError(
+      `${field} must be a ${positiveOnly ? 'positive' : 'non-negative'} safe integer`,
+    );
   }
   return value;
 }
@@ -298,7 +297,12 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         return fact;
       }
 
-      const id = `RoutineOccurrence_${randomUUID()}`;
+      const idempotencyKey = buildIdempotencyKeyString({
+        identityId,
+        source: ROUTINE_OCCURRENCE_SOURCE,
+        occurrenceKey,
+      });
+      const id = derivePrefixedId('RoutineOccurrence', [idempotencyKey]);
       const timestamp = encodeIsoInstant(input.becameDueAt);
       await tx.execute(
         `INSERT INTO routine_occurrences (
@@ -317,11 +321,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           occurrenceKey,
           encodeNullableIsoInstant(input.scheduledFor),
           input.sourceRevision == null ? null : String(input.sourceRevision),
-          buildIdempotencyKeyString({
-            identityId,
-            source: ROUTINE_OCCURRENCE_SOURCE,
-            occurrenceKey,
-          }),
+          idempotencyKey,
           'succeeded',
           input.triggerKind,
           timestamp,
@@ -376,7 +376,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
 
   async resolveOccurrence(input: ResolveRoutineOccurrenceInput): Promise<RoutineOccurrenceFact> {
     return withRoutineWriteTransaction(this.db, async (tx) =>
-      mapOccurrence(await resolveOnDb(tx, input)),
+      mapOccurrence((await resolveOnDb(tx, input)).row),
     );
   }
 
@@ -480,6 +480,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
           interaction: mapInteraction(replay),
           occurrence: mapOccurrence(occurrence),
           replayed: true,
+          occurrenceTransitioned: false,
         };
       }
 
@@ -490,7 +491,12 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         );
       }
       const resolution = resolutionForInteraction(input);
-      if (resolution) occurrence = await resolveOnDb(tx, { ...input, ...resolution });
+      let occurrenceTransitioned = false;
+      if (resolution) {
+        const resolved = await resolveOnDb(tx, { ...input, ...resolution });
+        occurrence = resolved.row;
+        occurrenceTransitioned = resolved.transitioned;
+      }
       if (temporaryOverrideJson != null) {
         const existingOverride = await tx.getOptional<{ version: number }>(
           `SELECT version FROM routine_temporary_overrides
@@ -522,7 +528,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
               1,
               timestamp,
               timestamp,
-              `RoutineOverride_${randomUUID()}`,
+              `${input.identityId}:${input.routineId}`,
             ],
           );
           const inserted = await tx.getOptional<{ routine_id: string }>(
@@ -566,6 +572,7 @@ export class PowerSyncRoutineOccurrenceTruthStore implements RoutineOccurrenceTr
         interaction: mapInteraction(interaction),
         occurrence: mapOccurrence(occurrence),
         replayed: false,
+        occurrenceTransitioned,
       };
     });
   }

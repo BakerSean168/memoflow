@@ -861,6 +861,32 @@ describe('TaskPlan Aggregate', () => {
         ).toBe(true);
       });
 
+      it('materializes a one-time occurrence beyond the rolling window and after reschedule (audit 05)', () => {
+        const now = Date.parse('2025-06-15T00:00:00.000Z');
+        const far = TaskPlan.load(
+          makeState({
+            status: TaskPlanStatus.Active,
+            schedule: canonicalTaskPlanScheduleForTest(
+              TaskPlanScheduleKind.OneTime,
+              now + 101 * 24 * 60 * 60 * 1000,
+              anAllDayTiming(),
+              null,
+            ),
+          }),
+        );
+        expect(
+          generationService.generateOccurrences(far, TASK_TEST_TIME_CONTEXT, { now }),
+        ).toHaveLength(1);
+        // Reschedule path passes a horizon derived from the deleted old instance.
+        expect(
+          generationService.generateOccurrences(far, TASK_TEST_TIME_CONTEXT, {
+            fromDate: now,
+            targetDate: now + 24 * 60 * 60 * 1000,
+            now,
+          }),
+        ).toHaveLength(1);
+      });
+
       it('uses explicit existing occurrences for occurrence-count limits', () => {
         const plan = TaskPlan.load(
           makeState({

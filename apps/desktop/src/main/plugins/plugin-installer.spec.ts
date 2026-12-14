@@ -136,26 +136,30 @@ describe('explicit development package upgrade', () => {
       const old = manifest();
       const archive = join(root, 'preview.tgz');
       await fs.writeFile(archive, packageArchive('1.0.1-dev.1'));
-      const result = await installer.stageDevelopmentUpdate(
+      const staged = await installer.stageDevelopmentUpdate(
         archive,
         old,
         'https://github.com/demo/body',
       );
-      expect(result?.manifest.version).toBe('1.0.1-dev.1');
-      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+      expect(staged?.manifest.version).toBe('1.0.1-dev.1');
+      expect(await fs.readFile(join(staged!.stagingDirectory, 'ui/index.html'), 'utf8')).toBe(
+        'hello',
+      );
+      const result = await installer.commit(staged!);
       expect(request).not.toHaveBeenCalled();
+      expect(await fs.readFile(join(result.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
       await expect(
-        installer.stageDevelopmentUpdate(archive, result!.manifest, result!.repository),
+        installer.stageDevelopmentUpdate(archive, result.manifest, result.repository),
       ).resolves.toBeUndefined();
       await fs.writeFile(archive, packageArchive('1.0.2-dev.1', true));
       await expect(
-        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+        installer.stageDevelopmentUpdate(archive, old, result.repository),
       ).rejects.toThrow('CHECKSUM_MISMATCH');
       await fs.writeFile(archive, packageArchive('1.0.2-dev.1', false, true));
       await expect(
-        installer.stageDevelopmentUpdate(archive, old, result!.repository),
+        installer.stageDevelopmentUpdate(archive, old, result.repository),
       ).rejects.toThrow('LOCAL_PACKAGE_CONTRACT_CHANGED');
-      expect(await fs.readFile(join(result!.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
+      expect(await fs.readFile(join(result.codeDirectory, 'ui/index.html'), 'utf8')).toBe('hello');
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -186,7 +190,9 @@ describe('GitHub direct installation', () => {
       throw new Error('UNEXPECTED_URL ' + url);
     });
     const installer = new PluginInstaller(codeRoot, request as never);
-    const result = await installer.install('https://github.com/demo/body');
+    const staged = await installer.stage('https://github.com/demo/body');
+    await expect(fs.stat(join(codeRoot, 'demo.body'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const result = await installer.commit(staged);
     expect(calls[0]).toContain('/releases/latest');
     expect(calls[1]).toContain('/plugin.tgz');
     expect(result).toMatchObject({
@@ -216,7 +222,7 @@ describe('GitHub direct installation', () => {
             )
           : new Response(packageArchive()),
       );
-      const result = await new PluginInstaller(root, request as never).install(
+      const result = await new PluginInstaller(root, request as never).stage(
         'demo/body@demo-plugin-v1.0.0',
       );
       expect(result.tag).toBe('demo-plugin-v1.0.0');
@@ -236,7 +242,7 @@ describe('GitHub direct installation', () => {
         root,
         (async () => new Response(packageArchive('1.0.0', false, true))) as never,
       );
-      const result = await installer.install('demo/body@1.0.0');
+      const result = await installer.commit(await installer.stage('demo/body@1.0.0'));
       expect(await fs.readFile(join(result.codeDirectory, 'bin/kernel'), 'utf8')).toBe(
         '#!/bin/sh\nexit 0\n',
       );
@@ -261,7 +267,7 @@ describe('GitHub direct installation', () => {
       throw new Error('UNEXPECTED_URL ' + url);
     });
     const installer = new PluginInstaller(codeRoot, request as never);
-    const result = await installer.install('demo/body@1.2.0');
+    const result = await installer.stage('demo/body@1.2.0');
     expect(calls.some((url) => url.includes('/tarball/1.2.0'))).toBe(true);
     expect(result.tag).toBe('1.2.0');
     await fs.rm(codeRoot, { recursive: true, force: true });
@@ -289,13 +295,13 @@ describe('GitHub direct installation', () => {
         throw new Error('UNEXPECTED_URL ' + url);
       }) as never,
     );
-    await expect(mismatch.install('demo/body')).rejects.toThrow('VERSION_MISMATCH');
+    await expect(mismatch.stage('demo/body')).rejects.toThrow('VERSION_MISMATCH');
 
     const tampered = new PluginInstaller(
       codeRoot,
       vi.fn(async () => new Response(packageArchive('1.0.0', true))) as never,
     );
-    await expect(tampered.install('demo/body@1.0.0')).rejects.toThrow('CHECKSUM_MISMATCH');
+    await expect(tampered.stage('demo/body@1.0.0')).rejects.toThrow('CHECKSUM_MISMATCH');
     await expect(fs.stat(join(codeRoot, 'demo.body'))).rejects.toMatchObject({ code: 'ENOENT' });
     await fs.rm(codeRoot, { recursive: true, force: true });
   });
@@ -316,7 +322,7 @@ describe('repeat installation', () => {
       state: 'installed',
       generation: 1,
     });
-    const installer = { install: vi.fn() };
+    const installer = { stage: vi.fn() };
     const supervisor = new PluginRuntimeSupervisor(
       registry,
       new PluginToolRegistry(),
@@ -324,7 +330,7 @@ describe('repeat installation', () => {
       {} as never,
     );
     await expect(supervisor.install('demo/body@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
-    expect(installer.install).not.toHaveBeenCalled();
+    expect(installer.stage).not.toHaveBeenCalled();
   });
 });
 
@@ -378,10 +384,53 @@ describe('settings installation entrypoint', () => {
         ok: false,
         error: { message: 'ALREADY_INSTALLED' },
       });
+      // A different repository can publish the same manifest id and version.
+      // Reject it without replacing the actual directory or leaking staging.
+      const marker = join(root, 'demo.body/1.0.0/running');
+      await fs.writeFile(marker, 'live');
+      await expect(supervisor.install('demo/other@1.0.0')).rejects.toThrow('ALREADY_INSTALLED');
+      await expect(supervisor.update('demo.body')).rejects.toThrow('ALREADY_UP_TO_DATE');
+      expect(await fs.readFile(marker, 'utf8')).toBe('live');
+      expect(await fs.readdir(root)).toEqual(['demo.body']);
       expect(await management.installRequest({ source: 'file:///tmp/plugin' })).toMatchObject({
         ok: false,
         error: { message: 'INVALID_SOURCE' },
       });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('orphan publish cleanup (audit 08)', () => {
+  it('replaces a leftover destination directory instead of failing ENOTEMPTY', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'orphan-plugin-'));
+    try {
+      // Leftover from a crashed/failed earlier publish of the same version.
+      await fs.mkdir(join(root, 'demo.body/1.0.0/stale'), { recursive: true });
+      await fs.writeFile(join(root, 'demo.body/1.0.0/stale/old.txt'), 'stale');
+      const installer = new PluginInstaller(
+        root,
+        (async (input) =>
+          new Response(
+            String(input).startsWith('https://api.github.com/')
+              ? JSON.stringify({
+                  tag_name: '1.0.0',
+                  assets: [
+                    {
+                      name: 'plugin.tar.gz',
+                      browser_download_url:
+                        'https://github.com/demo/body/releases/download/1.0.0/plugin.tar.gz',
+                    },
+                  ],
+                })
+              : packageArchive(),
+          )) as typeof fetch,
+      );
+      const installed = await installer.commit(await installer.stage('demo/body@1.0.0'));
+      expect(installed.codeDirectory).toBe(join(root, 'demo.body/1.0.0'));
+      expect(await fs.readFile(join(root, 'demo.body/1.0.0/ui/index.html'), 'utf8')).toBe('hello');
+      await expect(fs.stat(join(root, 'demo.body/1.0.0/stale'))).rejects.toThrow();
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

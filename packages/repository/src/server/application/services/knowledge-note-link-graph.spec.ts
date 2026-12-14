@@ -1,3 +1,4 @@
+import matter from 'gray-matter';
 import { describe, expect, it } from 'vitest';
 import type { KnowledgeNoteProjectionClientDTO } from '@memoflow/repository-contracts';
 import { buildKnowledgeNoteLinkGraph } from './knowledge-note-link-graph';
@@ -141,5 +142,23 @@ describe('buildKnowledgeNoteLinkGraph', () => {
     expect(depthTwo.nodes.map((item) => item.projectionId)).toEqual(['a', 'b', 'c']);
     expect(limited.nodes).toHaveLength(2);
     expect(limited.truncated).toBe(true);
+  });
+
+  it('parses frontmatter without filling the process-wide Markdown parser cache', () => {
+    const initialCacheKeys = Object.keys(Reflect.get(matter, 'cache') as Record<string, unknown>);
+    const body = `---\ntitle: Cache\n---\n# Cache\nSee [[Neighbor]].`;
+
+    const graph = buildKnowledgeNoteLinkGraph(
+      'center',
+      [note('center', 'Cache.md', body), note('neighbor', 'Neighbor.md', '# Neighbor')],
+      { depth: 1, maxNodes: 40 },
+    );
+
+    expect(graph.edges).toEqual([
+      expect.objectContaining({ sourceProjectionId: 'center', targetProjectionId: 'neighbor' }),
+    ]);
+    expect(Object.keys(Reflect.get(matter, 'cache') as Record<string, unknown>)).toEqual(
+      initialCacheKeys,
+    );
   });
 });

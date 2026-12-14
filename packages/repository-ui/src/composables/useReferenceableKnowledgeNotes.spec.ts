@@ -126,48 +126,21 @@ describe('useReferenceableKnowledgeNotes', () => {
     provideMap.set(DESKTOP_BRIDGE_KEY, {});
     provideMap.set(REPOSITORY_SERVICE_KEY, {
       listReferenceableKnowledgeDocuments: vi.fn(),
-      scanLocalVault: vi.fn(async () =>
-        ok({
-          binding: {
-            id: 'LocalVaultBindingId_11111111-1111-4111-8111-111111111111',
-            knowledgeSpaceId: 'KnowledgeSpaceId_11111111-1111-4111-8111-111111111111',
-            localProfileId: 'profile',
-            rootPath: '/vault',
-            displayName: 'Vault',
-            boundAt: 1,
-            detachedAt: null,
-          },
-          health: {
-            bindingId: 'LocalVaultBindingId_11111111-1111-4111-8111-111111111111',
-            state: 'Available',
-            observedAt: 1,
-            detail: null,
-          },
-          notes: [
+      listKnowledgeNotes: vi.fn(async (request) => {
+        expect(request).toEqual({ query: 'password', limit: 24, stableOnly: true, preview: true });
+        return ok({
+          items: [
             {
               relativePath: 'z/1password.md',
-              knowledgeDocumentId: 'kdoc_62983f5c-d91f-4766-99c5-0b489a681c32',
+              knowledgeSpaceId: 'KnowledgeSpaceId_11111111-1111-4111-8111-111111111111',
+              documentId: 'kdoc_62983f5c-d91f-4766-99c5-0b489a681c32',
               title: '1Password',
-              excerpt: '',
-              tags: [],
-              outgoingLinks: [],
-              size: 1,
               updatedAt: 100,
             },
-            {
-              relativePath: 'z/unmanaged.md',
-              knowledgeDocumentId: null,
-              title: 'Unmanaged',
-              excerpt: '',
-              tags: [],
-              outgoingLinks: [],
-              size: 1,
-              updatedAt: 200,
-            },
           ],
-          scannedAt: 200,
-        }),
-      ),
+          complete: true,
+        });
+      }),
     });
 
     const referenceable = useReferenceableKnowledgeNotes();

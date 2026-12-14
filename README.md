@@ -1,68 +1,53 @@
-# MemoFlow
+# MemoFlow — Personal Intelligence Infrastructure for Human–AI Symbiosis.
 
-> An AI workspace that carries you from thinking to doing: ideas from a conversation become goals, tasks, notes and schedules, with reminders on time and a record of what got done.
+**Beyond Conversation, Toward Shared Cognition.**
 
-<p align="left">
-  <strong>Language:</strong> English · <a href="./docs/zh-CN/README.md">Simplified Chinese</a>
-</p>
+MemoFlow is a desktop-first workspace where you and an AI agent can work on the same goals, tasks and notes. Conversation stays beside the plan, so you can see what the agent proposed, correct it and follow the work through to completion.
 
-<p align="left">
-  <a href="https://memoflow.bakersean.top"><strong>Live Web App</strong></a> ·
-  <a href="https://bakersean168.github.io/memoflow/"><strong>Project Page</strong></a> ·
-  <a href="./docs/internals/product/README.md"><strong>Product Docs</strong></a> ·
-  <a href="./docs/internals/README.md"><strong>Architecture</strong></a>
-</p>
+[Try the web app](https://memoflow.bakersean.top) · [Download desktop](https://github.com/BakerSean168/memoflow/releases) · [Explore the showcase](https://bakersean168.github.io/memoflow/) · [Product docs](./docs/internals/product/README.md) · [Architecture](#architecture)
 
-<p align="center">
-  <img src="showcase/assets/shots/home-light-en.webp" alt="MemoFlow workspace: an AI conversation beside today’s overview, routines and goal progress" width="100%" />
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/assets/shots/dashboard-progress-dark-en.webp" />
+  <img src="showcase/assets/shots/dashboard-progress-light-en.webp" alt="A coding conversation next to the expense dashboard task list, with local import complete and categorization in progress" width="100%" />
+</picture>
 
-MemoFlow is an AI-first productivity workspace designed for long-term personal use. It does not place a chatbot next to a traditional todo application. Instead, AI conversations and business objects such as Goal, Task, Note, Schedule, Reminder, and Notification share the same product context: an intention can begin in conversation, move into a structured workspace for confirmation and editing, execute through product contracts, and return as a traceable outcome.
+_MemoFlow desktop with a staged conversation and sample data. [Explore the plan, progress and notes](https://bakersean168.github.io/memoflow/#product)._
 
-MemoFlow runs primarily as an Electron Local Host, with the full local workspace in the desktop application. Cloud Web/API is an optional entry for a lightweight trial, data synchronization and Hosted MCP. The repository includes both hosts, shared domain packages, contracts, AI runtime and delivery infrastructure.
+## What shared cognition means
 
-## Product model
+“Build a small dashboard from my bank CSV.” A coding agent like Codex proposes sign-in and file uploads, then starts work. In a long thread, checking the plan means scrolling back. Finding out where the agent is now can mean interrupting it.
 
-```mermaid
-flowchart LR
-    A[Think / Ask AI] --> B[Goal · Task · Knowledge]
-    B --> C[Schedule · Reminder]
-    C --> D[Execution / Delivery]
-    D --> E[Timeline · Outcome]
-    E --> A
-    B <--> F[Web + Desktop]
-```
+In MemoFlow, ask the agent to use the tools you authorize to keep a record beside the conversation:
 
-### What you can do
+- **Plan.** “Keep the CSV on my device. No accounts.” The agent revises the goal and links four tasks. You can edit the plan directly.
+- **Progress.** The agent marks local import complete. The checklist shows merchant mapping is done, but refunds and category totals still need checking.
+- **Knowledge.** Refunds reduce spending in the original category. They don’t count as income. Have the agent save this rule in your notes so you can reference it next time.
 
-- **AI workspace** — maintain long-running conversations, open chat, and typed AI workflows for Goal / Task / Knowledge.
-- **Goals & tasks** — turn direction into executable goals and tasks while preserving business state, relationships, and outcomes.
-- **Notes / repository** — manage knowledge and resources as first-class workflow context.
-- **Schedule & reminders** — connect tasks and plans to shared time semantics instead of maintaining an isolated calendar model.
-- **Notifications & delivery** — track notification intent, attempt, and outcome through unified operation and delivery contracts.
-- **Web + Desktop** — Vue Web and Electron Desktop share core business contracts; PowerSync supports the cross-device data path.
+You see the latest update you or the agent recorded, not a live feed of terminal activity or the model’s private reasoning.
 
-## Workspace experience
+That two-way exchange is the idea behind the name **MemoFlow**: thoughts, memory and intelligence flow between people and machines and converge in work they can revisit together. Our ambition is a shared cognitive space where people and agents can make their interpretations visible, align their intentions and learn from corrections over time.
 
-The desktop workspace follows a three-pane model:
+### In the workspace today
 
-```text
-Conversation sidebar | AI collaboration | Business workspace
-                     |                  | Goal / Task / Note /
-                     |                  | Schedule / Reminder ...
-```
+- **Give the agent context.** Reference a goal, task or note in conversation. Connected agents can use permitted tools to work with structured records rather than relying on the chat transcript alone.
+- **Review the plan.** Inspect a proposed goal or task in the workspace, revise the details and decide what to keep. Follow linked tasks and key results without losing the conversation.
+- **See what happened.** Check the schedule, act on reminders and compare completed work with the goal. Return to the activity timeline when you need the history.
 
-The AI area is a persistent collaboration surface, while the business workspace owns structured state and provides room for editing. Global entry points can open Goal, Task, Note, Reminder, Schedule, and Notification directly; business tabs express current context instead of duplicating another navigation system.
+**Bring your own agent on desktop.** Connect a supported agent such as Codex, Claude Code or Pi. The web app lets you try the workspace but does not run those agents. A correction changes the work you share, not the model itself. See the [workspace design](./docs/internals/product/workspace-ui.md) and [agent registry](./packages/ai/src/server/application/agent-instance/agent-instance.registry.ts).
 
-See [`docs/internals/product/workspace-ui.md`](./docs/internals/product/workspace-ui.md) for the current workspace contract.
+### Beyond the core workspace
+
+MemoFlow’s [desktop plugin system](./packages/plugin-contracts/src/manifest.ts) lets extensions contribute pages, cards and tools with explicit permissions. The aim is an ecosystem that can bring other parts of personal life into the same conversation.
+
+**BodySense** illustrates the health and training direction. A person could choose to share a training plan and ask an agent to fit it around their week. This is an example of where plugins can take MemoFlow, not a built-in health service. Installing MemoFlow alone does not give an agent access to health records.
 
 ## Engineering highlights
 
 | Concern                   | MemoFlow approach                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------- |
 | Cross-surface consistency | domain-owned `*-contracts` + platform contracts + transport parity                    |
-| AI runtime                | TypeScript + Mastra, hosted inside the product runtime                                |
-| Durable AI workflows      | typed workflow state, recovery/cancel paths, product-owned projections                |
+| AI runtime                | Desktop agent connections, local tool bridge and scoped MCP access                    |
+| Assisted workflows        | native goal forms, reviewable task drafts and recoverable task application            |
 | Modular business domains  | Goal / Task / Schedule / Reminder / Notification / Repository packages                |
 | Multi-client data         | PostgreSQL + PowerSync + explicit offline/query-cache policy                          |
 | Delivery semantics        | operation, occurrence, delivery intent/attempt/receipt contracts                      |
@@ -103,8 +88,9 @@ apps/
 └── mobile/     Mobile container / future surface
 
 packages/
-├── contracts/  Public cross-layer contracts
-├── ai/         Mastra-based AI runtime and workflows
+├── *-contracts/  Domain and platform contracts
+├── ai/           Conversations, agent connections and permissions
+├── agent-gateway/  Shared tool definitions and authorization boundaries
 ├── goal/ task/ schedule/ reminder/ notification/ ...
 ├── app-vue/    Shared Vue application layer
 ├── ui-*/       UI primitives / adapters
@@ -117,11 +103,11 @@ tools/          CI, governance, runtime and test-system tooling
 ## Tech stack
 
 - **Language:** TypeScript 6
-- **Workspace:** Nx 23, pnpm 11
+- **Workspace:** Nx 24, pnpm 11
 - **Web:** Vue 3, Vite 8, Tailwind CSS 4, shadcn-vue
-- **Desktop:** Electron 43 + Vue 3
+- **Desktop:** Electron 44 + Vue 3
 - **API:** Express 5, Zod, Prisma
-- **AI:** Mastra 1.x
+- **Agent integration:** Model Context Protocol (MCP), Agent Client Protocol (ACP) and native agent adapters
 - **Data:** PostgreSQL, Redis, PowerSync
 - **Testing:** Vitest, Playwright, Storybook, axe-core
 - **Delivery:** GitHub Actions, Docker Compose, Alibaba Cloud ACR + ECS
@@ -168,7 +154,7 @@ pnpm docs:check
 pnpm governance:check
 ```
 
-CI also runs dedicated governance, integration, browser-flow, coverage, performance, and delivery observations before protected `main` can move.
+CI selects additional governance, integration, browser, coverage, performance and delivery checks based on the scope of a change.
 
 ## Production
 

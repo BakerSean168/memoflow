@@ -10,3 +10,7 @@ export const TaskOccurrenceStatus = {
 } as const;
 
 export type TaskOccurrenceStatus = (typeof TaskOccurrenceStatus)[keyof typeof TaskOccurrenceStatus];
+
+/** Storage-only tombstone: a schedule withdrew an unexecuted slot. This is
+ * not a user deletion, nor a public state a user command can transition to. */
+export const RETIRED_TASK_SLOT = 'Retired';

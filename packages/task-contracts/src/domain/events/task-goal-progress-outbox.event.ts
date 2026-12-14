@@ -14,6 +14,12 @@ export type TaskGoalSettlementSourceTypeValue =
 export interface TaskGoalSettlementSource {
   type: TaskGoalSettlementSourceTypeValue;
   id: string;
+  /**
+   * Causal version of the settlement source (ADR-128): occurrence version for
+   * TaskOccurrence sources; sum of occurrence versions for
+   * TaskPlan sources. A retraction wins over applies with a lower version.
+   */
+  sourceVersion: number;
 }
 
 /** Recording intent is Task-owned; Goal maps it to its authorship. */

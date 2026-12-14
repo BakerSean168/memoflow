@@ -7,6 +7,7 @@ import type { TaskGoalMeasurementReadPort } from '../../ports';
 import { TaskGoalBinding } from '../../../domain/value-objects/task-goal-binding';
 import type { ITaskPlanRepository } from '../../../domain/repositories/i-task-plan-repository';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
+import { TaskOccurrenceScheduleSnapshot } from '../../../domain/value-objects/task-occurrence-schedule-snapshot';
 import { TaskPlanSchedule } from '../../../domain/value-objects/task-plan-schedule';
 import { TaskReminderConfig } from '../../../domain/value-objects/task-reminder-config';
 import { TaskOccurrenceGenerationService } from '../../../domain/services/task-occurrence-generation-service';
@@ -84,6 +85,8 @@ export class UpdateTaskPlanUseCase {
         const scheduleChanged =
           request.schedule !== undefined &&
           JSON.stringify(plan.schedule.toDTO()) !== JSON.stringify(nextSchedule.toDTO());
+        const movingSingle =
+          scheduleChanged && !plan.schedule.isRecurring && !nextSchedule.isRecurring;
         const importanceChanged =
           request.importance !== undefined && request.importance !== plan.importance;
         const nextBinding =
@@ -114,10 +117,11 @@ export class UpdateTaskPlanUseCase {
         );
         const occurrences =
           scheduleChanged || importanceChanged
-            ? await occurrenceRepository.findByPlanId(id, identityId)
+            ? await occurrenceRepository.findByPlanId(id, identityId, 'facts')
             : [];
         const affectedPendingInstances = occurrences.filter(
           (occurrence) =>
+            occurrence.deletedAt === null &&
             occurrence.status === TaskOccurrenceStatus.Pending &&
             occurrence.scheduleDate > effectiveFromDate,
         );
@@ -162,7 +166,22 @@ export class UpdateTaskPlanUseCase {
           }
         }
 
-        if (scheduleChanged) {
+        const single =
+          movingSingle && occurrences.find((row) => row.deletedAt === null && row.canReschedule());
+        if (single) {
+          // The Task plan update already emits a durable owner reconcile.
+          // Neither the original slot nor its checklist/execution clock moves.
+          single.projectOneTimeSchedule(
+            TaskOccurrenceScheduleSnapshot.create({
+              date: nextSchedule.calendarDate,
+              timing: nextSchedule.timing,
+            }),
+            plan.importance,
+            timeContext,
+            effectiveFrom,
+          );
+          await occurrenceRepository.savePlanSchedule(single);
+        } else if (scheduleChanged) {
           const affectedIds = affectedPendingInstances.map((occurrence) => String(occurrence.id));
           if (affectedIds.length > 0) {
             await occurrenceRepository.deleteMany(identityId, affectedIds);
@@ -178,11 +197,23 @@ export class UpdateTaskPlanUseCase {
               Math.max(latest, Number(occurrence.scheduledStartOfDayAt(timeContext))),
             effectiveFrom,
           );
-          if (plan.status === TaskPlanStatus.Active && generationHorizon > effectiveFrom) {
+          // A OneTime plan owns one canonical date, so a schedule change always
+          // re-materializes that date no matter how far out it is. A Recurring plan
+          // is only rebuilt across the horizon that the replaced future Pending
+          // facts actually covered: without one there is no window to re-enumerate,
+          // and inventing a 100-day window here would duplicate the maintenance pass.
+          const hasRegenerationWindow =
+            plan.schedule.kind === TaskPlanScheduleKind.OneTime ||
+            generationHorizon > effectiveFrom;
+          if (plan.status === TaskPlanStatus.Active && hasRegenerationWindow) {
             const regenerated = this.generationService.generateOccurrences(plan, timeContext, {
               fromDate: effectiveFrom,
               targetDate: generationHorizon,
               existingOccurrences: preservedInstances,
+              pauses:
+                plan.schedule.isRecurring && isFiniteSchedule(plan.schedule)
+                  ? await planRepository!.findPauseWindows(identityId, id)
+                  : [],
               now: effectiveFrom,
             });
             if (regenerated.length > 0) {

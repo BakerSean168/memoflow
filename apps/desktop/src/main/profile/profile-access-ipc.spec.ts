@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { ipcMain } from 'electron';
@@ -14,6 +15,30 @@ import { suppressProfileAutoEnterForLaunch } from './profile-auto-enter-suppress
 
 const accessLogs = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('@memoflow/utils/logger', () => ({ createLogger: () => accessLogs }));
+
+function createWindowManager() {
+  return {
+    isProfileAccessWindow: vi.fn(() => true),
+    isActiveProfileWindow: vi.fn(() => true),
+    isMainWindowForProfile: vi.fn(() => false),
+    transitionToMainWindow: vi.fn(async () => true),
+  };
+}
+
+/** An identity-window sender whose lifetime the main process can observe. */
+function liveSender() {
+  let destroyed = false;
+  const sender = new EventEmitter() as EventEmitter & {
+    isDestroyed: () => boolean;
+    destroy: () => void;
+  };
+  sender.isDestroyed = () => destroyed;
+  sender.destroy = () => {
+    destroyed = true;
+    sender.emit('destroyed');
+  };
+  return sender;
+}
 
 // The runtime memoizes one shared resolver and the summary projection reads
 // avatars through it, so the double returns a real resolver whose test root
@@ -32,7 +57,12 @@ const sharedResolver = createSharedPathResolver(
 type Handler = (_event: unknown, input?: unknown) => Promise<unknown>;
 
 describe('registerProfileAccessIpc', () => {
-  beforeEach(() => vi.clearAllMocks());
+  let windowManager: ReturnType<typeof createWindowManager>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    windowManager = createWindowManager();
+  });
 
   it('returns local capabilities while cloud validation is still pending', async () => {
     const handlers = new Map<string, Handler>();
@@ -54,7 +84,7 @@ describe('registerProfileAccessIpc', () => {
       getState: vi.fn(async () => 'CHECKING'),
       restore: vi.fn(() => new Promise(() => undefined)),
     };
-    registerProfileAccessIpc({} as never, runtime as never, cloud as never);
+    registerProfileAccessIpc({} as never, runtime as never, cloud as never, windowManager as never);
     await expect(handlers.get(ProfileAccessChannels.GET_SNAPSHOT)?.({})).resolves.toMatchObject({
       ok: true,
       data: {
@@ -83,7 +113,7 @@ describe('registerProfileAccessIpc', () => {
         return 'ONLINE';
       }),
     };
-    registerProfileAccessIpc({} as never, runtime as never, cloud as never);
+    registerProfileAccessIpc({} as never, runtime as never, cloud as never, windowManager as never);
     await expect(handlers.get(ProfileAccessChannels.GET_SNAPSHOT)?.({})).resolves.toMatchObject({
       ok: true,
       data: {
@@ -102,7 +132,7 @@ describe('registerProfileAccessIpc', () => {
         handlers.set(channel, handler as Handler);
       });
       const runtime = { openProfile: vi.fn() };
-      registerProfileAccessIpc({} as never, runtime as never, {} as never);
+      registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
       expect(await handlers.get(ProfileAccessChannels.SELECT)?.({}, input)).toMatchObject({
         ok: false,
         error: { code: 'INVALID_REQUEST' },
@@ -111,26 +141,152 @@ describe('registerProfileAccessIpc', () => {
     },
   );
 
-  it('passes the exact selected local account and password to the serialized lifecycle', async () => {
+  it('opens the exact selected local account and commits the main window in the same step', async () => {
     const handlers = new Map<string, Handler>();
     vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
       handlers.set(channel, handler as Handler);
     });
+    const sender = liveSender();
+    let activeProfileId: string | null = null;
     const runtime = {
-      getActiveProfileId: () => null,
-      openProfile: vi.fn().mockResolvedValue(undefined),
+      getActiveProfileId: () => activeProfileId,
+      getProfileGeneration: () => 7,
+      getActiveProfileResolver: () => ({ mainWindowStatePath: '/main-window.json' }),
+      openProfile: vi.fn(async () => {
+        activeProfileId = 'second-local';
+      }),
+      deactivateProfile: vi.fn(async () => {
+        activeProfileId = null;
+      }),
     };
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
     expect(
       await handlers.get(ProfileAccessChannels.SELECT)?.(
-        {},
+        { sender },
         { profileId: 'second-local', password: 'account-password', remember: true },
       ),
     ).toMatchObject({ ok: true });
     expect(runtime.openProfile).toHaveBeenCalledWith('second-local', 'account-password', {
       remember: true,
+      signal: expect.any(AbortSignal),
+      expectedProfileGeneration: 7,
     });
+    // The activated Profile reaches its main window through the same
+    // main-process step; the renderer never asks for a second transition.
+    expect(windowManager.transitionToMainWindow).toHaveBeenCalledWith(
+      'second-local',
+      '/main-window.json',
+    );
+    expect(runtime.deactivateProfile).not.toHaveBeenCalled();
     expect(accessLogs.warn).not.toHaveBeenCalled();
+  });
+
+  it('refuses selection from a renderer that is not the live identity window', async () => {
+    const handlers = new Map<string, Handler>();
+    vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
+      handlers.set(channel, handler as Handler);
+    });
+    windowManager.isProfileAccessWindow.mockReturnValue(false);
+    const runtime = {
+      getActiveProfileId: () => null,
+      getProfileGeneration: () => 1,
+      openProfile: vi.fn(),
+      deactivateProfile: vi.fn(),
+    };
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
+
+    expect(
+      await handlers.get(ProfileAccessChannels.SELECT)?.(
+        { sender: liveSender() },
+        { profileId: 'second-local' },
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
+    expect(runtime.openProfile).not.toHaveBeenCalled();
+    expect(windowManager.transitionToMainWindow).not.toHaveBeenCalled();
+  });
+
+  it('aborts activation as soon as its identity window closes', async () => {
+    const handlers = new Map<string, Handler>();
+    vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
+      handlers.set(channel, handler as Handler);
+    });
+    const sender = liveSender();
+    const runtime = {
+      getActiveProfileId: () => null,
+      getProfileGeneration: () => 3,
+      openProfile: vi.fn(
+        async (_profileId: string, _password: string, options: { signal?: AbortSignal }) => {
+          sender.destroy();
+          expect(options.signal?.aborted).toBe(true);
+          throw new DOMException('aborted', 'AbortError');
+        },
+      ),
+      deactivateProfile: vi.fn(),
+    };
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
+
+    expect(
+      await handlers.get(ProfileAccessChannels.SELECT)?.({ sender }, { profileId: 'second-local' }),
+    ).toMatchObject({ ok: false, error: { code: 'PROFILE_OPEN_CANCELLED' } });
+    expect(windowManager.transitionToMainWindow).not.toHaveBeenCalled();
+    expect(accessLogs.warn).not.toHaveBeenCalled();
+  });
+
+  it('rolls back an activation whose identity window closed before the commit', async () => {
+    const handlers = new Map<string, Handler>();
+    vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
+      handlers.set(channel, handler as Handler);
+    });
+    const sender = liveSender();
+    let activeProfileId: string | null = null;
+    const runtime = {
+      getActiveProfileId: () => activeProfileId,
+      getProfileGeneration: () => 4,
+      getActiveProfileResolver: () => ({ mainWindowStatePath: '/main-window.json' }),
+      openProfile: vi.fn(async () => {
+        activeProfileId = 'second-local';
+        sender.destroy();
+      }),
+      deactivateProfile: vi.fn(async () => {
+        activeProfileId = null;
+      }),
+    };
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
+
+    expect(
+      await handlers.get(ProfileAccessChannels.SELECT)?.({ sender }, { profileId: 'second-local' }),
+    ).toMatchObject({ ok: false, error: { code: 'PROFILE_OPEN_CANCELLED' } });
+    // A late activation is never left running without its window.
+    expect(runtime.deactivateProfile).toHaveBeenCalledOnce();
+    expect(windowManager.transitionToMainWindow).not.toHaveBeenCalled();
+  });
+
+  it('rolls back an activation whose main-window commit is refused', async () => {
+    const handlers = new Map<string, Handler>();
+    vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
+      handlers.set(channel, handler as Handler);
+    });
+    const sender = liveSender();
+    let activeProfileId: string | null = null;
+    const runtime = {
+      getActiveProfileId: () => activeProfileId,
+      getProfileGeneration: () => 5,
+      getActiveProfileResolver: () => ({ mainWindowStatePath: '/main-window.json' }),
+      openProfile: vi.fn(async () => {
+        activeProfileId = 'second-local';
+      }),
+      deactivateProfile: vi.fn(async () => {
+        activeProfileId = null;
+      }),
+    };
+    windowManager.transitionToMainWindow.mockResolvedValue(false);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
+
+    expect(
+      await handlers.get(ProfileAccessChannels.SELECT)?.({ sender }, { profileId: 'second-local' }),
+    ).toMatchObject({ ok: false, error: { code: 'PROFILE_OPEN_FAILED' } });
+    expect(runtime.deactivateProfile).toHaveBeenCalledOnce();
+    expect(activeProfileId).toBeNull();
   });
 
   it('reports the password-required routing result without logging it as a defect', async () => {
@@ -140,16 +296,20 @@ describe('registerProfileAccessIpc', () => {
     });
     const runtime = {
       getActiveProfileId: () => null,
+      getProfileGeneration: () => 1,
       openProfile: vi
         .fn()
         .mockRejectedValue(
           new ResultErrorException('此本地账户需要密码解锁', 'PROFILE_PASSWORD_REQUIRED'),
         ),
     };
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
 
     expect(
-      await handlers.get(ProfileAccessChannels.SELECT)?.({}, { profileId: 'local-2' }),
+      await handlers.get(ProfileAccessChannels.SELECT)?.(
+        { sender: liveSender() },
+        { profileId: 'local-2' },
+      ),
     ).toMatchObject({ ok: false, error: { code: 'PROFILE_PASSWORD_REQUIRED' } });
     expect(accessLogs.warn).not.toHaveBeenCalled();
   });
@@ -165,12 +325,21 @@ describe('registerProfileAccessIpc', () => {
     };
     const runtime = {
       getActiveProfileId: () => null,
+      getProfileGeneration: () => 1,
       openProfile: vi.fn().mockRejectedValue(failure),
     };
-    registerProfileAccessIpc(registry as never, runtime as never, {} as never);
+    registerProfileAccessIpc(
+      registry as never,
+      runtime as never,
+      {} as never,
+      windowManager as never,
+    );
 
     expect(
-      await handlers.get(ProfileAccessChannels.SELECT)?.({}, { profileId: 'local-2' }),
+      await handlers.get(ProfileAccessChannels.SELECT)?.(
+        { sender: liveSender() },
+        { profileId: 'local-2' },
+      ),
     ).toMatchObject({ ok: false, error: { code: 'PROFILE_OPEN_FAILED' } });
     expect(accessLogs.warn).toHaveBeenCalledTimes(1);
     expect(accessLogs.warn).toHaveBeenCalledWith('Selected Profile could not be opened', {
@@ -192,12 +361,21 @@ describe('registerProfileAccessIpc', () => {
     };
     const runtime = {
       getActiveProfileId: () => null,
+      getProfileGeneration: () => 1,
       openProfile: vi.fn().mockRejectedValue(new Error('Object has been destroyed')),
     };
-    registerProfileAccessIpc(registry as never, runtime as never, {} as never);
+    registerProfileAccessIpc(
+      registry as never,
+      runtime as never,
+      {} as never,
+      windowManager as never,
+    );
 
     expect(
-      await handlers.get(ProfileAccessChannels.SELECT)?.({}, { profileId: 'local-3' }),
+      await handlers.get(ProfileAccessChannels.SELECT)?.(
+        { sender: liveSender() },
+        { profileId: 'local-3' },
+      ),
     ).toMatchObject({ ok: false, error: { code: 'PROFILE_OPEN_FAILED' } });
     expect(accessLogs.warn).toHaveBeenCalledWith(
       'Selected Profile could not be opened',
@@ -233,7 +411,12 @@ describe('registerProfileAccessIpc', () => {
         descriptor('work', 'registered'),
       ]),
     };
-    registerProfileAccessIpc(registry as never, runtime as never, {} as never);
+    registerProfileAccessIpc(
+      registry as never,
+      runtime as never,
+      {} as never,
+      windowManager as never,
+    );
 
     await expect(handlers.get(ProfileAccessChannels.LIST)?.({})).resolves.toMatchObject({
       ok: true,
@@ -265,7 +448,7 @@ describe('registerProfileAccessIpc', () => {
       hasRememberedKey: vi.fn(async () => false),
       getSharedResolver: () => sharedResolver,
     };
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
 
     expect(
       await handlers.get(ProfileAccessChannels.CREATE_LOCAL_ACCOUNT)?.(
@@ -286,7 +469,7 @@ describe('registerProfileAccessIpc', () => {
       handlers.set(channel, handler as Handler);
     });
     const runtime = { createLocalAccount: vi.fn() };
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
 
     expect(
       await handlers.get(ProfileAccessChannels.CREATE_LOCAL_ACCOUNT)?.({}, input),
@@ -307,7 +490,7 @@ describe('registerProfileAccessIpc', () => {
           new ResultErrorException('只有本地账户可以设置密码', 'PROFILE_NOT_LOCAL_ACCOUNT'),
         ),
     };
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
 
     expect(
       await handlers.get(ProfileAccessChannels.PASSWORD_SET)?.(
@@ -341,7 +524,7 @@ describe('registerProfileAccessIpc', () => {
       removeProfile: vi.fn(),
     };
 
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
     const result = await handlers.get(ProfileAccessChannels.REMOVE)?.(
       {},
       {
@@ -363,7 +546,7 @@ describe('registerProfileAccessIpc', () => {
       removeProfile: vi.fn().mockResolvedValue({ partitionRemoved: false }),
     };
 
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
     const result = await handlers.get(ProfileAccessChannels.REMOVE)?.(
       {},
       {
@@ -392,7 +575,7 @@ describe('registerProfileAccessIpc', () => {
       removeProfile: vi.fn().mockResolvedValue({ partitionRemoved: true }),
     };
 
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
     expect(
       await handlers.get(ProfileAccessChannels.REMOVE)?.({}, { profileId: 'profile-2' }),
     ).toMatchObject({ ok: true, data: { state: 'removed' } });
@@ -415,7 +598,7 @@ describe('registerProfileAccessIpc', () => {
       ),
     };
 
-    registerProfileAccessIpc({} as never, runtime as never, {} as never);
+    registerProfileAccessIpc({} as never, runtime as never, {} as never, windowManager as never);
     const result = await handlers.get(ProfileAccessChannels.REMOVE)?.(
       {},
       { profileId: 'profile-2' },
@@ -461,7 +644,12 @@ describe('registerProfileAccessIpc', () => {
       isProfileCleanupPending: vi.fn(async (profileId: string) => profileId === 'doomed'),
     };
     const registry = { list: vi.fn(async () => [descriptor('doomed'), descriptor('healthy')]) };
-    registerProfileAccessIpc(registry as never, runtime as never, {} as never);
+    registerProfileAccessIpc(
+      registry as never,
+      runtime as never,
+      {} as never,
+      windowManager as never,
+    );
 
     const result = await handlers.get(ProfileAccessChannels.LIST)?.({});
     expect(result).toMatchObject({ ok: true, data: [{ profileId: 'healthy' }] });
@@ -501,6 +689,7 @@ describe('registerProfileAccessIpc', () => {
         registry as never,
         runtime as never,
         {} as never,
+        windowManager as never,
         undefined,
         new ProfileAutoEnterPreference(preferenceFile),
       );
@@ -570,7 +759,12 @@ describe('registerProfileAccessIpc', () => {
       vi.mocked(ipcMain.handle).mockImplementation((channel, handler) => {
         bare.set(channel, handler as Handler);
       });
-      registerProfileAccessIpc(registry as never, runtime as never, {} as never);
+      registerProfileAccessIpc(
+        registry as never,
+        runtime as never,
+        {} as never,
+        windowManager as never,
+      );
       await expect(
         bare.get(ProfileAccessChannels.AUTO_ENTER_SET)?.({}, { profileId: 'work' }),
       ).resolves.toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });

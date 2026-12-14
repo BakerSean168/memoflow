@@ -21,7 +21,11 @@ import { AggregateRoot } from '@memoflow/utils/domain';
 import { TaskOccurrenceId } from '../../domain/value-objects/task-occurrence-id';
 import { TaskPlanId } from '../../domain/value-objects/task-plan-id';
 import { TaskOccurrenceScheduleSnapshot } from '../value-objects';
-import { buildTaskOccurrenceOccurrenceKeyFromDate } from '../value-objects/task-occurrence-occurrence-key';
+import {
+  buildTaskOccurrenceOccurrenceKeyFromDate,
+  oneTimeOccurrenceKey,
+  taskOccurrenceSlotDate,
+} from '../value-objects/task-occurrence-occurrence-key';
 
 export interface TaskOccurrenceState {
   id: TaskOccurrenceId;
@@ -110,6 +114,13 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     return this._props.scheduleSnapshot.date;
   }
 
+  /** Original recurrence slot date, encoded in the immutable occurrenceKey.
+   * Rescheduling moves scheduleDate only; generation and finite-plan
+   * settlement judge coverage by slot, never by the moved date. */
+  get slotDate(): Ymd {
+    return taskOccurrenceSlotDate(this.occurrenceKey, this.scheduleDate);
+  }
+
   get importanceSnapshot(): ImportanceLevel {
     return this._props.importanceSnapshot;
   }
@@ -189,6 +200,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     const result = TaskOccurrenceResultSchema.parse({
       kind: TaskOccurrenceResultKind.Completed,
       recordedAt: now,
+      ...(goalContext?.goalBinding ? { goalSnapshot: goalContext } : {}),
       actualDurationMinutes: derivedDuration,
       note: note ?? null,
       rating: rating ?? null,
@@ -204,9 +216,25 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
       taskOccurrenceId: this.id,
       taskPlanId: this._props.planId,
       completedAt: now,
+      occurrenceVersion: this._props.version,
       taskTitle: goalContext?.taskTitle ?? '',
       goalBinding: goalContext?.goalBinding ?? null,
       ...(goalContext?.goalMeasurement ? { goalMeasurement: goalContext.goalMeasurement } : {}),
+    });
+  }
+
+  /** A removed slot stays addressable by its original business key. */
+  remove(now = Date.now()): void {
+    if (this.deletedAt !== null) return;
+    this._props.deletedAt = now as Instant;
+    this._props.updatedAt = now as Instant;
+    this.advanceVersion();
+    this.addDomainEvent<TaskEventMap['task:occurrence-deleted']>('task:occurrence-deleted', {
+      identityId: this.identityId,
+      taskOccurrenceId: this.id,
+      taskPlanId: this.planId,
+      deletedAt: now,
+      occurrenceVersion: this.version,
     });
   }
 
@@ -225,15 +253,21 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
         taskOccurrenceId: this.id,
         taskPlanId: this._props.planId,
         uncompletedAt: now,
+        occurrenceVersion: this._props.version,
       },
     );
   }
 
-  skip(reason?: string, now = Date.now()): void {
+  skip(
+    reason?: string,
+    now = Date.now(),
+    goalContext?: Pick<TaskEventMap['task:occurrence-completed'], 'taskTitle' | 'goalBinding'>,
+  ): void {
     if (!this.canSkip()) throw new Error('Cannot skip task in current state');
     this._props.status = TaskOccurrenceStatus.Skipped;
     this._props.result = TaskOccurrenceResultSchema.parse({
       kind: TaskOccurrenceResultKind.Skipped,
+      ...(goalContext?.goalBinding ? { goalSnapshot: goalContext } : {}),
       recordedAt: now,
       reason: reason ?? null,
     });
@@ -275,10 +309,6 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
 
     const previousDueDate = this.dueDateAt(timeContext);
     this._props.scheduleSnapshot = next;
-    this._props.occurrenceKey = buildTaskOccurrenceOccurrenceKeyFromDate(
-      String(this._props.planId),
-      next.date,
-    );
     this._props.updatedAt = now as Instant;
     this.advanceVersion();
     const newDueDate = this.dueDateAt(timeContext);
@@ -297,6 +327,22 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
       this._props.status === TaskOccurrenceStatus.Pending ||
       this._props.status === TaskOccurrenceStatus.InProgress
     );
+  }
+
+  /** Plan edits move only the schedule, never the causal execution revision. */
+  projectOneTimeSchedule(
+    next: TaskOccurrenceScheduleSnapshot,
+    importance: ImportanceLevel,
+    timeContext: TimeContext,
+    now: number,
+  ): void {
+    if (this.deletedAt !== null || !this.canReschedule()) {
+      throw new Error('Cannot move a terminal or removed execution');
+    }
+    next.dueAt(timeContext);
+    this._props.scheduleSnapshot = next;
+    this._props.importanceSnapshot = importance;
+    this._props.updatedAt = now as Instant;
   }
 
   applyPlanProjection(params: {
@@ -434,6 +480,7 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
     scheduleSnapshot: TaskOccurrenceScheduleSnapshot;
     importanceSnapshot: ImportanceLevel;
     checklistDefinition?: readonly ChecklistItemDefinitionDTO[];
+    oneTime?: boolean;
   }): TaskOccurrence {
     if (!params.planId) throw new Error('Plan ID is required');
     if (!params.identityId) throw new Error('Identity ID is required');
@@ -449,22 +496,16 @@ export class TaskOccurrence extends AggregateRoot<TaskOccurrenceId> {
       }),
     );
 
+    const occurrenceKey = params.oneTime
+      ? oneTimeOccurrenceKey(params.planId)
+      : buildTaskOccurrenceOccurrenceKeyFromDate(params.planId, params.scheduleSnapshot.date);
     return new TaskOccurrence({
       id: TaskOccurrenceId.of(
-        derivePrefixedId('ITaskOccurrenceId', [
-          String(params.planId),
-          buildTaskOccurrenceOccurrenceKeyFromDate(
-            String(params.planId),
-            params.scheduleSnapshot.date,
-          ),
-        ]),
+        derivePrefixedId('ITaskOccurrenceId', [String(params.planId), occurrenceKey]),
       ),
       planId: params.planId,
       identityId: params.identityId,
-      occurrenceKey: buildTaskOccurrenceOccurrenceKeyFromDate(
-        String(params.planId),
-        params.scheduleSnapshot.date,
-      ),
+      occurrenceKey,
       scheduleSnapshot: params.scheduleSnapshot,
       importanceSnapshot: params.importanceSnapshot,
       status: TaskOccurrenceStatus.Pending,

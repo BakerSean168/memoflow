@@ -102,7 +102,6 @@ export interface GoalApplicationPort {
       initialValue?: number;
       target?: GoalTimeframe | null;
       aggregationMethod?: import('@memoflow/goal-contracts').KeyResultCalculationMethod;
-      currentValue?: number;
       targetValue?: number;
       unit?: string;
       expectedVersion: number;

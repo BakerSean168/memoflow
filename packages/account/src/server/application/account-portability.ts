@@ -7,7 +7,10 @@ import {
   PortableAccountProfileV3Schema,
   type PortableAccountProfileV3,
 } from '@memoflow/account-contracts';
-import { PreferencePortablePayloadV3Schema } from '@memoflow/setting-contracts';
+import {
+  PreferencePortablePayloadV3Schema,
+  FOLLOW_SYSTEM_TIME_ZONE,
+} from '@memoflow/setting-contracts';
 import {
   instantToYmdInTimeZone,
   type Clock,
@@ -142,7 +145,10 @@ export class AccountProfilePortableCapability implements PortableCapability<Port
     const importedPreferences = context.importedCapabilityPayloads?.get('preferences');
     if (importedPreferences !== undefined) {
       const preferences = PreferencePortablePayloadV3Schema.parse(importedPreferences);
-      return preferences.regional.timeZone;
+      const importedZone = preferences.regional.timeZone;
+      // An imported follow-system marker has no device context on the server;
+      // the identity time seam is the canonical fallback (UTC server-side).
+      if (importedZone !== FOLLOW_SYSTEM_TIME_ZONE) return importedZone;
     }
     const timeContext = await this.userTimeContextPort.getUserTimeContext(context.identityId);
     return timeContext.timeZone;

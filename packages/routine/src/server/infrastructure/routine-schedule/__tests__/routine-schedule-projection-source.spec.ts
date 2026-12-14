@@ -383,9 +383,13 @@ describe('createRoutineScheduleProjectionSource (ROUTINE-3401)', () => {
     expect(plan.desired).toHaveLength(1);
     expect(plan.desired[0]!.runAt).toBe(resolvedAt + 60 * 60_000);
     expect(plan.desired[0]!.payload).toMatchObject({
-      occurrenceKey: `routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:satisfied-${resolvedAt}:1`,
       dueAt: resolvedAt + 60 * 60_000,
     });
+    expect((plan.desired[0]!.payload as { occurrenceKey: string }).occurrenceKey).toMatch(
+      new RegExp(
+        `^routine:${FIXTURE_F.routineId}:elapsed:revision-${revision}:satisfied-[0-9a-f-]{36}:1$`,
+      ),
+    );
   });
 
   it('does not project a new satisfied anchor over an unresolved activation occurrence', async () => {

@@ -1,6 +1,6 @@
 import type { Ymd } from '@memoflow/shared-primitives';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
-import type { TaskOccurrenceStatus } from '@memoflow/task-contracts';
+import { RETIRED_TASK_SLOT, type TaskOccurrenceStatus } from '@memoflow/task-contracts';
 import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
 import { eventBus } from '@memoflow/utils/domain';
 import { TaskOccurrence } from '../../../domain/aggregates/task-occurrence';
@@ -134,14 +134,55 @@ export class PowerSyncTaskOccurrenceRepository
     );
   }
 
+  async savePlanSchedule(occurrence: TaskOccurrence): Promise<void> {
+    const row = PowerSyncTaskOccurrenceMapper.toPersistence(occurrence);
+    await this.db.execute(
+      `UPDATE task_occurrences SET schedule_date=?, schedule_timing=?, importance_snapshot=?, updated_at=?
+       WHERE id=? AND identity_id=? AND version=? AND status=? AND deleted_at IS NULL`,
+      [
+        row.scheduleDate,
+        row.scheduleTiming,
+        row.importanceSnapshot,
+        row.updatedAt,
+        row.id,
+        row.identityId,
+        row.version,
+        row.status,
+      ],
+    );
+  }
+
   async saveMany(occurrences: TaskOccurrence[]): Promise<void> {
     for (const occurrence of occurrences) {
       if (occurrence.version === 1) {
-        const existing = await this.db.getOptional<{ id: string }>(
-          'SELECT id FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ? LIMIT 1',
+        const existing = await this.db.getOptional<{ id: string; status: string }>(
+          'SELECT id, status FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND occurrence_key = ? LIMIT 1',
           [String(occurrence.planId), String(occurrence.identityId), occurrence.occurrenceKey],
         );
-        if (existing) continue;
+        if (existing) {
+          // Replace only a schedule retirement, never an execution or a user
+          // tombstone. The execution clock is independent of materialization.
+          if (existing.status === RETIRED_TASK_SLOT) {
+            const data = PowerSyncTaskOccurrenceMapper.toPersistence(occurrence);
+            await this.db.execute(
+              `UPDATE task_occurrences SET status='Pending', deleted_at=NULL,
+                schedule_date=?, schedule_timing=?, importance_snapshot=?,
+                actual_start_at=NULL, checklist_state=?, updated_at=?
+               WHERE id=? AND identity_id=? AND status=? AND deleted_at IS NOT NULL`,
+              [
+                data.scheduleDate,
+                data.scheduleTiming,
+                data.importanceSnapshot,
+                data.checklistState,
+                data.updatedAt,
+                existing.id,
+                data.identityId,
+                RETIRED_TASK_SLOT,
+              ],
+            );
+          }
+          continue;
+        }
       }
       await this.save(occurrence);
     }
@@ -149,16 +190,22 @@ export class PowerSyncTaskOccurrenceRepository
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskOccurrence | null> {
     const row = await this.db.getOptional<PowerSyncTaskOccurrenceRow>(
-      'SELECT * FROM task_occurrences WHERE id = ? AND identity_id = ? LIMIT 1',
+      'SELECT * FROM task_occurrences WHERE id = ? AND identity_id = ? AND deleted_at IS NULL LIMIT 1',
       [id, identityId],
     );
     return row ? PowerSyncTaskOccurrenceMapper.toDomain(row) : null;
   }
 
-  async findByPlanId(planId: string, identityId: string): Promise<TaskOccurrence[]> {
+  async findByPlanId(
+    planId: string,
+    identityId: string,
+    scope: 'visible' | 'facts' = 'visible',
+  ): Promise<TaskOccurrence[]> {
     return this.query(
-      'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND deleted_at IS NULL ORDER BY schedule_date DESC',
-      [planId, identityId],
+      scope === 'facts'
+        ? 'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND status <> ? ORDER BY schedule_date DESC'
+        : 'SELECT * FROM task_occurrences WHERE plan_id = ? AND identity_id = ? AND deleted_at IS NULL ORDER BY schedule_date DESC',
+      scope === 'facts' ? [planId, identityId, RETIRED_TASK_SLOT] : [planId, identityId],
     );
   }
 
@@ -197,21 +244,13 @@ export class PowerSyncTaskOccurrenceRepository
     );
   }
 
-  async delete(identityId: string, id: string): Promise<void> {
-    const existing = await this.findByIdForIdentity(identityId, id);
-    if (!existing) throw new Error('Task occurrence not found for the current identity.');
-    await this.db.execute('DELETE FROM task_occurrences WHERE id = ? AND identity_id = ?', [
-      id,
-      identityId,
-    ]);
-  }
-
   async deleteMany(identityId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const placeholders = ids.map(() => '?').join(', ');
     await this.db.execute(
-      `DELETE FROM task_occurrences WHERE identity_id = ? AND id IN (${placeholders})`,
-      [identityId, ...ids],
+      `UPDATE task_occurrences SET status = ?, deleted_at = ?
+       WHERE identity_id = ? AND id IN (${placeholders}) AND status = 'Pending' AND deleted_at IS NULL`,
+      [RETIRED_TASK_SLOT, new Date().toISOString(), identityId, ...ids],
     );
   }
 
@@ -368,14 +407,14 @@ export class PowerSyncTaskOccurrenceRepository
     const before = await this.db.get<{ count: number }>(
       `SELECT COUNT(*) as count FROM task_occurrences
        WHERE plan_id = ? AND identity_id = ? AND schedule_date >= ?
-         AND status IN ('Pending', 'InProgress')`,
+         AND status IN ('Pending', 'InProgress') AND deleted_at IS NULL`,
       [planId, identityId, fromDate],
     );
     await this.db.execute(
-      `DELETE FROM task_occurrences
+      `UPDATE task_occurrences SET status = ?, deleted_at = ?
        WHERE plan_id = ? AND identity_id = ? AND schedule_date >= ?
-         AND status IN ('Pending', 'InProgress')`,
-      [planId, identityId, fromDate],
+         AND status IN ('Pending', 'InProgress') AND deleted_at IS NULL`,
+      [RETIRED_TASK_SLOT, new Date().toISOString(), planId, identityId, fromDate],
     );
     return Number(before?.count ?? 0);
   }

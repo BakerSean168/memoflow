@@ -4,8 +4,20 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AIProviderConnectionServerDTO } from '@memoflow/ai-contracts';
+import type {
+  AIEventMap,
+  AIProviderConnectionServerDTO,
+  AIProviderCredentialRef,
+} from '@memoflow/ai-contracts';
+import { ConversationStatus } from '@memoflow/ai-contracts';
+import { createTypedEventSubscriber, eventBus, IdentityId } from '@memoflow/utils/domain';
 import { AISecretCipher } from '../../security/ai-secret-cipher';
+import { UpdateAIProviderUseCase } from '../../../application/use-cases/commands/update-ai-provider.use-case';
+import { UpdateConversationUseCase } from '../../../application/use-cases/commands/update-conversation.use-case';
+import { AIConversation } from '../../../domain/aggregates/ai-conversation';
+import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
+import { PowerSyncAIConversationRepository } from './ai-conversation-powersync.repository';
+import { ConversationEventsPowerSync } from './conversation-events.powersync';
 import { PowerSyncAIProviderSecretVault } from './ai-provider-secret-powersync.vault';
 import { PowerSyncAIProviderOnboardingSessionRepository } from './ai-provider-onboarding-session-powersync.repository';
 import { PowerSyncAIProviderConfigRepository } from './ai-provider-config-powersync.repository';
@@ -38,7 +50,7 @@ const replaceInput = {
   targetProviderId: 'provider',
   expectedVersion: 7,
   replacement: provider,
-  previousCredentialRef: 'old',
+  previousCredentialRef: 'old' as AIProviderCredentialRef,
   now,
 };
 
@@ -75,12 +87,12 @@ async function secret(id = 'new') {
     [id, 'identity', 'test-ciphertext', now + 100],
   );
 }
-async function session(target: string | null = null) {
+async function session(target: string | null = null, baseUrl = provider.baseUrl) {
   await sessions.create({
     id: 'session',
     identityId: 'identity',
     catalogId: 'openai',
-    baseUrl: provider.baseUrl,
+    baseUrl,
     targetProviderId: target,
     credentialRef: provider.credentialRef,
     credentialStatus: 'valid',
@@ -91,9 +103,10 @@ async function session(target: string | null = null) {
   });
 }
 async function currentProvider() {
+  const instant = new Date(now).toISOString();
   await db.execute(
-    `INSERT INTO ai_provider_configs (id, identity_id, name, base_url, credential_ref, version, is_active, is_default, deleted_at) VALUES ('provider', 'identity', 'Example', ?, 'old', 7, 1, 0, NULL)`,
-    [provider.baseUrl],
+    `INSERT INTO ai_provider_configs (id, identity_id, name, base_url, credential_ref, version, is_active, is_default, created_at, updated_at, deleted_at) VALUES ('provider', 'identity', 'Example', ?, 'old', 7, 1, 0, ?, ?, NULL)`,
+    [provider.baseUrl, instant, instant],
   );
 }
 const snapshot = async () =>
@@ -216,6 +229,39 @@ describe('#22 provider default on real PowerSync', () => {
       version: 8,
     });
   });
+  it('rejects stale metadata after a default switch without touching unrelated versions', async () => {
+    await currentProvider();
+    await db.execute(`INSERT INTO ai_provider_configs (id, identity_id, name, is_active, is_default, version)
+       VALUES ('old', 'identity', 'Former', 1, 1, 4), ('other', 'identity', 'Other', 1, 0, 5)`);
+    const repo = new PowerSyncAIProviderConfigRepository(db);
+    expect(await repo.setDefaultForIdentity('identity', 'provider')).toBe('SET');
+    expect(
+      await repo.updateEditableFields({
+        identityId: 'identity',
+        id: 'old',
+        expectedVersion: 4,
+        fields: { name: 'Renamed', isActive: true },
+        updatedAt: now,
+      }),
+    ).toBe('CONFLICT');
+    expect(
+      await repo.updateEditableFields({
+        identityId: 'identity',
+        id: 'provider',
+        expectedVersion: 8,
+        fields: { name: 'Renamed', isActive: true },
+        updatedAt: now,
+      }),
+    ).toBe('UPDATED');
+    expect(
+      await db.getAll('SELECT id, version, is_default FROM ai_provider_configs ORDER BY id'),
+    ).toEqual([
+      { id: 'old', version: 5, is_default: 0 },
+      { id: 'other', version: 5, is_default: 0 },
+      { id: 'provider', version: 9, is_default: 1 },
+    ]);
+  });
+
   it.each(['foreign', 'inactive', 'deleted', 'missing'])(
     'preserves rows for %s default target',
     async (kind) => {
@@ -287,6 +333,29 @@ describe('#23 onboarding commit on real PowerSync', () => {
     });
     expect(await adapter.replace(replaceInput)).toBe('SESSION_UNAVAILABLE');
   });
+  it('keeps a replaced Provider readable through the ISO persistence contract', async () => {
+    await session('provider');
+    await currentProvider();
+    await secret();
+    await secret('old');
+    const repository = new PowerSyncAIProviderConfigRepository(db);
+
+    expect(await new PowerSyncAIProviderOnboardingCommitAdapter(db).replace(replaceInput)).toBe(
+      'REPLACED',
+    );
+
+    expect(await db.get('SELECT updated_at FROM ai_provider_configs')).toEqual({
+      updated_at: new Date(now).toISOString(),
+    });
+    await expect(repository.findByIdForIdentity('identity', 'provider')).resolves.toMatchObject({
+      baseUrl: provider.baseUrl,
+      credentialRef: 'new',
+      defaultModel: 'model',
+      version: 8,
+      updatedAt: now,
+    });
+    await expect(repository.findByIdentityId('identity')).resolves.toHaveLength(1);
+  });
   it.each(['new', 'old'])(
     'rolls back replacement when %s secret is unavailable',
     async (missing) => {
@@ -325,6 +394,267 @@ describe('#23 onboarding commit on real PowerSync', () => {
       expect(await snapshot()).toEqual(before);
     },
   );
+});
+
+describe('#24 ordinary provider edits on real PowerSync', () => {
+  it('rejects a late rename instead of overwriting a newer connection replacement', async () => {
+    await session('provider', 'https://new.example.test/v1');
+    await currentProvider();
+    await secret();
+    await secret('old');
+    const repository = new PowerSyncAIProviderConfigRepository(db);
+    // Window A reads the Provider before the replacement commits.
+    const observed = await repository.findByIdForIdentity('identity', 'provider');
+    expect(observed).toMatchObject({ version: 7, credentialRef: 'old' });
+
+    expect(
+      await new PowerSyncAIProviderOnboardingCommitAdapter(db).replace({
+        ...replaceInput,
+        replacement: {
+          ...provider,
+          baseUrl: 'https://new.example.test/v1',
+          credentialRef: 'new' as AIProviderConnectionServerDTO['credentialRef'],
+          defaultModel: 'model-new',
+          version: 8,
+        },
+      }),
+    ).toBe('REPLACED');
+
+    // Window A submits its stale snapshot after the replacement already committed.
+    const repositoryServingStaleSnapshot = new Proxy(repository, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver) as unknown;
+        if (typeof value !== 'function') return value;
+        if (property === 'findByIdForIdentity') return async () => observed;
+        return value.bind(target);
+      },
+    }) as IAIProviderConfigRepository;
+
+    const result = await new UpdateAIProviderUseCase(repositoryServingStaleSnapshot).execute(
+      'identity',
+      'provider',
+      { name: 'Renamed' },
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('CONFLICT');
+    expect(
+      await db.get(
+        'SELECT name, base_url, credential_ref, default_model, version FROM ai_provider_configs WHERE id = ?',
+        ['provider'],
+      ),
+    ).toEqual({
+      name: 'Example',
+      base_url: 'https://new.example.test/v1',
+      credential_ref: 'new',
+      default_model: 'model-new',
+      version: 8,
+    });
+  });
+
+  it('does not resurrect a Provider deleted between the edit read and write', async () => {
+    await currentProvider();
+    const repository = new PowerSyncAIProviderConfigRepository(db);
+    const repositoryDeletingBeforeWrite = new Proxy(repository, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver) as unknown;
+        if (typeof value !== 'function') return value;
+        if (property !== 'save' && property !== 'updateEditableFields') return value.bind(target);
+        return async (...args: unknown[]) => {
+          await target.delete('identity', 'provider');
+          return (value as (...input: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    }) as IAIProviderConfigRepository;
+
+    const result = await new UpdateAIProviderUseCase(repositoryDeletingBeforeWrite).execute(
+      'identity',
+      'provider',
+      { name: 'Late rename' },
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(['CONFLICT', 'NOT_FOUND']).toContain(result.error.code);
+    const row = (await db.get('SELECT name, deleted_at FROM ai_provider_configs WHERE id = ?', [
+      'provider',
+    ])) as { name: string; deleted_at: string | null };
+    expect(row.name).toBe('Example');
+    expect(row.deleted_at).not.toBeNull();
+  });
+
+  it('applies a normal rename without touching connection material', async () => {
+    await currentProvider();
+    const repository = new PowerSyncAIProviderConfigRepository(db);
+
+    const result = await new UpdateAIProviderUseCase(repository).execute('identity', 'provider', {
+      name: ' Renamed ',
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        name: 'Renamed',
+        version: 8,
+        baseUrl: provider.baseUrl,
+        credentialRef: 'old',
+        defaultModel: null,
+      },
+    });
+    expect(
+      await db.get(
+        'SELECT name, base_url, credential_ref, default_model, version FROM ai_provider_configs WHERE id = ?',
+        ['provider'],
+      ),
+    ).toEqual({
+      name: 'Renamed',
+      base_url: provider.baseUrl,
+      credential_ref: 'old',
+      default_model: null,
+      version: 8,
+    });
+  });
+});
+
+describe('#12 conversation shell on real PowerSync', () => {
+  const SHELL_IDENTITY = '550e8400-e29b-41d4-a716-446655440000';
+  const SHELL_FOREIGN = '550e8400-e29b-41d4-a716-446655440001';
+  const shellEventTypes = [
+    'ai:conversation-updated',
+    'ai:conversation-status-changed',
+  ] as const satisfies ReadonlyArray<keyof AIEventMap>;
+
+  function captureShellEvents() {
+    const received: string[] = [];
+    const subscriber = createTypedEventSubscriber<AIEventMap>(eventBus);
+    const handlers = shellEventTypes.map((eventType) => {
+      const handler = () => received.push(eventType);
+      subscriber.on(eventType, handler);
+      return { eventType, handler };
+    });
+    return {
+      received,
+      dispose: () =>
+        handlers.forEach(({ eventType, handler }) => subscriber.off(eventType, handler)),
+    };
+  }
+
+  it('renames and archives the shell without a false conflict and captures the events', async () => {
+    const events = new ConversationEventsPowerSync(db);
+    const repo = new PowerSyncAIConversationRepository(db, events);
+    const update = new UpdateConversationUseCase(repo);
+    const published = captureShellEvents();
+    try {
+      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
+      await repo.save(conversation);
+      const id = String(conversation.id);
+
+      expect(
+        await update.execute(SHELL_IDENTITY, id, { name: 'Renamed', expectedVersion: 1 }),
+      ).toMatchObject({ ok: true, data: { name: 'Renamed', version: 3 } });
+      expect(await db.get('SELECT name, version FROM ai_conversations WHERE id = ?', [id])).toEqual(
+        {
+          name: 'Renamed',
+          version: 3,
+        },
+      );
+
+      expect(await update.execute(SHELL_IDENTITY, id, { status: 'Archived' })).toMatchObject({
+        ok: true,
+        data: { status: 'Archived' },
+      });
+      expect(await db.get('SELECT status FROM ai_conversations WHERE id = ?', [id])).toEqual({
+        status: 'Archived',
+      });
+
+      expect(published.received).toEqual([
+        'ai:conversation-updated',
+        'ai:conversation-status-changed',
+      ]);
+      const changes = await events.read(SHELL_IDENTITY, 0);
+      expect(changes.map((change) => change.resourceVersion)).toEqual([1, 2, 3]);
+      expect(changes.map((change) => change.data.conversation?.name)).toEqual([
+        'Original',
+        'Renamed',
+        'Renamed',
+      ]);
+      expect(changes.map((change) => change.data.conversation?.status)).toEqual([
+        'Active',
+        'Active',
+        'Archived',
+      ]);
+    } finally {
+      published.dispose();
+      await events.dispose();
+    }
+  });
+
+  it('reports a stale version as a conflict and leaves the stored shell untouched', async () => {
+    const events = new ConversationEventsPowerSync(db);
+    const repo = new PowerSyncAIConversationRepository(db, events);
+    const update = new UpdateConversationUseCase(repo);
+    try {
+      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
+      await repo.save(conversation);
+      const id = String(conversation.id);
+      const renamed = (await repo.findByIdForIdentity(SHELL_IDENTITY, id))!;
+      renamed.rename('Renamed');
+      expect(await repo.saveTitle(renamed, 1)).toBe(true);
+
+      const stale = (await repo.findByIdForIdentity(SHELL_IDENTITY, id))!;
+      stale.rename('Stale');
+      expect(await repo.saveTitle(stale, 1)).toBe(false);
+      expect(await db.get('SELECT name, version FROM ai_conversations WHERE id = ?', [id])).toEqual(
+        {
+          name: 'Renamed',
+          version: 3,
+        },
+      );
+
+      expect(
+        await update.execute(SHELL_IDENTITY, id, { name: 'Stale again', expectedVersion: 1 }),
+      ).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+      expect(await db.get('SELECT name FROM ai_conversations WHERE id = ?', [id])).toEqual({
+        name: 'Renamed',
+      });
+    } finally {
+      await events.dispose();
+    }
+  });
+
+  it('refuses a deleted or foreign shell without writing', async () => {
+    const events = new ConversationEventsPowerSync(db);
+    const repo = new PowerSyncAIConversationRepository(db, events);
+    try {
+      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
+      await repo.save(conversation);
+      const id = String(conversation.id);
+      await repo.delete(SHELL_IDENTITY, id);
+      const deleted = (await repo.findByIdForIdentity(SHELL_IDENTITY, id, {
+        includeDeleted: true,
+      }))!;
+      deleted.updateStatus(ConversationStatus.Active);
+      expect(await repo.saveStatus(deleted, deleted.version)).toBe(false);
+
+      const foreign = AIConversation.load({
+        id: conversation.id,
+        identityId: IdentityId.of(SHELL_FOREIGN),
+        name: 'Original',
+        status: ConversationStatus.Active,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        version: 1,
+      });
+      foreign.updateStatus(ConversationStatus.Archived);
+      expect(await repo.saveStatus(foreign, 1)).toBe(false);
+
+      expect(await db.get('SELECT status FROM ai_conversations WHERE id = ?', [id])).toEqual({
+        status: 'Archived',
+      });
+    } finally {
+      await events.dispose();
+    }
+  });
 });
 
 describe('real-table lease exception', () => {

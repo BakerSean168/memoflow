@@ -13,7 +13,7 @@ const pendingEvent = {
     goalId: 'goal-1',
     keyResultId: 'kr-1',
     value: 1,
-    source: { type: 'TaskOccurrence', id: 'occurrence-1' },
+    source: { type: 'TaskOccurrence', id: 'occurrence-1', sourceVersion: 3 },
     taskTitle: 'Task',
     occurredAt: 1,
     action: 'apply' as const,

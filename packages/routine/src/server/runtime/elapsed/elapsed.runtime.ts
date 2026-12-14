@@ -1,4 +1,5 @@
 import { asInstant, type Instant } from '@memoflow/time';
+import { derivePrefixedId } from '@memoflow/utils/shared';
 import { evaluateRoutineEligibility, temporaryOverrideAllowsExecution } from '../../domain/routine';
 import type { ElapsedTrigger, RoutineTemporaryOverride } from '../../domain/routine';
 
@@ -37,6 +38,8 @@ export interface ElapsedOccurrenceDue {
   readonly identityId: string;
   readonly routineId: string;
   readonly occurrenceKey: string;
+  /** Distinct display identity for a re-presentation after a committed snooze. */
+  readonly notificationOccurrenceKey?: string;
   readonly anchorRevision: string;
   readonly generation: number;
   readonly anchorAt: Instant;
@@ -68,9 +71,15 @@ export interface ElapsedRuntime {
   markSatisfied(input: {
     readonly identityId: string;
     readonly routineId: string;
+    /**
+     * When provided, only the lane currently at this exact occurrence advances.
+     * A stale/duplicate completion for a generation the lane already left is a
+     * no-op instead of skipping the next reminder.
+     */
+    readonly occurrenceKey?: string;
     readonly at?: Instant | number;
   }): ElapsedSatisfactionReceipt | null;
-  rearmOccurrence(identityId: string, routineId: string): void;
+  rearmOccurrence(identityId: string, routineId: string, occurrenceKey?: string): void;
   getSnapshot(identityId: string, routineId: string): ElapsedRuntimeSnapshot | null;
   listSnapshots(): ElapsedRuntimeSnapshot[];
   start(): void;
@@ -208,10 +217,19 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
     const dueAt = asInstant(Number(lane.anchorAt) + lane.trigger.durationMs * lane.generation);
     if (Number(at) < Number(dueAt)) return;
     lane.thresholdSignaled = true;
+    const businessOccurrenceKey = occurrenceKey(lane)!;
+    const snoozeUntil = lane.gates.temporaryOverride?.snoozeUntil;
     options.onOccurrenceDue({
       identityId: lane.identityId,
       routineId: lane.routineId,
-      occurrenceKey: occurrenceKey(lane)!,
+      occurrenceKey: businessOccurrenceKey,
+      // Preserve the business key while issuing a distinct Notification identity
+      // for the snooze-expiry re-presentation.
+      ...(snoozeUntil != null
+        ? {
+            notificationOccurrenceKey: `${businessOccurrenceKey}:snooze:${Number(snoozeUntil)}`,
+          }
+        : {}),
       anchorRevision: lane.anchorRevision,
       generation: lane.generation,
       anchorAt: lane.anchorAt,
@@ -303,6 +321,7 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
     markSatisfied(input) {
       const lane = lanes.get(laneKey(input.identityId, input.routineId));
       if (!lane) return null;
+      if (input.occurrenceKey != null && input.occurrenceKey !== occurrenceKey(lane)) return null;
       const satisfiedAt = resolveAt(input.at);
       const previousOccurrenceKey = occurrenceKey(lane);
       const previousAnchorRevision = lane.anchorRevision;
@@ -312,7 +331,12 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
 
       if (lane.trigger.anchor === 'last-satisfied') {
         lane.anchorAt = satisfiedAt;
-        lane.anchorRevision = `satisfied-${Number(satisfiedAt)}`;
+        // Derive the next epoch key from the completed occurrence identity.
+        // Two devices that finish offline at different instants must agree.
+        const stableId = derivePrefixedId('ElapsedSatisfied', [
+          previousOccurrenceKey ?? `cold:${Number(satisfiedAt)}`,
+        ]);
+        lane.anchorRevision = `satisfied-${stableId.slice('ElapsedSatisfied_'.length)}`;
         lane.generation = 1;
       } else if (lane.anchorAt != null) {
         // Preserve the activation anchor. A late completion skips already-past
@@ -334,9 +358,11 @@ export function createElapsedRuntime(options: CreateElapsedRuntimeOptions): Elap
         satisfiedAt,
       };
     },
-    rearmOccurrence(identityId, routineId) {
+    rearmOccurrence(identityId, routineId, expectedOccurrenceKey) {
       const lane = lanes.get(laneKey(identityId, routineId));
-      if (lane) lane.thresholdSignaled = false;
+      if (!lane) return;
+      if (expectedOccurrenceKey != null && expectedOccurrenceKey !== occurrenceKey(lane)) return;
+      lane.thresholdSignaled = false;
     },
     getSnapshot(identityId, routineId) {
       const lane = lanes.get(laneKey(identityId, routineId));

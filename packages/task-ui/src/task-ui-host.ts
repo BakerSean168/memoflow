@@ -73,7 +73,7 @@ export interface TaskUiTaskOccurrenceQueryKeys {
 
 /** Task-owned invalidation intent accepted by the renderer dispatcher. */
 export interface TaskUiTaskPlanInvalidation {
-  target: 'task-plan';
+  target: 'task-plan' | 'task-occurrence';
   identityScope: string;
   source: 'mutation' | 'powersync' | 'reconnect';
   projection?: 'all' | 'lists' | 'details';

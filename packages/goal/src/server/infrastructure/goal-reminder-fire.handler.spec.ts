@@ -134,6 +134,21 @@ describe('GoalReminderFirePayloadSchema', () => {
 });
 
 describe('createGoalReminderFireHandler', () => {
+  it('requests InApp and Desktop when the desktop delivery channel is injected', async () => {
+    const writer = makeWriter();
+    const registration = createGoalReminderFireHandler({
+      goalRepository: { findByIdForIdentity: vi.fn().mockResolvedValue(makeGoal()) },
+      requestedWriter: { enqueueNotificationRequested: writer.enqueueNotificationRequested },
+      deliveryChannel: NotificationChannelType.Desktop,
+    });
+
+    expect((await registration.handler.execute(context)).status).toBe('succeeded');
+    expect(writer.lastEnvelope()?.suggestedChannels).toEqual([
+      NotificationChannelType.InApp,
+      NotificationChannelType.Desktop,
+    ]);
+  });
+
   it('normalizes queued legacy v2 payloads at the scheduler registration boundary', () => {
     const writer = makeWriter();
     const registration = createGoalReminderFireHandler({

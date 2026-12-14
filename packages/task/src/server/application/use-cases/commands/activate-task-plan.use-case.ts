@@ -14,7 +14,9 @@ import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok, error, fail } from '@memoflow/transport-contracts/result';
 import { createLogger } from '@memoflow/utils/logger';
-import type { UserTimeContextPort } from '@memoflow/time';
+import { hasFiniteRecurrence } from '../../../domain/services/task-pause-window';
+import { reevaluateTaskPlanOutcome } from './task-plan-outcome-reevaluation';
+import { createTimeFacade, type UserTimeContextPort } from '@memoflow/time';
 import {
   mapTaskWriteErrorToResultError,
   type TaskWriteTransactionRunner,
@@ -56,11 +58,27 @@ export class ActivateTaskPlanUseCase {
         }
 
         plan.activate();
+        const now = Date.now();
+        const today = createTimeFacade({ context: timeContext }).calendar.toYmd(now);
+        const pauses = hasFiniteRecurrence(plan.schedule)
+          ? await planRepository!.findPauseWindows(identityId, id)
+          : [];
+        for (const pause of pauses) {
+          if (pause.resume !== null) continue;
+          pause.resume = today < pause.from ? pause.from : today;
+          await planRepository!.savePauseWindow(identityId, id, pause);
+        }
 
         // Existing occurrences are independent facts; pass them explicitly to materialization.
-        const existingOccurrences = await occurrenceRepository.findByPlanId(id, identityId);
+        const existingOccurrences = await occurrenceRepository.findByPlanId(
+          id,
+          identityId,
+          'facts',
+        );
         const occurrences = this.generationService.generateOccurrences(plan, timeContext, {
-          fromDate: Date.now(),
+          fromDate: now,
+          now,
+          pauses,
           existingOccurrences,
         });
         let occurrencesGenerated = 0;
@@ -72,8 +90,24 @@ export class ActivateTaskPlanUseCase {
 
         await planRepository!.save(plan);
 
+        // The pause may cover the end of the schedule. Do not wait for
+        // a future completion command that can no longer happen.
+        const cause = existingOccurrences.find((row) => row.deletedAt === null);
+        const changed =
+          pauses.length &&
+          cause &&
+          (await reevaluateTaskPlanOutcome(
+            { planRepository, occurrenceRepository },
+            identityId,
+            id,
+            cause.id,
+            timeContext,
+          ));
+        const effective = changed
+          ? await planRepository!.findByIdForIdentity(identityId, id)
+          : plan;
         return ok({
-          plan: plan.toClientDTOAt(timeContext),
+          plan: effective!.toClientDTOAt(timeContext),
           occurrencesGenerated,
         });
       });

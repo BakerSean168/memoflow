@@ -4,6 +4,7 @@ import { PowerSyncRoutineTemporaryOverrideStore } from './routine-temporary-over
 
 class FakeDb {
   row: {
+    id: string;
     identity_id: string;
     routine_id: string;
     override_json: string;
@@ -19,6 +20,7 @@ class FakeDb {
   async execute(sql: string, params: unknown[]) {
     if (sql.includes('INSERT INTO routine_temporary_overrides')) {
       this.row = {
+        id: String(params[6]),
         identity_id: String(params[0]),
         routine_id: String(params[1]),
         override_json: String(params[2]),
@@ -52,7 +54,7 @@ describe('PowerSyncRoutineTemporaryOverrideStore', () => {
         source: 'ai',
       }),
     });
-    expect(db.row).toMatchObject({ identity_id: 'i-1', routine_id: 'r-1' });
+    expect(db.row).toMatchObject({ id: 'i-1:r-1', identity_id: 'i-1', routine_id: 'r-1' });
     expect(JSON.parse(db.row!.override_json)).toMatchObject({ source: 'ai', suppressUntil: 2_000 });
 
     await store.clearRoutineTemporaryOverride({ identityId: 'i-1', routineId: 'r-1' });

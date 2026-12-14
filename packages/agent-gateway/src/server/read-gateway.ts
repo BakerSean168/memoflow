@@ -13,7 +13,7 @@ import {
   type GatewayAssistedToolName,
 } from '../assisted-tool-descriptors';
 import type { GatewayAssistedPort, GatewayWritePort } from '../ports';
-import { registerReadTools } from './register-read-tools';
+import { registerReadTools, type ReadToolCall } from './register-read-tools';
 import { readToolDescriptors, type GatewayReadToolName } from '../read-tool-descriptors';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -341,22 +341,8 @@ export function createReadGateway(options: Options) {
           identityId: principal.identityId,
         };
         async function call<T>(
-          name: ToolName,
-          requiredScope:
-            | 'goals:read'
-            | 'tasks:read'
-            | 'labels:read'
-            | 'routines:read'
-            | 'notifications:read'
-            | 'schedules:read'
-            | 'goals:write'
-            | 'tasks:write'
-            | 'routines:write'
-            | 'notifications:write'
-            | 'schedules:write'
-            | 'ai:read'
-            | 'relations:read'
-            | 'relations:write',
+          name: Parameters<ReadToolCall>[0],
+          requiredScope: Parameters<ReadToolCall>[1],
           operation: () => Promise<T>,
         ) {
           tool = name;

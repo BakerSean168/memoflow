@@ -68,7 +68,7 @@ describe('Task vNext performance budgets', () => {
       version: 1,
     });
     const occurrences = Array.from({ length: occurrenceCount }, (_, index) => ({
-      scheduleDate: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10) as Ymd,
+      slotDate: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10) as Ymd,
       status: TaskOccurrenceStatus.Completed,
       deletedAt: null,
     }));

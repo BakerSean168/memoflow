@@ -1,5 +1,5 @@
 import { toAIPublicFailure } from '../../../../shared/ai-public-failure';
-import type { AgentInstanceRegistry } from '../../agent-instance/agent-instance.registry';
+import { AIExecutionError } from '../../../../shared/ai-execution-error';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok, error } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
@@ -10,21 +10,15 @@ import type { IAIProviderConfigRepository } from '../../../domain/repositories/i
 import type {
   KnowledgeExpansionResult,
   IAIExecutionRecordPort,
-  IAIModelSelectionValidationPort,
   IAIProviderSecretVault,
   IKnowledgeQueryPort,
 } from '../../ports';
 import type { SyncRelevantKnowledgeUseCase } from './sync-relevant-knowledge.use-case';
+import { classifyAIExecutionError, withAICostEstimate } from './ai-observability';
 import {
-  attachRequestIdToError,
-  classifyAIExecutionError,
-  withAICostEstimate,
-} from './ai-observability';
-import {
-  assertKnowledgeAgentSelection,
-  resolveActiveProviderConfig,
-  resolveProviderCredential,
-  toChatExecutionProviderConfig,
+  resolveKnowledgeExecution,
+  type KnowledgeRegistry,
+  type DefaultKnowledgeChoice,
 } from './ai-provider-resolution';
 
 const logger = createLogger('ExpandKnowledgeUseCase');
@@ -39,11 +33,8 @@ export class ExpandKnowledgeUseCase {
     private readonly knowledgeQueryPort: IKnowledgeQueryPort,
     private readonly executionRecordPort?: IAIExecutionRecordPort,
     private readonly secretVault?: IAIProviderSecretVault,
-    private readonly agentRegistry?: Pick<
-      AgentInstanceRegistry,
-      'assertModelBinding' | 'assertTurnSelection'
-    >,
-    private readonly modelSelectionValidation?: IAIModelSelectionValidationPort,
+    private readonly agentRegistry?: KnowledgeRegistry,
+    private readonly defaultChoice?: DefaultKnowledgeChoice,
   ) {}
 
   async execute(
@@ -58,29 +49,17 @@ export class ExpandKnowledgeUseCase {
     } = {};
 
     try {
-      await assertKnowledgeAgentSelection(
-        this.agentRegistry,
+      const { providerId, execution } = await resolveKnowledgeExecution(
         cx.identityId,
         request,
-        this.modelSelectionValidation,
-      );
-      const provider = await resolveActiveProviderConfig(
         this.providerConfigRepository,
-        cx.identityId,
-        request.providerId,
+        this.secretVault,
+        this.agentRegistry,
+        this.defaultChoice,
       );
-      const credential = await resolveProviderCredential(
-        this.requireSecretVault(),
-        cx.identityId,
-        provider,
-      );
-      const executionProviderConfig = toChatExecutionProviderConfig(provider, credential, {
-        modelOverride: request.modelId,
-        temperature: 0.2,
-      });
       providerMetadata = {
-        providerConnectionId: String(provider.id),
-        modelId: executionProviderConfig.model,
+        providerConnectionId: execution.kind === 'provider' ? providerId : execution.connectionId,
+        modelId: execution.kind === 'provider' ? execution.providerConfig.model : execution.modelId,
       };
       const retrievalQuery = [request.instruction, request.currentContent]
         .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
@@ -91,13 +70,12 @@ export class ExpandKnowledgeUseCase {
         cx,
         {
           requestId,
-          providerConfig: executionProviderConfig,
         },
       );
 
       const result: KnowledgeExpansionResult = await this.knowledgeQueryPort.expand({
         identityId: cx.identityId,
-        providerConfig: executionProviderConfig,
+        execution,
         instruction: request.instruction,
         currentContent: request.currentContent,
         indexedNotes: sync.sync.indexedNotes,
@@ -105,10 +83,12 @@ export class ExpandKnowledgeUseCase {
         requestId,
       });
 
+      if (!result.expandedContent.trim())
+        throw new AIExecutionError('structured_output', 'Empty knowledge response');
       const response: ExpandKnowledgeRes = {
         expandedContent: result.expandedContent,
         citations: result.citations,
-        providerId: provider.id,
+        providerId,
         tokenUsage: result.usage,
         processingTimeMs: Date.now() - startedAt,
         matchedResourceCount: sync.resources.length,
@@ -136,12 +116,11 @@ export class ExpandKnowledgeUseCase {
         latencyMs: Date.now() - startedAt,
       });
       logger.error('Knowledge expansion failed', {
-        error: err,
+        category: classifyAIExecutionError(err),
         identityId: cx.identityId,
         requestId,
       });
-      const enriched = attachRequestIdToError(err, requestId);
-      const failure = toAIPublicFailure(enriched, {
+      const failure = toAIPublicFailure(err, {
         fallbackCode: 'INTERNAL_ERROR',
         fallbackMessage: 'Knowledge operation failed',
       });
@@ -160,14 +139,9 @@ export class ExpandKnowledgeUseCase {
       await this.executionRecordPort.record(withAICostEstimate(input));
     } catch (err) {
       logger.warn('Failed to record knowledge query execution log', {
-        error: err,
+        category: classifyAIExecutionError(err),
         identityId: input.identityId,
       });
     }
-  }
-
-  private requireSecretVault(): IAIProviderSecretVault {
-    if (!this.secretVault) throw new Error('AI provider SecretVault is unavailable');
-    return this.secretVault;
   }
 }

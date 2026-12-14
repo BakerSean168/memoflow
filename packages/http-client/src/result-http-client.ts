@@ -34,6 +34,7 @@ import type {
 import type { Result, ResultError } from '@memoflow/transport-contracts/result';
 import { fail, fromHttpResponse } from '@memoflow/transport-contracts/result';
 import type { HttpResponse } from '@memoflow/transport-contracts/result';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import type {
   HttpClientConfig,
   IResultHttpClient,
@@ -89,6 +90,7 @@ export class ResultHttpClient implements IResultHttpClient {
   private readonly onTokenRefresh?: TokenRefreshHandler;
   private readonly onUnauthorized?: () => void;
   private readonly tokenProvider?: TokenProvider;
+  private readonly expectedIdentityProvider?: () => string | null | undefined;
   private readonly withCredentials: boolean;
 
   /** 是否正在刷新 Token（防止并发刷新） */
@@ -105,6 +107,7 @@ export class ResultHttpClient implements IResultHttpClient {
     this.onTokenRefresh = config.onTokenRefresh;
     this.onUnauthorized = config.onUnauthorized;
     this.tokenProvider = config.tokenProvider;
+    this.expectedIdentityProvider = config.expectedIdentityProvider;
     this.withCredentials = config.axiosConfig?.withCredentials === true;
 
     // 设置 401 响应拦截器
@@ -188,6 +191,8 @@ export class ResultHttpClient implements IResultHttpClient {
       headers.set('Content-Type', 'application/json');
     }
 
+    const expectedIdentity = this.expectedIdentityProvider?.();
+    if (expectedIdentity) headers.set(EXPECTED_IDENTITY_HEADER, expectedIdentity);
     const accessToken = this.tokenProvider?.getAccessToken();
     if (accessToken) {
       headers.set('Authorization', `Bearer ${accessToken}`);
@@ -267,7 +272,9 @@ export class ResultHttpClient implements IResultHttpClient {
           return this.handleTokenRefresh(originalConfig);
         }
 
-        // 其他错误直接抛出，交给 execute 方法的 catch 处理
+        // 最终 401（无刷新处理器或刷新后仍 401）统一会话失效处理，
+        // 不再只在配了 onTokenRefresh 时才通知登出。
+        if (response?.status === 401) this.onUnauthorized?.();
         return Promise.reject(error);
       },
     );

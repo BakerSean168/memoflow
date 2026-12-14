@@ -49,6 +49,8 @@ const MAX_BYTES = 256 * 1024;
 export interface ReadToolCall {
   <T extends object>(
     name:
+      // Local Vault owner step, not a separately advertised hosted tool.
+      | 'knowledge_note_bind'
       | GatewayReadToolName
       | import('../write-tool-descriptors').GatewayWriteToolName
       | import('../assisted-tool-descriptors').GatewayAssistedToolName,
@@ -66,7 +68,8 @@ export interface ReadToolCall {
       | 'notifications:write'
       | 'schedules:write'
       | 'relations:read'
-      | 'relations:write',
+      | 'relations:write'
+      | 'knowledge:write',
     work: () => Promise<T>,
   ): Promise<{
     content: { type: 'text'; text: string }[];

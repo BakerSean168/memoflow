@@ -1,5 +1,5 @@
 import { InvocationAttempt } from '@memoflow/scheduler';
-import { executeCrudBatch } from './crud-executor.js';
+import { executeCrudBatch, PowerSyncTransactionRejectedError } from './crud-executor.js';
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeCrudData } from './crud-normalization';
 
@@ -87,6 +87,27 @@ describe('normalizeCrudData', () => {
     });
   });
 
+  it('decodes scheduler JSON text columns instead of double-encoding them (audit 06)', () => {
+    expect(
+      normalizeCrudData('scheduled_invocations', {
+        payload: '{"routineId":"routine-1"}',
+        tags: '["routine"]',
+        source_revision: '7',
+      }),
+    ).toEqual({
+      payload: { routineId: 'routine-1' },
+      tags: ['routine'],
+      sourceRevision: '7',
+    });
+    expect(normalizeCrudData('invocation_attempts', { result: '{"ok":true}' })).toEqual({
+      result: { ok: true },
+    });
+    // Already-decoded values (cloud-originated rows) pass through untouched.
+    expect(
+      normalizeCrudData('scheduled_invocations', { payload: { routineId: 'r' }, tags: [] }),
+    ).toEqual({ payload: { routineId: 'r' }, tags: [] });
+  });
+
   it('keeps malformed JSON unchanged instead of corrupting an upload batch', () => {
     expect(normalizeCrudData('goals', { tags: '[invalid]' })).toEqual({
       tags: '[invalid]',
@@ -113,22 +134,37 @@ describe('integer boolean upload normalization (#1142)', () => {
     });
   });
 
+  it('coerces a client INTEGER scheduling receipt failure_retryable upload to a Prisma boolean', () => {
+    expect(normalizeCrudData('scheduling_reconcile_operations', { failure_retryable: 1 })).toEqual({
+      failureRetryable: true,
+    });
+    expect(
+      normalizeCrudData('scheduling_reconcile_operations', { failure_retryable: '0' }),
+    ).toEqual({ failureRetryable: false });
+  });
+
   it('lands the whole upload batch when a scheduled_invocations row carries INTEGER booleans', async () => {
     const scheduledInvocation = {
       findFirst: vi.fn(async () => null),
       // Prisma rejects a non-boolean for a Boolean column with a validation
-      // error that carries no P-code, so it is not isolated as poison: the
-      // entire batch is rejected (the production #1142 failure mode).
-      upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
-        if (typeof create.retryEnabled !== 'boolean') {
+      // error that carries no P-code, so the whole request is rejected rather
+      // than committing a partial batch (the production #1142 failure mode).
+      createMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        if (typeof data.retryEnabled !== 'boolean') {
           throw new Error('PrismaClientValidationError: retryEnabled must be Boolean, got Int');
         }
+        return { count: 1 };
       }),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      upsert: vi.fn(),
       update: vi.fn(),
       deleteMany: vi.fn(),
     };
     const schedule = {
-      upsert: vi.fn(async () => undefined),
+      createMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findFirst: vi.fn(async () => null),
+      upsert: vi.fn(),
       update: vi.fn(),
       deleteMany: vi.fn(),
     };
@@ -167,21 +203,29 @@ describe('integer boolean upload normalization (#1142)', () => {
                 tags: '[]',
               },
             },
-            { op: 'PUT', type: 'schedules', id: 'schedule-1', data: { title: 'sibling' } },
+            {
+              op: 'PUT',
+              type: 'schedules',
+              id: 'schedule-1',
+              data: { title: 'sibling', version: 1 },
+            },
           ],
         },
       ]),
     ).resolves.toMatchObject({ operationCount: 2 });
 
-    expect(scheduledInvocation.upsert).toHaveBeenCalledWith({
-      where: { id: 'invocation-1' },
-      create: expect.objectContaining({ retryEnabled: true }),
-      update: expect.objectContaining({ retryEnabled: true }),
+    expect(scheduledInvocation.createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        id: 'invocation-1',
+        retryEnabled: true,
+        payload: {},
+        tags: [],
+      }),
+      skipDuplicates: true,
     });
-    expect(schedule.upsert).toHaveBeenCalledWith({
-      where: { id: 'schedule-1' },
-      create: expect.objectContaining({ title: 'sibling' }),
-      update: expect.objectContaining({ title: 'sibling' }),
+    expect(schedule.createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({ id: 'schedule-1', title: 'sibling', version: 1 }),
+      skipDuplicates: true,
     });
   });
 });
@@ -415,6 +459,9 @@ describe('generic PUT natural-key convergence (#1125)', () => {
   function scheduleDelegate() {
     return {
       upsert: vi.fn(async () => undefined),
+      createMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      findFirst: vi.fn(async () => null),
       update: vi.fn(async () => undefined),
       deleteMany: vi.fn(async () => ({ count: 0 })),
     };
@@ -438,9 +485,12 @@ describe('generic PUT natural-key convergence (#1125)', () => {
           rows.set(where.id, { ...rows.get(where.id), ...data });
         },
       ),
-      upsert: vi.fn(async () => {
-        throw new Error('duplicate insert');
-      }),
+      upsert: vi.fn(
+        async ({ where, create }: { where: { id: string }; create: Record<string, unknown> }) => {
+          rows.set(where.id, { ...rows.get(where.id), ...create });
+        },
+      ),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
     };
     const db = {
       $transaction: async <T>(
@@ -463,9 +513,11 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     await executeCrudBatch(db, 'identity-1', batch);
     expect(desktop.id).toBe(cloud.id);
     expect(rows.size).toBe(1);
+    expect(rows.get(cloud.id)).toEqual(cloud);
     expect(invocationAttempt.upsert).not.toHaveBeenCalled();
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
   });
-  it('merges an attempt with a different id onto the existing natural-key row', async () => {
+  it('does not replace an execution fact with a different id on the same natural key', async () => {
     const invocationAttempt = attemptDelegate('server-attempt');
     const db = {
       $transaction: async <T>(
@@ -479,20 +531,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
       },
     ]);
 
-    expect(invocationAttempt.findFirst).toHaveBeenCalledWith({
-      where: { identityId: 'identity-1', invocationId: 'invocation-1', attemptNumber: 2 },
-      select: { id: true },
-    });
-    expect(invocationAttempt.update).toHaveBeenCalledWith({
-      where: { id: 'server-attempt' },
-      data: expect.objectContaining({
-        identityId: 'identity-1',
-        invocationId: 'invocation-1',
-        attemptNumber: 2,
-        outcome: 'succeeded',
-      }),
-    });
-    expect(invocationAttempt.update.mock.calls[0]?.[0].data).not.toHaveProperty('id');
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
     expect(invocationAttempt.upsert).not.toHaveBeenCalled();
   });
 
@@ -520,48 +559,91 @@ describe('generic PUT natural-key convergence (#1125)', () => {
     await executeCrudBatch(db, 'identity-1', batch);
 
     expect(invocationAttempt.upsert).not.toHaveBeenCalled();
-    expect(invocationAttempt.update).toHaveBeenCalledTimes(2);
+    expect(invocationAttempt.update).not.toHaveBeenCalled();
   });
 
-  it('isolates a poison operation and keeps applying the rest of the batch', async () => {
-    const invocationAttempt = attemptDelegate(null);
-    invocationAttempt.upsert.mockRejectedValue(
-      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
-    );
-    const schedule = scheduleDelegate();
-    const db = {
-      $transaction: async <T>(
-        work: (tx: {
-          invocationAttempt: typeof invocationAttempt;
-          schedule: typeof schedule;
-        }) => Promise<T>,
-      ) => work({ invocationAttempt, schedule }),
+  it('rolls back the whole original transaction and rejects it when one operation is permanently invalid', async () => {
+    const committed = {
+      goalRecords: new Set<string>(),
+      keyResults: new Set<string>(),
     };
+    let staged = committed;
+    const goalRecord = {
+      upsert: vi.fn(),
+      update: vi.fn(),
+      findFirst: vi.fn(async () => ({
+        id: 'record-1',
+        identityId: 'identity-1',
+        keyResultId: 'kr-1',
+        sourceType: null,
+        sourceId: null,
+        retractedAt: null,
+      })),
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
+        staged.goalRecords.delete(where.id);
+        return { count: 1 };
+      }),
+    };
+    const keyResult = {
+      upsert: vi.fn(),
+      update: vi.fn(),
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
+        if (where.id === 'kr-1') {
+          throw Object.assign(new Error('Foreign key constraint failed'), {
+            code: 'P2003',
+            meta: { modelName: 'KeyResult', field_name: 'goal_records_key_result_id_fkey' },
+          });
+        }
+        staged.keyResults.delete(where.id);
+      }),
+    };
+    const $transaction = vi.fn(
+      async <T>(work: (tx: Record<string, unknown>) => Promise<T>): Promise<T> => {
+        // Model Postgres/Prisma rollback: only a returning callback commits.
+        staged = {
+          goalRecords: new Set(committed.goalRecords),
+          keyResults: new Set(committed.keyResults),
+        };
+        const result = await work({ goalRecord, keyResult });
+        committed.goalRecords = staged.goalRecords;
+        committed.keyResults = staged.keyResults;
+        return result;
+      },
+    );
+    const db = { $transaction };
 
-    await executeCrudBatch(db, 'identity-1', [
+    const rejection = await executeCrudBatch(db, 'identity-1', [
       {
         ops: [
-          { op: 'PUT', type: 'invocation_attempts', id: 'attempt-1', data: attemptData },
-          {
-            op: 'PUT',
-            type: 'schedules',
-            id: 'schedule-1',
-            data: { title: 'survives', range_kind: 'Timed' },
-          },
+          { op: 'DELETE', type: 'goal_records', id: 'record-1' },
+          { op: 'DELETE', type: 'key_results', id: 'kr-1' },
         ],
       },
-    ]);
+    ]).then(
+      () => null,
+      (error: unknown) => error,
+    );
 
-    expect(schedule.upsert).toHaveBeenCalledWith({
-      where: { id: 'schedule-1' },
-      create: expect.objectContaining({ identityId: 'identity-1', title: 'survives' }),
-      update: expect.objectContaining({ identityId: 'identity-1', title: 'survives' }),
+    expect(rejection).toBeInstanceOf(PowerSyncTransactionRejectedError);
+    expect(rejection).toMatchObject({
+      code: 'sync_transaction_rejected',
+      transactionIndex: 0,
+      transactionCount: 1,
+      operationIndex: 1,
+      prismaCode: 'P2003',
+      operation: { op: 'DELETE', type: 'key_results', id: 'kr-1' },
     });
+    // The sibling history deletion never commits outside the rejected transaction.
+    expect([...committed.goalRecords]).toEqual([]);
+    expect([...committed.keyResults]).toEqual([]);
+    expect(goalRecord.deleteMany).toHaveBeenCalledOnce();
+    // No per-operation replay: one failed request, no second transaction.
+    expect($transaction).toHaveBeenCalledOnce();
   });
 
   it('still rejects the batch for transient infrastructure errors', async () => {
     const schedule = scheduleDelegate();
-    schedule.upsert.mockRejectedValue(
+    schedule.createMany.mockRejectedValue(
       Object.assign(new Error('Timed out fetching a connection'), { code: 'P2024' }),
     );
     const db = {
@@ -577,7 +659,7 @@ describe('generic PUT natural-key convergence (#1125)', () => {
               op: 'PUT',
               type: 'schedules',
               id: 'schedule-1',
-              data: { title: 'retry me', range_kind: 'Timed' },
+              data: { title: 'retry me', range_kind: 'Timed', version: 1 },
             },
           ],
         },

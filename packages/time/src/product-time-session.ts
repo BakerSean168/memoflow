@@ -15,7 +15,11 @@ import type { Ymd } from '@memoflow/shared-primitives';
 import type { Clock, TimeDateStyle, TimeHourStyle, TimeZoneId, Weekday } from './types';
 import type { TimeFacade } from './facade';
 import { createTimeFacade } from './facade';
-import { createSystemTimeZoneSource, createTimeContext } from './timezone/time-zone';
+import {
+  createSystemTimeZoneSource,
+  createTimeContext,
+  requireTimeZoneId,
+} from './timezone/time-zone';
 import {
   resolveEmptyLabel,
   type ResolveEmptyLabelOptions,
@@ -32,11 +36,15 @@ import { decodeIsoInstant } from './codec/persistence';
  * Time depending on the settings package.
  * `@memoflow/setting-contracts` 的 `UserPreferenceProfile` 在结构上满足该类型，
  * 壳层可直接透传，Time 包无需依赖设置包。
+ *
+ * `timeZone`/`language` may carry the follow-system marker `'system'`; the
+ * session resolves it against the device before it reaches any computation,
+ * so every consumer of the facade sees a concrete IANA zone/locale.
  */
 export interface ProductTimePreferences {
   readonly presentation: { readonly language: string };
   readonly regional: {
-    readonly timeZone: TimeZoneId;
+    readonly timeZone: TimeZoneId | 'system';
     readonly weekStartsOn: Weekday;
     readonly dateStyle: TimeDateStyle;
     readonly timeStyle: TimeHourStyle;
@@ -172,6 +180,29 @@ export function createProductTimeSession(options: ProductTimeSessionOptions): Pr
       ...(options.clock ? { clock: options.clock } : {}),
     });
 
+  /**
+   * Resolves a stored preference value (possibly the follow-system marker)
+   * into a concrete value. A failing host `Intl` falls back to UTC so the
+   * session still exposes a valid IANA zone to every consumer.
+   */
+  const resolveTimeZone = (timeZone: TimeZoneId | 'system'): TimeZoneId => {
+    if (timeZone !== 'system') return timeZone;
+    try {
+      return createSystemTimeZoneSource().currentTimeZoneId();
+    } catch {
+      // Detection failed: UTC is the canonical safe fallback (ADR-093).
+      return requireTimeZoneId('UTC');
+    }
+  };
+
+  const resolveLocale = (language: string): string => {
+    if (language !== 'system') return language;
+    // The shell seeds `options.locale` with its device locale already mapped
+    // onto the supported set, so resolving the marker never emits a raw host
+    // locale such as `ja-JP`.
+    return options.locale;
+  };
+
   let facade = createDeviceFacade();
 
   const resolveLabels = (
@@ -193,12 +224,12 @@ export function createProductTimeSession(options: ProductTimeSessionOptions): Pr
       facade = facade
         .withContext(
           createTimeContext({
-            timeZone: preferences.regional.timeZone,
+            timeZone: resolveTimeZone(preferences.regional.timeZone),
             weekStartsOn: preferences.regional.weekStartsOn,
           }),
         )
         .withPresentation({
-          locale: preferences.presentation.language,
+          locale: resolveLocale(preferences.presentation.language),
           dateStyle: preferences.regional.dateStyle,
           timeStyle: preferences.regional.timeStyle,
         });

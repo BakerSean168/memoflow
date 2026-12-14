@@ -8,7 +8,7 @@
             (value) =>
               emit('update:modelValue', {
                 ...modelValue,
-                language: LocaleIdSchema.parse(
+                language: parseLanguageSelectValue(
                   settingUiHost.normalizeSelectString(value) ?? modelValue.language,
                 ),
               })
@@ -32,7 +32,7 @@
             (value) =>
               emit('update:modelValue', {
                 ...modelValue,
-                timeZone: TimeZoneIdSchema.parse(
+                timeZone: parseTimeZoneSelectValue(
                   settingUiHost.normalizeSelectString(value) ?? modelValue.timeZone,
                 ),
               })
@@ -146,13 +146,19 @@ import { settingUiHost } from '../setting-ui-host';
 const { SettingsPropertyRow, SettingsSection } = settingUiHost.components;
 import {
   DateStyleSchema,
-  LocaleIdSchema,
   TimeStyleSchema,
   WeekStartsOnSchema,
+  type LocalePreference,
   type PresentationPreferences,
   type RegionalPreferences,
+  type TimeZonePreference,
 } from '@memoflow/setting-contracts';
-import { TimeZoneIdSchema } from '@memoflow/shared-primitives';
+import { TimeZoneIdSchema, parseTimeZoneId, requireTimeZoneId } from '@memoflow/shared-primitives';
+import {
+  detectBrowserLocale,
+  normalizeLocalePreference,
+  resolvePresentationLocale,
+} from '@memoflow/utils/shared';
 
 type DateStyle = RegionalPreferences['dateStyle'];
 type TimeStyle = RegionalPreferences['timeStyle'];
@@ -166,27 +172,83 @@ const { t } = useI18n();
 const props = defineProps<{ modelValue: CanonicalLocaleSettings }>();
 const emit = defineEmits<{ 'update:modelValue': [value: CanonicalLocaleSettings] }>();
 
-const languageOptions = [
+function parseLanguageSelectValue(value: string): LocalePreference {
+  return normalizeLocalePreference(value);
+}
+
+function parseTimeZoneSelectValue(value: string): TimeZonePreference {
+  if (value === 'system') return 'system';
+  // An unrecognized value keeps the current stored preference instead of
+  // silently flipping the user back to follow-system.
+  return parseTimeZoneId(value) ?? props.modelValue.timeZone;
+}
+
+const resolvedSystemLocale = computed<string>(() => detectBrowserLocale());
+
+const languageOptions = computed<Array<{ label: string; value: LocalePreference }>>(() => [
+  {
+    label: t('setting.locale.languageFollowSystem', { locale: resolvedSystemLocale.value }),
+    value: 'system',
+  },
   { label: '简体中文', value: 'zh-CN' },
   { label: 'English', value: 'en-US' },
-];
+]);
 
-const timezoneOpts = computed<Array<{ label: string; value: RegionalPreferences['timeZone'] }>>(
-  () => [
+const resolvedSystemTimeZone = computed<string>(() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+});
+
+const timezoneOpts = computed<Array<{ label: string; value: TimeZonePreference }>>(() => {
+  const options: Array<{ label: string; value: TimeZonePreference }> = [
+    {
+      label: t('setting.locale.timezoneFollowSystem', {
+        zone: resolvedSystemTimeZone.value,
+      }),
+      value: 'system',
+    },
     { label: 'UTC', value: TimeZoneIdSchema.parse('UTC') },
     { label: t('setting.locale.tzBeijing'), value: TimeZoneIdSchema.parse('Asia/Shanghai') },
     { label: t('setting.locale.tzTokyo'), value: TimeZoneIdSchema.parse('Asia/Tokyo') },
     { label: t('setting.locale.tzNewYork'), value: TimeZoneIdSchema.parse('America/New_York') },
-  ],
+  ];
+  // The current (possibly device/imported) zone must always be selectable;
+  // a missing option renders blank and invites an accidental UTC overwrite.
+  const current = props.modelValue.timeZone;
+  if (current !== 'system' && !options.some((option) => option.value === current)) {
+    options.push({ label: current, value: current });
+  }
+  return options;
+});
+
+// The formats preview shows what the resolved zone/locale will render like:
+// a stored follow-system marker is resolved against the device first.
+const previewTimeZone = computed(() =>
+  props.modelValue.timeZone === 'system' ? resolvedSystemTimeZone.value : props.modelValue.timeZone,
+);
+const previewLocale = computed(() => resolvePresentationLocale(props.modelValue.language));
+
+// The preview resolves the stored marker against the device first, then falls
+// back to UTC only when the host reports a zone the IANA boundary rejects.
+const previewZoneId = computed(() =>
+  parseTimeZoneId(previewTimeZone.value)
+    ? requireTimeZoneId(previewTimeZone.value)
+    : requireTimeZoneId('UTC'),
 );
 
 // One stable instant makes the formats comparable; use the same facade as product dates.
 const sampleInstant = Date.UTC(2026, 8, 23, 13, 45);
 const previewTime = computed(() =>
   createTimeFacade({
-    context: { timeZone: props.modelValue.timeZone, weekStartsOn: props.modelValue.weekStartsOn },
+    context: {
+      timeZone: previewZoneId.value,
+      weekStartsOn: props.modelValue.weekStartsOn,
+    },
     presentation: {
-      locale: props.modelValue.language,
+      locale: previewLocale.value,
       dateStyle: props.modelValue.dateStyle,
       timeStyle: props.modelValue.timeStyle,
     },

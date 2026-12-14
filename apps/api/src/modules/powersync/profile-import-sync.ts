@@ -56,6 +56,7 @@ const importTableModels = {
   goals: 'goal',
   key_results: 'keyResult',
   goal_records: 'goalRecord',
+  goal_contribution_retractions: 'goalContributionRetraction',
   goal_reviews: 'goalReview',
   key_result_weight_snapshots: 'keyResultWeightSnapshot',
   goal_labels: 'goalLabel',

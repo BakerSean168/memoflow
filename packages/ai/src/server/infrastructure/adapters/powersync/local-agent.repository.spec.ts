@@ -73,6 +73,59 @@ describe('local Agent persistence with real SQLite', () => {
     },
   );
 
+  it('refuses to resume a custom ACP session after launch args or credential change', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const connection = await store.createConnection('owner', {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_1' },
+      },
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'Chat',
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).resolves.toBeDefined();
+    const relaunched = await store.updateConnection('owner', connection.id, connection.revision, {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp', '--verbose'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_1' },
+      },
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).rejects.toMatchObject({
+      code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+    });
+    await store.updateConnection('owner', connection.id, relaunched.revision, {
+      driver: 'custom-acp',
+      name: 'My ACP Agent',
+      executablePath: 'my-acp-agent',
+      enabled: true,
+      writeScopes: [],
+      acpLaunch: {
+        args: ['--acp'],
+        credentialEnvName: 'MY_AGENT_API_KEY',
+        credential: { envName: 'MY_AGENT_API_KEY', credentialRef: 'credential_2' },
+      },
+    });
+    await expect(store.resolveConversation('owner', conversation.id)).rejects.toMatchObject({
+      code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+    });
+  });
+
   it('persists reversible archive across repository restart without touching messages or native binding', async () => {
     const db = database();
     const store = new LocalAgentRepository(db);
@@ -108,6 +161,46 @@ describe('local Agent persistence with real SQLite', () => {
       status: 'Active',
     });
     expect(await restarted.listMessages('owner', conversation.id)).toEqual(history);
+  });
+
+  it('marks an outcome-less incomplete reply interrupted instead of reloading it as success', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const connection = await store.createConnection('owner', input);
+    const conversation = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'Interrupted',
+    });
+    // Process exit mid-stream: partial reply persisted, no terminal outcome.
+    await store.saveMessage(
+      'owner',
+      {
+        id: 'partial',
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'half an answer',
+        localAgentSource: { connectionId: connection.id, modelId: 'model', runId: 'run-1' },
+        createdAt: 1,
+      },
+      false,
+    );
+    await store.saveMessage(
+      'owner',
+      {
+        id: 'cancelled',
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'stopped',
+        runOutcome: { runId: 'run-2', status: 'cancelled' },
+        createdAt: 2,
+      },
+      false,
+    );
+    const history = await new LocalAgentRepository(db).listMessages('owner', conversation.id);
+    expect(history.messages[0]?.runOutcome).toEqual({ runId: 'run-1', status: 'interrupted' });
+    // A recorded terminal outcome is never rewritten.
+    expect(history.messages[1]?.runOutcome).toEqual({ runId: 'run-2', status: 'cancelled' });
   });
 
   it('keeps insertion order and the latest 500 items with a frozen or regressing clock after reopening', async () => {

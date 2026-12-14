@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@memoflow/database';
+import { withPrismaTransaction } from '@memoflow/database/transaction';
 import type { KnowledgeAttachmentProjectionClientDTO } from '@memoflow/repository-contracts';
 import type {
   IKnowledgeAttachmentProjectionRepository,
@@ -18,7 +19,7 @@ export class KnowledgeAttachmentProjectionPrismaRepository implements IKnowledge
     attachments: KnowledgeAttachmentProjectionUpsert[],
   ): Promise<void> {
     const paths = attachments.map((attachment) => attachment.relativePath);
-    await this.upsertMany(attachments);
+    await this.upsertMany(this.db, attachments);
     await this.db.knowledgeAttachmentProjection.updateMany({
       where: {
         bindingId: connectionId,
@@ -35,13 +36,19 @@ export class KnowledgeAttachmentProjectionPrismaRepository implements IKnowledge
     attachments: KnowledgeAttachmentProjectionUpsert[],
     deletedPaths: string[],
   ): Promise<void> {
-    await this.upsertMany(attachments);
-    if (deletedPaths.length) {
-      await this.db.knowledgeAttachmentProjection.updateMany({
-        where: { bindingId: connectionId, relativePath: { in: [...new Set(deletedPaths)] } },
-        data: { deletedAt: new Date(), commitSha },
-      });
-    }
+    const upsertPaths = new Set(attachments.map((attachment) => attachment.relativePath));
+    const removedPaths = [...new Set(deletedPaths)].filter(
+      (relativePath) => !upsertPaths.has(relativePath),
+    );
+    await withPrismaTransaction(this.db, async (tx) => {
+      if (removedPaths.length) {
+        await tx.knowledgeAttachmentProjection.updateMany({
+          where: { bindingId: connectionId, relativePath: { in: removedPaths } },
+          data: { deletedAt: new Date(), commitSha },
+        });
+      }
+      await this.upsertMany(tx, attachments);
+    });
   }
 
   async listByIdentity(
@@ -77,9 +84,12 @@ export class KnowledgeAttachmentProjectionPrismaRepository implements IKnowledge
     );
   }
 
-  private async upsertMany(attachments: KnowledgeAttachmentProjectionUpsert[]): Promise<void> {
+  private async upsertMany(
+    db: Pick<PrismaClient, 'knowledgeAttachmentProjection'>,
+    attachments: KnowledgeAttachmentProjectionUpsert[],
+  ): Promise<void> {
     for (const attachment of attachments) {
-      await this.db.knowledgeAttachmentProjection.upsert({
+      await db.knowledgeAttachmentProjection.upsert({
         where: {
           bindingId_relativePath: {
             bindingId: attachment.connectionId,

@@ -27,7 +27,16 @@ describe('mapTablesToInvalidationIntents (plan §3.3 pilot table mapping)', () =
   });
 
   it('ignores non-pilot tables so they keep flowing through the legacy Pinia invalidator', () => {
-    expect(mapTablesToInvalidationIntents(['schedules', 'user_settings'], 'id-1')).toEqual([]);
+    expect(mapTablesToInvalidationIntents(['accounts', 'user_settings'], 'id-1')).toEqual([]);
+  });
+
+  it('maps a batch of occurrence and calendar facts once per owner', () => {
+    expect(
+      mapTablesToInvalidationIntents(['task_occurrences', 'schedules', 'task_occurrences'], 'id-1'),
+    ).toEqual([
+      { target: 'task-occurrence', identityScope: 'id-1', source: 'powersync' },
+      { target: 'schedule-calendar', identityScope: 'id-1', source: 'powersync' },
+    ]);
   });
 
   it('maps every Routine projection table → one routine-upcoming intent', () => {

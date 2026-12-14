@@ -1,4 +1,4 @@
-﻿/**
+/**
  * TaskPlan 仓储接口 (Server)
  * 任务模板聚合根仓储
  *
@@ -8,6 +8,7 @@
  * - 是基础设施层的抽象
  */
 
+import type { StoredTaskPauseWindow } from '../services/task-pause-window';
 import type { TaskPlan } from '../aggregates';
 import type { ListTaskPlanFilters, TaskPlanStatus } from '@memoflow/task-contracts';
 import type { LabelClientDTO } from '@memoflow/label-contracts';
@@ -54,10 +55,26 @@ export interface TaskFilters {
  * TaskPlan 仓储接口
  */
 export interface ITaskPlanRepository {
+  findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]>;
+  savePauseWindow(identityId: string, planId: string, window: StoredTaskPauseWindow): Promise<void>;
+
   /**
    * 保存任务模板（创建或更新）
    */
   save(plan: TaskPlan): Promise<void>;
+
+  /** Persist the outcome and derived lifecycle only; never advance or replace the definition. */
+  saveOutcomeProjection(plan: TaskPlan): Promise<void>;
+
+  /**
+   * 发布聚合已累积的领域事件，但不写入计划行。
+   *
+   * 用于计划本身无业务变更、只需可靠发布事件的路径（如实例补齐：
+   * 实例写入后需要 `task:occurrence-generated` 触发日程投影，但计划行不变）。
+   * 与 `save()` 区分开，避免把「发布事件」伪装成一次计划写入——否则乐观锁
+   * 会因版本未推进而冲突（issue #1360 发现 06）。
+   */
+  publishPendingEvents(plan: TaskPlan): Promise<void>;
 
   /**
    * 根据 ID + identity 查找任务模板（唯一授权敏感读路径）

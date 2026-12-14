@@ -49,6 +49,8 @@ export function createMockTemplateRepo(): ITaskPlanRepository {
     findByGoalId: vi.fn().mockResolvedValue([]),
     findByLabelIdsAll: vi.fn().mockResolvedValue([]),
     replaceLabels: vi.fn().mockResolvedValue([]),
+    findPauseWindows: vi.fn().mockResolvedValue([]),
+    savePauseWindow: vi.fn().mockResolvedValue(undefined),
     findActiveRecurringPlansForMaterialization: vi.fn().mockResolvedValue([]),
     delete: vi.fn().mockResolvedValue(undefined),
     softDelete: vi.fn().mockResolvedValue(undefined),
@@ -60,6 +62,8 @@ export function createMockTemplateRepo(): ITaskPlanRepository {
     saveBatch: vi.fn().mockResolvedValue(undefined),
     deleteBatch: vi.fn().mockResolvedValue(undefined),
     findAllPlanRefs: vi.fn(async () => []),
+    saveOutcomeProjection: vi.fn().mockResolvedValue(undefined),
+    publishPendingEvents: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -67,13 +71,13 @@ export function createMockInstanceRepo(): ITaskOccurrenceRepository {
   return {
     save: vi.fn().mockResolvedValue(undefined),
     saveMany: vi.fn().mockResolvedValue(undefined),
+    savePlanSchedule: vi.fn().mockResolvedValue(undefined),
     findByIdForIdentity: vi.fn().mockResolvedValue(null),
     findByPlanId: vi.fn().mockResolvedValue([]),
     findByIdentityId: vi.fn().mockResolvedValue([]),
     findByDateRange: vi.fn().mockResolvedValue([]),
     findByStatus: vi.fn().mockResolvedValue([]),
     findOpenBeforeDate: vi.fn().mockResolvedValue([]),
-    delete: vi.fn().mockResolvedValue(undefined),
     deleteMany: vi.fn().mockResolvedValue(undefined),
     deleteByPlanId: vi.fn().mockResolvedValue(undefined),
     countFutureOccurrences: vi.fn().mockResolvedValue(0),

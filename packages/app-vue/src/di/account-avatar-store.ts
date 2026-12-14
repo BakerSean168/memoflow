@@ -10,14 +10,14 @@ const WEB_STORAGE_PREFIX = 'memoflow:account-avatar:';
  */
 export function createDesktopAccountAvatarStore(ipc: IResultIpcClient): AccountAvatarStore {
   return {
-    async load() {
-      const result = await ipc.invoke<string | null>(ProfileAvatarChannels.LOAD);
+    async load(profileId) {
+      const result = await ipc.invoke<string | null>(ProfileAvatarChannels.LOAD, profileId);
       if (!result.ok) return null;
       return result.data;
     },
-    async save(_accountKey, image) {
+    async save(profileId, image) {
       const dataUrl = await blobToDataUrl(image);
-      const result = await ipc.invoke<string>(ProfileAvatarChannels.SAVE, dataUrl);
+      const result = await ipc.invoke<string>(ProfileAvatarChannels.SAVE, { profileId, dataUrl });
       // The uploader maps any non-AvatarImageError to its own localized
       // failure toast, so a stable code is enough; a raw main-process message
       // must not cross into presentation code.

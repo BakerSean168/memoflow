@@ -1,3 +1,4 @@
+import { isCancelledError } from '@tanstack/vue-query';
 import type {
   CalendarEntryClientDTO,
   CreateScheduleRequest,
@@ -78,7 +79,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
       store.setCalendarEntries(allEntries);
       return entries;
     } catch (error) {
-      if (identityScope === resolveIdentityScope())
+      if (!isCancelledError(error) && identityScope === resolveIdentityScope())
         handleError(error, 'schedule.error.loadCalendarEntriesFailed');
       return identityScope === resolveIdentityScope() ? (cachedEntries ?? []) : [];
     } finally {

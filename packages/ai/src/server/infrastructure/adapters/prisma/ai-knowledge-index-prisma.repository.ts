@@ -95,6 +95,13 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
 
   constructor(private readonly prisma: PrismaClient) {}
 
+  async listDocumentRefs(identityId: string): Promise<KnowledgeDocumentIndexRef[]> {
+    return this.prisma.aiKnowledgeIndexEntry.findMany({
+      where: { identityId, deletedAt: null },
+      select: { knowledgeSpaceId: true, knowledgeDocumentId: true },
+    });
+  }
+
   async getDiagnostics(): Promise<KnowledgeIndexDiagnostics> {
     const vectorRecallStatus =
       this.vectorSupportState === 'enabled'

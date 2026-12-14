@@ -107,8 +107,16 @@ export function addYmdDays(ymd: Ymd, amount: number): Ymd {
   return ymdFromParts(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
 }
 
-function resolveWallClockParts(parts: ZonedDateTimeParts, timeZone: string): Instant | null {
-  const desiredUtc = Date.UTC(
+/**
+ * Distance used to sample the zone offset on both sides of a wall time. Any
+ * transition that can affect the wall time lies within the maximum legal UTC
+ * offset (14h) of the wall components interpreted as UTC, so a full day
+ * brackets every offset that can apply to it.
+ */
+const OFFSET_PROBE_MS = DAY_MS;
+
+function wallPartsAsUtc(parts: ZonedDateTimeParts): number {
+  return Date.UTC(
     parts.year,
     parts.month - 1,
     parts.day,
@@ -117,29 +125,54 @@ function resolveWallClockParts(parts: ZonedDateTimeParts, timeZone: string): Ins
     parts.second,
     parts.millisecond,
   );
+}
 
-  // Start from the wall components interpreted as UTC and iteratively correct by
-  // the zone offset observed through Intl. This deterministically yields the
-  // earlier occurrence for overlaps and shift-forward behavior for gaps.
-  let guess = desiredUtc;
-  for (let index = 0; index < 3; index += 1) {
-    const observed = getZonedParts(guess, timeZone);
-    if (observed == null) return null;
-    const observedAsUtc = Date.UTC(
-      observed.year,
-      observed.month - 1,
-      observed.day,
-      observed.hour,
-      observed.minute,
-      observed.second,
-      observed.millisecond,
-    );
-    const delta = desiredUtc - observedAsUtc;
-    if (delta === 0) break;
-    guess += delta;
+function offsetAt(instantMs: number, timeZone: string): number | null {
+  const observed = getZonedParts(instantMs, timeZone);
+  if (observed == null) return null;
+  return wallPartsAsUtc(observed) - instantMs;
+}
+
+function isSameWallClock(left: ZonedDateTimeParts, right: ZonedDateTimeParts): boolean {
+  return (
+    left.year === right.year &&
+    left.month === right.month &&
+    left.day === right.day &&
+    left.hour === right.hour &&
+    left.minute === right.minute &&
+    left.second === right.second &&
+    left.millisecond === right.millisecond
+  );
+}
+
+function resolveWallClockParts(parts: ZonedDateTimeParts, timeZone: string): Instant | null {
+  const desiredUtc = wallPartsAsUtc(parts);
+  if (!Number.isFinite(desiredUtc)) return null;
+
+  const offsetBefore = offsetAt(desiredUtc - OFFSET_PROBE_MS, timeZone);
+  const offsetAfter = offsetAt(desiredUtc + OFFSET_PROBE_MS, timeZone);
+  if (offsetBefore == null || offsetAfter == null) return null;
+
+  // Explicitly enumerate the offsets in force on either side of the wall time
+  // instead of iterating a guess to a fixed depth. The set holds one offset in
+  // steady state and both transition offsets around a DST boundary.
+  const offsets = new Set<number>([offsetBefore, offsetAfter]);
+  const matches: number[] = [];
+  for (const offset of offsets) {
+    const candidate = desiredUtc - offset;
+    const observed = getZonedParts(candidate, timeZone);
+    if (observed != null && isSameWallClock(observed, parts)) matches.push(candidate);
   }
 
-  return asInstant(guess);
+  if (matches.length > 0) {
+    // Overlap policy: both offsets reproduce the wall time; take the earlier instant.
+    return asInstant(Math.min(...matches));
+  }
+
+  // Gap policy: no offset reproduces the wall time. Reading the wall time with
+  // the pre-transition (smallest) offset yields the instant whose local wall
+  // clock has advanced by exactly the transition jump (e.g. 02:30 -> 03:30).
+  return asInstant(desiredUtc - Math.min(...offsets));
 }
 
 /** Canonical Ymd+Hm -> Instant resolver. Policy: DST gap shifts forward; overlap chooses earlier. */

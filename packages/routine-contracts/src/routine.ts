@@ -9,19 +9,46 @@ const PositiveMsSchema = z.number().finite().positive();
 const RoutineNameSchema = z.string().trim().min(1).max(ROUTINE_NAME_MAX_LENGTH);
 const RoutineDescriptionSchema = z.string().max(ROUTINE_DESCRIPTION_MAX_LENGTH);
 
+export interface RoutineRecurrenceContract {
+  readonly frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  readonly byWeekday: readonly number[];
+}
+
+/**
+ * One weekday-completeness rule shared by every transport schema and by the
+ * owner domain constructors. A weekly recurrence without a weekday is not a
+ * schedule, so it must be rejected before any write can persist it.
+ */
+export function routineRecurrenceViolation(recurrence: RoutineRecurrenceContract): string | null {
+  return recurrence.frequency === 'weekly' && recurrence.byWeekday.length === 0
+    ? 'Weekly recurrence requires at least one byWeekday value'
+    : null;
+}
+
+function enforceRoutineRecurrence(
+  recurrence: RoutineRecurrenceContract,
+  context: z.RefinementCtx,
+): void {
+  const violation = routineRecurrenceViolation(recurrence);
+  if (violation != null)
+    context.addIssue({ code: 'custom', message: violation, path: ['byWeekday'] });
+}
+
+const RoutineRecurrenceShapeSchema = z.object({
+  startDate: YmdSchema,
+  frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+  interval: z.number().int().positive(),
+  byWeekday: z.array(z.number().int().min(0).max(6)),
+  count: z.number().int().positive().nullable(),
+  until: z.number().finite().nonnegative().nullable(),
+});
+
 export const RoutineWallClockTriggerSchema = z.object({
   type: z.literal('WallClock'),
   timingOwner: z.literal('scheduler'),
   localTime: HmSchema,
   timeZone: TimeZoneIdSchema,
-  recurrence: z.object({
-    startDate: YmdSchema,
-    frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
-    interval: z.number().int().positive(),
-    byWeekday: z.array(z.number().int().min(0).max(6)),
-    count: z.number().int().positive().nullable(),
-    until: z.number().finite().nonnegative().nullable(),
-  }),
+  recurrence: RoutineRecurrenceShapeSchema.superRefine(enforceRoutineRecurrence),
 });
 
 export const RoutineElapsedTriggerSchema = z.union([
@@ -93,9 +120,15 @@ export const RoutineMembershipSchema = z.object({
   version: z.number().int().positive(),
 });
 
+export const RoutineSnoozeOccurrenceBindingSchema = z.object({
+  occurrenceKey: z.string().trim().min(1),
+  dueAt: z.number().finite().nonnegative(),
+});
+
 export const RoutineTemporaryOverrideSchema = z.object({
   routineId: z.string().trim().min(1),
   snoozeUntil: z.number().finite().nonnegative().nullable(),
+  snoozeOccurrence: RoutineSnoozeOccurrenceBindingSchema.nullable(),
   suppressUntil: z.number().finite().nonnegative().nullable(),
   overrideIntervalMs: PositiveMsSchema.nullable(),
   expiresAt: z.number().finite().nonnegative(),
@@ -229,6 +262,7 @@ export const SetRoutineProfileActiveRequestSchema = z.object({
 export const SetRoutineTemporaryOverrideRequestSchema = z
   .object({
     snoozeUntil: z.number().finite().nonnegative().nullable().optional(),
+    snoozeOccurrence: RoutineSnoozeOccurrenceBindingSchema.nullable().optional(),
     suppressUntil: z.number().finite().nonnegative().nullable().optional(),
     overrideIntervalMs: PositiveMsSchema.nullable().optional(),
     expiresAt: z.number().finite().nonnegative(),
@@ -286,16 +320,20 @@ const AgentIdempotencyKeySchema = z.string().trim().min(1).max(200);
 const AgentRoutineIdSchema = z.uuid();
 
 /** Hosted recurrence keeps the owner contract but bounds values a remote agent may set. */
-export const RoutineAgentRecurrenceSchema = RoutineWallClockTriggerSchema.shape.recurrence
-  .extend({
-    interval: z.number().int().min(1).max(366),
-    count: z.number().int().min(1).max(1000).nullable(),
-    byWeekday: z.array(z.number().int().min(0).max(6)).max(7),
-  })
-  .refine((value) => new Set(value.byWeekday).size === value.byWeekday.length, {
-    message: 'Duplicate recurrence weekdays',
-    path: ['byWeekday'],
-  });
+export const RoutineAgentRecurrenceSchema = RoutineRecurrenceShapeSchema.extend({
+  interval: z.number().int().min(1).max(366),
+  count: z.number().int().min(1).max(1000).nullable(),
+  byWeekday: z.array(z.number().int().min(0).max(6)).max(7),
+}).superRefine((value, context) => {
+  enforceRoutineRecurrence(value, context);
+  if (new Set(value.byWeekday).size !== value.byWeekday.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Duplicate recurrence weekdays',
+      path: ['byWeekday'],
+    });
+  }
+});
 
 /**
  * A hosted WallClock trigger. `startDate` keeps the original one-shot

@@ -190,6 +190,16 @@ async function executePatch(
 
   const incomingRevision = requireRevision(normalized.revision, 2);
   const expectedRevision = incomingRevision - 1;
+  const payload = requirePayload(namespace, normalized.payload);
+  // Idempotent replay: the previous PATCH committed but its response was
+  // lost, so the client re-uploads the same revision with the same payload.
+  // Accept it as already applied instead of a permanent 409.
+  if (
+    current.revision === incomingRevision &&
+    isDeepStrictEqual(toResponse(current).preferences, payload)
+  ) {
+    return;
+  }
   if (current.revision !== expectedRevision) {
     throw new PowerSyncPreferenceConflictError(
       namespace,
@@ -198,7 +208,6 @@ async function executePatch(
       current.id,
     );
   }
-  const payload = requirePayload(namespace, normalized.payload);
 
   const updated = await delegate.updateMany({
     where: {
@@ -220,6 +229,14 @@ async function executePatch(
   }
 
   const latest = await delegate.findUnique({ where: { id: operation.id } });
+  if (
+    latest &&
+    latest.identityId === identityId &&
+    latest.revision === incomingRevision &&
+    isDeepStrictEqual(toResponse(latest).preferences, payload)
+  ) {
+    return;
+  }
   await throwConflict(delegate, identityId, namespace, expectedRevision, latest);
 }
 

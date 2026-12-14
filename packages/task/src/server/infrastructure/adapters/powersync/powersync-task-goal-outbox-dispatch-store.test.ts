@@ -15,6 +15,8 @@ interface OutboxRow {
   last_error: string | null;
   dispatched_at: string | null;
   updated_at: string;
+  settlement_key: string;
+  occurred_at_ms: number;
 }
 
 const payload = {
@@ -27,7 +29,7 @@ const payload = {
   goalId: 'goal-1',
   keyResultId: 'kr-1',
   value: 1,
-  source: { type: 'TaskOccurrence' as const, id: 'occurrence-1' },
+  source: { type: 'TaskOccurrence' as const, id: 'occurrence-1', sourceVersion: 1 },
   action: 'apply' as const,
   taskTitle: 'Ship it',
   occurredAt: Date.parse('2026-08-01T00:00:00.000Z'),
@@ -46,11 +48,19 @@ class FakeOutboxDatabase implements IElectronDatabase {
     expect(sql).toContain('SELECT id, payload, attempts, status');
     const nowMs = Number(parameters[0]);
     const limit = Number(parameters[1]);
+    expect(sql).toContain('NOT EXISTS');
     return this.rows
       .filter(
         (row) =>
           (row.status === 'PENDING' || row.status === 'PROCESSING') &&
-          Date.parse(row.available_at) <= nowMs,
+          Date.parse(row.available_at) <= nowMs &&
+          !this.rows.some(
+            (earlier) =>
+              earlier.settlement_key === row.settlement_key &&
+              ['PENDING', 'PROCESSING', 'DEAD_LETTER'].includes(earlier.status) &&
+              (earlier.occurred_at_ms < row.occurred_at_ms ||
+                (earlier.occurred_at_ms === row.occurred_at_ms && earlier.id < row.id)),
+          ),
       )
       .sort((left, right) => Date.parse(left.available_at) - Date.parse(right.available_at))
       .slice(0, limit) as T[];
@@ -162,6 +172,8 @@ function pendingRow(): OutboxRow {
     last_error: null,
     dispatched_at: null,
     updated_at: '2026-08-01T00:00:00.000Z',
+    settlement_key: 'TaskOccurrence:occurrence-1',
+    occurred_at_ms: payload.occurredAt,
   };
 }
 
@@ -249,5 +261,29 @@ describe('PowerSyncTaskGoalOutboxDispatchStore', () => {
       last_error: null,
     });
     await expect(store.replayDeadLetter(payload.eventId)).resolves.toBe(false);
+  });
+
+  it('does not let a revert overtake an earlier apply still in retry backoff', async () => {
+    const apply = pendingRow();
+    apply.available_at = '2026-08-01T00:05:00.000Z'; // retry backoff
+    const revert: OutboxRow = {
+      ...pendingRow(),
+      id: 'event-2',
+      payload: JSON.stringify({ ...payload, eventId: 'event-2', action: 'revert' }),
+      available_at: '2026-08-01T00:01:00.000Z',
+      occurred_at_ms: payload.occurredAt + 60_000,
+    };
+    const db = new FakeOutboxDatabase([apply, revert]);
+    const store = new PowerSyncTaskGoalOutboxDispatchStore(db, {
+      now: () => new Date('2026-08-01T00:02:00.000Z'),
+    });
+
+    // Revert is available but blocked behind the undelivered apply.
+    await expect(store.claimPending(10)).resolves.toEqual([]);
+
+    apply.status = 'DELIVERED';
+    await expect(store.claimPending(10)).resolves.toEqual([
+      { eventId: 'event-2', payload: revert.payload },
+    ]);
   });
 });

@@ -1,3 +1,8 @@
+import {
+  TASK_PAUSE_ACTION,
+  parseTaskPauseWindow,
+  type StoredTaskPauseWindow,
+} from '../../../domain/services/task-pause-window';
 /**
  * TaskPlanPrismaRepository - Prisma Implementation of ITaskPlanRepository
  * 任务模板仓储 - Prisma 实现
@@ -17,7 +22,12 @@ import {
 } from '../../../domain/repositories/i-task-plan-repository';
 import type { TaskPlanStatus } from '@memoflow/task-contracts';
 import { LabelColorSchema, type LabelClientDTO } from '@memoflow/label-contracts';
-import { AggregateRepositoryBase, createEventBusAdapter, type IEventBus } from '@memoflow/patterns';
+import {
+  AggregateRepositoryBase,
+  createEventBusAdapter,
+  publishAggregateEvents,
+  type IEventBus,
+} from '@memoflow/patterns';
 import { eventBus } from '@memoflow/utils/domain';
 import { PrismaTaskPlanMapper } from './mappers/prisma-task-plan-mapper';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
@@ -26,6 +36,7 @@ const eventBusAdapter = createEventBusAdapter(eventBus);
 
 interface TaskPlanDb {
   taskPlan: PrismaClient['taskPlan'];
+  taskPlanHistory: PrismaClient['taskPlanHistory'];
   taskLabel: PrismaClient['taskLabel'];
   label: PrismaClient['label'];
 }
@@ -48,6 +59,24 @@ export class TaskPlanPrismaRepository
    */
   private mapToEntity(data: PrismaTaskPlan): TaskPlan {
     return PrismaTaskPlanMapper.toDomain(data);
+  }
+
+  async findPauseWindows(identityId: string, planId: string): Promise<StoredTaskPauseWindow[]> {
+    const rows = await this.db.taskPlanHistory.findMany({
+      where: { identityId, planId, action: TASK_PAUSE_ACTION },
+      select: { id: true, changes: true },
+    });
+    return rows.map((row) => ({ id: row.id, ...parseTaskPauseWindow(row.changes) }));
+  }
+  async savePauseWindow(
+    identityId: string,
+    planId: string,
+    { id, from, resume }: StoredTaskPauseWindow,
+  ): Promise<void> {
+    const changes = JSON.stringify({ from, resume });
+    const key = { id, planId, identityId, action: TASK_PAUSE_ACTION };
+    if (resume === null) await this.db.taskPlanHistory.create({ data: { ...key, changes } });
+    else await this.db.taskPlanHistory.update({ where: key, data: { changes } });
   }
 
   private static labelDto(row: {
@@ -116,13 +145,20 @@ export class TaskPlanPrismaRepository
    * Protected persistence method - called by base class before event publishing
    *
    * R2-5a：乐观锁——已存在模板必须匹配 `version: plan.version - 1`，
-   * 否则并发修改抛 OptimisticConcurrencyError；不存在则 create。
+   * 否则并发修改抛 OptimisticConcurrencyError；仅初始版本可创建。
    */
   protected async persist(plan: TaskPlan): Promise<void> {
     const data = this.toWriteData(plan);
 
     const updated = await this.db.taskPlan.updateMany({
-      where: { id: plan.id, version: plan.version - 1 },
+      where: {
+        id: plan.id,
+        identityId: data.identityId,
+        version: plan.version - 1,
+        deletedAt: null,
+        // A concurrent completion changes the outcome without editing the definition.
+        outcome: data.outcome === 'Abandoned' ? { in: ['Open', 'Abandoned'] } : data.outcome,
+      },
       data,
     });
 
@@ -131,12 +167,12 @@ export class TaskPlanPrismaRepository
         where: { id: plan.id },
         select: { id: true, version: true },
       });
-      if (existing) {
+      if (existing || plan.version !== 1) {
         throw new OptimisticConcurrencyError(
           'TaskPlan',
           String(plan.id),
           plan.version - 1,
-          existing.version,
+          existing?.version ?? 0,
         );
       }
       await this.db.taskPlan.create({
@@ -147,6 +183,42 @@ export class TaskPlanPrismaRepository
         },
       });
     }
+  }
+
+  async saveOutcomeProjection(plan: TaskPlan): Promise<void> {
+    const { identityId, outcome, status, closedAt, abandonedReason } = this.toWriteData(plan);
+    // ADR-128: the evaluator did not edit the definition. Guard its observed
+    // version, rather than asking the ordinary save path for version - 1.
+    const updated = await this.db.taskPlan.updateMany({
+      where: { id: plan.id, identityId, version: plan.version, deletedAt: null },
+      data: { outcome, status, closedAt, abandonedReason },
+    });
+    if (updated.count !== 1) {
+      const current = await this.db.taskPlan.findFirst({
+        where: { id: plan.id, identityId, deletedAt: null },
+        select: { version: true },
+      });
+      throw new OptimisticConcurrencyError(
+        'TaskPlan',
+        String(plan.id),
+        plan.version,
+        current?.version ?? 0,
+      );
+    }
+    await this.publishPendingEvents(plan);
+  }
+
+  /**
+   * 只发布计划聚合累积的领域事件，不写入计划行。
+   *
+   * 走与 `save()` 相同的事件边界（事务内为 buffered event bus，提交后投递；
+   * 否则直接投递），从而让实例补齐可以「写实例 + 发事件」而不重写未变更的计划行。
+   */
+  async publishPendingEvents(plan: TaskPlan): Promise<void> {
+    await publishAggregateEvents(plan, {
+      eventBus: this.eventBus,
+      outboxWriter: this.outboxWriter,
+    });
   }
 
   async findByIdForIdentity(identityId: string, id: string): Promise<TaskPlan | null> {

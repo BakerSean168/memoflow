@@ -152,7 +152,11 @@ describe('Desktop Local Agent Goal Panel Tools', () => {
       mockBridge,
     );
     const identityId = 'IdentityId_00000000-0000-4000-8000-000000000002';
-    async function createGoal(goalIntent: string, idempotencyKey: string) {
+    async function createGoal(
+      goalIntent: string,
+      idempotencyKey: string,
+      name: 'goal_create' | 'goal_draft_create' = 'goal_create',
+    ) {
       const connection = await store.createConnection(identityId, {
         driver: 'codex' as const,
         name: `Route ${idempotencyKey}`,
@@ -168,24 +172,28 @@ describe('Desktop Local Agent Goal Panel Tools', () => {
         runId: `run-${idempotencyKey}`,
         goalIntent,
       });
-      const response = await fetch(grant.url, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${grant.token}`,
-          accept: 'application/json, text/event-stream',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: {
-            name: 'goal_create',
-            arguments: { idempotencyKey, goal: { name: '三个月读完 6 本书' } },
+      try {
+        const response = await fetch(grant.url, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${grant.token}`,
+            accept: 'application/json, text/event-stream',
+            'content-type': 'application/json',
           },
-        }),
-      });
-      return response.text();
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: {
+              name,
+              arguments: { idempotencyKey, goal: { name: '三个月读完 6 本书' } },
+            },
+          }),
+        });
+        return await response.text();
+      } finally {
+        grant.revoke();
+      }
     }
     const goalCount = () => f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get();
 
@@ -204,6 +212,26 @@ describe('Desktop Local Agent Goal Panel Tools', () => {
       expect(await createGoal('直接帮我创建这个目标', 'just-do-it')).toContain(
         'GOAL_PANEL_REQUIRED',
       );
+      expect(
+        await createGoal(
+          '帮我创建一个目标：三个月内读完 6 本书',
+          'form-draft',
+          'goal_draft_create',
+        ),
+      ).toContain('GOAL_PANEL_REQUIRED');
+      expect(
+        await createGoal('先讨论一下读书计划，不要创建', 'discussion-draft', 'goal_draft_create'),
+      ).toContain('GOAL_DISCUSSION_ONLY');
+      expect(
+        await createGoal(
+          '帮我备战 2027 年考研，目标北京大学',
+          'clarify-draft',
+          'goal_draft_create',
+        ),
+      ).toContain('GOAL_CLARIFICATION_REQUIRED');
+      expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goal_agent_drafts').get()).toMatchObject({
+        n: 0,
+      });
       expect(goalCount()).toMatchObject({ n: 0 });
       expect(mockBridge.executeCommand).not.toHaveBeenCalled();
 

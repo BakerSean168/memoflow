@@ -335,7 +335,7 @@ describe('createGoalScheduleProjectionSource', () => {
     vi.useRealTimers();
   });
 
-  it('skips reminders whose computed time is at or before now', async () => {
+  it('keeps overdue reminders desired for restart compensation', async () => {
     const now = new Date('2030-01-15T00:00:00.000Z').getTime();
     vi.useFakeTimers();
     vi.setSystemTime(now);
@@ -353,7 +353,8 @@ describe('createGoalScheduleProjectionSource', () => {
 
     const plan = await source.buildGoalPlan('GoalId_goal-1', 'IdentityId_goal-owner');
 
-    expect(plan.desired).toEqual([]);
+    expect(plan.desired).toHaveLength(1);
+    expect(plan.desired[0]?.runAt).toBeLessThan(now);
 
     vi.useRealTimers();
   });

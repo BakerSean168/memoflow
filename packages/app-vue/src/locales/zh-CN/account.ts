@@ -91,6 +91,8 @@ export default {
       offlineAccess: '保持连接',
     },
     writeWarning: '持有此令牌的程序可在授权范围内直接写入。',
+    writeScopesUnavailable: '此部署已禁用写入权限，因此无法授予。',
+    writeScopesInactive: '此凭据的写入权限当前在此部署上未启用。',
     createReplayed:
       '该令牌已由先前的提交创建，密钥不会再次显示。如果当时没有保存，请撤销后重新创建。',
   },
@@ -227,7 +229,7 @@ export default {
   },
   avatar: {
     saved: '头像已更新',
-    cloudSyncFailed: '头像已保存，云端同步稍后重试',
+    cloudSyncFailed: '头像同步失败，联网后将重试',
     uploading: '正在处理头像...',
     failed: '头像更新失败',
     invalidType: '请选择图片文件',
@@ -245,6 +247,7 @@ export default {
     loadProfileFailed: '加载个人资料失败',
     loadFailed: '加载失败',
     profileUpdated: '个人资料已更新',
+    profileSavedAvatarFailed: '文字资料已保存，头像保存失败。请重试或重置头像。',
     updateProfileFailed: '更新个人资料失败',
     updateFailed: '更新失败',
     accountClosed: '账户已注销',

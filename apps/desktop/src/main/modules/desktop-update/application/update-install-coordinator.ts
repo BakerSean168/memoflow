@@ -1,7 +1,9 @@
 import { createLogger } from '@memoflow/utils/logger';
 import type {
   DesktopUpdateFailureDTO,
+  DesktopUpdateReleaseDTO,
   DesktopUpdateSnapshotDTO,
+  DesktopUpdateStateDTO,
 } from '@memoflow/desktop-contracts';
 import type { DesktopShutdownCoordinator } from '../../../lifecycle/desktop-shutdown-coordinator';
 import type {
@@ -33,6 +35,27 @@ function installFailure(
   retryable: boolean,
 ): DesktopUpdateFailureDTO {
   return { code, message, retryable };
+}
+
+/**
+ * The release this install attempt targets, or null when the canonical state
+ * does not permit installing.
+ *
+ * A retryable install failure that recovers to Ready (e.g. the receipt write
+ * failed before destructive shutdown) is installable; the recovery transition
+ * itself lives in beginRestartAndInstall().
+ */
+function installableRelease(state: DesktopUpdateStateDTO): DesktopUpdateReleaseDTO | null {
+  if (state.type === 'ready') return state.release;
+  if (
+    state.type === 'failed' &&
+    state.recoverableTo === 'ready' &&
+    state.failure.retryable &&
+    state.release !== undefined
+  ) {
+    return state.release;
+  }
+  return null;
 }
 
 /**
@@ -94,14 +117,13 @@ export class UpdateInstallCoordinator {
   }
 
   private async performRestartAndInstall(): Promise<DesktopUpdateSnapshotDTO> {
-    const ready = this.update.getSnapshot();
-    if (ready.state.type !== 'ready') {
-      return ready;
-    }
+    const snapshot = this.update.getSnapshot();
+    const release = installableRelease(snapshot.state);
+    if (!release) return snapshot;
 
     const receipt: DesktopUpdateInstallReceipt = {
-      previousVersion: ready.currentVersion,
-      expectedVersion: ready.state.release.version,
+      previousVersion: snapshot.currentVersion,
+      expectedVersion: release.version,
       requestedAt: this.now().toISOString(),
       stage: 'restart-requested',
     };
@@ -137,7 +159,10 @@ export class UpdateInstallCoordinator {
 
     if (settlement.reason !== 'update-install') {
       // Normal quit acquired ownership first. It will own terminal exit; never
-      // race it with a second installer handoff.
+      // race it with a second installer handoff. This install flight never
+      // authorized a terminal exit, so release the install lock: once the user
+      // cancels the vetoed quit, a later install request may retry.
+      this.destructiveShutdownStarted = false;
       return this.update.failInstall(
         installFailure(
           'shutdown-failed',
@@ -155,7 +180,16 @@ export class UpdateInstallCoordinator {
           true,
         ),
       );
-      this.terminateAfterDestructiveFailure();
+      if (settlement.status === 'timed-out') {
+        // The bounded cleanup elapsed with unknown partial state; keep the
+        // existing terminal policy for that case.
+        this.terminateAfterDestructiveFailure();
+      } else {
+        // A failed cleanup is a durability veto: the Profile and its in-memory
+        // due occurrences are still intact. Never hand off to the installer and
+        // never terminate; the user can persist the data and retry.
+        this.destructiveShutdownStarted = false;
+      }
       return failed;
     }
 

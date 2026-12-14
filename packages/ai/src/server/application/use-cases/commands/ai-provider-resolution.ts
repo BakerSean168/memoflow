@@ -2,13 +2,17 @@ import { AgentRegistryError } from '../../agent-instance/agent-instance.reposito
 import type { AgentInstanceRegistry } from '../../agent-instance/agent-instance.registry';
 import { AIExecutionError } from '../../../../shared/ai-execution-error';
 import { normalizeOpenAICompatibleModelId } from '../../../shared/openai-compatible-normalize';
-import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
+import type {
+  QueryKnowledgeReq,
+  AssistantRuntimeChoice,
+  AIProviderConfigServerDTO,
+} from '@memoflow/ai-contracts';
 
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
 import type {
   ChatExecutionProviderConfig,
   IAIProviderSecretVault,
-  IAIModelSelectionValidationPort,
+  KnowledgeExecution,
 } from '../../ports';
 
 /**
@@ -130,7 +134,6 @@ export async function assertKnowledgeAgentSelection(
     providerId?: string;
     modelId?: string;
   },
-  modelSelectionValidation?: IAIModelSelectionValidationPort,
 ): Promise<void> {
   if (!registry) {
     if (input.agentInstanceId)
@@ -161,12 +164,83 @@ export async function assertKnowledgeAgentSelection(
         'Selected Agent instance is unavailable or its model is not bound',
       );
     }
-  if (input.agentInstanceId && !modelSelectionValidation)
-    throw new AIExecutionError('configuration_required', 'Model selection policy unavailable');
-  await modelSelectionValidation?.assertModelSelection({
-    identityId: owner,
-    agentInstanceId: input.agentInstanceId,
-    providerId: input.providerId,
-    modelId: input.modelId,
-  });
+}
+
+type KnowledgeSelection = Pick<
+  QueryKnowledgeReq,
+  'agentInstanceId' | 'conversationId' | 'providerId' | 'modelId'
+>;
+export type KnowledgeRegistry = Pick<
+  AgentInstanceRegistry,
+  'list' | 'assertModelBinding' | 'assertTurnSelection'
+>;
+export type DefaultKnowledgeChoice = (owner: string) => Promise<AssistantRuntimeChoice>;
+
+/** Resolve exactly one runtime. A local selection must never disclose notes to an HTTP fallback. */
+export async function resolveKnowledgeExecution(
+  owner: string,
+  request: KnowledgeSelection,
+  providers: IAIProviderConfigRepository,
+  vault?: IAIProviderSecretVault,
+  registry?: KnowledgeRegistry,
+  defaultChoice?: DefaultKnowledgeChoice,
+): Promise<{ providerId: string; execution: KnowledgeExecution }> {
+  if (request.agentInstanceId) {
+    const snapshot = await registry?.list(owner);
+    const instance = snapshot?.instances.find(
+      (item) => item.instanceId === request.agentInstanceId,
+    );
+    if (
+      !instance?.enabled ||
+      !request.modelId?.trim() ||
+      !request.providerId ||
+      (instance.legacyConnectionId ?? instance.instanceId) !== request.providerId
+    )
+      throw new AIExecutionError(
+        'configuration_required',
+        'Selected Agent connection is unavailable',
+      );
+    // Only Codex currently offers an isolated, read-only execution channel.
+    if (instance.driver !== 'codex')
+      throw new AIExecutionError(
+        'capability_unsupported',
+        'Read-only knowledge execution unavailable',
+      );
+    await assertKnowledgeAgentSelection(registry, owner, request);
+    return {
+      providerId: request.providerId,
+      execution: {
+        kind: 'local_agent',
+        connectionId: instance.legacyConnectionId ?? 'implicit:codex',
+        modelId: request.modelId,
+      },
+    };
+  }
+  await assertKnowledgeAgentSelection(registry, owner, request);
+  if (!request.providerId && !request.modelId && defaultChoice) {
+    const choice = await defaultChoice(owner);
+    if (choice.runtimeKind === 'local_agent')
+      return {
+        providerId: choice.connectionId,
+        execution: {
+          kind: 'local_agent',
+          connectionId: choice.connectionId,
+          modelId: choice.modelId,
+        },
+      };
+  }
+  const provider = await resolveActiveProviderConfig(providers, owner, request.providerId);
+  if (!vault)
+    throw new AIExecutionError('provider_unavailable', 'Provider secret vault unavailable');
+  const credential = await resolveProviderCredential(vault, owner, provider);
+  return {
+    providerId: provider.id,
+    execution: {
+      kind: 'provider',
+      providerConfig: toChatExecutionProviderConfig(provider, credential, {
+        modelOverride: request.modelId,
+        temperature: 0.2,
+      }),
+    },
+  };
 }

@@ -1,3 +1,4 @@
+import type { TaskGoalRetraction } from './task-goal-outbox';
 import type { TaskGoalMeasurementReadPort } from '../application/ports';
 /**
  * Convenience factory — PowerSync-backed task module for Electron.
@@ -53,11 +54,12 @@ export function createTaskPowerSyncModule(
   options: {
     readonly userTimeContextPort: UserTimeContextPort;
     readonly goalReadPort?: TaskGoalMeasurementReadPort;
+    readonly retractTaskContribution?: TaskGoalRetraction<IElectronDatabaseTransaction>;
     readonly runtimeContributions?: TaskRuntimeContributionsInput;
   },
 ): TaskModuleInstance {
   const { taskPlanRepository, taskOccurrenceRepository, taskWriteTransactionRunner } =
-    createTaskPowerSyncRepositories(db);
+    createTaskPowerSyncRepositories(db, options.retractTaskContribution);
 
   return createTaskModule({
     taskPlanRepository,
@@ -83,11 +85,14 @@ export function createTaskPowerSyncModule(
  * @param db - Electron database adapter owned by the desktop main runtime. 桌面主进程持有的 Electron 数据库适配器。
  * @returns Repository set backed by the PowerSync adapters. 基于 PowerSync 适配器的仓储集合。
  */
-export function createTaskPowerSyncRepositories(db: IElectronDatabase): TaskRepositorySet {
+export function createTaskPowerSyncRepositories(
+  db: IElectronDatabase,
+  retract?: TaskGoalRetraction<IElectronDatabaseTransaction>,
+): TaskRepositorySet {
   return {
     taskPlanRepository: new PowerSyncTaskPlanRepository(db),
     taskOccurrenceRepository: new PowerSyncTaskOccurrenceRepository(db),
-    taskWriteTransactionRunner: new PowerSyncTaskWriteTransactionRunner(db),
+    taskWriteTransactionRunner: new PowerSyncTaskWriteTransactionRunner(db, undefined, retract),
   };
 }
 

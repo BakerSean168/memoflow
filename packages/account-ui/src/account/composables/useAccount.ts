@@ -71,7 +71,10 @@ export function useAccount() {
     }
   }
 
-  async function updateMyProfile(req: UpdateAccountReq): Promise<boolean> {
+  async function updateMyProfile(
+    req: UpdateAccountReq,
+    { notifySuccess = true } = {},
+  ): Promise<boolean> {
     accountStore.setLoading(true);
     accountStore.setError(null);
     const result = await accountService.updateMyProfile(req);
@@ -79,7 +82,7 @@ export function useAccount() {
     if (result.ok) {
       accountStore.setCurrentAccount(result.data.account);
       viewCloudIdentity.value = result.data.cloudIdentity;
-      toast.success(t('account.toast.profileUpdated'));
+      if (notifySuccess) toast.success(t('account.toast.profileUpdated'));
       return true;
     } else {
       handleUpdateError(result.error, 'account.toast.updateProfileFailed');

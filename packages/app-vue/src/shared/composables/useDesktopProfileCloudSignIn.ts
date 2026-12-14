@@ -10,16 +10,8 @@ import type { DesktopProfilesSharedContext } from './useDesktopProfiles';
 export const openedProfileSchema = z.object({ profileId: z.string().min(1) });
 const GITHUB_POLL_INTERVAL_MS = 1_500;
 
-/** Catalog actions the cloud sign-in composable calls into. */
-export interface DesktopProfileCloudSignInCross {
-  enterOpenedProfile: () => Promise<boolean>;
-}
-
 /** Cloud sign-in: email/password and the GitHub browser authorization. */
-export function useDesktopProfileCloudSignIn(
-  ctx: DesktopProfilesSharedContext,
-  cross: DesktopProfileCloudSignInCross,
-) {
+export function useDesktopProfileCloudSignIn(ctx: DesktopProfilesSharedContext) {
   const { t, invokeScoped, accessView, loginRemember } = ctx;
 
   // Sign-in state: cloud email/password, and the GitHub browser attempt.
@@ -61,7 +53,7 @@ export function useDesktopProfileCloudSignIn(
     }
     signInBusy.value = true;
     try {
-      const result = await invokeScoped(
+      await invokeScoped(
         CloudAuthChannels.SIGN_IN,
         openedProfileSchema,
         { scope: 'auth' },
@@ -69,7 +61,6 @@ export function useDesktopProfileCloudSignIn(
       );
       // The password never outlives the request, on success or failure.
       loginPassword.value = '';
-      if (result) await cross.enterOpenedProfile();
     } finally {
       signInBusy.value = false;
     }
@@ -171,7 +162,6 @@ export function useDesktopProfileCloudSignIn(
     if (attempt.status === 'connected' && attempt.result) {
       githubPending.value = false;
       githubAttemptId.value = null;
-      await cross.enterOpenedProfile();
       return;
     }
     if (['denied', 'expired', 'cancelled', 'failed'].includes(attempt.status)) {

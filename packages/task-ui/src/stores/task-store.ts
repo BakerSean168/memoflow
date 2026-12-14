@@ -3,7 +3,7 @@
  *
  * RefArch Phase 5（Task templates Query Cache authority pilot）后，Task templates 的
  * server state（list/graph/detail/count/loading/error）由 TanStack Vue Query 承载；
- * 本 store 保留 instances/currentInstance（非 pilot，维持现状）与明确的 UI pagination
+ * 本 store 仅保留非窗口查询的 instances/currentInstance 与明确的 UI pagination
  * state。Graph consumer 不把 query data 写回 `dependencies`。
  */
 
@@ -16,7 +16,6 @@ export interface TaskState {
   isLoading: boolean;
   error: string | null;
   pagination: { page: number; pageSize: number };
-  isInitialized: boolean;
 }
 
 export const useTaskStore = defineStore('task', {
@@ -26,7 +25,6 @@ export const useTaskStore = defineStore('task', {
     isLoading: false,
     error: null,
     pagination: { page: 1, pageSize: 20 },
-    isInitialized: false,
   }),
 
   getters: {
@@ -59,9 +57,6 @@ export const useTaskStore = defineStore('task', {
     },
     setPage(p: number) {
       this.pagination.page = p;
-    },
-    setInitialized(v: boolean) {
-      this.isInitialized = v;
     },
 
     reset() {

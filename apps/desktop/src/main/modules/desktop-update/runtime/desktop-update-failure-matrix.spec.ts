@@ -192,13 +192,19 @@ describe('Desktop Update non-macOS failure matrix', () => {
     await vi.waitFor(() =>
       expect(update.getSnapshot().state).toMatchObject({
         type: 'failed',
-        recoverableTo: 'available',
+        recoverableTo: 'idle',
         failure: { code: 'checksum-mismatch', retryable: false },
       }),
     );
-    const failed = update.getSnapshot();
-    expect(await update.check()).toEqual(failed);
-    expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    // Re-downloading the same artifact is not retryable, but refetching remote
+    // metadata is: the feed may now point at a replacement release.
+    updater.checkForUpdates.mockResolvedValueOnce({
+      isUpdateAvailable: false,
+      updateInfo,
+      versionInfo: updateInfo,
+    });
+    expect((await update.check('explicit')).state.type).toBe('idle');
+    expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
     expect(updater.downloadUpdate).toHaveBeenCalledTimes(1);
   });
 
@@ -241,14 +247,15 @@ describe('Desktop Update non-macOS failure matrix', () => {
   });
 
   scenario('cleanup-failure', async () => {
-    const { install, updater, forceExit } = await readyHarness(async () => {
-      throw new Error('cleanup failed');
+    const { install, updater, forceExit, shutdown } = await readyHarness(async () => {
+      throw new Error('routine occurrence flush failed');
     });
     await expect(install.requestRestartAndInstall()).resolves.toMatchObject({
       state: { type: 'failed', failure: { code: 'shutdown-failed' } },
     });
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
-    expect(forceExit).toHaveBeenCalledTimes(1);
+    expect(shutdown.shouldAllowProcessExit).toBe(false);
+    expect(forceExit).not.toHaveBeenCalled();
   });
 
   scenario('cleanup-timeout', async () => {

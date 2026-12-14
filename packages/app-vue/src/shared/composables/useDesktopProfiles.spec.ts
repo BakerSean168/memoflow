@@ -217,7 +217,6 @@ describe('useDesktopProfiles sign-in and registration states', () => {
       password: 'wrong-password',
       remember: true,
     });
-    expect(invoke).not.toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.accessView.value).toBe('login');
     expect(presenter.loginPassword.value).toBe('');
   });
@@ -268,7 +267,6 @@ describe('useDesktopProfiles sign-in and registration states', () => {
       remember: true,
     });
     expect(invoke).not.toHaveBeenCalledWith(CloudAuthChannels.SIGN_IN, expect.anything());
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.registerPassword.value).toBe('');
     expect(presenter.registerPasswordConfirm.value).toBe('');
   });
@@ -416,7 +414,6 @@ describe('useDesktopProfiles access routing', () => {
     expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, {
       profileId: 'remembered',
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.accessView.value).toBe('select');
   });
 
@@ -445,7 +442,6 @@ describe('useDesktopProfiles access routing', () => {
 
     expect(presenter.accessView.value).toBe('password');
     expect(presenter.passwordTarget.value?.profileId).toBe('stale');
-    expect(invoke).not.toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
   });
 
   it('opens a registered Profile directly even though it has no remembered local key', async () => {
@@ -546,7 +542,6 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
     expect(invoke).toHaveBeenCalledWith(ProfileAccessChannels.SELECT, {
       profileId: 'remembered',
     });
-    expect(invoke).toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.autoEnterFailed.value).toBe(false);
     expect(presenter.accessView.value).toBe('select');
   });
@@ -603,7 +598,6 @@ describe('useDesktopProfiles launch-time automatic entry (#926)', () => {
 
     await expect(presenter.tryAutoEnter()).resolves.toBe('failed');
 
-    expect(invoke).not.toHaveBeenCalledWith(WindowChannels.TRANSITION_TO_MAIN);
     expect(presenter.autoEnterFailed.value).toBe(true);
     // The automatic path never swaps the gate into the password state.
     expect(presenter.accessView.value).toBe('select');

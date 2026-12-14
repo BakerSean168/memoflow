@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { OpenApiRegistryLike } from '@memoflow/utils/result';
 import type { SettingApplicationPort } from '../server/application';
+import { SettingController } from '../server/transport/setting.controller';
 import { registerSettingRoutes } from './routes';
 
 type RegisteredRoute = {
@@ -97,6 +98,39 @@ describe('canonical Setting HTTP routes', () => {
       true,
     );
     expect(body.safeParse({ category: 'appearance' }).success).toBe(false);
+  });
+
+  it('maps a reset-all revision conflict to the canonical 409 envelope', async () => {
+    const api = apiStub();
+    api.resetUserPreferences = vi.fn().mockResolvedValue({
+      code: 'preference_revision_conflict',
+      namespace: 'regional',
+      expectedRevision: 9,
+      latest: {
+        namespace: 'regional',
+        revision: 1,
+        preferences: {
+          timeZone: 'Asia/Tokyo',
+          dateStyle: 'medium',
+          timeStyle: '24h',
+          weekStartsOn: 1,
+        },
+      },
+    });
+    const controller = new SettingController(api);
+
+    await expect(
+      controller.resetUserPreferences({ expectedRevisions: { presentation: 1, regional: 9 } }, {
+        identityId: 'identity-1',
+      } as never),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT', message: 'Preference regional changed on another writer' },
+    });
+    expect(api.resetUserPreferences).toHaveBeenCalledWith('identity-1', {
+      presentation: 1,
+      regional: 9,
+    });
   });
 
   it('accepts V3 import as JSON text only and has no legacy overwrite switch', () => {

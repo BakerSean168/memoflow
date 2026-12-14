@@ -93,7 +93,7 @@
             >
               <SnoozeMenu
                 :disabled="mutatingRoutineId !== null"
-                @snooze="snoozeRoutine(occurrence.routineId, $event)"
+                @snooze="snoozeRoutine(occurrence, $event)"
               />
             </div>
           </div>
@@ -130,6 +130,7 @@ import { Button } from '@memoflow/ui-vue-shadcn';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 
 import { fetchRoutineUpcomingCached } from '../composables/routineUpcomingCache';
+import { isRoutinePending } from '../composables/routinePending';
 import { useRoutineUpcomingInvalidation } from '../composables/useRoutineUpcomingInvalidation';
 
 const emit = defineEmits<{
@@ -151,21 +152,19 @@ const GROUP_ICONS: Record<'pending' | 'upcoming', Component> = {
   pending: Bell,
   upcoming: CalendarClock,
 };
-// Due status belongs to a reminder occurrence, not the enabled Routine definition.
-function isPending(row: RoutineUpcomingOccurrence): boolean {
-  return ['awaiting-completion', 'overdue', 'due'].includes(row.timingStatus ?? '');
-}
+// Due status belongs to a reminder occurrence, not the enabled Routine
+// definition. Grouping shares the badge's isRoutinePending projection.
 const groups = computed(() =>
   [
     {
       kind: 'pending' as const,
       ariaKey: 'routine.capsule.pending',
-      rows: occurrences.value.filter(isPending),
+      rows: occurrences.value.filter(isRoutinePending),
     },
     {
       kind: 'upcoming' as const,
       ariaKey: 'routine.capsule.upcoming',
-      rows: occurrences.value.filter((row) => !isPending(row)),
+      rows: occurrences.value.filter((row) => !isRoutinePending(row)),
     },
   ].filter((group) => group.rows.length),
 );
@@ -258,14 +257,24 @@ async function load(force = false): Promise<void> {
   }
 }
 
-async function snoozeRoutine(routineId: string, durationMs: number): Promise<void> {
+async function snoozeRoutine(
+  occurrence: RoutineUpcomingOccurrence,
+  durationMs: number,
+): Promise<void> {
   if (mutatingRoutineId.value) return;
-  const until = Date.now() + durationMs;
-  mutatingRoutineId.value = routineId;
+  // Bind the snooze to this exact occurrence: snoozing yesterday's reminder
+  // must not re-present today's, and snoozing a not-yet-due reminder delays
+  // that occurrence instead of dropping it.
+  const until = Math.max(Date.now() + durationMs, occurrence.occurrenceAt + durationMs);
+  mutatingRoutineId.value = occurrence.routineId;
   error.value = null;
   try {
-    const result = await service.setTemporaryOverride(routineId, {
+    const result = await service.setTemporaryOverride(occurrence.routineId, {
       snoozeUntil: until,
+      snoozeOccurrence: {
+        occurrenceKey: occurrence.occurrenceKey,
+        dueAt: occurrence.occurrenceAt,
+      },
       expiresAt: until,
       reason: 'Routine capsule quick workspace: snooze',
       source: 'user',

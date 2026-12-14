@@ -43,16 +43,13 @@ export class RescheduleTaskOccurrenceUseCase {
       const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
       const nextSchedule = TaskOccurrenceScheduleSnapshot.create(request.scheduleSnapshot);
       const targetDate = nextSchedule.date;
-      const targetKey = String(occurrence.planId) + ':' + targetDate;
       const siblings = await this.occurrenceRepository.findByPlanIdAndDateRange(
         String(occurrence.planId),
         identityId,
         targetDate,
         targetDate,
       );
-      const collision = siblings.find(
-        (candidate) => candidate.id !== occurrence.id && candidate.occurrenceKey === targetKey,
-      );
+      const collision = siblings.find((candidate) => candidate.id !== occurrence.id);
       if (collision) {
         return error('CONFLICT', `Task occurrence already exists on target day (${collision.id})`, [
           {

@@ -1,9 +1,10 @@
-import { computed, onMounted, onScopeDispose, ref } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useGoalHomeSummary } from '@memoflow/goal-ui';
 import { useTaskCapsuleCount } from '@memoflow/task-ui';
 import { useRoutinePendingCount } from '@memoflow/routine-ui';
 import { deriveScheduleCapsuleGroups, useCalendarView } from '@memoflow/schedule-ui';
 import { useKnowledgeChangeCount } from '@memoflow/repository-ui';
+import { useScheduleCapsuleClock } from './useScheduleCapsuleClock';
 
 /**
  * Live module counts for the shell's capsule badges.
@@ -20,7 +21,7 @@ export function useCapsuleBadgeCounts() {
 
   // Schedule badge: same Planner projection + grouping the Schedule capsule renders.
   const calendar = useCalendarView();
-  const nowMs = ref(Date.now());
+  const nowMs = useScheduleCapsuleClock();
   const schedule = computed(() =>
     deriveScheduleCapsuleGroups(
       calendar.projections.value,
@@ -29,12 +30,11 @@ export function useCapsuleBadgeCounts() {
     ).reduce((total, group) => total + group.rows.length, 0),
   );
   function loadSchedule(): void {
-    nowMs.value = Date.now();
     void calendar.ensureTodayLoaded(nowMs.value);
   }
   onMounted(loadSchedule);
-  const scheduleTick = setInterval(loadSchedule, 60_000);
-  onScopeDispose(() => clearInterval(scheduleTick));
+  // Shared clock tick: regroup at time boundaries and roll the window at midnight.
+  watch(nowMs, loadSchedule);
 
   const knowledge = useKnowledgeChangeCount();
 

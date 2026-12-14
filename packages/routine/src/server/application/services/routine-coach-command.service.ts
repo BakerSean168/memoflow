@@ -167,6 +167,10 @@ export interface RoutineCoachCommandPort {
     readonly identityId: string;
     readonly routineId: string;
     readonly snoozeUntil?: number | null;
+    readonly snoozeOccurrence?: {
+      readonly occurrenceKey: string;
+      readonly dueAt: number;
+    } | null;
     readonly suppressUntil?: number | null;
     readonly overrideIntervalMs?: number | null;
     readonly expiresAt: number;
@@ -220,18 +224,31 @@ export interface CreateRoutineCoachCommandServiceOptions {
   readonly occurrenceTruthStore: RoutineOccurrenceTruthStore;
   readonly protocolSessionStore: ProtocolSessionStore;
   /**
-   * Signals that an occurrence was explicitly completed so a host-owned local
-   * runtime (Elapsed/ActiveUsage) can re-arm its lane. Notification, desktop
-   * InterventionWindow and AI all enter through respondToOccurrence, so the
-   * feedback belongs to this command seam rather than to one transport.
+   * Unified occurrence response seam. Every response surface (desktop popup,
+   * in-app notification, InterventionWindow, AI) enters through
+   * respondToOccurrence, so a host-owned local runtime (Elapsed/ActiveUsage) is
+   * told exactly once how its lane must move: `snooze` re-arms the same
+   * generation so the occurrence re-presents at override expiry; `complete` and
+   * `skip` advance to the next generation and restart timing. Duplicate terminal
+   * responses are replays and never re-fire this seam.
+   *
+   * A snooze response always carries the duration it committed, and a terminal
+   * response carries no snooze field at all: a host must never have to guess
+   * whether an absent duration means "not a snooze" or "snooze of unknown
+   * length".
    */
-  readonly onOccurrenceCompleted?: (input: {
-    readonly identityId: string;
-    readonly routineId: string;
-    readonly occurrenceKey: string;
-    readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
-    readonly at: number;
-  }) => void | Promise<void>;
+  readonly onOccurrenceResponded?: (
+    input: {
+      readonly identityId: string;
+      readonly routineId: string;
+      readonly occurrenceKey: string;
+      readonly triggerKind: RoutineOccurrenceFact['triggerKind'];
+      readonly at: number;
+    } & (
+      | { readonly action: 'snooze'; readonly snoozeDurationMs: number }
+      | { readonly action: 'complete' | 'skip' }
+    ),
+  ) => void | Promise<void>;
   readonly onRoutineDeleted?: (input: { identityId: string; routineId: string }) => Promise<void>;
   readonly onOverrideChanged?: (input: {
     readonly identityId: string;

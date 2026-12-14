@@ -67,6 +67,79 @@ describe('custom notification presentation lifecycle', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['manual', 'timeout', 'overflow'])(
+    'releases the window when the hovered card disappears by %s without mouseleave',
+    async (reason) => {
+      const wrapper = mountView();
+      receive({ id: 'ordinary', title: 'Message', body: 'Body' });
+      receive(routineCard());
+      await nextTick();
+      const card = wrapper.get('[data-notification-id="ordinary"]');
+      await card.trigger('mouseenter');
+      expect(bridge.invoke).toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_ENTER);
+      if (reason === 'manual') {
+        await card.get('[data-testid="notification-read"]').trigger('click');
+        await flushPromises();
+      } else if (reason === 'timeout') {
+        await vi.advanceTimersByTimeAsync(30000);
+      } else {
+        receive({ id: 'second', title: 'Second', body: '' });
+        receive({ id: 'third', title: 'Third', body: '' });
+        await nextTick();
+      }
+      expect(wrapper.find('[data-notification-id="ordinary"]').exists()).toBe(false);
+      expect(wrapper.find('[data-notification-id="routine-card"]').exists()).toBe(true);
+      expect(bridge.invoke).toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_LEAVE);
+      wrapper.unmount();
+    },
+  );
+
+  it('hit-tests the repositioned window, including a descendant of a remaining card, then releases the transparent gap', async () => {
+    const wrapper = mountView();
+    receive(routineCard());
+    receive({ id: 'other', title: 'Other', body: '' });
+    await nextTick();
+    vi.spyOn(wrapper.element, 'scrollHeight', 'get').mockReturnValue(220);
+    const hit = vi
+      .spyOn(document, 'elementFromPoint')
+      .mockReturnValue(wrapper.get('[data-testid="notification-read"]').element);
+    bridge.invoke.mockImplementation(async (channel) =>
+      channel === NotificationChannels.CUSTOM_RESIZE
+        ? { ok: true, data: { x: 20, y: 30 } }
+        : { ok: true, data: null },
+    );
+    await vi.advanceTimersByTimeAsync(60);
+    expect(hit).toHaveBeenCalledWith(20, 30);
+    expect(bridge.invoke).toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_ENTER);
+    hit.mockReturnValue(null);
+    await wrapper.get('[data-testid="notification-snooze"]').trigger('click');
+    await vi.advanceTimersByTimeAsync(60);
+    expect(bridge.invoke).toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_LEAVE);
+    wrapper.unmount();
+  });
+
+  it('does not let an outstanding resize overwrite a newer pointer entry and releases on unmount', async () => {
+    const wrapper = mountView();
+    receive(routineCard());
+    await nextTick();
+    vi.spyOn(wrapper.element, 'scrollHeight', 'get').mockReturnValue(140);
+    let finish!: (result: unknown) => void;
+    bridge.invoke.mockImplementation(async (channel) =>
+      channel === NotificationChannels.CUSTOM_RESIZE
+        ? new Promise((resolve) => {
+            finish = resolve;
+          })
+        : { ok: true, data: null },
+    );
+    await vi.advanceTimersByTimeAsync(60);
+    await wrapper.get('.notification-card').trigger('mouseenter');
+    finish({ ok: true, data: null });
+    await flushPromises();
+    expect(bridge.invoke).not.toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_LEAVE);
+    wrapper.unmount();
+    expect(bridge.invoke).toHaveBeenCalledWith(NotificationChannels.CUSTOM_MOUSE_LEAVE);
+  });
+
   it('keeps routine reminders visible and counts elapsed time without marking read', async () => {
     const wrapper = mountView();
     receive(routineCard());

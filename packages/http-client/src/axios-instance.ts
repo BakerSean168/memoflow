@@ -13,6 +13,7 @@
  */
 
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import { DEFAULT_HTTP_CLIENT_CONFIG, type HttpClientConfig } from './types';
 
 /**
@@ -38,6 +39,7 @@ export function createAxiosInstance(config: HttpClientConfig = {}): AxiosInstanc
     baseURL = DEFAULT_HTTP_CLIENT_CONFIG.baseURL,
     timeout = DEFAULT_HTTP_CLIENT_CONFIG.timeout,
     tokenProvider,
+    expectedIdentityProvider,
     enableLogging = DEFAULT_HTTP_CLIENT_CONFIG.enableLogging,
     axiosConfig,
   } = config;
@@ -66,6 +68,14 @@ export function createAxiosInstance(config: HttpClientConfig = {}): AxiosInstanc
         if (token && requestConfig.headers) {
           requestConfig.headers.Authorization = `Bearer ${token}`;
         }
+      }
+
+      const expectedIdentity = expectedIdentityProvider?.();
+      if (expectedIdentity && requestConfig.headers) {
+        // Never retarget an operation queued before an account switch.
+        const pinned = requestConfig.headers.get(EXPECTED_IDENTITY_HEADER);
+        if (pinned != null && pinned !== expectedIdentity) throw new Error('ACCOUNT_CHANGED');
+        requestConfig.headers.set(EXPECTED_IDENTITY_HEADER, expectedIdentity);
       }
 
       // 开发日志

@@ -186,6 +186,7 @@
         </label>
         <Input
           id="draft-kr-current"
+          :readonly="currentReadonly"
           v-model.number="currentValue"
           type="number"
           inputmode="decimal"
@@ -275,6 +276,7 @@ defineProps<{
   targetLabel: string;
   unit: string;
   disabled?: boolean;
+  currentReadonly?: boolean;
   readonly?: boolean;
   size?: 'compact' | 'inspect';
   checkInLabel?: string;

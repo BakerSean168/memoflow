@@ -5,17 +5,10 @@ import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
 import type { ReindexKnowledgeReq, ReindexKnowledgeRes } from '@memoflow/ai-contracts';
 import { createLogger } from '@memoflow/utils/logger';
 
-import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
-import type { IAIProviderSecretVault } from '../../ports';
 import type { ReindexAllKnowledgeUseCase } from './reindex-all-knowledge.use-case';
 import type { SyncNoteByIdUseCase } from './sync-note-by-id.use-case';
 import type { SyncKnowledgeNotesResult } from './ai-knowledge-index-helpers';
 import { attachRequestIdToError } from './ai-observability';
-import {
-  resolveActiveProviderConfig,
-  resolveProviderCredential,
-  toChatExecutionProviderConfig,
-} from './ai-provider-resolution';
 
 const logger = createLogger('ReindexKnowledgeUseCase');
 
@@ -24,10 +17,8 @@ const logger = createLogger('ReindexKnowledgeUseCase');
  */
 export class ReindexKnowledgeUseCase {
   constructor(
-    private readonly providerConfigRepository: IAIProviderConfigRepository,
     private readonly knowledgeIndexService: ReindexAllKnowledgeUseCase,
-    private readonly syncNoteById?: SyncNoteByIdUseCase,
-    private readonly secretVault?: IAIProviderSecretVault,
+    private readonly syncNoteById: SyncNoteByIdUseCase,
   ) {}
 
   async execute(
@@ -37,31 +28,9 @@ export class ReindexKnowledgeUseCase {
     const requestId = cx.requestId;
 
     try {
-      let executionProviderConfig;
-      try {
-        const provider = await resolveActiveProviderConfig(
-          this.providerConfigRepository,
-          cx.identityId,
-        );
-        if (!this.secretVault) throw new Error('AI provider SecretVault is unavailable');
-        const credential = await resolveProviderCredential(
-          this.secretVault,
-          cx.identityId,
-          provider,
-        );
-        executionProviderConfig = toChatExecutionProviderConfig(provider, credential, {
-          temperature: 0.2,
-        });
-      } catch (providerError) {
-        if (!request.knowledgeDocumentIds) {
-          throw providerError;
-        }
-        executionProviderConfig = undefined;
-      }
       const options = {
         force: request.force ?? false,
         requestId,
-        providerConfig: executionProviderConfig,
       };
       const sync = request.knowledgeDocumentIds
         ? await this.syncRequestedNotes(request.knowledgeDocumentIds, cx, options)
@@ -92,10 +61,6 @@ export class ReindexKnowledgeUseCase {
     cx: ExecutionContext,
     options: Parameters<SyncNoteByIdUseCase['execute']>[2],
   ): Promise<SyncKnowledgeNotesResult> {
-    if (!this.syncNoteById) {
-      throw new Error('Targeted knowledge indexing is unavailable');
-    }
-
     const merged: SyncKnowledgeNotesResult = {
       indexedNotes: [],
       indexedCount: 0,

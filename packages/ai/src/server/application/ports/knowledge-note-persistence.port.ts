@@ -1,6 +1,7 @@
 import type { KnowledgeCaptureSource, KnowledgeNotePersistedRef } from '@memoflow/ai-contracts';
 import type { KnowledgeDocumentId } from '@memoflow/repository-contracts';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
+import type { KnowledgeNoteWriteReceipt } from './knowledge-note-write.port';
 
 export interface CreateKnowledgeNotePersistenceInput {
   identityId: string;
@@ -19,13 +20,15 @@ export interface CreateKnowledgeNotePersistenceInput {
   fileName: string;
   path: string;
   content: string;
-  proposalId?: string;
-  proposalRevision?: number;
-  requestId?: string;
+  /** Confirmed-workflow identity; the owner records it in the replay ledger. */
+  proposalId: string;
+  proposalRevision: number;
+  requestId: string;
 }
 
 export interface CreateKnowledgeNotePersistenceResult {
   note: KnowledgeNotePersistedRef;
+  receipt: KnowledgeNoteWriteReceipt;
 }
 
 export interface IKnowledgeNotePersistencePort {

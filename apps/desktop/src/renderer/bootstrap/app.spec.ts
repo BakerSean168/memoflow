@@ -53,7 +53,9 @@ const mocks = vi.hoisted(() => {
     createAppRouter: vi.fn(() => router),
     useAuthenticationStore: vi.fn(() => authStore),
     usePresentationPreferenceStore: vi.fn(() => ({
-      locale: 'en-US',
+      // Stored follow-system marker; i18n must consume the resolved value.
+      locale: 'system',
+      resolvedLocale: 'en-US',
       theme: 'dark',
       accent: 'violet',
     })),
@@ -253,6 +255,7 @@ describe('desktop bootstrapMainApp', () => {
     expect(mocks.authStore.hydrateCloudSession).toHaveBeenCalledTimes(1);
     expect(mocks.accountStore.setCurrentAccount).toHaveBeenCalledWith({ id: 'cloud-1' });
     expect(document.documentElement.lang).toBe('en-US');
+    expect(mocks.loadLocaleMessages).not.toHaveBeenCalledWith('system');
     // Persisted theme and accent are applied to the document root before mount.
     expect(mocks.applyThemeMode).toHaveBeenCalledWith('dark');
     expect(mocks.applyAccent).toHaveBeenCalledWith('violet');

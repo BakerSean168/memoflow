@@ -329,6 +329,10 @@ export class RepositoryHttpAdapter implements IRepositoryApiClient {
     return this.localVaultUnavailable();
   }
 
+  async listLocalVaultFolders(): Promise<Result<string[]>> {
+    return this.localVaultUnavailable();
+  }
+
   async scanLocalVault(): Promise<Result<ScanLocalVaultRes>> {
     return this.localVaultUnavailable();
   }

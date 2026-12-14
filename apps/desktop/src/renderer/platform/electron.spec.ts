@@ -4,7 +4,14 @@ import { RendererEventChannels } from '@memoflow/desktop-contracts';
 import type { ServerStateInvalidation } from '@memoflow/app-vue';
 import { initElectronFeatures } from './electron';
 
-const { handlers, bridge, invalidate, runtime } = vi.hoisted(() => {
+const { handlers, bridge, invalidate, runtime, account, getMyProfile } = vi.hoisted(() => {
+  const account = {
+    getCurrentAccountId: 'profile-1',
+    currentAccount: { id: 'profile-1' },
+    setCurrentAccount: vi.fn(),
+    setInitialized: vi.fn(),
+  };
+  const getMyProfile = vi.fn();
   const handlers = new Map<string, Array<(...args: unknown[]) => void>>();
   const bridge = {
     on: vi.fn((channel: string, cb: (...args: unknown[]) => void) => {
@@ -22,7 +29,7 @@ const { handlers, bridge, invalidate, runtime } = vi.hoisted(() => {
     clearIdentity: vi.fn(),
   };
 
-  return { handlers, bridge, invalidate, runtime };
+  return { handlers, bridge, invalidate, runtime, account, getMyProfile };
 });
 
 vi.mock('./electron-bridge', () => ({
@@ -37,23 +44,14 @@ vi.mock('./server-state', async (importOriginal) => {
   };
 });
 
+vi.mock('@memoflow/account-client', () => ({ createAccountIpcClient: () => ({ getMyProfile }) }));
 vi.mock('@memoflow/account-ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@memoflow/account-ui')>()),
-  useAccountStore: () => ({ getCurrentAccountId: 'profile-1', setInitialized: vi.fn() }),
+  useAccountStore: () => account,
 }));
 
 vi.mock('@memoflow/goal-ui', () => ({
   useGoalStore: () => ({ setInitialized: vi.fn() }),
-}));
-
-vi.mock('@memoflow/task-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@memoflow/task-ui')>()),
-  useTaskStore: () => ({ setInitialized: vi.fn() }),
-}));
-
-vi.mock('@memoflow/schedule-ui', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@memoflow/schedule-ui')>()),
-  useScheduleStore: () => ({ setInitialized: vi.fn() }),
 }));
 
 function emitDbChanged(tables: string[]): void {
@@ -70,6 +68,11 @@ describe('initElectronFeatures DB_CHANGED pilot routing (Step 3)', () => {
   beforeEach(() => {
     handlers.clear();
     vi.clearAllMocks();
+    account.currentAccount = { id: 'profile-1' };
+    getMyProfile.mockResolvedValue({
+      ok: true,
+      data: { account: { id: 'profile-1', profile: { nickname: 'Pulled' } } },
+    });
     createTestPinia();
     // Desktop renderer tests run under the node environment; electron.ts touches window/DOM.
     vi.stubGlobal('window', { addEventListener: vi.fn(), dispatchEvent: vi.fn() });
@@ -112,13 +115,32 @@ describe('initElectronFeatures DB_CHANGED pilot routing (Step 3)', () => {
     });
   }, 60_000);
 
-  it('emits no pilot intents for a non-pilot table batch', () => {
+  it('refreshes account changes without pilot intents and drops stale replies', async () => {
     initElectronFeatures({} as never);
 
-    emitDbChanged(['schedules']);
+    emitDbChanged(['accounts']);
 
     expect(dispatchedIntents()).toHaveLength(0);
+    await vi.waitFor(() =>
+      expect(account.setCurrentAccount).toHaveBeenCalledWith({
+        id: 'profile-1',
+        profile: { nickname: 'Pulled' },
+      }),
+    );
+    emitDbChanged(['accounts']);
+    account.currentAccount = { id: 'profile-2' };
+    await Promise.resolve();
+    expect(account.setCurrentAccount).toHaveBeenCalledOnce();
   }, 60_000);
+
+  it('routes Task and Calendar facts to identity-scoped reads without a Pinia flag', () => {
+    initElectronFeatures({} as never);
+    emitDbChanged(['schedules', 'task_occurrences', 'schedules']);
+    expect(dispatchedIntents()).toEqual([
+      { target: 'task-occurrence', identityScope: 'profile-1', source: 'powersync' },
+      { target: 'schedule-calendar', identityScope: 'profile-1', source: 'powersync' },
+    ]);
+  });
 
   it('ignores DB_CHANGED payloads without tables', () => {
     initElectronFeatures({} as never);

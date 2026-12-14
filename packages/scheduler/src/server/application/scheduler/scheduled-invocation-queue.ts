@@ -221,7 +221,7 @@ export class ScheduledInvocationQueue {
               : mayRetry
                 ? 'retry_wait'
                 : 'dead_letter';
-    await this.options.repository.completeAttempt({
+    const completed = await this.options.repository.completeAttempt({
       invocationId: invocation.id,
       identityId: invocation.identityId,
       claimToken: claim.attempt.claimToken ?? '',
@@ -245,6 +245,11 @@ export class ScheduledInvocationQueue {
       failureMessage: result.failure?.message ?? ('reason' in result ? result.reason : null),
       failureRetryable: result.failure?.retryable ?? null,
     });
+    if (!completed) {
+      // A reconcile may have replaced this claim while its handler was running.
+      await this.reload();
+      return;
+    }
     if (status === 'retry_wait') {
       this.add({ ...invocation, status, nextAttemptAt });
     }

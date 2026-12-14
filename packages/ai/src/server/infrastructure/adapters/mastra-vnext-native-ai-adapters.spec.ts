@@ -36,7 +36,7 @@ describe('Mastra vNext native AI adapters', () => {
     expect(indexed.embedding.some((value) => value !== 0)).toBe(true);
   });
 
-  it('answers knowledge queries from selected indexed chunks through the Local Agent', async () => {
+  it('answers knowledge queries from selected indexed chunks through the chosen BYOK model', async () => {
     const complete = vi.fn(async () => ({
       content: 'Mastra is the single runtime.',
       usage: { promptTokens: 10, completionTokens: 6, totalTokens: 16 },
@@ -48,7 +48,7 @@ describe('Mastra vNext native AI adapters', () => {
     );
     const result = await adapter.query({
       identityId: 'identity-1',
-      providerConfig: provider,
+      execution: { kind: 'provider', providerConfig: { ...provider, provider: 'openai' } },
       question: 'What runtime is used?',
       indexedNotes: [
         {
@@ -87,10 +87,26 @@ describe('Mastra vNext native AI adapters', () => {
       knowledgeSpaceId: 'KnowledgeSpaceId_550e8400-e29b-41d4-a716-446655440011',
       documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440012',
     });
-    expect(complete).not.toHaveBeenCalled();
-    expect(execute).toHaveBeenCalledWith('identity-1', expect.stringContaining('architecture.md'));
-    const request = execute.mock.calls[0];
-    expect(JSON.stringify(request)).not.toContain('Authorization');
+    expect(complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: provider.model,
+        apiKey: provider.apiKey,
+        baseUrl: provider.baseUrl,
+      }),
+    );
+    expect(JSON.stringify(complete.mock.calls[0])).toContain('architecture.md');
+    expect(result.usage.totalTokens).toBe(16);
+    expect(execute).not.toHaveBeenCalled();
+    complete.mockRejectedValueOnce(new Error('provider unavailable'));
+    await expect(
+      adapter.expand({
+        identityId: 'identity-1',
+        execution: { kind: 'provider', providerConfig: { ...provider, provider: 'openai' } },
+        instruction: 'Expand',
+        indexedNotes: [],
+      }),
+    ).rejects.toThrow('provider unavailable');
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('synthesizes analytics JSON from an identity-scoped host snapshot', async () => {

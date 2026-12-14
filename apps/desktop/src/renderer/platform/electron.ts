@@ -1,4 +1,3 @@
-import { NOTIFICATION_ATTENTION_TABLES } from './notification-attention-tables';
 /**
  * Desktop Platform — Electron-specific Feature Initialization
  *
@@ -9,18 +8,13 @@ import { NOTIFICATION_ATTENTION_TABLES } from './notification-attention-tables';
 import type { App } from 'vue';
 import { RendererEventChannels } from '@memoflow/desktop-contracts';
 
+import { createAccountIpcClient } from '@memoflow/account-client';
+import { createResultIpcClient } from '@memoflow/ipc-client';
 import { useAccountStore } from '@memoflow/account-ui';
 import { useGoalStore } from '@memoflow/goal-ui';
-import { useTaskStore } from '@memoflow/task-ui';
-import { useScheduleStore } from '@memoflow/schedule-ui';
 // Residual 941: host bridge via getElectronBridge sole helper.
 import { getElectronBridge } from './electron-bridge';
-import {
-  getDesktopServerStateRuntime,
-  mapTablesToInvalidationIntents,
-  ROUTINE_PROJECTION_TABLES,
-  GOAL_HOME_PROJECTION_TABLES,
-} from './server-state';
+import { getDesktopServerStateRuntime, mapTablesToInvalidationIntents } from './server-state';
 
 const api = getElectronBridge();
 
@@ -68,17 +62,33 @@ const TABLE_TO_MODULE: Record<string, string> = {
   goal_records: 'goal',
   goal_reviews: 'goal',
   key_result_weight_snapshots: 'goal',
-  // Task
-  task_plans: 'task',
-  task_occurrences: 'task',
-  task_plan_history: 'task',
-  // Schedule
-  schedules: 'schedule',
   // Notification
-  notifications: 'notification',
   notification_interactions: 'notification',
   notification_preferences: 'notification',
+  // Setting
+  user_preference_records: 'setting',
 };
+
+// A local account change can be a cloud pull with no editor open. Refresh
+// through the existing IPC read; a switch or newer write invalidates the reply.
+let accountRefresh = 0;
+async function refreshAccount(): Promise<void> {
+  const store = useAccountStore();
+  store.setInitialized(false);
+  const previous = store.currentAccount;
+  const revision = ++accountRefresh;
+  if (!api || !previous) return;
+  const account = createAccountIpcClient(createResultIpcClient({ bridge: api }));
+  const result = await account.getMyProfile();
+  if (
+    revision === accountRefresh &&
+    store.currentAccount === previous &&
+    result.ok &&
+    result.data.account.id === previous.id
+  ) {
+    store.setCurrentAccount(result.data.account);
+  }
+}
 
 /**
  * Module name → Pinia store invalidation function (non-pilot modules keep the legacy path).
@@ -88,17 +98,11 @@ const TABLE_TO_MODULE: Record<string, string> = {
  * 非 pilot 模块继续走旧 Pinia invalidator；pilot 表走 dispatcher。
  */
 const MODULE_INVALIDATORS: Record<string, () => void> = {
-  account: () => useAccountStore().setInitialized(false),
+  account: () => {
+    void refreshAccount().catch(() => console.warn('[Electron] Account refresh failed'));
+  },
   goal: () => useGoalStore().setInitialized(false),
-  task: () => useTaskStore().setInitialized(false),
-  schedule: () => useScheduleStore().setInitialized(false),
 };
-
-/**
- * PowerSync pilot tables that must be routed through the server-state dispatcher.
- * 必须走 server-state dispatcher 的 PowerSync pilot 表。
- */
-const PILOT_TABLES = new Set(['notifications', 'task_plans']);
 
 /**
  * Listens for `db:changed` events from the main process (PowerSync onChange).
@@ -114,15 +118,9 @@ function setupDbChangeListener(): void {
     const identityScope = useAccountStore().getCurrentAccountId ?? '';
     const runtime = getDesktopServerStateRuntime();
 
-    const pilotTables = payload.tables.filter(
-      (table) =>
-        PILOT_TABLES.has(table) ||
-        NOTIFICATION_ATTENTION_TABLES.has(table) ||
-        ROUTINE_PROJECTION_TABLES.has(table) ||
-        GOAL_HOME_PROJECTION_TABLES.has(table),
-    );
-    if (runtime && identityScope && pilotTables.length > 0) {
-      for (const intent of mapTablesToInvalidationIntents(pilotTables, identityScope)) {
+    // The table mapper owns all projection dependencies, including overlapping tables.
+    if (runtime && identityScope) {
+      for (const intent of mapTablesToInvalidationIntents(payload.tables, identityScope)) {
         void runtime.dispatcher.invalidate(intent);
       }
     }
@@ -130,7 +128,6 @@ function setupDbChangeListener(): void {
     // Non-pilot modules keep the legacy Pinia invalidator.
     const modules = new Set<string>();
     for (const table of payload.tables) {
-      if (PILOT_TABLES.has(table)) continue;
       const mod = TABLE_TO_MODULE[table];
       if (mod) modules.add(mod);
     }

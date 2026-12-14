@@ -164,7 +164,7 @@ describe('TaskCanonicalRestoreService', () => {
       id: bundle.occurrences[0]!.id,
       planId: bundle.plans[0]!.id,
       identityId: bundle.identityId,
-      occurrenceKey: `${bundle.plans[0]!.id}:2026-09-14`,
+      occurrenceKey: `${bundle.plans[0]!.id}:once`,
       status: 'Completed',
       result: { kind: 'Completed', rating: 5 },
       deletedAt: null,

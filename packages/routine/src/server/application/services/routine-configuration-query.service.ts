@@ -25,7 +25,10 @@ import {
   type RoutineTemporaryOverride,
 } from '../../domain/routine';
 
-import { computeElapsedPresentationSlot } from '../../domain/routine/durable-elapsed';
+import {
+  computeElapsedPresentationSlot,
+  selectCurrentElapsedOpenOccurrence,
+} from '../../domain/routine/durable-elapsed';
 import { computeRoutineLocalElapsedPlan } from '../../runtime/routine-local-plan';
 
 export interface RoutineConfigurationQueryPort {
@@ -95,6 +98,13 @@ function overrideDto(
   return {
     routineId,
     snoozeUntil: override.snoozeUntil == null ? null : Number(override.snoozeUntil),
+    snoozeOccurrence:
+      override.snoozeOccurrence == null
+        ? null
+        : {
+            occurrenceKey: override.snoozeOccurrence.occurrenceKey,
+            dueAt: Number(override.snoozeOccurrence.dueAt),
+          },
     suppressUntil: override.suppressUntil == null ? null : Number(override.suppressUntil),
     overrideIntervalMs: override.overrideIntervalMs,
     expiresAt: Number(override.expiresAt),
@@ -171,10 +181,9 @@ export function createRoutineConfigurationQueryService(
       }
       const occurrences: RoutineUpcomingResponse['occurrences'] = [];
 
-      const facts =
-        query.includeElapsed && options.occurrenceTruthStore
-          ? await options.occurrenceTruthStore.listOccurrences({ identityId })
-          : [];
+      const facts = options.occurrenceTruthStore
+        ? await options.occurrenceTruthStore.listOccurrences({ identityId })
+        : [];
       for (const definition of definitions) {
         if (!definition.enabled || !definition.trigger) continue;
         if (
@@ -198,14 +207,24 @@ export function createRoutineConfigurationQueryService(
         );
         if (definition.trigger.type === 'Elapsed') {
           const history = facts.filter((fact) => fact.routineId === definition.id);
-          const open = history.find((fact) => fact.resolutionState === 'Open');
+          const scheduleRevision =
+            definition.trigger.timingOwner === 'scheduler'
+              ? computeRoutineScheduleRevision({
+                  trigger: definition.trigger,
+                  activatedAt: definition.activatedAt,
+                })
+              : null;
+          // Same current-plan selector as the local runtime: an Open from a
+          // previous trigger type or schedule revision must not pose as the
+          // current reminder in the capsule/preview projection.
+          const open = selectCurrentElapsedOpenOccurrence(history, {
+            routineId: definition.id,
+            scheduleRevision,
+          });
           const next =
             definition.trigger.timingOwner === 'scheduler'
               ? computeRoutineLocalElapsedPlan({
-                  scheduleRevision: computeRoutineScheduleRevision({
-                    trigger: definition.trigger,
-                    activatedAt: definition.activatedAt,
-                  }),
+                  scheduleRevision: scheduleRevision!,
                   routineId: definition.id,
                   trigger: definition.trigger,
                   activatedAt: definition.activatedAt,
@@ -258,9 +277,15 @@ export function createRoutineConfigurationQueryService(
           continue;
         }
         if (definition.trigger.type !== 'WallClock') continue;
-        let cursor = asInstant(query.start > 0 ? query.start - 1 : query.start);
+        const start = Math.max(query.start, Number(definition.activatedAt ?? query.start));
+        let cursor = asInstant(start > 0 ? start - 1 : start);
+        const factsByKey = new Map(
+          facts
+            .filter((fact) => fact.routineId === definition.id)
+            .map((fact) => [fact.occurrenceKey, fact]),
+        );
 
-        for (let count = 0; count < query.limit; count += 1) {
+        for (let count = 0; count < query.limit;) {
           const occurrence = computeRoutineNextEligibleOccurrence({
             routineId: definition.id,
             engine: recurrenceEngine,
@@ -270,6 +295,9 @@ export function createRoutineConfigurationQueryService(
           });
           if (!occurrence || Number(occurrence.occurrenceAt) > query.end) break;
 
+          cursor = occurrence.occurrenceAt;
+          const fact = factsByKey.get(occurrence.occurrenceKey);
+          if (fact && fact.resolutionState !== 'Open') continue;
           occurrences.push({
             identityId,
             routineId: definition.id,
@@ -282,7 +310,7 @@ export function createRoutineConfigurationQueryService(
             editable: false,
             timingStatus: Number(occurrence.occurrenceAt) <= now ? 'overdue' : 'scheduled',
           });
-          cursor = occurrence.occurrenceAt;
+          count += 1;
         }
       }
 

@@ -236,6 +236,10 @@ export class RepositoryClientService implements IRepositoryApiClient {
     return this.repositoryApi.getLocalVaultGitChanges();
   }
 
+  listLocalVaultFolders(): Promise<Result<string[]>> {
+    return this.repositoryApi.listLocalVaultFolders();
+  }
+
   scanLocalVault(): Promise<Result<ScanLocalVaultRes>> {
     return this.repositoryApi.scanLocalVault();
   }

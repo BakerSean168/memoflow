@@ -16,20 +16,24 @@ export interface NativeAgentAdditionalContextEntry {
 export type NativeAgentAdditionalContext = Record<string, NativeAgentAdditionalContextEntry>;
 /** Codex counts a single `additionalContext` value in UTF-8 bytes / 4 tokens. */
 export const NATIVE_CONTEXT_ENTRY_MAX_BYTES = 4_000;
-/** Bounded total so a large selection cannot crowd out the conversation. */
-export const NATIVE_CONTEXT_TOTAL_MAX_BYTES = 16_000;
+/**
+ * The one context budget (T3 `DEFAULT_HANDOFF_TOKEN_CAP`, 16k tokens at four
+ * bytes per token). Host policy, this turn's explicit selections and a switch
+ * handoff digest all draw from this single pool in priority order, so a large
+ * digest can never silently crowd out what the user just selected.
+ */
+export const NATIVE_CONTEXT_TOTAL_MAX_BYTES = 64_000;
 const TRUNCATION_MARKER = '\n\n[truncated]';
 
 export interface NativeContextSection {
   readonly key: string;
+  readonly kind: NativeContextKind;
   readonly value: string;
 }
 
-export interface NativeContextSections {
-  /** Host policy. Never dropped; oversized values are split across keys. */
-  readonly application?: readonly NativeContextSection[];
-  /** User-selected reference material. Trimmed first when the budget is exhausted. */
-  readonly untrusted?: readonly NativeContextSection[];
+/** UTF-8 bytes a set of sections would draw from the shared budget. */
+export function nativeContextSectionsBytes(sections: readonly NativeContextSection[]): number {
+  return sections.reduce((sum, section) => sum + utf8Bytes(section.value), 0);
 }
 
 function utf8Bytes(value: string): number {
@@ -70,14 +74,16 @@ function orderedKey(key: string, index: number, total: number): string {
 }
 
 /**
- * Compose provider context entries.
+ * Compose provider context entries from sections in priority order.
  *
- * Trim order matches T3: dynamic (`untrusted`) material loses its tail first; host
- * `application` guidance is preserved. User text is never part of this structure, so
- * trimming cannot remove it.
+ * Every section draws from the one shared budget: earlier sections are kept
+ * whole, the section that exhausts the budget loses its tail (marked), and
+ * lower-priority sections after it are dropped. Callers therefore order host
+ * policy and this turn's explicit selections before a switch handoff digest.
+ * User text is never part of this structure, so trimming cannot remove it.
  */
 export function buildNativeAdditionalContext(
-  sections: NativeContextSections,
+  sections: readonly NativeContextSection[],
   limits: { entryBytes?: number; totalBytes?: number } = {},
 ): NativeAgentAdditionalContext {
   const entryBytes = limits.entryBytes ?? NATIVE_CONTEXT_ENTRY_MAX_BYTES;
@@ -85,22 +91,21 @@ export function buildNativeAdditionalContext(
   const context: NativeAgentAdditionalContext = {};
   let used = 0;
 
-  for (const section of sections.application ?? []) {
-    if (section.value.length === 0) continue;
-    const chunks = splitByBytes(section.value, entryBytes);
-    for (const [index, chunk] of chunks.entries()) {
-      const key = orderedKey(section.key, index, chunks.length);
-      context[key] = { kind: 'application', value: chunk };
-      used += utf8Bytes(chunk);
-    }
-  }
-
-  for (const section of sections.untrusted ?? []) {
+  for (const section of sections) {
     if (section.value.length === 0) continue;
     const remaining = totalBytes - used;
     if (remaining <= utf8Bytes(TRUNCATION_MARKER)) break;
-    const chunks = splitByBytes(section.value, Math.min(entryBytes, remaining));
-    let truncated = false;
+    // A section that cannot fit whole loses its tail to the marker, so the
+    // provider is told material was omitted instead of silently cut.
+    const value =
+      utf8Bytes(section.value) > remaining
+        ? `${section.value.slice(
+            0,
+            bytePrefixLength(section.value, remaining - utf8Bytes(TRUNCATION_MARKER)),
+          )}${TRUNCATION_MARKER}`
+        : section.value;
+    const chunks = splitByBytes(value, entryBytes);
+    let truncated = value !== section.value;
     for (const [index, chunk] of chunks.entries()) {
       const available = totalBytes - used;
       if (available <= 0) {
@@ -116,7 +121,7 @@ export function buildNativeAdditionalContext(
       }
       if (value.length === 0) break;
       const key = orderedKey(section.key, index, chunks.length);
-      context[key] = { kind: 'untrusted', value };
+      context[key] = { kind: section.kind, value };
       used += utf8Bytes(value);
     }
     if (truncated) break;

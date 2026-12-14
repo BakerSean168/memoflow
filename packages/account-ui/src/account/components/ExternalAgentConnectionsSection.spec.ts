@@ -39,7 +39,17 @@ afterEach(() => {
 function fixture(
   list: unknown[] = [],
   props: { summary?: boolean; view?: 'all' | 'oauth' | 'tokens' } = {},
-  capabilities: unknown = ok({ oauth: false }),
+  capabilities: unknown = ok({
+    oauth: false,
+    patWriteScopes: [
+      'goals:write',
+      'tasks:write',
+      'routines:write',
+      'notifications:write',
+      'schedules:write',
+    ],
+    oauthWriteScopes: [],
+  }),
 ) {
   const service = {
     capabilities: vi.fn().mockResolvedValue(capabilities),
@@ -129,7 +139,11 @@ describe('ExternalAgentConnectionsSection PAT issuing (#970)', () => {
   });
 
   it('keeps OAuth apps and access tokens on separate subpages', async () => {
-    const { wrapper } = fixture([summary], { view: 'oauth' }, ok({ oauth: true }));
+    const { wrapper } = fixture(
+      [summary],
+      { view: 'oauth' },
+      ok({ oauth: true, patWriteScopes: [], oauthWriteScopes: [] }),
+    );
     await flushPromises();
     expect(wrapper.find('[data-testid="pat-create-open"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain(summary.prefix);
@@ -389,6 +403,23 @@ describe('ExternalAgentConnectionsSection PAT list (#1010)', () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^last used \S/);
     expect(lines[1]).toBe('Never used');
+  });
+
+  it('disables write scopes the deployment cannot grant and flags inactive ones (audit 12)', async () => {
+    const writeSummary = { ...summary, scopes: ['goals:read', 'goals:write'] };
+    const { wrapper } = fixture(
+      [writeSummary],
+      { view: 'tokens' },
+      ok({ oauth: false, patWriteScopes: [], oauthWriteScopes: [] }),
+    );
+    await flushPromises();
+    expect(query('[data-testid="pat-write-inactive"]')).not.toBeNull();
+    get<HTMLButtonElement>('[data-testid="pat-create-open"]').click();
+    await flushPromises();
+    expect(query('[data-testid="pat-write-unavailable"]')).not.toBeNull();
+    const writeBox = get('[data-testid="pat-scope-goals:write"] button');
+    expect(writeBox.hasAttribute('disabled')).toBe(true);
+    wrapper.unmount();
   });
 
   it('hides revoked and expired tokens from the list', async () => {

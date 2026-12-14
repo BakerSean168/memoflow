@@ -364,7 +364,27 @@
       ]
     },
     {
+      "path": "apps/api/src/modules/powersync/crud-executor.sync-coverage.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/api/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "apps/api/vitest.config.ts"
+      ]
+    },
+    {
       "path": "apps/api/src/modules/powersync/crud-normalization.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/api/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "apps/api/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "apps/api/src/modules/powersync/goal-task-fact-crud-executor.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/api/vitest.config.ts"
@@ -1243,14 +1263,6 @@
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-uplink-batch.spec.ts",
-      "primarySuite": "boundary-main",
-      "collectors": [
-        "apps/desktop/vitest.main.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/database/legacy-local-account-migration.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
         "apps/desktop/vitest.main.config.ts"
@@ -2347,6 +2359,14 @@
     },
     {
       "path": "apps/desktop/src/renderer/platform/tray-navigation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/renderer/plugins/PluginHostView.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -6788,6 +6808,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/database/src/schema/task-goal-outbox-settlement-fifo.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/database/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/database/src/schema/task-plan-canonical-persistence.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -10916,6 +10944,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/setting-ui/src/components/ProviderSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/setting-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/setting-ui/src/components/SettingAdvancedActions.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13564,7 +13600,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 72
+      "fileCount": 74
     },
     {
       "id": "packages/account/vitest.config.ts",
@@ -13697,7 +13733,7 @@
       "type": "primary",
       "suite": "boundary-main",
       "runner": "vitest",
-      "fileCount": 22
+      "fileCount": 21
     },
     {
       "id": "apps/desktop/playwright.config.ts",
@@ -14044,14 +14080,14 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 72
+      "fileCount": 74
     },
     {
       "id": "apps/desktop/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 122
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14177,7 +14213,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 18
+      "fileCount": 19
     },
     {
       "id": "packages/desktop-contracts/vitest.config.ts",
@@ -14457,7 +14493,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 23
+      "fileCount": 24
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -14574,7 +14610,9 @@
       "apps/api/src/modules/goal/goal-workspace.module.spec.ts",
       "apps/api/src/modules/label/module.spec.ts",
       "apps/api/src/modules/powersync/crud-executor.routine-schedule.spec.ts",
+      "apps/api/src/modules/powersync/crud-executor.sync-coverage.spec.ts",
       "apps/api/src/modules/powersync/crud-normalization.spec.ts",
+      "apps/api/src/modules/powersync/goal-task-fact-crud-executor.spec.ts",
       "apps/api/src/modules/powersync/module.spec.ts",
       "apps/api/src/modules/powersync/parse-json-like-string-keep-boundary.surface.spec.ts",
       "apps/api/src/modules/powersync/permission-audit-crud.spec.ts",
@@ -15199,11 +15237,11 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1256,
+    "unit": 1260,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 7,
-    "boundary-main": 22,
+    "boundary-main": 21,
     "e2e": 46,
     "perf": 2,
     "governance": 94

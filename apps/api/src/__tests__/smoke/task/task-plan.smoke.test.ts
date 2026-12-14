@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import {
   aOneTimeTask,
+  aTaskOccurrence,
   anIdentityId,
   createSmokeApp,
   JWT_SECRET,
@@ -268,6 +269,34 @@ describe('Task Plan API Smoke Tests', () => {
       expect(res.body.ok).toBe(true);
       expect(res.body.data.name).toBe('Updated Name');
       expect(ctx.templateRepo.save).toHaveBeenCalled();
+    });
+
+    it('moves a started one-time execution without replacing its id or progress', async () => {
+      const plan = makeFakePlan({ startDate: Date.UTC(2026, 8, 7) });
+      const slot = await aTaskOccurrence({
+        planId: plan.id,
+        identityId: plan.identityId,
+        occurrenceDate: Date.UTC(2026, 8, 7),
+      });
+      slot.start();
+      const { id, version, actualStartAt } = slot;
+      vi.mocked(ctx.templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+      vi.mocked(ctx.instanceRepo.findByPlanId).mockResolvedValue([slot]);
+      const res = await request(ctx.app)
+        .put(`/api/v1/task-plans/${plan.id}`)
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .send({ schedule: VALID_CREATE_BODY.schedule });
+      expect(res.status).toBe(200);
+      expect(ctx.instanceRepo.savePlanSchedule).toHaveBeenCalledWith(slot);
+      expect(slot).toMatchObject({
+        id,
+        version,
+        actualStartAt,
+        status: 'InProgress',
+        scheduleDate: '2026-09-08',
+      });
+      expect(ctx.instanceRepo.saveMany).not.toHaveBeenCalled();
+      expect(ctx.instanceRepo.deleteMany).not.toHaveBeenCalled();
     });
 
     it('should return 404 with empty body (no fields to update, plan not found)', async () => {

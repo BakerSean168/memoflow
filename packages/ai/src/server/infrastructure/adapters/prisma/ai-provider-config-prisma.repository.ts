@@ -11,7 +11,17 @@ import type {
   AiProviderConfig as PrismaAiProviderConfig,
 } from '@memoflow/database';
 import type { IAIProviderConfigRepository } from '../../../domain';
+import type {
+  UpdateEditableProviderInput,
+  UpdateEditableProviderOutcome,
+} from '../../../domain/repositories/i-ai-provider-config-repository';
 import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
+
+/**
+ * Raised inside the edit transaction when the versioned write loses a race, so
+ * the transaction rolls back the default switch it already performed.
+ */
+class EditableProviderConflict extends Error {}
 
 /**
  * AIProviderConfig Prisma Repository
@@ -20,69 +30,6 @@ import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
  */
 export class AIProviderConfigPrismaRepository implements IAIProviderConfigRepository {
   constructor(private readonly prisma: PrismaClient) {}
-
-  async save(config: AIProviderConfigServerDTO) {
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      if (config.isDefault) {
-        await tx.$queryRawUnsafe(
-          'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
-          String(config.identityId),
-        );
-      }
-      const existing = await tx.aiProviderConfig.findUnique({
-        where: { id: String(config.id) },
-        select: { identityId: true },
-      });
-      if (existing && existing.identityId !== String(config.identityId)) {
-        throw new Error('Provider config not found for the current identity.');
-      }
-
-      if (config.isDefault) {
-        await tx.aiProviderConfig.updateMany({
-          where: {
-            identityId: String(config.identityId),
-            id: { not: String(config.id) },
-            deletedAt: null,
-          },
-          data: { isDefault: false },
-        });
-      }
-
-      await tx.aiProviderConfig.upsert({
-        where: { id: String(config.id) },
-        create: {
-          id: String(config.id),
-          identityId: String(config.identityId),
-          name: config.name,
-          providerDefinitionId: config.providerDefinitionId,
-          baseUrl: config.baseUrl,
-          credentialRef: String(config.credentialRef),
-          defaultModel: config.defaultModel,
-          isActive: config.isActive,
-          isDefault: config.isDefault,
-          priority: config.priority,
-          version: config.version,
-          createdAt: new Date(config.createdAt),
-          updatedAt: new Date(config.updatedAt),
-          deletedAt: config.deletedAt ? new Date(config.deletedAt) : null,
-        },
-        update: {
-          name: config.name,
-          providerDefinitionId: config.providerDefinitionId,
-          baseUrl: config.baseUrl,
-          credentialRef: String(config.credentialRef),
-          defaultModel: config.defaultModel,
-          isActive: config.isActive,
-          isDefault: config.isDefault,
-          priority: config.priority,
-          version: config.version,
-          updatedAt: new Date(config.updatedAt),
-          deletedAt: config.deletedAt ? new Date(config.deletedAt) : null,
-        },
-      });
-      return 'SAVED' as const;
-    });
-  }
 
   async findByIdForIdentity(
     identityId: string,
@@ -93,6 +40,66 @@ export class AIProviderConfigPrismaRepository implements IAIProviderConfigReposi
     });
 
     return row ? this.toServerDTO(row) : null;
+  }
+
+  /**
+   * Ordinary metadata edit: editable fields only, under the observed version,
+   * never on a deleted Provider.
+   */
+  async updateEditableFields(
+    input: UpdateEditableProviderInput,
+  ): Promise<UpdateEditableProviderOutcome> {
+    try {
+      return await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        const current = await tx.aiProviderConfig.findFirst({
+          where: { id: input.id, identityId: input.identityId, deletedAt: null },
+          select: { id: true, version: true },
+        });
+        if (!current) return 'NOT_FOUND' as const;
+        if (current.version !== input.expectedVersion) return 'CONFLICT' as const;
+
+        if (input.fields.isDefault) {
+          await tx.$queryRawUnsafe(
+            'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
+            input.identityId,
+          );
+          await tx.aiProviderConfig.updateMany({
+            where: {
+              identityId: input.identityId,
+              id: { not: input.id },
+              isDefault: true,
+              deletedAt: null,
+            },
+            data: { isDefault: false, version: { increment: 1 } },
+          });
+        }
+
+        const updated = await tx.aiProviderConfig.updateMany({
+          where: {
+            id: input.id,
+            identityId: input.identityId,
+            version: input.expectedVersion,
+            deletedAt: null,
+          },
+          data: {
+            name: input.fields.name,
+            isActive: input.fields.isActive,
+            ...(input.fields.isDefault !== undefined ? { isDefault: input.fields.isDefault } : {}),
+            version: input.expectedVersion + 1,
+            updatedAt: new Date(input.updatedAt),
+          },
+        });
+        if (updated.count !== 1) {
+          // Roll the transaction back so the default switch above cannot survive
+          // a lost race, then report the conflict to the caller.
+          throw new EditableProviderConflict();
+        }
+        return 'UPDATED' as const;
+      });
+    } catch (error) {
+      if (error instanceof EditableProviderConflict) return 'CONFLICT';
+      throw error;
+    }
   }
 
   async findByIdentityId(identityId: string): Promise<AIProviderConfigServerDTO[]> {
@@ -126,30 +133,36 @@ export class AIProviderConfigPrismaRepository implements IAIProviderConfigReposi
   }
 
   async setDefaultForIdentity(identityId: string, id: string) {
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.$queryRawUnsafe(
-        'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
-        identityId,
-      );
+    try {
+      return await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        await tx.$queryRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1))::text AS acquired',
+          identityId,
+        );
 
-      const provider = await tx.aiProviderConfig.findFirst({
-        where: { id, identityId, isActive: true, deletedAt: null },
-        select: { id: true },
-      });
-      if (!provider) {
-        return 'NOT_FOUND' as const;
-      }
+        const provider = await tx.aiProviderConfig.findFirst({
+          where: { id, identityId, isActive: true, deletedAt: null },
+          select: { id: true },
+        });
+        if (!provider) {
+          return 'NOT_FOUND' as const;
+        }
 
-      await tx.aiProviderConfig.updateMany({
-        where: { identityId, id: { not: id }, deletedAt: null },
-        data: { isDefault: false },
+        await tx.aiProviderConfig.updateMany({
+          where: { identityId, id: { not: id }, isDefault: true, deletedAt: null },
+          data: { isDefault: false, version: { increment: 1 } },
+        });
+        const updated = await tx.aiProviderConfig.updateMany({
+          where: { id, identityId, isActive: true, deletedAt: null },
+          data: { isDefault: true, version: { increment: 1 } },
+        });
+        if (updated.count !== 1) throw new EditableProviderConflict();
+        return 'SET' as const;
       });
-      const updated = await tx.aiProviderConfig.updateMany({
-        where: { id, identityId, isActive: true, deletedAt: null },
-        data: { isDefault: true, version: { increment: 1 } },
-      });
-      return updated.count === 1 ? ('SET' as const) : ('CONFLICT' as const);
-    });
+    } catch (error) {
+      if (error instanceof EditableProviderConflict) return 'CONFLICT';
+      throw error;
+    }
   }
 
   private toServerDTO(row: PrismaAiProviderConfig): AIProviderConfigServerDTO {

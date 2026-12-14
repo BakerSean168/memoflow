@@ -4,12 +4,22 @@ import type {
   IUserPreferenceRepository,
   PreferenceCompareAndSwapResult,
   PreferenceCreateResult,
+  PreferenceResetManyResult,
+  PreferenceResetRequest,
 } from '../../../preferences';
 import { UserPreferenceDocument } from '../../../preferences';
 import { PrismaUserPreferenceMapper } from './mappers/prisma-user-preference-mapper';
 
 interface UserPreferencePrismaDb {
   userPreferenceRecord: PrismaClient['userPreferenceRecord'];
+  $transaction?<T>(callback: (tx: UserPreferencePrismaDb) => Promise<T>): Promise<T>;
+}
+
+class PreferenceResetConflictSignal extends Error {
+  constructor(readonly result: Extract<PreferenceResetManyResult, { kind: 'conflict' }>) {
+    super(`Preference reset conflict for ${result.namespace}`);
+    this.name = 'PreferenceResetConflictSignal';
+  }
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -104,5 +114,82 @@ export class UserPreferencePrismaRepository implements IUserPreferenceRepository
 
     const latest = await this.find(data.identityId, data.namespace);
     return latest ? { kind: 'conflict', latest } : { kind: 'missing' };
+  }
+
+  async resetMany(requests: readonly PreferenceResetRequest[]): Promise<PreferenceResetManyResult> {
+    const transaction = this.db.$transaction;
+    if (typeof transaction !== 'function') {
+      throw new Error('Atomic preference reset requires a transaction-capable Prisma client');
+    }
+    const runTransaction = transaction.bind(this.db) as <T>(
+      callback: (tx: UserPreferencePrismaDb) => Promise<T>,
+    ) => Promise<T>;
+    try {
+      return await runTransaction(async (tx) => {
+        const scoped = new UserPreferencePrismaRepository(tx);
+        const result = await scoped.resetManyInTransaction(requests);
+        if (result.kind === 'conflict') throw new PreferenceResetConflictSignal(result);
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof PreferenceResetConflictSignal) return error.result;
+      throw error;
+    }
+  }
+
+  private async resetManyInTransaction(
+    requests: readonly PreferenceResetRequest[],
+  ): Promise<PreferenceResetManyResult> {
+    const documents: UserPreferenceDocument[] = [];
+    for (const request of requests) {
+      const namespace = request.document.namespace;
+      const current = await this.find(request.document.identityId, namespace);
+
+      if (request.expectedRevision === 0) {
+        if (current) {
+          return { kind: 'conflict', namespace, expectedRevision: 0, latest: current };
+        }
+        const created = await this.create(request.document);
+        if (created.kind !== 'created') {
+          return { kind: 'conflict', namespace, expectedRevision: 0, latest: created.document };
+        }
+        documents.push(created.document);
+        continue;
+      }
+
+      if (!current) {
+        return {
+          kind: 'conflict',
+          namespace,
+          expectedRevision: request.expectedRevision,
+          latest: null,
+        };
+      }
+      if (current.revision !== request.expectedRevision) {
+        return {
+          kind: 'conflict',
+          namespace,
+          expectedRevision: request.expectedRevision,
+          latest: current,
+        };
+      }
+      if (!request.write) {
+        documents.push(current);
+        continue;
+      }
+
+      const updated = await this.compareAndSwap(request.document, request.expectedRevision);
+      if (updated.kind === 'updated') {
+        documents.push(updated.document);
+        continue;
+      }
+      return {
+        kind: 'conflict',
+        namespace,
+        expectedRevision: request.expectedRevision,
+        latest: updated.kind === 'conflict' ? updated.latest : null,
+      };
+    }
+    return { kind: 'reset', documents };
   }
 }

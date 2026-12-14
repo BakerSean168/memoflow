@@ -60,6 +60,7 @@ function mounted(options: { conversationId?: string; timeline?: unknown[] } = {}
         resolveIdentity: () => identity,
         catalog,
         chatSession: {
+          syncConversationSummary: vi.fn(),
           runtimeChoice,
           chatLoading: ref(false),
           chatConversationId,

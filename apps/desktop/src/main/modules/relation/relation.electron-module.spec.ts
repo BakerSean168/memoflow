@@ -448,6 +448,26 @@ describe('binding a discovered Vault note end to end', () => {
         } as never),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(rows).toHaveLength(2);
+
+      // A note that opens with a horizontal rule keeps its body: the marker is
+      // prepended as a complete block instead of opening one that swallows it.
+      const ruleNote = '---\n\n# Rule\n\nBody after the horizontal rule.\n';
+      const rulePath = path.join(vault, 'notes/Rule.md');
+      await fs.promises.writeFile(rulePath, ruleNote, 'utf8');
+      const ruleBound = await binder.bind('identity-1', {
+        goalId: LINK.goalId,
+        candidate: {
+          ...candidate,
+          relativePath: 'notes/Rule.md',
+          contentHash: createHash('sha256').update(ruleNote).digest('hex'),
+        },
+        requestId: 'e2e-rule',
+      } as never);
+      expect(ruleBound).toMatchObject({ status: 'linked', markerCreated: true });
+      expect(await fs.promises.readFile(rulePath, 'utf8')).toBe(
+        `---\nmemoflow_id: ${ruleBound.documentId}\n---\n\n${ruleNote}`,
+      );
+      expect(rows).toHaveLength(3);
     } finally {
       await fs.promises.rm(root, { recursive: true, force: true });
     }
@@ -621,7 +641,7 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
 
       // Acceptance ①: a consumer reads the selected note through the capability and
       // gets the complete documentRef plus the source path it cites.
-      const reader = createKnowledgeCapabilityFacade(runtime, new Set([reportPath]));
+      const reader = createKnowledgeCapabilityFacade(runtime, new Set([report.documentId]));
       const read = await reader.readSelected({ relativePath: reportPath });
       expect(read.documentRef).toEqual(report);
       expect(read.relativePath).toBe(reportPath);
@@ -667,17 +687,43 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
       });
 
       const goals = new Map<string, { title: string }>([[LINKED_GOAL_ID, { title: 'Ship S4' }]]);
-      const subjects = new KnowledgeSubjectLinkService(repository, knowledgeResolver, {
-        resolve: async (_identityId, goalId) => goals.get(String(goalId)) ?? null,
+      const task = {
+        type: 'task' as const,
+        id: 'ITaskPlanId_00000000-0000-4000-8000-000000000042' as never,
+      };
+      await new RelationService(repository).add('identity-1', {
+        subject: task,
+        relationType: 'related',
+        object: { type: 'note', id: report.documentId },
       });
+      const resolveTask = vi.fn(
+        async (_identityId: string, _id: string): Promise<{ title: string } | null> => ({
+          title: 'Write tests',
+        }),
+      );
+      const subjects = new KnowledgeSubjectLinkService(
+        repository,
+        knowledgeResolver,
+        {
+          resolve: async (_identityId, goalId) => goals.get(String(goalId)) ?? null,
+        },
+        { resolve: resolveTask },
+      );
 
       // Knowledge → Goal and Knowledge → external, from one note-side read.
       const links = await subjects.listForKnowledge('identity-1', {
         knowledgeDocument: report,
       });
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(3);
+      expect(resolveTask).toHaveBeenCalledWith('identity-1', task.id);
       expect(links).toEqual(
         expect.arrayContaining([
+          expect.objectContaining({
+            subject: task,
+            state: 'resolved',
+            title: 'Write tests',
+            reason: null,
+          }),
           expect.objectContaining({
             subject: { type: 'goal', id: LINKED_GOAL_ID },
             state: 'resolved',
@@ -692,7 +738,7 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
           }),
         ]),
       );
-      expect(new Set(links.map((link) => link.relationId)).size).toBe(2);
+      expect(new Set(links.map((link) => link.relationId)).size).toBe(3);
 
       // The Goal slice of the new read agrees with the pre-existing reverse port.
       const legacy = await goalLinks.listGoalsForKnowledge('identity-1', {
@@ -722,11 +768,18 @@ describe('Goal ↔ Knowledge link read across the Local Vault boundary', () => {
 
       // A Goal that can no longer be read keeps its edge and original reference.
       goals.clear();
+      resolveTask.mockResolvedValue(null);
       const afterDelete = await subjects.listForKnowledge('identity-1', {
         knowledgeDocument: report,
       });
       expect(afterDelete).toEqual(
         expect.arrayContaining([
+          expect.objectContaining({
+            subject: task,
+            state: 'missing',
+            title: null,
+            reason: 'task-not-found',
+          }),
           expect.objectContaining({
             relationId: links.find((link) => link.subject.type === 'goal')!.relationId,
             subject: { type: 'goal', id: LINKED_GOAL_ID },

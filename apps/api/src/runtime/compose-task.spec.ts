@@ -92,7 +92,7 @@ describe('composeTask assembly order with goalProgressHandler', () => {
   it('passes the fake db, repos, and a dispatcher-backed outbox runtime into the module', () => {
     composeTask({ db: fakeDb, goalProgressHandler });
 
-    expect(createTaskPrismaRepositories).toHaveBeenCalledWith(fakeDb);
+    expect(createTaskPrismaRepositories).toHaveBeenCalledWith(fakeDb, expect.any(Function));
     expect(createTaskPrismaGoalOutboxRuntime).toHaveBeenCalledWith(fakeDb, goalProgressHandler);
 
     const repoSet = createTaskPrismaRepositories.mock.results[0].value;

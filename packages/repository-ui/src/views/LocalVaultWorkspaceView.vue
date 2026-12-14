@@ -129,7 +129,7 @@
             }}</span>
             <Badge
               v-for="link in row.links"
-              :key="link.subjectId"
+              :key="`${link.subjectType}:${link.subjectId}`"
               variant="outline"
               class="h-6 max-w-56 rounded-full px-2 font-normal"
               :class="{ 'text-muted-foreground': link.state === 'missing' }"
@@ -137,7 +137,7 @@
               :data-link-type="link.subjectType"
               :title="
                 link.state === 'missing'
-                  ? `${link.title} · ${t('repository.workspace.linkMissingReason')}`
+                  ? `${link.title} · ${t(link.subjectType === 'task' ? 'repository.workspace.taskLinkMissingReason' : 'repository.workspace.linkMissingReason')}`
                   : link.title
               "
             >

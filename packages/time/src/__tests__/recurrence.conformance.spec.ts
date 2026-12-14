@@ -215,6 +215,43 @@ function conformanceSuite(name: string, createEngine: () => RecurrenceEnginePort
         new Date(engine.next(recurrence, instant('2026-01-31T09:00:00.000Z'))!).toISOString(),
       ).toBe('2026-03-31T09:00:00.000Z');
     });
+
+    it('next finds a DST-gap occurrence shifted forward past the boundary', () => {
+      const engine = createEngine();
+      const recurrence = schedule({
+        startDate: asYmd('2026-03-28'),
+        localTime: asHm('02:30'),
+        frequency: 'daily',
+        timeZone: 'Europe/Berlin',
+      });
+
+      // The nonexistent 02:30 CET on 2026-03-29 shifts to 03:30 CEST = 01:30Z,
+      // which is still ahead of the 03:15 CEST boundary.
+      expect(
+        new Date(engine.next(recurrence, instant('2026-03-29T01:15:00.000Z'))!).toISOString(),
+      ).toBe('2026-03-29T01:30:00.000Z');
+      expect(
+        new Date(engine.next(recurrence, instant('2026-03-29T01:30:00.000Z'), true)!).toISOString(),
+      ).toBe('2026-03-29T01:30:00.000Z');
+      expect(
+        new Date(engine.next(recurrence, instant('2026-03-29T01:30:00.000Z'))!).toISOString(),
+      ).toBe('2026-03-30T00:30:00.000Z');
+    });
+
+    it('next never returns an already-elapsed fall-back occurrence', () => {
+      const engine = createEngine();
+      const recurrence = schedule({
+        startDate: asYmd('2026-10-24'),
+        localTime: asHm('02:30'),
+        frequency: 'daily',
+        timeZone: 'Europe/Berlin',
+      });
+
+      // 01:15Z is 02:15 CET, after the earlier 02:30 CEST occurrence (00:30Z).
+      expect(
+        new Date(engine.next(recurrence, instant('2026-10-25T01:15:00.000Z'))!).toISOString(),
+      ).toBe('2026-10-26T01:30:00.000Z');
+    });
   });
 }
 

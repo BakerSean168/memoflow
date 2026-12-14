@@ -177,6 +177,7 @@
 
     <GoalKeyResultTrajectoryPlot
       v-model:initial-value="initialValue"
+      :current-readonly="currentReadonly"
       v-model:current-value="currentValue"
       v-model:target-value="targetValue"
       :unit="unit"
@@ -226,6 +227,7 @@ const props = withDefaults(
     goalStart?: GoalTimeframe | null;
     goalTarget?: GoalTimeframe | null;
     disabled?: boolean;
+    currentReadonly?: boolean;
   }>(),
   {
     goalStart: null,

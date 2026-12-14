@@ -11,7 +11,6 @@ const logger = createLogger('AIKnowledgeIndexHelpers');
 export interface SyncKnowledgeNotesOptions {
   force?: boolean;
   requestId?: string;
-  providerConfig?: import('../../ports').ChatExecutionProviderConfig;
 }
 
 export interface SyncKnowledgeNotesResult {

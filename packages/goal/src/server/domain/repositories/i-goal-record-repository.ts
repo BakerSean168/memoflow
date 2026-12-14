@@ -68,11 +68,11 @@ export function toGoalRecordQueryOptions(dto: GoalRecordQueryOptionsDTO): GoalRe
 /**
  * IGoalRecordRepository 仓储接口
  *
- * 【设计说明】
- * GoalRecord 是 Goal 聚合内由 KeyResult 拥有的历史实体：
- * - 独立端口服务于大体量历史查询和事务内写入
- * - 所有写入必须与 Goal 根版本 CAS 处于同一事务
- * - GoalRecord 本身不拥有乐观锁版本或软删除生命周期
+ * 【设计说明】（ADR-128）
+ * GoalRecord 是测量/贡献事实：
+ * - 任务贡献以确定性 ID 追加同步，不与 Goal 根版本 CAS 绑定
+ * - 撤销写因果墓碑（retractedAt + sourceVersion），不硬删任务贡献
+ * - 历史查询默认只返回有效（未撤销）事实
  *
  * 【返回类型】
  * 统一返回 GoalRecord 实体对象，而非 DTO
@@ -139,7 +139,7 @@ export interface IGoalRecordRepository {
    */
   countByKeyResultId(identityId: string, keyResultId: string): Promise<number>;
 
-  /** Finds the active contribution produced by one external domain source. */
+  /** Finds the contribution fact (active or retracted) for one source. */
   findBySource(
     identityId: string,
     sourceType: GoalRecordSourceTypeValue,
@@ -176,4 +176,39 @@ export interface IGoalRecordRepository {
    * @param recordIds 记录 UUID 列表
    */
   deleteMany(identityId: string, recordIds: string[]): Promise<void>;
+
+  /**
+   * Finds the causal retraction marker for one settlement source, if any.
+   * The marker exists independently of the contribution record so a late
+   * apply can be rejected even when the record never arrived (ADR-128).
+   */
+  findRetraction(
+    identityId: string,
+    sourceType: GoalRecordSourceTypeValue,
+    sourceId: string,
+  ): Promise<GoalContributionRetraction | null>;
+
+  /** Upserts a retraction marker; only a newer sourceVersion wins. */
+  saveRetraction(retraction: GoalContributionRetraction): Promise<void>;
+
+  /**
+   * Writes the materialized KR currentValue projection cache. The cache is
+   * derived from the fact set and is never accepted as authoritative sync
+   * input (ADR-128); it exists so read paths stay O(1).
+   */
+  updateKeyResultCurrentValueCache(
+    identityId: string,
+    keyResultId: string,
+    currentValue: number,
+  ): Promise<void>;
+}
+
+/** Causal retraction marker for one task contribution source (ADR-128). */
+export interface GoalContributionRetraction {
+  id: string;
+  identityId: string;
+  sourceType: GoalRecordSourceTypeValue;
+  sourceId: string;
+  sourceVersion: number;
+  retractedAt: number;
 }

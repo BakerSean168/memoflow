@@ -21,12 +21,12 @@ import {
   createProfilePathResolver,
   ensureProfileDirs,
 } from '../paths';
+import type { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import { ProfileRegistry, type ProfileDescriptor } from './profile-registry';
 import { ProfileSnapshotService } from './profile-snapshot-service';
 import { DesktopProfileAccessContext } from './profile-access-context';
 import { ElectronBootstrapper } from '../bootstrap';
 import type { IElectronAuthContext } from '@memoflow/desktop-contracts';
-import type { WindowManager } from '../lifecycle/window-manager';
 import { Account } from '@memoflow/account/electron';
 import type { AccountClientDTO } from '@memoflow/account-contracts';
 import { ElectronProfileKeyStore } from './profile-key-store';
@@ -40,7 +40,7 @@ import {
   openPowerSyncLocalOnly,
   shutdownPowerSync,
 } from '../database/powersync';
-import { countPendingSyncableCrud } from '../database/powersync-crud';
+import { countPendingSyncChanges } from '../database/powersync-crud';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 
 const logger = createLogger('DesktopProfileRuntimeManager');
@@ -66,15 +66,33 @@ export interface RemoveProfileOptions {
   confirmPendingUploads?: boolean;
 }
 
+/** Sign-out binds to the Profile that owned the initiating window. */
+export interface SignOutActiveProfileOptions extends RemoveProfileOptions {
+  expectedProfileId?: string;
+}
+
 interface PrepareProfileOptions {
   displayName?: string;
   identifier?: string | null;
   snapshotAccessToken?: string | null;
+  /** Aborted when the window that requested this activation is gone. */
+  signal?: AbortSignal;
 }
 
 /** Open intent for a local account; `remember` is the Steam-style "remember me". */
 export interface OpenProfileOptions {
   remember?: boolean;
+  /**
+   * Owner lifetime for the activation. Aborting before the commit discards the
+   * prepared runtime; aborting after activation rolls the activation back so a
+   * closed window can never leave a Profile active in the background.
+   */
+  signal?: AbortSignal;
+  /**
+   * Lifecycle generation observed when the login attempt started. Any earlier
+   * switch invalidates the attempt before it can deactivate the current Profile.
+   */
+  expectedProfileGeneration?: number;
 }
 
 interface ActiveProfileRuntime extends PreparedProfileRuntime {
@@ -88,7 +106,12 @@ type ProfileModuleRegistration = (
 ) => Promise<void>;
 
 type ProfileActivationHook = (profile: ProfileDescriptor) => Promise<void>;
-type ProfileDeactivationHook = () => void | Promise<void>;
+/** Draining is reversible until both the local persistence and sign-out gates pass. */
+type ProfileDeactivationHook = (profileId: string) => {
+  drain(): Promise<void>;
+  resume(): Promise<void>;
+  commit(): Promise<void>;
+};
 
 /** Owns local Profile lifecycle. Cloud authentication is deliberately absent. */
 export class DesktopProfileRuntimeManager {
@@ -99,6 +122,7 @@ export class DesktopProfileRuntimeManager {
   private lifecycleTail: Promise<void> = Promise.resolve();
   private registerModules: ProfileModuleRegistration | null = null;
   private afterActivation: ProfileActivationHook | null = null;
+  private signingOut = false;
   private beforeDeactivation: ProfileDeactivationHook | null = null;
   private scheduleRuntimeController: ScheduleRuntimeController | null = null;
   private readonly keyStore: ElectronProfileKeyStore;
@@ -115,6 +139,7 @@ export class DesktopProfileRuntimeManager {
     private readonly sharedResolver: SharedPathResolver,
     private readonly profileRegistry: ProfileRegistry,
     private readonly accountClock: Clock,
+    private readonly autoEnterPreference: ProfileAutoEnterPreference,
   ) {
     this.cleanup = new ProfileCleanup(sharedResolver.roots, (partition) =>
       session.fromPartition(partition),
@@ -181,6 +206,7 @@ export class DesktopProfileRuntimeManager {
   }
 
   getCurrentIdentityId(): string | null {
+    if (this.signingOut) return null;
     return (
       this.activeRuntime?.descriptor.localOwnerId ??
       this.preparedRuntime?.descriptor.localOwnerId ??
@@ -302,6 +328,12 @@ export class DesktopProfileRuntimeManager {
     options?: PrepareProfileOptions & OpenProfileOptions,
   ): Promise<PreparedProfileRuntime> {
     LocalProfileIdSchema.parse(profileId);
+    options?.signal?.throwIfAborted();
+    if (
+      options?.expectedProfileGeneration !== undefined &&
+      this.profileGeneration !== options.expectedProfileGeneration
+    )
+      throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
     if (await this.cleanup.isPending(profileId))
       throw new ResultErrorException('PROFILE_CLEANUP_PENDING', 'PROFILE_CLEANUP_PENDING');
     if (this.activeRuntime?.descriptor.profileId === profileId) return this.activeRuntime;
@@ -328,12 +360,20 @@ export class DesktopProfileRuntimeManager {
     // its DB before password verification.
     try {
       await this.deactivateProfileNow();
+      options?.signal?.throwIfAborted();
       await this.disposePreparedRuntime();
       this.preparedUnlockKey = key;
       this.preparedUnlockProfileId = key ? profileId : null;
       key = null;
       const prepared = await this.prepareDescriptor(descriptor, options);
+      options?.signal?.throwIfAborted();
       await this.activatePreparedProfile();
+      if (options?.signal?.aborted) {
+        // Activation itself is asynchronous. If its owner disappeared while it
+        // was settling, discard the result instead of leaving a background account.
+        await this.deactivateProfileNow();
+        options.signal.throwIfAborted();
+      }
       if (needsPassword && options?.remember) await this.rememberProfileKey(profileId);
       return prepared;
     } catch (error) {
@@ -520,7 +560,12 @@ export class DesktopProfileRuntimeManager {
       // published their repositories to the shell bridge); clear those
       // references here so the failed attempt never leaves stale repos.
       try {
-        await this.beforeDeactivation?.();
+        const cleanup = this.beforeDeactivation?.(preparedProfileId);
+        try {
+          await cleanup?.drain();
+        } finally {
+          await cleanup?.commit();
+        }
       } catch (cleanupError) {
         logger.warn('Failed to run profile activation cleanup hook', {
           error: cleanupError,
@@ -551,7 +596,10 @@ export class DesktopProfileRuntimeManager {
     return this.runExclusive(() => this.deactivateProfileNow(options));
   }
 
-  private async deactivateProfileNow(options: { preserveSelection?: boolean } = {}): Promise<void> {
+  private async deactivateProfileNow(
+    options: { preserveSelection?: boolean } = {},
+    signOutGate?: () => Promise<void>,
+  ): Promise<void> {
     if (!this.activeRuntime) {
       if (this.databaseCleanupRequired) {
         await shutdownPowerSync();
@@ -561,18 +609,35 @@ export class DesktopProfileRuntimeManager {
     }
     const active = this.activeRuntime;
     const profileId = active.descriptor.profileId;
-    // Flush profile-local owner truth before any other runtime is torn down.
-    // This hook is allowed to veto deactivation: losing a due Routine occurrence
-    // is worse than keeping the current Profile active for a retry.
-    //
-    // The activation-failure cleanup path remains best-effort above because that
-    // path never exposes a successfully active Profile.
-    await this.beforeDeactivation?.();
+    // Keep the Profile and cloud session live while the last queued facts settle.
+    // New business requests cannot acquire the owner during a destructive sign-out.
+    const teardown = this.beforeDeactivation?.(profileId);
+    this.signingOut = !!signOutGate;
+    try {
+      if (signOutGate) await this.scheduleRuntimeController?.stop();
+      await teardown?.drain();
+      await signOutGate?.();
+      await teardown?.commit();
+    } catch (error) {
+      this.signingOut = false;
+      // Attempt both restarts and preserve the actionable veto (including its count).
+      const restarts = await Promise.allSettled([
+        signOutGate ? this.scheduleRuntimeController?.start() : undefined,
+        teardown?.resume(),
+      ]);
+      for (const restart of restarts) {
+        if (restart.status === 'rejected')
+          logger.error('Failed to resume profile runtime', { error: restart.reason });
+      }
+      throw error;
+    }
     this.profileGeneration += 1;
     // No IPC may resolve the runtime while its modules are being destroyed.
     this.activeRuntime = null;
+    this.signingOut = false;
 
-    await this.stopScheduleRuntime();
+    if (signOutGate) this.scheduleRuntimeController = null;
+    else await this.stopScheduleRuntime();
     // Shell-held references were cleared by beforeDeactivation before module
     // teardown, so concurrent IPC cannot resolve a half-destroyed repository.
     await active.bootstrapper
@@ -620,27 +685,52 @@ export class DesktopProfileRuntimeManager {
   /**
    * Unsynced local rows for one Profile. The active Profile answers from the
    * live PowerSync queue; an inactive Profile is read from its SQLite file
-   * without starting a runtime (a missing/unreadable database has no queue).
+   * without starting a runtime.
+   *
+   * A queue that cannot be read has an unknown pending count, never zero: the
+   * removal and sign-out flows abort instead of deleting offline edits that
+   * were never uploaded. Only a Profile that never opened a local database has
+   * no queue at all.
    */
   private async pendingUploadCountFor(profileId: string): Promise<number> {
-    if (this.activeRuntime?.descriptor.profileId === profileId) return getPendingUploadCount();
+    if (this.activeRuntime?.descriptor.profileId === profileId) {
+      try {
+        return await getPendingUploadCount();
+      } catch (error) {
+        throw this.pendingUploadCheckFailed(profileId, error);
+      }
+    }
     const { dbPath } = createProfilePathResolver(this.sharedResolver.roots, profileId);
     try {
-      return await readProfileSqliteSnapshot(dbPath, async (db) => {
-        const queued = await db.getOptional<{ name: string }>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ps_crud'",
-        );
-        return queued ? countPendingSyncableCrud(db) : 0;
-      });
+      await fs.promises.access(dbPath);
     } catch (error) {
+      // A Profile that never opened a local database has no upload queue.
       const code = (error as NodeJS.ErrnoException | null)?.code;
       if (code === 'ENOENT') return 0;
-      logger.warn('Pending upload check failed; removal proceeds without a queue warning', {
-        profileId,
-        errorName: error instanceof Error ? error.name : typeof error,
-      });
-      return 0;
+      throw this.pendingUploadCheckFailed(profileId, error);
     }
+    try {
+      return await readProfileSqliteSnapshot(dbPath, (db) => countPendingSyncChanges(db));
+    } catch (error) {
+      throw this.pendingUploadCheckFailed(profileId, error);
+    }
+  }
+
+  /**
+   * The upload queue could not be read, so the pending-edit count is unknown.
+   * Removal and sign-out stop here with a retryable failure: treating an
+   * unreadable queue as "nothing to sync" would delete offline edits.
+   */
+  private pendingUploadCheckFailed(profileId: string, cause: unknown): ResultErrorException {
+    logger.error('Pending upload check failed; removal aborted', { profileId, error: cause });
+    return new ResultErrorException(
+      '无法读取待同步改动，已中止操作，请重试',
+      'PROFILE_SYNC_CHECK_FAILED',
+      undefined,
+      { retryable: true },
+      undefined,
+      cause,
+    );
   }
 
   private pendingUploadBlock(pendingCount: number): ResultErrorException {
@@ -666,20 +756,27 @@ export class DesktopProfileRuntimeManager {
    */
   signOutActiveProfile(
     invalidateCloudSession: (descriptor: ProfileDescriptor) => Promise<void>,
-    options: RemoveProfileOptions = {},
+    options: SignOutActiveProfileOptions = {},
   ): Promise<void> {
     return this.runExclusive(async () => {
       const descriptor = this.activeRuntime?.descriptor;
       if (!descriptor) throw new ResultErrorException('当前没有已登录的账号', 'PROFILE_NOT_ACTIVE');
-      // The live queue is only readable while the Profile database is open;
-      // block before the cloud session and runtime teardown.
-      if (!options.confirmPendingUploads) {
+      if (options.expectedProfileId && descriptor.profileId !== options.expectedProfileId)
+        throw new ResultErrorException('Profile 已切换，请在当前 Profile 重试', 'PROFILE_CHANGED');
+      await this.deactivateProfileNow({}, async () => {
+        // Retrying a failed occurrence write can create the first upload debt.
+        // A confirmation allows discarding known debt, never an unreadable queue.
         const pending = await this.pendingUploadCountFor(descriptor.profileId);
-        if (pending > 0) throw this.pendingUploadBlock(pending);
-      }
-      await invalidateCloudSession(descriptor);
-      await this.deactivateProfileNow();
+        if (pending > 0 && !options.confirmPendingUploads) throw this.pendingUploadBlock(pending);
+        await invalidateCloudSession(descriptor);
+      });
       try {
+        // A command admitted before the barrier may have committed during module
+        // disposal. Once the DB is closed no writer can race this final snapshot.
+        if (!options.confirmPendingUploads) {
+          const pending = await this.pendingUploadCountFor(descriptor.profileId);
+          if (pending > 0) throw this.pendingUploadBlock(pending);
+        }
         await this.removeProfileNow(descriptor.profileId);
       } catch (error) {
         throw new ResultErrorException(
@@ -716,7 +813,12 @@ export class DesktopProfileRuntimeManager {
     await this.runCleanupStep('credential', () => this.passwordStore.remove(profileId));
     await this.runCleanupStep('profile-key', () => this.keyStore.remove(profileId));
     await this.runCleanupStep('remembered-key', () => this.rememberedKeyStore.remove(profileId));
-    await this.runCleanupStep('registry', () => this.profileRegistry.remove(profileId));
+    await this.runCleanupStep('registry', async () => {
+      // Share the same in-memory preference as the access IPC. A failed
+      // preference write leaves the cleanup marker for cold-start recovery.
+      if (this.autoEnterPreference.get() === profileId) this.autoEnterPreference.set(null);
+      await this.profileRegistry.remove(profileId);
+    });
   }
 
   private async runCleanupStep(
@@ -801,6 +903,7 @@ export class DesktopProfileRuntimeManager {
     descriptor: ProfileDescriptor,
     options?: PrepareProfileOptions,
   ): Promise<PreparedProfileRuntime> {
+    options?.signal?.throwIfAborted();
     if (this.preparedUnlockProfileId && this.preparedUnlockProfileId !== descriptor.profileId) {
       this.preparedUnlockKey?.fill(0);
       this.preparedUnlockKey = null;
@@ -817,28 +920,26 @@ export class DesktopProfileRuntimeManager {
       descriptor,
       accessToken: options?.snapshotAccessToken,
     });
+    options?.signal?.throwIfAborted();
     if (snapshotResult.metadata) {
       await this.profileRegistry.recordSnapshotHydration(
         descriptor.profileId,
         snapshotResult.metadata,
       );
     }
+    options?.signal?.throwIfAborted();
     const db = await openPowerSyncLocalOnly(profileResolver.dbPath);
     // Publish the prepared handle before owner initialization so failures close the DB.
     this.preparedRuntime = {
       descriptor,
       profileResolver,
       db,
-      profileAccessContext: new DesktopProfileAccessContext(() => descriptor.localOwnerId),
+      profileAccessContext: new DesktopProfileAccessContext(() => {
+        const current = this.activeRuntime ?? this.preparedRuntime;
+        return current?.db === db ? this.getCurrentIdentityId() : null;
+      }),
     };
     await this.ensureLocalAccount(db, descriptor);
-    const profileAccessContext = new DesktopProfileAccessContext(() => descriptor.localOwnerId);
-    this.preparedRuntime = {
-      descriptor: descriptor,
-      profileResolver,
-      db,
-      profileAccessContext,
-    };
     await this.profileRegistry.markReady(descriptor.profileId);
     logger.info('Profile prepared', {
       profileId: descriptor.profileId,

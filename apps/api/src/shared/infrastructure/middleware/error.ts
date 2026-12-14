@@ -23,9 +23,26 @@ import { CorsRejectionError } from './global';
 const logger = createLogger('ErrorHandler');
 
 type ErrorLike = {
+  type?: unknown;
+  status?: unknown;
   code?: unknown;
   message?: unknown;
 };
+
+function requestBodyFailure(error: ErrorLike | null) {
+  switch (error?.type) {
+    case 'entity.parse.failed':
+    case 'request.size.invalid':
+      return { status: 400, message: 'Invalid request body' };
+    case 'entity.too.large':
+      return { status: 413, message: 'Request body too large' };
+    case 'encoding.unsupported':
+    case 'charset.unsupported':
+      return { status: 415, message: 'Unsupported request encoding' };
+    default:
+      return null;
+  }
+}
 
 function isCorsRejectionError(err: unknown): err is CorsRejectionError {
   return err instanceof CorsRejectionError;
@@ -52,6 +69,15 @@ export function applyErrorHandlers(app: Express): void {
     const errorLike = toErrorLike(err);
     const responseBuilder = createApiResponseBuilder(req);
     const requestContext = (req as Partial<RequestContextCarrierRequest>).requestContext;
+    // Parser errors can retain the raw body. Never log or return the parser exception.
+    const failure = requestBodyFailure(errorLike);
+    if (failure && errorLike?.status === failure.status) {
+      res
+        .status(failure.status)
+        .json({ ...responseBuilder.badRequest(failure.message), code: failure.status });
+      return;
+    }
+
     logger.error('Express error handler caught error', err, {
       code: errorLike?.code,
       message: errorLike?.message,

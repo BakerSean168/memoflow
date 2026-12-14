@@ -29,6 +29,8 @@ export interface KnowledgeDocumentIndexRef {
 }
 
 export interface IKnowledgeIndexRepository {
+  /** Include failed rows as well as indexed rows, independent of the ranked recall limit. */
+  listDocumentRefs(identityId: string): Promise<KnowledgeDocumentIndexRef[]>;
   getDiagnostics(): Promise<KnowledgeIndexDiagnostics>;
   findByDocumentRefs(
     identityId: string,

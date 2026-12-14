@@ -1,4 +1,5 @@
-import type { CloudSessionCapability } from '@memoflow/cloud-auth/server';
+import { hasBrowserSessionCookie, type CloudSessionCapability } from '@memoflow/cloud-auth/server';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import type { PrismaClient } from '@memoflow/database';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { createLogger, type ILogger } from '@memoflow/utils/logger';
@@ -50,6 +51,17 @@ export function createAuthMiddleware(
       if (!principal) {
         return sendUnauthorized(authenticatedReq, res, '云端认证已失效，请重新认证');
       }
+      const expectedIdentity = req.headers[EXPECTED_IDENTITY_HEADER];
+      if (
+        typeof expectedIdentity === 'string' &&
+        expectedIdentity &&
+        expectedIdentity !== principal.identityId
+      ) {
+        // 多标签页切号后旧页面仍带旧身份：拒绝，绝不把旧上下文写进新账号。
+        return res
+          .status(409)
+          .json(createApiResponseBuilder(req).conflict('账号已在其他页面切换，请刷新后重试'));
+      }
       if (database) {
         const account = await database.account.findUnique({
           where: { id: principal.identityId },
@@ -74,6 +86,35 @@ export function createAuthMiddleware(
       });
       return sendInternalError(authenticatedReq, res, 'Internal server error');
     }
+  };
+}
+
+/**
+ * Browser-cookie lanes that mutate account credentials or agent credentials
+ * must state which identity the page believes it is acting as. A tab left on
+ * account A after another tab switched to B carries B's cookie; without this
+ * gate it would operate on B. Bearer clients are single-identity by
+ * construction and never send a session cookie.
+ *
+ * Run after `createAuthMiddleware`, which has already resolved `req.user` and
+ * rejected a mismatching header. This guard adds the missing-header rejection
+ * for the browser lane.
+ */
+export function createExpectedIdentityMiddleware(): RequestHandler {
+  return (req, res, next) => {
+    if (!hasBrowserSessionCookie(req.headers.cookie)) return next();
+    const expectedIdentity = req.headers[EXPECTED_IDENTITY_HEADER];
+    const identityId = (req as AuthenticatedRequest).user?.identityId;
+    if (
+      typeof expectedIdentity === 'string' &&
+      expectedIdentity &&
+      expectedIdentity === identityId
+    ) {
+      return next();
+    }
+    return res
+      .status(409)
+      .json(createApiResponseBuilder(req).conflict('账号已在其他页面切换，请刷新后重试'));
   };
 }
 
