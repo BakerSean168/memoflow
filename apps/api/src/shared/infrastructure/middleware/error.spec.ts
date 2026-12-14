@@ -214,3 +214,26 @@ describe('applyErrorHandlers + RequestContext (RefArch Phase 2 header echo)', ()
     expect(res.body).toEqual({});
   });
 });
+
+describe('JSON request errors', () => {
+  it.each([
+    ['{"name":', 'application/json', 400, 'Invalid request body'],
+    ['{"name":"example"}', 'application/json', 413, 'Request body too large'],
+    ['{}', 'application/json; charset=latin1', 415, 'Unsupported request encoding'],
+  ] as const)(
+    'rejects %s (%s) with a safe %i envelope',
+    async (body, contentType, status, message) => {
+      const app = express();
+      app.use(express.json({ limit: 12 }));
+      applyErrorHandlers(app);
+      const res = await request(app).post('/example').set('Content-Type', contentType).send(body);
+      expect(res.status).toBe(status);
+      expect(res.body).toMatchObject({
+        ok: false,
+        code: status,
+        message,
+        error: { code: 'BAD_REQUEST', message },
+      });
+    },
+  );
+});
