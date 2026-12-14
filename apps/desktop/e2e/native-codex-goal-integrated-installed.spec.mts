@@ -274,7 +274,18 @@ test('real Windows Codex invokes MemoFlow MCP to fill and save the installed Goa
       outfile: runtimePath,
       // The tool registry graph reaches Electron-only modules (vault IPC);
       // this bundle runs in plain Node, so resolve electron to the stub.
-      alias: { electron: path.resolve(process.cwd(), 'test-support/electron.stub.ts') },
+      // A plugin is required: packages:'external' bypasses alias for
+      // node_modules packages such as electron.
+      plugins: [
+        {
+          name: 'electron-stub',
+          setup(build) {
+            build.onResolve({ filter: /^electron$/ }, () => ({
+              path: path.resolve(process.cwd(), 'test-support/electron.stub.ts'),
+            }));
+          },
+        },
+      ],
       logLevel: 'error',
     });
     type TestModule = typeof import('../test-support/native-goal-mcp-qa-runtime');
