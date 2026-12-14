@@ -425,7 +425,6 @@ const {
 } = actionCoordinator;
 
 const resolveTodayGroup = (occurrence: TaskOccurrenceClientDTO): 'overdue' | 'today' | 'hidden' => {
-  if (!isTaskOccurrenceOnTodaySurface(occurrence, now.value)) return 'hidden';
   if (!matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value)) {
     return 'hidden';
   }
