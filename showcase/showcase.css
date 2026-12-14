@@ -142,7 +142,9 @@ nav a,
   margin-right: -10px;
 }
 .external::after {
-  content: ' ↗' / '';
+  content: '→' / '';
+  display: inline-block;
+  transform: rotate(-45deg);
   margin-left: 0.3em;
 }
 .hero {
@@ -216,7 +218,7 @@ h1 em {
   position: absolute;
   z-index: -1;
   right: -7.5%;
-  width: 55%;
+  width: 47%;
   pointer-events: none;
   stroke-width: 1.1;
 }
@@ -251,10 +253,10 @@ h2 {
   text-decoration-thickness: 2px;
   text-underline-offset: 0.54rem;
 }
-figure + figure {
+.view + .view {
   margin-top: 3rem;
 }
-figure[role='tabpanel'] {
+.view[role='tabpanel'] {
   margin: 0;
 }
 .screen {
@@ -374,7 +376,7 @@ footer nav a:last-child {
   }
   .confluence {
     right: -5%;
-    width: 50%;
+    width: 43%;
   }
   .masthead {
     gap: 14px;
@@ -416,7 +418,7 @@ footer nav a:last-child {
     margin-bottom: 1.2rem;
   }
   h1 {
-    font-size: clamp(2.3rem, 8.85vw, 4.25rem);
+    font-size: clamp(1.9rem, 9.3vw, 4.25rem);
   }
   .lead {
     max-width: 32rem;
