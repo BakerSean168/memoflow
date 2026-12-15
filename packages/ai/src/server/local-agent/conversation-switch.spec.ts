@@ -1,6 +1,6 @@
 import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
 import type { AssistantRuntimeEvent, LocalAgentConnection } from '@memoflow/ai-contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -150,8 +150,13 @@ describe('in-thread Agent switch', () => {
 
     expect(JSON.stringify(switched.pendingHandoff)).not.toContain('first question');
     await runtime.dispose();
+    const reopened = new LocalAgentRepository(db);
+    // Completion must not depend on a second (possibly failing) receipt transaction.
+    const separateWrite = vi
+      .spyOn(reopened, 'recordHandoff')
+      .mockRejectedValue(new Error('receipt offline'));
     runtime = new LocalAgentRuntime({
-      store: new LocalAgentRepository(db),
+      store: reopened,
       cwd: directory,
       createDriver: scriptedDriver(log),
     });
@@ -163,7 +168,7 @@ describe('in-thread Agent switch', () => {
     expect(beforeSecondTurn.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
     expect(beforeSecondTurn.messages[0]?.content).toBe('first question');
 
-    await drain(
+    const completed = await drain(
       runtime.dispatchMessage({
         identityId: 'owner',
         conversationId: conversation.id,
@@ -173,6 +178,9 @@ describe('in-thread Agent switch', () => {
 
     // The new Agent starts its own native session (no foreign resume) and is
     // handed the earlier turn instead of starting from nothing.
+    expect(completed.at(-1)?.type).toBe('assistant.run.completed');
+    expect(separateWrite).not.toHaveBeenCalled();
+    expect(log).toHaveLength(2);
     const secondRun = log[1]!;
     expect(secondRun.connectionId).toBe(second.id);
     expect(secondRun.session).toBeUndefined();

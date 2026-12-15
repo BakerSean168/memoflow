@@ -2280,22 +2280,15 @@ export class LocalAgentRuntime {
           if (this.executionFailures.get(key)?.context === run.accountContext)
             this.executionFailures.delete(key);
           syncAssistantContent(assistant);
+          // A completed execution is never a pending retry, even on a local persistence failure.
+          const assembly =
+            pendingHandoff && assembledCount !== undefined
+              ? { grantId: pendingHandoff.grantId, included: assembledCount }
+              : undefined;
+          assembledCount = undefined;
           await this.persist(() =>
-            this.options.store.saveMessage(input.identityId, assistant!, true),
+            this.options.store.saveMessage(input.identityId, assistant!, true, assembly),
           );
-          // Completion consumes a nonempty grant. This is not an acknowledgement of remote delivery.
-          if (pendingHandoff && assembledCount !== undefined) {
-            await this.persist(() =>
-              this.options.store.recordHandoff(
-                input.identityId,
-                conversation.id,
-                pendingHandoff!.grantId,
-                assembledCount ? 'assembled' : 'deferred',
-                assembledCount,
-              ),
-            );
-            assembledCount = undefined;
-          }
           yield {
             ...envelope(),
             type: 'assistant.run.completed',

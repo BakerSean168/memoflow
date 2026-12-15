@@ -96,6 +96,7 @@ export default {
     handoffYou: '你',
     handoffCancel: '取消',
     handoffShare: '切换并交接 {count} 条',
+    handoffSelected: '交接：已选 {selected} 条。',
     handoffCounts: '交接：已选 {selected} 条，纳入请求 {included} 条，未纳入 {omitted} 条。',
     revokeHandoff: '撤销待交接',
     receipt: {

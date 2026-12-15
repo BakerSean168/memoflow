@@ -106,6 +106,7 @@ export default {
     handoffYou: 'You',
     handoffCancel: 'Cancel',
     handoffShare: 'Switch and share {count}',
+    handoffSelected: 'Handoff: {selected} selected.',
     handoffCounts: 'Handoff: {selected} selected, {included} in request, {omitted} not included.',
     revokeHandoff: 'Revoke pending handoff',
     receipt: {

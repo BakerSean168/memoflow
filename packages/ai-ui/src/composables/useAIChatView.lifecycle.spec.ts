@@ -189,19 +189,19 @@ vi.mock('@memoflow/goal-ui', async (importOriginal) => {
   const { ref } = await import('vue');
   return {
     ...actual,
-    useGoal: () => ({ goals: ref([]), fetchGoals: vi.fn() }),
+    useGoal: () => ({ goals: ref([]), fetchGoals: vi.fn(async () => undefined) }),
   };
 });
 vi.mock('@memoflow/task-ui/composables/useTask', async () => {
   const { ref } = await import('vue');
-  return { useTask: () => ({ templates: ref([]), fetchTemplates: vi.fn() }) };
+  return { useTask: () => ({ templates: ref([]), fetchTemplates: vi.fn(async () => undefined) }) };
 });
 vi.mock('@memoflow/repository-ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { ref } = await import('vue');
   return {
     ...actual,
-    useRecentKnowledgeNotes: () => ({ notes: ref([]), load: vi.fn() }),
+    useRecentKnowledgeNotes: () => ({ notes: ref([]), load: vi.fn(async () => undefined) }),
     useKnowledgeContextNotes: () => ({
       notes: ref([]),
       isLoading: ref(false),
@@ -209,7 +209,11 @@ vi.mock('@memoflow/repository-ui', async (importOriginal) => {
       search: vi.fn(),
       cancel: vi.fn(),
     }),
-    useReferenceableKnowledgeNotes: () => ({ notes: ref([]), load: vi.fn(), cancel: vi.fn() }),
+    useReferenceableKnowledgeNotes: () => ({
+      notes: ref([]),
+      load: vi.fn(async () => undefined),
+      cancel: vi.fn(),
+    }),
   };
 });
 vi.mock('@ai-ui-test-host/shared/utils/useStrictInject', async (original) => {
@@ -1204,6 +1208,81 @@ async function nativeFlow() {
 const waitFor = <T>(callback: () => T | Promise<T>) =>
   vi.waitFor(callback, { timeout: 10_000, interval: 100 });
 
+it('projects the active handoff from native summaries and revokes only its displayed grant', async () => {
+  localStorage.clear();
+  const flow = await nativeFlow();
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    const create = (name: string) =>
+      flow.store.createConnection('profile-a', {
+        driver: 'codex',
+        name,
+        executablePath: process.execPath,
+        homePath: process.env.CODEX_HOME,
+        enabled: true,
+        writeScopes: [],
+      });
+    const source = await create('Personal');
+    const target = await create('Work');
+    const modelId = 'fixture-model';
+    const chat = await flow.local.createConversation({
+      name: 'Handoff',
+      connectionId: source.id,
+      modelId,
+    });
+    await flow.store.saveMessage(
+      'profile-a',
+      {
+        id: 'reviewed',
+        conversationId: chat.id,
+        role: 'user',
+        content: 'Only this',
+        attachments: [],
+        createdAt: 1,
+      },
+      true,
+    );
+    const revoke = vi.spyOn(flow.local, 'revokeHandoff');
+    const selection = [{ id: 'reviewed', role: 'user' as const, content: 'Only this' }];
+    const switched = await flow.local.switchConversation(chat.id, target.id, modelId, selection);
+    ({ wrapper } = await mountView(flow.provide, {
+      composerOnly: false,
+      hideConversationSidebar: true,
+    }));
+    await flushPromises();
+    await wrapper.vm.selectConversation(switched);
+    await wrapper.vm.loadConversationList();
+    await flushPromises();
+    const receipt = () => wrapper!.get('[data-testid="handoff-receipt"]').text();
+    expect(receipt()).toContain('1 selected.');
+    expect(receipt()).not.toContain('not included');
+    const grant = (await flow.local.listConversations())[0]!.handoffReceipt!;
+    wrapper.getComponent('[data-testid="revoke-handoff"]').vm.$emit('click');
+    await waitFor(() => expect(receipt()).toContain('revoked'));
+    expect(revoke).toHaveBeenCalledWith(chat.id, grant.grantId);
+    expect(wrapper.find('[data-testid="revoke-handoff"]').exists()).toBe(false);
+    await flow.local.switchConversation(chat.id, source.id, modelId, selection);
+    await flow.assistant.streamMessage(
+      {
+        type: 'message',
+        conversationId: chat.id,
+        runtimeKind: 'local_agent',
+        surface: 'desktop',
+        content: 'Next',
+        modelId,
+      },
+      {},
+    );
+    await wrapper.vm.loadConversationList();
+    await waitFor(() => expect(receipt()).toContain('1 in request'));
+    expect(receipt()).toContain('delivery not confirmed');
+    expect(wrapper.find('[data-testid="revoke-handoff"]').exists()).toBe(false);
+    expect(flow.requests.filter(([method]) => method === 'turn/start')).toHaveLength(1);
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);
 it.each(['implicit default', 'saved instance'])(
   'integrates Registry → Probe → Select → Connection → Compose → Send for %s with Profile and quota isolation',
   async (kind) => {

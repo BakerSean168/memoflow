@@ -409,7 +409,7 @@ export class LocalAgentRepository {
     owner: string,
     id: string,
     grantId: string | undefined,
-    state: 'invalid' | 'revoked' | 'assembled' | 'retry' | 'deferred',
+    state: 'invalid' | 'revoked' | 'retry' | 'deferred',
     included = 0,
   ): Promise<void> {
     await this.db.writeTransaction(async (tx) => {
@@ -472,6 +472,7 @@ export class LocalAgentRepository {
     owner: string,
     message: AssistantRuntimeMessageView,
     complete: boolean,
+    handoff?: { grantId: string | undefined; included: number },
   ): Promise<void> {
     const item = StoredMessageSchema.parse({ ...message, complete });
     if (item.content.length > 200_000) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
@@ -487,6 +488,21 @@ export class LocalAgentRepository {
           tx,
         ),
       );
+      // Persist the completed reply and consume its exact grant in the same row update.
+      // There must be no second receipt write that could turn a saved success into a retry.
+      if (
+        handoff &&
+        complete &&
+        item.role === 'assistant' &&
+        conversation.pendingHandoff &&
+        conversation.handoffReceipt?.grantId === handoff.grantId
+      ) {
+        if (handoff.included) conversation.pendingHandoff = undefined;
+        if (conversation.handoffReceipt) {
+          conversation.handoffReceipt.included = handoff.included;
+          conversation.handoffReceipt.state = handoff.included ? 'assembled' : 'deferred';
+        }
+      }
       const existing = await tx.getOptional<{
         identity_id: string;
         conversation_id: string;
