@@ -82,7 +82,12 @@ export function useQueuedTurn(
   function draftKey() {
     const identity = owner();
     const id = conversationId.value;
-    if (choice.value && identity && id && options.surface === 'desktop')
+    if (
+      choice.value.runtimeKind === 'local_agent' &&
+      identity &&
+      id &&
+      options.surface === 'desktop'
+    )
       return JSON.stringify([identity, id]);
     return undefined;
   }

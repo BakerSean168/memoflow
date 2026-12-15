@@ -1285,6 +1285,11 @@ describe('explicit native next turn', () => {
     expect(revised.stream.queuedTurn.item.value?.turn).toBeUndefined();
     expect(revised.runtime.streamMessage).not.toHaveBeenCalled();
     revised.wrapper.unmount();
+    Object.assign(second.conversation.runtimeChoice, {
+      value: { runtimeKind: 'builtin', providerId: 'provider-1', modelId: 'model-1' },
+    });
+    expect(queue.entries.value).toHaveLength(0);
+    Object.assign(second.conversation.runtimeChoice, { value: choice });
     expect(queue.entries.value).toEqual(originalRows);
     owner.value = 'profile-b';
     expect(queue.item.value).toBeUndefined();
