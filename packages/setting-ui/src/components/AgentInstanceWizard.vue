@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
   Input,
+  Textarea,
 } from '@memoflow/ui-vue-shadcn';
 import {
   AgentInstanceSlugSchema,
@@ -17,6 +18,7 @@ import {
   type AgentDriverKind,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
+import { parseAgentImport } from './import-agent-instance';
 import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
@@ -29,7 +31,7 @@ const props = defineProps<{
   native: boolean;
   existingSlugs: string[];
   busy: boolean;
-  error: boolean;
+  error: boolean | string;
 }>();
 const emit = defineEmits<{
   close: [];
@@ -40,6 +42,18 @@ const { t } = useI18n();
 const uid = `agent-add-${useId()}`;
 const step = ref(0);
 const attempted = ref(false);
+const importText = ref('');
+const importError = ref('');
+const imported = ref(false);
+const pendingImport = computed(() => Boolean(importText.value.trim() || importError.value));
+function onImportToggle(event: Event) {
+  if (event.target instanceof HTMLDetailsElement && !event.target.open) {
+    importText.value = '';
+    importError.value = '';
+  }
+}
+const example =
+  '{"driver":"codex","displayName":"Codex Work","config":{"binaryPath":"codex","homePath":"/work/.codex"}}';
 const driver = ref<AgentDriverKind>('codex');
 const name = ref('Codex');
 const slug = ref('codex');
@@ -85,16 +99,18 @@ const nativeInput = computed(() =>
     accentColor: accent.value,
     executablePath: executablePath.value.trim() || LOCAL_AGENT_DEFAULT_EXECUTABLES[driver.value],
     homePath: homePath.value.trim() || undefined,
-    enabled: true,
-    writeScopes: [
-      'goals:write',
-      'tasks:write',
-      'routines:write',
-      'notifications:write',
-      'schedules:write',
-      'relations:write',
-      'knowledge:write',
-    ],
+    enabled: !imported.value,
+    writeScopes: imported.value
+      ? []
+      : [
+          'goals:write',
+          'tasks:write',
+          'routines:write',
+          'notifications:write',
+          'schedules:write',
+          'relations:write',
+          'knowledge:write',
+        ],
     ...(isCustomAcp.value
       ? {
           acpLaunch: {
@@ -117,6 +133,33 @@ function defaultSlug(id: AgentDriverKind) {
   for (let n = 2; props.existingSlugs.includes(candidate); n++) candidate = `${id}-${n}`;
   return candidate;
 }
+function clearLaunchDraft() {
+  acpArgs.value = '';
+  acpCredentialEnv.value = '';
+  acpCredential.value = '';
+  importText.value = '';
+  importError.value = '';
+  imported.value = false;
+}
+function reviewImport() {
+  if (!props.native || props.busy) return;
+  const draft = parseAgentImport(importText.value);
+  importText.value = '';
+  if (typeof draft === 'string') {
+    importError.value = t('setting.agentInstances.' + draft);
+    return;
+  }
+  clearLaunchDraft();
+  imported.value = true;
+  driver.value = draft.driver;
+  name.value = draft.name;
+  slug.value = defaultSlug(draft.driver);
+  accent.value = draft.accentColor ?? palette[0]!;
+  executablePath.value = draft.executablePath;
+  homePath.value = draft.homePath ?? '';
+  attempted.value = false;
+  step.value = 1;
+}
 function choose(id: AgentDriverKind) {
   if (props.busy || driver.value === id) return;
   driver.value = id;
@@ -124,13 +167,12 @@ function choose(id: AgentDriverKind) {
   slug.value = defaultSlug(id);
   executablePath.value = LOCAL_AGENT_DEFAULT_EXECUTABLES[id];
   homePath.value = '';
-  acpArgs.value = '';
-  acpCredentialEnv.value = '';
-  acpCredential.value = '';
+  clearLaunchDraft();
   attempted.value = false;
 }
 function navigate(index: number) {
   if (props.busy) return;
+  if (step.value === 0 && index > 0 && pendingImport.value) return;
   if (index > 1 && !validIdentity.value) {
     attempted.value = true;
     step.value = 1;
@@ -151,6 +193,7 @@ function finish() {
 watch(
   () => props.open,
   (open) => {
+    clearLaunchDraft();
     if (!open) return;
     step.value = 0;
     attempted.value = false;
@@ -206,7 +249,7 @@ watch(
                   : 'text-muted-foreground hover:bg-background/60'
               "
               :aria-current="step === index ? 'step' : undefined"
-              :disabled="busy"
+              :disabled="busy || pendingImport"
               @click="navigate(index)"
             >
               <span
@@ -232,7 +275,48 @@ watch(
         class="min-h-[16rem] min-w-0 flex-1 overflow-y-auto border-y border-[hsl(var(--border-subtle))] bg-muted/10 px-6 py-6"
         data-testid="ai-agent-wizard-body"
       >
+        <p
+          v-if="imported"
+          class="mb-3 text-sm text-muted-foreground"
+          data-testid="ai-import-notice"
+        >
+          {{ t('setting.agentInstances.importNotice') }}
+        </p>
         <div v-if="step === 0" class="space-y-3">
+          <details
+            @toggle="onImportToggle"
+            v-if="native"
+            class="space-y-2 rounded-lg border p-3 text-sm"
+          >
+            <summary class="cursor-pointer font-medium" data-testid="ai-import-toggle">
+              {{ t('setting.agentInstances.importTitle') }}
+            </summary>
+            <label :for="uid + '-import'" class="block text-xs text-muted-foreground">{{
+              t('setting.agentInstances.importHint')
+            }}</label>
+            <Textarea
+              :id="uid + '-import'"
+              v-model="importText"
+              data-testid="ai-import-text"
+              :placeholder="example"
+              autocomplete="off"
+              spellcheck="false"
+              :disabled="busy"
+              class="font-mono text-xs"
+            />
+            <p v-if="importError" role="alert" class="text-xs text-destructive">
+              {{ importError }}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="ai-import-review"
+              :disabled="busy || !importText.trim()"
+              @click="reviewImport"
+              >{{ t('setting.agentInstances.importReview') }}</Button
+            >
+          </details>
           <p class="text-sm font-medium">{{ t('setting.agentInstances.agent') }}</p>
           <div
             role="radiogroup"
@@ -297,7 +381,7 @@ watch(
               maxlength="64"
               data-testid="ai-instance-slug"
               class="h-8 rounded-lg bg-background"
-              :aria-invalid="attempted && !validIdentity"
+              :aria-invalid="(attempted || existingSlugs.includes(slug.trim())) && !validIdentity"
               :disabled="busy"
             />
           </SettingsPropertyRow>
@@ -329,7 +413,11 @@ watch(
               />
             </div>
           </SettingsPropertyRow>
-          <p v-if="attempted && !validIdentity" role="alert" class="text-xs text-destructive">
+          <p
+            v-if="(attempted || existingSlugs.includes(slug.trim())) && !validIdentity"
+            role="alert"
+            class="text-xs text-destructive"
+          >
             {{ t('setting.agentInstances.identityError') }}
           </p>
         </div>
@@ -420,8 +508,11 @@ watch(
                 :disabled="busy"
             /></SettingsPropertyRow>
           </div>
+          <p v-if="!nativeInput.success" role="alert" class="text-xs text-destructive">
+            {{ t('setting.agentInstances.configInvalid') }}
+          </p>
           <p v-if="error" role="alert" class="text-xs text-destructive">
-            {{ t('setting.agentInstances.instanceSaveError') }}
+            {{ typeof error === 'string' ? error : t('setting.agentInstances.instanceSaveError') }}
           </p>
         </div>
       </div>
@@ -446,7 +537,7 @@ watch(
             v-if="step < 2"
             type="button"
             size="sm"
-            :disabled="busy || (step === 1 && !validIdentity)"
+            :disabled="busy || pendingImport || (step === 1 && !validIdentity)"
             data-testid="ai-instance-continue"
             @click="navigate(step + 1)"
             >{{ t('setting.ai.continue') }}<ChevronRight class="ml-1 size-3.5"
@@ -459,7 +550,11 @@ watch(
             data-testid="ai-agent-instance-save"
             @click="finish"
             >{{
-              busy ? t('setting.ai.savingProvider') : t('setting.agentInstances.createInstance')
+              busy
+                ? t('setting.ai.savingProvider')
+                : imported
+                  ? t('setting.agentInstances.importSave')
+                  : t('setting.agentInstances.createInstance')
             }}</Button
           >
         </div>

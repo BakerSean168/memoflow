@@ -109,6 +109,17 @@ export default {
   },
   plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
   agentInstances: {
+    importTitle: '导入已有的 T3 Agent',
+    importHint:
+      '在 T3 主机的 ~/.t3/userdata/settings.json（默认路径）中，只复制 providerInstances 下某个 ID 对应的对象，不含 ID 键。支持 codex、claudeAgent、pi、opencode，不继承用量访问授权。不要粘贴凭证或整份设置。',
+    importReview: '检查导入内容',
+    importNotice:
+      '保存后默认禁用，不授予 MemoFlow 写权限。启用前请核对程序路径和配置目录；共用目录可能复用同一账号。',
+    importSave: '保存为禁用实例',
+    importInvalid: 'JSON 格式或字段值无效，请检查名称、六位十六进制颜色和路径。',
+    importFields: '不支持额外字段或托管配置。请移除环境变量、凭证和启动参数。',
+    importDriver: '暂不支持此驱动。可导入 codex、claudeAgent、pi 或 opencode。',
+    configInvalid: '请检查名称、程序路径、配置目录以及 ACP 参数或变量名。',
     antigravityDownloadTitle: '官方 Antigravity ACP Server',
     antigravityDownloadHint:
       '下载 Google 官方 ZIP，解压后将两个可执行文件保留在同一目录，再填写上方程序路径。下载不会自动安装或登录；agy CLI 与桌面 IDE 均不是 ACP Server。',

@@ -517,10 +517,13 @@ onBeforeUnmount(() => {
               size="icon"
               variant="ghost"
               class="size-7 rounded-lg text-muted-foreground"
-              :disabled="busy || !snapshot"
+              :disabled="busy || !snapshot || !local"
               :aria-label="t('setting.ai.addProvider')"
               data-testid="ai-provider-add"
-              @click="wizardOpen = true"
+              @click="
+                failure = '';
+                wizardOpen = true;
+              "
               ><Plus class="size-4"
             /></Button>
           </div>
@@ -636,7 +639,7 @@ onBeforeUnmount(() => {
               :is-default="selected.instanceId === selected.driver"
               :revision="selected.revision"
               :busy="busy || Boolean(checking[selected.instanceId])"
-              :error="Boolean(failure)"
+              :error="failure || false"
               @save="saveNative"
               @toggle="toggle(selected, $event)"
               @check="probe(selected, true)"
@@ -732,7 +735,7 @@ onBeforeUnmount(() => {
           :native="Boolean(local)"
           :existing-slugs="instances.map((item) => item.instanceId)"
           :busy="busy"
-          :error="Boolean(failure)"
+          :error="failure || false"
           @close="wizardOpen = false"
           @save-local="createNative"
         />
