@@ -1,3 +1,8 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CodexDriver } from '../../local-agent/codex/driver';
+import { NativeRpcTransport } from '../../local-agent/native-rpc-transport';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLocalAgentSqlite } from '../../../testing/local-agent-sqlite';
 import { AgentInstanceRegistry } from './agent-instance.registry';
@@ -698,4 +703,175 @@ it('keeps a live native turn running when a stale Registry write loses the revis
   expect(events.some((event) => event?.type === 'assistant.run.completed')).toBe(true);
   expect(events.some((event) => event?.type === 'assistant.run.cancelled')).toBe(false);
   await runtime.dispose();
+});
+
+it('isolates two native Homes and retires only the edited instance authorization', async () => {
+  const { db } = setup();
+  const root = await mkdtemp(join(tmpdir(), 'mf-native-home-isolation-'));
+  const homeA = join(root, 'home-a');
+  const homeB = join(root, 'home-b');
+  const script = join(root, 'codex-fixture.cjs');
+  const store = new LocalAgentRepository(db);
+  const repository = new AgentInstancePowerSyncRepository(db);
+  const authA = JSON.stringify({ tokens: { account_id: 'fixture-a' } });
+  const authB = JSON.stringify({ tokens: { account_id: 'fixture-b' } });
+  const changes: unknown[] = [];
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: root,
+    onSnapshotChange(change) {
+      changes.push(change);
+    },
+    createDriver: (connection) =>
+      new CodexDriver(
+        connection,
+        root,
+        (options) =>
+          new NativeRpcTransport({
+            ...options,
+            executable: options.executable,
+            args: [script],
+            requestTimeoutMs: 2_000,
+          }),
+      ),
+  });
+  const registry = new AgentInstanceRegistry(repository, 'desktop', {
+    cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
+  });
+  try {
+    await Promise.all([mkdir(homeA), mkdir(homeB)]);
+    await Promise.all([
+      writeFile(join(homeA, 'auth.json'), authA),
+      writeFile(join(homeB, 'auth.json'), authB),
+    ]);
+    await writeFile(
+      script,
+      `
+      const home=process.env.CODEX_HOME;
+      const isA=home===${JSON.stringify(homeA)};
+      if(!isA&&home!==${JSON.stringify(homeB)})process.exit(9);
+      const send=frame=>process.stdout.write(JSON.stringify(frame)+'\\n');
+      const model=isA?'model-a':'model-b';
+      require('readline').createInterface({input:process.stdin}).on('line',line=>{
+        const m=JSON.parse(line);
+        const reply=result=>send({id:m.id,result});
+        if(m.method==='initialize')reply({userAgent:'codex/0.154.0 (fixture)'});
+        if(m.method==='account/read')reply({account:isA?{type:'chatgpt',email:'owner-a@example.test',planType:'team'}:null,requiresOpenaiAuth:false});
+        if(m.method==='model/list')reply({data:[{id:model,model,displayName:model}],nextCursor:null});
+        if(m.method==='thread/start')reply({thread:{id:'fixture-thread'}});
+        if(m.method==='turn/interrupt')reply({});
+        if(m.method==='turn/start'){
+          reply({turn:{id:'fixture-turn'}});
+          send({method:'turn/started',params:{threadId:'fixture-thread',turn:{id:'fixture-turn'}}});
+          send({method:'item/agentMessage/delta',params:{threadId:'fixture-thread',turnId:'fixture-turn',itemId:'m',delta:'Partial'}});
+          send({id:900,method:'item/commandExecution/requestApproval',params:{threadId:'fixture-thread',turnId:'fixture-turn',itemId:'cmd',command:'pwd',reason:'Fixture',grantRoot:home}});
+        }
+      });
+    `,
+    );
+    const identityA = 'codex-home-a';
+    const identityB = 'codex-home-b';
+    for (const [instanceId, homePath] of [
+      [identityA, homeA],
+      [identityB, homeB],
+    ]) {
+      await registry.execute('a', {
+        action: 'create',
+        instance: {
+          ...instance,
+          instanceId,
+          nativeConfig: {
+            executablePath: process.execPath,
+            homePath,
+            writeScopes: instanceId === identityA ? [] : ['goals:write'],
+            nativePermissionMode: instanceId === identityA ? 'supervised' : 'auto-approve',
+          },
+        },
+      });
+    }
+    const [a, b] = await Promise.all(
+      [identityA, identityB].map(async (slug) => {
+        const result = (await registry.list('a')).instances.find(
+          (item) => item.instanceId === slug,
+        )!;
+        return store.getConnection('a', result.legacyConnectionId!);
+      }),
+    );
+    expect(a.id).not.toBe(b.id);
+    expect(a).toMatchObject({
+      homePath: homeA,
+      writeScopes: [],
+      nativePermissionMode: 'supervised',
+    });
+    expect(b).toMatchObject({
+      homePath: homeB,
+      writeScopes: ['goals:write'],
+      nativePermissionMode: 'auto-approve',
+    });
+    expect(a.executablePath).toBe(b.executablePath);
+    const [observedA, observedB] = await Promise.all([
+      runtime.probeConnection('a', a.id),
+      runtime.probeConnection('a', b.id),
+    ]);
+    expect(observedA).toMatchObject({
+      status: 'ready',
+      models: [{ id: 'model-a' }],
+      account: { email: 'owner-a@example.test' },
+      modelVisibilityContext: expect.stringMatching(/^mvc1:/),
+    });
+    expect(observedB).toMatchObject({ status: 'ready', models: [{ id: 'model-b' }] });
+    expect(observedB).not.toHaveProperty('account');
+    expect(observedB).not.toHaveProperty('modelVisibilityContext');
+    expect(changes.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(changes)).not.toContain('owner-a@example.test');
+    expect(await runtime.cachedCatalogConnection('other', a.id)).toBeNull();
+    const conversation = await store.createConversation('a', {
+      connectionId: a.id,
+      modelId: 'model-a',
+      name: 'Test',
+    });
+    const stream = runtime.dispatchMessage({
+      identityId: 'a',
+      conversationId: conversation.id,
+      content: 'Fixture request',
+    });
+    const eventTypes = [];
+    for await (const event of stream) {
+      eventTypes.push(event.type);
+      if (event.type !== 'assistant.request.required') continue;
+      const response = {
+        runId: event.runId,
+        conversationId: conversation.id,
+        requestId: event.data.requestId,
+        response: { type: 'permission' as const, decision: 'approve_once' as const },
+      };
+      expect(runtime.respond('other', response)).toBe(false);
+      await registry.execute('a', {
+        action: 'update',
+        instanceId: identityA,
+        expectedRevision: a.revision,
+        patch: { nativeConfig: { nativePermissionMode: 'auto-approve' } },
+      });
+      expect(runtime.respond('a', response)).toBe(false);
+    }
+    expect(eventTypes).toContain('assistant.request.required');
+    expect(eventTypes).toContain('assistant.run.cancelled');
+    expect(eventTypes).not.toContain('assistant.run.completed');
+    expect(await runtime.cachedCatalogConnection('a', a.id)).toBeNull();
+    expect(await runtime.cachedCatalogConnection('a', b.id)).toEqual(observedB);
+    expect(await store.getConversation('a', conversation.id)).toMatchObject({ connectionId: a.id });
+    await registry.execute('a', {
+      action: 'remove',
+      instanceId: identityB,
+      expectedRevision: b.revision,
+    });
+    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual([
+      identityA,
+    ]);
+    expect(await readFile(join(homeA, 'auth.json'), 'utf8')).toBe(authA);
+    expect(await readFile(join(homeB, 'auth.json'), 'utf8')).toBe(authB);
+  } finally {
+    await runtime.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
 });
