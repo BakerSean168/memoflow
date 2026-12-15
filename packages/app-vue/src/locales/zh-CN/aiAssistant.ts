@@ -96,6 +96,17 @@ export default {
     handoffYou: '你',
     handoffCancel: '取消',
     handoffShare: '切换并交接 {count} 条',
+    handoffSelected: '交接：已选 {selected} 条。',
+    handoffCounts: '交接：已选 {selected} 条，纳入请求 {included} 条，未纳入 {omitted} 条。',
+    revokeHandoff: '撤销待交接',
+    receipt: {
+      pending: '待下次请求。',
+      deferred: '预算不足，暂缓至后续请求。',
+      retry: '本轮未完成，下次仍会尝试交接。',
+      assembled: '仅记录请求内容，不代表对方已收到。',
+      invalid: '授权已失效。',
+      revoked: '已撤销后续交接，无法收回先前的请求。',
+    },
     handoffSkip: '仅切换，不带历史',
     newSessionDefaultUnavailable:
       '新会话默认的 Agent 或模型当前不可用，已回退到上次使用的选择或默认状态。',

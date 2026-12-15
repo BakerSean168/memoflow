@@ -301,6 +301,16 @@ export const LocalAgentConversationSchema = LocalAgentConversationCreateSchema.e
   updatedAt: z.number().int().nonnegative(),
   /** Present while the current Agent has not yet consumed the switch handoff. */
   pendingHandoff: LocalAgentContextHandoffSchema.optional(),
+  /** Latest local request assembly only. No message bodies, provider acknowledgement or credentials. */
+  handoffReceipt: z
+    .object({
+      grantId: id,
+      selected: z.number().int().min(1).max(HANDOFF_SELECTION_LIMIT),
+      included: z.number().int().min(0).max(HANDOFF_SELECTION_LIMIT),
+      state: z.enum(['pending', 'deferred', 'retry', 'assembled', 'invalid', 'revoked']),
+    })
+    .strict()
+    .optional(),
 });
 export type LocalAgentConversation = z.infer<typeof LocalAgentConversationSchema>;
 
@@ -679,6 +689,7 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       conversation: LocalAgentConversationCreateSchema,
     })
     .strict(),
+  z.object({ action: z.literal('revoke_handoff'), id, grantId: id }).strict(),
   /**
    * Switch the Agent/model of an existing conversation (T3 `provider.switch`).
    *
