@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  AcpCatalogSnapshotSchema,
+  type AcpCatalogSnapshot,
   LocalAgentClientCommandSchema,
   PermissionSnapshotSchema,
   type PermissionCommand,
@@ -51,6 +53,7 @@ export interface LocalAgentClient {
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   getDefaultChoice(): Promise<AssistantRuntimeChoice>;
   setDefaultChoice(choice: AssistantRuntimeChoice): Promise<void>;
+  readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
   listConnections(): Promise<LocalAgentConnection[]>;
   saveConnection(
     connection: LocalAgentConnectionInput,
@@ -120,6 +123,7 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     async setDefaultChoice(choice) {
       await invoke({ action: 'set_default', choice }, z.null());
     },
+    readAcpCatalog: () => invoke({ action: 'acp_catalog' }, AcpCatalogSnapshotSchema),
     listConnections: () =>
       invoke({ action: 'list_connections' }, z.array(LocalAgentConnectionSchema).max(100)),
     saveConnection: (connection, id, expectedRevision) =>
