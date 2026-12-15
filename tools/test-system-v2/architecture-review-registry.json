@@ -2826,7 +2826,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "162cb1079efc07bbfa79a48a61045e44b4540b63515fd00bcf0adc0e321de6d7"
+      "sourceSha256": "83cb078322e8d0d6cf4dd4e2d6c85fb463d494d1aa64c6961c026cfaf998ae10"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",

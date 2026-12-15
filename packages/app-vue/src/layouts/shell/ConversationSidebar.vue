@@ -14,6 +14,7 @@
  *   右键得到带数量的批量菜单。参考 Sidebar.tsx handleThreadClick /
  *   handleMultiSelectContextMenu 与 threadSelectionStore.ts。
  */
+import { useConversationRename } from '@memoflow/ai-ui/composables/useConversationRename';
 import { vKeyboardList } from '../../shared/keyboard/list-adapter';
 import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue';
 import {
@@ -111,12 +112,11 @@ const sidebarAlive = ref(true);
 onUnmounted(() => {
   sidebarAlive.value = false;
 });
-const editingId = ref<string | null>(null);
-const titleDraft = ref('');
+const { editingId, titleDraft, beginRename, cancelRename, commitRename, onRenameKeydown } =
+  useConversationRename((id, title) => emit('rename-conversation', id, title));
 const titleInput = ref<HTMLInputElement | null>(null);
 async function editTitle(item: ConversationEntry, fromMenu = false) {
-  editingId.value = item.id;
-  titleDraft.value = item.title;
+  beginRename(item.id, item.title);
   if (fromMenu) return;
   await nextTick();
   titleInput.value?.focus();
@@ -130,19 +130,7 @@ async function focusTitleInput(event: Event) {
   titleInput.value?.focus();
   titleInput.value?.select();
 }
-function saveTitle() {
-  const id = editingId.value;
-  const name = titleDraft.value.trim();
-  if (!id || !name) return;
-  editingId.value = null;
-  emit('rename-conversation', id, name);
-}
-watch(
-  () => props.activeProfileId,
-  () => {
-    editingId.value = null;
-  },
-);
+watch(() => props.activeProfileId, cancelRename);
 
 const stateIcons = {
   failed: CircleAlert,
@@ -536,15 +524,15 @@ async function closeSearch() {
                 data-testid="conversation-title-input"
                 maxlength="80"
                 :aria-label="t('shell.conversation.rename')"
-                @keydown.enter.prevent="saveTitle"
-                @keydown.esc.stop.prevent="editingId = null"
-                @blur="editingId = null"
+                dir="auto"
+                @keydown="onRenameKeydown($event, item.id)"
+                @blur="commitRename(item.id)"
                 @click.stop
               />
               <button
                 v-else
                 type="button"
-                @dblclick.stop="!selection.state.busy && editTitle(item)"
+                @dblclick.exact.stop="!selection.state.busy && editTitle(item)"
                 class="min-w-0 w-full flex-1 px-2 py-1.5 text-left text-[12.5px] leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 :class="stateOf(item.id) || hasRowAction(item.id) ? 'pr-8' : 'pr-2'"
                 :data-keyboard-item="item.id"

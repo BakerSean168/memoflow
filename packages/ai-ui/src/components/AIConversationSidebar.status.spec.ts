@@ -181,6 +181,36 @@ describe('AIConversationSidebarRow and stable trailing slot', () => {
     wrapper.unmount();
   });
 
+  it('renames via F2 without redundant writes or premature IME commits', async () => {
+    const wrapper = mount(AIConversationSidebarRow, {
+      props: { conversation: conversations[1] as never },
+      global: { plugins: [i18n] },
+    });
+    async function edit() {
+      await wrapper.get('button').trigger('keydown', { key: 'F2' });
+      return wrapper.get('[data-testid="conversation-title-input"]');
+    }
+    await wrapper.get('button').trigger('dblclick', { shiftKey: true });
+    expect(wrapper.find('input').exists()).toBe(false);
+    await (await edit()).trigger('blur');
+    const blank = await edit();
+    await blank.setValue('   ');
+    await blank.trigger('blur');
+    const cancelled = await edit();
+    await cancelled.setValue('Discard');
+    await cancelled.trigger('keydown', { key: 'Escape' });
+    await cancelled.trigger('blur');
+    expect(wrapper.emitted('rename')).toBeUndefined();
+    const editor = await edit();
+    await editor.setValue('ji');
+    await editor.trigger('keydown', { key: 'Enter', isComposing: true });
+    expect(wrapper.emitted('rename')).toBeUndefined();
+    await editor.setValue('  计划  ');
+    await editor.trigger('blur');
+    expect(wrapper.emitted('rename')).toEqual([['b', '计划']]);
+    wrapper.unmount();
+  });
+
   it('triggers inline title editing on double-click', async () => {
     const wrapper = mount(AIConversationSidebarRow, {
       props: {
@@ -197,7 +227,9 @@ describe('AIConversationSidebarRow and stable trailing slot', () => {
     expect(input.exists()).toBe(true);
 
     await input.setValue('新会话名称');
-    await input.trigger('keydown.enter');
+    await input.trigger('keydown', { key: 'Enter' });
+    await input.trigger('blur');
+    expect(wrapper.emitted('rename')).toHaveLength(1);
 
     expect(wrapper.emitted('rename')?.[0]).toEqual(['a', '新会话名称']);
     wrapper.unmount();
