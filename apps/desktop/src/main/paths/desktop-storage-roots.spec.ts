@@ -2,6 +2,50 @@ import { describe, expect, it } from 'vitest';
 import { resolveDesktopStorageRoots, type DesktopRuntimeChannel } from './desktop-storage-roots';
 
 describe('desktop storage roots', () => {
+  it('fails closed for a directly launched Developer package, while explicit Daily and production remain separate', () => {
+    const input = {
+      platform: 'win32' as const,
+      channel: 'production' as const,
+      home: 'C:/Synthetic',
+      packagedDeveloper: true,
+      env: { APPDATA: 'C:/Synthetic/Roaming', LOCALAPPDATA: 'C:/Synthetic/Local' },
+    };
+    expect(() => resolveDesktopStorageRoots(input)).toThrow('desktop.ps1 Daily');
+    expect(() =>
+      resolveDesktopStorageRoots({
+        ...input,
+        env: { ...input.env, MEMOFLOW_DESKTOP_STORAGE_ROOT: 'D:/daily' },
+      }),
+    ).toThrow('MEMOFLOW_API_URL');
+    const withApi = {
+      ...input,
+      env: { ...input.env, MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1' },
+    };
+    expect(() =>
+      resolveDesktopStorageRoots({
+        ...withApi,
+        env: { ...withApi.env, MEMOFLOW_DESKTOP_STORAGE_ROOT: 'C:/Synthetic/Local/MemoFlow' },
+      }),
+    ).toThrow('overlaps');
+    const alias = 'D:\\daily';
+    expect(() =>
+      resolveDesktopStorageRoots({
+        ...withApi,
+        env: { ...withApi.env, MEMOFLOW_DESKTOP_STORAGE_ROOT: alias },
+        canonicalPath: (root) =>
+          root.startsWith(alias) ? root.replace(alias, 'C:\\Synthetic\\Local\\MemoFlow') : root,
+      }),
+    ).toThrow('overlaps');
+    const daily = resolveDesktopStorageRoots({
+      ...withApi,
+      env: { ...withApi.env, MEMOFLOW_DESKTOP_STORAGE_ROOT: 'D:/daily' },
+    });
+    expect(daily.electronUserData).toBe('D:\\daily\\config\\electron');
+    expect(daily.electronSessionData).toBe('D:\\daily\\data\\chromium-session');
+    const prod = resolveDesktopStorageRoots({ ...input, packagedDeveloper: false });
+    expect(prod.electronUserData).toBe('C:\\Synthetic\\Roaming\\MemoFlow\\electron');
+  });
+
   it('keeps developer daily data together and lets test isolation take precedence', () => {
     const input = {
       platform: 'win32' as const,
