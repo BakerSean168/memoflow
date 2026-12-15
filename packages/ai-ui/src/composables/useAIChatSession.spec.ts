@@ -1125,6 +1125,68 @@ describe('useAIChatSession Mastra-native open chat', () => {
       expect(session.chatLoading.value).toBe(false);
     },
   );
+  it('observes a newly reported run in the same chat within the original read budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createServiceStub();
+      const runtime = createRuntimeStub();
+      const session = mountComposable(
+        service,
+        runtime,
+        'desktop',
+        createUsageRuntimeStub(),
+        {},
+        () => 'profile-a',
+      );
+      const chat = {
+        id: 'native-chat',
+        runtimeKind: 'local_agent' as const,
+        connectionId: 'codex',
+        modelId: 'native-model',
+        name: 'Chat',
+        driver: 'codex' as const,
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const snapshot = (run: string, terminal = false) => ({
+        conversationId: chat.id,
+        activeRunId: terminal ? undefined : run,
+        messages: [
+          {
+            id: run,
+            conversationId: chat.id,
+            role: 'assistant',
+            content: terminal ? 'settled' : run,
+            localAgentSource: { connectionId: 'codex', runId: run, modelId: 'native-model' },
+            ...(terminal ? { runOutcome: { runId: run, status: 'interrupted' } } : {}),
+          },
+        ],
+      });
+      runtime.listMessages
+        .mockResolvedValueOnce(snapshot('a'))
+        .mockResolvedValueOnce(snapshot('b'))
+        .mockResolvedValueOnce(snapshot('b', true));
+      await session.selectConversation(chat, service as never, vi.fn(), () => '');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(session.chatTimeline.value).toMatchObject([{ content: 'b', status: 'generating' }]);
+      expect(session.observedActiveRun.value).toBe(true);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(3);
+      expect(session.observedActiveRun.value).toBe(false);
+      expect(session.chatTimeline.value).toMatchObject([
+        { content: 'settled', status: 'interrupted' },
+      ]);
+      runtime.listMessages.mockResolvedValueOnce(snapshot('a')).mockResolvedValue(snapshot('b'));
+      await session.selectConversation(chat, service as never, vi.fn(), () => '');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(34);
+      expect(runtime.streamMessage).not.toHaveBeenCalled();
+      expect(runtime.answerToolSuspension).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('polls a detached turn as one scoped read and drops the in-flight snapshot on Profile switch', async () => {
     vi.useFakeTimers();
     try {

@@ -663,7 +663,15 @@ export function useConversationProjection(input: {
     const activeRunId = kind === 'local_agent' ? history.activeRunId : undefined;
     observedActiveRun.value = Boolean(activeRunId);
     if (expected) {
-      if (activeRunId !== expected.run) stopObservation();
+      if (activeRunId !== expected.run) {
+        stopObservation();
+        // This same-scope history read observed a different run. Retire the
+        // old observer, but never grant another budget for a run change.
+        if (activeRunId) {
+          observation = { ...expected, run: activeRunId };
+          scheduleObservation();
+        }
+      }
     } else if (activeRunId && owner && options.surface === 'desktop') {
       if (observation?.run !== activeRunId) {
         stopObservation();
