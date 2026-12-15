@@ -797,6 +797,30 @@ describe('ConversationSidebar account footer', () => {
 });
 
 describe('conversation title editing', () => {
+  it('lets the IME settle before saving on blur and discards edits on profile changes', async () => {
+    const wrapper = mount(ConversationSidebar, {
+      props: { groups, activeProfileId: 'first' },
+      global: { plugins: [i18n] },
+    });
+    await wrapper.get('[data-keyboard-item="a"]').trigger('keydown', { key: 'F2' });
+    const editor = wrapper.get('[data-testid="conversation-title-input"]');
+    await editor.setValue('pin');
+    await editor.trigger('keydown', { key: 'Enter', isComposing: true });
+    await editor.trigger('keydown', { key: 'Escape', keyCode: 229 });
+    expect(wrapper.emitted('rename-conversation')).toBeUndefined();
+    expect(wrapper.get('[data-testid="conversation-title-input"]').element).toBe(editor.element);
+    await editor.setValue('  拼音  ');
+    await editor.trigger('blur');
+    expect(wrapper.emitted('rename-conversation')).toEqual([['a', '拼音']]);
+    await wrapper.get('[data-keyboard-item="b"]').trigger('dblclick');
+    const stale = wrapper.get('[data-testid="conversation-title-input"]');
+    await stale.setValue('Old profile');
+    await wrapper.setProps({ activeProfileId: 'second' });
+    await stale.trigger('blur');
+    expect(wrapper.emitted('rename-conversation')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('supports double-click, Enter save, Escape cancel and pending regeneration controls', async () => {
     const wrapper = mount(ConversationSidebar, {
       props: { groups, activeConversationId: 'a', titleBusy: { a: true } },

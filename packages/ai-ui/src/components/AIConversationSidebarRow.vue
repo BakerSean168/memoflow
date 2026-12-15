@@ -19,9 +19,9 @@
           class="m-1 h-7 min-w-0 flex-1 px-2 py-1 text-sm outline-none ring-1 ring-inset ring-input focus:ring-ring"
           :aria-label="t('shell.conversation.rename')"
           data-testid="conversation-title-input"
-          @keydown.enter.prevent="saveTitle"
-          @keydown.esc.prevent="cancelEdit"
-          @blur="cancelEdit"
+          dir="auto"
+          @keydown="onRenameKeydown($event, conversation.id)"
+          @blur="commitRename(conversation.id)"
         />
 
         <!-- Main title button (flex-1 with no hardcoded padding) -->
@@ -30,7 +30,8 @@
           variant="ghost"
           class="h-9 min-w-0 flex-1 justify-start rounded-lg py-2 pl-3 pr-1 text-left font-normal shadow-none hover:bg-transparent hover:text-inherit focus-visible:ring-2 focus-visible:ring-ring"
           :aria-label="conversation.name || t('common.untitled')"
-          @dblclick.stop="startEdit"
+          @keydown.f2.exact.prevent="startEdit"
+          @dblclick.exact.stop="startEdit"
           @click="
             showingArchive ? $emit('restore', conversation.id) : $emit('select', conversation)
           "
@@ -149,7 +150,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, type Component } from 'vue';
+import { useConversationRename } from '../composables/useConversationRename';
+import { computed, ref, nextTick, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Archive,
@@ -223,8 +225,10 @@ const attentionColor = {
   done: 'text-success',
 } satisfies Record<ConversationAttentionStatus, string>;
 
-const isEditing = ref(false);
-const titleDraft = ref('');
+const { editingId, titleDraft, beginRename, cancelRename, commitRename, onRenameKeydown } =
+  useConversationRename((id, title) => emit('rename', id, title));
+const isEditing = computed(() => editingId.value === props.conversation.id);
+watch(() => props.conversation.id, cancelRename);
 const titleInput = ref<InstanceType<typeof Input> | HTMLInputElement | null>(null);
 
 function getInputElement(): HTMLInputElement | null {
@@ -239,8 +243,7 @@ function getInputElement(): HTMLInputElement | null {
 }
 
 async function startEdit() {
-  isEditing.value = true;
-  titleDraft.value = props.conversation.name;
+  beginRename(props.conversation.id, props.conversation.name);
   await nextTick();
   const el = getInputElement();
   el?.focus();
@@ -254,18 +257,5 @@ async function focusTitleInput(event: Event) {
   const el = getInputElement();
   el?.focus();
   el?.select();
-}
-
-function saveTitle() {
-  if (!isEditing.value || !titleDraft.value.trim()) {
-    isEditing.value = false;
-    return;
-  }
-  emit('rename', props.conversation.id, titleDraft.value);
-  isEditing.value = false;
-}
-
-function cancelEdit() {
-  isEditing.value = false;
 }
 </script>

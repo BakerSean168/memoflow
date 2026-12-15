@@ -62,6 +62,10 @@ export default defineConfig({
           'src/composables/nativeModelVisibility.ts',
         ),
         'agent-instance-order': path.resolve(__dirname, 'src/agent-instance-order.ts'),
+        'composables/useConversationRename': path.resolve(
+          __dirname,
+          'src/composables/useConversationRename.ts',
+        ),
         'composables/useConversationAttention': path.resolve(
           __dirname,
           'src/composables/useConversationAttention.ts',
