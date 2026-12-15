@@ -1949,3 +1949,91 @@ describe('Provider settings block and custom Provider CRUD', () => {
     expect(client.setDefaultProvider).toHaveBeenCalledWith(savedId);
   });
 });
+
+it('saves the selected managed executable and asks that same Codex for its model catalog', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'memoflow-managed-flow-'));
+  vi.stubEnv('CODEX_HOME', directory);
+  const flow = createNativeAgentFlowFixture(directory);
+  const executable = join(directory, 'managed-codex', '0.177.4', 'codex');
+  try {
+    const { wrapper, registry, localClient, bridge } = await setup({ native: true });
+    const original = (await registry.list()).instances.find((item) => item.instanceId === 'codex')!;
+    await flow.registryClient.execute({
+      action: 'create',
+      instance: {
+        instanceId: original.instanceId,
+        driver: original.driver,
+        name: original.name,
+        accentColor: original.accentColor,
+        enabled: original.enabled,
+        nativeConfig: original.nativeConfig,
+      },
+    });
+    registry.list.mockImplementation(() => flow.registryClient.list());
+    registry.execute.mockImplementation(
+      (raw) =>
+        flow.registryClient.execute(AgentRegistryCommandSchema.parse(raw)) as ReturnType<
+          typeof registry.execute
+        >,
+    );
+    localClient.listConnections.mockImplementation(() => flow.local.listConnections());
+    localClient.probeConnection.mockImplementation((...args: unknown[]) =>
+      flow.local.probeConnection(String(args[0])),
+    );
+    localClient.cachedCatalogConnection.mockImplementation((id) =>
+      flow.local.cachedCatalogConnection(id),
+    );
+    await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+    await flushPromises();
+    const summary = wrapper
+      .findAll('summary')
+      .find((item) => item.text().includes('MemoFlow · Codex CLI'))!;
+    const panel = summary.element.closest('details')!;
+    bridge.invoke.mockResolvedValueOnce(
+      ok({
+        releases: [
+          {
+            version: '0.177.4',
+            state: 'installed',
+            source: 'codex-fixture.zst',
+            recommended: true,
+          },
+        ],
+      }),
+    );
+    panel.open = true;
+    panel.dispatchEvent(new Event('toggle'));
+    await flushPromises();
+    bridge.invoke.mockResolvedValue(ok({ stage: 'done', path: executable }));
+    const button = (text: string) =>
+      wrapper
+        .findAll('button')
+        .find((item) => panel.contains(item.element) && item.text() === text)!;
+    await vi.waitFor(() => expect(button('Use').attributes('disabled')).toBeUndefined());
+    await button('Use').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="ai-native-executable"]').element).toHaveProperty(
+      'value',
+      executable,
+    );
+    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
+    await flushPromises();
+    const saved = (await flow.registryClient.list()).instances.find(
+      (item) => item.instanceId === 'codex',
+    );
+    expect(saved?.nativeConfig?.executablePath).toBe(executable);
+    const refresh = wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('Refresh models'))!;
+    await refresh.trigger('click');
+    await vi.waitFor(() => expect(wrapper.html()).toContain('fixture-model'));
+    expect(flow.modelListExecutables).toContain(executable);
+    expect(flow.requests.some(([method]) => method === 'model/list')).toBe(true);
+    expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
+  } finally {
+    wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+    await flow.close();
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
