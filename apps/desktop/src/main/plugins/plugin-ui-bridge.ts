@@ -23,6 +23,18 @@ import type { PluginInstallation } from './plugin-registry';
 import type { PluginRegistry } from './plugin-registry';
 import { pluginUiResourceUrl } from './plugin-ui-protocol';
 
+/** The configured GitHub repository is persisted by PluginInstaller, not declared by the manifest. */
+export function isOfficialBodySenseProfilePresentation(installation: {
+  manifest: { id: string };
+  repository?: unknown;
+}): boolean {
+  return (
+    installation.manifest.id === 'bodysense.body' &&
+    typeof installation.repository === 'string' &&
+    installation.repository.toLowerCase() === 'https://github.com/bakersean168/bodysense'
+  );
+}
+
 /** The bounded capability face: `require` only, never repository or IPC handles. */
 export interface PluginUiCapabilityFace {
   require(id: CapabilityId): (...args: unknown[]) => Promise<unknown>;
@@ -190,7 +202,8 @@ export class PluginUiBridgeHost {
         return PluginUiAckResultSchema.parse({ accepted: true });
       case 'hostContext': {
         const profileIdentity =
-          params.includeProfileIdentity === true
+          params.includeProfileIdentity === true &&
+          isOfficialBodySenseProfilePresentation(installation)
             ? await this.deps.profileIdentity?.(installation.manifest.id)
             : undefined;
         // Answered here, not in the renderer: the selection moves while the
