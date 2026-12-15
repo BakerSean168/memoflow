@@ -1284,6 +1284,26 @@ it('uses the renderer fallback when a rejected probe carries a private exception
   expect(document.body.innerHTML).not.toContain('PRIVATE_');
 });
 
+it.each([
+  ['claude', 'https://code.claude.com/docs/en/setup#install-claude-code'],
+  ['dsh', 'https://github.com/deepseek-ai/deepseek-harness#run-from-npm'],
+] as const)(
+  'opens only the official manual setup guide for %s by explicit click',
+  async (driver, url) => {
+    const { wrapper, bridge } = await setup({ native: true });
+    await wrapper.get('[data-testid="ai-provider-select-agent:' + driver + '"]').trigger('click');
+    await flushPromises();
+    const help = wrapper.get('[data-testid="ai-manual-agent-setup"]');
+    expect(help.text()).toContain('MemoFlow does not own or remove it');
+    expect(bridge.invoke).not.toHaveBeenCalled();
+    bridge.invoke.mockResolvedValueOnce({ ok: false });
+    await help.get('button').trigger('click');
+    await flushPromises();
+    expect(bridge.invoke).toHaveBeenCalledExactlyOnceWith('system:openExternalUrl', { url });
+    expect(help.get('[role="status"]').text()).toContain(url);
+  },
+);
+
 it('configures AGY as an official native ACP Agent rather than a model API service', async () => {
   const { wrapper, registry, client } = await setup({ native: true });
   await openIdentity(wrapper, 'antigravity');

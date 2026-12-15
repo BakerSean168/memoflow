@@ -145,6 +145,10 @@ export default {
       cancelled: '已取消',
       local: '仅本机，不适用于 WSL',
     },
+    manualCliHint:
+      '请自行安装和更新此 CLI。MemoFlow 不接管或卸载它。设置可执行文件路径并保存，再刷新模型。',
+    manualCliDocs: '打开官方安装说明',
+    manualCliLinkFailed: '未能打开文档，请复制此链接：',
     antigravityDownloadTitle: '官方 Antigravity ACP Server',
     antigravityDownloadHint:
       '下载 Google 官方 ZIP，解压后将两个可执行文件保留在同一目录，再填写上方程序路径。下载不会自动安装或登录；agy CLI 与桌面 IDE 均不是 ACP Server。',
