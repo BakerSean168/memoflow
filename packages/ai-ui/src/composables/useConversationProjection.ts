@@ -34,22 +34,40 @@ export function useConversationProjection(input: {
   const runtimeChoice = ref<AssistantRuntimeChoice>({ runtimeKind: 'builtin' });
   const historyIncomplete = ref(false);
   const observedActiveRun = ref(false);
+  const identityScope = aiUiHost.useServerStateIdentityScope();
+  type Observation = { owner: string; chat: string; run: string; reads: number; deadline: number };
+  let observation: Observation | undefined;
+  let observationTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingObservation: Promise<void> | undefined;
   let historyGeneration = 0;
   let selectionGeneration = 0;
+  function stopObservation() {
+    observation = undefined;
+    if (observationTimer !== undefined) clearTimeout(observationTimer);
+    observationTimer = undefined;
+  }
   function invalidateRuntimeHistory() {
+    stopObservation();
     historyGeneration++;
     selectionGeneration++;
   }
-  // Identity alone cannot reject an old A -> B -> A response.
+  // A -> B -> A is a new generation even when the visible selection matches.
   watch(
-    [chatConversationId, runtimeChoice],
+    [chatConversationId, runtimeChoice, identityScope],
     () => {
       observedActiveRun.value = false;
       invalidateRuntimeHistory();
     },
-    {
-      flush: 'sync',
+    { flush: 'sync' },
+  );
+  // Profile teardown must not leave the previous owner's transcript on screen.
+  watch(
+    identityScope,
+    () => {
+      chatTimeline.value = [];
+      historyIncomplete.value = false;
     },
+    { flush: 'sync' },
   );
   const chatTimeline = ref<ChatItem[]>([]);
   const conversationTitle = ref('');
@@ -535,16 +553,64 @@ export function useConversationProjection(input: {
     }
   }
 
+  function scheduleObservation() {
+    if (
+      !observation ||
+      observation.reads >= 30 ||
+      observationTimer !== undefined ||
+      Date.now() + 2_000 > observation.deadline
+    )
+      return;
+    const expected = observation;
+    observationTimer = setTimeout(() => {
+      observationTimer = undefined;
+      if (observation === expected && Date.now() <= expected.deadline)
+        void refreshObservedHistory().catch(() => undefined);
+    }, 2_000);
+  }
+  function refreshObservedHistory(): Promise<void> {
+    if (pendingObservation) return pendingObservation;
+    const expected = observation;
+    if (!expected) return refreshRuntimeHistory(chatConversationId.value);
+    if (observationTimer !== undefined) clearTimeout(observationTimer);
+    observationTimer = undefined;
+    expected.reads++;
+    const read = refreshRuntimeHistory(expected.chat, undefined, expected).finally(() => {
+      if (pendingObservation === read) pendingObservation = undefined;
+      if (observation === expected) scheduleObservation();
+    });
+    pendingObservation = read;
+    return read;
+  }
+
   async function refreshRuntimeHistory(
     conversationId: string,
     refreshOptions?: { preserveAcceptedDecision?: boolean },
+    expected?: Observation,
   ): Promise<void> {
+    if (!conversationId) return;
     const generation = ++historyGeneration;
     const kind = runtimeChoice.value.runtimeKind;
+    const owner = identityScope();
+    const stillCurrent = () =>
+      generation === historyGeneration &&
+      owner === identityScope() &&
+      kind === runtimeChoice.value.runtimeKind &&
+      chatConversationId.value === conversationId &&
+      (!expected || observation === expected);
+    if (!expected && observationTimer !== undefined) {
+      clearTimeout(observationTimer);
+      observationTimer = undefined;
+    }
+    if (!expected && pendingObservation) {
+      await pendingObservation.catch(() => undefined);
+      if (!stillCurrent()) return;
+    }
     const history =
       kind === 'local_agent'
         ? await options.runtime.listMessages(conversationId, kind)
         : await options.runtime.listMessages(conversationId);
+    if (!stillCurrent() || history.conversationId !== conversationId) return;
     // Ask-user suspensions live in BYOA's durable run store rather than
     // ordinary text history. Restore them even if the turn never wrote a text
     // message before pausing, so a reload does not strand the pending answer.
@@ -553,12 +619,7 @@ export function useConversationProjection(input: {
     const pendingAskUser = await options.runtime
       .listAskUserSuspensions(conversationId, kind)
       .catch(() => null);
-    if (
-      generation !== historyGeneration ||
-      runtimeChoice.value.runtimeKind !== kind ||
-      chatConversationId.value !== conversationId
-    )
-      return;
+    if (!stillCurrent()) return;
     // A user-approved tool decision must stay settled if its follow-up
     // suspension reconciliation fails. An initial reload, however, should
     // still recover canonical text history even without pending metadata.
@@ -569,6 +630,21 @@ export function useConversationProjection(input: {
     historyIncomplete.value = Boolean(history.incomplete || pendingAskUser === null);
     const activeRunId = kind === 'local_agent' ? history.activeRunId : undefined;
     observedActiveRun.value = Boolean(activeRunId);
+    if (expected) {
+      if (activeRunId !== expected.run) stopObservation();
+    } else if (activeRunId && owner && options.surface === 'desktop') {
+      if (observation?.run !== activeRunId) {
+        stopObservation();
+        observation = {
+          owner,
+          chat: conversationId,
+          run: activeRunId,
+          reads: 0,
+          deadline: Date.now() + 60_000,
+        };
+      }
+      scheduleObservation();
+    } else stopObservation();
     const timeline = history.messages.map((message, index) => {
       const item = normalizeChatItem(message, index);
       if (
@@ -936,6 +1012,7 @@ export function useConversationProjection(input: {
     clearLastActiveConversation,
     loadConversationList,
     refreshRuntimeHistory,
+    refreshObservedHistory,
     invalidateRuntimeHistory,
     markConversationActivity,
     syncConversationSummary: upsertConversation,

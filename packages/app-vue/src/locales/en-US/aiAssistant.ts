@@ -254,7 +254,7 @@ export default {
     answeredQuestions: '{count} questions answered',
     answerRequired: 'Choose an answer before sending.',
     observedActiveRun:
-      'A turn was still running when this history was loaded. This view is not streaming it.',
+      'This turn was active at the last check. History checks periodically for a limited time; this view is not streaming.',
     refreshObservedHistory: 'Refresh history',
     incompleteHistory: 'This history is incomplete. Unfinished operations will not be replayed.',
     description:
