@@ -4,7 +4,11 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
-const props = defineProps<{ disabled: boolean; driver: 'opencode' | 'codex' }>();
+const props = defineProps<{
+  setupOnly?: boolean;
+  disabled: boolean;
+  driver: 'opencode' | 'codex';
+}>();
 const emit = defineEmits<{ choose: [path: string] }>();
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
 type Release = {
@@ -20,7 +24,8 @@ const unavailable = ref(false);
 const selected = computed(() => releases.value.find((row) => row.version === version.value));
 const actions = computed(() => {
   if (running.value) return ['cancel'];
-  if (selected.value?.state === 'installed') return ['select', 'repair', 'remove'];
+  if (selected.value?.state === 'installed')
+    return props.setupOnly ? ['select'] : ['select', 'repair', 'remove'];
   if (selected.value?.state === 'damaged') return ['repair'];
   if (selected.value?.state === 'missing')
     return selected.value.recommended &&
@@ -52,6 +57,7 @@ function expanded(event: Event) {
   }
 }
 const running = ref(false);
+defineExpose({ running });
 const stage = ref('');
 const { t, locale } = useI18n();
 function label(key: string) {

@@ -649,6 +649,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(field('ai-instance-name').element).toHaveProperty('value', 'Work');
     await field('ai-instance-continue').trigger('click');
     expect(field('ai-instance-home').element).toHaveProperty('value', '/fixture/work');
+    expect(field('ai-agent-wizard-config').find('summary').exists()).toBe(false);
     expect(registry.execute).not.toHaveBeenCalled();
     await field('ai-agent-instance-save').trigger('click');
     await flushPromises();
@@ -756,6 +757,101 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
     expect(localClient.probeConnection).not.toHaveBeenCalled();
   });
+  it.each(['codex', 'opencode'])(
+    'chooses a managed %s binary before creating the instance',
+    async (driver) => {
+      const { wrapper, bridge, registry } = await setup({ native: true });
+      await openIdentity(wrapper, driver);
+      const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
+      await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      const panel = wizard.get('summary').element.closest('details')!;
+      const path = '/fixture/' + driver;
+      const installed = driver === 'codex';
+      const releases = [
+        {
+          version: '1.0.0',
+          state: installed ? 'installed' : 'missing',
+          source: 'fixture',
+          recommended: true,
+        },
+      ];
+      bridge.invoke.mockResolvedValue(ok({ releases }));
+      panel.open = true;
+      panel.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      const actions = wizard.findAll('button').filter((b) => panel.contains(b.element));
+      expect(actions.map((b) => b.text())).not.toContain('Uninstall');
+      bridge.invoke.mockResolvedValueOnce(ok({ stage: 'done', path }));
+      await actions.find((b) => b.text() === (installed ? 'Use' : 'Install'))!.trigger('click');
+      await flushPromises();
+      expect(wizard.get('[data-testid="ai-instance-executable"]').element).toHaveProperty(
+        'value',
+        path,
+      );
+      expect(registry.execute).not.toHaveBeenCalled();
+      await wizard.get('[data-testid="ai-agent-instance-save"]').trigger('click');
+      await flushPromises();
+      expect(registry.execute).toHaveBeenCalledWith({
+        action: 'create',
+        instance: expect.objectContaining({
+          driver,
+          nativeConfig: expect.objectContaining({ executablePath: path }),
+        }),
+      });
+    },
+  );
+
+  it('keeps selected and late Windows CLI paths out of a new WSL instance', async () => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, bridge } = await setup({ native: true });
+      await openIdentity(wrapper);
+      const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
+      await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      const binary = wizard.get('[data-testid="ai-instance-executable"]');
+      const launch = wizard.get('[data-testid="ai-agent-launch-environment"]');
+      const panel = wizard.get('summary').element.closest('details')!;
+      bridge.invoke.mockResolvedValue(
+        ok({
+          releases: [{ version: '1', state: 'installed', recommended: true, source: 'fixture' }],
+        }),
+      );
+      panel.open = true;
+      panel.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      const use = () =>
+        wizard
+          .findAll('button')
+          .find((b) => panel.contains(b.element) && b.text() === 'Use')!
+          .trigger('click');
+      const reply = ok({ stage: 'done', path: 'C:/fixture/codex.exe' });
+      bridge.invoke.mockResolvedValueOnce(reply);
+      await use();
+      await flushPromises();
+      expect(binary.element).toHaveProperty('value', 'C:/fixture/codex.exe');
+      let complete!: () => void;
+      bridge.invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = () => resolve(reply);
+          }),
+      );
+      await use();
+      expect(
+        wizard.get('[data-testid="ai-agent-instance-save"]').attributes('disabled'),
+      ).toBeDefined();
+      await launch.setValue('wsl');
+      expect(wizard.find('summary').exists()).toBe(false);
+      expect(binary.element).toHaveProperty('value', '');
+      await binary.setValue('/opt/codex');
+      complete();
+      await flushPromises();
+      expect(binary.element).toHaveProperty('value', '/opt/codex');
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   it('keeps Windows-managed CLI actions and native discovery results out of a WSL draft', async () => {
     const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
     try {
