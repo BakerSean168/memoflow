@@ -375,21 +375,25 @@
                     <Button
                       type="button"
                       variant="ghost"
-                      class="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 text-left"
+                      class="h-auto min-h-8 w-full justify-between gap-2 px-2 py-1 text-left"
                       @click="
                         close();
                         openTask(task.taskPlanId);
                       "
                     >
-                      <Badge variant="outline" class="shrink-0 font-normal">
-                        {{ taskStateLabel(task) }}
-                      </Badge>
-                      <span class="min-w-0 flex-1 truncate" :title="task.name">{{
-                        task.name
-                      }}</span>
+                      <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span class="min-w-0 truncate" :title="task.name">{{ task.name }}</span>
+                        <Badge
+                          v-if="task.outcome === 'Succeeded'"
+                          variant="outline"
+                          class="shrink-0 border-emerald-500/30 bg-emerald-500/12 px-1.5 py-0 text-[11px] font-medium text-emerald-400"
+                        >
+                          {{ taskStateLabel(task) }}
+                        </Badge>
+                      </span>
                       <time
                         v-if="task.dueAt != null"
-                        class="shrink-0 text-xs text-muted-foreground"
+                        class="shrink-0 text-xs text-muted-foreground tabular-nums"
                         :datetime="new Date(task.dueAt).toISOString()"
                         >{{ formatProductDateTime(task.dueAt) }}</time
                       >
@@ -602,77 +606,151 @@
               class="px-4 py-3"
               :data-testid="`goal-kr-summary-${kr.id}`"
             >
-              <div class="flex items-start justify-between gap-3">
-                <GoalKeyResultDirectControls
-                  class="flex-1"
-                  :key-result="kr"
-                  :goal-target="goal.target"
-                  :disabled="isSaving || !!goal.archivedAt"
-                  :on-save="(patch) => updateKrFields(kr.id, patch)"
-                />
-                <span class="shrink-0 text-sm font-medium tabular-nums"
-                  >{{ Math.round(kr.progressPercentage) }}%</span
-                >
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex min-w-0 flex-1 items-center gap-2">
+                  <GoalKeyResultDirectControls
+                    class="min-w-0 max-w-full"
+                    :key-result="kr"
+                    :goal-target="goal.target"
+                    :disabled="isSaving || !!goal.archivedAt"
+                    section="header"
+                    :on-save="(patch) => updateKrFields(kr.id, patch)"
+                  />
+                  <CheckCircle2
+                    v-if="kr.isCompleted"
+                    class="h-4 w-4 shrink-0 text-emerald-500"
+                    aria-hidden="true"
+                  />
+                  <span
+                    v-if="krCompletionDelta(kr)"
+                    class="shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-400"
+                  >
+                    {{ krCompletionDelta(kr) }}
+                  </span>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span
+                    class="font-mono text-sm font-medium tabular-nums"
+                    :class="kr.isCompleted ? 'text-emerald-400' : 'text-foreground'"
+                  >
+                    {{ kr.progress.currentValue }} / {{ kr.progress.targetValue
+                    }}{{ kr.progress.unit ? ` ${kr.progress.unit}` : '' }}
+                  </span>
+                  <button
+                    type="button"
+                    class="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    :aria-expanded="isKrExpanded(kr)"
+                    @click="toggleKrExpanded(kr)"
+                  >
+                    <ChevronRight
+                      class="h-3.5 w-3.5 transition-transform duration-150"
+                      :class="{ 'rotate-90': isKrExpanded(kr) }"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
               </div>
-              <GoalKeyResultTrajectoryPlot
-                readonly
-                :initial-value="kr.progress.initialValue"
-                :current-value="kr.progress.currentValue"
-                :target-value="kr.progress.targetValue"
-                :unit="kr.progress.unit ?? ''"
-                :start-label="
-                  goal.start ? formatTarget(goal.start) : t('goal.dialog.krTrajectoryNotSet')
-                "
-                :current-label="formatProductYmd(getProductTodayYmd())"
-                :target-label="formatTarget(kr.target ?? goal.target)"
-                :check-in-test-id="`goal-quick-check-in-${kr.id}`"
-                :check-in-label="`${t('goal.recordDialog.addTitle')}: ${kr.title}`"
-                @check-in="openQuickCheckIn(kr.id)"
-              />
-              <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
-                <Button
-                  v-if="linkedTaskCount(kr.id) > 0"
-                  variant="ghost"
-                  size="sm"
-                  class="h-7 px-2 text-xs text-muted-foreground"
-                  @click="openTaskScope(String(kr.id))"
+
+              <div
+                v-if="isKrExpanded(kr)"
+                class="mt-3 grid gap-3 @md/panel:grid-cols-[minmax(0,1fr)_9rem] @lg/panel:grid-cols-[minmax(0,1fr)_9.75rem] @md/panel:items-stretch"
+              >
+                <GoalKeyResultTrajectoryPlot
+                  readonly
+                  class="mt-0! h-full min-h-36"
+                  :completed="kr.isCompleted"
+                  :completion-note="krCompletionDelta(kr)"
+                  :initial-value="kr.progress.initialValue"
+                  :current-value="kr.progress.currentValue"
+                  :target-value="kr.progress.targetValue"
+                  :unit="kr.progress.unit ?? ''"
+                  :start-label="
+                    goal.start ? formatShortTarget(goal.start) : t('goal.dialog.krTrajectoryNotSet')
+                  "
+                  :current-label="
+                    kr.isCompleted
+                      ? formatShortDateMs(kr.updatedAt)
+                      : formatShortYmd(getProductTodayYmd())
+                  "
+                  :target-label="formatShortTarget(kr.target ?? goal.target)"
+                  :check-in-test-id="`goal-quick-check-in-${kr.id}`"
+                  :check-in-label="`${t('goal.recordDialog.addTitle')}: ${kr.title}`"
+                  @check-in="openQuickCheckIn(kr.id)"
                 >
-                  {{ t('goal.list.linkedTasks', { count: linkedTaskCount(kr.id) }) }} →
-                </Button>
-                <span v-else />
-                <DropdownMenu>
-                  <DropdownMenuTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="h-8 w-8 text-muted-foreground"
-                      :aria-label="t('common.more')"
-                    >
-                      <MoreHorizontal class="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" class="w-48">
-                    <DropdownMenuItem @click="createTaskForGoal(String(kr.id))">
-                      <ListTodo class="mr-2 h-4 w-4" />
-                      {{ t('goal.detail.createBoundTask') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      :data-testid="`goal-kr-detail-${kr.id}`"
-                      @click="openKr(kr.id)"
-                    >
-                      {{ t('goal.route.krDetail') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      class="text-destructive focus:text-destructive"
+                  <template #target-label>
+                    <GoalTimeframePicker
+                      :model-value="kr.target ?? null"
+                      :test-id="`goal-kr-timeframe-${kr.id}`"
+                      :aria-label="t('goal.dialog.krTargetTimeframe')"
+                      :placeholder="formatShortTarget(kr.target ?? goal.target)"
                       :disabled="isSaving || !!goal.archivedAt"
-                      @click="removeKr(String(kr.id))"
+                      @update:model-value="updateKrFields(kr.id, { target: $event })"
+                    />
+                  </template>
+                </GoalKeyResultTrajectoryPlot>
+
+                <div class="flex min-w-0 flex-col justify-between gap-3 pt-1">
+                  <div class="space-y-2.5">
+                    <GoalKeyResultDirectControls
+                      :key-result="kr"
+                      :goal-target="goal.target"
+                      :disabled="isSaving || !!goal.archivedAt"
+                      hide-timeframe
+                      section="body"
+                      vertical
+                      :on-save="(patch) => updateKrFields(kr.id, patch)"
+                    />
+                    <div
+                      v-if="linkedTaskCount(kr.id) > 0"
+                      class="flex items-center justify-between gap-2 text-xs text-muted-foreground"
                     >
-                      <Trash2 class="mr-2 h-4 w-4" />
-                      {{ t('common.delete') }}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      <span>{{ t('goal.list.tasks') }}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                        @click="openTaskScope(String(kr.id))"
+                      >
+                        {{ t('goal.list.linkedTasks', { count: linkedTaskCount(kr.id) }) }} →
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-end gap-1.5">
+                    <TooltipProvider :delay-duration="250">
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            class="h-8 w-8 text-sky-400 hover:bg-sky-500/12 hover:text-sky-300"
+                            :aria-label="t('goal.route.krDetail')"
+                            :data-testid="`goal-kr-detail-${kr.id}`"
+                            @click="openKr(kr.id)"
+                          >
+                            <Eye class="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">{{ t('goal.route.krDetail') }}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            class="h-8 w-8 text-destructive hover:bg-destructive/12 hover:text-destructive"
+                            :aria-label="t('common.delete')"
+                            :disabled="isSaving || !!goal.archivedAt"
+                            @click="removeKr(String(kr.id))"
+                          >
+                            <Trash2 class="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">{{ t('common.delete') }}</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  </div>
+                </div>
               </div>
             </article>
           </div>
@@ -696,20 +774,23 @@
           <div class="divide-y border-y border-[hsl(var(--border-subtle))]">
             <div v-for="record in workspace.recentProgress" :key="record.id" class="px-4 py-3">
               <div class="flex items-center justify-between gap-3">
-                <p class="text-sm font-medium">{{ keyResultName(record.keyResultId) }}</p>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs text-muted-foreground">{{
-                    formatProductDate(record.recordedAt)
-                  }}</span>
-                </div>
+                <p class="min-w-0 truncate text-sm font-medium">
+                  {{ keyResultName(record.keyResultId) }}
+                </p>
+                <span class="shrink-0 text-xs text-muted-foreground">{{
+                  formatProductDate(record.recordedAt)
+                }}</span>
               </div>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ t(`goal.cards.cardsRecordCard.authorship.${record.authorship}`) }}
-              </p>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ record.value >= 0 ? '+' : '' }}{{ record.value }} → {{ record.valueAfter }}
-                <span v-if="record.comment"> · {{ record.comment }}</span>
-              </p>
+              <div
+                class="mt-1 flex items-center justify-between gap-3 text-xs text-muted-foreground"
+              >
+                <span class="shrink-0 tabular-nums">
+                  {{ record.value >= 0 ? '+' : '' }}{{ record.value }} → {{ record.valueAfter }}
+                </span>
+                <span class="min-w-0 truncate text-right">
+                  {{ formatRecentProgressMeta(record) }}
+                </span>
+              </div>
             </div>
           </div>
         </section>
@@ -810,6 +891,9 @@ import {
   ArrowLeft,
   BellRing,
   CalendarRange,
+  CheckCircle2,
+  ChevronRight,
+  Eye,
   History,
   ListTodo,
   MoreHorizontal,
@@ -835,6 +919,10 @@ import {
   PopoverContent,
   PopoverTrigger,
   Progress,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import {
@@ -847,6 +935,7 @@ import {
   type AddKeyResultReq,
   type GoalReminderConfigDTO,
   type GoalReviewClientDTO,
+  type KeyResultClientDTO,
   type ReminderTrigger,
   type GoalStatus as GoalStatusValue,
   type GoalTimeframe,
@@ -926,7 +1015,12 @@ goalUiHost.useTabObjectTitle(
     return current && String(current.id) === goalId.value ? current.name : null;
   }),
 );
-const keyResults = computed(() => goal.value?.keyResults ?? []);
+const keyResults = computed(() =>
+  [...(goal.value?.keyResults ?? [])].sort(
+    (left, right) =>
+      Number(left.isCompleted) - Number(right.isCompleted) || left.order - right.order,
+  ),
+);
 const krDialog = ref<InstanceType<typeof KeyResultDialog> | null>(null);
 const recordDialog = ref<InstanceType<typeof GoalRecordDialog> | null>(null);
 const { getGoalAggregateView } = useGoal();
@@ -1065,9 +1159,14 @@ async function loadLinkedItems<T>(
   } while (true);
 }
 
-function loadLinkedTasks() {
+async function loadLinkedTasks() {
   const id = goalId.value;
-  return loadLinkedItems((page) => service.getGoalWorkspaceTasks(id, page));
+  const items = await loadLinkedItems((page) => service.getGoalWorkspaceTasks(id, page));
+  return [...items].sort((a, b) => {
+    const aDone = a.outcome === 'Succeeded' ? 1 : 0;
+    const bDone = b.outcome === 'Succeeded' ? 1 : 0;
+    return aDone - bDone;
+  });
 }
 
 function loadLinkedKnowledge() {
@@ -1244,6 +1343,54 @@ function formatTarget(target: GoalTimeframe | null | undefined): string {
   return target ? goalTimeframeLabel(target, locale.value) : t('goal.dialog.krTrajectoryNotSet');
 }
 
+function formatShortYmd(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return ymd;
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(
+    new Date(y, m - 1, d),
+  );
+}
+
+function formatShortDateMs(ms: number): string {
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(
+    new Date(ms),
+  );
+}
+
+function formatShortTarget(target: GoalTimeframe | null | undefined): string {
+  if (!target) return t('goal.dialog.krTrajectoryNotSet');
+  if (target.kind === 'day') return formatShortYmd(target.date);
+  return goalTimeframeLabel(target, locale.value);
+}
+
+const krExpandedOverrides = ref<Record<string, boolean>>({});
+function isKrExpanded(kr: KeyResultClientDTO): boolean {
+  return krExpandedOverrides.value[String(kr.id)] ?? !kr.isCompleted;
+}
+function toggleKrExpanded(kr: KeyResultClientDTO): void {
+  krExpandedOverrides.value = {
+    ...krExpandedOverrides.value,
+    [String(kr.id)]: !isKrExpanded(kr),
+  };
+}
+
+function krCompletionDelta(kr: KeyResultClientDTO): string | null {
+  if (!kr.isCompleted) return null;
+  const effectiveTarget = kr.target ?? goal.value?.target;
+  if (!effectiveTarget) return null;
+  const boundaryYmd = goalTimeframeEndBoundary(effectiveTarget);
+  const [ty, tm, td] = boundaryYmd.split('-').map(Number);
+  if (!ty || !tm || !td) return null;
+  const actual = new Date(kr.updatedAt);
+  const actualDayMs = Date.UTC(actual.getFullYear(), actual.getMonth(), actual.getDate());
+  const targetDayMs = Date.UTC(ty, tm - 1, td);
+  const diffDays = Math.round((targetDayMs - actualDayMs) / 86_400_000);
+  const isZh = locale.value.toLowerCase().startsWith('zh');
+  if (diffDays > 0) return isZh ? `提前 ${diffDays} 天` : `${diffDays}d early`;
+  if (diffDays === 0) return isZh ? '按期达成' : 'On time';
+  return isZh ? `延期 ${Math.abs(diffDays)} 天` : `${Math.abs(diffDays)}d late`;
+}
+
 function reminderTriggerKey(trigger: ReminderTrigger): string {
   return `${trigger.type}:${String(trigger.value)}`;
 }
@@ -1289,6 +1436,23 @@ function keyResultName(keyResultId: string): string {
     keyResults.value.find((item) => String(item.id) === String(keyResultId))?.title ??
     t('goal.keyResultFallback')
   );
+}
+
+function formatRecentProgressMeta(record: { authorship: string; comment?: string | null }): string {
+  const sourceLabel =
+    record.authorship === 'Manual'
+      ? t('goal.detail.recordSourceManual')
+      : t('goal.detail.recordSourceTask');
+  const rawComment = record.comment?.trim() ?? '';
+  if (!rawComment) return sourceLabel;
+  const cleanedComment =
+    record.authorship === 'Manual'
+      ? rawComment
+      : rawComment.replace(/^任务计划完成[:：]\s*/, '').trim();
+  if (!cleanedComment) return sourceLabel;
+  return record.authorship === 'Manual'
+    ? `${sourceLabel} · ${cleanedComment}`
+    : `${sourceLabel}：${cleanedComment}`;
 }
 
 async function updateGoalFields(patch: GoalPatch): Promise<boolean> {
