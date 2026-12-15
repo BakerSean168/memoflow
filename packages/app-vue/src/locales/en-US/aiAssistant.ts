@@ -422,6 +422,16 @@ export default {
       readFailed: 'Could not read “{name}”.',
     },
     sidebar: {
+      nativeSessions: 'Local DSH sessions',
+      nativeScope:
+        'Choose a DSH instance. Only session times for this workspace are shown. No messages are imported.',
+      nativeLoading: 'Checking…',
+      nativeFailed: 'Could not read sessions. Check the instance and try again.',
+      nativeNoInstances: 'Enable a DSH instance in settings first.',
+      nativeUnsupported: 'This DSH version does not support session listing.',
+      nativeRow: 'Session {n} ·',
+      nativeLimited: 'Only the first page is shown (up to 50 sessions).',
+      nativeEmpty: 'No sessions in this workspace.',
       open: 'Open sidebar',
       close: 'Close sidebar',
       recentGoals: 'Recent Goals',

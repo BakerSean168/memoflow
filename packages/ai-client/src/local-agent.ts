@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import {
   LocalAgentClientCommandSchema,
+  NativeSessionListingSchema,
+  type NativeSessionListing,
+  type NativeSessionSelection,
   PermissionSnapshotSchema,
   type PermissionCommand,
   type PermissionSnapshot,
@@ -51,6 +54,7 @@ export interface LocalAgentClient {
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   getDefaultChoice(): Promise<AssistantRuntimeChoice>;
   setDefaultChoice(choice: AssistantRuntimeChoice): Promise<void>;
+  listNativeSessions(selection: NativeSessionSelection): Promise<NativeSessionListing>;
   listConnections(): Promise<LocalAgentConnection[]>;
   saveConnection(
     connection: LocalAgentConnectionInput,
@@ -120,6 +124,8 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     async setDefaultChoice(choice) {
       await invoke({ action: 'set_default', choice }, z.null());
     },
+    listNativeSessions: (selection) =>
+      invoke({ action: 'list_native_sessions', selection }, NativeSessionListingSchema),
     listConnections: () =>
       invoke({ action: 'list_connections' }, z.array(LocalAgentConnectionSchema).max(100)),
     saveConnection: (connection, id, expectedRevision) =>

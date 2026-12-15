@@ -1,7 +1,13 @@
 import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
 /** @vitest-environment happy-dom */
-import { mount } from '@vue/test-utils';
+import { ref } from 'vue';
+import {
+  AI_CONFIGURATION_REVISION_KEY,
+  AI_LOCAL_AGENT_KEY,
+  ASSISTANT_SURFACE_KEY,
+} from '../ai-ui-host';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@ai-ui-test-host/locales/production-messages';
@@ -385,4 +391,54 @@ describe('createSidebarListMotion', () => {
     motion.dispose();
     parent.remove();
   });
+});
+
+it('only lists a chosen desktop DSH instance and discards replies after configuration changes', async () => {
+  const revision = ref(1);
+  const listConnections = vi.fn(async () => [
+    { id: 'one', name: 'Work', driver: 'dsh', revision: 2, createdAt: 1, enabled: true },
+    { id: 'two', name: 'Off', driver: 'dsh', enabled: false },
+    { id: 'three', name: 'Other', driver: 'codex', enabled: true },
+  ]);
+  const listNativeSessions = vi.fn(async () => ({ status: 'unsupported' }));
+  const wrapper = mount(AIConversationSidebar, {
+    props: {
+      conversations: [],
+      recentGoals: [],
+      recentKnowledgeNotes: [],
+      loading: false,
+      conversationStatuses: {},
+      activeConversationId: null,
+    },
+    global: {
+      plugins: [i18n],
+      stubs: { MemoFlowAiIcon: true },
+      provide: {
+        [AI_CONFIGURATION_REVISION_KEY]: revision,
+        [ASSISTANT_SURFACE_KEY]: 'desktop',
+        [AI_LOCAL_AGENT_KEY]: { listConnections, listNativeSessions },
+      },
+    },
+  });
+  expect(listConnections).not.toHaveBeenCalled();
+  await wrapper.get('[data-testid="ai-native-history"]').trigger('click');
+  await flushPromises();
+  expect(wrapper.findAll('[data-testid="ai-native-instance"]')).toHaveLength(1);
+  expect(listNativeSessions).not.toHaveBeenCalled();
+  const button = wrapper.get('[data-testid="ai-native-instance"]');
+  await button.trigger('click');
+  await flushPromises();
+  expect(listNativeSessions).toHaveBeenCalledWith({
+    connectionId: 'one',
+    revision: 2,
+    createdAt: 1,
+  });
+  expect(wrapper.text()).toContain('此 DSH 版本不支持列出会话。');
+  const pending = button.trigger('click');
+  revision.value++;
+  await pending;
+  await flushPromises();
+  expect(wrapper.text()).not.toContain('此 DSH 版本不支持列出会话。');
+  expect(wrapper.find('[data-testid="ai-native-instance"]').exists()).toBe(false);
+  wrapper.unmount();
 });
