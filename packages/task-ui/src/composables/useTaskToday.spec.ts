@@ -221,6 +221,25 @@ describe('canonical Task Today projection', () => {
     expect(api.instances.value.map((item) => item.id)).toEqual(['today']);
   });
 
+  it('keeps a failed Today read visible after another surface successfully reads its own range', async () => {
+    const owner = service();
+    const { api } = mountTaskComposable(
+      () => ({ today: useTaskToday(), planner: useTaskOccurrences() }),
+      { service: owner },
+    );
+    owner.listOccurrencesByDateRange.mockRejectedValueOnce(new Error('offline'));
+    await api.today.load();
+    const error = api.today.error.value;
+    expect(error).toBeTruthy();
+
+    const tomorrow = endOfDayMs(Date.now()) + 1;
+    await api.planner.fetchInstancesByDateRange(tomorrow, endOfDayMs(tomorrow));
+    expect(api.today.error.value).toBe(error);
+
+    await api.today.load(true);
+    expect(api.today.error.value).toBeNull();
+  });
+
   it('surfaces referenced-Plan failure and retries without resurrecting the capped list', async () => {
     const owner = service();
     owner.getPlan.mockRejectedValueOnce(new Error('offline'));

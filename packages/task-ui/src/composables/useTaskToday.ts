@@ -115,7 +115,9 @@ export function useTaskToday(isActive: () => boolean = () => true) {
     detailsError,
     isLoading: computed(() => store.isLoading || detailsLoading.value),
     error: computed(
-      () => store.error ?? (detailsError.value ? t('task.error.loadTemplatesFailed') : null),
+      () =>
+        operations.rangeError.value ??
+        (detailsError.value ? t('task.error.loadTemplatesFailed') : null),
     ),
     load,
   };
