@@ -257,24 +257,27 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.find('[data-testid="schedule-capsule-event-schedule-tomorrow"]').exists()).toBe(
       false,
     );
+    // Simplified rows carry only the source icon on the left; the former
+    // "Next up" marker is gone and all-day rows show no time element.
     expect(
       wrapper
         .get('[data-testid="schedule-capsule-event-schedule-next"]')
         .findAll('[data-testid="schedule-capsule-meta"]')
         .map((meta) => meta.attributes('aria-label')),
-    ).toContain('Next up');
+    ).toEqual(['Schedule']);
     expect(
       wrapper
         .get('[data-testid="schedule-capsule-event-task-later"]')
         .findAll('[data-testid="schedule-capsule-meta"]')
         .map((meta) => meta.attributes('aria-label')),
-    ).not.toContain('Next up');
+    ).toEqual(['Task']);
+    const allDayRow = wrapper.get('[data-testid="schedule-capsule-event-goal-allday"]');
     expect(
-      wrapper
-        .get('[data-testid="schedule-capsule-event-goal-allday"]')
-        .get('[data-testid="schedule-capsule-time"]')
-        .attributes('aria-label'),
-    ).toBe('All day');
+      allDayRow
+        .findAll('[data-testid="schedule-capsule-meta"]')
+        .map((meta) => meta.attributes('aria-label')),
+    ).toEqual(['Goal']);
+    expect(allDayRow.find('[data-testid="schedule-capsule-time"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -459,9 +462,14 @@ describe('ScheduleCapsulePreview grouped schedule', () => {
     expect(wrapper.find('[data-testid="schedule-capsule-group-in-progress"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="schedule-capsule-group-upcoming"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="schedule-capsule-empty"]').exists()).toBe(false);
-    expect(allDay.get('[data-testid="schedule-capsule-time"]').attributes('aria-label')).toBe(
-      'All day',
-    );
+    // All-day rows show no time element; the group header carries the label.
+    expect(allDay.find('[data-testid="schedule-capsule-time"]').exists()).toBe(false);
+    expect(
+      allDay
+        .findAll('[data-testid="schedule-capsule-meta"]')
+        .map((meta) => meta.attributes('aria-label')),
+    ).toEqual(['Goal', 'Goal']);
+    expect(allDay.get('p').attributes('aria-label')).toBe('All day 2');
     wrapper.unmount();
   });
 

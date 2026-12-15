@@ -51,7 +51,17 @@ export function isTaskOccurrenceOnTodaySurface(
   instance: TaskOccurrenceClientDTO,
   now = Date.now(),
 ): boolean {
-  return taskUiHost.isSameDayMs(instance.dueAt, now) || isTaskOccurrenceOverdue(instance, now);
+  if (taskUiHost.isSameDayMs(instance.dueAt, now) || isTaskOccurrenceOverdue(instance, now)) {
+    return true;
+  }
+  // An overdue occurrence completed today belongs to the Today surface
+  // ("completed today") even though its due day is in the past and it is
+  // no longer open, so neither check above can claim it.
+  return (
+    instance.status === 'Completed' &&
+    instance.result?.kind === 'Completed' &&
+    taskUiHost.isSameDayMs(instance.result.recordedAt, now)
+  );
 }
 
 /**

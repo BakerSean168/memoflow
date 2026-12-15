@@ -30,7 +30,12 @@
     >
       <div class="flex w-full flex-col">
         <div
-          v-if="isLoading"
+          v-if="
+            isLoading &&
+            (activeSurface === 'plans'
+              ? filteredPlans.length === 0
+              : visibleOccurrences.length === 0)
+          "
           class="flex min-h-64 items-center justify-center text-sm text-muted-foreground"
           data-testid="task-loading-state"
         >
@@ -39,7 +44,12 @@
         </div>
 
         <div
-          v-else-if="loadError"
+          v-else-if="
+            loadError &&
+            (activeSurface === 'plans'
+              ? filteredPlans.length === 0
+              : visibleOccurrences.length === 0)
+          "
           class="flex min-h-64 flex-col items-center justify-center rounded-xl border border-destructive/30 bg-destructive/5 px-6 text-center"
           data-testid="task-error-state"
         >
@@ -126,14 +136,14 @@
               <Button
                 type="button"
                 variant="ghost"
-                class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-b border-[hsl(var(--border-subtle))] px-1 pb-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground"
+                class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-b border-[hsl(var(--border-subtle))] px-1 pb-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 :aria-expanded="isGroupExpanded(group.key)"
                 :aria-controls="`task-occurrence-group-${group.key}-content`"
                 :data-testid="`task-occurrence-group-${group.key}-toggle`"
                 @click="toggleGroup(group.key)"
               >
                 <ChevronRight
-                  class="size-3 shrink-0 transition-transform"
+                  class="size-3 shrink-0 transition-transform duration-150"
                   :class="{ 'rotate-90': isGroupExpanded(group.key) }"
                   aria-hidden="true"
                 />
@@ -142,10 +152,7 @@
                   {{ group.occurrences.length }}
                 </span>
               </Button>
-              <div
-                :id="`task-occurrence-group-${group.key}-content`"
-                v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-              >
+              <div :id="`task-occurrence-group-${group.key}-content`">
                 <div
                   v-if="isGroupExpanded(group.key)"
                   class="border-b border-[hsl(var(--border-subtle))]"
@@ -426,15 +433,22 @@ const {
   requestChecklistChange: setOccurrenceChecklistItem,
 } = actionCoordinator;
 
-const resolveTodayGroup = (occurrence: TaskOccurrenceClientDTO): 'overdue' | 'today' | 'hidden' => {
+const resolveTodayGroup = (
+  occurrence: TaskOccurrenceClientDTO,
+): 'overdue' | 'today' | 'completedToday' | 'hidden' => {
   if (!matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value)) {
     return 'hidden';
+  }
+  if (occurrence.status === 'Completed') {
+    return 'completedToday';
   }
   const grouped = groupTaskOccurrencesForToday([occurrence], now.value);
   return grouped.overdue.length > 0 ? 'overdue' : 'today';
 };
 
-const completionTransition = useTaskCompletionTransition<'overdue' | 'today' | 'hidden'>({
+const completionTransition = useTaskCompletionTransition<
+  'overdue' | 'today' | 'completedToday' | 'hidden'
+>({
   occurrences: instances,
   resolveGroup: resolveTodayGroup,
   shouldLeave: (occurrence, capturedGroup) => {
@@ -516,22 +530,25 @@ function templateMatchesFilters(templateId: string): boolean {
 
 const filteredOccurrences = computed(() =>
   sortTaskOccurrences(
-    instances.value.filter(
-      (occurrence) =>
-        templateMatchesFilters(String(occurrence.planId)) &&
-        (matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value) ||
-          completionTransition.isCompleting(String(occurrence.id))),
-    ),
+    completionTransition
+      .mergeAnimating(instances.value)
+      .filter(
+        (occurrence) =>
+          templateMatchesFilters(String(occurrence.planId)) &&
+          (matchesTaskOccurrenceStatusFilter(occurrence, occurrenceStatusFilter.value, now.value) ||
+            completionTransition.isCompleting(String(occurrence.id))),
+      ),
     occurrenceSort.value,
     (templateId) => templateById.value.get(templateId)?.name ?? '',
   ),
 );
-type TaskOccurrenceGroupKey = 'overdue' | 'today';
-// Overdue first, then Today; each occurrence renders once even when a merged read
-// (bounded day + historical open) returns the same row twice.
+type TaskOccurrenceGroupKey = 'overdue' | 'today' | 'completedToday';
+// Overdue first, then Today, then Completed today; each occurrence renders once even when
+// a merged read (bounded day + historical open) returns the same row twice.
 const occurrenceGroups = computed(() => {
   const overdue: TaskOccurrenceClientDTO[] = [];
   const today: TaskOccurrenceClientDTO[] = [];
+  const completedToday: TaskOccurrenceClientDTO[] = [];
   const seen = new Set<string>();
   for (const occurrence of filteredOccurrences.value) {
     const id = String(occurrence.id);
@@ -543,6 +560,9 @@ const occurrenceGroups = computed(() => {
     } else if (group === 'today') {
       seen.add(id);
       today.push(occurrence);
+    } else if (group === 'completedToday') {
+      seen.add(id);
+      completedToday.push(occurrence);
     }
   }
   return [
@@ -556,20 +576,25 @@ const occurrenceGroups = computed(() => {
       label: t('task.management.group.today'),
       occurrences: today,
     },
+    {
+      key: 'completedToday' as const,
+      label: t('task.management.group.completedToday'),
+      occurrences: completedToday,
+    },
   ].filter((group) => group.occurrences.length > 0);
 });
 const visibleOccurrences = computed(() =>
   occurrenceGroups.value.flatMap((group) => group.occurrences),
 );
 // Disclosure state is view-local and never persisted: Overdue starts collapsed so a
-// long history cannot push Today below the fold, Today starts open, and an Overdue
-// group that is the only group starts open so the panel is never just headers.
+// long history cannot push Today below the fold, Today & Completed today start open,
+// and an Overdue group that is the only group starts open so the panel is never just headers.
 const groupExpansionOverrides = ref<Partial<Record<TaskOccurrenceGroupKey, boolean>>>({});
 const hasTodayGroup = computed(() => occurrenceGroups.value.some((group) => group.key === 'today'));
 function isGroupExpanded(key: TaskOccurrenceGroupKey): boolean {
   const override = groupExpansionOverrides.value[key];
   if (override !== undefined) return override;
-  return key === 'today' || !hasTodayGroup.value;
+  return key === 'today' || key === 'completedToday' || !hasTodayGroup.value;
 }
 function toggleGroup(key: TaskOccurrenceGroupKey): void {
   groupExpansionOverrides.value = {

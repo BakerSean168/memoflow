@@ -30,18 +30,32 @@ export class GetTaskOccurrencesByDateRangeUseCase {
     const time = createTimeFacade({ context: timeContext });
     const startYmd = time.calendar.toYmd(startDate);
     const endYmd = time.calendar.toYmd(endDate);
-    const [rangeOccurrences, overdueOpenOccurrences] = await Promise.all([
+    const [rangeOccurrences, overdueOpenOccurrences, overdueCompletedInWindow] = await Promise.all([
       this.occurrenceRepository.findByDateRange(identityId, startYmd, endYmd),
       includeOverdueOpen
         ? this.occurrenceRepository.findOpenBeforeDate(identityId, startYmd)
         : Promise.resolve([]),
+      includeOverdueOpen && this.occurrenceRepository.findCompletedBeforeDateInWindow
+        ? this.occurrenceRepository.findCompletedBeforeDateInWindow(
+            identityId,
+            startYmd,
+            startDate,
+            endDate,
+          )
+        : Promise.resolve([]),
     ]);
+    const verifiedCompletedInWindow = (overdueCompletedInWindow ?? []).filter((occurrence) => {
+      const completedAt =
+        occurrence.result?.kind === 'Completed'
+          ? occurrence.result.recordedAt
+          : occurrence.updatedAt;
+      return completedAt >= startDate && completedAt <= endDate;
+    });
     const occurrences = [
       ...new Map(
-        [...overdueOpenOccurrences, ...rangeOccurrences].map((occurrence) => [
-          String(occurrence.id),
-          occurrence,
-        ]),
+        [...overdueOpenOccurrences, ...rangeOccurrences, ...verifiedCompletedInWindow].map(
+          (occurrence) => [String(occurrence.id), occurrence],
+        ),
       ).values(),
     ];
 
