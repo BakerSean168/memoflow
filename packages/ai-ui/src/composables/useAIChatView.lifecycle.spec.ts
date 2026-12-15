@@ -1699,6 +1699,18 @@ it('queues only after clicking during a live native turn and sends the edited te
       wrapper!.getComponent('[data-testid="queued-turn"] button-stub').vm.$emit('click');
       await nextTick();
       expect(bar().text()).toContain('edited next');
+      composer.vm.$emit('update:modelValue', 'another');
+      await nextTick();
+      wrapper!.getComponent('[data-testid="queue-add"]').vm.$emit('click');
+      await nextTick();
+      const rows = () => bar().findAll('li');
+      expect(rows().map((row) => row.get('span').text())).toEqual(['edited next', 'another']);
+      rows()[1]!.findAllComponents({ name: 'Button' })[0]!.vm.$emit('click');
+      await nextTick();
+      expect(rows().map((row) => row.get('span').text())).toEqual(['another', 'edited next']);
+      rows()[0]!.findAllComponents({ name: 'Button' }).at(-1)!.vm.$emit('click');
+      await nextTick();
+      expect(rows().map((row) => row.get('span').text())).toEqual(['edited next']);
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       gate.resolve();

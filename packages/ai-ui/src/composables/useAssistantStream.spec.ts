@@ -1160,13 +1160,13 @@ describe('explicit native next turn', () => {
       queue.observe(turn, assistantRunStarted());
       fixture.chatMessage.value = 'held text';
       await queue.enqueue();
-      expect(queue.item.value?.text).toBe('held text');
+      expect(queue.entries.value[0]?.text).toBe('held text');
       beforeLock = () => {
         fixture.chatMessage.value = 'typed before transfer';
       };
       await queue.edit();
       expect(fixture.chatMessage.value).toBe('typed before transfer');
-      expect(queue.item.value?.text).toBe('held text');
+      expect(queue.entries.value[0]?.text).toBe('held text');
       fixture.chatMessage.value = '';
       let editorAtUnlock = '';
       afterLock = () => {
@@ -1177,6 +1177,35 @@ describe('explicit native next turn', () => {
       expect(editorAtUnlock).toBe('held text');
       expect(fixture.chatMessage.value).toBe('typed after transfer');
       expect(queue.item.value).toBeUndefined();
+
+      for (let i = 0; i < 8; i++) {
+        fixture.chatMessage.value = 'same text';
+        await queue.enqueue();
+      }
+      const rows = queue.entries.value;
+      expect(new Set(rows.map((row) => row.id)).size).toBe(8);
+      fixture.chatMessage.value = 'overflow stays in composer';
+      await queue.enqueue();
+      expect(fixture.chatMessage.value).toBe('overflow stays in composer');
+      expect(queue.entries.value).toBe(rows);
+      fixture.chatMessage.value = '';
+      queue.observe(turn, {
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: { content: 'Done', assistantMessageId: 'reply' },
+      } as AssistantRuntimeEvent);
+      const release = await queue.release(turn);
+      expect(release).toBeDefined();
+      queue.hold(turn);
+      beforeLock = () => {
+        fixture.conversation.chatConversationId.value = 'different';
+        fixture.conversation.chatConversationId.value = CONVERSATION_ID;
+      };
+      expect(await release!.consume(release!.valid)).toBeUndefined();
+      expect(queue.entries.value).toBe(rows);
+      expect(queue.item.value?.turn).toBeUndefined();
+      expect(fixture.chatMessage.value).toBe('');
+      expect(fixture.runtime.streamMessage).not.toHaveBeenCalled();
     } finally {
       fixture.wrapper.unmount();
       locks.mockRestore();
@@ -1233,6 +1262,10 @@ describe('explicit native next turn', () => {
     first.chatMessage.value = 'explicit held text';
     await first.stream.queuedTurn.enqueue();
     expect(first.chatMessage.value).toBe('');
+    first.chatMessage.value = 'dependent';
+    await first.stream.queuedTurn.enqueue();
+    const originalRows = first.stream.queuedTurn.entries.value;
+    expect(originalRows).toHaveLength(2);
     first.wrapper.unmount();
     gate.resolve();
     await run;
@@ -1244,6 +1277,8 @@ describe('explicit native next turn', () => {
         token: expect.any(String),
       }),
     );
+    expect(queue.entries.value).toEqual(originalRows);
+    expect(queue.item.value?.turn).toBeUndefined();
     identity.value = 'b'.repeat(64);
     expect(queue.item.value).toBeUndefined();
     identity.value = 'a'.repeat(64);
@@ -1265,12 +1300,41 @@ describe('explicit native next turn', () => {
     localStorage.removeItem(key);
     localStorage.setItem(key, JSON.stringify({ ...original, token: 'replacement' }));
     expect(await queue.remove()).toBe(false);
-    expect(queue.item.value).toMatchObject({ token: 'replacement', text: 'explicit held text' });
+    expect(queue.item.value).toMatchObject({
+      token: 'replacement',
+      text: 'explicit held text',
+    });
     second.chatMessage.value = '';
     await queue.edit();
     expect(second.chatMessage.value).toBe('explicit held text');
     expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    expect(queue.entries.value).toEqual([originalRows[1]]);
+    const stale = configure();
+    await vi.waitFor(() =>
+      expect(stale.stream.queuedTurn.entries.value).toEqual([originalRows[1]]),
+    );
+    expect(await queue.remove()).toBe(true);
+    stale.chatMessage.value = '';
+    await stale.stream.queuedTurn.edit();
+    expect(stale.chatMessage.value).toBe('');
+    expect(stale.stream.queuedTurn.entries.value).toHaveLength(0);
+    expect(stale.runtime.streamMessage).not.toHaveBeenCalled();
+    stale.wrapper.unmount();
     second.wrapper.unmount();
+    localStorage.setItem(
+      key,
+      JSON.stringify({ scope: original.scope, text: 'legacy text', token: 'legacy' }),
+    );
+    const legacy = configure();
+    await vi.waitFor(() =>
+      expect(legacy.stream.queuedTurn.entries.value).toEqual([
+        { id: 'legacy', text: 'legacy text' },
+      ]),
+    );
+    expect(legacy.stream.queuedTurn.item.value?.turn).toBeUndefined();
+    expect(legacy.runtime.streamMessage).not.toHaveBeenCalled();
+    expect(await legacy.stream.queuedTurn.remove()).toBe(true);
+    legacy.wrapper.unmount();
     const third = configure();
     expect(third.stream.queuedTurn.item.value).toBeUndefined();
     expect(third.runtime.streamMessage).not.toHaveBeenCalled();
@@ -1313,6 +1377,10 @@ describe('explicit native next turn', () => {
 
   it.each([
     'completed',
+    'multiple',
+    'second-failed',
+    'second-drift',
+    'second-model',
     'stop',
     'cancelled',
     'failed',
@@ -1326,7 +1394,7 @@ describe('explicit native next turn', () => {
     'approval',
     'new-draft',
     'transport',
-  ] as const)('isolates one editable slot on %s', async (outcome) => {
+  ] as const)('isolates ordered text on %s', async (outcome) => {
     const owner = ref('profile-a');
     const permission = ref<'approval-required' | 'auto'>('approval-required');
     const { stream, options, conversation, runtime, chatMessage } = createHarness(
@@ -1343,15 +1411,29 @@ describe('explicit native next turn', () => {
       connectionId: 'agent',
       modelId: 'model-1',
     } as const;
+    let checks = 0;
     Object.assign(options, {
       surface: 'desktop',
       getPermissionMode: () => permission.value,
       queueCatalog: () => ({ connections: [connection], status, revision: 1 }),
       localAgent: {
-        listConnections: async () => [
-          { ...connection, revision: outcome === 'host-change' ? 2 : 1 },
+        listConnections: async () => {
+          checks++;
+          return [
+            {
+              ...connection,
+              revision:
+                outcome === 'host-change' || (checks === 2 && outcome === 'second-drift') ? 2 : 1,
+            },
+          ];
+        },
+        listConversations: async () => [
+          {
+            ...choice,
+            id: CONVERSATION_ID,
+            modelId: checks === 2 && outcome === 'second-model' ? 'other' : choice.modelId,
+          },
         ],
-        listConversations: async () => [{ ...choice, id: CONVERSATION_ID }],
         cachedCatalogConnection: async () => status,
       },
     });
@@ -1386,6 +1468,15 @@ describe('explicit native next turn', () => {
       })
       .mockImplementationOnce(async (_, handlers) => {
         handlers.onEvent?.({ ...assistantRunStarted(), runId: 'run-2' });
+        if (outcome === 'second-failed') {
+          handlers.onEvent?.({
+            ...completed,
+            runId: 'run-2',
+            type: 'assistant.run.failed',
+            data: { message: 'failed', code: 'ERROR' },
+          } as AssistantRuntimeEvent);
+          return;
+        }
         handlers.onEvent?.({
           ...completed,
           runId: 'run-2',
@@ -1398,11 +1489,34 @@ describe('explicit native next turn', () => {
     chatMessage.value = 'first draft';
     queue.enqueue();
     queue.enqueue();
-    expect(queue.item.value?.text).toBe('first draft');
+    expect(queue.entries.value[0]?.text).toBe('first draft');
     await queue.edit();
     expect(chatMessage.value).toBe('first draft');
     chatMessage.value = 'edited';
     queue.enqueue();
+    if (outcome === 'multiple' || outcome === 'failed' || outcome.startsWith('second-')) {
+      chatMessage.value = 'third';
+      await queue.enqueue();
+      chatMessage.value = 'second initially';
+      await queue.enqueue();
+      const editing = queue.entries.value[2]!;
+      await queue.edit(editing.id);
+      expect(chatMessage.value).toBe('second initially');
+      chatMessage.value = 'second';
+      await queue.enqueue();
+      expect(queue.entries.value[2]?.id).toBe(editing.id);
+      const [head, third, second] = queue.entries.value;
+      expect(new Set(queue.entries.value.map((x) => x.id)).size).toBe(3);
+      await queue.move(second!.id, -1);
+      expect(queue.entries.value.map((x) => x.text)).toEqual(['edited', 'second', 'third']);
+      await queue.removeEntry(third!.id);
+      await queue.removeEntry(third!.id);
+      expect(queue.entries.value.map((x) => x.id)).toEqual([head!.id, second!.id]);
+      runtime.streamMessage.mockImplementationOnce(async (_, handlers) => {
+        handlers.onEvent?.({ ...assistantRunStarted(), runId: 'run-3' });
+        handlers.onEvent?.({ ...completed, runId: 'run-3' });
+      });
+    }
     if (outcome === 'remove') await queue.remove();
     if (outcome === 'stop') stream.stopGenerating();
     if (outcome === 'navigate') {
@@ -1418,6 +1532,24 @@ describe('explicit native next turn', () => {
     if (outcome === 'new-draft') chatMessage.value = 'untouched';
     finish();
     await pending;
+    if (outcome.startsWith('second-')) {
+      expect(runtime.streamMessage).toHaveBeenCalledTimes(2);
+      expect(queue.entries.value.map((x) => x.text)).toEqual(['second']);
+      expect(queue.item.value?.turn).toBeUndefined();
+      return;
+    }
+    if (outcome === 'multiple') {
+      expect(runtime.streamMessage.mock.calls.slice(1).map(([input]) => input.content)).toEqual([
+        'edited',
+        'second',
+      ]);
+      expect(queue.entries.value).toHaveLength(0);
+      return;
+    }
+    if (outcome === 'failed') {
+      expect(queue.entries.value.map((x) => x.text)).toEqual(['edited', 'second']);
+      expect(queue.item.value?.turn).toBeUndefined();
+    }
     if (outcome === 'completed') {
       expect(runtime.streamMessage).toHaveBeenCalledTimes(2);
       expect(runtime.streamMessage.mock.calls[1]?.[0]).toMatchObject({
@@ -1429,7 +1561,10 @@ describe('explicit native next turn', () => {
     } else expect(runtime.streamMessage).toHaveBeenCalledTimes(1);
     if (['completed', 'remove', 'profile'].includes(outcome))
       expect(queue.item.value).toBeUndefined();
-    else expect(queue.item.value).toEqual({ text: 'edited' });
+    else {
+      expect(queue.entries.value[0]?.text).toBe('edited');
+      expect(queue.item.value?.turn).toBeUndefined();
+    }
     if (outcome === 'new-draft') expect(chatMessage.value).toBe('untouched');
   });
 });

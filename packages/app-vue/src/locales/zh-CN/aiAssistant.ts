@@ -59,7 +59,7 @@ export default {
       unavailable: '当前环境无法发现此 Agent 的模型。',
       discovery_failed: '模型目录加载失败，请重新检查或打开 Provider 设置。',
     },
-    queueAdd: '本轮成功后发送',
+    queueAdd: '加入待发队列',
     queueActive: '待发送',
     queueWindowOnly: '仅此窗口',
     queueLocalHint: '可用时将待发文本保存在本机',

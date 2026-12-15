@@ -831,7 +831,11 @@ export function useAssistantStream(input: {
     selectedModel: ChatModelOption | null,
     conversationName: string,
     adjustComposerHeight: () => void,
-    queued?: { text: string; valid: () => boolean },
+    queued?: {
+      text: string;
+      valid: () => boolean;
+      remaining?: Parameters<typeof queuedTurn.begin>[0];
+    },
   ): Promise<void> {
     let turn: ReturnType<typeof queuedTurn.begin>;
     let next: Awaited<ReturnType<typeof queuedTurn.release>>;
@@ -985,7 +989,7 @@ export function useAssistantStream(input: {
       }
       if (!queued) await nextTick();
       adjustComposerHeight();
-      turn = queuedTurn.begin();
+      turn = queuedTurn.begin(queued?.remaining);
       await options.runtime.streamMessage(
         {
           type: 'message',
@@ -1099,21 +1103,14 @@ export function useAssistantStream(input: {
     }
     const canDispatch = () =>
       Boolean(next?.valid() && !chatLoading.value && !chatMessage.value && plain());
-    const pending = queuedTurn.item.value;
-    if (
-      next &&
-      pending?.text === next.text &&
-      canDispatch() &&
-      (await queuedTurn.remove(pending, canDispatch)) &&
-      canDispatch()
-    ) {
-      chatMessage.value = next.text;
+    const continuation = await next?.consume(canDispatch);
+    if (continuation && continuation.valid() && chatMessage.value === continuation.text) {
       await handleSendChat(
         loadService,
         selectedModel,
         conversationName,
         adjustComposerHeight,
-        next,
+        continuation,
       );
     }
   }
