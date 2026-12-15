@@ -142,6 +142,8 @@ export default {
     importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
     managedProviderCli: {
+      selectedUpdate:
+        'This instance uses {current}. Recommended: {recommended}. Your current binary will be kept.',
       openCodeSource:
         'Official OpenCode 2.4.3 GitHub release. Checks the archive and executable SHA-256 without launching the CLI.',
       source: 'Official OpenAI GitHub release. MemoFlow checks the pinned SHA-256.',

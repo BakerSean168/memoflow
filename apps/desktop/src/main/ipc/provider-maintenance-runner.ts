@@ -120,7 +120,11 @@ function readReceipt(path: string) {
   );
 }
 
-export async function managedReleases(root: string, product: Product = 'codex') {
+export async function managedReleases(
+  root: string,
+  product: Product = 'codex',
+  configuredPath?: string,
+) {
   const versions = versionsFor(product);
   const base = join(await realpath(root), 'managed-' + product);
   const releases = [];
@@ -153,6 +157,9 @@ export async function managedReleases(root: string, product: Product = 'codex') 
       state,
       source: basename(pin.url),
       recommended: version === versions[0],
+      ...(state === 'installed' && configuredPath === join(base, version, pin.name)
+        ? { configured: true as const }
+        : {}),
     });
   }
   return releases;
