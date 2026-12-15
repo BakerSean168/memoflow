@@ -15,6 +15,7 @@ import type {
   AssistantRuntimeMessageView,
   LocalAgentConnection,
   LocalAgentConnectionInput,
+  NativeSessionSelection,
   LocalAgentDriver,
   LocalAgentStatus,
   LocalAgentExecutionFailure,
@@ -70,6 +71,7 @@ import {
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { AIExecutionError } from '../../shared/ai-execution-error';
+import { DshSessionListing } from './acp/dsh-session-listing';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import { antigravityHasCachedAuth } from './antigravity-native';
 import {
@@ -429,7 +431,7 @@ export class LocalAgentRuntime {
     { context: string; failure: LocalAgentExecutionFailure }
   >();
   private readonly nativeCatalogObservations = new Map<string, ObservedNativeCatalog>();
-  private readonly probes = new Set<Driver>();
+  private readonly probes = new Set<Pick<Driver, 'cancel' | 'close'>>();
   private readonly probeFlights = new Map<
     string,
     { promise: Promise<ProbeOutcome>; full: boolean }
@@ -1358,6 +1360,37 @@ export class LocalAgentRuntime {
         if (driver) this.probes.delete(driver);
         this.probeSlots.releaseReservation();
       }
+    }
+  }
+
+  async listNativeSessions(
+    owner: string,
+    selection: NativeSessionSelection,
+    currentOwner: () => Promise<string>,
+  ) {
+    this.assertActive();
+    await this.probeSlots.reserve();
+    const listing = new DshSessionListing(async () => {
+      this.assertActive();
+      const connection = await this.persist(() =>
+        this.options.store.getConnection(owner, selection.connectionId),
+      );
+      this.assertActive();
+      if ((await currentOwner()) !== owner)
+        throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
+      this.assertActive();
+      return { owner, connection, cwd: this.options.cwd };
+    });
+    this.probes.add(listing);
+    try {
+      const result = await listing.list(selection);
+      if ((await currentOwner()) !== owner)
+        throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
+      this.assertActive();
+      return result;
+    } finally {
+      this.probes.delete(listing);
+      this.probeSlots.releaseReservation();
     }
   }
 

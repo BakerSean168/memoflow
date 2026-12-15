@@ -632,6 +632,35 @@ export const LocalGatewayAuditRecordSchema = z
   .strict();
 export type LocalGatewayAuditRecord = z.infer<typeof LocalGatewayAuditRecordSchema>;
 
+export const NativeSessionSelectionSchema = z
+  .object({
+    connectionId: id,
+    revision: z.number().int().positive(),
+    createdAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export type NativeSessionSelection = z.infer<typeof NativeSessionSelectionSchema>;
+export const NativeSessionListingSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unsupported') }).strict(),
+  z
+    .object({
+      status: z.literal('available'),
+      sessions: z
+        .array(
+          z
+            .object({
+              key: z.string().regex(/^[a-f0-9]{64}$/u),
+              updatedAt: z.number().int().nullable(),
+            })
+            .strict(),
+        )
+        .max(50),
+      hasMore: z.boolean(),
+    })
+    .strict(),
+]);
+export type NativeSessionListing = z.infer<typeof NativeSessionListingSchema>;
+
 export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -751,6 +780,9 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       action: z.literal('list_gateway_audit'),
       limit: z.number().int().min(1).max(100).optional(),
     })
+    .strict(),
+  z
+    .object({ action: z.literal('list_native_sessions'), selection: NativeSessionSelectionSchema })
     .strict(),
 ]);
 export type LocalAgentClientCommand = z.infer<typeof LocalAgentClientCommandSchema>;
