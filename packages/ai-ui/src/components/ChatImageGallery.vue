@@ -28,6 +28,21 @@ function showNext() {
   index.value = (index.value + 1) % props.images.length;
 }
 
+// T3 ExpandedImageDialog: a press crossing image/control boundaries is not a
+// backdrop click. MemoFlow's full-size toolbar and stage cover the backdrop.
+let backdropPress = false;
+function isBackdrop(event: MouseEvent) {
+  return (
+    event.target instanceof Element &&
+    !event.target.closest('button, [role="region"], .ai-chat-gallery-counter')
+  );
+}
+function onBackdropClick(event: MouseEvent) {
+  const close = backdropPress && isBackdrop(event);
+  backdropPress = false;
+  if (close) emit('close');
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.altKey || event.ctrlKey)
     return;
@@ -56,7 +71,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
       role="dialog"
       aria-modal="true"
       :aria-label="t('aiAssistant.chatPage.message.imagePreview')"
-      @click.self="emit('close')"
+      @pointerdown="backdropPress = $event.button === 0 && isBackdrop($event)"
+      @pointerup="backdropPress = backdropPress && isBackdrop($event)"
+      @pointercancel="backdropPress = false"
+      @click="onBackdropClick"
     >
       <div class="ai-chat-gallery-toolbar">
         <span v-if="hasMultiple" class="ai-chat-gallery-counter">

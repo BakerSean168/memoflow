@@ -364,6 +364,30 @@ describe('AIMessageContent', () => {
     }
   });
 
+  it('dismisses on a backdrop press but not a drag from the stage onto the image', async () => {
+    const wrapper = mountContent({ content: '![Chart](/assets/chart.png)' });
+    try {
+      await wrapper.get('img[data-chat-image]').trigger('click');
+      const gallery = document.querySelector<HTMLElement>('[data-testid="ai-chat-image-gallery"]')!;
+      const stage = gallery.querySelector<HTMLElement>('.ai-chat-gallery-stage')!;
+      const image = gallery.querySelector('img')!;
+      const press = (at: HTMLElement, type: string) =>
+        at.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }));
+      press(stage, 'pointerdown');
+      press(image, 'pointerup');
+      stage.click();
+      await nextTick();
+      expect(gallery.isConnected).toBe(true);
+      press(stage, 'pointerdown');
+      press(stage, 'pointerup');
+      stage.click();
+      await nextTick();
+      expect(gallery.isConnected).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('opens and closes the gallery', async () => {
     const wrapper = mountContent({ content: '![Chart](/assets/chart.png)' });
 
