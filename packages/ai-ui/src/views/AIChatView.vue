@@ -1,6 +1,56 @@
 <template>
   <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
   <template v-else>
+    <Dialog
+      v-if="handoffPrompt"
+      :open="true"
+      @update:open="
+        (open) => {
+          if (!open) finishHandoff(null);
+        }
+      "
+    >
+      <DialogContent class="max-w-xl">
+        <DialogTitle>{{
+          t('aiAssistant.composer.handoffTitle', { target: handoffPrompt.target })
+        }}</DialogTitle>
+        <DialogDescription>{{
+          t('aiAssistant.composer.handoffHelp', { limit: HANDOFF_SELECTION_LIMIT })
+        }}</DialogDescription>
+        <div class="max-h-80 space-y-2 overflow-auto">
+          <label
+            v-for="message in handoffPrompt.messages"
+            :key="message.id"
+            class="flex items-start gap-3 rounded-md border p-3 text-sm"
+          >
+            <Checkbox
+              :model-value="handoffIds.includes(message.id)"
+              @update:model-value="toggleHandoff(message.id, $event === true)"
+              :disabled="
+                handoffIds.length >= HANDOFF_SELECTION_LIMIT && !handoffIds.includes(message.id)
+              "
+            />
+            <span class="min-w-0 whitespace-pre-wrap break-words"
+              ><strong
+                >{{
+                  message.role === 'user' ? t('aiAssistant.composer.handoffYou') : 'Agent'
+                }}: </strong
+              >{{ message.content }}</span
+            >
+          </label>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" @click="finishHandoff(null)">{{
+            t('aiAssistant.composer.handoffCancel')
+          }}</Button>
+          <Button @click="finishHandoff(handoffIds)">{{
+            handoffIds.length
+              ? t('aiAssistant.composer.handoffShare', { count: handoffIds.length })
+              : t('aiAssistant.composer.handoffSkip')
+          }}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
     <div
       class="flex min-h-0 overflow-hidden bg-transparent"
       :class="composerOnly ? 'h-auto' : 'h-full'"
@@ -434,7 +484,16 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ChevronDown, Menu, Plus } from '@lucide/vue';
-import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
+import { HANDOFF_SELECTION_LIMIT } from '@memoflow/ai-contracts';
+import {
+  Dialog,
+  Checkbox,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  Button,
+  useConfirm,
+} from '@memoflow/ui-vue-shadcn';
 import AIConversationSidebar from '../components/AIConversationSidebar.vue';
 import AIMessagePanel from '../components/AIMessagePanel.vue';
 import AIComposerControls from '../components/AIComposerControls.vue';
@@ -645,6 +704,8 @@ const {
   selectedComposerAgent,
   composerModels,
   composerModelKey,
+  handoffPrompt,
+  finishHandoff,
   composerLoading,
   permissionMode,
   selectPermission,
@@ -654,6 +715,19 @@ const {
   refreshComposerCatalog,
   selectComposerModel,
 } = model;
+const handoffIds = ref<string[]>([]);
+function toggleHandoff(id: string, checked: boolean) {
+  if (!checked) handoffIds.value = handoffIds.value.filter((value) => value !== id);
+  else if (handoffIds.value.length < HANDOFF_SELECTION_LIMIT && !handoffIds.value.includes(id))
+    handoffIds.value.push(id);
+}
+watch(
+  handoffPrompt,
+  () => {
+    handoffIds.value = [];
+  },
+  { flush: 'sync' },
+);
 
 const {
   goalClarification,

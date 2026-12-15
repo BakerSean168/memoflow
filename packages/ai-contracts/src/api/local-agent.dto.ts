@@ -228,9 +228,46 @@ export type LocalAgentConversationCreate = z.infer<typeof LocalAgentConversation
  * Port of T3's `provider.switch` bookkeeping (`OrchestrationV2Command`
  * `provider.switch` + `thread.provider-switched`): the Thread keeps its identity,
  * history and ordering; only the provider session changes, and the new provider
- * is handed what ran before the switch. `throughItemId` is the last message the
- * handoff covers, so a later switch never re-sends earlier history twice.
+ * receives only explicitly selected text. The history boundary is an upper
+ * limit, never permission to forward the full conversation.
  */
+export const HANDOFF_SELECTION_LIMIT = 12;
+export const HandoffSelectionSchema = z
+  .array(
+    z
+      .object({
+        id,
+        role: z.enum(['user', 'assistant']),
+        content: z.string().min(1).max(32768),
+      })
+      .strict(),
+  )
+  .max(HANDOFF_SELECTION_LIMIT);
+export type HandoffSelection = z.infer<typeof HandoffSelectionSchema>;
+
+/** Scan only user-visible text, never failure metadata or a provider error. */
+function containsHandoffCredential(text: string): boolean {
+  return /(?:\b(?:bearer|basic)\s+\S+|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|eyJ)[\w.-]{6,}|-----BEGIN [^\n]*PRIVATE KEY|(?:token|password|passwd|secret|api[_ -]?key|authorization|cookie|密码|密钥|令牌)["']?\s*[:=：])/i.test(
+    text,
+  );
+}
+
+/** Only message bodies may be selected. Never flatten reasoning, activities or attachment metadata. */
+export function selectableHandoffText(
+  message: import('./assistant-runtime.dto').AssistantRuntimeMessageView,
+): boolean {
+  return (
+    (message.role === 'user' || message.role === 'assistant') &&
+    !message.runOutcome &&
+    !message.approvalReceipt &&
+    !message.goalClarification &&
+    !message.attachments?.length &&
+    message.content.length <= 32768 &&
+    !!message.content.trim() &&
+    !containsHandoffCredential(message.content)
+  );
+}
+
 export const LocalAgentContextHandoffSchema = z
   .object({
     fromConnectionId: id,
@@ -242,6 +279,14 @@ export const LocalAgentContextHandoffSchema = z
     nativeSessionId: id.optional(),
     /** Last conversation item covered by this handoff; null for an empty thread. */
     throughItemId: id.nullable(),
+    /** Opaque target proof; never includes native credentials or paths in cleartext. */
+    targetProof: z.string().length(64).optional(),
+    /** No selection on an older pending record means no permission to share. */
+    selection: z
+      .array(z.object({ id, digest: z.string().length(64) }).strict())
+      .min(1)
+      .max(HANDOFF_SELECTION_LIMIT)
+      .optional(),
     createdAt: z.number().int().nonnegative(),
   })
   .strict();
@@ -638,12 +683,13 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
    * Switch the Agent/model of an existing conversation (T3 `provider.switch`).
    *
    * The conversation id, its history and its ordering are preserved. The host
-   * records a context handoff so the new Agent receives what ran before the
+   * records only explicitly selected conversation text references at the
    * switch instead of an empty session. An active turn blocks the switch.
    */
   z
     .object({
       action: z.literal('switch_conversation'),
+      selection: HandoffSelectionSchema.optional(),
       id,
       connectionId: id,
       modelId: id,

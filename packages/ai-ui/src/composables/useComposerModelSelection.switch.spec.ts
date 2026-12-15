@@ -58,7 +58,9 @@ function snapshot() {
   });
 }
 
-function mounted(options: { switchResult?: Record<string, unknown>; draft?: boolean } = {}) {
+function mounted(
+  options: { switchResult?: Record<string, unknown>; draft?: boolean; history?: boolean } = {},
+) {
   const runtimeChoice = ref<AssistantRuntimeChoice>({
     runtimeKind: 'local_agent',
     connectionId: 'connection-codex',
@@ -163,6 +165,17 @@ function mounted(options: { switchResult?: Record<string, unknown>; draft?: bool
   const Host = defineComponent({
     setup() {
       composer = useComposerModelSelection({
+        readHandoffHistory: async (conversationId) =>
+          options.history
+            ? ['first', 'second'].map((content, i) => ({
+                id: String(i),
+                conversationId,
+                content,
+                role: 'user' as const,
+                attachments: [],
+                createdAt: i,
+              }))
+            : [],
         providers: ref([]) as never,
         loadProviders: async () => [],
         resolveIdentity: () => identity,
@@ -216,6 +229,26 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe('in-thread Agent and model switch', () => {
+  it('waits for explicit text selection, supports cancel, and shares only checked messages', async () => {
+    const view = mounted({ history: true });
+    const choose = () => view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    const cancelled = choose();
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value?.messages).toHaveLength(2));
+    view.composer.finishHandoff(null);
+    await cancelled;
+    expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
+    const accepted = choose();
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
+    view.composer.finishHandoff(['1']);
+    await accepted;
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+      [{ id: '1', role: 'user', content: 'second' }],
+    );
+  });
+
   it('does not block another Agent while a conversation is open', () => {
     const view = mounted();
     // T3 switches providers inside the thread, so a different Agent is a valid

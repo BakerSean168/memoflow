@@ -79,6 +79,11 @@ const fixture = await vi.hoisted(async () => {
     service: {} as import('./types').AIChatService,
     nativeRunSettled: vi.fn<(connectionId: string) => void>(),
     getRun: vi.fn(),
+    listMessages: vi.fn(async (conversationId: string) => ({
+      conversationId,
+      messages: [],
+      incomplete: false,
+    })),
     providers: ref<import('@memoflow/ai-contracts').AIProviderConfigClientDTO[]>([]),
     loadProviders: vi.fn(async () => undefined),
     session,
@@ -211,7 +216,9 @@ vi.mock('@ai-ui-test-host/shared/utils/useStrictInject', async (original) => {
   const actual = await original<typeof import('@ai-ui-test-host/shared/utils/useStrictInject')>();
   return {
     useStrictInject: (...args: Parameters<typeof actual.useStrictInject>) =>
-      fixture.realSession ? actual.useStrictInject(...args) : { get: fixture.getRun },
+      fixture.realSession
+        ? actual.useStrictInject(...args)
+        : { get: fixture.getRun, listMessages: fixture.listMessages },
   };
 });
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => {
@@ -918,6 +925,8 @@ describe('AI conversation restoration and business navigation', () => {
       connectionId: 'work',
       modelId: 'updated',
     });
+    expect(fixture.listMessages).toHaveBeenCalledWith('same-conversation', 'local_agent');
+    expect(local.switchConversation).toHaveBeenCalledTimes(2);
     expect(fixture.session.syncConversationSummary).toHaveBeenCalledWith(switched);
     expect(wrapper.vm.runtimeChoice).toMatchObject({ connectionId: 'work', modelId: 'updated' });
     fixture.session.chatConversationId.value = null;

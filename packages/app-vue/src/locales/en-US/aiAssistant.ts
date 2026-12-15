@@ -100,6 +100,13 @@ export default {
         hint: 'Allow commands and edits without prompts.',
       },
     },
+    handoffTitle: 'Switch to {target}',
+    handoffHelp:
+      'History stays in this chat. Only checked message text is shared on the next turn (up to {limit} messages, subject to available context). Leave private details and credentials unchecked.',
+    handoffYou: 'You',
+    handoffCancel: 'Cancel',
+    handoffShare: 'Switch and share {count}',
+    handoffSkip: 'Switch without history',
     newSessionDefaultUnavailable:
       'The new-session default Agent or model is unavailable; using your last selection or the default state instead.',
   },

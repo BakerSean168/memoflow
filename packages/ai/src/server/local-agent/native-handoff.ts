@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
 import type { AssistantRuntimeMessageView, LocalAgentContextHandoff } from '@memoflow/ai-contracts';
 
 /**
@@ -145,9 +147,46 @@ export function buildContextHandoff(input: {
   };
 }
 
-/** Project stored runtime messages onto the handoff item shape. */
-export function handoffItems(messages: readonly AssistantRuntimeMessageView[]): HandoffItem[] {
-  return messages.map((message) => ({
+/** Bind a selection to its exact role and visible body. */
+function digest(item: Pick<HandoffItem, 'id' | 'role' | 'content'>): string {
+  return createHash('sha256')
+    .update(JSON.stringify([item.id, item.role, item.content]))
+    .digest('hex');
+}
+
+export function handoffReferences(selection: HandoffSelection) {
+  return selection.map((item) => ({ id: item.id, digest: digest(item) }));
+}
+
+/** Recheck both the exact preview and its original history boundary on every delivery attempt. */
+export function selectedHandoffItems(
+  messages: readonly AssistantRuntimeMessageView[],
+  handoff: Pick<LocalAgentContextHandoff, 'selection' | 'throughItemId'>,
+  conversationId: string,
+): HandoffItem[] {
+  const { selection, throughItemId } = handoff;
+  if (!selection?.length || !throughItemId) return [];
+  const boundary = messages.findIndex(
+    (message) => message.id === throughItemId && message.conversationId === conversationId,
+  );
+  if (boundary < 0) return [];
+  const allowed = new Map(selection.map((item) => [item.id, item.digest]));
+  if (allowed.size !== selection.length) return [];
+  const items = handoffItems(
+    messages
+      .slice(0, boundary + 1)
+      .filter(
+        (message) =>
+          message.conversationId === conversationId &&
+          allowed.has(message.id) &&
+          allowed.get(message.id) === digest(message),
+      ),
+  );
+  return items.length === selection.length ? items : [];
+}
+
+function handoffItems(messages: readonly AssistantRuntimeMessageView[]): HandoffItem[] {
+  return messages.filter(selectableHandoffText).map((message) => ({
     id: message.id,
     role: message.role,
     content: message.content,
