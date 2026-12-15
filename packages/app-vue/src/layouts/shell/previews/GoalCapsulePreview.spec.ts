@@ -66,6 +66,42 @@ function mountPreview() {
   return mount(GoalCapsulePreview, { global: { plugins: [i18n] } });
 }
 
+/**
+ * jsdom does not load Tailwind, so translate the size utilities actually
+ * rendered on the row Button and its svgs into equivalent CSS rules and let
+ * the real cascade decide the computed size. The Button rule is emitted last
+ * on purpose: only its `:not([class*='size-'])` guard may keep it from
+ * overriding an svg that carries its own explicit size (the progress ring
+ * regressed to 16px when the guard was missing).
+ */
+function installSvgSizeCascade(item: Element): () => void {
+  const rules: string[] = [];
+  const sizeTokens = new Set<string>();
+  item.querySelectorAll('svg').forEach((svg) => {
+    svg.classList.forEach((token) => {
+      if (/^size-[\d.]+$/.test(token)) sizeTokens.add(token);
+    });
+  });
+  for (const token of sizeTokens) {
+    const rem = Number(token.slice('size-'.length)) * 0.25;
+    rules.push(`.${token} { width: ${rem}rem; height: ${rem}rem; }`);
+  }
+  const buttonRule = [...item.classList]
+    .map((token) => token.match(/^\[&_svg(.*)\]:size-([\d.]+)$/))
+    .find((match) => match !== null);
+  expect(buttonRule, 'row Button must carry an svg size utility').toBeTruthy();
+  const [, guard, buttonSize] = buttonRule!;
+  const buttonRem = Number(buttonSize) * 0.25;
+  rules.push(
+    `[data-testid="${item.getAttribute('data-testid')}"] svg${guard} ` +
+      `{ width: ${buttonRem}rem; height: ${buttonRem}rem; }`,
+  );
+  const style = document.createElement('style');
+  style.textContent = rules.join('\n');
+  document.head.append(style);
+  return () => style.remove();
+}
+
 describe('GoalCapsulePreview', () => {
   afterEach(() => {
     goalProgressRef.value = [];
@@ -144,6 +180,39 @@ describe('GoalCapsulePreview', () => {
     expect(wrapper.find('[data-testid="goal-capsule-kr-g3"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="goal-capsule-view-all"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('keeps the progress ring at its explicit 56px inside the row Button', async () => {
+    goalProgressRef.value = [
+      {
+        id: 'g1',
+        name: 'Ship V2',
+        progress: 40,
+        status: 'InProgress',
+        target: { kind: 'day', date: '2026-10-02' },
+        keyResultCount: 2,
+      },
+    ];
+    const wrapper = mount(GoalCapsulePreview, {
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const item = wrapper.get('[data-testid="goal-capsule-item-g1"]').element;
+    const removeCascade = installSvgSizeCascade(item);
+    try {
+      const ring = item.querySelector('svg')!;
+      expect(getComputedStyle(ring).width).toBe('56px');
+      expect(getComputedStyle(ring).height).toBe('56px');
+      const targetIcon = wrapper
+        .get('[data-testid="goal-capsule-target-g1"]')
+        .element.querySelector('svg')!;
+      expect(getComputedStyle(targetIcon).width).toBe('12px');
+      expect(getComputedStyle(targetIcon).height).toBe('12px');
+    } finally {
+      removeCascade();
+      wrapper.unmount();
+    }
   });
 
   it('shows empty / loading / error states', async () => {
