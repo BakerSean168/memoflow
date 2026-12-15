@@ -63,12 +63,13 @@ async function refresh() {
         :placeholder="t('setting.agentInstances.acpCatalog.search')"
       />
       <p v-if="!results.length" role="status">{{ t('setting.agentInstances.acpCatalog.empty') }}</p>
-      <button
+      <Button
+        variant="ghost"
         v-for="entry in results"
         :key="entry.driver"
         type="button"
         :data-testid="'acp-catalog-' + entry.driver"
-        class="flex w-full flex-col rounded-md px-3 py-2 text-left hover:bg-muted disabled:opacity-60"
+        class="h-auto w-full flex-col items-start whitespace-normal px-3 py-2 text-left"
         :disabled="disabled || !entry.manualSetup"
         @click="entry.manualSetup && emit('choose', entry.driver)"
       >
@@ -76,7 +77,7 @@ async function refresh() {
         <span class="text-xs text-muted-foreground">{{
           t('setting.agentInstances.acpCatalog.' + entry.status)
         }}</span>
-      </button>
+      </Button>
     </template>
   </section>
 </template>
