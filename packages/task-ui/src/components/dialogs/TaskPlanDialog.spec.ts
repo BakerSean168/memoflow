@@ -1,5 +1,5 @@
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { productionLocaleMessages } from '@task-ui-test-host/locales/production-messages';
 import { clearDialogDrafts } from '@task-ui-test-host/layouts/shell/dialog-draft-store';
@@ -66,14 +66,14 @@ function dom(id: string) {
   return new DOMWrapper(element);
 }
 const wrappers: ReturnType<typeof mount>[] = [];
-function render() {
+function render(extraProps: Record<string, unknown> = {}) {
   const submitOwner = vi.fn(async (_draft: unknown, context?: { onCreateAttempt: () => void }) => {
     context?.onCreateAttempt();
     return createMockTaskPlan();
   });
   const wrapper = mount(TaskPlanDialog, {
     attachTo: document.body,
-    props: { modelValue: true, submitOwner },
+    props: { modelValue: true, submitOwner, ...extraProps },
     global: { plugins: [i18n] },
   });
   wrappers.push(wrapper);
@@ -90,6 +90,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe('Task full-create native session', () => {
+  it('opens the form with a reactive initial goal binding from the goal detail page', async () => {
+    const { session } = render({
+      initialGoalBinding: reactive({ goalId: 'goal-1', keyResultId: null }),
+    });
+    await flushPromises();
+    expect(dom('task-plan-title-input')).toBeTruthy();
+    expect(session.readDraftState().draft.goalBinding).toEqual({
+      goalId: 'goal-1',
+      keyResultId: null,
+    });
+  });
+
   it('retains the native draft and reports an inline failure when owner persistence returns no plan', async () => {
     const { wrapper, session, submitOwner } = render();
     const savedOwner = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(createMockTaskPlan());

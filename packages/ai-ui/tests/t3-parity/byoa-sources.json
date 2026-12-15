@@ -1,0 +1,197 @@
+{
+  "upstreamSha": "b17391fba7d08dd349073d84ef5a8473b03464de",
+  "sources": [
+    {
+      "group": "maintenance",
+      "path": "apps/desktop/src/wsl/DesktopWslBackend.ts",
+      "symbol": "DesktopWslBackend",
+      "blob": "4ca0021e15822d61f028261e4280af36179974fe",
+      "local": "apps/desktop/src/main/runtime/compose-ai.ts",
+      "test": "apps/desktop/src/main/runtime/compose-ai.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ContextHandoffDelivery.ts",
+      "symbol": "deliverContextHandoffs",
+      "blob": "c52b0864471bd4119334bf9b83bad9ba3143688a",
+      "local": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts",
+      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ContextHandoffService.ts",
+      "symbol": "visibleConversationItems",
+      "blob": "4f2357aa755f0532c4447e2fe5d3a3f7cdd1ed88",
+      "local": "packages/ai-ui/src/composables/useComposerModelSelection.ts",
+      "test": "packages/ai-ui/src/composables/useComposerModelSelection.switch.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ProviderSwitchService.ts",
+      "symbol": "ProviderSwitchServiceV2",
+      "blob": "69c3f351602b56c7ee06fe7ae4680f5640cb5e9e",
+      "local": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts",
+      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ProviderTurnStartService.ts",
+      "symbol": "ProviderTurnStartServiceV2",
+      "blob": "640400264e530a863b2635d9f39128e596acd2e8",
+      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
+      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ThreadSettlementService.ts",
+      "symbol": "threadHasQueuedTurnStart",
+      "blob": "8926b578a6bec79fedcf43889c807c241141fe73",
+      "local": "packages/ai-ui/src/composables/useQueuedTurn.ts",
+      "test": "packages/ai-ui/src/composables/useAIChatView.lifecycle.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/server/src/provider/builtInDrivers.ts",
+      "symbol": "BUILT_IN_DRIVERS",
+      "blob": "448c563bb7a7ed3718d2c86aacc6f56adfea8c57",
+      "local": "packages/ai/src/server/local-agent/agent-provider-registry.ts",
+      "test": "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/server/src/provider/localBinaryProbe.ts",
+      "symbol": "localBinaryFingerprint",
+      "blob": "3fbfce38a50889abdb16e187e9444b805f727a3d",
+      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
+      "test": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "apps/server/src/provider/providerInstallation.ts",
+      "symbol": "ProviderInstallation",
+      "blob": "5c7558257473d0fe993bfb261502797db24eff33",
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/server/src/provider/ProviderInstanceRegistry.ts",
+      "symbol": "makeProviderInstanceRegistry",
+      "blob": "a91a51cf89cdcbe0da7296b438007478561a20e4",
+      "local": "packages/ai/src/server/application/agent-instance/agent-instance.registry.ts",
+      "test": "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/server/src/provider/ProviderInstanceRegistryHydration.ts",
+      "symbol": "deriveProviderInstanceConfigMap",
+      "blob": "737b30e88f6f71d43e8fc5afc4b61bf05ae8376d",
+      "local": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
+      "test": "apps/desktop/src/main/profile/DesktopProfileRuntimeManager.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "apps/server/src/provider/providerMaintenanceRunner.ts",
+      "symbol": "installationTargetKey",
+      "blob": "40c712d2c25a4b5cfb66c18d1a7e1f5b992a3e3f",
+      "local": "apps/desktop/src/main/ipc/provider-maintenance-runner.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "apps/server/src/provider/VendorCliInstallation.ts",
+      "symbol": "resolveSpawnCommand",
+      "blob": "09a3b5fb9d19812ef75dcb205b585dc106b702f8",
+      "local": "apps/desktop/src/main/ipc/vendor-cli-installation.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "apps/server/src/ws.ts",
+      "symbol": "providerInstallRemove",
+      "blob": "ec850264753ccea61efdda9e1cdf4ca364028eec",
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
+      "symbol": "AddProviderInstanceDialog",
+      "blob": "db710ad09dce354043abcc12e569bb316b93e3a2",
+      "local": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "test": "packages/setting-ui/src/components/AISettings.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/web/src/components/settings/ProviderInstanceCard.tsx",
+      "symbol": "ProviderInstanceCard",
+      "blob": "56c48fd2d959525f4d72ab09555386d7093f4945",
+      "local": "packages/setting-ui/src/components/LocalAgentSettings.vue",
+      "test": "packages/setting-ui/src/components/AISettings.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
+      "symbol": "ProviderSettingsPanel",
+      "blob": "7ab25c97ee35c11ba4209914215388f76031eb45",
+      "local": "packages/setting-ui/src/components/AISettings.vue",
+      "test": "packages/setting-ui/src/components/AISettings.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "apps/web/src/components/settings/ProviderSetupSection.tsx",
+      "symbol": "ProviderSetupSection",
+      "blob": "ae8b598f53259e39d24370e755d775b178b39d77",
+      "local": "packages/setting-ui/src/components/ManagedCodex.vue",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "packages/contracts/src/orchestrationV2.ts",
+      "symbol": "provider.switch",
+      "blob": "d29d7b17ebc27455bd92be29e24688b18ecf04de",
+      "local": "packages/ai-contracts/src/api/local-agent.dto.ts",
+      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "packages/contracts/src/rpc.ts",
+      "symbol": "providerInstallStart",
+      "blob": "1ae37ff91ee45326248893513348a18a3657eab2",
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "packages/contracts/src/server.ts",
+      "symbol": "ServerProviderUpdateInput",
+      "blob": "2bde1adf7e7f8e430f773b50a31969d367afe59a",
+      "local": "apps/desktop/src/main/ipc/provider-maintenance-runner.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
+    },
+    {
+      "group": "instance",
+      "path": "packages/contracts/src/settings.ts",
+      "symbol": "ProviderInstanceConfig",
+      "blob": "9592fedc0e920d21688d4d81116b3d4cf405f61c",
+      "local": "packages/setting-ui/src/components/import-agent-instance.ts",
+      "test": "packages/setting-ui/src/components/AISettings.spec.ts"
+    },
+    {
+      "group": "maintenance",
+      "path": "packages/provider-acp-registry/src/server/AcpRegistrySupport.ts",
+      "symbol": "uninstallManagedBinary",
+      "blob": "2614e956b60f7918a7b1750909976acde8f0da2c",
+      "local": "packages/ai/src/server/local-agent/acp-registry/registry-support.ts",
+      "test": "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts"
+    },
+    {
+      "group": "chat",
+      "path": "packages/provider-core/src/server/handoffBudget.ts",
+      "symbol": "handoffBudget",
+      "blob": "1d443cf08609618bc3ad562c7b07a825621e9db6",
+      "local": "packages/ai/src/server/local-agent/native-handoff.ts",
+      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+    }
+  ]
+}
