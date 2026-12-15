@@ -262,3 +262,60 @@ it('ignores exact context technical databases but retains Markdown user data', a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('does not block pristine seeded Codex/DSH defaults, but retains modified or custom Agents', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'profile-seeded-agent-inventory-'));
+  mkdirSync(path.join(dir, 'db'));
+  const filename = path.join(dir, 'db/powersync.sqlite');
+  const writer = new Database(filename);
+  const seed = (driver: string, name: string) =>
+    JSON.stringify({
+      id: `seed-${driver}`,
+      driver,
+      name,
+      instanceSlug: driver,
+      executablePath: driver,
+      enabled: true,
+      nativePermissionMode: 'supervised',
+      writeScopes: [],
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+  try {
+    writer.exec(`
+      CREATE TABLE ai_local_agent_connections (id TEXT PRIMARY KEY, identity_id TEXT, record_json TEXT);
+      CREATE TABLE ai_agent_native_mappings (id TEXT PRIMARY KEY, identity_id TEXT, connection_id TEXT, instance_id TEXT);
+    `);
+    const insertConnection = writer.prepare(
+      'INSERT INTO ai_local_agent_connections VALUES (?, ?, ?)',
+    );
+    insertConnection.run('seed-codex', 'owner', seed('codex', 'Codex'));
+    insertConnection.run('seed-dsh', 'owner', seed('dsh', 'DSH'));
+    const insertMapping = writer.prepare(
+      'INSERT INTO ai_agent_native_mappings VALUES (?, ?, ?, ?)',
+    );
+    insertMapping.run('map-codex', 'owner', 'seed-codex', 'codex');
+    insertMapping.run('map-dsh', 'owner', 'seed-dsh', 'dsh');
+    const inspect = () =>
+      readProfileSqliteSnapshot(filename, (db) => inspectProfileSource(db, dir));
+    expect((await inspect()).blockers).toEqual([]);
+    // A user edit (custom executable, bumped revision) is user data again.
+    const edited = JSON.parse(seed('codex', 'Codex')) as Record<string, unknown>;
+    edited.executablePath = '/opt/codex';
+    edited.revision = 2;
+    edited.updatedAt = 2;
+    writer
+      .prepare('UPDATE ai_local_agent_connections SET record_json = ? WHERE id = ?')
+      .run(JSON.stringify(edited), 'seed-codex');
+    expect((await inspect()).blockers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'ai_local_agent_connections' }),
+        expect.objectContaining({ field: 'ai_agent_native_mappings' }),
+      ]),
+    );
+  } finally {
+    writer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

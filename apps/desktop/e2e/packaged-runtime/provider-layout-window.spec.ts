@@ -7,17 +7,9 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import { createIsolatedNativeAgentEnvironment } from './isolated-native-env';
 
 const packagedExe = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
-// Fresh Desktop profiles expose these eight native Agents; Mastra is retired.
-const expectedProviderIds = [
-  'codex',
-  'claude',
-  'pi',
-  'dsh',
-  'antigravity',
-  'gemini',
-  'opencode',
-  'goose',
-];
+// Fresh Desktop profiles seed only the removable Codex and DSH instances
+// (#1528); every other native Agent is added explicitly from the catalog.
+const expectedProviderIds = ['codex', 'dsh'];
 
 test.skip(process.platform !== 'win32', 'Windows packaged Provider layout acceptance');
 

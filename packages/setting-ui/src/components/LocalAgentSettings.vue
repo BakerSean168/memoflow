@@ -1020,14 +1020,6 @@ onBeforeUnmount(stopPolling);
     <footer class="flex items-center justify-end gap-3 px-3">
       <div class="flex gap-2">
         <Button
-          v-if="connection || canProbe"
-          type="button"
-          variant="outline"
-          size="sm"
-          :disabled="busy || !form.enabled || launchChanged"
-          @click="emit('check')"
-          >{{ t('aiAssistant.local.check') }}</Button
-        ><Button
           type="submit"
           size="sm"
           :disabled="busy || !validated.success"

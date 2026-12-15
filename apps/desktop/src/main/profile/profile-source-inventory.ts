@@ -99,6 +99,59 @@ const retiredSidecarFiles = new Set([
   'storage/mastra.db-shm',
 ]);
 
+/**
+ * Fresh Profiles are seeded with removable Codex/DSH connections (#1528) and
+ * the Agent registry persists an identity mapping for each on first list.
+ * Those pristine defaults are product state, not user data: they must not
+ * block copying the Profile, or every new local account becomes uncopyable.
+ * Any user-created or user-modified connection (and any mapping that does not
+ * belong to a pristine seed) still blocks, retaining the source.
+ */
+const seededAgentDefaults: Record<string, string> = { codex: 'Codex', dsh: 'DSH' };
+const seededAgentTables = new Set(['ai_local_agent_connections', 'ai_agent_native_mappings']);
+
+function pristineSeededConnection(
+  row: Record<string, unknown>,
+): { driver: string; identityId: string } | null {
+  if (typeof row.id !== 'string' || typeof row.identity_id !== 'string' || !row.identity_id)
+    return null;
+  let record: Record<string, unknown>;
+  try {
+    record = z.record(z.string(), z.unknown()).parse(JSON.parse(String(row.record_json)));
+  } catch {
+    return null;
+  }
+  const driver = typeof record.driver === 'string' ? record.driver : '';
+  const expectedKeys = [
+    'createdAt',
+    'driver',
+    'enabled',
+    'executablePath',
+    'id',
+    'instanceSlug',
+    'name',
+    'nativePermissionMode',
+    'revision',
+    'updatedAt',
+    'writeScopes',
+  ];
+  if (
+    Object.keys(record).sort().join(',') !== expectedKeys.join(',') ||
+    seededAgentDefaults[driver] !== record.name ||
+    record.id !== row.id ||
+    record.instanceSlug !== driver ||
+    record.executablePath !== driver ||
+    record.enabled !== true ||
+    record.nativePermissionMode !== 'supervised' ||
+    !Array.isArray(record.writeScopes) ||
+    record.writeScopes.length !== 0 ||
+    record.revision !== 1 ||
+    record.createdAt !== record.updatedAt
+  )
+    return null;
+  return { driver, identityId: row.identity_id };
+}
+
 export async function inspectProfileSource(db: IElectronDatabase, profileDir: string) {
   const blockers: ProfileImportBlocker[] = [];
   const proof: { name: string; digest: string }[] = [];
@@ -112,6 +165,7 @@ export async function inspectProfileSource(db: IElectronDatabase, profileDir: st
       ),
     );
   const names = new Set(tables.map((table) => table.name));
+  const seededAgentRows = new Map<string, Record<string, unknown>[]>();
   for (const { name } of tables) {
     // PowerSync internal storage backs logical views; inspect each view once.
     if (powerSyncInternalTables.has(name)) continue;
@@ -136,7 +190,8 @@ export async function inspectProfileSource(db: IElectronDatabase, profileDir: st
     );
     proof.push({ name, digest: profileImportDigest(normalized.map(profileImportDigest).sort()) });
     if (!rows.length) continue;
-    if (!portableTables.has(name) && !technicalTables.has(name)) block(name);
+    if (seededAgentTables.has(name)) seededAgentRows.set(name, rows);
+    else if (!portableTables.has(name) && !technicalTables.has(name)) block(name);
     if (rows.some((row) => row.deleted_at != null)) block(`${name}:deleted-facts`);
     if (
       name === 'notifications' &&
@@ -198,6 +253,26 @@ export async function inspectProfileSource(db: IElectronDatabase, profileDir: st
     )
       block(`${name}:pending-work`);
   }
+  const pristineSeeds = new Map<string, { driver: string; identityId: string }>();
+  const connectionRows = seededAgentRows.get('ai_local_agent_connections') ?? [];
+  for (const row of connectionRows) {
+    const seed = pristineSeededConnection(row);
+    if (seed) pristineSeeds.set(String(row.id), seed);
+  }
+  if (
+    pristineSeeds.size !== connectionRows.length ||
+    new Set([...pristineSeeds.values()].map((seed) => seed.driver)).size !== pristineSeeds.size
+  )
+    block('ai_local_agent_connections');
+  const mappingRows = seededAgentRows.get('ai_agent_native_mappings') ?? [];
+  if (
+    mappingRows.some((row) => {
+      const seed =
+        typeof row.connection_id === 'string' ? pristineSeeds.get(row.connection_id) : undefined;
+      return !seed || row.instance_id !== seed.driver || row.identity_id !== seed.identityId;
+    })
+  )
+    block('ai_agent_native_mappings');
   let fileCount = 0;
   let bytes = 0;
   async function walk(directory: string): Promise<void> {
