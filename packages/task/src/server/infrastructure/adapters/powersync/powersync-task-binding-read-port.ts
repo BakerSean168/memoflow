@@ -56,8 +56,11 @@ export class PowerSyncTaskBindingReadPort
     activeCount: number;
   }> {
     const validated = GoalTaskBindingQueryInputSchema.parse(input);
+    // Only live (Active/Paused) bindings block Goal soft-delete; Closed plans
+    // are history and may keep pointing at the Goal/KR until permanent delete
+    // unbinds them (see PermanentlyDeleteGoalUseCase).
     const rows = await this.db.getAll<{ count: number }>(
-      'SELECT COUNT(*) as count FROM task_plans WHERE identity_id = ? AND goal_id = ? AND deleted_at IS NULL',
+      "SELECT COUNT(*) as count FROM task_plans WHERE identity_id = ? AND goal_id = ? AND deleted_at IS NULL AND status != 'Closed'",
       [validated.identityId, validated.goalId],
     );
     const count = Number(rows[0]?.count ?? 0);
