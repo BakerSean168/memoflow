@@ -64,14 +64,16 @@ async function seedContext(db: IElectronDatabase): Promise<void> {
 }
 
 describe('PowerSyncTaskBindingReadPort', () => {
-  it('counts non-deleted Goal bindings with identity isolation, including Goal-only links', async () => {
+  it('counts live Goal bindings with identity isolation, excluding Closed history', async () => {
     const db = createDb();
     await seedContext(db);
     const port = new PowerSyncTaskBindingReadPort(db, time);
 
+    // t1 Active + t2 Active + t4 Paused block Goal soft-delete; t3 Closed is
+    // history and t5 is soft-deleted, so neither counts.
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-A', goalId: 'goal-1' }),
-    ).resolves.toEqual({ hasActiveBindings: true, activeCount: 4 });
+    ).resolves.toEqual({ hasActiveBindings: true, activeCount: 3 });
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-B', goalId: 'goal-1' }),
     ).resolves.toEqual({ hasActiveBindings: true, activeCount: 1 });

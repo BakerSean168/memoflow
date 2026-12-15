@@ -68,11 +68,15 @@ export class PrismaTaskBindingReadPort implements GoalDependencyReadPort, TaskGo
     activeCount: number;
   }> {
     const validated = GoalTaskBindingQueryInputSchema.parse(input);
+    // Only live (Active/Paused) bindings block Goal soft-delete; Closed plans
+    // are history and may keep pointing at the Goal/KR until permanent delete
+    // unbinds them (see PermanentlyDeleteGoalUseCase).
     const count = await this.db.taskPlan.count({
       where: {
         identityId: validated.identityId,
         goalId: validated.goalId,
         deletedAt: null,
+        status: { not: TaskPlanStatus.Closed },
       },
     });
     return {
