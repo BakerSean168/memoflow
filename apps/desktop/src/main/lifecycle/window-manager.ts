@@ -363,9 +363,22 @@ export class WindowManager {
     // 加载主页面
     this.loadWindowContent(this.mainWindow, '/');
 
-    // 开发模式打开 DevTools
+    // 开发模式打开 DevTools 并支持 F5 / Ctrl+R 刷新渲染层
     if (this.config.isDev) {
       this.mainWindow.webContents.openDevTools({ mode: 'detach' });
+      this.mainWindow.webContents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown') return;
+        const isRefresh =
+          input.key === 'F5' ||
+          ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'r');
+        if (!isRefresh) return;
+        event.preventDefault();
+        if (input.shift) {
+          this.mainWindow?.webContents.reloadIgnoringCache();
+        } else {
+          this.mainWindow?.webContents.reload();
+        }
+      });
     }
 
     this.mainWindow.on('close', (event) => {
