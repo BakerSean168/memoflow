@@ -382,6 +382,8 @@ export default {
       showDiagram: 'Show diagram',
       mermaidError: 'The diagram could not be rendered. Its source is shown instead.',
       imagePreview: 'Image preview',
+      imageZoomHelp:
+        'Click or press Enter to zoom or fit. Pinch, Ctrl+scroll, or use + and − to zoom. Drag or scroll to pan. Press 0 to fit.',
       closeImage: 'Close image preview',
       previousImage: 'Previous image',
       nextImage: 'Next image',

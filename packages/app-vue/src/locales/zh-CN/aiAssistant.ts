@@ -355,6 +355,8 @@ export default {
       showDiagram: '显示图表',
       mermaidError: '图表渲染失败，已改为显示源码。',
       imagePreview: '图片预览',
+      imageZoomHelp:
+        '点击或按回车键切换缩放。双指捏合、按住 Ctrl 滚动或按 + 和 - 缩放。拖动或滚动平移，按 0 适应窗口。',
       closeImage: '关闭图片预览',
       previousImage: '上一张',
       nextImage: '下一张',
