@@ -50,6 +50,8 @@ export default {
     noAvailableModels: '此 Provider 暂无可用模型。',
     loadingModels: '正在获取模型…',
     openAgentSetup: '打开 Provider 设置',
+    selectedModelUnavailable: '{agent} 的 {model} 暂不可用',
+    selectedAgent: '当前 Agent',
     recheckModels: '重新检查模型',
     catalogReason: {
       not_installed: '尚未安装此 Agent。',

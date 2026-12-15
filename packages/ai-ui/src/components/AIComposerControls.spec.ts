@@ -953,6 +953,42 @@ describe('integrated picker configuration', () => {
     wrapper.unmount();
   });
 
+  it('skips blocked accounts with the keyboard and never commits while browsing', async () => {
+    const wrapper = setup({
+      agents: [
+        ...agents
+          .slice(0, 2)
+          .map((agent) =>
+            agent.id === 'agent:work' ? { ...agent, switchBlockedReason: 'incompatible' } : agent,
+          ),
+        { ...agents[0], id: 'agent:third', name: 'Third' },
+      ],
+    });
+    await openModels(wrapper);
+    const frame = wrapper.get('[data-testid="ai-model-picker-frame"]');
+    await frame.trigger('keydown', { key: 'ArrowDown', ctrlKey: true, shiftKey: true });
+    expect(
+      wrapper
+        .get('[data-testid="ai-model-picker-agent-agent:third"]')
+        .attributes('data-rail-active'),
+    ).toBe('true');
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('names the missing selected model and offers recheck without selecting another account', async () => {
+    const wrapper = setup({ native: true, selectedModelKey: 'missing-model' });
+    expect(wrapper.get('[data-testid="ai-chat-model-selector"]').text()).toContain('missing-model');
+    await openModels(wrapper);
+    const frame = wrapper.get('[data-testid="ai-model-picker-frame"]');
+    expect(frame.get('[role="status"]').text()).toContain('missing-model');
+    const refreshes = wrapper.emitted('refresh')?.length ?? 0;
+    await frame.get('[role="status"] button').trigger('click');
+    expect(wrapper.emitted('refresh')).toHaveLength(refreshes + 1);
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('cycles providers with Ctrl+Shift+Arrow while keeping Ctrl+number for models', async () => {
     const wrapper = setup();
     await openModels(wrapper);
