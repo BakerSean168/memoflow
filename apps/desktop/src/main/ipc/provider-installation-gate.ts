@@ -72,7 +72,7 @@ export function registerManagedCodex(
         !db ||
         current ||
         typeof action !== 'string' ||
-        !Object.hasOwn(labels, action) ||
+        !Object.keys(labels).includes(action) ||
         !version ||
         !versions.includes(version)
       )
