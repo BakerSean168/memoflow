@@ -131,7 +131,12 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
   async function deleteConversationWithAttention(...args: Parameters<typeof deleteConversation>) {
     const id = args[0];
     const wasListed = conversationList.value.some((item) => item.id === id);
-    const success = await deleteConversation(...args);
+    let attempted = false;
+    const success = await stream.queuedTurn.deleteChat(id, () => {
+      attempted = true;
+      return deleteConversation(...args);
+    });
+    if (!success && !attempted && !args[4]) toast.error(t('aiAssistant.dialogs.chat.deleteFailed'));
     if (wasListed && !conversationList.value.some((item) => item.id === id)) {
       attention.clear(id);
     }

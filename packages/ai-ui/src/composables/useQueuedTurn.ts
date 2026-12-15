@@ -64,9 +64,8 @@ export function useQueuedTurn(
       options.getNativeModelOptions?.(),
     ]);
   }
-  // This storage is inside Electron's persistent Profile partition, and the
-  // key additionally scopes the text to its verified Agent/account and chat.
-  // No executable grant, runtime state, environment or native session ID is stored.
+  const prefix = (identity: string) => 'ai:held-queued-draft:v2:' + JSON.stringify(identity) + ':';
+  const storageKey = (identity: string, id: string) => prefix(identity) + JSON.stringify(id);
   function draftKey() {
     const target = choice.value;
     const identity = owner();
@@ -81,41 +80,52 @@ export function useQueuedTurn(
     if (catalog?.status?.status !== 'ready' || !catalog.status.modelVisibilityContext) return;
     const agent = catalog.connections.find((c) => c.id === target.connectionId && c.enabled);
     if (!agent) return;
-    return (
-      'ai:held-queued-draft:v1:' +
-      JSON.stringify([
-        identity,
-        conversationId.value,
-        target.connectionId,
-        target.modelId,
-        agent.createdAt,
-        agent.revision,
-        catalog.status.modelVisibilityContext,
-      ])
-    );
+    return JSON.stringify([
+      identity,
+      conversationId.value,
+      target.connectionId,
+      target.modelId,
+      agent.createdAt,
+      agent.revision,
+      catalog.status.modelVisibilityContext,
+    ]);
   }
   type Turn = { id: string; draftKey: string; scope: string; runId?: string; complete: boolean };
-  type Slot = { text: string; turn?: Turn };
+  type Slot = { text: string; turn?: Turn; token?: string };
+  type Saved = { text: string; scope: string; token: string };
   const active = shallowRef<Turn>();
   const slots = shallowReactive(new Map<string, Slot>());
-  const durable = new Set<string>();
   const item = computed(() => {
     const key = draftKey();
     return key ? slots.get(key) : undefined;
   });
+  function read(key: string): Saved | null {
+    const raw = localStorage.getItem(key);
+    const x = raw ? JSON.parse(raw) : null;
+    return x &&
+      typeof x.text === 'string' &&
+      x.text.trim() &&
+      x.text.length <= 200_000 &&
+      typeof x.scope === 'string' &&
+      typeof x.token === 'string'
+      ? x
+      : null;
+  }
+  // Cooperative serialization, not an assertion that localStorage itself is atomic.
+  function lock<T>(identity: string, action: () => T | Promise<T>): Promise<T> {
+    return navigator.locks.request(prefix(identity), () => Promise.resolve(action()));
+  }
   watch(
     draftKey,
-    (key) => {
-      if (!key || slots.has(key)) return;
-      try {
-        const text = localStorage.getItem(key);
-        if (text?.trim() && text.length <= 200_000) {
-          durable.add(key);
-          slots.set(key, { text });
-        }
-      } catch {
-        /* Storage is optional. */
-      }
+    (scope) => {
+      const identity = owner(),
+        id = conversationId.value;
+      if (!scope || !identity || !id || slots.has(scope) || !navigator.locks) return;
+      void lock(identity, () => {
+        if (draftKey() !== scope || slots.has(scope)) return;
+        const saved = read(storageKey(identity, id));
+        if (saved?.scope === scope) slots.set(scope, { text: saved.text, token: saved.token });
+      }).catch(() => undefined);
     },
     { immediate: true, flush: 'sync' },
   );
@@ -128,12 +138,15 @@ export function useQueuedTurn(
     if (!turn || active.value !== turn) return;
     active.value = undefined;
     const saved = slots.get(turn.draftKey);
-    if (saved?.turn === turn) slots.set(turn.draftKey, { text: saved.text });
+    if (saved?.turn === turn)
+      slots.set(turn.draftKey, {
+        text: saved.text,
+        ...(saved.token ? { token: saved.token } : {}),
+      });
   }
   function clear() {
     hold();
     slots.clear();
-    durable.clear();
   }
   watch(
     owner,
@@ -143,7 +156,6 @@ export function useQueuedTurn(
       for (const key of slots.keys())
         if (key !== current) {
           slots.delete(key);
-          durable.delete(key);
         }
     },
     { flush: 'sync' },
@@ -188,60 +200,133 @@ export function useQueuedTurn(
       triggerRef(active);
     }
   }
-  function enqueue() {
-    if (!canQueue.value || item.value || !active.value?.runId || active.value.complete) return;
+  async function enqueue() {
+    const turn = active.value;
+    const identity = owner();
     const text = draft.value.trim();
-    if (text.length > 200_000) return;
-    const key = active.value.draftKey;
-    try {
-      const existing = localStorage.getItem(key);
-      if (existing !== null) {
-        if (existing.trim() && existing.length <= 200_000) {
-          durable.add(key);
-          slots.set(key, { text: existing });
-        }
-        return;
-      }
-      localStorage.setItem(key, text);
-      durable.add(key);
-    } catch {
-      /* Keep its original in-memory behavior. */
+    if (!canQueue.value || !turn?.runId || !identity || text.length > 200_000) return;
+    function stillCurrent() {
+      return (
+        active.value === turn &&
+        !turn!.complete &&
+        draftKey() === turn!.draftKey &&
+        draft.value.trim() === text &&
+        plain() &&
+        !item.value
+      );
     }
-    slots.set(key, { text, turn: active.value });
-    draft.value = '';
-  }
-  function remove() {
-    const key = draftKey();
-    if (!key || !slots.has(key)) return false;
+    function insert(token?: string) {
+      if (!stillCurrent()) return;
+      slots.set(turn!.draftKey, { text, turn, ...(token ? { token } : {}) });
+      draft.value = '';
+    }
+    if (!navigator.locks) {
+      insert();
+      return;
+    }
     try {
-      const saved = localStorage.getItem(key);
-      if (
-        (durable.has(key) && saved !== slots.get(key)?.text) ||
-        (saved !== null && !durable.has(key))
-      ) {
-        // A second renderer removed or replaced this draft. Never consume its
-        // stale copy as a dispatch; reflect the current text as held instead.
-        durable.delete(key);
-        slots.delete(key);
-        if (saved?.trim() && saved.length <= 200_000) {
-          durable.add(key);
-          slots.set(key, { text: saved });
+      await lock(identity, async () => {
+        const target = choice.value;
+        if (!stillCurrent() || target.runtimeKind !== 'local_agent' || !options.localAgent) return;
+        // Check existence under the same lock used by chat deletion, so a
+        // detached renderer cannot write after a local delete.
+        const row = (await options.localAgent.listConversations()).find((x) => x.id === turn!.id);
+        if (
+          !stillCurrent() ||
+          row?.connectionId !== target.connectionId ||
+          row.modelId !== target.modelId ||
+          row.status === 'Archived'
+        )
+          return;
+        const key = storageKey(identity, turn!.id);
+        const old = read(key);
+        if (old?.scope === turn!.draftKey) {
+          slots.set(turn!.draftKey, { text: old.text, token: old.token });
+          return;
         }
+        // One version per conversation, up to 24 recoverable chats per Profile.
+        // Never silently evict other drafts. Overflow remains in this window.
+        const count = Object.keys(localStorage).filter((k) =>
+          k.startsWith(prefix(identity)),
+        ).length;
+        if (!old && count >= 24) {
+          insert();
+          return;
+        }
+        const token = crypto.randomUUID();
+        localStorage.setItem(key, JSON.stringify({ scope: turn!.draftKey, text, token }));
+        insert(token);
+      });
+    } catch {
+      insert();
+    }
+  }
+  async function remove(expected = item.value, valid = () => true) {
+    const scope = draftKey(),
+      identity = owner(),
+      id = conversationId.value;
+    if (!scope || !identity || !id || !expected) return false;
+    const consume = () => {
+      if (!valid() || scope !== draftKey() || item.value !== expected) return false;
+      if (navigator.locks) {
+        const key = storageKey(identity, id);
+        const saved = read(key);
+        if (expected.token !== saved?.token && (expected.token || saved?.scope === scope)) {
+          slots.delete(scope);
+          if (saved?.scope === scope) slots.set(scope, { text: saved.text, token: saved.token });
+          return false;
+        }
+        if (expected.token) localStorage.removeItem(key);
+      }
+      slots.delete(scope);
+      return true;
+    };
+    try {
+      return navigator.locks ? await lock(identity, consume) : consume();
+    } catch {
+      if (!expected.token && valid() && item.value === expected) {
+        slots.delete(scope);
+        return true;
+      }
+      return false;
+    }
+  }
+  async function edit() {
+    const expected = item.value;
+    const scope = draftKey();
+    const valid = () => !draft.value && plain() && scope === draftKey();
+    if (expected && valid() && (await remove(expected, valid)) && valid())
+      draft.value = expected.text;
+  }
+  async function deleteChat(id: string, action: () => Promise<boolean>) {
+    const identity = owner();
+    if (!identity || options.surface !== 'desktop') return action();
+    const key = storageKey(identity, id);
+    const cleanup = async () => {
+      if (owner() !== identity) return false;
+      let backup: string | null;
+      try {
+        backup = localStorage.getItem(key);
+        if (backup !== null) localStorage.removeItem(key);
+      } catch {
         return false;
       }
-      if (saved !== null) localStorage.removeItem(key);
+      const result = await action();
+      if (!result) {
+        if (backup !== null) localStorage.setItem(key, backup);
+        return false;
+      }
+      for (const scope of slots.keys()) {
+        const [profile, chat] = JSON.parse(scope) as string[];
+        if (profile === identity && chat === id) slots.delete(scope);
+      }
+      return true;
+    };
+    try {
+      return navigator.locks ? await lock(identity, cleanup) : await cleanup();
     } catch {
-      // Do not dispatch or move to the composer while a durable copy may remain.
-      if (durable.has(key)) return false;
+      return false;
     }
-    durable.delete(key);
-    slots.delete(key);
-    return true;
-  }
-  function edit() {
-    const text = item.value?.text;
-    if (!text || draft.value || !plain() || !remove()) return;
-    draft.value = text;
   }
   async function release(turn: Turn | undefined) {
     const slot = item.value;
@@ -287,5 +372,5 @@ export function useQueuedTurn(
       return;
     }
   }
-  return { item, canQueue, enqueue, remove, edit, begin, observe, release, hold };
+  return { item, canQueue, enqueue, remove, edit, begin, observe, release, hold, deleteChat };
 }

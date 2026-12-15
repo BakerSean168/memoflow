@@ -468,7 +468,12 @@
                     : 'aiAssistant.composer.queueHeld',
                 )
               }}</span>
-              <span class="min-w-0 flex-1 truncate">{{ queuedTurn.item.value.text }}</span>
+              <span class="min-w-0 flex-1 truncate"
+                >{{ queuedTurn.item.value.text
+                }}<small v-if="!queuedTurn.item.value.token">
+                  {{ t('aiAssistant.composer.queueWindowOnly') }}</small
+                ></span
+              >
               <Button
                 size="sm"
                 variant="ghost"
@@ -477,13 +482,10 @@
                   composerAttachments.length > 0 ||
                   composerContextEntities.length > 0
                 "
-                @click="
-                  queuedTurn.edit();
-                  requestComposerFocus();
-                "
+                @click="void queuedTurn.edit().then(requestComposerFocus)"
                 >{{ t('aiAssistant.composer.queueEdit') }}</Button
               >
-              <Button size="sm" variant="ghost" @click="queuedTurn.remove">{{
+              <Button size="sm" variant="ghost" @click="queuedTurn.remove()">{{
                 t('aiAssistant.composer.queueRemove')
               }}</Button>
             </template>

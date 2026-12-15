@@ -1114,6 +1114,16 @@ describe('useAssistantStream ask_user lifecycle', () => {
 describe('explicit native next turn', () => {
   beforeEach(() => localStorage.clear());
   it('restores only held text after remount and does not send without review', async () => {
+    let tail = Promise.resolve<unknown>(undefined);
+    const locks = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      locks: {
+        request: (_name: string, cb: () => Promise<unknown>) => {
+          const next = tail.then(cb);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    } as unknown as Navigator);
     const owner = ref('profile-a');
     const identity = ref('a'.repeat(64));
     const choice = {
@@ -1121,20 +1131,24 @@ describe('explicit native next turn', () => {
       connectionId: 'agent',
       modelId: 'model-1',
     } as const;
+    const connections = [
+      { id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] },
+    ];
+    const status = () => ({
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + identity.value,
+      models: [{ id: 'model-1' }],
+    });
     const configure = () => {
       const result = createHarness(() => owner.value);
       Object.assign(result.options, {
         surface: 'desktop',
-        localAgent: {},
-        queueCatalog: () => ({
-          connections: [{ id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] }],
-          status: {
-            status: 'ready',
-            modelVisibilityContext: 'mvc1:' + identity.value,
-            models: [{ id: 'model-1' }],
-          },
-          revision: 1,
-        }),
+        localAgent: {
+          listConversations: async () => [{ id: CONVERSATION_ID, ...choice }],
+          listConnections: async () => connections,
+          cachedCatalogConnection: async () => status(),
+        },
+        queueCatalog: () => ({ connections, status: status(), revision: 1 }),
       });
       Object.assign(result.conversation.runtimeChoice, { value: choice });
       return result;
@@ -1148,14 +1162,19 @@ describe('explicit native next turn', () => {
     const run = first.stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
     await vi.waitFor(() => expect(first.runtime.streamMessage).toHaveBeenCalledTimes(1));
     first.chatMessage.value = 'explicit held text';
-    first.stream.queuedTurn.enqueue();
+    await first.stream.queuedTurn.enqueue();
     expect(first.chatMessage.value).toBe('');
     first.wrapper.unmount();
     gate.resolve();
     await run;
     const second = configure();
     const queue = second.stream.queuedTurn;
-    expect(queue.item.value).toEqual({ text: 'explicit held text' });
+    await vi.waitFor(() =>
+      expect(queue.item.value).toMatchObject({
+        text: 'explicit held text',
+        token: expect.any(String),
+      }),
+    );
     identity.value = 'b'.repeat(64);
     expect(queue.item.value).toBeUndefined();
     identity.value = 'a'.repeat(64);
@@ -1165,17 +1184,62 @@ describe('explicit native next turn', () => {
     second.conversation.chatConversationId.value = 'other-chat';
     expect(queue.item.value).toBeUndefined();
     second.conversation.chatConversationId.value = CONVERSATION_ID;
-    expect(queue.item.value).toEqual({ text: 'explicit held text' });
+    await vi.waitFor(() =>
+      expect(queue.item.value).toMatchObject({
+        text: 'explicit held text',
+        token: expect.any(String),
+      }),
+    );
     expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    const key = Object.keys(localStorage).find((k) => k.startsWith('ai:held-queued-draft:v2:'))!;
+    const original = JSON.parse(localStorage.getItem(key)!);
+    localStorage.removeItem(key);
+    localStorage.setItem(key, JSON.stringify({ ...original, token: 'replacement' }));
+    expect(await queue.remove()).toBe(false);
+    expect(queue.item.value).toMatchObject({ token: 'replacement', text: 'explicit held text' });
     second.chatMessage.value = '';
-    queue.edit();
+    await queue.edit();
     expect(second.chatMessage.value).toBe('explicit held text');
     expect(second.runtime.streamMessage).not.toHaveBeenCalled();
     second.wrapper.unmount();
     const third = configure();
     expect(third.stream.queuedTurn.item.value).toBeUndefined();
     expect(third.runtime.streamMessage).not.toHaveBeenCalled();
+    const otherKey = key.replace(JSON.stringify(CONVERSATION_ID), JSON.stringify('other-chat'));
+    localStorage.setItem(key, JSON.stringify(original));
+    localStorage.setItem(otherKey, JSON.stringify(original));
+    expect(await third.stream.queuedTurn.deleteChat(CONVERSATION_ID, async () => true)).toBe(true);
+    expect(localStorage.getItem(key)).toBe(null);
+    expect(localStorage.getItem(otherKey)).not.toBe(null);
+    const liveGate = Promise.withResolvers<void>();
+    third.runtime.streamMessage.mockImplementationOnce(async (_, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      await liveGate.promise;
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: { content: 'Done', assistantMessageId: 'reply' },
+      });
+    });
+    const running = third.stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
+    await vi.waitFor(() => expect(third.runtime.streamMessage).toHaveBeenCalledTimes(1));
+    third.chatMessage.value = 'same text';
+    await third.stream.queuedTurn.enqueue();
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    // Another renderer removed the draft and a new queue reused the same text.
+    await navigator.locks.request(key.slice(0, key.lastIndexOf(':') + 1), async () => {
+      localStorage.removeItem(key);
+      localStorage.setItem(key, JSON.stringify({ ...saved, token: 'different-generation' }));
+    });
+    liveGate.resolve();
+    await running;
+    expect(third.runtime.streamMessage).toHaveBeenCalledTimes(1);
+    expect(third.stream.queuedTurn.item.value).toMatchObject({
+      token: 'different-generation',
+      text: 'same text',
+    });
     third.wrapper.unmount();
+    locks.mockRestore();
   });
 
   it.each([
@@ -1266,11 +1330,11 @@ describe('explicit native next turn', () => {
     queue.enqueue();
     queue.enqueue();
     expect(queue.item.value?.text).toBe('first draft');
-    queue.edit();
+    await queue.edit();
     expect(chatMessage.value).toBe('first draft');
     chatMessage.value = 'edited';
     queue.enqueue();
-    if (outcome === 'remove') queue.remove();
+    if (outcome === 'remove') await queue.remove();
     if (outcome === 'stop') stream.stopGenerating();
     if (outcome === 'navigate') {
       conversation.chatConversationId.value = 'other';
