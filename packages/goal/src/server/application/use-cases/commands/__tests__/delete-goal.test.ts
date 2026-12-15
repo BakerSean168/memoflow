@@ -47,7 +47,7 @@ describe('DeleteGoalUseCase', () => {
     taskBindingReadPort = {
       checkActiveTaskBindings: vi
         .fn()
-        .mockResolvedValue({ hasActiveBindings: false, activeCount: 0 }),
+        .mockResolvedValue({ hasActiveBindings: false, activeCount: 0, activeBindings: [] }),
     };
     unlinkAllForGoal = vi.fn().mockResolvedValue(0);
     deletionTransactionRunner = {
@@ -136,6 +136,10 @@ describe('DeleteGoalUseCase', () => {
       vi.mocked(taskBindingReadPort.checkActiveTaskBindings).mockResolvedValue({
         hasActiveBindings: true,
         activeCount: 2,
+        activeBindings: [
+          { taskPlanId: 'task-1', title: '写周报', status: 'Active' },
+          { taskPlanId: 'task-2', title: '复盘会议', status: 'Paused' },
+        ],
       });
 
       const result = await useCase.execute(goal.id, 'identity-1', goal.version);
@@ -143,6 +147,18 @@ describe('DeleteGoalUseCase', () => {
       expect(result).toBeErrorWithCode('CONFLICT');
       if (!result.ok) {
         expect(result.error.message).toContain('2 active task binding(s)');
+        expect(result.error.context).toMatchObject({
+          reason: 'GOAL_ACTIVE_TASK_BINDINGS',
+          activeCount: 2,
+          activeBindings: [
+            { taskPlanId: 'task-1', title: '写周报', status: 'Active' },
+            { taskPlanId: 'task-2', title: '复盘会议', status: 'Paused' },
+          ],
+        });
+        expect(result.error.details?.map((detail) => detail.message)).toEqual([
+          '写周报',
+          '复盘会议',
+        ]);
       }
       expect(goal.deletedAt).toBeNull();
       expect(goalRepo.saveRootWithExpectedVersion).not.toHaveBeenCalled();
@@ -157,9 +173,9 @@ describe('DeleteGoalUseCase', () => {
       vi.mocked(taskBindingReadPort.checkActiveTaskBindings).mockImplementation(
         async (input: { identityId: string }) => {
           if (input.identityId === 'identity-A') {
-            return { hasActiveBindings: true, activeCount: 3 };
+            return { hasActiveBindings: true, activeCount: 3, activeBindings: [] };
           }
-          return { hasActiveBindings: false, activeCount: 0 };
+          return { hasActiveBindings: false, activeCount: 0, activeBindings: [] };
         },
       );
 
@@ -192,6 +208,9 @@ describe('DeleteGoalUseCase', () => {
       const result = await useCase.execute(goal.id, 'identity-1', goal.version + 1);
 
       expect(result).toBeErrorWithCode('CONFLICT');
+      if (!result.ok) {
+        expect(result.error.context).toMatchObject({ reason: 'GOAL_VERSION_CONFLICT' });
+      }
       expect(goal.deletedAt).toBeNull();
       expect(goalRepo.saveRootWithExpectedVersion).not.toHaveBeenCalled();
       expect(unlinkAllForGoal).not.toHaveBeenCalled();
@@ -233,6 +252,7 @@ describe('DeleteGoalUseCase', () => {
       vi.mocked(taskBindingReadPort.checkActiveTaskBindings).mockResolvedValue({
         hasActiveBindings: true,
         activeCount: 1,
+        activeBindings: [{ taskPlanId: 'task-1', title: '写周报', status: 'Active' }],
       });
 
       const result = await useCase.checkDependencies(goal.id, 'identity-1');

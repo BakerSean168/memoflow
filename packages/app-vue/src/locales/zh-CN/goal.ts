@@ -116,6 +116,10 @@ export default {
     loading: '加载中...',
     confirmDeleteTitle: '确认删除目标',
     confirmDelete: '确认删除此目标？',
+    deleteBlockedTitle: '无法删除目标',
+    deleteBlockedDescription:
+      '仍有 {count} 个进行中的任务绑定此目标，请先完成、暂停处理或解除绑定后再删除：',
+    deleteBlockedHint: '已完成的任务不会阻止删除。',
     created: '目标已创建',
     updated: '目标已更新',
     allGoals: '所有目标',

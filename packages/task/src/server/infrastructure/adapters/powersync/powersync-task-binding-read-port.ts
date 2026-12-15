@@ -54,19 +54,25 @@ export class PowerSyncTaskBindingReadPort
   async checkActiveTaskBindings(input: GoalTaskBindingQueryInput): Promise<{
     hasActiveBindings: boolean;
     activeCount: number;
+    activeBindings: { taskPlanId: string; title: string; status: string }[];
   }> {
     const validated = GoalTaskBindingQueryInputSchema.parse(input);
     // Only live (Active/Paused) bindings block Goal soft-delete; Closed plans
     // are history and may keep pointing at the Goal/KR until permanent delete
     // unbinds them (see PermanentlyDeleteGoalUseCase).
-    const rows = await this.db.getAll<{ count: number }>(
-      "SELECT COUNT(*) as count FROM task_plans WHERE identity_id = ? AND goal_id = ? AND deleted_at IS NULL AND status != 'Closed'",
+    const rows = await this.db.getAll<{ id: string; name: string; status: string }>(
+      "SELECT id, name, status FROM task_plans WHERE identity_id = ? AND goal_id = ? AND deleted_at IS NULL AND status != 'Closed' ORDER BY created_at DESC, id DESC",
       [validated.identityId, validated.goalId],
     );
-    const count = Number(rows[0]?.count ?? 0);
+    const activeBindings = rows.map((row) => ({
+      taskPlanId: row.id,
+      title: row.name,
+      status: row.status,
+    }));
     return {
-      hasActiveBindings: count > 0,
-      activeCount: count,
+      hasActiveBindings: activeBindings.length > 0,
+      activeCount: activeBindings.length,
+      activeBindings,
     };
   }
 

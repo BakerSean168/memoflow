@@ -80,7 +80,11 @@ describe('GoalElectronModule.register() startup (W4 P2-1)', () => {
     expect(() =>
       createGoalPowerSyncModule(db, {
         taskBindingReadPort: {
-          checkActiveTaskBindings: async () => ({ hasActiveBindings: false, activeCount: 0 }),
+          checkActiveTaskBindings: async () => ({
+            hasActiveBindings: false,
+            activeCount: 0,
+            activeBindings: [],
+          }),
         },
         userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
         relationCleanupFactory: () => ({ unlinkAllForGoal: async () => 0 }),

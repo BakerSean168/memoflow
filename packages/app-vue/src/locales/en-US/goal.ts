@@ -125,6 +125,10 @@ export default {
     loading: 'Loading...',
     confirmDeleteTitle: 'Delete Goal',
     confirmDelete: 'Confirm delete this goal?',
+    deleteBlockedTitle: 'Cannot delete goal',
+    deleteBlockedDescription:
+      '{count} active task(s) are still bound to this goal. Finish them or unbind them before deleting:',
+    deleteBlockedHint: 'Completed tasks do not block deletion.',
     created: 'Goal created',
     updated: 'Goal updated',
     allGoals: 'All Goals',

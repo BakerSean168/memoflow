@@ -38,6 +38,10 @@ export function useGoal() {
   const { t } = useI18n();
   const savingId = ref<string | null>(null);
   const lastCreateRejected = ref(false);
+  const deleteConflict = ref<{
+    count: number;
+    bindings: { taskPlanId: string; title: string; status: string }[];
+  } | null>(null);
 
   const goals = computed(() => store.goals);
   const selectedGoal = computed(() => store.selectedGoal);
@@ -139,26 +143,47 @@ export function useGoal() {
   async function deleteGoal(id: string) {
     savingId.value = id;
     store.setError(null);
+    deleteConflict.value = null;
     try {
       const expectedVersion = store.getGoalById(id)?.version;
       if (expectedVersion === undefined) return false;
-      const receipt = await executeGoalOperation(
-        () => service.deleteGoal(id, { expectedVersion }),
-        {
-          ...opOpts,
-          fallbackKey: 'goal.error.deleteFailed',
-          scope: 'deleteGoal',
-        },
-      );
-      if (receipt) {
-        store.applyGoalMutationReceipt(receipt);
+      const result = await service.deleteGoal(id, { expectedVersion });
+      if (result.ok) {
+        store.applyGoalMutationReceipt(result.data);
         store.removeGoal(id);
         return true;
       }
+      // Active task bindings block deletion: surface the concrete list in a
+      // dialog instead of the generic CONFLICT toast. Other conflicts (e.g.
+      // version) keep the existing translated-toast path.
+      const context = result.error.context;
+      if (context?.reason === 'GOAL_ACTIVE_TASK_BINDINGS') {
+        const bindings = Array.isArray(context.activeBindings)
+          ? context.activeBindings.filter(
+              (binding): binding is { taskPlanId: string; title: string; status: string } =>
+                !!binding &&
+                typeof binding === 'object' &&
+                typeof (binding as { title?: unknown }).title === 'string',
+            )
+          : [];
+        deleteConflict.value = {
+          count: typeof context.activeCount === 'number' ? context.activeCount : bindings.length,
+          bindings,
+        };
+        return false;
+      }
+      opOpts.onError(result.error, 'goal.error.deleteFailed', 'deleteGoal');
+      return false;
+    } catch (e: unknown) {
+      opOpts.onError(e, 'goal.error.deleteFailed', 'deleteGoal');
       return false;
     } finally {
       savingId.value = null;
     }
+  }
+
+  function dismissDeleteConflict() {
+    deleteConflict.value = null;
   }
 
   // ── Goal lifecycle ───────────────────────────────────────────────────
@@ -306,6 +331,8 @@ export function useGoal() {
     lastCreateRejected,
     updateGoal,
     deleteGoal,
+    deleteConflict,
+    dismissDeleteConflict,
     planGoal,
     activateGoal,
     completeGoal,

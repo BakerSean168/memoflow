@@ -73,13 +73,25 @@ describe('PowerSyncTaskBindingReadPort', () => {
     // history and t5 is soft-deleted, so neither counts.
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-A', goalId: 'goal-1' }),
-    ).resolves.toEqual({ hasActiveBindings: true, activeCount: 3 });
+    ).resolves.toEqual({
+      hasActiveBindings: true,
+      activeCount: 3,
+      activeBindings: [
+        { taskPlanId: 't4', title: 'KR 2 paused', status: 'Paused' },
+        { taskPlanId: 't2', title: 'KR 1 link', status: 'Active' },
+        { taskPlanId: 't1', title: 'Goal only', status: 'Active' },
+      ],
+    });
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-B', goalId: 'goal-1' }),
-    ).resolves.toEqual({ hasActiveBindings: true, activeCount: 1 });
+    ).resolves.toEqual({
+      hasActiveBindings: true,
+      activeCount: 1,
+      activeBindings: [{ taskPlanId: 't6', title: 'Foreign identity', status: 'Active' }],
+    });
     await expect(
       port.checkActiveTaskBindings({ identityId: 'id-A', goalId: 'goal-x' }),
-    ).resolves.toEqual({ hasActiveBindings: false, activeCount: 0 });
+    ).resolves.toEqual({ hasActiveBindings: false, activeCount: 0, activeBindings: [] });
 
     expect(GoalTaskBindingQueryInputSchema.parse({ identityId: 'i', goalId: 'g' })).toBeTruthy();
     await expect(

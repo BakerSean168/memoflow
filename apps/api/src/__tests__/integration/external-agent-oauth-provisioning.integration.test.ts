@@ -136,7 +136,11 @@ async function login(): Promise<string> {
   });
   const goal = createGoalPrismaModule(prisma, {
     taskBindingReadPort: {
-      checkActiveTaskBindings: async () => ({ hasActiveBindings: false, activeCount: 0 }),
+      checkActiveTaskBindings: async () => ({
+        hasActiveBindings: false,
+        activeCount: 0,
+        activeBindings: [],
+      }),
     },
     userTimeContextPort: {
       getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),

@@ -70,6 +70,41 @@
         </Transition>
       </div>
     </ScrollArea>
+
+    <AlertDialog
+      :open="deleteConflict !== null"
+      @update:open="(open: boolean) => !open && dismissDeleteConflict()"
+    >
+      <AlertDialogContent data-testid="goal-delete-conflict-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{{ t('goal.list.deleteBlockedTitle') }}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {{ t('goal.list.deleteBlockedDescription', { count: deleteConflict?.count ?? 0 }) }}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul
+          class="flex max-h-64 flex-col gap-2 overflow-y-auto"
+          data-testid="goal-delete-conflict-list"
+        >
+          <li
+            v-for="binding in deleteConflict?.bindings ?? []"
+            :key="binding.taskPlanId"
+            class="flex items-center justify-between gap-4 rounded-md border px-3 py-2"
+          >
+            <span class="min-w-0 truncate text-sm">{{ binding.title }}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">
+              {{ bindingStatusLabel(binding.status) }}
+            </span>
+          </li>
+        </ul>
+        <p class="text-xs text-muted-foreground">{{ t('goal.list.deleteBlockedHint') }}</p>
+        <AlertDialogFooter>
+          <Button data-testid="goal-delete-conflict-close" @click="dismissDeleteConflict">
+            {{ t('common.close') }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>
 
@@ -83,6 +118,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Target } from '@lucide/vue';
 import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
   DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   ScrollArea,
   Skeleton,
@@ -97,8 +139,23 @@ import type { GoalClientDTO } from '@memoflow/goal-contracts';
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
-const { goals, isLoading, systemView, deleteGoal, setSystemView, hasActiveFilter, clearFilters } =
-  useGoal();
+const {
+  goals,
+  isLoading,
+  systemView,
+  deleteGoal,
+  deleteConflict,
+  dismissDeleteConflict,
+  setSystemView,
+  hasActiveFilter,
+  clearFilters,
+} = useGoal();
+
+function bindingStatusLabel(status: string): string {
+  if (status === 'Paused') return t('task.management.planState.paused');
+  if (status === 'Active') return t('task.management.planState.active');
+  return status;
+}
 
 const emptyViewAction = computed<{ label: string; run: () => void }>(() => {
   if (hasActiveFilter.value) return { label: t('goal.list.clearFilters'), run: clearFilters };
