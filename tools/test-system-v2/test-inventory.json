@@ -1334,6 +1334,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/app-lifecycle.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -13726,7 +13734,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 7
+      "fileCount": 8
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -15240,7 +15248,7 @@
     "unit": 1261,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 7,
+    "boundary-ipc": 8,
     "boundary-main": 21,
     "e2e": 46,
     "perf": 2,

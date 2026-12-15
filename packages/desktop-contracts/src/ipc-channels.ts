@@ -307,6 +307,10 @@ export const SettingChannels = {
   PREFERENCE_RESET: 'setting:preference:reset',
 } as const;
 
+export const ProviderMaintenanceChannels = {
+  MANAGED_CODEX: 'providerMaintenance:managedCodex',
+} as const;
+
 export const SystemChannels = {
   GET_APP_VERSION: 'system:getAppVersion',
   GET_MEMORY_USAGE: 'system:getMemoryUsage',
