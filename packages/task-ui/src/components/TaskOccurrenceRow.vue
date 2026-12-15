@@ -71,6 +71,7 @@
                   'task-strike-text--done': occurrence.status === 'Completed',
                   'task-strike-text--animate':
                     occurrence.status === 'Completed' && Boolean(completionPhase),
+                  'task-strike-text--restore': completionPhase === 'restoring',
                 }"
               >
                 {{ template.name }}
@@ -200,8 +201,8 @@
               "
             />
             <span
-              class="min-w-0 truncate"
-              :class="{ 'text-muted-foreground line-through': item.completed }"
+              class="task-strike-text min-w-0 truncate"
+              :class="{ 'task-strike-text--done task-strike-text--animate': item.completed }"
             >
               {{ item.titleSnapshot }}
             </span>

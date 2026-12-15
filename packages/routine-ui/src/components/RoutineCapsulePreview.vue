@@ -64,16 +64,13 @@
             @click="emit('select', occurrence.routineId)"
           >
             <span
-              class="flex w-20 min-w-0 shrink items-center gap-1 text-xs tabular-nums"
-              :class="leftToneClass(occurrence)"
+              v-if="occurrence.timingStatus === 'overdue'"
+              class="flex shrink-0 items-center text-destructive"
               role="img"
               :aria-label="leftLabel(occurrence)"
               :title="leftLabel(occurrence)"
             >
-              <component :is="leftIcon(occurrence)" class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span v-if="leftDigits(occurrence)" aria-hidden="true">{{
-                leftDigits(occurrence)
-              }}</span>
+              <CircleAlert class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </span>
             <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{{
               occurrence.title
@@ -95,13 +92,14 @@
               }}</span>
             </span>
             <span
-              v-else-if="occurrence.occurrenceKey === nextKey"
-              class="routine-capsule-meta col-start-1 row-start-1 inline-flex text-xs text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
+              v-else-if="leftDigits(occurrence)"
+              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs tabular-nums text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
               role="img"
-              :aria-label="t('routine.capsule.next')"
-              :title="t('routine.capsule.next')"
+              :aria-label="leftLabel(occurrence)"
+              :title="leftLabel(occurrence)"
             >
-              <Clock class="h-3 w-3" aria-hidden="true" />
+              <Clock class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span aria-hidden="true">{{ leftDigits(occurrence) }}</span>
             </span>
             <div
               class="routine-capsule-actions col-start-1 row-start-1 justify-self-end opacity-0 pointer-events-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 motion-reduce:transition-none"

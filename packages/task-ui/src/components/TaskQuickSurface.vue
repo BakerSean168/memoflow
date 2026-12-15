@@ -129,7 +129,8 @@ const missingDetails = computed(() =>
 );
 const visibleRows = computed(() => {
   const templates = new Map(props.templates.map((plan) => [String(plan.id), plan]));
-  return [...props.occurrences]
+  return completionTransition
+    .mergeAnimating(props.occurrences)
     .sort(
       (a, b) =>
         completionTransition.getEffectiveGroup(a) - completionTransition.getEffectiveGroup(b) ||
@@ -173,12 +174,14 @@ const GROUP_HEADER_CLASSES: Record<
   },
 };
 const groups = computed(() =>
-  GROUP_DEFS.map((definition, index) => ({
-    ...definition,
-    rows: visibleRows.value.filter(
-      (row) => completionTransition.getEffectiveGroup(row.occurrence) === index,
-    ),
-  })).filter((group) => group.rows.length),
+  GROUP_DEFS.filter((definition) => !(props.compactSummary && definition.kind === 'done'))
+    .map((definition, index) => ({
+      ...definition,
+      rows: visibleRows.value.filter(
+        (row) => completionTransition.getEffectiveGroup(row.occurrence) === index,
+      ),
+    }))
+    .filter((group) => group.rows.length),
 );
 function groupAria(group: { ariaKey: string; rows: unknown[] }): string {
   return `${t(group.ariaKey)} ${group.rows.length}`;
@@ -289,7 +292,10 @@ async function createQuickTask() {
     </CapsulePreviewState>
 
     <CapsulePreviewState
-      v-else-if="occurrences.length === 0"
+      v-else-if="
+        occurrences.length === 0 ||
+        (compactSummary && groups.length === 0 && !error && !missingDetails)
+      "
       kind="empty"
       :icon="CheckCircle2"
       data-testid="task-quick-empty"
@@ -310,7 +316,6 @@ async function createQuickTask() {
         <span>{{ error || '部分任务详情未加载' }}</span>
         <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
       </CapsulePreviewState>
-      <CapsulePreviewState v-else-if="loading" kind="refreshing">更新中</CapsulePreviewState>
       <section
         v-for="group in groups"
         :key="group.kind"

@@ -27,6 +27,7 @@ export function useTaskOccurrenceActionCoordinator(
 ) {
   const operations = options.operations ?? useTaskOccurrences();
   const busyOccurrenceId = ref<string | null>(null);
+  const busyChecklistKey = ref<string | null>(null);
 
   const pendingMeasurement = ref<TaskCompletionMeasurementSession | null>(null);
 
@@ -101,14 +102,34 @@ export function useTaskOccurrenceActionCoordinator(
     requestUncomplete: (id: string) => run(id, () => operations.uncompleteOccurrence(id)),
     requestMissed: (id: string) => run(id, () => operations.markOccurrenceMissed(id)),
     requestSkip: (id: string) => run(id, () => operations.skipOccurrence(id)),
-    requestChecklistChange: (
+    requestChecklistChange: async (
       id: string,
       definitionId: string,
       completed: boolean,
       expectedVersion: number,
-    ) =>
-      run(id, () =>
-        operations.setOccurrenceChecklistItem(id, { definitionId, completed, expectedVersion }),
-      ),
+    ) => {
+      // Checklist toggles should not mark the whole occurrence row as busy, which flashes the
+      // task's main status circle and action buttons on every sub-item check/uncheck.
+      const key = `${id}:${definitionId}`;
+      if (
+        busyChecklistKey.value !== null ||
+        busyOccurrenceId.value !== null ||
+        pendingMeasurement.value
+      ) {
+        return null;
+      }
+      busyChecklistKey.value = key;
+      try {
+        const result = await operations.setOccurrenceChecklistItem(id, {
+          definitionId,
+          completed,
+          expectedVersion,
+        });
+        if (result) await options.afterSuccess?.();
+        return result;
+      } finally {
+        busyChecklistKey.value = null;
+      }
+    },
   };
 }
