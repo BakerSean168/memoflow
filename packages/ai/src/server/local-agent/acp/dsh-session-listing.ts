@@ -97,8 +97,9 @@ export class DshSessionListing {
       throw unavailable();
     if (connection.driver !== 'dsh') return null;
     const home = nativeHome('dsh', connection.homePath);
-    const executable = resolveEffectiveExecutable(connection);
-    const signature = nativeExecutableSignature(connection);
+    const environment = { launchCwd: cwd };
+    const executable = resolveEffectiveExecutable(connection, environment);
+    const signature = nativeExecutableSignature(connection, environment);
     if (!signature || !isAbsolute(executable) || !isAbsolute(home) || !isAbsolute(cwd))
       throw unavailable();
     const proof = JSON.stringify([

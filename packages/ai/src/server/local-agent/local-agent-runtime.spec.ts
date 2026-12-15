@@ -142,6 +142,41 @@ it.skipIf(process.platform === 'win32')(
         expect([file, launchHome, args]).toEqual([exe, home, ['--profile', 'acp']]);
         if (method === 'session/new') expect(cwd).toBe(home);
       }
+      const relative = await store.createConnection('owner', {
+        driver: 'dsh',
+        name: 'Relative DSH',
+        executablePath: './dsh',
+        enabled: true,
+        writeScopes: [],
+      });
+      const relativeProbe = await runtime.probeConnection('owner', relative.id);
+      expect(
+        (await readFile(journal, 'utf8'))
+          .split('\n')
+          .filter((line) => line.includes('session/new')),
+      ).toHaveLength(4);
+      expect(relativeProbe).toMatchObject({ status: 'ready', resolvedExecutablePath: exe });
+      const relativeConversation = await store.createConversation('owner', {
+        connectionId: relative.id,
+        modelId: 'model',
+        name: 'Relative fixture',
+      });
+      const relativeEvents = [];
+      for await (const event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: relativeConversation.id,
+        content: 'Relative fixture',
+      }))
+        relativeEvents.push(event.type);
+      expect(relativeEvents).toContain('assistant.run.completed');
+      expect(
+        (await readFile(journal, 'utf8'))
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+          .filter((call) => call[3] === 'session/prompt')
+          .at(-1),
+      ).toEqual([exe, home, ['--profile', 'acp'], 'session/prompt', null]);
       await writeFile(join(home, 'no-models'), '');
       expect(await runtime.probeConnection('owner', connection.id)).toMatchObject({
         status: 'unavailable',
