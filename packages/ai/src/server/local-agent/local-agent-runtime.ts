@@ -1012,8 +1012,9 @@ export class LocalAgentRuntime {
     executableSignature?: string;
   } {
     try {
-      const resolved = resolveEffectiveExecutable(connection);
-      const signature = nativeExecutableSignature(connection);
+      const environment = { launchCwd: this.options.cwd };
+      const resolved = resolveEffectiveExecutable(connection, environment);
+      const signature = nativeExecutableSignature(connection, environment);
       return {
         resolvedExecutablePath: resolved,
         ...(signature ? { executableSignature: signature } : {}),
@@ -1244,6 +1245,7 @@ export class LocalAgentRuntime {
             checkedAt: proof.checkedAt,
           }
         : null,
+      { launchCwd: this.options.cwd },
     );
     this.assertActive();
     if (verdict.kind === 'not_installed') {
