@@ -40,7 +40,7 @@
                 @click.stop="emit('uncomplete', String(occurrence.id))"
               >
                 <CircleCheck
-                  class="h-4 w-4 text-emerald-500"
+                  class="h-4 w-4 text-success"
                   :class="{ 'task-check-pop': Boolean(completionPhase) }"
                 />
               </Button>

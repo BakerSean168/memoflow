@@ -94,7 +94,7 @@
           </div>
           <p
             v-if="connection.observation?.eligibility.state === 'Blocked'"
-            class="mt-3 text-sm text-amber-700 dark:text-amber-400"
+            class="mt-3 text-sm text-warning"
             role="status"
           >
             {{

@@ -804,14 +804,14 @@ onBeforeUnmount(() => {
       <div
         v-if="needsEmailVerification"
         data-testid="unverified-email-banner"
-        class="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100"
+        class="flex items-center justify-between gap-3 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm text-warning"
         role="status"
       >
         <span>{{ t('shell.auth.unverifiedBanner') }}</span>
         <Button
           type="button"
           size="sm"
-          class="h-auto rounded-md bg-amber-900/10 px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-900/15 dark:bg-amber-400/20 dark:text-amber-50 dark:hover:bg-amber-400/30"
+          class="h-auto rounded-md bg-warning/10 px-3 py-1 text-xs font-medium text-warning hover:bg-warning/20"
           data-testid="unverified-email-banner-action"
           @click="goVerifyEmail"
         >

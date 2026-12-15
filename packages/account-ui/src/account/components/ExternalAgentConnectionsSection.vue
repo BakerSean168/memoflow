@@ -459,7 +459,7 @@ onMounted(load);
           <p
             role="status"
             data-testid="pat-create-replayed"
-            class="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"
+            class="rounded border border-warning/40 bg-warning/10 p-3 text-sm text-warning"
           >
             {{ t('account.externalAgents.createReplayed') }}
           </p>
@@ -532,7 +532,7 @@ onMounted(load);
             v-if="carriesWriteScope"
             role="status"
             data-testid="pat-write-warning"
-            class="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"
+            class="rounded border border-warning/40 bg-warning/10 p-3 text-sm text-warning"
           >
             {{ t('account.externalAgents.writeWarning') }}
           </p>

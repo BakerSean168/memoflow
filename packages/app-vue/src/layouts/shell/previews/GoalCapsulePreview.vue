@@ -41,13 +41,13 @@ function ringOffset(progress: number): number {
 }
 
 function ringStrokeClass(progress: number): string {
-  if (progress >= 100) return 'text-emerald-500';
+  if (progress >= 100) return 'text-success';
   if (progress > 0) return 'text-primary';
   return 'text-muted-foreground/30';
 }
 
 function ringTextClass(progress: number): string {
-  if (progress >= 100) return 'text-emerald-400';
+  if (progress >= 100) return 'text-success';
   if (progress > 0) return 'text-primary';
   return 'text-muted-foreground';
 }
@@ -234,7 +234,7 @@ onMounted(() => {
                   :title="targetAria(goal)"
                   :data-testid="'goal-capsule-target-' + goal.id"
                 >
-                  <CalendarDays class="size-3 shrink-0 text-sky-400/80" aria-hidden="true" />
+                  <CalendarDays class="size-3 shrink-0 text-info/80" aria-hidden="true" />
                   <span class="tabular-nums" aria-hidden="true">{{
                     targetDigits(goal.target)
                   }}</span>
@@ -247,7 +247,7 @@ onMounted(() => {
                   :title="keyResultAria(goal)"
                   :data-testid="'goal-capsule-kr-' + goal.id"
                 >
-                  <ListChecks class="size-3 shrink-0 text-amber-400/80" aria-hidden="true" />
+                  <ListChecks class="size-3 shrink-0 text-warning/80" aria-hidden="true" />
                   <span class="font-mono tabular-nums" aria-hidden="true">{{
                     keyResultRatioText(goal)
                   }}</span>
@@ -270,7 +270,7 @@ onMounted(() => {
                       <div class="flex min-w-0 items-center gap-1 text-[11px] leading-4">
                         <span
                           v-if="kr.isCompleted"
-                          class="flex size-3 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-emerald-950 shadow-[0_0_6px_rgba(16,185,129,0.45)]"
+                          class="flex size-3 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground shadow-[0_0_6px_hsl(var(--success)/0.45)]"
                           aria-hidden="true"
                         >
                           <Check class="size-2 stroke-[3]" />
@@ -280,23 +280,21 @@ onMounted(() => {
                           class="relative h-3 w-3 shrink-0 overflow-hidden rounded-full border"
                           :class="
                             kr.progress > 0
-                              ? 'border-amber-400/75 bg-amber-500/10'
+                              ? 'border-warning/75 bg-warning/10'
                               : 'border-muted-foreground/45 bg-transparent'
                           "
                           aria-hidden="true"
                         >
                           <span
                             v-if="kr.progress > 0"
-                            class="absolute inset-x-0 bottom-0 bg-amber-400/85 transition-[height] duration-300"
+                            class="absolute inset-x-0 bottom-0 bg-warning/85 transition-[height] duration-300"
                             :style="{ height: `${kr.progress}%` }"
                           />
                         </span>
                         <span
                           class="min-w-0 flex-1 truncate"
                           :class="
-                            kr.isCompleted
-                              ? 'font-medium text-emerald-400/90'
-                              : 'text-muted-foreground'
+                            kr.isCompleted ? 'font-medium text-success/90' : 'text-muted-foreground'
                           "
                         >
                           {{ kr.title }}

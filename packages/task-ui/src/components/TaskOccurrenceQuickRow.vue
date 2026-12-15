@@ -28,7 +28,7 @@
                   <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
                   <CircleCheck
                     v-else-if="occurrence.status === 'Completed'"
-                    class="h-4 w-4 text-emerald-500"
+                    class="h-4 w-4 text-success"
                     :class="{ 'task-check-pop': Boolean(completionPhase) }"
                   />
                   <Circle v-else class="h-4 w-4" />
@@ -178,7 +178,7 @@
           </label>
           <span
             v-else-if="!checklistOpen"
-            class="flex min-w-0 items-center gap-1 px-1 text-[11px] text-emerald-500/85"
+            class="flex min-w-0 items-center gap-1 px-1 text-[11px] text-success/85"
           >
             <CircleCheck class="h-3 w-3 shrink-0" aria-hidden="true" />
             <span class="truncate">{{ t('task.checklist.title') }}</span>
@@ -333,16 +333,16 @@ const terminal = computed(
 
 const checkButtonToneClass = computed(() => {
   if (props.occurrence.status === 'Completed') {
-    return 'text-emerald-500 hover:bg-[hsl(var(--hover))]';
+    return 'text-success hover:bg-[hsl(var(--hover))]';
   }
   if (terminal.value) {
     return 'text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground';
   }
   switch (props.template.importance) {
     case ImportanceLevel.Vital:
-      return 'text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300';
+      return 'text-destructive bg-destructive/10 hover:bg-destructive/20 hover:text-destructive/80';
     case ImportanceLevel.Important:
-      return 'text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 hover:text-amber-300';
+      return 'text-warning bg-warning/10 hover:bg-warning/20 hover:text-warning/80';
     default:
       return 'text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground';
   }

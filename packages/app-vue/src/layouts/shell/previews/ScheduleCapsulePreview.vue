@@ -152,20 +152,19 @@ const GROUP_HEADER_CLASSES: Record<
   { icon: string; label: string; count: string }
 > = {
   'all-day': {
-    icon: 'text-violet-400',
+    icon: 'text-tone-violet',
     label: 'text-foreground/85 font-medium',
-    count: 'rounded-full bg-violet-500/12 px-1.5 py-0.5 text-[10px] font-medium text-violet-400',
+    count: 'rounded-full bg-tone-violet/12 px-1.5 py-0.5 text-[10px] font-medium text-tone-violet',
   },
   'in-progress': {
-    icon: 'text-emerald-400',
-    label: 'text-emerald-400/95 font-medium',
-    count:
-      'rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400',
+    icon: 'text-success',
+    label: 'text-success/95 font-medium',
+    count: 'rounded-full bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold text-success',
   },
   upcoming: {
-    icon: 'text-sky-400',
+    icon: 'text-info',
     label: 'text-foreground/85 font-medium',
-    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+    count: 'rounded-full bg-info/12 px-1.5 py-0.5 text-[10px] font-medium text-info',
   },
 };
 
@@ -367,9 +366,7 @@ onMounted(() => {
                 <span
                   v-if="!row.projection.allDay && timeDigits(row).length"
                   class="flex items-center gap-1 whitespace-nowrap text-xs tabular-nums"
-                  :class="
-                    group.kind === 'in-progress' ? 'text-emerald-400' : 'text-muted-foreground'
-                  "
+                  :class="group.kind === 'in-progress' ? 'text-success' : 'text-muted-foreground'"
                   data-testid="schedule-capsule-time"
                   role="img"
                   :aria-label="timeAria(row)"

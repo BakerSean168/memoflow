@@ -38,6 +38,13 @@
   --color-info-foreground: hsl(var(--info-foreground));
 
   /*
+   * Category tone with no status meaning (e.g. the schedule all-day group):
+   * a fixed violet that stays put across accent themes, unlike `chart-*`
+   * which follows the active accent.
+   */
+  --color-tone-violet: hsl(var(--tone-violet));
+
+  /*
    * Link semantics stay independent of the accent `primary`: chat prose uses the
    * same readable blue in every accent theme, light or dark.
    */
@@ -170,6 +177,8 @@
     --info: 212 84% 46%;
     --info-foreground: 0 0% 98%;
 
+    --tone-violet: 262 70% 48%;
+
     /*
      * Link text: blue in every accent theme, kept independent of `primary`.
      * 6.53:1 on the light background (locked by theme.semantic-tokens.spec.ts).
@@ -273,6 +282,8 @@
 
     --info: 212 100% 68%;
     --info-foreground: 222 47% 11%;
+
+    --tone-violet: 255 92% 76%;
 
     /* Link text: blue in every accent theme; 8.81:1 on the dark background. */
     --link: 212 100% 72%;
