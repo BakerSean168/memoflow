@@ -1,3 +1,4 @@
+import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@memoflow/database';
 import { TaskPlanScheduleSchema } from '@memoflow/task-contracts';
@@ -23,6 +24,7 @@ export class ProfileImportSyncError extends Error {
     readonly code:
       | 'TARGET_UNKNOWN'
       | 'TARGET_CHANGED'
+      | 'TARGET_NOT_EMPTY'
       | 'IMPORT_REQUEST_CONFLICT'
       | 'INVALID_IMPORT_SYNC',
     message: string,
@@ -252,6 +254,24 @@ export async function executeConditionalProfileImport(
           throw new ProfileImportSyncError(
             'TARGET_CHANGED',
             'Account revision changed before upload',
+          );
+
+        const owners = await tx.profileImportOwnerPresence.findMany({
+          where: { identityId },
+          select: { owner: true, coverageVersion: true, present: true },
+        });
+        const observed = new Map(owners.map((row) => [row.owner, row]));
+        if (
+          observed.size !== BusinessDataOwnerSchema.options.length ||
+          BusinessDataOwnerSchema.options.some(
+            (owner) => observed.get(owner)?.coverageVersion !== 1,
+          )
+        )
+          throw new ProfileImportSyncError('TARGET_UNKNOWN', 'Account contents are not proved');
+        if (owners.some((owner) => owner.present))
+          throw new ProfileImportSyncError(
+            'TARGET_NOT_EMPTY',
+            'The target already has business data',
           );
 
         const inserted = new Map<Table, Set<string>>();

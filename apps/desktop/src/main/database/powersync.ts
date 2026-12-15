@@ -310,14 +310,15 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     const raw = (await response.json().catch(() => null)) as {
       ok?: unknown;
       data?: { profileImportReceipt?: unknown };
-      error?: { code?: unknown };
+      error?: { context?: { code?: unknown } };
     } | null;
     if (!response.ok || raw?.ok !== true) {
-      const remoteCode = raw?.error?.code;
+      const remoteCode = raw?.error?.context?.code;
       const code =
         typeof remoteCode === 'string' &&
         [
           'TARGET_CHANGED',
+          'TARGET_NOT_EMPTY',
           'TARGET_UNKNOWN',
           'TARGET_UNAVAILABLE',
           'IMPORT_REQUEST_CONFLICT',
