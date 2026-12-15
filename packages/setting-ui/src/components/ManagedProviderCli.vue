@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
-import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
+import {
+  ProviderMaintenanceChannels,
+  type ProviderMaintenanceStatus,
+} from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 const props = defineProps<{
   setupOnly?: boolean;
@@ -71,7 +74,20 @@ function expanded(event: Event) {
   }
 }
 const running = ref(false);
-defineExpose({ running });
+const supported = ref(false);
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+});
+onMounted(async () => {
+  try {
+    const result = await request('status');
+    if (!disposed) supported.value = result.supported === true;
+  } catch {
+    // Missing or inconclusive host status does not advertise maintenance.
+  }
+});
+defineExpose({ running, supported });
 const stage = ref('');
 const { t, locale } = useI18n();
 function label(key: string) {
@@ -90,7 +106,14 @@ async function request(action: string, configuredPath?: string) {
         ? { configuredPath }
         : {}),
     },
-  )) as { ok: boolean; data?: { stage: string; path?: string; releases?: Release[] } };
+  )) as {
+    ok: boolean;
+    data?: Partial<ProviderMaintenanceStatus> & {
+      stage: string;
+      path?: string;
+      releases?: Release[];
+    };
+  };
   if (!reply?.ok || !reply.data) throw Error('maintenance');
   return reply.data;
 }
@@ -113,7 +136,7 @@ async function run(action: string) {
   try {
     const result = await request(action);
     stage.value = result.stage;
-    if (result.path && !props.disabled && props.configuredPath === pathAtStart)
+    if (result.path && !disposed && !props.disabled && props.configuredPath === pathAtStart)
       emit('choose', result.path);
   } catch {
     stage.value = 'failed';
@@ -125,7 +148,7 @@ async function run(action: string) {
 }
 </script>
 <template>
-  <details v-if="bridge" class="px-3 text-xs" @toggle="expanded">
+  <details v-if="supported" class="px-3 text-xs" @toggle="expanded">
     <summary>
       MemoFlow ·
       {{ driver === 'opencode' ? 'OpenCode (Windows x64' : 'Codex CLI (Windows / Linux x64' }} ·

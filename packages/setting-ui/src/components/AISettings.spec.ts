@@ -124,6 +124,7 @@ async function setup(
     dom?: boolean;
     configured?: Array<AgentInstance['driver']>;
     codexPath?: string;
+    managedSupported?: boolean;
     identityScope?: () => string;
   } = {},
 ) {
@@ -270,7 +271,10 @@ async function setup(
       failure: null,
     })),
   };
-  const bridge = { invoke: vi.fn(async () => ({ ok: true })) };
+  const bridge = { invoke: vi.fn(async (_channel?: string, _payload?: unknown) => ({ ok: true })) };
+  const managedStatus = vi.fn(async (_channel?: string, _payload?: unknown): Promise<unknown> =>
+    ok({ stage: 'idle', supported: options.managedSupported ?? true }),
+  );
   const registry = {
     list: vi.fn(async () => ({ instances: [...instances], bindings: [...bindings] })),
     execute: vi.fn(async (raw: unknown) => {
@@ -366,14 +370,20 @@ async function setup(
           options.identityScope ?? (() => 'desktop-profile-a'),
         ...(options.native ? { [AI_LOCAL_AGENT_KEY as symbol]: localClient } : {}),
         ...(!options.noRegistry ? { [AI_AGENT_REGISTRY_KEY as symbol]: registry } : {}),
-        [DESKTOP_BRIDGE_KEY as symbol]: bridge,
+        [DESKTOP_BRIDGE_KEY as symbol]: {
+          invoke: (channel: string, payload?: unknown) =>
+            channel.startsWith('providerMaintenance:') &&
+            (payload as { action?: string } | undefined)?.action === 'status'
+              ? managedStatus(channel, payload)
+              : bridge.invoke(channel, payload),
+        },
       },
     },
   });
   wrappers.push(wrapper);
   await flushPromises();
   await flushPromises();
-  return { wrapper, client, registry, localClient, epoch, bridge };
+  return { wrapper, client, registry, localClient, epoch, bridge, managedStatus };
 }
 async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-provider-add"]').trigger('click');
@@ -769,6 +779,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       await openIdentity(wrapper, driver);
       const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
       await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      await flushPromises();
       const panel = wizard.get('summary').element.closest('details')!;
       const path = '/fixture/' + driver;
       const installed = driver === 'codex';
@@ -813,6 +824,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       await openIdentity(wrapper);
       const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
       await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      await flushPromises();
       const binary = wizard.get('[data-testid="ai-instance-executable"]');
       const launch = wizard.get('[data-testid="ai-agent-launch-environment"]');
       const panel = wizard.get('summary').element.closest('details')!;
@@ -854,6 +866,63 @@ describe('T3-style Agent settings and native instance configuration', () => {
       expect(binary.element).toHaveProperty('value', '/opt/codex');
     } finally {
       userAgent.mockRestore();
+    }
+  });
+
+  it('does not show a managed installer when the host refuses the product despite a Windows x64 UA', async () => {
+    const ua = vi
+      .spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue('Windows NT; Win64; x64');
+    try {
+      const { wrapper, managedStatus, localClient } = await setup({
+        native: true,
+        configured: ['codex'],
+        managedSupported: false,
+      });
+      localClient.probeConnection.mockResolvedValue({
+        status: 'not_installed',
+        message: 'Fixture CLI missing',
+      });
+      await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('[data-testid="ai-provider-managed-remediation"]').exists()).toBe(false);
+      await openIdentity(wrapper, 'opencode');
+      const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
+      await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      await flushPromises();
+      expect(wizard.find('summary').exists()).toBe(false);
+      expect(managedStatus).toHaveBeenCalledWith(
+        'providerMaintenance:managedOpenCode',
+        expect.objectContaining({ action: 'status' }),
+      );
+    } finally {
+      ua.mockRestore();
+    }
+  });
+
+  it('discards late native capability after selecting WSL and never asks for WSL capability', async () => {
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, managedStatus } = await setup({ native: true });
+      await openIdentity(wrapper);
+      managedStatus.mockClear();
+      let complete!: () => void;
+      managedStatus.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = () => resolve(ok({ supported: true, stage: 'idle' }));
+          }),
+      );
+      const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
+      await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+      await wizard.get('[data-testid="ai-agent-launch-environment"]').setValue('wsl');
+      const calls = managedStatus.mock.calls.length;
+      complete();
+      await flushPromises();
+      expect(wizard.find('summary').exists()).toBe(false);
+      expect(managedStatus.mock.calls).toHaveLength(calls);
+    } finally {
+      ua.mockRestore();
     }
   });
 
@@ -914,6 +983,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       await flushPromises();
       expect(executable.element).toHaveProperty('value', '/opt/fixture/codex');
       await launch.setValue('native');
+      await flushPromises();
       expect(managed()).toBeDefined();
     } finally {
       userAgent.mockRestore();
@@ -1078,10 +1148,8 @@ describe('T3-style Agent settings and native instance configuration', () => {
       'Login status unknown',
     );
   });
-  it('opens managed versions from a missing native CLI without installing or querying WSL', async () => {
-    const userAgent = vi
-      .spyOn(window.navigator, 'userAgent', 'get')
-      .mockReturnValue('Windows NT; Win64; x64');
+  it.each(['Windows NT', ''])('opens managed versions using host truth with UA %j', async (ua) => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(ua);
     try {
       const { wrapper, localClient, bridge, registry } = await setup({
         native: true,
@@ -1109,8 +1177,10 @@ describe('T3-style Agent settings and native instance configuration', () => {
       for (const [, request] of bridge.invoke.mock.calls)
         expect(request).toMatchObject({ action: 'list' });
       expect(registry.execute).not.toHaveBeenCalled();
-      await detail.get('[data-testid="ai-agent-launch-environment"]').setValue('wsl');
-      expect(detail.find('[data-testid="ai-provider-managed-remediation"]').exists()).toBe(false);
+      if (ua) {
+        await detail.get('[data-testid="ai-agent-launch-environment"]').setValue('wsl');
+        expect(detail.find('[data-testid="ai-provider-managed-remediation"]').exists()).toBe(false);
+      }
     } finally {
       userAgent.mockRestore();
     }

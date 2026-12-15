@@ -307,6 +307,8 @@ export const SettingChannels = {
   PREFERENCE_RESET: 'setting:preference:reset',
 } as const;
 
+/** Projected by the existing maintenance status request, never an install permission. */
+export type ProviderMaintenanceStatus = { supported: boolean; stage: string };
 export const ProviderMaintenanceChannels = {
   MANAGED_CODEX: 'providerMaintenance:managedCodex',
   MANAGED_OPENCODE: 'providerMaintenance:managedOpenCode',

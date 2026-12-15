@@ -1,11 +1,14 @@
 import { ipcMain, dialog, type BrowserWindow } from 'electron';
 import { realpath } from 'node:fs/promises';
 import { normalize, isAbsolute } from 'node:path';
-import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
+import {
+  ProviderMaintenanceChannels,
+  type ProviderMaintenanceStatus,
+} from '@memoflow/desktop-contracts';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import { getPowerSyncDatabase } from '../database/powersync';
 import { maintain, managedReleases, type Guard, type Action } from './provider-maintenance-runner';
-import { versionsFor, type Version } from './vendor-cli-installation';
+import { supportsManagedProvider, versionsFor, type Version } from './vendor-cli-installation';
 
 const labels = {
   install: '安装',
@@ -42,7 +45,7 @@ export function registerManagedProviderCli(
   exclusive: (profile: string, work: () => Promise<void>) => Promise<void>,
   idle: (db: NonNullable<ReturnType<typeof getPowerSyncDatabase>>) => boolean,
 ) {
-  let current: { controller: AbortController; channel: string } | undefined;
+  let current: { controller: AbortController; channel: string; profile: string } | undefined;
   let stage = 'idle';
   let listing = false;
   const refused = () =>
@@ -78,9 +81,6 @@ export function registerManagedProviderCli(
           )
         )
           return refused();
-        if (current && current.channel !== channel) return refused();
-        if (isOpenCode && (process.platform !== 'win32' || process.arch !== 'x64'))
-          return refused();
         const { action, version, configuredPath } = request;
         if (
           configuredPath !== undefined &&
@@ -91,12 +91,20 @@ export function registerManagedProviderCli(
             configuredPath.length > 4096)
         )
           return refused();
-        if (action === 'status') return ok({ stage });
+        const supported = supportsManagedProvider(product);
+        const profile = active();
+        const ownsOperation =
+          current !== undefined && current.channel === channel && current.profile === profile;
+        if (action === 'status')
+          return ok({
+            supported,
+            stage: ownsOperation ? stage : 'idle',
+          } satisfies ProviderMaintenanceStatus);
+        if (!supported || (current && !ownsOperation)) return refused();
         if (action === 'cancel') {
           current?.controller.abort();
           return ok({ stage });
         }
-        const profile = active();
         const db = getPowerSyncDatabase();
         if (action === 'list') {
           if (!profile || !db || current || listing) return refused();
@@ -124,7 +132,7 @@ export function registerManagedProviderCli(
         )
           return refused();
         const controller = new AbortController();
-        current = { controller, channel };
+        current = { controller, channel, profile };
         stage = 'confirm';
         const guard: Guard = async (path, commit) => {
           await exclusive(profile, () =>

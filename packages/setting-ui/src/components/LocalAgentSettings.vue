@@ -257,19 +257,18 @@ function save() {
 const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
 const managedCliPanel = ref<HTMLElement>();
+const managedCli = ref<InstanceType<typeof ManagedProviderCli>>();
 const managedCliDriver = computed(() => {
   if (wslDistribution.value !== undefined) return undefined;
   if (props.driver === 'codex' || props.driver === 'opencode') return props.driver;
   return undefined;
 });
-const canShowManagedRemediation = computed(() => {
-  const ua = globalThis.navigator?.userAgent ?? '';
-  if (!bridge || !discoveryHint.value || props.status?.status !== 'not_installed') return false;
-  if (!/x64|x86_64|WOW64/iu.test(ua)) return false;
-  return managedCliDriver.value === 'codex'
-    ? /Windows|Linux/iu.test(ua)
-    : managedCliDriver.value === 'opencode' && /Windows/iu.test(ua);
-});
+const canShowManagedRemediation = computed(
+  () =>
+    managedCli.value?.supported === true &&
+    !!discoveryHint.value &&
+    props.status?.status === 'not_installed',
+);
 function showManagedRemediation() {
   const panel = managedCliPanel.value?.querySelector('details');
   if (!panel) return;
@@ -834,6 +833,7 @@ onBeforeUnmount(stopPolling);
         /></SettingsPropertyRow>
         <div v-if="managedCliDriver" ref="managedCliPanel">
           <ManagedProviderCli
+            ref="managedCli"
             :driver="managedCliDriver"
             :configured-path="
               managedCliDriver === 'codex' && !draftDirty ? connection?.executablePath : undefined
