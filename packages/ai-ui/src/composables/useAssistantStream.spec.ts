@@ -1113,6 +1113,75 @@ describe('useAssistantStream ask_user lifecycle', () => {
 
 describe('explicit native next turn', () => {
   beforeEach(() => localStorage.clear());
+  it('transfers held text under the same lock and preserves drafts typed before or after it', async () => {
+    let beforeLock: (() => void) | undefined;
+    let afterLock: (() => void) | undefined;
+    const locks = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      locks: {
+        request: async (_: string, work: () => unknown) => {
+          const before = beforeLock;
+          beforeLock = undefined;
+          before?.();
+          const result = await work();
+          const update = afterLock;
+          afterLock = undefined;
+          update?.();
+          return result;
+        },
+      },
+    } as unknown as Navigator);
+    const fixture = createHarness(() => 'profile-a');
+    const choice = {
+      runtimeKind: 'local_agent',
+      connectionId: 'agent',
+      modelId: 'model-1',
+    } as const;
+    const connections = [
+      { id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] },
+    ];
+    const status = {
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
+      models: [{ id: 'model-1' }],
+    };
+    Object.assign(fixture.options, {
+      surface: 'desktop',
+      localAgent: {
+        listConversations: async () => [{ id: CONVERSATION_ID, ...choice }],
+        listConnections: async () => connections,
+        cachedCatalogConnection: async () => status,
+      },
+      queueCatalog: () => ({ connections, status, revision: 1 }),
+    });
+    Object.assign(fixture.conversation.runtimeChoice, { value: choice });
+    const queue = fixture.stream.queuedTurn;
+    try {
+      const turn = queue.begin();
+      queue.observe(turn, assistantRunStarted());
+      fixture.chatMessage.value = 'held text';
+      await queue.enqueue();
+      expect(queue.item.value?.text).toBe('held text');
+      beforeLock = () => {
+        fixture.chatMessage.value = 'typed before transfer';
+      };
+      await queue.edit();
+      expect(fixture.chatMessage.value).toBe('typed before transfer');
+      expect(queue.item.value?.text).toBe('held text');
+      fixture.chatMessage.value = '';
+      let editorAtUnlock = '';
+      afterLock = () => {
+        editorAtUnlock = fixture.chatMessage.value;
+        fixture.chatMessage.value = 'typed after transfer';
+      };
+      await queue.edit();
+      expect(editorAtUnlock).toBe('held text');
+      expect(fixture.chatMessage.value).toBe('typed after transfer');
+      expect(queue.item.value).toBeUndefined();
+    } finally {
+      fixture.wrapper.unmount();
+      locks.mockRestore();
+    }
+  });
   it('restores only held text after remount and does not send without review', async () => {
     let tail = Promise.resolve<unknown>(undefined);
     const locks = vi.spyOn(window, 'navigator', 'get').mockReturnValue({

@@ -261,7 +261,7 @@ export function useQueuedTurn(
       insert();
     }
   }
-  async function remove(expected = item.value, valid = () => true) {
+  async function remove(expected = item.value, valid = () => true, onConsumed?: () => void) {
     const scope = draftKey(),
       identity = owner(),
       id = conversationId.value;
@@ -279,6 +279,7 @@ export function useQueuedTurn(
         if (expected.token) localStorage.removeItem(key);
       }
       slots.delete(scope);
+      onConsumed?.();
       return true;
     };
     try {
@@ -286,6 +287,7 @@ export function useQueuedTurn(
     } catch {
       if (!expected.token && valid() && item.value === expected) {
         slots.delete(scope);
+        onConsumed?.();
         return true;
       }
       return false;
@@ -295,8 +297,12 @@ export function useQueuedTurn(
     const expected = item.value;
     const scope = draftKey();
     const valid = () => !draft.value && plain() && scope === draftKey();
-    if (expected && valid() && (await remove(expected, valid)) && valid())
+    if (!expected || !valid()) return;
+    // Transfer in the same lock turn as consumption. Otherwise typing between
+    // lock settlement and the assignment can silently drop the held text.
+    await remove(expected, valid, () => {
       draft.value = expected.text;
+    });
   }
   async function deleteChat(id: string, action: () => Promise<boolean>) {
     const identity = owner();
