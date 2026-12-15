@@ -22,6 +22,19 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   await rm(root, { recursive: true, force: true });
 });
+it.each([
+  ['win32', 'x64', true, true],
+  ['linux', 'x64', true, false],
+  ['darwin', 'x64', false, false],
+  ['win32', 'arm64', false, false],
+  ['linux', 'arm64', false, false],
+] as const)(
+  'reports package availability from the %s/%s Electron runtime',
+  (platform, arch, codex, opencode) => {
+    expect(vendor.supportsManagedProvider('codex', platform, arch)).toBe(codex);
+    expect(vendor.supportsManagedProvider('opencode', platform, arch)).toBe(opencode);
+  },
+);
 function run(
   action: Action,
   version: Version = '0.177.4',
@@ -127,6 +140,7 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   const event = { sender, senderFrame: sender.mainFrame };
   let single = true;
   let idle = true;
+  let profile = 'profile';
   const rows: { record_json: string }[] = [];
   shell.database.mockReturnValue({
     writeTransaction: (fn: (tx: unknown) => Promise<void>) => fn({ getAll: async () => rows }),
@@ -135,7 +149,7 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   registerManagedProviderCli(
     root,
     () => ({ webContents: sender }) as unknown as import('electron').BrowserWindow,
-    () => 'profile',
+    () => profile,
     async (_, work) => {
       if (!single) throw Error('multiple');
       await work();
@@ -151,6 +165,14 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   const openCode = shell.handle.mock.calls.find(
     ([key]) => key === ProviderMaintenanceChannels.MANAGED_OPENCODE,
   )?.[1];
+  expect((await handler(event, { action: 'status' })).data).toEqual({
+    supported: true,
+    stage: 'idle',
+  });
+  expect((await openCode(event, { action: 'status' })).data).toEqual({
+    supported: vendor.supportsManagedProvider('opencode'),
+    stage: 'idle',
+  });
   expect((await openCode(event, { action: 'install', version: '0.177.3' })).ok).toBe(false);
   expect((await handler(event, { action: 'install', version: '2.4.3' })).ok).toBe(false);
   expect(
@@ -165,6 +187,22 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   event.senderFrame = {};
   expect((await invoke('install')).ok).toBe(false);
   event.senderFrame = sender.mainFrame;
+  let dismiss!: () => void;
+  shell.confirm.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        dismiss = () => resolve({ response: 0 });
+      }),
+  );
+  const pending = invoke('install');
+  expect((await handler(event, { action: 'status' })).data.stage).toBe('confirm');
+  expect((await openCode(event, { action: 'status' })).data.stage).toBe('idle');
+  profile = 'second-profile';
+  expect((await handler(event, { action: 'status' })).data.stage).toBe('idle');
+  expect((await handler(event, { action: 'cancel' })).ok).toBe(false);
+  dismiss();
+  expect((await pending).data.stage).toBe('cancelled');
+  profile = 'profile';
   const {
     data: { path },
   } = await invoke('install');

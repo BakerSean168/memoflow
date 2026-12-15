@@ -21,14 +21,21 @@ export type Version = keyof typeof pins | typeof openCodePin.version;
 export const versionsFor = (product: Product): Version[] =>
   product === 'opencode' ? [openCodePin.version] : (Object.keys(pins) as Version[]);
 export const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+export function supportsManagedProvider(
+  product: Product,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): boolean {
+  return arch === 'x64' && (platform === 'win32' || (platform === 'linux' && product === 'codex'));
+}
 export function release(version: Version) {
   const platform = process.platform;
   if (version === openCodePin.version) {
-    if (process.arch !== 'x64' || platform !== 'win32') throw Error('unsupported');
+    if (!supportsManagedProvider('opencode', platform)) throw Error('unsupported');
     return openCodePin;
   }
   if (
-    process.arch !== 'x64' ||
+    !supportsManagedProvider('codex', platform) ||
     (platform !== 'linux' && platform !== 'win32') ||
     !versionsFor('codex').includes(version)
   )
