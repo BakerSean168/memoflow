@@ -916,6 +916,16 @@
       ]
     },
     {
+      "path": "apps/api/src/shared/infrastructure/middleware/global.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/api/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "apps/api/vitest.config.ts"
+      ]
+    },
+    {
       "path": "apps/api/src/shared/infrastructure/observability/external-agent-edge-audit.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13618,7 +13628,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 74
+      "fileCount": 75
     },
     {
       "id": "packages/account/vitest.config.ts",
@@ -14098,7 +14108,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 74
+      "fileCount": 75
     },
     {
       "id": "apps/desktop/vitest.config.ts",
@@ -14676,6 +14686,7 @@
       "apps/api/src/shared/infrastructure/http/middlewares/request-context.middleware.spec.ts",
       "apps/api/src/shared/infrastructure/middleware/error-result-envelope.surface.spec.ts",
       "apps/api/src/shared/infrastructure/middleware/error.spec.ts",
+      "apps/api/src/shared/infrastructure/middleware/global.spec.ts",
       "apps/api/src/shared/infrastructure/observability/external-agent-edge-audit.spec.ts",
       "apps/api/src/shared/infrastructure/observability/http-request-metrics.spec.ts",
       "apps/api/src/shared/infrastructure/observability/http-request-observation.spec.ts",
@@ -15256,7 +15267,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1262,
+    "unit": 1263,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

@@ -17,6 +17,7 @@
 import type { Express, Request } from 'express';
 import type { GatewayAuditEvent } from '@memoflow/agent-gateway';
 import cors from 'cors';
+import { EXPECTED_IDENTITY_HEADER } from '@memoflow/transport-contracts';
 import { createLogger } from '@memoflow/utils/logger';
 import { createExternalAgentEdgeAudit } from '../observability/external-agent-edge-audit';
 import helmet from 'helmet';
@@ -114,6 +115,7 @@ export function applyGlobalMiddleware(
       allowedHeaders: [
         'Content-Type',
         'Authorization',
+        EXPECTED_IDENTITY_HEADER,
         'X-Skip-Auth',
         'Cache-Control',
         'X-Request-Id',
