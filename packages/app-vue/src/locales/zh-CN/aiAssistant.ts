@@ -238,6 +238,8 @@ export default {
     nextQuestion: '下一题',
     answeredQuestions: '{count} 个问题已回答',
     answerRequired: '请先选择答案再提交。',
+    observedActiveRun: '加载历史时，该轮仍在运行。此页面未接入实时回复。',
+    refreshObservedHistory: '刷新历史',
     incompleteHistory: '这段历史不完整，未完成的操作不会自动重放。',
     description:
       '使用本机已安装并配置的 Codex、Claude Code、Pi 或 DeepSeek Harness (DSH)。内置助手继续使用你配置的模型连接。',
