@@ -7,7 +7,7 @@ tags:
   - t3code
 description: T3 Code Agent Provider 体系的逐文件映射（类型、注册表、凭证、模型发现）与 MemoFlow 落点
 created: 2026-12-10T00:00:00+08:00
-updated: 2026-12-11T00:00:00+08:00
+updated: 2026-12-15T00:00:00+08:00
 ---
 
 # Agent Provider × T3 Code 映射
@@ -17,6 +17,38 @@ updated: 2026-12-11T00:00:00+08:00
 > 审查基准：T3 Code `7faf301d`（`/home/baker/projects/t3code`，2026-12-10 拉取）；MemoFlow 主干 `f0239ac2`。只读 TypeScript 源码，不含构建产物。
 >
 > 口径：**对应** 表示 MemoFlow 已有承担同一职责的代码；**新建** 表示本片新增；**未移植** 表示 MemoFlow 当前没有对应代码（并给出原因或归属切片的判断依据）。不把 T3 没有的机制写成 T3 有。
+
+## BYOA：实例与 CLI 的职责边界
+
+本节和[会话交接映射](./ai-chat-t3-port-map.md)比较 [T3 Code `b17391f`](https://github.com/pingdotgg/t3code/tree/b17391fba7d08dd349073d84ef5a8473b03464de) 与 [MemoFlow `853c255`](https://github.com/BakerSean168/memoflow/tree/853c255014e0dde6d85294e5c314074af59f1c3b)。以下“基线”均指此对；后文 #1325 分片记录仍按原提交解读。**对应职责不是逐行相同，也不能据此断言在 Windows 上可用。**
+
+### 从用户动作定位代码
+
+[来源清单](../../packages/ai-ui/tests/t3-parity/byoa-sources.json)逐文件绑定上游路径、符号、Git blob ID、MemoFlow 落点和测试。表内用相同符号检索。产品差异行的落点和测试只证明本地边界，不证明上游功能已移植。
+
+| 动作               | T3 入口 → 约束                                                                                                                 | MemoFlow 基线与验证                                                                                                                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 添加、命名、编辑   | `AddProviderInstanceDialog` → `ProviderInstanceConfig` → `ProviderSettingsPanel`                                               | **适配**：`AgentInstanceWizard.vue`、`AISettings.vue` → `AgentInstanceRegistry.execute`。配置按 owner 和修订号管理，实例标识不等于驱动。#1509 的 `parseAgentImport` 只接受单个受限对象，默认禁用、无业务写权限，不负责发现或安装。见 `AISettings.spec.ts`。                                 |
+| 驱动注册、实例移除 | `BUILT_IN_DRIVERS` → `makeProviderInstanceRegistry`；删除配置和卸载程序是两次不同操作                                          | **适配**：`builtInAgentProviderDefinitions` 注册能力，`AgentInstanceRegistry.list` 在基线仍合成默认槽；`remove` 对默认槽和已绑定聊天拒绝。普通删除不移除 CLI 或 Home。见 `provider-registry.spec.ts`、`agent-instance.registry.spec.ts`。                                                   |
+| 看状态、复查       | `ProviderInstanceCard`、`localBinaryFingerprint`                                                                               | **适配**：`AISettings.vue` 先读缓存，显式复查经 Electron `handlers/conversation.ts` 进入 `probeDefaultDriver` 或 `probeConnection`。命令、探测版本、登录状态、模型目录和成功执行是不同证据；未知状态不能代替登出。见 `local-agent-runtime.spec.ts`。                                        |
+| 安装或修复         | `ProviderSetupSection` → `providerInstallStart` → `ProviderInstallation` → `VendorCliInstallation.ts` 的 `resolveSpawnCommand` | **未移植通用链路**：T3 区分 Codex 私有托管与厂商脚本，Claude 走厂商脚本，Antigravity 可回退托管。MemoFlow `AntigravityAcpDownload.vue` 仅打开下载地址；`AntigravityAcpDownload.spec.ts` 不是安装验证。                                                                                      |
+| 更新或卸载         | `ServerProviderUpdateInput` → `installationTargetKey`；`providerInstallRemove`、`uninstallManagedBinary`                       | **能力缺口**：T3 更新按能力和安装目标协调；对自定义路径或非托管程序不提供通用卸载。删除非 local ACP 实例后，服务端复核引用和预留，再清理托管平台二进制。MemoFlow `registry-support.ts` 是用户自装 Gemini、OpenCode、Goose 的固定元数据，`custom-acp` 是手动配置，不等于在线市场或原生驱动。 |
+| 选择运行位置       | `DesktopWslBackend` 可维护独立后端                                                                                             | **产品差异**：`apps/desktop/src/main/runtime/compose-ai.ts` 挂接本机运行时。MemoFlow 只用一个服务，不复制远程后端池。本批不含 #1524，不提供 WSL 启动或 WSL 软件管理。                                                                                                                       |
+
+### 基线之后的实例生命周期
+
+- #1528（`2d8334ee`，已合并）：与 T3 `ProviderInstanceRegistryHydration.ts` 的 `deriveProviderInstanceConfigMap` 不同，`desktop-profile-runtime-manager.ts` 仅在新 Profile 处于 pending、标记 ready 之前调用 `LocalAgentRepository.initializeNewProfile`，以单事务预置监督模式、业务写权限为空的 Codex 和 DSH。已存在配置或聊天则跳过。读取不再合成默认槽，已就绪的空 Profile 不补回。删除配置不卸载 CLI、不碰 Home；仍被聊天引用时拒绝删除，可禁用。见 `DesktopProfileRuntimeManager.spec.ts` 和 `agent-instance.registry.spec.ts`。
+- #1531（`8a6902d0`，已合并）：`ManagedCodex.vue` → `provider-installation-gate.ts` 的 `registerManagedCodex` → `provider-maintenance-runner.ts` 的 `maintain` → `vendor-cli-installation.ts` 的 `download` / `verify`。仅 Windows、Linux x64 原生 Codex 固定版本，经确认后校验摘要和版本，不运行通用厂商安装脚本。仅能移除未被引用的受管版本，不能卸载用户自装程序或其他驱动。见 `provider-maintenance-runner.spec.ts`，不代表实机验证。
+
+### 离线复核上游变化
+
+在 MemoFlow 根目录执行，参数为**已有 T3 checkout 的根目录**及本地已存在的完整提交、分支或标签。第一次用基线，之后可替换最后一个参数。需 Node 22+ 与 Git。
+
+```sh
+node packages/ai-ui/tests/t3-parity/adapters/byoa-drift.mjs /path/to/t3code b17391fba7d08dd349073d84ef5a8473b03464de
+```
+
+只读提交树，不取远端、不切分支、不读取工作区修改、不运行 T3 代码。输出目标提交及逐文件漂移（含本地复核路径和测试）；退出码 0 为清单内一致，1 为内容、类型或路径变化，2 为参数或 Git 失败。改名按旧路径缺失处理。清单外新增文件、符号语义和执行效果仍需人工确认。升级时先核对上游变更与本地测试，再一起更新清单和映射；不要用重新生成哈希替代审查。运行 `node tools/test-system-v2/run-t3-parity.mjs` 可在没有 T3 checkout 时检查映射路径、比较器负例和原有离线样本；这与实际比较上游提交不同。
 
 ## 一、T3 Provider 的五个层次
 
@@ -77,12 +109,12 @@ updated: 2026-12-11T00:00:00+08:00
 
 ### 3.3 各 Provider 实现包
 
-| T3 包                                                                                                        | 内容                                                                   | MemoFlow                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `provider-acp/`                                                                                              | 官方 ACP SDK 运行时：session runtime、模型/模式配置、审批、elicitation | 对应 `local-agent/acp/`（`session-runtime.ts`、`session-config.ts`、`elicitation-form.ts`、`adapter.ts`）与 `acp-driver.ts`   |
-| `provider-acp-registry/`                                                                                     | 自定义 ACP Agent：registry 支持、安装、探针、认证、会话分页            | 对应 `local-agent/acp-registry/`（`registry-support.ts`、`driver.ts`、`probe.ts`，仅已验证的 Gemini/OpenCode/Goose）          |
-| `provider-cursor/`、`provider-muse/`、`provider-kiro/`、`provider-pi/`、`provider-opencode/`、`provider-fx/` | 各 Agent 的驱动与服务端入口                                            | `pi` 对应 `local-agent/pi/`；`opencode`/`muse` 等以 ACP 形式在 `acp-registry/registry-support.ts` 登记；Cursor/Fx/Kiro 未移植 |
-| `provider-testing/`                                                                                          | 驱动测试替身                                                           | 对应 `local-agent/__testing__/acp-replay.ts`                                                                                  |
+| T3 包                                                                                                        | 内容                                                                   | MemoFlow                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider-acp/`                                                                                              | 官方 ACP SDK 运行时：session runtime、模型/模式配置、审批、elicitation | 对应 `local-agent/acp/`（`session-runtime.ts`、`session-config.ts`、`elicitation-form.ts`、`adapter.ts`）与 `acp-driver.ts`             |
+| `provider-acp-registry/`                                                                                     | 自定义 ACP Agent：registry 支持、安装、探针、认证、会话分页            | 对应 `local-agent/acp-registry/`（`registry-support.ts`、`driver.ts`、`probe.ts`，仅已验证的 Gemini/OpenCode/Goose）                    |
+| `provider-cursor/`、`provider-muse/`、`provider-kiro/`、`provider-pi/`、`provider-opencode/`、`provider-fx/` | 各 Agent 的驱动与服务端入口                                            | `pi` 对应 `local-agent/pi/`；`gemini`、`opencode`、`goose` 以 ACP 形式在 `acp-registry/registry-support.ts` 登记；Cursor/Fx/Kiro 未移植 |
+| `provider-testing/`                                                                                          | 驱动测试替身                                                           | 对应 `local-agent/__testing__/acp-replay.ts`                                                                                            |
 
 ### 3.4 `apps/server/src/provider`（运行与注册表）
 
@@ -174,13 +206,13 @@ MemoFlow 现状：模型只来自驱动 `probe()`（Codex `model/list`、Claude 
 
 ### 7.2 会话内切换（T3 `provider.switch`）
 
-| T3                                                                                                                                  | MemoFlow                                                                                                                                                                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OrchestrationV2Command` 的 `provider.switch`（`packages/contracts/src/orchestrationV2.ts:4236`）与 `thread.provider-switched` 事件 | `LocalAgentClientCommandSchema.switch_conversation`；`LocalAgentRuntime.switchConversation()`                                                                                                      |
-| Thread 身份、历史、条目顺序不变，只换 provider session                                                                              | 同一 conversation id 与全部 items 不变；`LocalAgentRepository.switchConversation()` 原子改写 connection/model，清空 `nativeSessionId` 与 `accountFingerprint`                                      |
-| 切换中 provider 拿到“上次之后”的历史（`handoffBudget.ts`、`handoffCoverage()`）                                                     | `native-handoff.ts` 的 `buildContextHandoff()`：64 KB 上限、逐条标注 role/id/时间、保留最早 user 与最新消息、报告覆盖与省略数；作为 `memoflow_thread_handoff` application context 注入，成功后清除 |
-| 活跃 turn 拒绝切换（`providerSwitchWaitsForTurn`）                                                                                  | `switchConversation()` 在存在同会话 run 或待答 ask-user 时抛 `CONFLICT`                                                                                                                            |
-| 切换后旧 provider 的 session 不复用                                                                                                 | `dispatchMessage` 在 handoff 生效时传 `nativeSessionId: null`，且 `bindSession` 只接受本 Agent 的 session                                                                                          |
+| T3                                                                                                                                  | MemoFlow                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OrchestrationV2Command` 的 `provider.switch`（`packages/contracts/src/orchestrationV2.ts:4236`）与 `thread.provider-switched` 事件 | `LocalAgentClientCommandSchema.switch_conversation`；`LocalAgentRuntime.switchConversation()`                                                                                                                      |
+| Thread 身份、历史、条目顺序不变，只换 provider session                                                                              | 同一 conversation id 与全部 items 不变；`LocalAgentRepository.switchConversation()` 原子改写 connection/model，清空 `nativeSessionId` 与 `accountFingerprint`                                                      |
+| 切换中 provider 拿到“上次之后”的历史（`handoffBudget.ts`、`handoffCoverage()`）                                                     | `native-handoff.ts` 的 `buildContextHandoff()`：使用共享预算剩余字节、逐条标注 role/id/时间、保留最早 user 与最新消息、报告覆盖与省略数；作为 `memoflow_thread_handoff` application context 注入，纳入且成功后清除 |
+| 活跃 turn 拒绝切换（`providerSwitchWaitsForTurn`）                                                                                  | `switchConversation()` 在存在同会话 run 或待答 ask-user 时抛 `CONFLICT`                                                                                                                                            |
+| 切换后旧 provider 的 session 不复用                                                                                                 | `dispatchMessage` 在 handoff 生效时传 `nativeSessionId: null`，且 `bindSession` 只接受本 Agent 的 session                                                                                                          |
 
 UI：`useComposerModelSelection.composerSwitchBlockedReason()` 不再把“会话已打开时的其它 Agent”判为 `incompatible`；`selectComposerModel()` 在有会话时调用 `switchConversation()`，宿主确认后才移动本地选择（失败保留原选择并提示）。
 

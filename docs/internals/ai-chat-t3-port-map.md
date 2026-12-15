@@ -6,7 +6,7 @@ tags:
   - t3code
 description: MemoFlow 通用 Agent Chat 与 T3 Code 的行为对齐基线、缺陷复现与 native/runtime/contract/persistence 映射
 created: 2026-11-30T00:00:00+08:00
-updated: 2026-11-30T00:00:00+08:00
+updated: 2026-12-15T00:00:00+08:00
 ---
 
 # AI Chat × T3 Code 行为映射（基线冻结）
@@ -14,6 +14,24 @@ updated: 2026-11-30T00:00:00+08:00
 > 本页是 #1129 母单与 #1150 验收补缺单的**基线证据**，不是实施计划。它固定审查 SHA、记录四个用户可见问题的复现机制、给出全层映射状态，并说明旧历史与其他 provider 的降级口径。实施批次与验收清单仍由 GitHub Issue 持有。
 >
 > 状态口径只有五种：**已等价**（有代码/测试证据，行为一致）、**已确认缺陷**（源码可复现，不依赖运行）、**待实测**（静态不可判定，须真实事件或截图）、**业务差异**（有意保留的 MemoFlow 业务）、**已裁定排除**（用户明确不做）。本单不把未实测项预判为失败。
+
+## BYOA：同一聊天里的切换与交接
+
+本节单独比较 T3 `b17391fba7d08dd349073d84ef5a8473b03464de` 与 MemoFlow `853c255014e0dde6d85294e5c314074af59f1c3b`。完整文件、符号、Git blob 与测试在[来源清单](../../packages/ai-ui/tests/t3-parity/byoa-sources.json)的 `chat` 组；[离线核对方法](./ai-provider-t3-mapping.md)与 Provider 共用。以下是职责对照，不是一次真实账号交接的回执。
+
+| 约束                 | T3 源码锚点                                                                                                                | MemoFlow 基线与验证                                                                                                                                                                                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 留在同一聊天         | `packages/contracts/src/orchestrationV2.ts` 的 `provider.switch` → `ProviderSwitchService.ts` 的 `ProviderSwitchServiceV2` | **适配**：`useComposerModelSelection.ts` 等待确认，`LocalAgentRuntime.switchConversation` 检查活动运行和待答交互；`LocalAgentRepository.switchConversation` 保留会话和消息，跨实例清原生会话与账户指纹。同一实例仅换模型不等于跨 Agent。见 `useComposerModelSelection.switch.spec.ts`。            |
+| 哪些历史能离开原实例 | `ContextHandoffService.ts` 的 `visibleConversationItems`                                                                   | **产品差异**：默认不交接；`selectableHandoffText` 筛允许的消息正文，`HandoffSelectionSchema` 最多 12 条，`handoffReferences` 留引用与摘要，`selectedHandoffItems` 复核边界及内容。取消切换和空选择继续不是同一动作。见 `useComposerModelSelection.switch.spec.ts`、`conversation-switch.spec.ts`。 |
+| 如何裁剪             | `packages/provider-core/src/server/handoffBudget.ts` 的 `handoffBudget`、`selectHistory`                                   | **算法适配**：`native-handoff.ts` 的 `buildContextHandoff` 只使用共享 64,000 字节上下文在策略和本轮显式选择后剩余的预算，报告省略；不照搬 T3 token 上限，不保证 12 条全文，也不承诺能回读其他 Agent 的历史。                                                                                       |
+| 送达与失败           | `ContextHandoffDelivery.ts` 的 `deliverContextHandoffs` → `ProviderTurnStartService.ts` 的 `ProviderTurnStartServiceV2`    | **适配**：`local-agent-runtime.ts` 的 `handoffForTurn` 在构造时重验目标，漂移不发送；以 `memoflow_thread_handoff` 注入，已纳入且成功完成才清除。失败后目标自身的会话可能已建立，不等于复用来源会话。见 `conversation-switch.spec.ts`、`useAIChatView.lifecycle.spec.ts`。                          |
+
+### 基线之后的交接与下一轮
+
+- #1527（`86ee83a8`，已合并）：`LocalAgentRepository.recordHandoff` 以授权标识保护待交接状态，允许撤销。结束本轮时将纳入结果和消息完成一起提交；`assembled` 仅表示本地组装，不证明模型已阅读。见 `conversation-switch.spec.ts` 和 `useAIChatView.lifecycle.spec.ts`。
+- #1532（`d2b38d4c`，已合并）：对照 T3 `ThreadSettlementService.ts` 的 `threadHasQueuedTurnStart`，MemoFlow `useQueuedTurn.ts` 只允许在运行时显式排队一条纯文本，按聊天保存在内存，不是持久化队列。匹配同一轮的完成事件后，`release` 复核身份、聊天、实例、模型和草稿；失败、取消、待交互或目标变化不自动发。见 `useAIChatView.lifecycle.spec.ts`、`useAssistantStream.spec.ts`。
+
+**直接移植**的例子是原有 `MessagesTimeline.logic.ts` 的局部纯投影与断言，仍受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和 [provenance](../../packages/ai-ui/tests/t3-parity/provenance.json) 约束；这里没有重录时间线、重置旧哈希或把该证据扩张到会话切换。
 
 ## 固定审查基准
 
