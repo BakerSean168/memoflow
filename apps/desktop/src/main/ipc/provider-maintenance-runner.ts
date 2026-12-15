@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { stageOpenCode } from './opencode-release';
 import { constants, unlinkSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import {
@@ -13,7 +14,16 @@ import {
   writeFile,
   mkdtemp,
 } from 'node:fs/promises';
-import { download, release, sha, verify, versions, type Version } from './vendor-cli-installation';
+import {
+  download,
+  openCodeChunks,
+  release,
+  sha,
+  verify,
+  versionsFor,
+  type Product,
+  type Version,
+} from './vendor-cli-installation';
 
 async function inspect(path: string) {
   try {
@@ -110,10 +120,9 @@ function readReceipt(path: string) {
   );
 }
 
-const executableName = process.platform === 'win32' ? 'codex.exe' : 'codex';
-
-export async function managedReleases(root: string) {
-  const base = join(await realpath(root), 'managed-codex');
+export async function managedReleases(root: string, product: Product = 'codex') {
+  const versions = versionsFor(product);
+  const base = join(await realpath(root), 'managed-' + product);
   const releases = [];
   for (const version of versions) {
     const pin = release(version);
@@ -130,7 +139,10 @@ export async function managedReleases(root: string) {
           if (!record?.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(record.slice(prefix.length)))
             throw Error('unowned');
           state =
-            record === prefix + (await digest(join(dir, executableName))) ? 'installed' : 'damaged';
+            record === prefix + (await digest(join(dir, pin.name))) &&
+            (pin.product === 'codex' || record === prefix + pin.executableDigest)
+              ? 'installed'
+              : 'damaged';
         }
       }
     } catch {
@@ -156,14 +168,14 @@ export async function maintain(
   report: (stage: string) => void,
 ) {
   const pin = release(version);
-  const base = join(await realpath(root), 'managed-codex');
+  const base = join(await realpath(root), 'managed-' + pin.product);
   await mkdir(base, { recursive: true, mode: 0o700 });
   await directory(base);
   const lock = join(base, '.maintenance');
   await mkdir(lock);
   try {
     const dir = join(base, version);
-    const name = executableName;
+    const name = pin.name;
     const path = join(dir, name);
     if (action === 'update') {
       if (version !== '0.177.4') throw Error('not an upgrade');
@@ -191,6 +203,7 @@ export async function maintain(
       const expected = record.slice(receiptFor('').length);
       if (
         !record.startsWith(receiptFor('')) ||
+        (pin.product === 'opencode' && expected !== pin.executableDigest) ||
         expected.length !== 64 ||
         !/^[a-f0-9]+$/.test(expected) ||
         (action !== 'repair' && before !== expected)
@@ -217,17 +230,25 @@ export async function maintain(
       if (action !== 'repair') throw Error('already installed or missing executable');
     } else if (action !== 'install' && action !== 'update') throw Error('not installed');
     report('download');
-    const bytes = await download(version, signal);
     signal.throwIfAborted();
-    report('verify');
     const stage = await mkdtemp(join(base, '.stage-'));
     const binary = join(stage, name);
     const marker = join(stage, 'receipt');
-    const home = await mkdtemp(join(base, '.probe-'));
+    let home: string | undefined;
     try {
-      await writeFile(binary, bytes, { mode: 0o700, flag: 'wx' });
-      const hash = sha(bytes);
-      await verify(binary, version, home, signal);
+      let hash: string;
+      if (pin.product === 'opencode') {
+        await stageOpenCode(openCodeChunks(signal), stage, signal, () => report('verify'));
+        hash = pin.executableDigest;
+      } else {
+        const bytes = await download(version, signal);
+        signal.throwIfAborted();
+        report('verify');
+        home = await mkdtemp(join(base, '.probe-'));
+        await writeFile(binary, bytes, { mode: 0o700, flag: 'wx' });
+        hash = sha(bytes);
+        await verify(binary, version, home, signal);
+      }
       if ((await digest(binary)) !== hash) throw Error('changed');
       signal.throwIfAborted();
       if (exists) {
@@ -259,7 +280,7 @@ export async function maintain(
       return path;
     } finally {
       for (const file of [binary, marker]) await unlink(file).catch(() => undefined);
-      for (const folder of [stage, home]) await rmdir(folder).catch(() => undefined);
+      for (const folder of [stage, home]) if (folder) await rmdir(folder).catch(() => undefined);
     }
   } finally {
     await rmdir(lock);

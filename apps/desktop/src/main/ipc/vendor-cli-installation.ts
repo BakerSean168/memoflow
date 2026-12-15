@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { zstdDecompress } from 'node:zlib';
+import { openCodePin } from './opencode-release';
 
 // Reviewed asset digests from api.github.com/repos/openai/codex/releases/tags/rust-v{version}.
 // Only single raw binaries: never expand archive entries or execute package scripts.
@@ -15,19 +16,27 @@ const pins = {
     linux: '9d8b17587d984770c3f4f48e59b2238fede63b1475c59d9985c4c157e1f7b847',
   },
 };
-export type Version = keyof typeof pins;
-export const versions = Object.keys(pins) as Version[];
+export type Product = 'codex' | 'opencode';
+export type Version = keyof typeof pins | typeof openCodePin.version;
+export const versionsFor = (product: Product): Version[] =>
+  product === 'opencode' ? [openCodePin.version] : (Object.keys(pins) as Version[]);
 export const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 export function release(version: Version) {
   const platform = process.platform;
+  if (version === openCodePin.version) {
+    if (process.arch !== 'x64' || platform !== 'win32') throw Error('unsupported');
+    return openCodePin;
+  }
   if (
     process.arch !== 'x64' ||
     (platform !== 'linux' && platform !== 'win32') ||
-    !versions.includes(version)
+    !versionsFor('codex').includes(version)
   )
     throw Error('unsupported');
   const target = platform === 'linux' ? 'unknown-linux-musl' : 'pc-windows-msvc.exe';
   return {
+    product: 'codex' as const,
+    name: platform === 'win32' ? 'codex.exe' : 'codex',
     digest: pins[version][platform],
     url:
       'https://github.com/openai/codex/releases/download/rust-v' +
@@ -37,16 +46,24 @@ export function release(version: Version) {
       '.zst',
   };
 }
-export async function download(version: Version, signal: AbortSignal) {
-  const { url, digest } = release(version);
+async function fetchRelease(version: Version, signal: AbortSignal) {
+  const pin = release(version);
+  const { url } = pin;
   const options = {
     signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]),
     redirect: 'manual' as const,
+    credentials: 'omit' as const,
+    referrerPolicy: 'no-referrer' as const,
   };
   let response = await fetch(url, options);
   if (response.status === 302) {
     const next = new URL(response.headers.get('location') ?? '');
-    if (next.origin !== 'https://release-assets.githubusercontent.com') throw Error('redirect');
+    if (
+      next.origin !== 'https://release-assets.githubusercontent.com' ||
+      next.username ||
+      next.password
+    )
+      throw Error('redirect');
     response = await fetch(next, options);
   }
   const size = Number(response.headers.get('content-length'));
@@ -55,10 +72,30 @@ export async function download(version: Version, signal: AbortSignal) {
     !response.body ||
     !Number.isSafeInteger(size) ||
     size <= 0 ||
+    (pin.product === 'opencode' && size !== pin.size) ||
     size > 200_000_000
-  )
+  ) {
+    await response.body?.cancel();
     throw Error('download');
-  const reader = response.body.getReader();
+  }
+  return { reader: response.body.getReader(), size, digest: pin.digest };
+}
+
+export async function* openCodeChunks(signal: AbortSignal) {
+  const { reader } = await fetchRelease(openCodePin.version, signal);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+export async function download(version: Version, signal: AbortSignal) {
+  if (version === openCodePin.version) throw Error('stream required');
+  const { reader, size, digest } = await fetchRelease(version, signal);
   const compressed = Buffer.alloc(size);
   let offset = 0;
   try {
@@ -71,10 +108,12 @@ export async function download(version: Version, signal: AbortSignal) {
   } finally {
     await reader.cancel();
   }
-  if (offset !== size || sha(compressed) !== digest) throw Error('integrity');
+  if (offset !== size) throw Error('integrity');
+  if (sha(compressed) !== digest) throw Error('integrity');
   return promisify(zstdDecompress)(compressed, { maxOutputLength: 600_000_000 });
 }
 export async function verify(path: string, version: Version, home: string, signal: AbortSignal) {
+  if (version === openCodePin.version) throw Error('no execution');
   const { stdout } = await promisify(execFile)(path, ['--version'], {
     cwd: home,
     env: { CODEX_HOME: home, HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot },

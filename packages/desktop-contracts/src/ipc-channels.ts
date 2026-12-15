@@ -309,6 +309,7 @@ export const SettingChannels = {
 
 export const ProviderMaintenanceChannels = {
   MANAGED_CODEX: 'providerMaintenance:managedCodex',
+  MANAGED_OPENCODE: 'providerMaintenance:managedOpenCode',
 } as const;
 
 export const SystemChannels = {

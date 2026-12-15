@@ -1,3 +1,7 @@
+import * as vendor from './vendor-cli-installation';
+import { deflateRawSync } from 'node:zlib';
+import { readdir } from 'node:fs/promises';
+import { openCodePin } from './opencode-release';
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { mkdtemp, rm, readFile, writeFile, unlink, symlink, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -116,7 +120,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../database/powersync', () => ({ getPowerSyncDatabase: shell.database }));
 it('routes only allowlisted main-frame calls and rechecks maintenance eligibility at commit', async () => {
-  const { registerManagedCodex } = await import('./provider-installation-gate');
+  const { registerManagedProviderCli } = await import('./provider-installation-gate');
   await import('../../preload/preload');
   const bridge = shell.expose.mock.calls.find(([name]) => name === 'electronAPI')?.[1];
   const sender = { mainFrame: {} };
@@ -128,7 +132,7 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
     writeTransaction: (fn: (tx: unknown) => Promise<void>) => fn({ getAll: async () => rows }),
   });
   shell.confirm.mockResolvedValue({ response: 1 });
-  registerManagedCodex(
+  registerManagedProviderCli(
     root,
     () => ({ webContents: sender }) as unknown as import('electron').BrowserWindow,
     () => 'profile',
@@ -144,6 +148,17 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
     expect(key).toBe(channel);
     return handler(event, payload);
   });
+  const openCode = shell.handle.mock.calls.find(
+    ([key]) => key === ProviderMaintenanceChannels.MANAGED_OPENCODE,
+  )?.[1];
+  expect((await openCode(event, { action: 'install', version: '0.177.3' })).ok).toBe(false);
+  expect((await handler(event, { action: 'install', version: '2.4.3' })).ok).toBe(false);
+  expect(
+    (await openCode(event, { action: 'install', version: '2.4.3', url: 'https://example.invalid' }))
+      .ok,
+  ).toBe(false);
+  expect((await openCode(event, { action: 'update', version: '2.4.3' })).ok).toBe(false);
+  expect(shell.confirm).not.toHaveBeenCalled();
   await expect(bridge.invoke(channel + ':unknown')).rejects.toThrow('not allowed');
   expect(shell.invoke).not.toHaveBeenCalled();
   const invoke = (action: string) => bridge.invoke(channel, { action, version: '0.177.3' });
@@ -212,4 +227,105 @@ it('reports managed state without installing and retains the exact path after ca
   expect(await run('select', '0.177.3')).toBe(old);
   await truncate(join(old!, '..', 'receipt'), 1_000_000);
   expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'blocked']);
+});
+
+it('never accepts an unreviewed Windows archive, a baseline swap, or another host', async () => {
+  expect(openCodePin.url).toBe(
+    'https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-windows-x64.zip',
+  );
+  expect(openCodePin.digest).toBe(
+    '4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d',
+  );
+  expect(vendor.versionsFor('codex')).not.toContain('2.4.3');
+  expect(vendor.versionsFor('opencode')).toEqual(['2.4.3']);
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    expect(() => vendor.release('2.4.3')).toThrow('unsupported');
+  }
+});
+
+it('uses an independent executable pin, not an editable receipt, and never executes OpenCode', async () => {
+  const original = vendor.release;
+  const real = { ...openCodePin };
+  const payload = Buffer.from('fixture');
+  const compressed = deflateRawSync(payload);
+  const header = Buffer.alloc(42);
+  header.writeUInt32LE(0x04034b50, 0);
+  header.writeUInt16LE(8, 8);
+  header.writeUInt32LE(compressed.length, 18);
+  header.writeUInt32LE(payload.length, 22);
+  header.writeUInt16LE(12, 26);
+  header.write(openCodePin.name, 30);
+  const archive = Buffer.concat([header, compressed]);
+  const pin = vi
+    .spyOn(vendor, 'release')
+    .mockImplementation((version) => (version === '2.4.3' ? openCodePin : original(version)));
+  const chunks = vi.spyOn(vendor, 'openCodeChunks').mockImplementation(async function* () {
+    yield archive.subarray(0, 23);
+    yield archive.subarray(23);
+  });
+  const probes = vi.mocked(verify).mock.calls.length;
+  try {
+    Object.assign(openCodePin, {
+      size: archive.length,
+      executableSize: payload.length,
+      compressedSize: compressed.length,
+    });
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive integrity');
+    chunks.mockImplementationOnce(async function* () {
+      yield Buffer.concat([archive, Buffer.alloc(1)]);
+    });
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive size');
+    const abort = new AbortController();
+    chunks.mockImplementationOnce(async function* () {
+      yield archive.subarray(0, 20);
+      abort.abort();
+      yield archive.subarray(20);
+    });
+    await expect(run('install', '2.4.3', undefined, abort.signal)).rejects.toThrow();
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    archive[30] = 47;
+    openCodePin.digest = vendor.sha(archive);
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive format');
+    archive[30] = header[30]!;
+    openCodePin.digest = vendor.sha(archive);
+    await expect(run('install', '2.4.3')).rejects.toThrow('executable integrity');
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    openCodePin.executableSize = payload.length - 1;
+    archive.writeUInt32LE(payload.length - 1, 22);
+    openCodePin.digest = vendor.sha(archive);
+    await expect(run('install', '2.4.3')).rejects.toThrow('executable size');
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    openCodePin.executableSize = payload.length;
+    archive.writeUInt32LE(payload.length, 22);
+    openCodePin.digest = vendor.sha(archive);
+    openCodePin.executableDigest = vendor.sha(payload);
+    const path = await run('install', '2.4.3');
+    expect(path).toBe(join(root, 'managed-opencode', '2.4.3', 'opencode.exe'));
+    expect(await run('select', '2.4.3')).toBe(path);
+    expect(await managedReleases(root, 'opencode')).toMatchObject([
+      { version: '2.4.3', state: 'installed' },
+    ]);
+    await expect(
+      run('remove', '2.4.3', async () => {
+        throw Error('referenced');
+      }),
+    ).rejects.toThrow('referenced');
+    const marker = join(path!, '..', 'receipt');
+    const receipt = await readFile(marker, 'utf8');
+    await writeFile(path!, 'foreign');
+    await writeFile(
+      marker,
+      '2.4.3:' + openCodePin.digest + ':' + vendor.sha(Buffer.from('foreign')),
+    );
+    for (const action of ['select', 'repair', 'remove'] as const)
+      await expect(run(action, '2.4.3')).rejects.toThrow('unowned');
+    await writeFile(marker, receipt);
+    expect(await run('repair', '2.4.3')).toBe(path);
+    expect(await run('remove', '2.4.3')).toBeNull();
+    expect(vi.mocked(verify)).toHaveBeenCalledTimes(probes);
+  } finally {
+    chunks.mockRestore();
+    Object.assign(openCodePin, real);
+    pin.mockRestore();
+  }
 });

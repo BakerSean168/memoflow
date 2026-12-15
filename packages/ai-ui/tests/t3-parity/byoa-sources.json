@@ -142,7 +142,7 @@
       "path": "apps/web/src/components/settings/ProviderSetupSection.tsx",
       "symbol": "ProviderSetupSection",
       "blob": "ae8b598f53259e39d24370e755d775b178b39d77",
-      "local": "packages/setting-ui/src/components/ManagedCodex.vue",
+      "local": "packages/setting-ui/src/components/ManagedProviderCli.vue",
       "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {

@@ -29,7 +29,7 @@ import { settingUiHost } from '../setting-ui-host';
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 import ManualAgentSetup from './ManualAgentSetup.vue';
-import ManagedCodex from './ManagedCodex.vue';
+import ManagedProviderCli from './ManagedProviderCli.vue';
 const props = defineProps<{
   connection: LocalAgentConnection | null;
   identity?: Pick<LocalAgentConnectionInput, 'name' | 'instanceSlug' | 'accentColor'>;
@@ -765,9 +765,10 @@ onBeforeUnmount(stopPolling);
             :disabled="busy"
             class="h-8 rounded-lg text-xs"
         /></SettingsPropertyRow>
-        <ManagedCodex
-          v-if="driver === 'codex'"
-          :key="connectionId ?? identity?.instanceSlug"
+        <ManagedProviderCli
+          v-if="driver === 'codex' || driver === 'opencode'"
+          :driver="driver"
+          :key="driver + ':' + (connectionId ?? identity?.instanceSlug)"
           :disabled="busy"
           @choose="form.executablePath = $event"
         />
