@@ -105,6 +105,8 @@
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <GoalCompletionPrompt :goals="goals" :complete-goal="completeGoal" />
   </div>
 </template>
 
@@ -132,6 +134,7 @@ import {
   vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import GoalProgressRow from '../components/GoalProgressRow.vue';
+import GoalCompletionPrompt from '../components/GoalCompletionPrompt.vue';
 
 import { useGoal } from '../composables/useGoal';
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
@@ -144,6 +147,7 @@ const {
   isLoading,
   systemView,
   deleteGoal,
+  completeGoal,
   deleteConflict,
   dismissDeleteConflict,
   setSystemView,
