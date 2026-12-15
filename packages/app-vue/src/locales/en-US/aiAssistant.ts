@@ -60,6 +60,8 @@ export default {
     noAvailableModels: 'No models are available for this provider.',
     loadingModels: 'Loading models…',
     openAgentSetup: 'Open provider setup',
+    selectedModelUnavailable: '{model} is unavailable on {agent}',
+    selectedAgent: 'the selected Agent',
     recheckModels: 'Check models again',
     catalogReason: {
       not_installed: 'This Agent is not installed.',

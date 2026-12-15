@@ -102,6 +102,21 @@ const enabledAgents = computed(() => props.agents.filter((agent) => agent.enable
 // unavailable" prompt beyond the case where no Agent is enabled at all; the
 // native model picker owns its own empty/unavailable states.
 const providerUnavailable = computed(() => !props.loading && !enabledAgents.value.length);
+const unavailableSelection = computed(
+  () =>
+    !props.loading &&
+    props.native &&
+    Boolean(props.selectedModelKey && props.selectedAgentId) &&
+    (!currentAgent.value?.enabled || !selectedModel.value),
+);
+const unavailableSelectionLabel = computed(() =>
+  t('aiAssistant.composer.selectedModelUnavailable', {
+    model: props.selectedModelKey,
+    agent: currentAgent.value
+      ? instanceName(currentAgent.value)
+      : t('aiAssistant.composer.selectedAgent'),
+  }),
+);
 const browsedCatalog = computed(() =>
   Object.values(props.catalog ?? {}).find((entry) => entry.agentKey === activeSection.value),
 );
@@ -394,12 +409,16 @@ function measureIndicator() {
   indicatorTop.value = active ? active.offsetTop + active.offsetHeight / 2 - 10 : null;
 }
 function cycleProvider(direction: 1 | -1) {
-  const sections = ['favorites', ...enabledAgents.value.map((agent) => agent.id)];
+  const eligible = enabledAgents.value.filter((agent) => !agent.switchBlockedReason);
+  const sections = ['favorites', ...eligible.map((agent) => agent.id)];
   const index = sections.indexOf(activeSection.value);
-  const next = sections[(index + direction + sections.length) % sections.length]!;
+  const next =
+    sections[
+      (index + direction + sections.length + (index < 0 && direction < 0 ? 1 : 0)) % sections.length
+    ]!;
   if (next === 'favorites') activeSection.value = 'favorites';
   else {
-    const agent = enabledAgents.value.find((entry) => entry.id === next);
+    const agent = eligible.find((entry) => entry.id === next);
     if (agent) browseAgent(agent);
   }
   search.value = '';
@@ -511,7 +530,11 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
       data-testid="ai-composer-provider-unavailable"
       @click="emit('settings')"
     >
-      <CircleAlert class="size-3.5 shrink-0" />{{ t('aiAssistant.composer.openProviderSettings') }}
+      <CircleAlert class="size-3.5 shrink-0" />{{
+        unavailableSelection
+          ? unavailableSelectionLabel
+          : t('aiAssistant.composer.openProviderSettings')
+      }}
     </button>
     <!-- T3: one provider-instance + model picker, not two unrelated selects. -->
     <Popover v-else :open="openMenu === 'models'" @update:open="setMenu('models', $event)">
@@ -521,6 +544,7 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
           class="flex h-7 min-w-0 max-w-[clamp(7rem,42cqw,15rem)] items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-45"
           :disabled="disabled"
           :title="
+            (unavailableSelection && unavailableSelectionLabel) ||
             blockedMessage(currentAgent) ||
             (selectedModel
               ? [
@@ -532,12 +556,18 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                   .join(' · ')
               : t('aiAssistant.composer.chooseModel'))
           "
-          :aria-label="t('aiAssistant.composer.model')"
+          :aria-label="
+            unavailableSelection ? unavailableSelectionLabel : t('aiAssistant.composer.model')
+          "
           data-testid="ai-chat-model-selector"
         >
           <AgentDriverIcon :driver="currentAgent?.driver ?? 'codex'" class="size-3.5 shrink-0" />
           <span class="min-w-0 truncate font-medium">
-            {{ selectedModel?.modelName ?? t('aiAssistant.composer.chooseModel') }}
+            {{
+              unavailableSelection
+                ? unavailableSelectionLabel
+                : (selectedModel?.modelName ?? t('aiAssistant.composer.chooseModel'))
+            }}
           </span>
           <span
             v-if="hasModelTraits"
@@ -561,6 +591,26 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
           data-testid="ai-model-picker-frame"
           @keydown="keyboardNavigation"
         >
+          <div
+            v-if="unavailableSelection"
+            role="status"
+            class="flex flex-wrap items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
+          >
+            {{ unavailableSelectionLabel }}
+            <button type="button" class="underline" @click="emit('refresh')">
+              {{ t('aiAssistant.composer.recheckModels') }}
+            </button>
+            <button
+              type="button"
+              class="underline"
+              @click="
+                openMenu = null;
+                emit('settings');
+              "
+            >
+              {{ t('aiAssistant.composer.openAgentSetup') }}
+            </button>
+          </div>
           <div class="flex min-h-0 flex-1" data-testid="ai-model-picker-body">
             <nav
               ref="sidebar"
