@@ -205,12 +205,16 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
       bindings['memoflow.knowledge.read:selected'] = knowledge.readSelected;
       bindings['memoflow.knowledge.write:report'] = knowledge.saveReport;
     }
+    // A declaration is necessary but not sufficient. Consult the live registry
+    // each time: restored ownership conflicts must not be resolved by load order.
+    const datasetIds = {
+      has: (datasetId: string) =>
+        dependencies.registry.ownsDataset(installation.manifest.id, datasetId),
+    };
     if (dependencies.capabilitySources?.context) {
-      // Ownership is the plugin's own declared datasets, captured at proxy
-      // creation; a request can never name another plugin's dataset.
       const context = createContextCapabilityFacade(dependencies.capabilitySources.context, {
         pluginId: installation.manifest.id,
-        datasetIds: new Set(installation.manifest.context.datasets.map((dataset) => dataset.id)),
+        datasetIds,
       });
       bindings['memoflow.context.read:own'] = context.readOwn;
       bindings['memoflow.context.write:own'] = context.writeOwn;
@@ -222,7 +226,7 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
         pluginId: installation.manifest.id,
         identityId: selection.identityId,
         selectedGoalIds: selection.selectedGoalIds ?? new Set(),
-        datasetIds: new Set(installation.manifest.context.datasets.map((dataset) => dataset.id)),
+        datasetIds,
       });
       bindings['memoflow.relation.link:selected'] = relation.linkSelected;
     }
