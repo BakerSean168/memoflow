@@ -65,7 +65,36 @@ test('installed Windows defaults never expose an unconfigured Codex account or c
         (window as unknown as Bridge).electronAPI.invoke(channel, { action: 'list_connections' }),
       AIChannels.LOCAL_AGENT,
     );
-    expect(before).toMatchObject({ ok: true, data: [] });
+    // Fresh profiles intentionally seed removable Codex/DSH defaults (#1528);
+    // they are not ghost connections. The unconfigured-Codex guarantee is that
+    // no account/models are exposed and probing adds or alters nothing.
+    const expectOnlySeededDefaults = (result: Rpc) => {
+      expect(result.ok).toBe(true);
+      const connections = result.data as Array<Record<string, unknown>>;
+      expect(connections).toHaveLength(2);
+      expect(connections).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            driver: 'codex',
+            instanceSlug: 'codex',
+            name: 'Codex',
+            executablePath: 'codex',
+            enabled: true,
+            writeScopes: [],
+          }),
+          expect.objectContaining({
+            driver: 'dsh',
+            instanceSlug: 'dsh',
+            name: 'DSH',
+            executablePath: 'dsh',
+            enabled: true,
+            writeScopes: [],
+          }),
+        ]),
+      );
+      return connections;
+    };
+    const beforeConnections = expectOnlySeededDefaults(before);
     const probe = await window.evaluate(
       (channel) =>
         (window as unknown as Bridge).electronAPI.invoke(channel, {
@@ -87,7 +116,7 @@ test('installed Windows defaults never expose an unconfigured Codex account or c
         (window as unknown as Bridge).electronAPI.invoke(channel, { action: 'list_connections' }),
       AIChannels.LOCAL_AGENT,
     );
-    expect(after).toMatchObject({ ok: true, data: [] });
+    expect(expectOnlySeededDefaults(after)).toEqual(beforeConnections);
     await window.evaluate(() => {
       window.location.hash = '#/settings?tab=ai';
     });
