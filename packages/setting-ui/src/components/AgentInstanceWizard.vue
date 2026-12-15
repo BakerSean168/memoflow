@@ -19,6 +19,7 @@ import {
   type AgentDriverKind,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
+import ManagedProviderCli from './ManagedProviderCli.vue';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import { parseAgentImport } from './import-agent-instance';
 import { settingUiHost } from '../setting-ui-host';
@@ -63,6 +64,18 @@ const accent = ref('#6469da');
 const executablePath = ref('');
 const homePath = ref('');
 const wslDistribution = ref<string>();
+const setupCli = ref<InstanceType<typeof ManagedProviderCli>>();
+const managedPath = ref('');
+function chooseManagedPath(path: string) {
+  if (!props.open || props.busy || imported.value || wslDistribution.value !== undefined) return;
+  managedPath.value = path;
+  executablePath.value = path;
+}
+watch(wslDistribution, (distribution) => {
+  if (distribution !== undefined && managedPath.value && executablePath.value === managedPath.value)
+    executablePath.value = '';
+  managedPath.value = '';
+});
 const showWsl = computed(
   () =>
     props.native &&
@@ -145,6 +158,7 @@ function defaultSlug(id: AgentDriverKind) {
   return candidate;
 }
 function clearLaunchDraft() {
+  managedPath.value = '';
   wslDistribution.value = undefined;
   acpArgs.value = '';
   acpCredentialEnv.value = '';
@@ -200,7 +214,7 @@ function navigate(index: number) {
 }
 function finish() {
   attempted.value = true;
-  if (props.busy || !validIdentity.value) return;
+  if (props.busy || setupCli.value?.running || !validIdentity.value) return;
   if (!nativeInput.value.success) return;
   emit(
     'saveLocal',
@@ -474,8 +488,22 @@ watch(
                 data-testid="ai-instance-executable"
                 :placeholder="LOCAL_AGENT_DEFAULT_EXECUTABLES[driver]"
                 class="h-8 rounded-lg bg-background"
-                :disabled="busy"
+                :disabled="busy || setupCli?.running"
             /></SettingsPropertyRow>
+            <ManagedProviderCli
+              ref="setupCli"
+              v-if="
+                native &&
+                !imported &&
+                wslDistribution === undefined &&
+                (driver === 'codex' || driver === 'opencode')
+              "
+              :key="driver"
+              :driver="driver"
+              :disabled="busy"
+              setup-only
+              @choose="chooseManagedPath"
+            />
             <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
             <template v-if="isCustomAcp">
               <SettingsPropertyRow
@@ -574,7 +602,7 @@ watch(
             v-else
             type="button"
             size="sm"
-            :disabled="busy || !validIdentity || !nativeInput.success"
+            :disabled="busy || setupCli?.running || !validIdentity || !nativeInput.success"
             data-testid="ai-agent-instance-save"
             @click="finish"
             >{{
