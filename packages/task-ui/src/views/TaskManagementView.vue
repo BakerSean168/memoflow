@@ -126,14 +126,14 @@
               <Button
                 type="button"
                 variant="ghost"
-                class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-b border-[hsl(var(--border-subtle))] px-1 pb-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground [&_svg]:size-3"
+                class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-b border-[hsl(var(--border-subtle))] px-1 pb-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-transparent hover:text-foreground"
                 :aria-expanded="isGroupExpanded(group.key)"
                 :aria-controls="`task-occurrence-group-${group.key}-content`"
                 :data-testid="`task-occurrence-group-${group.key}-toggle`"
                 @click="toggleGroup(group.key)"
               >
                 <ChevronRight
-                  class="shrink-0 transition-transform"
+                  class="size-3 shrink-0 transition-transform"
                   :class="{ 'rotate-90': isGroupExpanded(group.key) }"
                   aria-hidden="true"
                 />

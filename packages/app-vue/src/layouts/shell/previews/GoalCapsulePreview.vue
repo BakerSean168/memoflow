@@ -234,7 +234,7 @@ onMounted(() => {
                   :title="targetAria(goal)"
                   :data-testid="'goal-capsule-target-' + goal.id"
                 >
-                  <CalendarDays class="h-3 w-3 shrink-0 text-sky-400/80" aria-hidden="true" />
+                  <CalendarDays class="size-3 shrink-0 text-sky-400/80" aria-hidden="true" />
                   <span class="tabular-nums" aria-hidden="true">{{
                     targetDigits(goal.target)
                   }}</span>
@@ -247,7 +247,7 @@ onMounted(() => {
                   :title="keyResultAria(goal)"
                   :data-testid="'goal-capsule-kr-' + goal.id"
                 >
-                  <ListChecks class="h-3 w-3 shrink-0 text-amber-400/80" aria-hidden="true" />
+                  <ListChecks class="size-3 shrink-0 text-amber-400/80" aria-hidden="true" />
                   <span class="font-mono tabular-nums" aria-hidden="true">{{
                     keyResultRatioText(goal)
                   }}</span>
