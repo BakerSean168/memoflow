@@ -221,7 +221,10 @@ async function fixture() {
     const input = ProfileImportSyncRequestSchema.parse(JSON.parse(String(options?.body ?? '{}')));
     uploadAttempts++;
     if (rejectUpload)
-      return Response.json({ ok: false, error: { code: 'TARGET_CHANGED' } }, { status: 409 });
+      return Response.json(
+        { ok: false, error: { code: 'CONFLICT', context: { code: 'TARGET_NOT_EMPTY' } } },
+        { status: 409 },
+      );
     if (pending) expect(input).toEqual(pending);
     pending = input;
     accepted ??= {
@@ -441,7 +444,7 @@ it('keeps the source when target changes after preflight or upload is rejected',
     await f.service().recover(input);
     f.setReject();
     await expect(f.service().commit({ ...input, deleteSource: true })).rejects.toMatchObject({
-      code: 'TARGET_CHANGED',
+      code: 'TARGET_NOT_EMPTY',
     });
     expect(f.http).toHaveBeenCalledOnce();
     expect(f.remove).not.toHaveBeenCalled();

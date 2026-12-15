@@ -6,6 +6,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@memoflow/account": "workspace:*",
+    "@memoflow/account-contracts": "workspace:*",
     "@memoflow/agent-gateway": "workspace:*",
     "@memoflow/ai": "workspace:*",
     "@memoflow/cloud-auth": "workspace:*",

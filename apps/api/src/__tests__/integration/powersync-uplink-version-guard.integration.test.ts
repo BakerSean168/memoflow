@@ -959,6 +959,15 @@ async function backfill() {
   await client.connect();
   try {
     await client.query(await readFile(migration, 'utf8'));
+    await client.query(
+      await readFile(
+        new URL(
+          '../../../../../packages/database/prisma/migrations/profile-import-owner-presence.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
   } finally {
     await client.end();
   }
@@ -1170,6 +1179,49 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
   expect(await prisma.goal.count()).toBe(0);
   expect(await prisma.profileImportSyncReceipt.count()).toBe(0);
 
+  const beforeFailures = await current();
+  // A natural-key collision after the first two writes must roll everything back.
+  await send(
+    allowed,
+    input('portable-duplicate', beforeFailures, [
+      goal('must-roll-back'),
+      put('labels', 'candidate-label', { name: 'new label' }),
+      put('labels', 'duplicate-label', { name: 'NEW LABEL' }),
+    ]),
+  ).expect(409);
+  await send(
+    allowed,
+    input('portable-malformed', beforeFailures, [
+      goal('invalid-second-row'),
+      put('goals', 'invalid-goal', { version: 1 }),
+    ]),
+  ).expect(400);
+  await send(
+    allowed,
+    input('portable-foreign-link', beforeFailures, [
+      goal('invalid-child-link'),
+      put('task_occurrences', 'foreign-child', { plan_id: 'not-in-batch' }),
+    ]),
+  ).expect(400);
+  expect(await current()).toBe(beforeFailures);
+  expect(await prisma.label.findUnique({ where: { id: 'candidate-label' } })).toBeNull();
+  expect(
+    await prisma.goal.findMany({
+      where: {
+        id: {
+          in: [
+            'different-row',
+            'stale-row',
+            'must-roll-back',
+            'invalid-second-row',
+            'invalid-child-link',
+          ],
+        },
+      },
+    }),
+  ).toEqual([]);
+  expect(await prisma.profileImportSyncReceipt.count()).toBe(0);
+
   const first = await send(allowed, original).expect(200);
   const receipt = (first.body.data as { profileImportReceipt: Record<string, unknown> })
     .profileImportReceipt;
@@ -1211,52 +1263,23 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
   );
   expect(stale.body.error.context.code).toBe('TARGET_CHANGED');
 
-  const beforeFailures = await current();
-  // A natural-key collision after the first two writes must roll everything back.
-  await send(
+  const filled = await send(
     allowed,
-    input('portable-duplicate', beforeFailures, [
-      goal('must-roll-back'),
-      put('labels', 'candidate-label', { name: 'new label' }),
-      put('labels', 'duplicate-label', { name: 'ＢＡＴＣＨ ＬＡＢＥＬ' }),
-    ]),
+    input('new-after-acceptance', await current(), [goal('must-stay-absent')]),
   ).expect(409);
-  await send(
-    allowed,
-    input('portable-malformed', beforeFailures, [
-      goal('invalid-second-row'),
-      put('goals', 'invalid-goal', { version: 1 }),
-    ]),
-  ).expect(400);
-  await send(
-    allowed,
-    input('portable-foreign-link', beforeFailures, [
-      goal('invalid-child-link'),
-      put('task_occurrences', 'foreign-child', { plan_id: 'not-in-batch' }),
-    ]),
-  ).expect(400);
-  expect(await current()).toBe(beforeFailures);
-  expect(await prisma.label.findUnique({ where: { id: 'candidate-label' } })).toBeNull();
-  expect(
-    await prisma.goal.findMany({
-      where: {
-        id: {
-          in: [
-            'different-row',
-            'stale-row',
-            'must-roll-back',
-            'invalid-second-row',
-            'invalid-child-link',
-          ],
-        },
-      },
-    }),
-  ).toEqual([]);
-  expect(await prisma.profileImportSyncReceipt.count()).toBe(1);
+  expect(filled.body.error.context.code).toBe('TARGET_NOT_EMPTY');
+  expect(await prisma.goal.findUnique({ where: { id: 'must-stay-absent' } })).toBeNull();
 
+  const competing = await createFixture();
+  const competingApp = createUplinkApp(competing.identityId, undefined, undefined, true);
+  const competingRevision = await prisma.$transaction((tx) =>
+    lockProfileImportAccountRevision(tx, competing.identityId),
+  );
+  expect(competingRevision).not.toBeNull();
+  const compete = (id: string) => put('goals', id, { name: id, status: 'Planned', version: 1 });
   const races = await Promise.all([
-    send(allowed, input('concurrent-batch-a', beforeFailures, [goal('competing-a')])),
-    send(allowed, input('concurrent-batch-b', beforeFailures, [goal('competing-b')])),
+    send(competingApp, input('concurrent-batch-a', competingRevision!, [compete('competing-a')])),
+    send(competingApp, input('concurrent-batch-b', competingRevision!, [compete('competing-b')])),
   ]);
   expect(races.map((res) => res.status).sort()).toEqual([200, 409]);
   expect(await prisma.goal.count({ where: { id: { in: ['competing-a', 'competing-b'] } } })).toBe(
@@ -1264,16 +1287,21 @@ it('accepts versioned sync as a single insert-only batch, with scoped, durable i
   );
   expect(await prisma.profileImportSyncReceipt.count()).toBe(2);
 
-  const raceRevision = await current();
+  const mcpRace = await createFixture();
+  const raceApp = createUplinkApp(mcpRace.identityId, undefined, undefined, true);
+  const raceRevision = await prisma.$transaction((tx) =>
+    lockProfileImportAccountRevision(tx, mcpRace.identityId),
+  );
+  expect(raceRevision).not.toBeNull();
   const [ordinary, conditional] = await Promise.all([
-    call('goal_create', {
+    mcpRace.call('goal_create', {
       idempotencyKey: 'mcp-versus-conditional',
       goal: { name: 'Concurrent MCP' },
     }),
     send(
-      allowed,
-      input('portable-mcp-race', raceRevision, [
-        goal('race-root'),
+      raceApp,
+      input('portable-mcp-race', raceRevision!, [
+        compete('race-root'),
         put('task_plans', 'race-task', {
           name: 'Task with canonical schedule',
           status: 'Active',

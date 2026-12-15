@@ -1,3 +1,5 @@
+import { BusinessDataOwnerSchema } from '@memoflow/account-contracts';
+import { executeConditionalProfileImport } from './profile-import-sync.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -411,4 +413,60 @@ describe('PowerSyncApiModule schema route (residual 629)', () => {
     expect(typeof res.body.timestamp).toBe('number');
     expect(res.body).not.toHaveProperty('success');
   });
+});
+
+it('requires complete empty owner evidence inside the revision transaction before any fresh import write', async () => {
+  const owners = BusinessDataOwnerSchema.options.map((owner) => ({
+    owner,
+    coverageVersion: 1 as number | null,
+    present: false,
+  }));
+  const input = {
+    profileImport: {
+      protocolVersion: 1 as const,
+      batchId: 'empty-check',
+      expectedRevision: '1',
+      sourceDigest: 'a'.repeat(64),
+    },
+    transactions: [
+      {
+        ops: [
+          {
+            op: 'PUT',
+            type: 'goals',
+            id: 'sample',
+            data: { name: 'sample', status: 'Planned', version: 1 },
+          },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof executeConditionalProfileImport>[2];
+  for (const [presence, code] of [
+    [owners.slice(1), 'TARGET_UNKNOWN'],
+    [owners.map((row, i) => (i ? row : { ...row, coverageVersion: null })), 'TARGET_UNKNOWN'],
+    [owners.map((row, i) => (i ? row : { ...row, present: true })), 'TARGET_NOT_EMPTY'],
+  ] as const) {
+    const calls: string[] = [];
+    const tx = {
+      $queryRaw: async () => {
+        calls.push('lock');
+        return [{ id: TEST_IDENTITY_ID, installed: true, revision: '1' }];
+      },
+      profileImportSyncReceipt: { findUnique: async () => null },
+      profileImportOwnerPresence: {
+        findMany: async (query: { where: { identityId: string } }) => {
+          expect(query.where.identityId).toBe(TEST_IDENTITY_ID);
+          calls.push('presence');
+          return presence;
+        },
+      },
+    };
+    const db = {
+      $transaction: <T>(run: (transaction: unknown) => Promise<T>) => run(tx),
+    } as Parameters<typeof executeConditionalProfileImport>[0];
+    await expect(
+      executeConditionalProfileImport(db, TEST_IDENTITY_ID, input),
+    ).rejects.toMatchObject({ code });
+    expect(calls).toEqual(['lock', 'lock', 'lock', 'presence']);
+  }
 });
