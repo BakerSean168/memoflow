@@ -21,10 +21,11 @@
     </div>
     <template v-if="section !== 'header'">
       <template v-if="vertical && !editingDescription">
-        <button
+        <Button
           type="button"
+          variant="ghost"
           :data-testid="`goal-kr-description-button-${keyResult.id}`"
-          class="block min-h-6 w-full rounded-md px-1 py-1 text-left text-xs transition-colors hover:bg-[hsl(var(--hover)/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="block h-auto min-h-6 w-full justify-start whitespace-normal rounded-md px-1 py-1 text-left text-xs font-normal transition-colors hover:bg-[hsl(var(--hover)/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :class="descriptionDraft ? 'text-muted-foreground' : 'text-muted-foreground/55'"
           :disabled="disabled || saving"
           :title="descriptionDraft || t('goal.dialog.krDescriptionPlaceholder')"
@@ -33,7 +34,7 @@
           <span class="block line-clamp-2 break-words leading-4">
             {{ descriptionDraft || t('goal.dialog.krDescriptionPlaceholder') }}
           </span>
-        </button>
+        </Button>
       </template>
       <ProductAutoTextarea
         v-else
