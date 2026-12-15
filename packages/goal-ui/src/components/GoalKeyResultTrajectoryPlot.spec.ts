@@ -42,18 +42,24 @@ describe('Goal-owned read-only trajectory', () => {
   ])('uses the editor geometry for $name values', ({ initial, current, target, direction }) => {
     const summary = mountPlot(initial, current, target);
     const editor = mountPlot(initial, current, target, false);
-    const actual = summary.findAll('svg line')[1]!;
-    const remaining = summary.findAll('svg line')[2]!;
-    expect(actual.attributes()).toEqual(editor.findAll('svg line')[1]!.attributes());
-    expect(remaining.attributes()).toEqual(editor.findAll('svg line')[2]!.attributes());
-    const initialY = Number(actual.attributes('y1'));
-    const currentY = Number(actual.attributes('y2'));
+    // Paths are [realized area, realized curve, projected curve]; the curve
+    // endpoints carry the initial/current/target geometry.
+    const endpoints = (d: string) => {
+      const numbers = d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+      return { fromY: numbers[1]!, toY: numbers.at(-1)! };
+    };
+    const actual = summary.findAll('svg path')[1]!;
+    const remaining = summary.findAll('svg path')[2]!;
+    expect(actual.attributes('d')).toBe(editor.findAll('svg path')[1]!.attributes('d'));
+    expect(remaining.attributes('d')).toBe(editor.findAll('svg path')[2]!.attributes('d'));
+    const { fromY: initialY, toY: currentY } = endpoints(actual.attributes('d')!);
     if (direction === 'up') expect(currentY).toBeLessThan(initialY);
     if (direction === 'down') expect(currentY).toBeGreaterThan(initialY);
     if (direction === 'flat') expect(currentY).toBe(initialY);
-    if (target > current) expect(Number(remaining.attributes('y2'))).toBeLessThan(currentY);
-    if (target < current) expect(Number(remaining.attributes('y2'))).toBeGreaterThan(currentY);
-    expect(remaining.attributes('stroke-dasharray')).toBe('4.5 4.5');
+    if (target > current) expect(endpoints(remaining.attributes('d')!).toY).toBeLessThan(currentY);
+    if (target < current)
+      expect(endpoints(remaining.attributes('d')!).toY).toBeGreaterThan(currentY);
+    expect(remaining.attributes('stroke-dasharray')).toBe('4 4');
     expect(summary.find('input').exists()).toBe(false);
     expect(summary.get('svg').attributes('aria-hidden')).toBe('true');
     expect(summary.findAll('dt').map((label) => label.text())).toEqual([
@@ -84,7 +90,8 @@ describe('Goal-owned read-only trajectory', () => {
     expect(wrapper.get('[data-testid="kr-initial-value"]').text()).toBe('0');
     expect(wrapper.get('button').text()).toBe('0');
     expect(wrapper.find('[data-testid="kr-trajectory-unit"]').exists()).toBe(false);
-    expect(wrapper.findAll('svg circle').at(-1)!.attributes('fill')).toBe('none');
+    // The unset target marker is a dashed HTML node, not a filled point.
+    expect(wrapper.html()).toContain('border-dashed');
   });
 
   it('preserves the default editable plot and its value update contract', async () => {

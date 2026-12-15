@@ -15,7 +15,7 @@
       size="lg"
       height-mode="workspace"
       initial-focus-selector="[data-testid=goal-kr-inspect-close]"
-      body-class="space-y-5"
+      body-class="space-y-5 overflow-x-hidden"
     >
       <template #title>{{ keyResult?.title ?? t('goal.inspect.krUnavailable') }}</template>
       <template #description>{{ goal.name }} · {{ t('goal.inspect.description') }}</template>
@@ -23,123 +23,198 @@
         <GoalKeyResultTrajectoryPlot
           readonly
           size="inspect"
+          :completed="keyResult.isCompleted"
           :initial-value="keyResult.progress.initialValue"
           :current-value="keyResult.progress.currentValue"
           :target-value="keyResult.progress.targetValue"
           :unit="keyResult.progress.unit ?? ''"
-          :start-label="timeframe(goal.start)"
-          :current-label="formatProductYmd(getProductTodayYmd())"
-          :target-label="timeframe(keyResult.target ?? goal.target)"
+          :start-label="formatShortTarget(goal.start)"
+          :current-label="
+            keyResult.isCompleted
+              ? formatShortDateMs(keyResult.updatedAt)
+              : formatShortYmd(getProductTodayYmd())
+          "
+          :target-label="formatShortTarget(keyResult.target ?? goal.target)"
           :disabled="!!goal.archivedAt"
           :check-in-label="t('goal.recordDialog.addTitle')"
           check-in-test-id="goal-inspect-check-in"
           @check-in="emit('check-in')"
         />
-        <dl class="grid gap-4 sm:grid-cols-2" data-testid="goal-inspect-metadata">
-          <div class="sm:col-span-2">
-            <dt class="text-xs text-muted-foreground">
-              {{ t('goal.dialog.krCalculationMethod') }}
-            </dt>
-            <dd class="font-medium">
-              {{ getKeyResultCalculationLabel(keyResult.progress.aggregationMethod, t) }}
-            </dd>
-            <dd class="text-sm text-muted-foreground" data-testid="goal-inspect-method-explanation">
-              {{ getKeyResultCalculationExplanation(keyResult.progress.aggregationMethod, t) }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-xs text-muted-foreground">{{ t('goal.dialog.krWeight') }}</dt>
-            <dd>{{ keyResult.weight }}</dd>
-          </div>
-          <div>
-            <dt class="text-xs text-muted-foreground">{{ t('goal.inspect.timeframe') }}</dt>
-            <dd>{{ timeframe(keyResult.target ?? goal.target) }}</dd>
-          </div>
-          <div>
-            <dt class="text-xs text-muted-foreground">{{ t('goal.inspect.completion') }}</dt>
-            <dd>
-              {{ t(keyResult.isCompleted ? 'goal.inspect.completed' : 'goal.inspect.incomplete') }}
-              · {{ Math.round(keyResult.progressPercentage) }}%
-            </dd>
-          </div>
-          <div class="sm:col-span-2">
-            <dt class="text-xs text-muted-foreground">{{ t('goal.dialog.description') }}</dt>
-            <dd class="whitespace-pre-wrap break-words">
-              {{ keyResult.description || t('goal.inspect.noDescription') }}
-            </dd>
-          </div>
-        </dl>
-        <section class="space-y-3" data-testid="goal-inspect-records">
-          <h2 class="font-semibold">{{ t('goal.inspect.history') }}</h2>
-          <p class="text-xs text-muted-foreground">
-            {{ t('goal.inspect.loaded', { count: records.length, total: recordTotal }) }}
+        <div class="flex flex-wrap items-center gap-2" data-testid="goal-inspect-metadata">
+          <Badge variant="secondary" class="rounded-full px-2.5 py-0.5 text-xs font-normal">
+            {{ getKeyResultCalculationLabel(keyResult.progress.aggregationMethod, t) }}
+          </Badge>
+          <Badge
+            variant="secondary"
+            class="rounded-full px-2.5 py-0.5 text-xs font-normal tabular-nums"
+          >
+            {{ t('goal.dialog.krWeightShort') }} {{ keyResult.weight }}
+          </Badge>
+          <Badge variant="secondary" class="rounded-full px-2.5 py-0.5 text-xs font-normal">
+            {{ t(keyResult.isCompleted ? 'goal.inspect.completed' : 'goal.inspect.incomplete') }}
+            · {{ Math.round(keyResult.progressPercentage) }}%
+          </Badge>
+          <Badge variant="secondary" class="rounded-full px-2.5 py-0.5 text-xs font-normal">
+            {{ timeframeLabel(keyResult.target ?? goal.target) }}
+          </Badge>
+        </div>
+        <p class="text-xs text-muted-foreground" data-testid="goal-inspect-method-explanation">
+          {{ getKeyResultCalculationExplanation(keyResult.progress.aggregationMethod, t) }}
+        </p>
+        <div class="space-y-1">
+          <p class="text-xs font-medium text-muted-foreground">
+            {{ t('goal.dialog.description') }}
           </p>
-          <p v-if="recordError" role="alert">{{ t('common.operationFailed') }}</p>
-          <p v-else-if="!recordLoading && !records.length">{{ t('goal.inspect.noRecords') }}</p>
-          <div v-for="record in records" :key="record.id" :data-record-id="record.id">
-            <GoalRecordCard :record="record" />
-            <p class="mt-1 break-words text-xs text-muted-foreground">
-              {{ sourceContext(record) }}
-            </p>
-            <p class="text-xs text-muted-foreground">
-              {{ t('goal.inspect.valueAfter') }}: {{ record.valueAfter }}
-              {{ keyResult.progress.unit ?? '' }}
-            </p>
+          <p
+            class="whitespace-pre-wrap break-words text-sm"
+            :class="
+              keyResult.description ? 'text-foreground/90' : 'text-xs text-muted-foreground/70'
+            "
+          >
+            {{ keyResult.description || t('goal.inspect.noDescription') }}
+          </p>
+        </div>
+        <section class="space-y-2.5" data-testid="goal-inspect-records">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-semibold">{{ t('goal.inspect.history') }}</h2>
+            <span
+              class="rounded-full bg-muted/60 px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
+            >
+              {{ t('goal.inspect.loaded', { count: records.length, total: recordTotal }) }}
+            </span>
+          </div>
+          <div
+            v-if="recordError"
+            role="alert"
+            class="flex items-center justify-between rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+          >
+            <span>{{ t('common.operationFailed') }}</span>
+            <Button
+              size="xs"
+              variant="ghost"
+              data-testid="goal-inspect-records-more"
+              @click="loadRecords(generation)"
+              >{{ t('goal.inspect.retry') }}</Button
+            >
+          </div>
+          <p
+            v-else-if="recordLoading && !records.length"
+            role="status"
+            class="py-4 text-center text-xs text-muted-foreground"
+          >
+            {{ t('common.loading') }}
+          </p>
+          <p v-else-if="!records.length" class="py-4 text-center text-xs text-muted-foreground/70">
+            {{ t('goal.inspect.noRecords') }}
+          </p>
+          <div
+            v-else
+            class="divide-y divide-[hsl(var(--border-subtle)/0.5)] rounded-lg border border-[hsl(var(--border-subtle)/0.6)]"
+          >
+            <div v-for="record in records" :key="record.id" :data-record-id="record.id" class="p-1">
+              <GoalRecordCard :record="record" class="border-0 bg-transparent shadow-none" />
+              <p class="break-words px-2 pb-1 text-[11px] text-muted-foreground">
+                {{ sourceContext(record) }}
+              </p>
+            </div>
           </div>
           <Button
-            v-if="recordError || records.length < recordTotal"
-            variant="outline"
+            v-if="!recordError && records.length < recordTotal"
+            variant="ghost"
+            size="sm"
+            class="w-full text-xs text-muted-foreground"
             :disabled="recordLoading"
             data-testid="goal-inspect-records-more"
             @click="loadRecords(generation)"
-            >{{ t(recordError ? 'goal.inspect.retry' : 'goal.inspect.loadMore') }}</Button
+            >{{ t('goal.inspect.loadMore') }}</Button
           >
-          <p v-if="recordLoading" role="status">{{ t('common.loading') }}</p>
         </section>
-        <section class="space-y-3" data-testid="goal-inspect-tasks">
-          <h2 class="font-semibold">{{ t('goal.list.tasks') }}</h2>
-          <p v-if="taskAvailability === 'Unavailable'">{{ t('goal.inspect.tasksUnavailable') }}</p>
-          <template v-else>
-            <p class="text-xs text-muted-foreground">
-              {{ t('goal.inspect.loaded', { count: tasks.length, total: taskTotal }) }}
-            </p>
-            <p v-if="taskError" role="alert">{{ t('common.operationFailed') }}</p>
-            <p v-else-if="!taskLoading && !tasks.length">{{ t('goal.inspect.noTasks') }}</p>
-            <Button
-              v-for="task in tasks"
-              :key="task.taskPlanId"
-              variant="ghost"
-              class="h-auto w-full justify-start whitespace-normal break-words text-left"
-              @click="emit('open-task', task.taskPlanId)"
-              >{{ task.name }} →</Button
+        <section class="space-y-2.5" data-testid="goal-inspect-tasks">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-semibold">{{ t('goal.list.tasks') }}</h2>
+            <span
+              v-if="taskAvailability !== 'Unavailable'"
+              class="rounded-full bg-muted/60 px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
             >
+              {{ t('goal.inspect.loaded', { count: tasks.length, total: taskTotal }) }}
+            </span>
+          </div>
+          <p
+            v-if="taskAvailability === 'Unavailable'"
+            class="py-4 text-center text-xs text-muted-foreground/70"
+          >
+            {{ t('goal.inspect.tasksUnavailable') }}
+          </p>
+          <template v-else>
+            <div
+              v-if="taskError"
+              role="alert"
+              class="flex items-center justify-between rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+            >
+              <span>{{ t('common.operationFailed') }}</span>
+              <Button
+                size="xs"
+                variant="ghost"
+                data-testid="goal-inspect-tasks-more"
+                @click="loadTasks(generation)"
+                >{{ t('goal.inspect.retry') }}</Button
+              >
+            </div>
+            <p
+              v-else-if="taskLoading && !tasks.length"
+              role="status"
+              class="py-4 text-center text-xs text-muted-foreground"
+            >
+              {{ t('common.loading') }}
+            </p>
+            <p v-else-if="!tasks.length" class="py-4 text-center text-xs text-muted-foreground/70">
+              {{ t('goal.inspect.noTasks') }}
+            </p>
+            <div
+              v-else
+              class="divide-y divide-[hsl(var(--border-subtle)/0.5)] rounded-lg border border-[hsl(var(--border-subtle)/0.6)]"
+            >
+              <Button
+                v-for="task in tasks"
+                :key="task.taskPlanId"
+                variant="ghost"
+                class="h-auto w-full justify-between rounded-none px-3 py-2 text-left text-xs font-medium hover:bg-[hsl(var(--hover)/0.5)]"
+                @click="emit('open-task', task.taskPlanId)"
+              >
+                <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+                <span class="ml-2 shrink-0 text-muted-foreground">→</span>
+              </Button>
+            </div>
             <Button
-              v-if="taskError || tasks.length < taskTotal"
-              variant="outline"
+              v-if="!taskError && tasks.length < taskTotal"
+              variant="ghost"
+              size="sm"
+              class="w-full text-xs text-muted-foreground"
               :disabled="taskLoading"
               data-testid="goal-inspect-tasks-more"
               @click="loadTasks(generation)"
-              >{{ t(taskError ? 'goal.inspect.retry' : 'goal.inspect.loadMore') }}</Button
+              >{{ t('goal.inspect.loadMore') }}</Button
             >
             <Button
               v-if="taskTotal > 0"
               variant="ghost"
+              size="sm"
+              class="w-full text-xs text-muted-foreground"
               data-testid="goal-inspect-task-scope"
               @click="emit('open-task-scope')"
               >{{ t('goal.inspect.viewTasks') }} →</Button
             >
-            <p v-if="taskLoading" role="status">{{ t('common.loading') }}</p>
           </template>
         </section>
       </template>
-      <p v-else role="alert" data-testid="goal-kr-not-found">
+      <p
+        v-else
+        role="alert"
+        data-testid="goal-kr-not-found"
+        class="py-6 text-center text-xs text-muted-foreground"
+      >
         {{ t('goal.inspect.krUnavailable') }}
       </p>
-      <template #footer
-        ><Button variant="ghost" data-testid="goal-kr-inspect-close" @click="emit('close')">{{
-          t('common.close')
-        }}</Button></template
-      >
     </ProductDialogShell>
   </Dialog>
 </template>
@@ -153,7 +228,7 @@ const { formatProductYmd } = goalUiHost;
 const { getProductTodayYmd } = goalUiHost;
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
+import { Badge, Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import {
   goalTimeframeLabel,
   type GoalClientDTO,
@@ -191,8 +266,25 @@ const taskLoading = ref(false);
 const taskError = ref(false);
 const pageSize = 20;
 let generation = 0;
-function timeframe(value: GoalTimeframe | null): string {
+function formatShortYmd(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  if (!y || !m || !d) return ymd;
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(
+    new Date(y, m - 1, d),
+  );
+}
+function formatShortDateMs(ms: number): string {
+  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(
+    new Date(ms),
+  );
+}
+function timeframeLabel(value: GoalTimeframe | null | undefined): string {
   return value ? goalTimeframeLabel(value, locale.value) : t('goal.dialog.krTrajectoryNotSet');
+}
+function formatShortTarget(value: GoalTimeframe | null | undefined): string {
+  if (!value) return t('goal.dialog.krTrajectoryNotSet');
+  if (value.kind === 'day') return formatShortYmd(value.date);
+  return goalTimeframeLabel(value, locale.value);
 }
 function sourceContext(record: GoalRecordClientDTO): string {
   // The projection provides occurrence identity, not a Task title. Never infer a Task name from an ID.
