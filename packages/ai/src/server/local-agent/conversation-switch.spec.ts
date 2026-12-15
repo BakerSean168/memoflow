@@ -269,7 +269,7 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
-  it.each(['permissions', 'binary', 'source'] as const)(
+  it.each(['permissions', 'binary', 'source', 'source-disabled', 'source-account'] as const)(
     'drops a pending grant on %s drift across restart',
     async (drift) => {
       const db = createLocalAgentSqlite();
@@ -336,13 +336,18 @@ describe('in-thread Agent switch', () => {
           ...config,
           writeScopes: ['goals:write'],
         });
-      else if (drift === 'source')
+      else if (drift === 'source-account')
+        await writeFile(
+          join(directory, 'auth.json'),
+          JSON.stringify({ tokens: { account_id: 'other-fixture-owner' } }),
+        );
+      else if (drift === 'source' || drift === 'source-disabled')
         await store.updateConnection('owner', source.id, source.revision, {
           driver: 'codex',
           name: 'Changed source',
           homePath: directory,
           executablePath: join(directory, 'codex'),
-          enabled: true,
+          enabled: drift !== 'source-disabled',
           writeScopes: [],
         });
       else await writeFile(config.executablePath, 'changed executable fixture');

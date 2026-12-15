@@ -294,6 +294,11 @@ function containsHandoffCredential(text: string): boolean {
   );
 }
 
+/** Shared preflight for renderer candidates and persisted host messages. */
+export function selectableHandoffBody(content: string): boolean {
+  return content.length <= 32768 && !!content.trim() && !containsHandoffCredential(content);
+}
+
 /** Only message bodies may be selected. Never flatten reasoning, activities or attachment metadata. */
 export function selectableHandoffText(
   message: import('./assistant-runtime.dto').AssistantRuntimeMessageView,
@@ -304,9 +309,7 @@ export function selectableHandoffText(
     !message.approvalReceipt &&
     !message.goalClarification &&
     !message.attachments?.length &&
-    message.content.length <= 32768 &&
-    !!message.content.trim() &&
-    !containsHandoffCredential(message.content)
+    selectableHandoffBody(message.content)
   );
 }
 
@@ -315,6 +318,7 @@ export const LocalAgentContextHandoffSchema = z
     fromConnectionId: id,
     /** Only present on a single-click switch. Recheck on delivery, including after restart. */
     sourceBinding: HandoffEndpointSchema.optional(),
+    sourceProof: z.string().length(64).optional(),
     fromDriver: LocalAgentDriverSchema,
     fromModelId: id,
     /** Connection the handoff was written for; only its first turn consumes it. */

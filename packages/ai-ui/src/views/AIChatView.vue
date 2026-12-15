@@ -552,7 +552,7 @@
                 :disabled="chatLoading"
                 :loading="composerLoading"
                 @refresh="refreshComposerCatalog"
-                :has-conversation-history="Boolean(chatConversationId && chatTimeline.length)"
+                :has-conversation-history="canCarryHistory"
                 @switch-with-history="switchWithHistory"
                 @select-model="selectComposerModel"
                 @model-option="selectNativeModelOption"
@@ -593,6 +593,7 @@ import AITaskWorkflowPanel from '../components/AITaskWorkflowPanel.vue';
 import AIKnowledgeCapturePanel from '../components/AIKnowledgeCapturePanel.vue';
 import AIRuntimeUsageBadge from '../components/AIRuntimeUsageBadge.vue';
 import { aiUiHost } from '../ai-ui-host';
+import { hasVisibleHandoff } from '../composables/visibleHandoff';
 import { useAIChatView } from '../composables/useAIChatView';
 import { resolveSurfaceTitle } from '../composables/surfaceContext';
 import { inferWorkflowMode } from '../composables/workflowIntent';
@@ -811,6 +812,11 @@ const {
   selectComposerModel,
   switchWithHistory,
 } = model;
+const canCarryHistory = computed(() =>
+  Boolean(
+    chatConversationId.value && hasVisibleHandoff(chatTimeline.value, historyIncomplete.value),
+  ),
+);
 const handoffIds = ref<string[]>([]);
 function toggleHandoff(id: string, checked: boolean) {
   if (!checked) handoffIds.value = handoffIds.value.filter((value) => value !== id);

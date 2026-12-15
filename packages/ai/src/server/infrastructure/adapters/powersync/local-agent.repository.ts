@@ -435,6 +435,7 @@ export class LocalAgentRepository {
           tx,
         );
         if (
+          !previous.enabled ||
           source.id !== previous.id ||
           source.modelId !== conversation.modelId ||
           source.revision !== previous.revision ||

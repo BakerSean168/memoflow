@@ -1631,6 +1631,35 @@ export class LocalAgentRuntime {
     } = saved;
     return LocalAgentConversationSchema.parse(view);
   }
+  /** Check locally observable identity, not a remote sign-in assertion. Generic
+   * ACP drivers can only prove their configured home partition. */
+  private async handoffSourceProof(owner: string, source: HandoffExpectation['source']) {
+    const previous = await this.persist(async () => {
+      try {
+        return await this.options.store.getConnection(owner, source.id);
+      } catch (error) {
+        if (error instanceof LocalAgentError && error.code === 'NOT_FOUND') return null;
+        throw error;
+      }
+    });
+    if (
+      !previous?.enabled ||
+      previous.revision !== source.revision ||
+      previous.createdAt !== source.createdAt
+    )
+      return null;
+    try {
+      const visible = nativeModelVisibilityContext(previous, await connectionIdentity(previous));
+      return createHash('sha256')
+        .update(
+          JSON.stringify(['memoflow:handoff-source:v1', owner, source.id, source.modelId, visible]),
+        )
+        .digest('hex');
+    } catch {
+      return null;
+    }
+  }
+
   /** A saved connection id alone can outlive edits to the executable, permissions or account. */
   private async handoffTargetProof(
     owner: string,
@@ -1710,26 +1739,15 @@ export class LocalAgentRuntime {
       build: async (maxBytes) => {
         // Check again after knowledge hydration, immediately before driver.run.
         const source = handoff.sourceBinding;
-        const previous =
-          source &&
-          (await this.persist(async () => {
-            try {
-              return await this.options.store.getConnection(identityId, handoff.fromConnectionId);
-            } catch (error) {
-              if (error instanceof LocalAgentError && error.code === 'NOT_FOUND') return null;
-              throw error;
-            }
-          }));
         const latest = await this.persist(() =>
           this.options.store.getConnection(identityId, handoff.toConnectionId),
         );
         if (
           (source &&
-            (!previous ||
-              source.id !== previous.id ||
+            (source.id !== handoff.fromConnectionId ||
               source.modelId !== handoff.fromModelId ||
-              previous.revision !== source.revision ||
-              previous.createdAt !== source.createdAt)) ||
+              !handoff.sourceProof ||
+              handoff.sourceProof !== (await this.handoffSourceProof(identityId, source)))) ||
           !handoff.targetProof ||
           handoff.targetProof !== (await this.handoffTargetProof(identityId, latest, modelId))
         ) {
@@ -1906,6 +1924,10 @@ export class LocalAgentRuntime {
       ? await this.handoffTargetProof(identityId, target, input.modelId)
       : null;
     if (transfer && !targetProof) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const sourceProof = expected
+      ? await this.handoffSourceProof(identityId, expected.source)
+      : null;
+    if (expected && !sourceProof) throw new LocalAgentError('CONFLICT');
     const references = handoffReferences(selection);
     const history = transfer
       ? await this.persist(() => this.options.store.listMessages(identityId, id))
@@ -1926,7 +1948,7 @@ export class LocalAgentRuntime {
           : {
               handoff: {
                 fromConnectionId: current.connectionId,
-                ...(expected ? { sourceBinding: expected.source } : {}),
+                ...(expected && sourceProof ? { sourceBinding: expected.source, sourceProof } : {}),
                 fromDriver: current.driver,
                 fromModelId: current.modelId,
                 toConnectionId: target.id,
