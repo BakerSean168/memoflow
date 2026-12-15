@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.26.0](https://github.com/BakerSean168/memoflow/compare/v0.25.0...v0.26.0) (2026-12-15)
+
+
+### Features
+
+* **ai:** add authenticated archive title search ([#1623](https://github.com/BakerSean168/memoflow/issues/1623)) ([d47286c](https://github.com/BakerSean168/memoflow/commit/d47286c16d73b9116303e8b0531833053f2b1bbf))
+* **ai:** list workspace DSH sessions on explicit request ([#1566](https://github.com/BakerSean168/memoflow/issues/1566)) ([3144451](https://github.com/BakerSean168/memoflow/commit/314445115e52d5fc73c8ccfe9f9ebe5bdc00fe05))
+* **ai:** prepare bounded T3-style context on Agent switch ([#1604](https://github.com/BakerSean168/memoflow/issues/1604)) ([b562d2d](https://github.com/BakerSean168/memoflow/commit/b562d2d2b272a20d22d5bf7a69d4c21da4907358))
+* **ai:** queue and manage multiple ordinary follow-ups ([#1627](https://github.com/BakerSean168/memoflow/issues/1627)) ([d52328d](https://github.com/BakerSean168/memoflow/commit/d52328dc487bd757d37082a77ecf2dd24e950a00)), closes [#1622](https://github.com/BakerSean168/memoflow/issues/1622)
+* **ai:** queue one explicit text turn after confirmed native completion ([#1532](https://github.com/BakerSean168/memoflow/issues/1532)) ([d2b38d4](https://github.com/BakerSean168/memoflow/commit/d2b38d4c1e99e2bd212877690fd5a74dd3b07e66))
+* **ai:** record local context inclusion and revoke pending handoffs ([#1527](https://github.com/BakerSean168/memoflow/issues/1527)) ([86ee83a](https://github.com/BakerSean168/memoflow/commit/86ee83a82fec37bb719d658b79c3671cd326fc40))
+* **ai:** reopen explicitly queued text as a held Profile draft ([#1562](https://github.com/BakerSean168/memoflow/issues/1562)) ([5bae551](https://github.com/BakerSean168/memoflow/commit/5bae55125234dfe694235506848024ea6fe8c4c4))
+* **ai:** scope Agent handoff to explicitly reviewed messages ([#1508](https://github.com/BakerSean168/memoflow/issues/1508)) ([7b530f2](https://github.com/BakerSean168/memoflow/commit/7b530f2e51182b869b4797741fd53b7e4ae2eb45))
+* **ai:** seed removable Codex and DSH instances only for pending profiles ([#1528](https://github.com/BakerSean168/memoflow/issues/1528)) ([2d8334e](https://github.com/BakerSean168/memoflow/commit/2d8334ee5eee497154766c47ac9733d599e850e3))
+* **ai:** surface verified local CLI discovery in Provider settings ([#1548](https://github.com/BakerSean168/memoflow/issues/1548)) ([01b0f4a](https://github.com/BakerSean168/memoflow/commit/01b0f4ae2948cf6d1c5d06962f0e1141dba7a34c))
+* **ai:** switch Agents with one explicit bounded handoff gesture ([#1621](https://github.com/BakerSean168/memoflow/issues/1621)) ([9a55a5b](https://github.com/BakerSean168/memoflow/commit/9a55a5bd2101c5bd2a4941c47c777c94101e3766))
+* **ai:** use local WSL agents from Windows ([#1524](https://github.com/BakerSean168/memoflow/issues/1524)) ([8d71edb](https://github.com/BakerSean168/memoflow/commit/8d71edb284f337c09f749300b147193cd5af1c91))
+* **ai:** verify pinned ACP catalog metadata for manual local setup ([#1552](https://github.com/BakerSean168/memoflow/issues/1552)) ([14e02c5](https://github.com/BakerSean168/memoflow/commit/14e02c531c21796e27b38ecdee1076317512b85e))
+* **ai:** watch detached live turns through bounded history reads ([#1573](https://github.com/BakerSean168/memoflow/issues/1573)) ([8205af0](https://github.com/BakerSean168/memoflow/commit/8205af02f1747f6386988862ccc3d9cd54045f5d))
+* **ai:** zoom and pan Markdown gallery images at the clicked occurrence ([#1607](https://github.com/BakerSean168/memoflow/issues/1607)) ([d88ec22](https://github.com/BakerSean168/memoflow/commit/d88ec22d243f95e4b2f5cf4ee9eeee03b46273ee))
+* **desktop:** manage a double-pinned Windows x64 OpenCode executable ([#1576](https://github.com/BakerSean168/memoflow/issues/1576)) ([b90d0a5](https://github.com/BakerSean168/memoflow/commit/b90d0a5fc1c0669ab8479021847f51017af845c5))
+* **desktop:** manage pinned Codex CLI releases with explicit local consent ([#1531](https://github.com/BakerSean168/memoflow/issues/1531)) ([8a6902d](https://github.com/BakerSean168/memoflow/commit/8a6902d00ff0279398a6d3118f9a807c899bc936))
+* **desktop:** show verified managed Codex release state and recovery ([#1544](https://github.com/BakerSean168/memoflow/issues/1544)) ([779d6bc](https://github.com/BakerSean168/memoflow/commit/779d6bc5289206ba1fff1a85b94961a650045226))
+* **goal-ui:** redesign KR trajectory plot, detail cards, inspect dialog, and linked task list ([#1538](https://github.com/BakerSean168/memoflow/issues/1538)) ([c5e6331](https://github.com/BakerSean168/memoflow/commit/c5e633172d68e295e21eb054035f9bbded44e08a))
+* **goal:** overdue badge wording and 100% completion prompt ([#1522](https://github.com/BakerSean168/memoflow/issues/1522)) ([853c255](https://github.com/BakerSean168/memoflow/commit/853c255014e0dde6d85294e5c314074af59f1c3b))
+* **setting-ui:** open managed CLI setup from missing native status ([#1611](https://github.com/BakerSean168/memoflow/issues/1611)) ([19a5dc7](https://github.com/BakerSean168/memoflow/commit/19a5dc727d380836c8675bf7be3941c8d0b3554f))
+* **setting-ui:** recommend managed Codex update for its selected executable ([#1620](https://github.com/BakerSean168/memoflow/issues/1620)) ([1f9a25e](https://github.com/BakerSean168/memoflow/commit/1f9a25e87ea08e0c426e28bd06b507c32bc67a56))
+* **setting-ui:** select a managed CLI during native Agent setup ([#1605](https://github.com/BakerSean168/memoflow/issues/1605)) ([7500019](https://github.com/BakerSean168/memoflow/commit/7500019d8d09b59d833cd6bca68972437d0873ee))
+* **settings:** browse verified ACP presets as disabled local drafts ([#1563](https://github.com/BakerSean168/memoflow/issues/1563)) ([f55c9d6](https://github.com/BakerSean168/memoflow/commit/f55c9d6f361e18a1561f96788b9bd4210165f46d))
+* **settings:** link official manual CLI setup without taking ownership ([#1571](https://github.com/BakerSean168/memoflow/issues/1571)) ([67269be](https://github.com/BakerSean168/memoflow/commit/67269beae322e4ea0a003cd58b30850e0f4f72cc))
+* **settings:** review and import a disabled local Agent from T3 settings ([#1509](https://github.com/BakerSean168/memoflow/issues/1509)) ([de416e6](https://github.com/BakerSean168/memoflow/commit/de416e6a424115a1c0e10ef8138194229670c017))
+
+
+### Bug Fixes
+
+* **ai-ui:** link timeline tool disclosures to their own replay details ([#1551](https://github.com/BakerSean168/memoflow/issues/1551)) ([f4d7ffb](https://github.com/BakerSean168/memoflow/commit/f4d7ffb5597e23b19d436decbe5325de3ebd06a1))
+* **ai:** check explicit relative CLI paths from their launch cwd ([#1597](https://github.com/BakerSean168/memoflow/issues/1597)) ([607351d](https://github.com/BakerSean168/memoflow/commit/607351dd228cab1bb6c32d43324334787a60b157))
+* **ai:** distinguish live detached turns from interrupted history ([#1543](https://github.com/BakerSean168/memoflow/issues/1543)) ([cbc786a](https://github.com/BakerSean168/memoflow/commit/cbc786a3fdd818b46a133bfd80b260c0f370d513))
+* **ai:** keep archive navigation aligned with committed profile snapshots ([#1613](https://github.com/BakerSean168/memoflow/issues/1613)) ([142dec6](https://github.com/BakerSean168/memoflow/commit/142dec619aa60ded694b19d1bdf670fbecdb8cf5))
+* **ai:** keep missing native counts unknown and mark bounded previews ([#1614](https://github.com/BakerSean168/memoflow/issues/1614)) ([636d6e9](https://github.com/BakerSean168/memoflow/commit/636d6e97d716e9d362ab254d2545e15b8e4a44a6))
+* **ai:** move held drafts into the editor atomically ([#1591](https://github.com/BakerSean168/memoflow/issues/1591)) ([054224a](https://github.com/BakerSean168/memoflow/commit/054224a7646748aab983a90d067ba21718cfd150))
+* **ai:** observe replacement runs without extending detached read budgets ([#1618](https://github.com/BakerSean168/memoflow/issues/1618)) ([98f50d1](https://github.com/BakerSean168/memoflow/commit/98f50d1f354f30ce9b8b7f2b101a0b4b8bed54ab))
+* **ai:** preserve native session only for verified instance transitions ([#1557](https://github.com/BakerSean168/memoflow/issues/1557)) ([89739bd](https://github.com/BakerSean168/memoflow/commit/89739bdf93fbbba8847337e6565af6b73667576f))
+* **ai:** preserve sidebar renames on blur and respect IME composition ([#1606](https://github.com/BakerSean168/memoflow/issues/1606)) ([0da1074](https://github.com/BakerSean168/memoflow/commit/0da1074bee2b1618dbadaae055c9dfddd355a8b4))
+* **ai:** reject native catalogs from replaced binaries or accounts ([#1558](https://github.com/BakerSean168/memoflow/issues/1558)) ([a446a66](https://github.com/BakerSean168/memoflow/commit/a446a66a74cd593944ee3986b06e11ba3a88f9d3))
+* **ai:** retain unavailable native selection and skip blocked keyboard targets ([#1550](https://github.com/BakerSean168/memoflow/issues/1550)) ([4e10000](https://github.com/BakerSean168/memoflow/commit/4e100003ad822f030b1d34f5266d046264d31e77))
+* **api:** permit the canonical identity header in allowed CORS preflights ([#1586](https://github.com/BakerSean168/memoflow/issues/1586)) ([2520c8b](https://github.com/BakerSean168/memoflow/commit/2520c8bde40cacca87557cdccb4ca598d40c2d55))
+* **desktop:** distinguish cloud account closure without locking the local profile ([#1598](https://github.com/BakerSean168/memoflow/issues/1598)) ([9544589](https://github.com/BakerSean168/memoflow/commit/95445891c191379fed2f32012b432e83ba9d5ca5))
+* **desktop:** repair Nightly acceptance after seeded Agent defaults ([#1624](https://github.com/BakerSean168/memoflow/issues/1624)) ([d0df86b](https://github.com/BakerSean168/memoflow/commit/d0df86b5b46e5c78bcdfb46792e9d228c628f1ba))
+* **desktop:** require an isolated launch for packaged Developer ([#1590](https://github.com/BakerSean168/memoflow/issues/1590)) ([9f5fab7](https://github.com/BakerSean168/memoflow/commit/9f5fab7c72dde2ed4106ec3baddc562984e6dede))
+* **goal:** show active task bindings blocking goal deletion ([#1521](https://github.com/BakerSean168/memoflow/issues/1521)) ([c92d0a8](https://github.com/BakerSean168/memoflow/commit/c92d0a84998af9d45009214a50636457f78bb573))
+* **plugins:** bind BodySense profile presentation to its official source ([#1595](https://github.com/BakerSean168/memoflow/issues/1595)) ([c9adccc](https://github.com/BakerSean168/memoflow/commit/c9adccc2640ba2a23e2e4a03fadc3400a1df4ea1))
+* **plugins:** require unique active context dataset ownership ([#1587](https://github.com/BakerSean168/memoflow/issues/1587)) ([477ccec](https://github.com/BakerSean168/memoflow/commit/477ccec1405ba115b92ed030b9fcf2251774e5c0))
+* **powersync:** reject missing routine occurrence PATCH as permanent instead of 500 ([#1517](https://github.com/BakerSean168/memoflow/issues/1517)) ([f1604a1](https://github.com/BakerSean168/memoflow/commit/f1604a13af86224ca313cc3e0513ccbeaf8eccf1))
+* **setting-ui:** gate managed CLI by desktop runtime capabilities ([#1626](https://github.com/BakerSean168/memoflow/issues/1626)) ([865e5b5](https://github.com/BakerSean168/memoflow/commit/865e5b52ac8162596329222b09fe639303f8ccd4))
+* **settings:** constrain optional T3 imports to local desktop paths ([#1554](https://github.com/BakerSean168/memoflow/issues/1554)) ([a4ce1a8](https://github.com/BakerSean168/memoflow/commit/a4ce1a80810288d25685757f1f928d2f9151e8cd))
+* **settings:** fence Provider deletion to its original scope ([#1589](https://github.com/BakerSean168/memoflow/issues/1589)) ([b9512a6](https://github.com/BakerSean168/memoflow/commit/b9512a6dff75d65ac333b19fd9d6fed4a5c224c2))
+* **storybook:** resolve plugin contracts directly from source ([#1565](https://github.com/BakerSean168/memoflow/issues/1565)) ([5723ea4](https://github.com/BakerSean168/memoflow/commit/5723ea42bb7e5017c2d0cc1a3f897a147055f96b))
+* **sync:** require authoritative empty Profile for a fresh import ([#1594](https://github.com/BakerSean168/memoflow/issues/1594)) ([53fea37](https://github.com/BakerSean168/memoflow/commit/53fea37ec334e3d71bd18d581d83a366dbafedd3))
+* **task-ui:** clone reactive goal binding when creating bound task ([#1535](https://github.com/BakerSean168/memoflow/issues/1535)) ([1003812](https://github.com/BakerSean168/memoflow/commit/1003812b764d9456247b2130915fcdbf1ebd349b))
+* **task-ui:** polish completion motion, today-completed section, inline checklist, and capsule quick previews ([#1537](https://github.com/BakerSean168/memoflow/issues/1537)) ([187cfe6](https://github.com/BakerSean168/memoflow/commit/187cfe6a3af880d801b2966064805eb783495a26))
+* **task:** Closed task bindings no longer block Goal soft-delete ([#1520](https://github.com/BakerSean168/memoflow/issues/1520)) ([c8f1e38](https://github.com/BakerSean168/memoflow/commit/c8f1e382dffc161b65e3718012a19c8d8219f5d2))
+* **task:** preserve the Today range load error ([#1575](https://github.com/BakerSean168/memoflow/issues/1575)) ([4141565](https://github.com/BakerSean168/memoflow/commit/4141565b13b91d56d628d3cf3bded89d178b4f05))
+* **task:** preserve Today loading across Planner reads ([#1579](https://github.com/BakerSean168/memoflow/issues/1579)) ([a14944a](https://github.com/BakerSean168/memoflow/commit/a14944acfb93de2149a28eaf8c44404e436c2d0f))
+* **ui:** let explicit svg size win over Button default icon size ([#1518](https://github.com/BakerSean168/memoflow/issues/1518)) ([ae5f756](https://github.com/BakerSean168/memoflow/commit/ae5f756e0de3f91ee0cd57a1eab2fb11b1c69383))
+
 ## [0.25.0](https://github.com/BakerSean168/memoflow/compare/v0.24.0...v0.25.0) (2026-12-14)
 
 ### Features
