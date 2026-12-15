@@ -470,47 +470,79 @@
           />
           <div
             v-if="queuedTurn?.item.value || queuedTurn?.canQueue.value"
-            class="pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 px-3 py-1 text-xs"
+            class="pointer-events-auto mx-auto flex max-w-3xl flex-col gap-1 px-3 py-1 text-xs"
             data-testid="queued-turn"
           >
+            <span v-if="queuedTurn.enqueueBlocked.value" role="status">
+              {{ t('aiAssistant.composer.queueBlocked') }}
+            </span>
             <template v-if="queuedTurn.item.value">
-              <span role="status" class="shrink-0 text-muted-foreground">{{
-                t(
-                  queuedTurn.item.value.turn
-                    ? 'aiAssistant.composer.queueActive'
-                    : 'aiAssistant.composer.queueHeld',
-                )
-              }}</span>
-              <span class="min-w-0 flex-1 truncate"
-                >{{ queuedTurn.item.value.text
-                }}<small v-if="!queuedTurn.item.value.token">
-                  {{ t('aiAssistant.composer.queueWindowOnly') }}</small
-                ></span
-              >
-              <Button
-                size="sm"
-                variant="ghost"
-                :disabled="
-                  !!chatMessage ||
-                  composerAttachments.length > 0 ||
-                  composerContextEntities.length > 0
-                "
-                @click="void queuedTurn.edit().then(requestComposerFocus)"
-                >{{ t('aiAssistant.composer.queueEdit') }}</Button
-              >
-              <Button size="sm" variant="ghost" @click="queuedTurn.remove()">{{
-                t('aiAssistant.composer.queueRemove')
-              }}</Button>
+              <span role="status" class="text-muted-foreground">
+                {{
+                  t(
+                    queuedTurn.item.value.turn
+                      ? 'aiAssistant.composer.queueActive'
+                      : 'aiAssistant.composer.queueHeld',
+                  )
+                }}
+                · {{ queuedTurn.entries.value.length }} / {{ queuedTurn.capacity }}
+                <small v-if="!queuedTurn.item.value.token">{{
+                  t('aiAssistant.composer.queueWindowOnly')
+                }}</small>
+              </span>
+              <ol class="max-h-36 overflow-y-auto">
+                <li
+                  v-for="(entry, index) in queuedTurn.entries.value"
+                  :key="entry.id"
+                  class="flex items-center gap-1"
+                >
+                  <span class="min-w-0 flex-1 truncate" :title="entry.text">{{ entry.text }}</span>
+                  <template v-if="queuedTurn.entries.value.length > 1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      :disabled="index === 0"
+                      :aria-label="t('menu.moveUp')"
+                      @click="queuedTurn.move(entry.id, -1)"
+                      >↑</Button
+                    >
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      :disabled="index === queuedTurn.entries.value.length - 1"
+                      :aria-label="t('menu.moveDown')"
+                      @click="queuedTurn.move(entry.id, 1)"
+                      >↓</Button
+                    >
+                  </template>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :disabled="
+                      !!chatMessage ||
+                      composerAttachments.length > 0 ||
+                      composerContextEntities.length > 0
+                    "
+                    @click="void queuedTurn.edit(entry.id).then(requestComposerFocus)"
+                    >{{ t('aiAssistant.composer.queueEdit') }}</Button
+                  >
+                  <Button size="sm" variant="ghost" @click="queuedTurn.removeEntry(entry.id)">{{
+                    t('aiAssistant.composer.queueRemove')
+                  }}</Button>
+                </li>
+              </ol>
             </template>
             <Button
-              v-else
+              v-if="queuedTurn.canQueue.value"
               class="ml-auto"
               size="sm"
               variant="outline"
+              data-testid="queue-add"
               :title="t('aiAssistant.composer.queueLocalHint')"
               @click="queuedTurn.enqueue"
-              >{{ t('aiAssistant.composer.queueAdd') }}</Button
             >
+              {{ t('aiAssistant.composer.queueAdd') }}
+            </Button>
           </div>
           <AIFooterComposer
             ref="composerRef"

@@ -69,7 +69,9 @@ export default {
       unavailable: 'Model discovery is unavailable for this Agent in this environment.',
       discovery_failed: 'Could not load models. Check again or open Provider settings.',
     },
-    queueAdd: 'Send after this turn succeeds',
+    queueAdd: 'Queue follow-up',
+    queueBlocked:
+      'Could not queue this text. Your draft is still here. Review held items or reload the chat before trying again.',
     queueActive: 'Queued',
     queueWindowOnly: 'This window only',
     queueLocalHint: 'Save queued text locally when available',
